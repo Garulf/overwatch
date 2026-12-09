@@ -15,6 +15,7 @@ data class BackupSummary(
     val location: String?,
     val includesSecrets: Boolean,
     val plexServer: String?,
+    val playDefaultCount: Int,
 )
 
 fun summarize(b: BackupFile): BackupSummary {
@@ -28,6 +29,7 @@ fun summarize(b: BackupFile): BackupSummary {
         location = b.launcher.location?.displayLabel(),
         includesSecrets = b.secrets != null,
         plexServer = b.integrations.plex?.name,
+        playDefaultCount = b.profiles.sumOf { it.playDefaults.size },
     )
 }
 

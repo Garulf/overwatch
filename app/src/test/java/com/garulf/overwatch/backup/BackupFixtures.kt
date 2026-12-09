@@ -7,7 +7,32 @@ import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SettingsStore
 import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.data.PlayDefaultEntity
+import com.garulf.overwatch.plex.play.PlayDefaultStore
+import com.garulf.overwatch.plex.play.PlayOption
 import java.io.File
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+
+class FakePlayDefaultStore(initial: List<PlayDefaultEntity> = emptyList()) : PlayDefaultStore {
+    var defaults: List<PlayDefaultEntity> = initial
+
+    override fun observe(profileId: String, itemKey: String): Flow<PlayOption?> =
+        flowOf(defaults.firstOrNull { it.profileId == profileId && it.itemKey == itemKey }?.let { PlayOption.valueOf(it.option) })
+
+    override suspend fun set(profileId: String, itemKey: String, option: PlayOption) {
+        replaceProfile(
+            profileId,
+            defaults.filter { it.profileId == profileId && it.itemKey != itemKey } + PlayDefaultEntity(profileId, itemKey, option.name),
+        )
+    }
+
+    override suspend fun all(): List<PlayDefaultEntity> = defaults
+
+    override suspend fun replaceProfile(profileId: String, defaults: List<PlayDefaultEntity>) {
+        this.defaults = this.defaults.filter { it.profileId != profileId } + defaults
+    }
+}
 
 class FakeAppPrefStore(initial: List<AppPref> = emptyList()) : AppPrefStore {
     var prefs: List<AppPref> = initial

@@ -1,6 +1,8 @@
 package com.garulf.overwatch.backup
 
 import com.garulf.overwatch.plex.PlexServerConfig
+import com.garulf.overwatch.plex.play.PlayDefaultEntry
+import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.AppOrder
 import java.time.ZoneId
@@ -22,6 +24,19 @@ class BackupSummaryTest {
         )
         assertEquals("Test Server", summarize(backup).plexServer)
         assertNull(summarize(backup.copy(integrations = IntegrationsSection())).plexServer)
+    }
+
+    @Test
+    fun playDefaultsCounted() {
+        val backup = BackupFile(
+            2, "2026-01-01T00:00:00Z", "tv",
+            LauncherSection(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z),
+            listOf(
+                ProfileSection("owner", emptyList(), listOf(PlayDefaultEntry("plex:7", PlayOption.FROM_START), PlayDefaultEntry("plex:8", PlayOption.RESUME))),
+                ProfileSection("guest", emptyList(), listOf(PlayDefaultEntry("plex:2", PlayOption.PLEX_APP))),
+            ),
+        )
+        assertEquals(3, summarize(backup).playDefaultCount)
     }
 
     @Test

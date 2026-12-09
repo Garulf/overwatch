@@ -1,0 +1,74 @@
+package com.garulf.overwatch.plex.play
+
+import com.garulf.overwatch.plex.PlexDetail
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.StreamKind
+
+enum class PlayOption { RESUME, FROM_START, PLEX_APP }
+
+enum class PlayAction { AUDIO_SUBTITLES, MARK_WATCHED, MARK_UNWATCHED }
+
+data class LinkCapabilities(val autoplay: Boolean, val startAt: Boolean)
+
+sealed interface PlayRow {
+    data class Pick(val option: PlayOption, val label: String, val tag: String?) : PlayRow
+    data class Action(val action: PlayAction, val label: String, val tag: String? = null) : PlayRow
+    data object Divider : PlayRow
+}
+
+data class PlayButtonModel(
+    val label: String,
+    val how: String,
+    val default: PlayOption,
+    val rows: List<PlayRow>,
+)
+
+fun playButtonModel(
+    item: PlexItem,
+    detail: PlexDetail?,
+    stored: PlayOption?,
+    caps: LinkCapabilities,
+    suffix: String = "",
+): PlayButtonModel {
+    val started = item.viewOffsetMs > 0
+    val picks = picks(item, started, caps, suffix)
+    val default = picks.firstOrNull { it.option == stored }?.option ?: picks.first().option
+    val verb = if (started && default != PlayOption.FROM_START) "RESUME" else "PLAY"
+    val fromStart = if (default == PlayOption.FROM_START) "from the start " else ""
+    return PlayButtonModel(
+        label = verb + suffix.uppercase(),
+        how = fromStart + "in the Plex app",
+        default = default,
+        rows = picks + PlayRow.Divider + actions(item, detail),
+    )
+}
+
+private fun picks(item: PlexItem, started: Boolean, caps: LinkCapabilities, suffix: String): List<PlayRow.Pick> =
+    listOfNotNull(
+        PlayRow.Pick(
+            PlayOption.RESUME,
+            (if (started) "Resume" else "Play") + suffix,
+            if (started) formatTimeLeft(item)?.let { "$it left" } else null,
+        ).takeIf { caps.autoplay },
+        PlayRow.Pick(PlayOption.FROM_START, "Play from beginning", null)
+            .takeIf { started && caps.autoplay && caps.startAt },
+        PlayRow.Pick(PlayOption.PLEX_APP, "Play in Plex app", null),
+    )
+
+private fun actions(item: PlexItem, detail: PlexDetail?): List<PlayRow.Action> = listOfNotNull(
+    detail?.let(::audioAndSubtitles),
+    if (item.viewCount > 0) {
+        PlayRow.Action(PlayAction.MARK_UNWATCHED, "Mark as unwatched")
+    } else {
+        PlayRow.Action(PlayAction.MARK_WATCHED, "Mark as watched")
+    },
+)
+
+private fun audioAndSubtitles(detail: PlexDetail): PlayRow.Action? {
+    val audio = detail.streams.filter { it.kind == StreamKind.AUDIO }
+    val subtitles = detail.streams.filter { it.kind == StreamKind.SUBTITLE }
+    if (audio.size <= 1 && subtitles.isEmpty()) return null
+    val audioLabel = (audio.firstOrNull { it.selected } ?: audio.firstOrNull())?.label ?: "Default"
+    val subtitleLabel = subtitles.firstOrNull { it.selected }?.label ?: "Off"
+    return PlayRow.Action(PlayAction.AUDIO_SUBTITLES, "Audio and subtitles", "$audioLabel · $subtitleLabel")
+}

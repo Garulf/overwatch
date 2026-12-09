@@ -32,6 +32,7 @@
         <intent>
             <action android:name="android.settings.SOUND_SETTINGS" />
         </intent>
+        <package android:name="com.plexapp.android" />
     </queries>
 
     <application

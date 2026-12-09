@@ -32,7 +32,7 @@ class BackupManagerTest {
     private val prefs = FakeAppPrefStore(listOf(AppPref("owner", "plex", true, false, 0)))
     private val folder by lazy { BackupFolder(File(tmp.root, "backups"), clock, ZoneId.of("UTC")) }
     private val manager by lazy {
-        BackupManager(BackupService(store, secrets, prefs, { "tv" }, clock), folder, { "tv" }, io = kotlinx.coroutines.Dispatchers.Unconfined)
+        BackupManager(BackupService(store, secrets, prefs, FakePlayDefaultStore(), { "tv" }, clock), folder, { "tv" }, io = kotlinx.coroutines.Dispatchers.Unconfined)
     }
 
     private fun incoming(pinned: String) = BackupCodec.encode(
@@ -95,7 +95,7 @@ class BackupManagerTest {
     fun encodingAndDecodingRunOnTheCodecDispatcher() = runBlocking {
         val codec = CountingDispatcher()
         val manager = BackupManager(
-            BackupService(store, secrets, prefs, { "tv" }, clock), folder, { "tv" },
+            BackupService(store, secrets, prefs, FakePlayDefaultStore(), { "tv" }, clock), folder, { "tv" },
             io = Dispatchers.Unconfined, codec = codec,
         )
         manager.exportText(includeSecrets = false)
@@ -116,7 +116,7 @@ class BackupManagerTest {
     fun cancellingTheCallerDoesNotAbandonAHalfAppliedImport() = runBlocking {
         val slow = SlowPrefStore()
         val manager = BackupManager(
-            BackupService(store, secrets, slow, { "tv" }, clock), folder, { "tv" },
+            BackupService(store, secrets, slow, FakePlayDefaultStore(), { "tv" }, clock), folder, { "tv" },
             io = Dispatchers.Unconfined, codec = Dispatchers.Unconfined,
         )
         val job = launch(Dispatchers.Default) { manager.importText(incoming("youtube")) }

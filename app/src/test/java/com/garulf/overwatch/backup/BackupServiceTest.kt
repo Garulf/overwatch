@@ -3,6 +3,10 @@ package com.garulf.overwatch.backup
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.garulf.overwatch.data.AppPref
+import com.garulf.overwatch.data.PlayDefaultEntity
+import com.garulf.overwatch.plex.play.PlayDefaultStore
+import com.garulf.overwatch.plex.play.PlayDefaultEntry
+import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.plex.PlexServerConfig
 import com.garulf.overwatch.settings.PlexSecrets
@@ -38,8 +42,9 @@ class BackupServiceTest {
         store: com.garulf.overwatch.settings.SettingsStore,
         prefs: AppPrefStore,
         secrets: SecretStore = secretStore(dataStore(folder.root, "unused-secrets")),
+        playDefaults: PlayDefaultStore = FakePlayDefaultStore(),
     ) =
-        BackupService(store, secrets, prefs, deviceName = { "Test TV" }, clock = { Instant.parse("2026-12-08T18:05:00Z") })
+        BackupService(store, secrets, prefs, playDefaults, deviceName = { "Test TV" }, clock = { Instant.parse("2026-12-08T18:05:00Z") })
 
     @Test
     fun roundTripRestoresEverything() = runBlocking {
@@ -55,7 +60,9 @@ class BackupServiceTest {
         store.setLowEffects(true)
         store.setAppsOrder(AppOrder.MOST_USED)
         val originalPrefs = prefs.prefs
-        val service = service(store, prefs)
+        val defaults = FakePlayDefaultStore(listOf(PlayDefaultEntity(owner, "plex:7", "FROM_START")))
+        val originalDefaults = defaults.defaults
+        val service = service(store, prefs, playDefaults = defaults)
         val snapshot = service.snapshot(includeSecrets = false)
 
         store.setLocation(null)
@@ -63,6 +70,7 @@ class BackupServiceTest {
         store.setLowEffects(false)
         store.setAppsOrder(AppOrder.A_TO_Z)
         prefs.prefs = listOf(AppPref(owner, "plex", pinned = false, hidden = true, pinOrder = 5))
+        defaults.defaults = listOf(PlayDefaultEntity(owner, "plex:7", "RESUME"), PlayDefaultEntity(owner, "plex:8", "PLEX_APP"))
 
         service.apply(snapshot)
 
@@ -72,6 +80,48 @@ class BackupServiceTest {
         assertTrue(restored.lowEffects)
         assertEquals(AppOrder.MOST_USED, restored.appsOrder)
         assertEquals(originalPrefs.toSet(), prefs.prefs.toSet())
+        assertEquals(originalDefaults, defaults.defaults)
+    }
+
+    @Test
+    fun playDefaultsRoundTrip() = runBlocking {
+        val defaults = FakePlayDefaultStore(listOf(PlayDefaultEntity(owner, "plex:7", "FROM_START")))
+        val service = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore(), playDefaults = defaults)
+        val snapshot = service.snapshot(includeSecrets = false)
+        assertEquals(listOf(PlayDefaultEntry("plex:7", PlayOption.FROM_START)), snapshot.profiles.single { it.id == owner }.playDefaults)
+        assertTrue(BackupCodec.encode(snapshot).contains("FROM_START"))
+
+        defaults.defaults = emptyList()
+        service.apply(snapshot)
+        assertEquals(listOf(PlayDefaultEntity(owner, "plex:7", "FROM_START")), defaults.defaults)
+    }
+
+    @Test
+    fun playDefaultsForOtherProfileUntouched() = runBlocking {
+        val guestDefault = PlayDefaultEntity("guest", "plex:2", "RESUME")
+        val defaults = FakePlayDefaultStore(listOf(PlayDefaultEntity(owner, "plex:7", "FROM_START"), guestDefault))
+        val service = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore(), playDefaults = defaults)
+        val ownerOnly = service.snapshot(false).copy(
+            profiles = listOf(ProfileSection(owner, emptyList(), listOf(PlayDefaultEntry("plex:9", PlayOption.PLEX_APP)))),
+        )
+        service.apply(ownerOnly)
+        assertEquals(
+            setOf(guestDefault, PlayDefaultEntity(owner, "plex:9", "PLEX_APP")),
+            defaults.defaults.toSet(),
+        )
+    }
+
+    @Test
+    fun snapshotIncludesProfilesThatOnlyHavePlayDefaults() = runBlocking {
+        val defaults = FakePlayDefaultStore(listOf(PlayDefaultEntity("guest", "plex:2", "RESUME")))
+        val snapshot = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore(), playDefaults = defaults).snapshot(false)
+        assertEquals(listOf(PlayDefaultEntry("plex:2", PlayOption.RESUME)), snapshot.profiles.single { it.id == "guest" }.playDefaults)
+    }
+
+    @Test
+    fun oldBackupWithoutPlayDefaultsDecodes() {
+        val json = """{"id":"owner","apps":[]}"""
+        assertEquals(emptyList<PlayDefaultEntry>(), Json.decodeFromString(ProfileSection.serializer(), json).playDefaults)
     }
 
     private val sampleValues: Map<Preferences.Key<*>, Any> = mapOf(

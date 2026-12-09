@@ -1,0 +1,60 @@
+package com.garulf.overwatch.plex.play
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.itemKey
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.shelf.LaunchRecorder
+import com.garulf.overwatch.shelf.startedWithoutError
+import java.time.Instant
+import kotlin.coroutines.cancellation.CancellationException
+
+const val PLEX_PACKAGE = "com.plexapp.android"
+
+sealed interface HandoffResult {
+    data object Started : HandoffResult
+    data object NotInstalled : HandoffResult
+}
+
+fun interface UriStarter {
+    fun start(uri: String, packageName: String): Boolean
+}
+
+class PlexHandoff(
+    private val starter: UriStarter,
+    private val recorder: LaunchRecorder,
+    private val machineId: () -> String?,
+    private val clock: () -> Instant,
+    private val form: PlexLinkForm = ACTIVE_LINK_FORM,
+) {
+    suspend fun open(item: PlexItem, option: PlayOption, profile: ProfileId): HandoffResult {
+        val machine = machineId() ?: return HandoffResult.NotInstalled
+        if (!starter.start(plexLinkUri(form, machine, item, option), PLEX_PACKAGE)) return HandoffResult.NotInstalled
+        try {
+            recorder.record(profile.value, item.itemKey, clock().toEpochMilli())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+        return HandoffResult.Started
+    }
+}
+
+class AndroidUriStarter(private val context: Context) : UriStarter {
+    override fun start(uri: String, packageName: String): Boolean =
+        startedWithoutError { context.startActivity(viewIntent(uri, packageName)) } || startLauncher(packageName)
+
+    private fun viewIntent(uri: String, packageName: String) =
+        Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    private fun startLauncher(packageName: String): Boolean {
+        val packageManager = context.packageManager
+        val intent = packageManager.getLeanbackLaunchIntentForPackage(packageName)
+            ?: packageManager.getLaunchIntentForPackage(packageName)
+            ?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return startedWithoutError { context.startActivity(intent) }
+    }
+}

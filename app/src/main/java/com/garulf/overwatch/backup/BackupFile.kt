@@ -1,6 +1,7 @@
 package com.garulf.overwatch.backup
 
 import com.garulf.overwatch.plex.PlexServerConfig
+import com.garulf.overwatch.plex.play.PlayDefaultEntry
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.AppOrder
@@ -28,7 +29,11 @@ data class LauncherSection(
 )
 
 @Serializable
-data class ProfileSection(val id: String, val apps: List<AppPrefEntry>)
+data class ProfileSection(
+    val id: String,
+    val apps: List<AppPrefEntry>,
+    val playDefaults: List<PlayDefaultEntry> = emptyList(),
+)
 
 @Serializable
 data class AppPrefEntry(

@@ -39,6 +39,10 @@ import com.garulf.overwatch.plex.PlexSignIn
 import com.garulf.overwatch.plex.storePlexSignIn
 import com.garulf.overwatch.plex.PlexTvClient
 import com.garulf.overwatch.plex.RoomPlexCache
+import com.garulf.overwatch.plex.play.AndroidUriStarter
+import com.garulf.overwatch.plex.play.PlayDefaultStore
+import com.garulf.overwatch.plex.play.PlexHandoff
+import com.garulf.overwatch.plex.play.RoomPlayDefaultStore
 import com.garulf.overwatch.profile.DEFAULT_PROFILE
 import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.shelf.AppLauncher
@@ -141,7 +145,9 @@ class AppContainer(val context: Context) {
 
     val backupManager by lazy {
         BackupManager(
-            service = BackupService(settingsStore, secretStore, database.appPrefDao(), deviceName, Instant::now),
+            service = BackupService(
+                settingsStore, secretStore, database.appPrefDao(), playDefaults, deviceName, Instant::now,
+            ),
             folder = BackupFolder(
                 dir = context.getExternalFilesDir("backups") ?: File(context.filesDir, "backups"),
                 clock = Instant::now,
@@ -150,6 +156,8 @@ class AppContainer(val context: Context) {
             deviceName = deviceName,
         )
     }
+
+    val playDefaults: PlayDefaultStore by lazy { RoomPlayDefaultStore(database.playDefaultDao()) }
 
     private val httpClient by lazy { OkHttpClient() }
 
@@ -208,6 +216,15 @@ class AppContainer(val context: Context) {
             io = Dispatchers.IO,
             loadMachineId = { context.plexStateDataStore.data.first()[PLEX_MACHINE_ID] },
             saveMachineId = { id -> context.plexStateDataStore.edit { it[PLEX_MACHINE_ID] = id } },
+        )
+    }
+
+    val plexHandoff by lazy {
+        PlexHandoff(
+            starter = AndroidUriStarter(context),
+            recorder = database.launchDao()::recordLaunch,
+            machineId = { plexAccount.value?.server?.machineId },
+            clock = Instant::now,
         )
     }
 
