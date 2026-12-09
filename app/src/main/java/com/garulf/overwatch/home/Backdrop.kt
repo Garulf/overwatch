@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -24,6 +23,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -133,7 +133,7 @@ fun Backdrop(art: BackdropArt?, lowEffects: Boolean, modifier: Modifier = Modifi
         return
     }
     val layers = rememberFadeLayers(art?.image)
-    Spacer(modifier.fillMaxSize().drawBehind { drawLayers(layers) })
+    Spacer(modifier.fillMaxSize().graphicsLayer().drawBehind { drawLayers(layers.value) })
 }
 
 private val lowEffectsWash = Brush.verticalGradient(listOf(OverwatchColors.Slate, OverwatchColors.Deep))
@@ -142,15 +142,20 @@ private class FadeLayer(val image: ImageBitmap?) {
     val alpha = Animatable(0f)
 }
 
+/** The outgoing top layer stays under the incoming one; anything older is dropped. */
+internal fun <T> layersWithIncoming(current: List<T>, incoming: T): List<T> = current.takeLast(1) + incoming
+
 @Composable
-private fun rememberFadeLayers(image: ImageBitmap?): List<FadeLayer> {
-    val layers = remember { mutableStateListOf<FadeLayer>() }
+private fun rememberFadeLayers(image: ImageBitmap?): State<List<FadeLayer>> {
+    val layers = remember { mutableStateOf(emptyList<FadeLayer>()) }
     LaunchedEffect(image) {
-        if (layers.lastOrNull()?.image === image) return@LaunchedEffect
+        val outgoing = layers.value.lastOrNull()
+        if (outgoing?.image === image) return@LaunchedEffect
+        outgoing?.alpha?.snapTo(1f)
         val layer = FadeLayer(image)
-        layers += layer
+        layers.value = layersWithIncoming(layers.value, layer)
         layer.alpha.animateTo(1f, tween(CROSSFADE_MS))
-        layers.retainAll { it === layer }
+        layers.value = listOf(layer)
     }
     return layers
 }
