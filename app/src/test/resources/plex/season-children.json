@@ -1,0 +1,4 @@
+{"MediaContainer":{"size":3,"Metadata":[
+{"ratingKey":"301","type":"episode","title":"Pilot","index":1,"parentIndex":1,"parentRatingKey":"211","grandparentRatingKey":"201","parentTitle":"Season 1","grandparentTitle":"Delta Show","grandparentThumb":"/library/metadata/201/thumb/1","grandparentArt":"/library/metadata/201/art/1","duration":2700000,"viewCount":1,"lastViewedAt":1700001000},
+{"ratingKey":"302","type":"episode","title":"Second","index":2,"parentIndex":1,"parentRatingKey":"211","grandparentRatingKey":"201","parentTitle":"Season 1","grandparentTitle":"Delta Show","duration":2700000,"viewOffset":900000,"lastViewedAt":1700002000},
+{"ratingKey":"303","type":"episode","title":"Third","index":3,"parentIndex":1,"parentRatingKey":"211","grandparentRatingKey":"201","parentTitle":"Season 1","grandparentTitle":"Delta Show","duration":2700000}]}}

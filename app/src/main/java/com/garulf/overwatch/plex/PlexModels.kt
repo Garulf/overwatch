@@ -1,0 +1,160 @@
+package com.garulf.overwatch.plex
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
+
+internal val plexJson = Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+    explicitNulls = false
+}
+
+@Serializable
+internal class ContainerResponse(@SerialName("MediaContainer") val container: Container = Container())
+
+@Serializable
+internal class Container(
+    val totalSize: Int? = null,
+    @SerialName("Directory") val directories: List<SectionDto> = emptyList(),
+    @SerialName("Metadata") val metadata: List<ItemDto> = emptyList(),
+    @SerialName("Hub") val hubs: List<HubDto> = emptyList(),
+)
+
+@Serializable
+internal class HubDto(@SerialName("Metadata") val metadata: List<ItemDto> = emptyList())
+
+@Serializable
+internal class SectionDto(val key: String, val type: String, val title: String = "")
+
+@Serializable
+internal class ItemDto(
+    val ratingKey: String,
+    val type: String,
+    val title: String = "",
+    val titleSort: String? = null,
+    val year: Int? = null,
+    val summary: String? = null,
+    val thumb: String? = null,
+    val art: String? = null,
+    val duration: Long? = null,
+    val addedAt: Long? = null,
+    val librarySectionID: JsonPrimitive? = null,
+    val parentRatingKey: String? = null,
+    val grandparentRatingKey: String? = null,
+    val parentTitle: String? = null,
+    val grandparentTitle: String? = null,
+    val grandparentThumb: String? = null,
+    val grandparentArt: String? = null,
+    val index: Int? = null,
+    val parentIndex: Int? = null,
+    val leafCount: Int? = null,
+    val childCount: Int? = null,
+    val viewOffset: Long? = null,
+    val viewCount: Int? = null,
+    val lastViewedAt: Long? = null,
+    val viewedLeafCount: Int? = null,
+    @SerialName("Media") val media: List<MediaDto> = emptyList(),
+    @SerialName("OnDeck") val onDeck: OnDeckDto? = null,
+)
+
+@Serializable
+internal class OnDeckDto(@SerialName("Metadata") val metadata: JsonElement? = null)
+
+@Serializable
+internal class MediaDto(
+    val videoResolution: String? = null,
+    @SerialName("Part") val parts: List<PartDto> = emptyList(),
+)
+
+@Serializable
+internal class PartDto(val id: Long, @SerialName("Stream") val streams: List<StreamDto> = emptyList())
+
+@Serializable
+internal class StreamDto(
+    val id: Long,
+    val streamType: Int = 0,
+    val displayTitle: String? = null,
+    val title: String? = null,
+    val selected: Boolean = false,
+)
+
+private fun kindOf(apiType: String): PlexKind? = PlexKind.entries.firstOrNull { it.apiType == apiType }
+
+internal fun ItemDto.toItem(): PlexItem? {
+    val kind = kindOf(type) ?: return null
+    return PlexItem(
+        ratingKey = ratingKey,
+        kind = kind,
+        title = title,
+        titleSort = titleSort,
+        year = year,
+        summary = summary,
+        thumb = thumb,
+        art = art,
+        durationMs = duration,
+        addedAt = addedAt?.times(1000),
+        sectionKey = librarySectionID?.content,
+        parentRatingKey = parentRatingKey,
+        grandparentRatingKey = grandparentRatingKey,
+        parentTitle = parentTitle,
+        grandparentTitle = grandparentTitle,
+        grandparentThumb = grandparentThumb,
+        grandparentArt = grandparentArt,
+        index = index,
+        parentIndex = parentIndex,
+        leafCount = leafCount,
+        childCount = childCount,
+        resolution = media.firstOrNull()?.videoResolution,
+        viewOffsetMs = viewOffset ?: 0L,
+        viewCount = viewCount ?: 0,
+        lastViewedAt = lastViewedAt?.times(1000),
+        viewedLeafCount = viewedLeafCount,
+    )
+}
+
+internal fun parseContainer(body: String): Container = plexJson.decodeFromString<ContainerResponse>(body).container
+
+internal fun Container.items(): List<PlexItem> =
+    (metadata + hubs.flatMap { it.metadata }).mapNotNull { it.toItem() }
+
+internal fun parsePlexItems(body: String): List<PlexItem> = parseContainer(body).items()
+
+internal fun parseSections(body: String): List<PlexSection> =
+    parseContainer(body).directories.mapNotNull { dto ->
+        kindOf(dto.type)?.takeIf { it == PlexKind.MOVIE || it == PlexKind.SHOW }
+            ?.let { PlexSection(dto.key, it, dto.title) }
+    }
+
+internal fun parsePlexDetail(body: String): PlexDetail? {
+    val dto = parseContainer(body).metadata.firstOrNull() ?: return null
+    val item = dto.toItem() ?: return null
+    val part = dto.media.firstOrNull()?.parts?.firstOrNull()
+    return PlexDetail(
+        item = item,
+        partId = part?.id,
+        streams = part?.streams.orEmpty().mapNotNull { it.toStream() },
+        versionCount = dto.media.size,
+        onDeck = dto.onDeck?.metadata?.firstObject()?.let { plexJson.decodeFromJsonElement<ItemDto>(it).toItem() },
+    )
+}
+
+private fun StreamDto.toStream(): PlexStream? {
+    val kind = when (streamType) {
+        2 -> StreamKind.AUDIO
+        3 -> StreamKind.SUBTITLE
+        else -> return null
+    }
+    return PlexStream(id, kind, displayTitle ?: title ?: "Track $id", selected)
+}
+
+private fun JsonElement.firstObject(): JsonObject? = when (this) {
+    is JsonObject -> this
+    is JsonArray -> firstOrNull() as? JsonObject
+    else -> null
+}

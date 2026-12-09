@@ -1,0 +1,125 @@
+package com.garulf.overwatch.plex
+
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.EMPTY
+
+interface PlexServerApi {
+    suspend fun sections(): List<PlexSection>
+    suspend fun sectionItems(section: PlexSection): List<PlexItem>
+    suspend fun children(ratingKey: String): List<PlexItem>
+    suspend fun detail(ratingKey: String, includeOnDeck: Boolean = false): PlexDetail?
+    suspend fun continueWatching(): List<PlexItem>
+    suspend fun setWatched(ratingKey: String, watched: Boolean)
+    suspend fun selectStreams(partId: Long, audioStreamId: Long?, subtitleStreamId: Long?)
+}
+
+private const val LIBRARY_IDENTIFIER = "com.plexapp.plugins.library"
+
+class PlexServerClient(
+    private val http: OkHttpClient,
+    baseUri: String,
+    private val token: String,
+    private val headers: suspend () -> PlexHeaders,
+    private val pageSize: Int = 200,
+) : PlexServerApi {
+    private val base: HttpUrl = baseUri.toHttpUrl()
+
+    override suspend fun sections(): List<PlexSection> =
+        parsing { parseSections(fetch("library/sections")) }
+
+    override suspend fun sectionItems(section: PlexSection): List<PlexItem> {
+        val collected = mutableListOf<PlexItem>()
+        var total = Int.MAX_VALUE
+        while (collected.size < total) {
+            val body = fetch(
+                "library/sections/${section.key}/all",
+                query = mapOf("type" to section.kind.typeNumber.toString()),
+                pageStart = collected.size,
+            )
+            val container = parsing { parseContainer(body) }
+            val page = container.items()
+            if (page.isEmpty()) break
+            collected += page.map { it.copy(sectionKey = it.sectionKey ?: section.key) }
+            total = container.totalSize ?: collected.size
+        }
+        return collected
+    }
+
+    override suspend fun children(ratingKey: String): List<PlexItem> =
+        parsing { parsePlexItems(fetch("library/metadata/$ratingKey/children")) }
+
+    override suspend fun detail(ratingKey: String, includeOnDeck: Boolean): PlexDetail? {
+        val query = if (includeOnDeck) mapOf("includeOnDeck" to "1") else emptyMap()
+        val response = fetchOrNull("library/metadata/$ratingKey", query) ?: return null
+        return parsing { parsePlexDetail(response) }
+    }
+
+    override suspend fun continueWatching(): List<PlexItem> {
+        val body = fetchOrNull("hubs/continueWatching/items") ?: fetch("library/onDeck")
+        return parsing { parsePlexItems(body) }
+    }
+
+    override suspend fun setWatched(ratingKey: String, watched: Boolean) {
+        val path = if (watched) ":/scrobble" else ":/unscrobble"
+        fetch(path, mapOf("key" to ratingKey, "identifier" to LIBRARY_IDENTIFIER))
+    }
+
+    override suspend fun selectStreams(partId: Long, audioStreamId: Long?, subtitleStreamId: Long?) {
+        val query = buildMap {
+            put("allParts", "1")
+            audioStreamId?.let { put("audioStreamID", it.toString()) }
+            subtitleStreamId?.let { put("subtitleStreamID", it.toString()) }
+        }
+        execute(request("library/parts/$partId", query).put(EMPTY), allowNotFound = false)
+    }
+
+    private suspend fun request(
+        path: String,
+        query: Map<String, String> = emptyMap(),
+        pageStart: Int? = null,
+    ): Request.Builder {
+        val url = base.newBuilder().addPathSegments(path).apply {
+            query.forEach { (name, value) -> addQueryParameter(name, value) }
+        }.build()
+        val builder = headers().applyTo(Request.Builder().url(url), token)
+        if (pageStart != null) {
+            builder.header("X-Plex-Container-Start", pageStart.toString())
+            builder.header("X-Plex-Container-Size", pageSize.toString())
+        }
+        return builder
+    }
+
+    private suspend fun fetch(
+        path: String,
+        query: Map<String, String> = emptyMap(),
+        pageStart: Int? = null,
+    ): String = checkNotNull(execute(request(path, query, pageStart), allowNotFound = false))
+
+    private suspend fun fetchOrNull(path: String, query: Map<String, String> = emptyMap()): String? =
+        execute(request(path, query), allowNotFound = true)
+
+    private suspend fun execute(builder: Request.Builder, allowNotFound: Boolean): String? =
+        withContext(Dispatchers.IO) {
+            http.newCall(builder.build()).execute().use { response ->
+                when {
+                    response.code == 401 -> throw PlexUnauthorizedException()
+                    response.code == 404 && allowNotFound -> null
+                    !response.isSuccessful -> throw IOException("Plex server returned ${response.code}")
+                    else -> response.body.string()
+                }
+            }
+        }
+
+    private inline fun <T> parsing(block: () -> T): T = try {
+        block()
+    } catch (e: SerializationException) {
+        throw IOException("Plex server sent an unreadable response")
+    }
+}

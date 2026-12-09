@@ -1,0 +1,254 @@
+package com.garulf.overwatch.plex
+
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class PlexServerClientTest {
+    private val token = "test-server-token"
+    private val server = MockWebServer()
+    private val recorded = CopyOnWriteArrayList<RecordedRequest>()
+    private var route: (RecordedRequest) -> MockResponse = { MockResponse().setResponseCode(404) }
+    private lateinit var client: PlexServerClient
+
+    @Before
+    fun setUp() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                recorded += request
+                return route(request)
+            }
+        }
+        server.start()
+        client = newClient(pageSize = 2)
+    }
+
+    @After
+    fun tearDown() {
+        try {
+            recorded.forEach { assertTokenOnlyInHeader(it) }
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    private fun newClient(pageSize: Int) = PlexServerClient(
+        http = OkHttpClient(),
+        baseUri = server.url("/").toString().trimEnd('/'),
+        token = token,
+        headers = { PlexHeaders("00000000-0000-4000-8000-000000000000", "0.1.0", "14", "Test TV") },
+        pageSize = pageSize,
+    )
+
+    private fun assertTokenOnlyInHeader(request: RecordedRequest) {
+        assertEquals(token, request.getHeader("X-Plex-Token"))
+        assertFalse(request.requestLine, request.requestLine.contains(token))
+        assertFalse(request.requestLine, request.requestLine.contains("X-Plex-Token", ignoreCase = true))
+    }
+
+    private fun fixture(name: String) = checkNotNull(javaClass.getResource("/plex/$name")).readText()
+
+    private fun ok(body: String) = MockResponse().setResponseCode(200).setBody(body)
+
+    private fun path(request: RecordedRequest) = request.requestUrl!!.encodedPath
+
+    @Test
+    fun tokenOnlyInHeader() = runTest {
+        route = { request ->
+            when (path(request)) {
+                "/library/sections" -> ok(fixture("sections.json"))
+                "/library/metadata/101" -> ok(fixture("metadata-movie.json"))
+                else -> ok("{}")
+            }
+        }
+        client.sections()
+        client.detail("101")
+        client.setWatched("101", true)
+        client.selectStreams(601, 11, 0)
+        assertEquals(4, recorded.size)
+        recorded.forEach {
+            assertTokenOnlyInHeader(it)
+            assertEquals("application/json", it.getHeader("Accept"))
+            assertEquals("Overwatch", it.getHeader("X-Plex-Product"))
+        }
+    }
+
+    @Test
+    fun sectionsKeepMovieAndShow() = runTest {
+        route = { ok(fixture("sections.json")) }
+        val sections = client.sections()
+        assertEquals(
+            listOf(PlexSection("1", PlexKind.MOVIE, "Movies"), PlexSection("2", PlexKind.SHOW, "TV Shows")),
+            sections,
+        )
+        assertEquals("/library/sections", path(recorded.single()))
+    }
+
+    @Test
+    fun pagesUntilTotalSize() = runTest {
+        route = { request ->
+            when (request.getHeader("X-Plex-Container-Start")) {
+                "0" -> ok(fixture("movies-page-0.json"))
+                "2" -> ok(fixture("movies-page-1.json"))
+                else -> MockResponse().setResponseCode(500)
+            }
+        }
+        val items = client.sectionItems(PlexSection("1", PlexKind.MOVIE, "Movies"))
+        assertEquals(listOf("101", "102", "103"), items.map { it.ratingKey })
+        assertEquals(2, recorded.size)
+        assertEquals(listOf("0", "2"), recorded.map { it.getHeader("X-Plex-Container-Start") })
+        assertEquals(listOf("2", "2"), recorded.map { it.getHeader("X-Plex-Container-Size") })
+        assertEquals("/library/sections/1/all", path(recorded[0]))
+        assertEquals("1", recorded[0].requestUrl?.queryParameter("type"))
+    }
+
+    @Test
+    fun sectionItemsForShowsUseTypeTwo() = runTest {
+        route = { ok(fixture("shows.json")) }
+        val items = client.sectionItems(PlexSection("2", PlexKind.SHOW, "TV Shows"))
+        assertEquals(listOf("201", "202"), items.map { it.ratingKey })
+        assertEquals(6, items[0].leafCount)
+        assertEquals(1, items[0].viewedLeafCount)
+        assertEquals("2", items[0].sectionKey)
+        assertEquals("2", recorded.single().requestUrl?.queryParameter("type"))
+    }
+
+    @Test
+    fun emptyPageStopsPaging() = runTest {
+        route = { ok("""{"MediaContainer":{"totalSize":5,"Metadata":[]}}""") }
+        assertTrue(client.sectionItems(PlexSection("1", PlexKind.MOVIE, "Movies")).isEmpty())
+        assertEquals(1, recorded.size)
+    }
+
+    @Test
+    fun childrenParsesSeasons() = runTest {
+        route = { ok(fixture("show-children.json")) }
+        val seasons = client.children("201")
+        assertEquals("/library/metadata/201/children", path(recorded.single()))
+        assertEquals(listOf(PlexKind.SEASON, PlexKind.SEASON), seasons.map { it.kind })
+        assertEquals(listOf(1, 2), seasons.map { it.index })
+        assertEquals("201", seasons[0].parentRatingKey)
+        assertEquals(3, seasons[0].leafCount)
+    }
+
+    @Test
+    fun detailParsesStreams() = runTest {
+        route = { ok(fixture("metadata-movie.json")) }
+        val detail = checkNotNull(client.detail("101"))
+        assertEquals("/library/metadata/101", path(recorded.single()))
+        assertNull(recorded.single().requestUrl?.queryParameter("includeOnDeck"))
+        assertEquals(601L, detail.partId)
+        assertEquals(1, detail.versionCount)
+        assertEquals("1080", detail.item.resolution)
+        assertEquals(
+            listOf(
+                PlexStream(11, StreamKind.AUDIO, "English (AC3 5.1)", true),
+                PlexStream(12, StreamKind.AUDIO, "French (AAC Stereo)", false),
+                PlexStream(13, StreamKind.SUBTITLE, "English (SRT)", false),
+            ),
+            detail.streams,
+        )
+        assertNull(detail.onDeck)
+    }
+
+    @Test
+    fun detailIncludesOnDeck() = runTest {
+        route = { ok(fixture("metadata-show-ondeck.json")) }
+        val detail = checkNotNull(client.detail("201", includeOnDeck = true))
+        assertEquals("1", recorded.single().requestUrl?.queryParameter("includeOnDeck"))
+        val onDeck = checkNotNull(detail.onDeck)
+        assertEquals("302", onDeck.ratingKey)
+        assertEquals(PlexKind.EPISODE, onDeck.kind)
+        assertEquals(900_000L, onDeck.viewOffsetMs)
+        assertTrue(detail.streams.isEmpty())
+        assertNull(detail.partId)
+    }
+
+    @Test
+    fun metadataNotFoundIsNull() = runTest {
+        route = { MockResponse().setResponseCode(404) }
+        assertNull(client.detail("999"))
+    }
+
+    @Test
+    fun continueWatchingFlat() = runTest {
+        route = { ok(fixture("continue-items.json")) }
+        val items = client.continueWatching()
+        assertEquals("/hubs/continueWatching/items", path(recorded.single()))
+        assertEquals(listOf("101", "303"), items.map { it.ratingKey })
+        assertEquals(1_200_000L, items[0].viewOffsetMs)
+    }
+
+    @Test
+    fun continueWatchingFallsBackToOnDeck() = runTest {
+        route = { request ->
+            if (path(request) == "/library/onDeck") ok(fixture("continue-items.json"))
+            else MockResponse().setResponseCode(404)
+        }
+        val items = client.continueWatching()
+        assertEquals(listOf("/hubs/continueWatching/items", "/library/onDeck"), recorded.map { path(it) })
+        assertEquals(2, items.size)
+    }
+
+    @Test
+    fun continueWatchingHubShape() = runTest {
+        route = { ok(fixture("continue-hubs.json")) }
+        assertEquals(listOf("101", "303"), client.continueWatching().map { it.ratingKey })
+    }
+
+    @Test
+    fun setWatchedUsesScrobblePaths() = runTest {
+        route = { ok("{}") }
+        client.setWatched("101", true)
+        client.setWatched("101", false)
+        assertEquals(listOf("/:/scrobble", "/:/unscrobble"), recorded.map { path(it) })
+        recorded.forEach {
+            assertEquals("GET", it.method)
+            assertEquals("101", it.requestUrl?.queryParameter("key"))
+            assertEquals("com.plexapp.plugins.library", it.requestUrl?.queryParameter("identifier"))
+        }
+    }
+
+    @Test
+    fun selectStreamsPuts() = runTest {
+        route = { ok("") }
+        client.selectStreams(601, audioStreamId = 11, subtitleStreamId = 0)
+        val request = recorded.single()
+        assertEquals("PUT", request.method)
+        assertEquals("/library/parts/601", path(request))
+        assertEquals("allParts=1&audioStreamID=11&subtitleStreamID=0", request.requestUrl?.encodedQuery)
+    }
+
+    @Test
+    fun selectStreamsOmitsUnchangedKinds() = runTest {
+        route = { ok("") }
+        client.selectStreams(601, audioStreamId = null, subtitleStreamId = 13)
+        assertEquals("allParts=1&subtitleStreamID=13", recorded.single().requestUrl?.encodedQuery)
+    }
+
+    @Test
+    fun unauthorizedThrowsTyped() = runTest {
+        route = { MockResponse().setResponseCode(401) }
+        assertThrows(PlexUnauthorizedException::class.java) { kotlinx.coroutines.runBlocking { client.sections() } }
+    }
+
+    @Test
+    fun serverErrorMessageHasNoUrlOrToken() = runTest {
+        route = { MockResponse().setResponseCode(500) }
+        val error = assertThrows(java.io.IOException::class.java) { kotlinx.coroutines.runBlocking { client.sections() } }
+        assertFalse(error.message.orEmpty().contains(token))
+        assertFalse(error.message.orEmpty().contains("/library"))
+    }
+}

@@ -1,0 +1,7 @@
+{"MediaContainer":{"size":1,"Metadata":[
+{"ratingKey":"101","type":"movie","title":"Alpha Movie","year":2001,"summary":"A fake movie.","duration":5400000,"viewOffset":1200000,"librarySectionID":1,
+"Media":[{"id":501,"videoResolution":"1080","Part":[{"id":601,"Stream":[
+{"id":10,"streamType":1,"displayTitle":"1080p H.264"},
+{"id":11,"streamType":2,"displayTitle":"English (AC3 5.1)","selected":true},
+{"id":12,"streamType":2,"displayTitle":"French (AAC Stereo)"},
+{"id":13,"streamType":3,"displayTitle":"English (SRT)"}]}]}]}]}}
