@@ -6,6 +6,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -27,7 +29,7 @@ class SplitPlayButtonInDetailsBarTest {
     val rule = createComposeRule()
 
     private val model = PlayButtonModel(
-        label = "RESUME",
+        label = "Resume",
         how = "in the Plex app",
         default = PlayOption.RESUME,
         rows = listOf(
@@ -49,7 +51,8 @@ class SplitPlayButtonInDetailsBarTest {
         rule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
         rule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()
-        listOf("Resume", "Play from beginning", "Play in Plex app", "Audio and subtitles", "Mark as watched")
+        rule.onAllNodesWithText("Resume").assertCountEquals(2)
+        listOf("Play from beginning", "Play in Plex app", "Audio and subtitles", "Mark as watched")
             .forEach { rule.onNodeWithText(it).assertIsDisplayed() }
     }
 }

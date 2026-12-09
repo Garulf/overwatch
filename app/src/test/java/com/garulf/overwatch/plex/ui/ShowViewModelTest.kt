@@ -82,6 +82,16 @@ class ShowViewModelTest {
     }
 
     @Test
+    fun showsTheClearLogoOfTheShow() = runTest {
+        val library = library().apply {
+            onRefreshItem = { ItemRefresh.Ok(plexDetail(showItem()).copy(clearLogo = "/library/metadata/5/clearLogo/1")) }
+        }
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        assertEquals("/library/metadata/5/clearLogo/1", viewModel.state.value.clearLogo)
+    }
+
+    @Test
     fun withoutNextUpTheFirstSeasonIsShown() = runTest {
         val viewModel = viewModel(library(onDeck = null))
         advanceUntilIdle()
@@ -105,7 +115,7 @@ class ShowViewModelTest {
     fun splitButtonActsOnNextUp() = runTest {
         val viewModel = viewModel(library())
         advanceUntilIdle()
-        assertEquals("RESUME S3 E4", viewModel.state.value.model?.label)
+        assertEquals("Resume S3 E4", viewModel.state.value.model?.label)
         viewModel.play()
         advanceUntilIdle()
         assertEquals(listOf("plex:40", "plex:5"), recorded)

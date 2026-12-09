@@ -73,7 +73,7 @@ class DetailsViewModelTest {
         val viewModel = viewModel(library, cached.ratingKey)
         advanceUntilIdle()
         assertEquals(cached, viewModel.state.value.item)
-        assertEquals("RESUME", viewModel.state.value.model?.label)
+        assertEquals("Resume", viewModel.state.value.model?.label)
         assertNull(viewModel.state.value.detail)
         answer.complete(ItemRefresh.Ok(plexDetail(cached)))
         advanceUntilIdle()

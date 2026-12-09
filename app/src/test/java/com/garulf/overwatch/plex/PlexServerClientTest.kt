@@ -161,6 +161,14 @@ class PlexServerClientTest {
             detail.streams,
         )
         assertNull(detail.onDeck)
+        assertNull(detail.clearLogo)
+    }
+
+    @Test
+    fun detailParsesClearLogo() = runTest {
+        route = { ok(fixture("metadata-movie-logo.json")) }
+        val detail = checkNotNull(client.detail("101"))
+        assertEquals("/library/metadata/101/clearLogo/1700000000", detail.clearLogo)
     }
 
     @Test

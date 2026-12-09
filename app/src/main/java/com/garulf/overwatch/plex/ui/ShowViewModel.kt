@@ -44,6 +44,7 @@ data class ShowUiState(
     val model: PlayButtonModel?,
     val message: String?,
     val notFound: Boolean = false,
+    val clearLogo: String? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -59,6 +60,7 @@ class ShowViewModel(
     private val message = TransientMessage(viewModelScope)
     private val onDeck = MutableStateFlow<PlexItem?>(null)
     private val notFound = MutableStateFlow(false)
+    private val clearLogo = MutableStateFlow<String?>(null)
     private val loadFailed = MutableStateFlow(false)
     private val chosenSeason = MutableStateFlow<String?>(null)
 
@@ -110,9 +112,9 @@ class ShowViewModel(
         nextUp,
         model,
         shownMessage,
-        notFound,
-    ) { quad, next, model, shown, gone ->
-        ShowUiState(quad.show, quad.seasons, quad.selected, quad.episodes, next, model, shown, gone)
+        combine(notFound, clearLogo, ::Pair),
+    ) { quad, next, model, shown, (gone, logo) ->
+        ShowUiState(quad.show, quad.seasons, quad.selected, quad.episodes, next, model, shown, gone, logo)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
@@ -151,6 +153,7 @@ class ShowViewModel(
         when (val result = library.refreshItem(showKey, profile, includeOnDeck = true)) {
             is ItemRefresh.Ok -> {
                 onDeck.value = result.detail.onDeck
+                clearLogo.value = result.detail.clearLogo
                 notFound.value = false
                 loadFailed.value = false
             }

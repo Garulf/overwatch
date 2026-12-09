@@ -35,7 +35,7 @@ class SplitPlayButtonTest {
     private val picks = mutableListOf<PlayOption>()
 
     private val model = PlayButtonModel(
-        label = "RESUME",
+        label = "Resume",
         how = "in the Plex app",
         default = PlayOption.RESUME,
         rows = listOf(

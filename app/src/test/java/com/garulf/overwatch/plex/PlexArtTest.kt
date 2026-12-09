@@ -109,4 +109,13 @@ class PlexArtTest {
         val status = kotlinx.coroutines.flow.MutableStateFlow<PlexStatus>(PlexStatus.Loading)
         assertNull(awaitServerUri(uri, status, timeoutMs = 50))
     }
+
+    @Test
+    fun logoUrlUsesLogoSizeAndNoToken() {
+        val url = transcodeUrl(base, PlexArt("/library/metadata/7/clearLogo/1", PlexArtSizes.LOGO))
+        assertEquals(
+            "$base/photo/:/transcode?width=600&height=240&minSize=1&upscale=1&url=%2Flibrary%2Fmetadata%2F7%2FclearLogo%2F1",
+            url,
+        )
+    }
 }

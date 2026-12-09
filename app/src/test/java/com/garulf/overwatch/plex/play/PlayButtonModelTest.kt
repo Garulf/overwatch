@@ -1,6 +1,7 @@
 package com.garulf.overwatch.plex.play
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,7 +13,8 @@ class PlayButtonModelTest {
     @Test
     fun startedWithNoCapsReadsResumeAndOpensApp() {
         val model = playButtonModel(startedItem(), null, null, NO_CAPS)
-        assertEquals("RESUME", model.label)
+        assertEquals("Resume", model.label)
+        assertTrue(model.resuming)
         assertEquals(PlayOption.PLEX_APP, model.default)
         assertEquals(listOf(PlayOption.PLEX_APP), picks(model).map { it.option })
         assertEquals("in the Plex app", model.how)
@@ -39,7 +41,8 @@ class PlayButtonModelTest {
     @Test
     fun notStartedLabelIsPlay() {
         val model = playButtonModel(plexItem(), null, null, FULL_CAPS)
-        assertEquals("PLAY", model.label)
+        assertEquals("Play", model.label)
+        assertFalse(model.resuming)
         assertEquals(PlayRow.Pick(PlayOption.RESUME, "Play", null), picks(model).first())
         assertEquals(listOf(PlayOption.RESUME, PlayOption.PLEX_APP), picks(model).map { it.option })
     }
@@ -47,7 +50,8 @@ class PlayButtonModelTest {
     @Test
     fun storedFromStartChangesLabel() {
         val model = playButtonModel(startedItem(), null, PlayOption.FROM_START, FULL_CAPS)
-        assertEquals("PLAY", model.label)
+        assertEquals("Play", model.label)
+        assertFalse(model.resuming)
         assertEquals(PlayOption.FROM_START, model.default)
         assertEquals("from the start in the Plex app", model.how)
     }
@@ -61,7 +65,7 @@ class PlayButtonModelTest {
     @Test
     fun suffixOnShowPage() {
         val model = playButtonModel(startedItem(), null, null, FULL_CAPS, suffix = " S3 E4")
-        assertEquals("RESUME S3 E4", model.label)
+        assertEquals("Resume S3 E4", model.label)
         assertEquals("Resume S3 E4", picks(model).first().label)
     }
 

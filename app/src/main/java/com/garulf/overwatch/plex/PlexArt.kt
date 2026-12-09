@@ -18,6 +18,7 @@ object PlexArtSizes {
     val WIDE = ArtSize(774, 362)
     val EPISODE = ArtSize(384, 216)
     val HERO = ArtSize(1280, 720)
+    val LOGO = ArtSize(600, 240)
 }
 
 fun transcodeUrl(baseUri: String, art: PlexArt): String {

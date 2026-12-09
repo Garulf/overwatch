@@ -48,6 +48,7 @@ data class PlexDetail(
     val streams: List<PlexStream>,
     val versionCount: Int,
     val onDeck: PlexItem?,
+    val clearLogo: String? = null,
 )
 
 data class PlexSection(val key: String, val kind: PlexKind, val title: String)

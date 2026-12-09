@@ -21,6 +21,7 @@ data class PlayButtonModel(
     val how: String,
     val default: PlayOption,
     val rows: List<PlayRow>,
+    val resuming: Boolean = false,
 )
 
 fun playButtonModel(
@@ -33,13 +34,14 @@ fun playButtonModel(
     val started = item.viewOffsetMs > 0
     val picks = picks(item, started, caps, suffix)
     val default = picks.firstOrNull { it.option == stored }?.option ?: picks.first().option
-    val verb = if (started && default != PlayOption.FROM_START) "RESUME" else "PLAY"
+    val verb = if (started && default != PlayOption.FROM_START) "Resume" else "Play"
     val fromStart = if (default == PlayOption.FROM_START) "from the start " else ""
     return PlayButtonModel(
-        label = verb + suffix.uppercase(),
+        label = verb + suffix,
         how = fromStart + "in the Plex app",
         default = default,
         rows = picks + PlayRow.Divider + actions(item, detail),
+        resuming = verb == "Resume",
     )
 }
 

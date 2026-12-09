@@ -59,9 +59,13 @@ internal class ItemDto(
     val viewCount: Int? = null,
     val lastViewedAt: Long? = null,
     val viewedLeafCount: Int? = null,
+    @SerialName("Image") val images: List<ImageDto> = emptyList(),
     @SerialName("Media") val media: List<MediaDto> = emptyList(),
     @SerialName("OnDeck") val onDeck: OnDeckDto? = null,
 )
+
+@Serializable
+internal class ImageDto(val type: String? = null, val url: String? = null)
 
 @Serializable
 internal class OnDeckDto(@SerialName("Metadata") val metadata: JsonElement? = null)
@@ -140,6 +144,7 @@ internal fun parsePlexDetail(body: String): PlexDetail? {
         partId = part?.id,
         streams = part?.streams.orEmpty().mapNotNull { it.toStream() },
         versionCount = dto.media.size,
+        clearLogo = dto.images.firstOrNull { it.type == "clearLogo" }?.url,
         onDeck = dto.onDeck?.metadata?.firstObject()?.let { plexJson.decodeFromJsonElement<ItemDto>(it).toItem() },
     )
 }
