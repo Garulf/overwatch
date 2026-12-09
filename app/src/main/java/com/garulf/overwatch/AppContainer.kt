@@ -52,6 +52,7 @@ import java.time.ZoneId
 import java.util.Locale
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -135,11 +136,15 @@ class AppContainer(val context: Context) {
         scope = applicationScope,
     )
 
-    val plexAccount: StateFlow<PlexAccount?> by lazy {
+    private val plexAccountSource: Flow<PlexAccount?> by lazy {
         combine(settingsStore.settings, secretStore.plex) { settings, secrets ->
             val server = settings.plexServer
             if (server != null && secrets != null) PlexAccount(server, secrets) else null
-        }.stateIn(applicationScope, SharingStarted.Lazily, null)
+        }
+    }
+
+    val plexAccount: StateFlow<PlexAccount?> by lazy {
+        plexAccountSource.stateIn(applicationScope, SharingStarted.Lazily, null)
     }
 
     private val plexHttp by lazy {
@@ -162,7 +167,7 @@ class AppContainer(val context: Context) {
 
     val plexRepository by lazy {
         PlexRepository(
-            account = plexAccount,
+            account = plexAccountSource,
             serverFor = { uri, token -> PlexServerClient(plexHttp, uri, token, plexHeaders) },
             tv = plexTv,
             prober = ConnectionProber(HttpServerProbe(plexHttp, plexHeaders)),

@@ -85,16 +85,14 @@ class PlexRepository(
 
     private suspend fun onAccount(current: PlexAccount?) {
         if (current == null) {
-            knownMachineId = null
             rejected = null
             mutableServerUri.value = null
             mutableStatus.value = PlexStatus.SignedOut
-            cache.clearAll()
             return
         }
         val machineChanged = knownMachineId != null && knownMachineId != current.server.machineId
         if (machineChanged) cache.clearAll()
-        if (machineChanged || knownMachineId == null) mutableServerUri.value = current.server.preferredUri
+        if (machineChanged || mutableServerUri.value == null) mutableServerUri.value = current.server.preferredUri
         knownMachineId = current.server.machineId
         if (rejected != current.secrets) {
             rejected = null
@@ -102,6 +100,10 @@ class PlexRepository(
                 mutableStatus.value = PlexStatus.Ready
             }
         }
+    }
+
+    suspend fun signOut() {
+        cache.clearAll()
     }
 
     private val signedIn: Flow<Boolean> = account.map { it != null }.distinctUntilChanged()
@@ -219,6 +221,8 @@ class PlexRepository(
         throw e
     } catch (e: IOException) {
         null
+    } catch (e: IllegalArgumentException) {
+        null
     }
 
     private suspend fun <T> reprobe(
@@ -245,12 +249,20 @@ class PlexRepository(
         val candidates = connectionCandidates(match)
         val uri = prober.firstReachable(candidates, current.server.machineId) ?: return null
         val result = attempt(uri, token, block) ?: return null
-        saveServer(match.toServerConfig(uri))
+        saveQuietly(match.toServerConfig(uri))
         return result
     }
 
     private suspend fun saveIfChanged(server: PlexServerConfig, uri: String) {
-        if (server.preferredUri != uri) saveServer(server.copy(preferredUri = uri))
+        if (server.preferredUri != uri) saveQuietly(server.copy(preferredUri = uri))
+    }
+
+    private suspend fun saveQuietly(config: PlexServerConfig) {
+        try {
+            saveServer(config)
+        } catch (e: IOException) {
+            Log.d(TAG, "Could not save the Plex server address")
+        }
     }
 
     private companion object {

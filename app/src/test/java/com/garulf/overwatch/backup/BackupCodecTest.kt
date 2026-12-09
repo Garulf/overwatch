@@ -14,6 +14,46 @@ class BackupCodecTest {
          "profiles": []%s}
     """.trimIndent()
 
+    private val stage1Example = """
+{
+    "schemaVersion": 1,
+    "exportedAt": "2026-01-01T12:00:00Z",
+    "device": "ExampleTV",
+    "launcher": {
+        "location": {
+            "name": "Example City",
+            "region": "Example Region",
+            "country": "Example Country",
+            "latitude": 10.5,
+            "longitude": -20.25
+        },
+        "unit": "CELSIUS",
+        "lowEffects": false,
+        "appsOrder": "A_TO_Z"
+    },
+    "profiles": [
+        {
+            "id": "owner",
+            "apps": [
+                {
+                    "packageName": "com.example.player",
+                    "pinned": true,
+                    "hidden": false,
+                    "pinOrder": 0
+                },
+                {
+                    "packageName": "com.example.unused",
+                    "pinned": false,
+                    "hidden": true,
+                    "pinOrder": 0
+                }
+            ]
+        }
+    ],
+    "secrets": {}
+}
+    """.trimIndent()
+
     @Test
     fun newerSchemaRefused() {
         assertEquals(DecodeResult.TooNew(3), BackupCodec.decode(minimal.format(3, "")))
@@ -21,13 +61,9 @@ class BackupCodecTest {
 
     @Test
     fun version1FileImports() {
-        val result = BackupCodec.decode(minimal.format(1, ", \"secrets\": {}")) as DecodeResult.Ok
+        val result = BackupCodec.decode(stage1Example) as DecodeResult.Ok
         assertNull(result.backup.integrations.plex)
-    }
-
-    @Test
-    fun version3Refused() {
-        assertEquals(DecodeResult.TooNew(3), BackupCodec.decode(minimal.format(3, "")))
+        assertEquals("owner", result.backup.profiles.single().id)
     }
 
     @Test

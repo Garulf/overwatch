@@ -130,6 +130,12 @@ class PlexTvClientTest {
     }
 
     @Test
+    fun pinDtoToStringHidesToken() {
+        val dto = PinDto(id = 1, code = "ABCD", authToken = "test-account-token")
+        assertFalse(dto.toString().contains("test-account-token"))
+    }
+
+    @Test
     fun pinToStringRedactsToken() {
         val text = PlexPin(1, "ABCD", "test-account-token", 5).toString()
         assertFalse(text.contains("test-account-token"))

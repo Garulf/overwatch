@@ -109,7 +109,7 @@ class PlexServerClient(
     private suspend fun execute(builder: Request.Builder, allowNotFound: Boolean): String? =
         withContext(Dispatchers.IO) {
             val request = builder.build()
-            Log.d("PlexServer", redact("${request.method} ${request.url.encodedPath}", null))
+            Log.d("PlexServer", "${request.method} ${request.url.encodedPath}")
             http.newCall(request).execute().use { response ->
                 when {
                     response.code == 401 -> throw PlexUnauthorizedException()

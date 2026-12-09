@@ -54,7 +54,7 @@ class PlexTvClient(
     private suspend fun <T> send(builder: Request.Builder, serializer: KSerializer<T>): T =
         withContext(Dispatchers.IO) {
             val request = builder.build()
-            Log.d("PlexTv", redact("${request.method} ${request.url.encodedPath}", null))
+            Log.d("PlexTv", "${request.method} ${request.url.encodedPath}")
             http.newCall(request).execute().use { response ->
                 when {
                     response.code == 401 -> throw PlexUnauthorizedException()

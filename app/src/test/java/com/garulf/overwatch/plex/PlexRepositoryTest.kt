@@ -81,6 +81,24 @@ class PlexRepositoryTest {
         val repository: PlexRepository,
     )
 
+    private fun TestScope.repositoryOver(
+        account: kotlinx.coroutines.flow.Flow<PlexAccount?>,
+        env: Env,
+        cache: InMemoryPlexCache,
+        serverFor: (String, String) -> PlexServerApi = { uri, _ -> env.server(uri) },
+        saveServer: suspend (PlexServerConfig) -> Unit = { env.saved += it },
+    ) = PlexRepository(
+        account = account,
+        serverFor = serverFor,
+        tv = env.tv,
+        prober = ConnectionProber({ uri -> env.probed += uri; if (uri in env.reachable) machineId else null }),
+        cache = cache,
+        saveServer = saveServer,
+        clock = { now },
+        scope = backgroundScope,
+        io = StandardTestDispatcher(testScheduler),
+    )
+
     private fun TestScope.harness(
         account: PlexAccount?,
         cache: InMemoryPlexCache = InMemoryPlexCache(),
@@ -126,6 +144,7 @@ class PlexRepositoryTest {
     fun signedOutContinueIsEmpty() = runTest {
         val cache = InMemoryPlexCache().apply { replaceList("owner", ListKeys.CONTINUE, listOf(plexItem("1")), now) }
         val h = harness(null, cache)
+        assertEquals(listOf("1"), cache.observeList("owner", ListKeys.CONTINUE).first()?.map { it.ratingKey })
         assertEquals(emptyList<PlexItem>(), h.repository.continueWatching(profile).first())
         assertEquals(PlexStatus.SignedOut, h.repository.status.value)
         h.repository.refreshContinue(profile)
@@ -177,6 +196,8 @@ class PlexRepositoryTest {
         h.repository.refreshContinue(profile)
         assertEquals(1, env.continueCalls)
         assertEquals(1, env.resourcesCalls)
+        assertTrue(env.probed.indexOf(newLan) > env.probed.indexOf(config().connections.last()))
+        assertEquals(config().connections.toSet(), env.probed.take(config().connections.size).toSet())
         assertEquals(listOf(newLan), env.saved.map { it.preferredUri })
         assertEquals(newLan, h.repository.serverUri.value)
         assertEquals(PlexStatus.Ready, h.repository.status.value)
@@ -227,12 +248,79 @@ class PlexRepositoryTest {
     }
 
     @Test
-    fun signOutClearsCache() = runTest {
+    fun explicitSignOutClearsCache() = runTest {
+        val h = harness(signedIn())
+        h.repository.signOut()
+        assertEquals(1, h.cache.clearCount)
+    }
+
+    @Test
+    fun transientNullAccountDoesNotClearCache() = runTest {
         val h = harness(signedIn())
         h.account.value = null
         runCurrent()
-        assertEquals(1, h.cache.clearCount)
+        assertEquals(0, h.cache.clearCount)
         assertEquals(PlexStatus.SignedOut, h.repository.status.value)
+        h.account.value = signedIn()
+        runCurrent()
+        assertEquals(0, h.cache.clearCount)
+        assertEquals(PlexStatus.Ready, h.repository.status.value)
+    }
+
+    @Test
+    fun startupDoesNotClearCache() = runTest {
+        val cache = InMemoryPlexCache().apply { replaceList("owner", ListKeys.CONTINUE, listOf(plexItem("9")), 0) }
+        val env = Env().apply { reachable += lan }
+        val loading = kotlinx.coroutines.flow.flow<PlexAccount?> {
+            kotlinx.coroutines.delay(500)
+            emit(signedIn())
+        }
+        val repository = repositoryOver(loading, env, cache)
+        runCurrent()
+        repository.refreshContinue(profile, maxAgeMs = 0)
+        assertEquals(0, cache.clearCount)
+        assertEquals(1, env.continueCalls)
+        assertEquals(listOf("1"), repository.continueWatching(profile).first().map { it.ratingKey })
+    }
+
+    @Test
+    fun importOtherServerWithoutSecretsNeedsSignIn() = runTest {
+        val env = Env().apply { reachable += lan; failure = PlexUnauthorizedException() }
+        val other = PlexAccount(config("ffffffffffffffffffffffffffffffffffffffff"), secrets)
+        val h = harness(signedIn(), env = env)
+        h.account.value = other
+        runCurrent()
+        h.repository.refreshContinue(profile)
+        assertEquals(PlexStatus.NeedsSignIn, h.repository.status.value)
+    }
+
+    @Test
+    fun badUriIsAFailedCandidate() = runTest {
+        val env = Env().apply { reachable += lan }
+        val bad = PlexAccount(PlexServerConfig(machineId, "Test Server", listOf("not a uri", lan), "not a uri"), secrets)
+        val repository = repositoryOver(
+            MutableStateFlow<PlexAccount?>(bad), env, InMemoryPlexCache(),
+            serverFor = { uri, _ -> require(uri.startsWith("http")) { "bad uri" }; env.server(uri) },
+        )
+        runCurrent()
+        repository.refreshContinue(profile)
+        assertEquals(1, env.continueCalls)
+        assertEquals(PlexStatus.Ready, repository.status.value)
+        assertEquals(listOf(lan), env.saved.map { it.preferredUri })
+    }
+
+    @Test
+    fun failingSaveServerDoesNotFailTheRefresh() = runTest {
+        val env = Env().apply { reachable += newLan }
+        val account = PlexAccount(PlexServerConfig(machineId, "Test Server", listOf(newLan), lan), secrets)
+        val repository = repositoryOver(
+            MutableStateFlow<PlexAccount?>(account), env, InMemoryPlexCache(),
+            saveServer = { throw IOException("disk") },
+        )
+        runCurrent()
+        repository.refreshContinue(profile)
+        assertEquals(1, env.continueCalls)
+        assertEquals(PlexStatus.Ready, repository.status.value)
     }
 
     @Test

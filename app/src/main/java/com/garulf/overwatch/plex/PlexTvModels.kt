@@ -39,4 +39,7 @@ internal data class PinDto(
     val expiresIn: Long? = null,
     val createdAt: String? = null,
     val expiresAt: String? = null,
-)
+) {
+    override fun toString(): String =
+        "PinDto(id=$id, code=$code, authToken=${if (authToken == null) "null" else "***"})"
+}
