@@ -145,6 +145,17 @@ class PlexRepositoryTest {
     }
 
     @Test
+    fun statusIsLoadingUntilFirstAccountEmission() = runTest {
+        val account = kotlinx.coroutines.flow.MutableSharedFlow<PlexAccount?>()
+        val repository = repositoryOver(account, Env(), InMemoryPlexCache())
+        runCurrent()
+        assertEquals(PlexStatus.Loading, repository.status.value)
+        account.emit(signedIn())
+        runCurrent()
+        assertEquals(PlexStatus.Ready, repository.status.value)
+    }
+
+    @Test
     fun signedOutContinueIsEmpty() = runTest {
         val cache = InMemoryPlexCache().apply { replaceList("owner", ListKeys.CONTINUE, listOf(plexItem("1")), now) }
         val h = harness(null, cache)

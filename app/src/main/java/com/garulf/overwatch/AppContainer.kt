@@ -34,6 +34,7 @@ import com.garulf.overwatch.plex.PlexRefreshWorker
 import com.garulf.overwatch.plex.PlexRepository
 import com.garulf.overwatch.plex.PlexServerClient
 import com.garulf.overwatch.plex.PlexSignIn
+import com.garulf.overwatch.plex.storePlexSignIn
 import com.garulf.overwatch.plex.PlexTvClient
 import com.garulf.overwatch.plex.RoomPlexCache
 import com.garulf.overwatch.profile.DEFAULT_PROFILE
@@ -229,18 +230,19 @@ class AppContainer(val context: Context) {
             tv = plexTv,
             prober = ConnectionProber(HttpServerProbe(plexHttp, plexHeaders)),
             save = { server, secrets ->
-                secretStore.setPlex(secrets)
-                settingsStore.setPlexServer(server)
+                storePlexSignIn(server, secrets, settingsStore::setPlexServer, secretStore::setPlex)
             },
             clock = System::currentTimeMillis,
             scope = applicationScope,
         )
     }
 
-    suspend fun signOutOfPlex() {
-        secretStore.setPlex(null)
-        settingsStore.setPlexServer(null)
-        plexRepository.signOut()
+    fun signOutOfPlex() {
+        applicationScope.launch {
+            settingsStore.setPlexServer(null)
+            secretStore.setPlex(null)
+            plexRepository.signOut()
+        }
     }
 
     val backdropArtLoader = BackdropArtLoader(context, imageLoader)

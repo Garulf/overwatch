@@ -107,6 +107,7 @@ fun SettingsScreen(
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun CategoryColumn(
     selected: SettingsCategory,
@@ -114,6 +115,7 @@ private fun CategoryColumn(
     onEnterRows: () -> Unit,
     onOpenMenu: () -> Unit,
 ) {
+    val selectedItem = remember { FocusRequester() }
     Column(
         Modifier
             .width(180.dp)
@@ -124,17 +126,24 @@ private fun CategoryColumn(
                 }
                 handled
             }
-            .focusRestorer()
+            .focusRestorer { selectedItem }
             .focusGroup(),
     ) {
         SettingsCategory.entries.forEach { category ->
-            CategoryItem(category, selected == category, onSelect = { onSelect(category) }, onClick = onEnterRows)
+            val requester = if (selected == category) Modifier.focusRequester(selectedItem) else Modifier
+            CategoryItem(category, selected == category, onSelect = { onSelect(category) }, onClick = onEnterRows, modifier = requester)
         }
     }
 }
 
 @Composable
-private fun CategoryItem(category: SettingsCategory, selected: Boolean, onSelect: () -> Unit, onClick: () -> Unit) {
+private fun CategoryItem(
+    category: SettingsCategory,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var focused by remember { mutableStateOf(false) }
     val fill = when {
         focused -> FocusedFill
@@ -142,7 +151,7 @@ private fun CategoryItem(category: SettingsCategory, selected: Boolean, onSelect
         else -> Color.Transparent
     }
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = 33.dp)
             .onFocusChanged {

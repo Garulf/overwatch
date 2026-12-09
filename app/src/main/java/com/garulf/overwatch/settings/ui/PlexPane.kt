@@ -31,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.Text
 import com.garulf.overwatch.backup.share.qrBitmap
 import com.garulf.overwatch.plex.PLEX_LINK_PROMPT
@@ -74,6 +77,7 @@ data class PlexActions(
 }
 
 internal fun plexSubtitle(status: PlexStatus, serverName: String?): String = when (status) {
+    PlexStatus.Loading -> ""
     PlexStatus.SignedOut -> "Not signed in"
     PlexStatus.Ready -> serverName?.let { "Connected to $it" } ?: "Connected"
     PlexStatus.Unreachable -> "Server unreachable"
@@ -96,12 +100,25 @@ internal fun PlexIntegration(actions: PlexActions) {
 
     val closePanel = {
         panelOpen = false
+        refocusRow = true
         actions.cancel()
     }
+    val currentClosePanel by rememberUpdatedState(closePanel)
     BackHandler(enabled = panelOpen, onBack = closePanel)
-    DisposableEffect(Unit) { onDispose { cancel() } }
-    LaunchedEffect(state) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && panelOpen) currentClosePanel()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            cancel()
+        }
+    }
+    LaunchedEffect(state::class) {
         if (state is SignInState.Connected) panelOpen = false
+        if (panelOpen || state is SignInState.Connected) refocusRow = true
     }
     LaunchedEffect(refocusRow, status) {
         if (!refocusRow) return@LaunchedEffect
@@ -116,6 +133,7 @@ internal fun PlexIntegration(actions: PlexActions) {
         modifier = Modifier.focusRequester(plexRow),
         onClick = {
             when {
+                status == PlexStatus.Loading -> Unit
                 panelOpen -> closePanel()
                 status == PlexStatus.SignedOut || status == PlexStatus.NeedsSignIn -> {
                     panelOpen = true

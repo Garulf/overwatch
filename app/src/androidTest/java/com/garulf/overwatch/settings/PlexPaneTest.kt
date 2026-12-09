@@ -2,6 +2,8 @@ package com.garulf.overwatch.settings
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
@@ -46,5 +48,26 @@ class PlexPaneTest {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
         assertEquals(before + 1, cancels)
+    }
+
+    @Test
+    fun stoppingTheActivityCancelsSignIn() {
+        val owner = object : androidx.lifecycle.LifecycleOwner {
+            val registry = androidx.lifecycle.LifecycleRegistry.createUnsafe(this)
+            override val lifecycle get() = registry
+        }
+        rule.runOnUiThread { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
+        val shown = SignInState.ShowCode("ABCD", System.currentTimeMillis() + 15 * 60_000L)
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.lifecycle.compose.LocalLifecycleOwner provides owner,
+            ) { PlexIntegration(actions(shown)) }
+        }
+        rule.onNodeWithText("Plex").performClick()
+        val before = cancels
+        rule.runOnUiThread { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.CREATED }
+        rule.waitForIdle()
+        assertEquals(before + 1, cancels)
+        rule.onAllNodesWithText("ABCD").assertCountEquals(0)
     }
 }

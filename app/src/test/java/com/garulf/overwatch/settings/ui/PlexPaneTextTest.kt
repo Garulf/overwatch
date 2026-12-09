@@ -14,6 +14,11 @@ class PlexPaneTextTest {
     }
 
     @Test
+    fun loadingShowsNoSubtitle() {
+        assertEquals("", plexSubtitle(PlexStatus.Loading, null))
+    }
+
+    @Test
     fun minutesRoundUpAndNeverShowZero() {
         assertEquals(15, minutesLeft(15 * 60_000L, 0))
         assertEquals(1, minutesLeft(30_000L, 0))

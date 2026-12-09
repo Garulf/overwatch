@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 sealed interface PlexStatus {
+    data object Loading : PlexStatus
     data object SignedOut : PlexStatus
     data object Ready : PlexStatus
     data object Unreachable : PlexStatus
@@ -71,7 +72,7 @@ class PlexRepository(
     private val loadMachineId: suspend () -> String? = { null },
     private val saveMachineId: suspend (String) -> Unit = {},
 ) : PlexLibrary {
-    private val mutableStatus = MutableStateFlow<PlexStatus>(PlexStatus.SignedOut)
+    private val mutableStatus = MutableStateFlow<PlexStatus>(PlexStatus.Loading)
     override val status: StateFlow<PlexStatus> = mutableStatus
 
     private val mutableServerUri = MutableStateFlow<String?>(null)
@@ -100,7 +101,7 @@ class PlexRepository(
         knownMachineId = current.server.machineId
         if (rejected != current.secrets) {
             rejected = null
-            if (mutableStatus.value is PlexStatus.SignedOut || mutableStatus.value is PlexStatus.NeedsSignIn) {
+            if (mutableStatus.value.let { it is PlexStatus.SignedOut || it is PlexStatus.NeedsSignIn || it is PlexStatus.Loading }) {
                 mutableStatus.value = PlexStatus.Ready
             }
         }

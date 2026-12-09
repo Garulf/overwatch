@@ -158,7 +158,7 @@ class MainActivity : ComponentActivity() {
                     start = container.plexSignIn::start,
                     cancel = container.plexSignIn::cancel,
                     choose = container.plexSignIn::choose,
-                    signOut = { lifecycleScope.launch { container.signOutOfPlex() } },
+                    signOut = container::signOutOfPlex,
                 ),
                 backup = BackupActions(
                     folderPath = container.backupManager.folderPath,
