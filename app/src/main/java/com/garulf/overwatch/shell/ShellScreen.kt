@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SnapEasing
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -41,6 +42,7 @@ fun ShellScreen(
     search: @Composable () -> Unit,
     power: @Composable () -> Unit,
     page: @Composable (Page) -> Unit = {},
+    library: @Composable (kind: PlexKind, overlayOpen: Boolean) -> Unit = { _, _ -> },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val menuOpen = state.overlay == Overlay.Menu
@@ -86,7 +88,7 @@ fun ShellScreen(
             val pageKeys = state.pages.mapIndexed { index, page -> "$index:$page" }
             if (topPage == null) {
                 stateHolder.SaveableStateProvider(state.section.name) {
-                    SectionContent(state.section, overlayOpen, openMenu, home, apps, settings)
+                    SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library)
                 }
             } else {
                 stateHolder.SaveableStateProvider(pageKeys.last()) { page(topPage) }
@@ -136,14 +138,15 @@ private fun SectionContent(
     home: @Composable (overlayOpen: Boolean) -> Unit,
     apps: @Composable (overlayOpen: Boolean) -> Unit,
     settings: @Composable (onOpenMenu: () -> Unit) -> Unit,
+    library: @Composable (kind: PlexKind, overlayOpen: Boolean) -> Unit,
 ) {
     when (section) {
         Section.HOME -> home(overlayOpen)
         Section.APPS -> apps(overlayOpen)
         Section.SETTINGS -> settings(openMenu)
         Section.GAMES -> ComingLater("Games", "Your Steam games show up here once Steam is connected.", openMenu)
-        Section.MOVIES -> ComingLater("Movies", "Shows up here once Plex is connected.", openMenu)
-        Section.TV_SHOWS -> ComingLater("TV Shows", "Shows up here once Plex is connected.", openMenu)
+        Section.MOVIES -> library(PlexKind.MOVIE, overlayOpen)
+        Section.TV_SHOWS -> library(PlexKind.SHOW, overlayOpen)
         Section.YOUTUBE -> ComingLater(
             "YouTube",
             "New uploads from your channels show up here once YouTube is set up.",

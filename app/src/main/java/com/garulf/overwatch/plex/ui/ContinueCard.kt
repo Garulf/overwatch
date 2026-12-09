@@ -1,0 +1,94 @@
+package com.garulf.overwatch.plex.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import coil3.ImageLoader
+import coil3.compose.AsyncImage
+import com.garulf.overwatch.home.focusRing
+import com.garulf.overwatch.plex.PlexArt
+import com.garulf.overwatch.plex.PlexArtSizes
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.play.formatTimeLeft
+import com.garulf.overwatch.plex.widePath
+import com.garulf.overwatch.ui.theme.OverwatchColors
+
+private val CARD_WIDTH = 190.dp
+private val CARD_HEIGHT = 107.dp
+private const val FOCUSED_SCALE = 1.03f
+
+fun continueTag(ratingKey: String) = "continue-$ratingKey"
+
+fun continueLabel(item: PlexItem): String =
+    if (item.kind == PlexKind.EPISODE) "S${item.parentIndex ?: 0} · E${item.index ?: 0}" else "FILM"
+
+fun continueFoot(item: PlexItem): String? =
+    formatTimeLeft(item)?.takeIf { item.viewOffsetMs > 0 }?.let { "LEFT ${it.lowercase()}" }
+
+@Composable
+fun ContinueCard(
+    item: PlexItem,
+    imageLoader: ImageLoader,
+    onClick: () -> Unit,
+    onFocused: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Column(
+        modifier
+            .testTag(continueTag(item.ratingKey))
+            .width(CARD_WIDTH)
+            .scale(if (focused) FOCUSED_SCALE else 1f)
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .clickable(interactionSource = null, indication = null, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(
+            text = continueLabel(item),
+            color = OverwatchColors.Muted,
+            fontSize = 7.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.1.sp,
+        )
+        Box(Modifier.size(CARD_WIDTH, CARD_HEIGHT).focusRing(focused).clip(RectangleShape).background(OverwatchColors.Card)) {
+            AsyncImage(
+                model = widePath(item)?.let { PlexArt(it, PlexArtSizes.WIDE) },
+                contentDescription = null,
+                imageLoader = imageLoader,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            ProgressBar(progressOf(item), Modifier.align(Alignment.BottomStart))
+        }
+        Text(text = item.continueTitle(), color = OverwatchColors.Text, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        continueFoot(item)?.let { Text(text = it, color = OverwatchColors.Muted, fontSize = 7.sp, maxLines = 1) }
+    }
+}
+
+private fun PlexItem.continueTitle(): String = if (kind == PlexKind.EPISODE) grandparentTitle ?: title else title

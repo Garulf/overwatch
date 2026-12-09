@@ -23,16 +23,26 @@ class FakePlexLibrary(vararg cached: PlexItem) : PlexLibrary {
     val watchedCalls = mutableListOf<Pair<String, Boolean>>()
     val streamCalls = mutableListOf<Triple<Long, Long?, Long?>>()
 
-    override val status: StateFlow<PlexStatus> = MutableStateFlow(PlexStatus.Ready)
+    val libraryItems = MutableStateFlow<List<PlexItem>?>(null)
+    val continueItems = MutableStateFlow<List<PlexItem>>(emptyList())
+    val libraryRefreshAges = mutableListOf<Long>()
+    val continueRefreshes = mutableListOf<Long>()
+
+    override val status = MutableStateFlow<PlexStatus>(PlexStatus.Ready)
     override val serverUri: StateFlow<String?> = MutableStateFlow(null)
 
-    override fun continueWatching(profile: ProfileId): Flow<List<PlexItem>> = flowOf(emptyList())
-    override fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> = flowOf(null)
+    override fun continueWatching(profile: ProfileId): Flow<List<PlexItem>> = continueItems
+    override fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> = libraryItems
     override fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?> = flowOf(null)
     override fun item(ratingKey: String, profile: ProfileId): Flow<PlexItem?> = items.map { it[ratingKey] }
 
-    override suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long) = Unit
-    override suspend fun refreshLibraries(profile: ProfileId, maxAgeMs: Long) = Unit
+    override suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long) {
+        continueRefreshes += maxAgeMs
+    }
+
+    override suspend fun refreshLibraries(profile: ProfileId, maxAgeMs: Long) {
+        libraryRefreshAges += maxAgeMs
+    }
     override suspend fun refreshChildren(ratingKey: String, profile: ProfileId, maxAgeMs: Long) = Unit
 
     override suspend fun refreshItem(ratingKey: String, profile: ProfileId, includeOnDeck: Boolean): ItemRefresh =

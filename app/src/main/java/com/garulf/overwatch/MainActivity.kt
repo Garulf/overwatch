@@ -32,6 +32,7 @@ import com.garulf.overwatch.search.SearchScreen
 import com.garulf.overwatch.search.SearchViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garulf.overwatch.plex.ui.DetailsPage
+import com.garulf.overwatch.plex.ui.LibraryScreen
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.garulf.overwatch.shell.Page
@@ -139,6 +140,20 @@ class MainActivity : ComponentActivity() {
                         search = { SearchScreen(viewModel = searchViewModel, imageLoader = container.imageLoader) },
                         power = { PowerMenu(powerController, onClose = { viewModel.dispatch(ShellEvent.Back) }) },
                         page = { page -> PageHost(page) },
+                        library = { kind, overlayOpen ->
+                            LibraryScreen(
+                                kind = kind,
+                                viewModel = viewModel(
+                                    key = "library:${kind.name}",
+                                    factory = container.libraryViewModelFactory(kind),
+                                ),
+                                imageLoader = container.imageLoader,
+                                overlayOpen = overlayOpen,
+                                onOpenMenu = { viewModel.dispatch(ShellEvent.OpenMenu) },
+                                onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
+                                onSignIn = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
+                            )
+                        },
                     )
                     MessageBar(message, Modifier.align(Alignment.BottomCenter))
                 }

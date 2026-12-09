@@ -1,0 +1,96 @@
+package com.garulf.overwatch.plex.ui
+
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.PlexStatus
+import com.garulf.overwatch.plex.play.plexItem
+import com.garulf.overwatch.profile.ProfileId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LibraryViewModelTest {
+    private val profile = ProfileId("owner")
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(StandardTestDispatcher())
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun TestScope.viewModel(library: FakePlexLibrary, kind: PlexKind = PlexKind.MOVIE): LibraryViewModel {
+        val viewModel = LibraryViewModel(kind, profile, library)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+        return viewModel
+    }
+
+    @Test
+    fun signedOutState() = runTest {
+        val library = FakePlexLibrary().apply { status.value = PlexStatus.SignedOut }
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.items)
+        assertEquals(PlexStatus.SignedOut, viewModel.state.value.status)
+    }
+
+    @Test
+    fun unreachableKeepsItems() = runTest {
+        val cached = plexItem(ratingKey = "1")
+        val library = FakePlexLibrary().apply { libraryItems.value = listOf(cached) }
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        library.status.value = PlexStatus.Unreachable
+        advanceUntilIdle()
+        assertEquals(listOf(cached), viewModel.state.value.items)
+        assertEquals(PlexStatus.Unreachable, viewModel.state.value.status)
+    }
+
+    @Test
+    fun openRefreshesWithFifteenMinutes() = runTest {
+        val library = FakePlexLibrary()
+        viewModel(library)
+        advanceUntilIdle()
+        assertEquals(listOf(900_000L), library.libraryRefreshAges)
+    }
+
+    @Test
+    fun setSortReordersItems() = runTest {
+        val library = FakePlexLibrary().apply {
+            libraryItems.value = listOf(
+                plexItem(ratingKey = "b").copy(title = "Bravo"),
+                plexItem(ratingKey = "a").copy(title = "Alpha"),
+            )
+        }
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        viewModel.setSort(LibrarySort.A_TO_Z)
+        advanceUntilIdle()
+        assertEquals(listOf("a", "b"), viewModel.state.value.items?.map { it.ratingKey })
+    }
+
+    @Test
+    fun continueItemsMatchKind() = runTest {
+        val film = plexItem(ratingKey = "f")
+        val episode = plexItem(ratingKey = "e", kind = PlexKind.EPISODE)
+        val library = FakePlexLibrary().apply { continueItems.value = listOf(film, episode) }
+        val viewModel = viewModel(library, PlexKind.SHOW)
+        advanceUntilIdle()
+        assertEquals(listOf(episode), viewModel.state.value.continueItems)
+    }
+}
