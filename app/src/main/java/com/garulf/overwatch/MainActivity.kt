@@ -8,6 +8,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
+import com.garulf.overwatch.apps.ui.AppsScreen
+import com.garulf.overwatch.apps.ui.AppsViewModel
 import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.shell.ComingLater
@@ -23,6 +25,8 @@ class MainActivity : ComponentActivity() {
     private val viewModel: ShellViewModel by viewModels {
         ShellViewModel.Factory(container.settingsStore.settings.map { it.lowEffects })
     }
+
+    private val appsViewModel: AppsViewModel by viewModels { container.appsViewModelFactory() }
 
     private val homeViewModel: HomeViewModel by viewModels { container.homeViewModelFactory() }
 
@@ -47,7 +51,13 @@ class MainActivity : ComponentActivity() {
                             onShellEvent = viewModel::dispatch,
                         )
                     },
-                    apps = { Placeholder("Apps") },
+                    apps = {
+                        AppsScreen(
+                            viewModel = appsViewModel,
+                            imageLoader = container.imageLoader,
+                            onOpenMenu = { viewModel.dispatch(ShellEvent.OpenMenu) },
+                        )
+                    },
                     settings = { Placeholder("Settings") },
                     quickAccess = { Placeholder("Quick access") },
                     search = { Placeholder("Search") },

@@ -13,4 +13,7 @@ interface AppPrefDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(pref: AppPref)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(prefs: List<AppPref>)
 }

@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.garulf.overwatch.shelf.AppOrder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
@@ -14,7 +15,9 @@ object SettingsKeys {
     val TEMPERATURE_UNIT = stringPreferencesKey("temperature_unit")
     val LOW_EFFECTS = booleanPreferencesKey("low_effects")
 
-    val all: List<Preferences.Key<*>> = listOf(LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS)
+    val APPS_ORDER = stringPreferencesKey("apps_order")
+
+    val all: List<Preferences.Key<*>> = listOf(LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER)
 }
 
 class SettingsStore(
@@ -26,6 +29,7 @@ class SettingsStore(
             location = prefs[SettingsKeys.LOCATION_JSON]?.let(::decodeLocation),
             unit = prefs[SettingsKeys.TEMPERATURE_UNIT]?.let(::decodeUnit) ?: defaultUnit,
             lowEffects = prefs[SettingsKeys.LOW_EFFECTS] ?: false,
+            appsOrder = prefs[SettingsKeys.APPS_ORDER]?.let(::decodeAppOrder) ?: AppOrder.A_TO_Z,
         )
     }
 
@@ -46,6 +50,13 @@ class SettingsStore(
     suspend fun setLowEffects(enabled: Boolean) {
         dataStore.edit { it[SettingsKeys.LOW_EFFECTS] = enabled }
     }
+
+    suspend fun setAppsOrder(order: AppOrder) {
+        dataStore.edit { it[SettingsKeys.APPS_ORDER] = order.name }
+    }
+
+    private fun decodeAppOrder(name: String): AppOrder? =
+        AppOrder.entries.firstOrNull { it.name == name }
 
     private fun decodeLocation(json: String): GeoLocation? =
         runCatching { Json.decodeFromString(GeoLocation.serializer(), json) }.getOrNull()

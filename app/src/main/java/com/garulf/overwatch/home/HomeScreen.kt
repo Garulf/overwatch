@@ -215,7 +215,7 @@ private fun NowLine(entry: ShelfEntry?, statLine: (ShelfEntry) -> String, modifi
 }
 
 @Composable
-private fun MessageBar(message: String?, modifier: Modifier) {
+fun MessageBar(message: String?, modifier: Modifier) {
     var lastMessage by remember { mutableStateOf("") }
     if (message != null) lastMessage = message
     AnimatedVisibility(visible = message != null, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {

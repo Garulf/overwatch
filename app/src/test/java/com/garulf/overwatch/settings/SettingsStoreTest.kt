@@ -1,6 +1,7 @@
 package com.garulf.overwatch.settings
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.garulf.overwatch.shelf.AppOrder
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -26,6 +27,7 @@ class SettingsStoreTest {
         assertNull(settings.location)
         assertEquals(TemperatureUnit.FAHRENHEIT, settings.unit)
         assertEquals(false, settings.lowEffects)
+        assertEquals(AppOrder.A_TO_Z, settings.appsOrder)
     }
 
     @Test
@@ -35,7 +37,11 @@ class SettingsStoreTest {
         store.setLocation(place)
         store.setUnit(TemperatureUnit.CELSIUS)
         store.setLowEffects(true)
-        assertEquals(LauncherSettings(place, TemperatureUnit.CELSIUS, true), store.settings.first())
+        store.setAppsOrder(AppOrder.MOST_USED)
+        assertEquals(
+            LauncherSettings(place, TemperatureUnit.CELSIUS, true, AppOrder.MOST_USED),
+            store.settings.first(),
+        )
         store.setLocation(null)
         assertNull(store.settings.first().location)
     }
@@ -43,9 +49,9 @@ class SettingsStoreTest {
     @Test
     fun everyKeyIsListed() {
         assertEquals(
-            setOf("location_json", "temperature_unit", "low_effects"),
+            setOf("location_json", "temperature_unit", "low_effects", "apps_order"),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertTrue(SettingsKeys.all.size == 3)
+        assertTrue(SettingsKeys.all.size == 4)
     }
 }

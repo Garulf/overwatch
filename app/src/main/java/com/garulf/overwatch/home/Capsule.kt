@@ -38,7 +38,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -157,19 +159,41 @@ private fun IconArt(app: LaunchableApp, imageLoader: ImageLoader) {
 @Composable
 private fun WideArt(app: LaunchableApp, tint: Color, imageLoader: ImageLoader) {
     Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(CAPSULE_FOCUSED_WIDTH).fillMaxHeight()) {
+        BannerArt(
+            app = app,
+            tint = tint,
+            imageLoader = imageLoader,
+            style = BannerArtStyle(iconSize = 80.dp, labelSize = 26.sp, padding = 32.dp, gap = 24.dp),
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+class BannerArtStyle(val iconSize: Dp, val labelSize: TextUnit, val padding: Dp, val gap: Dp)
+
+/** Icon and label on a tinted card, covered by the banner when the app has one. */
+@Composable
+fun BannerArt(
+    app: LaunchableApp,
+    tint: Color,
+    imageLoader: ImageLoader,
+    style: BannerArtStyle,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Brush.linearGradient(listOf(lerp(tint, Color.Black, 0.6f), tint)))
-                .padding(horizontal = 32.dp),
+                .padding(horizontal = style.padding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            horizontalArrangement = Arrangement.spacedBy(style.gap),
         ) {
-            AppIcon(app, imageLoader, Modifier.size(80.dp))
+            AppIcon(app, imageLoader, Modifier.size(style.iconSize))
             Text(
                 text = app.label,
                 color = OverwatchColors.Text,
-                fontSize = 26.sp,
+                fontSize = style.labelSize,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -186,7 +210,7 @@ private fun WideArt(app: LaunchableApp, tint: Color, imageLoader: ImageLoader) {
 }
 
 @Composable
-private fun AppIcon(app: LaunchableApp, imageLoader: ImageLoader, modifier: Modifier) {
+fun AppIcon(app: LaunchableApp, imageLoader: ImageLoader, modifier: Modifier) {
     AsyncImage(
         model = app.artKey(ArtKind.ICON),
         contentDescription = null,

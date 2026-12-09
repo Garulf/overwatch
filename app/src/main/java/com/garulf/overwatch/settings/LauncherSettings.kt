@@ -1,5 +1,6 @@
 package com.garulf.overwatch.settings
 
+import com.garulf.overwatch.shelf.AppOrder
 import java.util.Locale
 import kotlinx.serialization.Serializable
 
@@ -26,4 +27,5 @@ data class LauncherSettings(
     val location: GeoLocation?,
     val unit: TemperatureUnit,
     val lowEffects: Boolean,
+    val appsOrder: AppOrder = AppOrder.A_TO_Z,
 )

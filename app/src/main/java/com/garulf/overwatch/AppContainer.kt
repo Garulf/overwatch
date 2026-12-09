@@ -8,6 +8,7 @@ import com.garulf.overwatch.apps.AppArtFetcher
 import com.garulf.overwatch.apps.AppArtKeyer
 import com.garulf.overwatch.apps.AppRepository
 import com.garulf.overwatch.apps.PackageManagerAppSource
+import com.garulf.overwatch.apps.ui.AppsViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import com.garulf.overwatch.data.OverwatchDatabase
@@ -77,6 +78,19 @@ class AppContainer(val context: Context) {
     val backdropArtLoader = BackdropArtLoader(context, imageLoader)
 
     val network = networkStatus(context)
+
+    fun appsViewModelFactory() = AppsViewModel.Factory {
+        val prefDao = database.appPrefDao()
+        AppsViewModel(
+            apps = appRepository.apps,
+            launchStats = database.launchDao().observe(DEFAULT_PROFILE.value),
+            appPrefs = prefDao.observe(DEFAULT_PROFILE.value),
+            storedOrder = settingsStore.settings.map { it.appsOrder },
+            saveOrder = settingsStore::setAppsOrder,
+            savePrefs = prefDao::upsertAll,
+            launchApp = { appLauncher.launch(it, DEFAULT_PROFILE) },
+        )
+    }
 
     fun homeViewModelFactory() = HomeViewModel.Factory {
         HomeViewModel(
