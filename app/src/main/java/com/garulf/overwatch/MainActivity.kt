@@ -12,6 +12,8 @@ import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.apps.ui.AppsViewModel
 import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.home.HomeViewModel
+import com.garulf.overwatch.search.SearchScreen
+import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.shell.ComingLater
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
@@ -27,6 +29,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private val appsViewModel: AppsViewModel by viewModels { container.appsViewModelFactory() }
+
+    private val searchViewModel: SearchViewModel by viewModels { container.searchViewModelFactory() }
 
     private val homeViewModel: HomeViewModel by viewModels { container.homeViewModelFactory() }
 
@@ -62,7 +66,7 @@ class MainActivity : ComponentActivity() {
                     },
                     settings = { onOpenMenu -> Placeholder("Settings", onOpenMenu) },
                     quickAccess = { Placeholder("Quick access") },
-                    search = { Placeholder("Search") },
+                    search = { SearchScreen(viewModel = searchViewModel, imageLoader = container.imageLoader) },
                     power = { Placeholder("Power") },
                 )
             }

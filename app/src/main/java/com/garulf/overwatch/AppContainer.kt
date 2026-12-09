@@ -16,6 +16,7 @@ import com.garulf.overwatch.home.BackdropArtLoader
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.networkStatus
 import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import com.garulf.overwatch.settings.SettingsStore
@@ -88,6 +89,13 @@ class AppContainer(val context: Context) {
             storedOrder = settingsStore.settings.map { it.appsOrder },
             saveOrder = settingsStore::setAppsOrder,
             savePrefs = prefDao::upsertAll,
+            launchApp = { appLauncher.launch(it, DEFAULT_PROFILE) },
+        )
+    }
+
+    fun searchViewModelFactory() = SearchViewModel.Factory {
+        SearchViewModel(
+            apps = appRepository.apps,
             launchApp = { appLauncher.launch(it, DEFAULT_PROFILE) },
         )
     }
