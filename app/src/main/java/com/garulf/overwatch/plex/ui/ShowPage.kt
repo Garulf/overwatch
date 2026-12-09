@@ -88,7 +88,7 @@ fun ShowPage(
     var focusPlaced by rememberSaveable { mutableStateOf(false) }
     val episodeKeys = state.episodes?.map { it.ratingKey }
     val restorable = restoreKey != null && episodeKeys?.contains(restoreKey) == true
-    LaunchedEffect(restorable, episodeKeys != null, state.model != null) {
+    LaunchedEffect(restorable, episodeKeys != null, state.model != null, restoreKey == null) {
         when {
             restorable -> {
                 rowState.scrollToItem(episodeKeys.orEmpty().indexOf(restoreKey).coerceAtLeast(0))
@@ -101,7 +101,10 @@ fun ShowPage(
                     }
                 }
             }
-            restoreKey != null && episodeKeys != null -> restoreKey = null
+            restoreKey != null && episodeKeys != null -> {
+                restoreKey = null
+                focusPlaced = false
+            }
             restoreKey == null && !focusPlaced && state.model != null -> {
                 playFocus.requestFocusIfAttached()
                 focusPlaced = true
@@ -227,7 +230,12 @@ private fun Seasons(state: ShowUiState, onSelect: (String) -> Unit) {
         modifier = Modifier
             .offset(y = PILLS_TOP)
             .fillMaxWidth()
-            .focusProperties { enter = { selectedFocus } }
+            .focusProperties {
+                enter = {
+                    val visible = pillsState.layoutInfo.visibleItemsInfo.any { it.index == selectedIndex }
+                    if (visible) selectedFocus else FocusRequester.Default
+                }
+            }
             .focusGroup(),
         contentPadding = PaddingValues(horizontal = EDGE),
         horizontalArrangement = Arrangement.spacedBy(6.dp),

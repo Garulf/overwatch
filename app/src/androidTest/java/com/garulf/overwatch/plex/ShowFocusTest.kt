@@ -11,7 +11,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -25,6 +30,7 @@ import com.garulf.overwatch.data.PlayDefaultEntity
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.plex.play.PlexHandoff
+import com.garulf.overwatch.plex.ui.SPLIT_MAIN_TAG
 import com.garulf.overwatch.plex.ui.ShowPage
 import com.garulf.overwatch.plex.ui.ShowViewModel
 import com.garulf.overwatch.plex.ui.episodeTag
@@ -36,6 +42,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -57,12 +64,12 @@ class ShowFocusTest {
     private val seasons = (1..30).map { item((100 + it).toString(), PlexKind.SEASON, index = it) }
     private val episodes = (1..12).map { item((20 + it).toString(), PlexKind.EPISODE, index = it, parentIndex = 1) }
 
-    private class FakeLibrary(private val children: Map<String, List<PlexItem>>, private val show: PlexItem) : PlexLibrary {
+    private class FakeLibrary(val children: MutableStateFlow<Map<String, List<PlexItem>>>, private val show: PlexItem) : PlexLibrary {
         override val status: StateFlow<PlexStatus> = MutableStateFlow(PlexStatus.Ready)
         override val serverUri: StateFlow<String?> = MutableStateFlow(null)
         override fun continueWatching(profile: ProfileId): Flow<List<PlexItem>> = flowOf(emptyList())
         override fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> = flowOf(null)
-        override fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?> = flowOf(children[ratingKey])
+        override fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?> = children.map { it[ratingKey] }
         override fun item(ratingKey: String, profile: ProfileId): Flow<PlexItem?> = flowOf(show.takeIf { it.ratingKey == ratingKey })
         override suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long) = Unit
         override suspend fun refreshLibraries(profile: ProfileId, maxAgeMs: Long) = Unit
@@ -79,12 +86,13 @@ class ShowFocusTest {
         override suspend fun replaceProfile(profileId: String, defaults: List<PlayDefaultEntity>) = Unit
     }
 
+    private val children = MutableStateFlow(mapOf("5" to seasons, "101" to episodes))
     private val opened = mutableListOf<Page>()
     private var openPage by mutableStateOf<Page?>(null)
 
     private fun showPage() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val library = FakeLibrary(mapOf("5" to seasons, "101" to episodes), show)
+        val library = FakeLibrary(children, show)
         val handoff = PlexHandoff({ _, _ -> true }, { _, _, _ -> }, { null }, { Instant.EPOCH })
         val viewModel = ShowViewModel("5", ProfileId("owner"), library, NoDefaults, handoff)
         rule.setContent { Host(viewModel, ImageLoader.Builder(context).build()) }
@@ -130,6 +138,31 @@ class ShowFocusTest {
         rule.onNodeWithTag(seasonPillTag("101")).requestFocus()
         repeat(29) { press(Key.DirectionRight) }
         rule.onNodeWithTag(seasonPillTag("130")).assertIsFocused()
+    }
+
+    @Test
+    fun upFromEpisodesAfterBrowsingToAFarPillLandsOnAPill() {
+        showPage()
+        rule.onNodeWithTag(seasonPillTag("101")).requestFocus()
+        repeat(29) { press(Key.DirectionRight) }
+        press(Key.DirectionDown)
+        press(Key.DirectionUp)
+        rule.onAllNodes(isFocused().and(SemanticsMatcher("season pill") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("season-") == true
+        })).assertCountEquals(1)
+    }
+
+    @Test
+    fun backToAnEpisodeThatIsGoneFallsBackToPlay() {
+        showPage()
+        rule.onNodeWithTag(episodeTag("23")).requestFocus()
+        press(Key.DirectionCenter)
+        rule.runOnIdle {
+            children.value = children.value + ("101" to episodes.filterNot { it.ratingKey == "23" })
+            openPage = null
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
     }
 
     private companion object {
