@@ -125,4 +125,44 @@ class BackupShareServerTest {
         } catch (_: ConnectException) {
         }
     }
+
+    @Test
+    fun pageScriptDeclaresNoGlobalNamedStatus() {
+        val script = SHARE_PAGE_HTML.substringAfter("<script>").substringBefore("</script>")
+        assertTrue(!Regex("""^\s*var\s+status\b""", RegexOption.MULTILINE).containsMatchIn(script))
+        assertTrue(script.trimStart().startsWith("(function"))
+    }
+
+    @Test
+    fun pageScriptReportsStatusUnderNode() {
+        val node = listOf("/usr/local/bin/node", "/usr/bin/node").firstOrNull { java.io.File(it).canExecute() }
+        org.junit.Assume.assumeTrue("node not installed", node != null)
+        val script = SHARE_PAGE_HTML.substringAfter("<script>").substringBefore("</script>")
+        val dir = java.nio.file.Files.createTempDirectory("share-page").toFile()
+        val scriptFile = java.io.File(dir, "page.js").apply { writeText(script) }
+        val harness = java.io.File(dir, "run.js").apply {
+            writeText(
+                """
+                const vm = require('vm'); const fs = require('fs');
+                const els = {};
+                const el = id => els[id] || (els[id] = { id, value: '', textContent: '', className: '', files: [], handlers: {},
+                  addEventListener(t, f) { this.handlers[t] = f; } });
+                const sandbox = { document: { getElementById: el }, fetch: () => Promise.resolve({ ok: true, text: () => Promise.resolve('Check the TV') }) };
+                vm.createContext(sandbox);
+                vm.runInContext(fs.readFileSync(process.argv[2], 'utf8'), sandbox);
+                if ('status' in sandbox) { console.log('GLOBAL_STATUS'); process.exit(1); }
+                el('upload').handlers.click();
+                if (el('status').textContent !== 'Choose a file first.') { console.log('NO_MESSAGE'); process.exit(1); }
+                el('file').files = [{}];
+                el('upload').handlers.click();
+                setTimeout(() => { console.log(el('status').textContent); }, 20);
+                """.trimIndent(),
+            )
+        }
+        val process = ProcessBuilder(node, harness.path, scriptFile.path).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText().trim()
+        process.waitFor()
+        dir.deleteRecursively()
+        assertEquals("Check the TV", output)
+    }
 }

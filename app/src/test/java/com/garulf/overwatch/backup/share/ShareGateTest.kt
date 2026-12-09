@@ -27,4 +27,15 @@ class ShareGateTest {
     fun codeIsSixDigits() {
         assertTrue(newShareCode(Random(1)).matches(Regex("^\\d{6}$")))
     }
+
+    @Test
+    fun blankOrMalformedAttemptsAreWrongButNeverCount() {
+        val gate = ShareGate("123456")
+        repeat(10) {
+            assertEquals(GateResult.WRONG, gate.check(""))
+            assertEquals(GateResult.WRONG, gate.check("12345"))
+            assertEquals(GateResult.WRONG, gate.check("abcdef"))
+        }
+        assertEquals(GateResult.OK, gate.check("123456"))
+    }
 }

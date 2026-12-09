@@ -41,19 +41,21 @@ val SHARE_PAGE_HTML = """
   <div id="status" role="status"></div>
 </main>
 <script>
-  var code = document.getElementById('code');
-  var status = document.getElementById('status');
-  function say(text, error) { status.textContent = text; status.className = error ? 'error' : ''; }
+(function () {
+  var codeInput = document.getElementById('code');
+  var statusBox = document.getElementById('status');
+  function say(text, error) { statusBox.textContent = text; statusBox.className = error ? 'error' : ''; }
   document.getElementById('download').addEventListener('submit', function () {
-    document.getElementById('downloadCode').value = code.value;
+    document.getElementById('downloadCode').value = codeInput.value;
   });
   document.getElementById('upload').addEventListener('click', function () {
     var file = document.getElementById('file').files[0];
     if (!file) { say('Choose a file first.', true); return; }
-    fetch('/backup', { method: 'POST', headers: { 'X-Overwatch-Code': code.value }, body: file })
+    fetch('/backup', { method: 'POST', headers: { 'X-Overwatch-Code': codeInput.value }, body: file })
       .then(function (r) { return r.text().then(function (t) { say(t, !r.ok); }); })
       .catch(function () { say('Could not reach the TV.', true); });
   });
+})();
 </script>
 </body>
 </html>

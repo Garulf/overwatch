@@ -7,15 +7,22 @@ import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.SocketTimeoutException
 import java.net.URLDecoder
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 
-private const val SOCKET_TIMEOUT_MS = 10_000
+private const val SOCKET_TIMEOUT_MS = 5_000
+private const val AFTER_REPLY_DRAIN_TIMEOUT_MS = 1_000
 private const val MAX_HEADER_BYTES = 16 * 1024
 private const val MAX_DRAIN_BYTES = 16L * 1024 * 1024
 private const val CODE_HEADER = "x-overwatch-code"
+
+private class BadRequest(message: String) : Exception(message)
 
 class BackupShareServer(
     private val gate: ShareGate,
@@ -24,13 +31,31 @@ class BackupShareServer(
     private val onUpload: (String) -> Unit,
     private val onDownload: () -> Unit = {},
     private val maxUploadBytes: Int = 1_048_576,
+    private val maxWorkers: Int = 4,
+    private val queueSize: Int = 4,
+    private val requestDeadlineMs: Long = 20_000,
 ) {
     private var socket: ServerSocket? = null
-    private val workers = Executors.newCachedThreadPool { Thread(it, "share-worker").apply { isDaemon = true } }
+
+    @Volatile
+    private var stopped = false
+    private val open: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
+    private val workers = ThreadPoolExecutor(
+        maxWorkers,
+        maxWorkers,
+        0L,
+        TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(queueSize),
+        { Thread(it, "share-worker").apply { isDaemon = true } },
+        ThreadPoolExecutor.AbortPolicy(),
+    )
+    private val watchdog = Executors.newSingleThreadScheduledExecutor {
+        Thread(it, "share-watchdog").apply { isDaemon = true }
+    }
 
     @Synchronized
     fun start(port: Int = 0): Int {
-        check(socket == null) { "already started" }
+        check(socket == null && !stopped) { "already started" }
         val bound = ServerSocket().apply {
             reuseAddress = true
             bind(InetSocketAddress(port))
@@ -42,9 +67,12 @@ class BackupShareServer(
 
     @Synchronized
     fun stop() {
+        stopped = true
         socket?.close()
         socket = null
+        open.forEach { closeQuietly(it) }
         workers.shutdownNow()
+        watchdog.shutdownNow()
     }
 
     private fun acceptLoop(bound: ServerSocket) {
@@ -54,40 +82,70 @@ class BackupShareServer(
             } catch (_: IOException) {
                 return
             }
-            try {
-                workers.execute { serve(client) }
-            } catch (_: java.util.concurrent.RejectedExecutionException) {
-                client.close()
-                return
-            }
+            admit(client)
+        }
+    }
+
+    private fun admit(client: Socket) {
+        open += client
+        try {
+            watchdog.schedule({ closeQuietly(client) }, requestDeadlineMs, TimeUnit.MILLISECONDS)
+            workers.execute { serve(client) }
+        } catch (_: RejectedExecutionException) {
+            closeQuietly(client)
+        }
+    }
+
+    private fun closeQuietly(client: Socket) {
+        open -= client
+        try {
+            client.close()
+        } catch (_: IOException) {
         }
     }
 
     private fun serve(client: Socket) {
-        client.use {
-            try {
-                it.soTimeout = SOCKET_TIMEOUT_MS
-                val input = BufferedInputStream(it.getInputStream())
-                val response = readRequest(input)?.let(::route) ?: Response(400, "Bad request")
-                it.getOutputStream().apply {
-                    write(response.toBytes())
-                    flush()
-                }
-            } catch (_: SocketTimeoutException) {
-            } catch (_: IOException) {
+        try {
+            client.soTimeout = SOCKET_TIMEOUT_MS
+            val input = BufferedInputStream(client.getInputStream())
+            val reply = try {
+                val request = readHead(input) ?: throw BadRequest("bad request line")
+                route(request, input)
+            } catch (e: BadRequest) {
+                Reply(Response(400, "Bad request"), 0)
+            } catch (e: IOException) {
+                throw e
+            } catch (e: Exception) {
+                Reply(Response(500, "Something went wrong."), 0)
+            } catch (e: OutOfMemoryError) {
+                Reply(Response(500, "Something went wrong."), 0)
             }
+            client.getOutputStream().apply {
+                write(reply.response.toBytes())
+                flush()
+            }
+            client.soTimeout = AFTER_REPLY_DRAIN_TIMEOUT_MS
+            drain(input, minOf(reply.unreadBody, MAX_DRAIN_BYTES))
+        } catch (_: IOException) {
+        } finally {
+            closeQuietly(client)
         }
     }
 
-    private fun route(request: Request): Response = when {
-        request.method == "GET" && request.path == "/" -> Response(200, SHARE_PAGE_HTML, "text/html; charset=utf-8")
-        request.method == "GET" && request.path == "/backup" -> download(request.query["code"].orEmpty())
-        request.method == "POST" && request.path == "/backup" -> upload(request)
-        else -> Response(404, "Not found")
+    private class Reply(val response: Response, val unreadBody: Long)
+
+    private fun route(request: Request, input: InputStream): Reply = when {
+        request.method == "GET" && request.path == "/" ->
+            Reply(Response(200, SHARE_PAGE_HTML, "text/html; charset=utf-8"), 0)
+        request.method == "GET" && request.path == "/backup" ->
+            Reply(download(request.query["code"].orEmpty()), 0)
+        request.method == "POST" && request.path == "/backup" -> upload(request, input)
+        else -> Reply(Response(404, "Not found"), 0)
     }
 
-    private fun download(code: String): Response = guarded(code) {
+    private fun download(code: String): Response = rejection(code) ?: run {
         val text = runBlocking { backupText() }
+        if (stopped) return@run Response(503, "Sharing stopped.")
         onDownload()
         Response(
             200,
@@ -97,23 +155,36 @@ class BackupShareServer(
         )
     }
 
-    private fun upload(request: Request): Response = guarded(request.headers[CODE_HEADER].orEmpty()) {
-        when {
-            request.bodyTooLarge -> Response(413, "That file is too large.")
+    private fun upload(request: Request, input: InputStream): Reply {
+        val declared = request.headers["content-length"]
+        val length = declared?.toLongOrNull()
+        val unread = length?.takeIf { it > 0 } ?: 0L
+        val gated = rejection(request.headers[CODE_HEADER].orEmpty())
+        return when {
+            gated != null -> Reply(gated, unread)
+            request.headers.containsKey("transfer-encoding") -> Reply(Response(411, "Length required."), 0)
+            declared == null -> Reply(Response(411, "Length required."), 0)
+            length == null || length < 0 -> Reply(Response(400, "Bad request"), 0)
+            length > maxUploadBytes -> Reply(Response(413, "That file is too large."), length)
             else -> {
-                onUpload(request.body)
-                Response(202, "Check the TV to finish the import.")
+                val body = readExactly(input, length.toInt()).toString(Charsets.UTF_8)
+                if (stopped) {
+                    Reply(Response(503, "Sharing stopped."), 0)
+                } else {
+                    onUpload(body)
+                    Reply(Response(202, "Check the TV to finish the import."), 0)
+                }
             }
         }
     }
 
-    private fun guarded(code: String, allowed: () -> Response): Response = when (gate.check(code)) {
-        GateResult.OK -> allowed()
+    private fun rejection(code: String): Response? = when (gate.check(code)) {
+        GateResult.OK -> null
         GateResult.WRONG -> Response(403, "Wrong code.")
         GateResult.LOCKED -> Response(423, "Too many wrong codes. Close the share screen on the TV and open it again.")
     }
 
-    private fun readRequest(input: InputStream): Request? {
+    private fun readHead(input: InputStream): Request? {
         val requestLine = readLine(input) ?: return null
         val parts = requestLine.split(' ')
         if (parts.size < 2) return null
@@ -128,19 +199,15 @@ class BackupShareServer(
             if (colon > 0) headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
         }
         val target = parts[1]
-        val path = target.substringBefore('?')
-        val query = parseQuery(target.substringAfter('?', ""))
-        val length = headers["content-length"]?.toLongOrNull() ?: 0L
-        if (length < 0) return null
-        val tooLarge = length > maxUploadBytes
-        val body = if (tooLarge) {
-            drain(input, minOf(length, MAX_DRAIN_BYTES))
-            ""
-        } else {
-            readExactly(input, length.toInt()).toString(Charsets.UTF_8)
-        }
-        return Request(parts[0], path, query, headers, body, tooLarge)
+        return Request(parts[0], target.substringBefore('?').decoded(), parseQuery(target.substringAfter('?', "")), headers)
     }
+
+    private fun String.decoded(): String =
+        try {
+            URLDecoder.decode(this, "UTF-8")
+        } catch (e: IllegalArgumentException) {
+            throw BadRequest("bad escape")
+        }
 
     private fun readLine(input: InputStream): String? {
         val out = ByteArrayOutputStream()
@@ -154,7 +221,7 @@ class BackupShareServer(
     }
 
     private fun readExactly(input: InputStream, length: Int): ByteArrayOutputStream {
-        val out = ByteArrayOutputStream(length)
+        val out = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
         var remaining = length
         while (remaining > 0) {
@@ -178,7 +245,7 @@ class BackupShareServer(
 
     private fun parseQuery(raw: String): Map<String, String> =
         raw.split('&').filter { it.isNotEmpty() }.associate {
-            URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8")
+            it.substringBefore('=').decoded() to it.substringAfter('=', "").decoded()
         }
 
     private class Request(
@@ -186,8 +253,6 @@ class BackupShareServer(
         val path: String,
         val query: Map<String, String>,
         val headers: Map<String, String>,
-        val body: String,
-        val bodyTooLarge: Boolean,
     )
 
     private class Response(
@@ -214,10 +279,12 @@ class BackupShareServer(
             200 -> "OK"
             202 -> "Accepted"
             400 -> "Bad Request"
+            411 -> "Length Required"
             403 -> "Forbidden"
             404 -> "Not Found"
             413 -> "Payload Too Large"
             423 -> "Locked"
+            503 -> "Service Unavailable"
             else -> "Error"
         }
     }
