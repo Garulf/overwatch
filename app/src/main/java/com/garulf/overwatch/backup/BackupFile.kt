@@ -1,0 +1,40 @@
+package com.garulf.overwatch.backup
+
+import com.garulf.overwatch.settings.GeoLocation
+import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.shelf.AppOrder
+import kotlinx.serialization.Serializable
+
+const val BACKUP_SCHEMA_VERSION = 1
+
+@Serializable
+data class BackupFile(
+    val schemaVersion: Int,
+    val exportedAt: String,
+    val device: String,
+    val launcher: LauncherSection,
+    val profiles: List<ProfileSection>,
+    val secrets: SecretsSection? = null,
+)
+
+@Serializable
+data class LauncherSection(
+    val location: GeoLocation?,
+    val unit: TemperatureUnit,
+    val lowEffects: Boolean,
+    val appsOrder: AppOrder,
+)
+
+@Serializable
+data class ProfileSection(val id: String, val apps: List<AppPrefEntry>)
+
+@Serializable
+data class AppPrefEntry(
+    val packageName: String,
+    val pinned: Boolean,
+    val hidden: Boolean,
+    val pinOrder: Int,
+)
+
+@Serializable
+class SecretsSection

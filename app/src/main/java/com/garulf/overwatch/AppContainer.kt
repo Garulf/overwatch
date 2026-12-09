@@ -11,6 +11,9 @@ import com.garulf.overwatch.apps.PackageManagerAppSource
 import com.garulf.overwatch.apps.ui.AppsViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import com.garulf.overwatch.backup.BackupFolder
+import com.garulf.overwatch.backup.BackupManager
+import com.garulf.overwatch.backup.BackupService
 import com.garulf.overwatch.data.OverwatchDatabase
 import com.garulf.overwatch.home.BackdropArtLoader
 import com.garulf.overwatch.home.HomeViewModel
@@ -25,7 +28,10 @@ import com.garulf.overwatch.weather.DataStoreForecastCache
 import com.garulf.overwatch.weather.OpenMeteoClient
 import com.garulf.overwatch.weather.WeatherClient
 import com.garulf.overwatch.weather.WeatherRepository
+import android.os.Build
+import java.io.File
 import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.SupervisorJob
@@ -62,6 +68,18 @@ class AppContainer(val context: Context) {
     val settingsStore = SettingsStore(
         dataStore = context.settingsDataStore,
         defaultUnit = defaultUnitFor(Locale.getDefault()),
+    )
+
+    private val deviceName = { Build.MODEL ?: "tv" }
+
+    val backupManager = BackupManager(
+        service = BackupService(settingsStore, database.appPrefDao(), deviceName, Instant::now),
+        folder = BackupFolder(
+            dir = context.getExternalFilesDir("backups") ?: File(context.filesDir, "backups"),
+            clock = Instant::now,
+            zone = ZoneId.systemDefault(),
+        ),
+        deviceName = deviceName,
     )
 
     val httpClient = OkHttpClient()

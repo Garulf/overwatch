@@ -42,6 +42,7 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.all { it.systemProperty("overwatch.repoRoot", rootDir.path) }
     }
 }
 

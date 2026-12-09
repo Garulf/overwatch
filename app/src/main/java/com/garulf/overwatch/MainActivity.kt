@@ -40,6 +40,7 @@ import com.garulf.overwatch.profile.DEFAULT_PROFILE
 import com.garulf.overwatch.quick.SETTINGS_UNAVAILABLE_MESSAGE
 import com.garulf.overwatch.quick.launchSettings
 import com.garulf.overwatch.ui.TransientMessage
+import com.garulf.overwatch.settings.ui.BackupActions
 import com.garulf.overwatch.settings.ui.HiddenApp
 import com.garulf.overwatch.settings.ui.SettingsActions
 import com.garulf.overwatch.settings.ui.SettingsScreen
@@ -127,6 +128,14 @@ class MainActivity : ComponentActivity() {
                 unhide = ::unhide,
                 launchSettings = ::openSettings,
                 openMenu = onOpenMenu,
+                backup = BackupActions(
+                    folderPath = container.backupManager.folderPath,
+                    export = { includeSecrets -> container.backupManager.exportToFolder(includeSecrets).name },
+                    list = container.backupManager::listBackups,
+                    preview = container.backupManager::previewFile,
+                    import = container.backupManager::importFile,
+                    showMessage = settingsMessage::show,
+                ),
             )
         }
         SettingsScreen(current, hiddenApps, container.imageLoader, actions)

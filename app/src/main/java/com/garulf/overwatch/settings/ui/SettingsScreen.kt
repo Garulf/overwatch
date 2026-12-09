@@ -66,6 +66,7 @@ data class SettingsActions(
     val unhide: (HiddenApp) -> Unit,
     val launchSettings: (Intent) -> Unit,
     val openMenu: () -> Unit,
+    val backup: BackupActions = BackupActions.Unavailable,
 )
 
 @Composable
@@ -185,7 +186,7 @@ private fun CategoryPane(
                 trailing = { SwitchThumb(settings.lowEffects) },
                 onClick = { actions.setLowEffects(!settings.lowEffects) },
             )
-        SettingsCategory.BACKUP -> ComingSoonRow("Backup and restore")
+        SettingsCategory.BACKUP -> BackupPane(actions.backup)
         SettingsCategory.DEVICE -> DevicePane(actions.launchSettings)
         SettingsCategory.ABOUT -> AboutPane()
     }
