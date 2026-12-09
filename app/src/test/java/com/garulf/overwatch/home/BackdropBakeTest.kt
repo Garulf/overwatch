@@ -8,43 +8,52 @@ class BackdropBakeTest {
     private val width = 160
     private val height = 90
     private val white = 0xFFFFFFFF.toInt()
-    private val slate = 0xFF172636.toInt()
-    private val red = 0xFFFF0000.toInt()
-    private val noGlow = 0x00000000
+    private val black = 0xFF000000.toInt()
+    private val deep = 0xFF0E141B.toInt()
+    private val band = 0xFF121C27.toInt()
 
-    private fun bake(color: Int, glow: Int) = bakeBackdrop(IntArray(width * height) { color }, width, height, glow)
+    private fun bake(color: Int) = bakeBackdrop(IntArray(width * height) { color }, width, height)
 
     private fun at(pixels: IntArray, x: Int, y: Int) = pixels[y * width + x]
 
     @Test
-    fun topIsDimmedArtUnderALightSlateWash() {
-        val baked = bake(white, noGlow)
-        val wash = 0.15f + 0.35f * ((0.5f / height) / 0.6f)
-        val expectedRed = 255 * 0.35f * (1 - wash) + 0x17 * wash
-        assertEquals(expectedRed, red(at(baked, width - 1, 0)).toFloat(), 1f)
+    fun topEdgeIsTheDimmedArtAtFullStrength() {
+        val top = at(bake(white), 80, 0)
+        assertEquals((255 * 0.5f).toInt().toFloat(), red(top).toFloat(), 3f)
     }
 
     @Test
-    fun bottomRowIsSolidSlate() {
-        val baked = bake(white, noGlow)
-        for (x in 0 until width) assertChannelsNear(slate, at(baked, x, height - 1), tolerance = 2)
+    fun artFadesOutGoingDown() {
+        val baked = bake(white)
+        val rows = listOf(0, 15, 30, 45)
+        val reds = rows.map { red(at(baked, 80, it)) }
+        assertEquals(reds.sortedDescending(), reds)
+        assertTrue(reds.first() > reds.last() + 60)
     }
 
     @Test
-    fun glowTintsItsEllipseAndNothingElse() {
-        val plain = bake(white, noGlow)
-        val glowing = bake(white, red)
-        val centreX = (0.15625f * width).toInt()
-        val centreY = (0.5278f * height).toInt()
+    fun artIsGoneBySixtyPercentOfTheHeight() {
+        val fromWhite = bake(white)
+        val fromBlack = bake(black)
+        val row = (height * 0.6f).toInt()
+        for (y in row until height) assertEquals(at(fromBlack, 0, y), at(fromWhite, 0, y))
+        assertChannelsNear(deep, at(fromWhite, 0, row), tolerance = 2)
+    }
 
-        assertTrue(red(at(glowing, centreX, centreY)) > red(at(plain, centreX, centreY)) + 40)
-        assertEquals(at(plain, width - 1, centreY), at(glowing, width - 1, centreY))
-        assertEquals(at(plain, centreX, 10), at(glowing, centreX, 10))
+    @Test
+    fun lowerBandRunsFromDeepNavyToTheBandColour() {
+        assertChannelsNear(band, at(bake(white), 0, height - 1), tolerance = 2)
+    }
+
+    @Test
+    fun rowsAreUniformAcrossTheWidth() {
+        val baked = bake(white)
+        for (y in 0 until height) assertEquals(at(baked, 0, y), at(baked, width - 1, y))
     }
 
     @Test
     fun everyPixelIsOpaque() {
-        bake(0x80FFFFFF.toInt(), red).forEach { assertEquals(0xFF, it ushr 24) }
+        bake(0x80FFFFFF.toInt()).forEach { assertEquals(0xFF, it ushr 24) }
     }
 
     private fun red(color: Int) = (color shr 16) and 0xFF

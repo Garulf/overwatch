@@ -30,14 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -63,12 +60,9 @@ import com.garulf.overwatch.ui.requestFocusIfAttached
 private enum class FocusZone { SHELF, TOP_BAR }
 
 private val SHELF_X = 27.dp
-private val HEADING_Y = 37.dp
-private val SHELF_Y = 69.dp
-private val NOW_LINE_X = 25.dp
-private val NOW_LINE_Y = 259.dp
-private val SCRIM_PAD_X = 6.dp
-private val SCRIM_PAD_Y = 3.dp
+private val HEADING_Y = 36.dp
+private val SHELF_Y = 72.dp
+private val NOW_LINE_GAP = 9.dp
 private const val NOW_LINE_FADE_MS = 140
 
 @Composable
@@ -195,14 +189,9 @@ fun HomeScreen(
                     .focusGroup(),
             )
             NowLine(
-                entry = selectedEntry,
+                target = selectedEntry?.let { NowLineTarget(it, SHELF_X + HomeShelf.selectedX(currentIndex)) },
                 statLine = { viewModel.statLine(it, now) },
-                modifier = Modifier
-                    .offset(x = NOW_LINE_X - SCRIM_PAD_X, y = NOW_LINE_Y - SCRIM_PAD_Y)
-                    .drawBehind {
-                        drawRoundRect(Color.Black.copy(alpha = 0.35f), cornerRadius = CornerRadius(8.dp.toPx()))
-                    }
-                    .padding(horizontal = SCRIM_PAD_X, vertical = SCRIM_PAD_Y),
+                modifier = Modifier.offset(y = SHELF_Y + HomeShelf.height + NOW_LINE_GAP),
             )
         }
         TopBar(
@@ -240,10 +229,9 @@ private fun backdropSourceOf(item: ShelfItem): BackdropSource? = when (item) {
 }
 
 private val headingStyle = TextStyle(
-    color = OverwatchColors.Text,
-    fontSize = 17.sp,
-    fontWeight = FontWeight.Bold,
-    shadow = Shadow(color = Color.Black.copy(alpha = 0.35f), blurRadius = 12f),
+    color = OverwatchColors.Soft.copy(alpha = 0.85f),
+    fontSize = 20.sp,
+    fontWeight = FontWeight.Medium,
 )
 
 private fun nowTitle(item: ShelfItem): String = when (item) {
@@ -251,26 +239,33 @@ private fun nowTitle(item: ShelfItem): String = when (item) {
     is MediaShelfEntry -> mediaTitle(item.item)
 }
 
+/** The title and stat line under the selected capsule, left-aligned at [x] on screen. */
+private data class NowLineTarget(val entry: ShelfItem, val x: Dp)
+
 @Composable
-private fun NowLine(entry: ShelfItem?, statLine: (ShelfItem) -> String, modifier: Modifier) {
-    FlatCrossfade(targetState = entry, durationMillis = NOW_LINE_FADE_MS, modifier = modifier) {
+private fun NowLine(target: NowLineTarget?, statLine: (ShelfItem) -> String, modifier: Modifier) {
+    FlatCrossfade(targetState = target, durationMillis = NOW_LINE_FADE_MS, modifier = modifier) {
         if (it == null) return@FlatCrossfade
-        Column {
+        Column(Modifier.offset(x = it.x)) {
             Text(
-                text = nowTitle(it),
+                text = nowTitle(it.entry),
                 color = OverwatchColors.Text,
-                fontSize = 22.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.padding(top = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
                 Image(imageVector = playTriangle, contentDescription = null, modifier = Modifier.size(8.dp))
                 Text(
-                    text = statLine(it),
-                    color = OverwatchColors.StatGreen,
-                    fontSize = 7.sp,
-                    fontWeight = FontWeight.Bold,
+                    text = statLine(it.entry),
+                    color = OverwatchColors.Muted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.12.em,
                 )
             }

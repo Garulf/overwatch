@@ -44,7 +44,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.home.AppCapsule
-import com.garulf.overwatch.home.CAPSULE_GAP
+import com.garulf.overwatch.home.CapsuleStyle
+import com.garulf.overwatch.home.HomeShelf
 import com.garulf.overwatch.home.MediaCapsule
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.plex.PlexItem
@@ -86,7 +87,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                     Text(text = NO_MATCH, color = OverwatchColors.Muted, fontSize = 12.sp)
                 }
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(CAPSULE_GAP),
+                    horizontalArrangement = Arrangement.spacedBy(HomeShelf.gap),
                     modifier = Modifier.focusRequester(resultsFocus).focusRestorer(),
                 ) {
                     itemsIndexed(results, key = { _, result -> result.key }) { index, result ->
@@ -97,12 +98,11 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                                 focusedIndex = -1
                             }
                         }
+                        val style = resultStyle(focused = index == focusedIndex)
                         when (result) {
                             is SearchResult.App -> AppCapsule(
                                 app = result.app,
-                                selected = index == focusedIndex,
-                                focused = index == focusedIndex,
-                                tint = OverwatchColors.Pill,
+                                style = style,
                                 imageLoader = imageLoader,
                                 onClick = { viewModel.launch(result.app) },
                                 modifier = track,
@@ -111,8 +111,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                                 entry = remember(result.item) {
                                     MediaShelfEntry(result.item, lastUsedAt = 0, tag = kindLabel(result.item))
                                 },
-                                selected = index == focusedIndex,
-                                focused = index == focusedIndex,
+                                style = style,
                                 imageLoader = imageLoader,
                                 onClick = { viewModel.open(result) },
                                 modifier = track,
@@ -125,6 +124,9 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
         MessageBar(message, Modifier.align(Alignment.BottomCenter))
     }
 }
+
+private fun resultStyle(focused: Boolean) =
+    CapsuleStyle(HomeShelf.portraitWidth, HomeShelf.height, hero = false, focused = focused, tint = OverwatchColors.Pill)
 
 @Composable
 private fun SearchField(

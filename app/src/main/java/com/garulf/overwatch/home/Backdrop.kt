@@ -93,7 +93,7 @@ class BackdropArtLoader(
         val pixels = IntArray(SAMPLE_WIDTH * SAMPLE_HEIGHT)
         sample.getPixels(pixels, 0, SAMPLE_WIDTH, 0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT)
         val blurred = boxBlur(pixels, SAMPLE_WIDTH, SAMPLE_HEIGHT, radius = BLUR_RADIUS)
-        val baked = bakeBackdrop(blurred, SAMPLE_WIDTH, SAMPLE_HEIGHT, glow.toArgb())
+        val baked = bakeBackdrop(blurred, SAMPLE_WIDTH, SAMPLE_HEIGHT)
         sample.setPixels(baked, 0, SAMPLE_WIDTH, 0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT)
         sample.setHasAlpha(false)
         return BackdropArt(sample.asImageBitmap(), glow)

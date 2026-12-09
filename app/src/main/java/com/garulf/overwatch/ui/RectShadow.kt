@@ -1,8 +1,6 @@
 package com.garulf.overwatch.ui
 
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -31,11 +29,6 @@ class RectShadow(
     val spread: Dp = 0.dp,
     val offset: DpOffset = DpOffset(0.dp, 0.dp),
 )
-
-fun Modifier.rectShadows(vararg shadows: RectShadow): Modifier = drawWithCache {
-    val painters = shadows.map { shadowPainter(it) }
-    onDrawBehind { painters.forEach { draw -> draw() } }
-}
 
 private const val REACH_IN_SIGMAS = 3f
 private const val GRADIENT_STOPS = 8

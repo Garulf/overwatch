@@ -1,6 +1,5 @@
 package com.garulf.overwatch.home
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -12,20 +11,16 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,11 +33,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.TextUnit
@@ -52,34 +45,27 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import coil3.compose.rememberAsyncImagePainter
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.plex.PlexArt
-import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexArtSizes
+import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.posterPath
-import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.plex.ui.progressOf
+import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.shelf.MediaShelfEntry
-import com.garulf.overwatch.ui.FlatCrossfade
-import com.garulf.overwatch.ui.RectShadow
-import com.garulf.overwatch.ui.rectShadows
+import com.garulf.overwatch.ui.ART_CORNER
+import com.garulf.overwatch.ui.focusOutline
 import com.garulf.overwatch.ui.theme.FOCUS_MS
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SnapEasing
 
-val CAPSULE_WIDTH = 120.dp
-val CAPSULE_FOCUSED_WIDTH = 387.dp
-val CAPSULE_HEIGHT = 181.dp
-val CAPSULE_GAP = 8.dp
 private const val FOCUSED_SCALE = 1.02f
-private const val ART_FADE_MS = 200
+private val artShape = RoundedCornerShape(ART_CORNER)
+private val BANNER_ASPECT = 16f / 9f
 
-private val focusShadows = Modifier.rectShadows(
-    RectShadow(Color.Black.copy(alpha = 0.55f), blurRadius = 20.dp, offset = DpOffset(0.dp, 9.dp)),
-    RectShadow(Color.White.copy(alpha = 0.2f), blurRadius = 13.dp, spread = 1.5.dp),
-)
 private val FOCUS_BORDER = Color.White.copy(alpha = 0.92f)
 
 /** For items whose size never changes: Compose caches the blurred shadow per size. */
@@ -93,46 +79,35 @@ fun Modifier.focusRing(focused: Boolean, shape: Shape = RectangleShape): Modifie
             .border(1.dp, FOCUS_BORDER, shape)
     }
 
-/** For the capsule, whose width animates: draws the same shadows from gradients at any size. */
-private fun Modifier.animatedFocusRing(focused: Boolean): Modifier =
-    if (!focused) this else this.then(focusShadows).border(1.dp, FOCUS_BORDER, RectangleShape)
+/** Size and look of one shelf capsule; [tint] colours the hero's banner fallback and the focus glow. */
+data class CapsuleStyle(val width: Dp, val height: Dp, val hero: Boolean, val focused: Boolean, val tint: Color)
 
 @Composable
 fun AppCapsule(
     app: LaunchableApp,
-    selected: Boolean,
-    focused: Boolean,
-    tint: Color,
+    style: CapsuleStyle,
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    CapsuleFrame(selected = selected, focused = focused, onClick = onClick, modifier = modifier) {
-        FlatCrossfade(targetState = selected, durationMillis = ART_FADE_MS) { wide ->
-            if (wide) WideArt(app, tint, imageLoader) else IconArt(app, imageLoader)
-        }
+    CapsuleFrame(style, onClick, modifier) {
+        if (style.hero) HeroAppArt(app, style.tint, imageLoader) else PortraitAppArt(app, imageLoader)
     }
 }
 
 @Composable
 fun MediaCapsule(
     entry: MediaShelfEntry,
-    selected: Boolean,
-    focused: Boolean,
+    style: CapsuleStyle,
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val item = entry.item
     val title = remember(item) { mediaTitle(item) }
-    CapsuleFrame(selected = selected, focused = focused, onClick = onClick, modifier = modifier) {
-        FlatCrossfade(targetState = selected, durationMillis = ART_FADE_MS) { wide ->
-            if (wide) {
-                MediaWideArt(item, title, imageLoader)
-            } else {
-                MediaPosterArt(item, title, imageLoader)
-            }
-        }
+    CapsuleFrame(style, onClick, modifier) {
+        if (style.hero) MediaHeroArt(item, title, imageLoader) else MediaPosterArt(item, title, imageLoader)
+        ProgressBar(progressOf(item), Modifier.align(Alignment.BottomStart))
         entry.tag?.let { NewTag(it, Modifier.align(Alignment.TopCenter)) }
     }
 }
@@ -140,57 +115,56 @@ fun MediaCapsule(
 fun mediaTitle(item: PlexItem): String = if (item.kind == PlexKind.EPISODE) item.grandparentTitle ?: item.title else item.title
 
 @Composable
-private fun MediaPosterArt(item: PlexItem, title: String, imageLoader: ImageLoader) {
+private fun BoxScope.MediaPosterArt(item: PlexItem, title: String, imageLoader: ImageLoader) {
     val art = remember(item.thumb, item.grandparentThumb) { posterPath(item)?.let { PlexArt(it, PlexArtSizes.POSTER) } }
-    Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(CAPSULE_WIDTH).fillMaxHeight()) {
-        Text(
-            text = title,
-            color = OverwatchColors.Text,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            maxLines = 4,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.Center).padding(horizontal = 8.dp),
-        )
-        AsyncImage(
-            model = art,
-            contentDescription = title,
-            imageLoader = imageLoader,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+    Text(
+        text = title,
+        color = OverwatchColors.Text,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        maxLines = 4,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.align(Alignment.Center).padding(horizontal = 8.dp),
+    )
+    AsyncImage(
+        model = art,
+        contentDescription = title,
+        imageLoader = imageLoader,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 private val titleShade = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))
 
 @Composable
-private fun MediaWideArt(item: PlexItem, title: String, imageLoader: ImageLoader) {
+private fun BoxScope.MediaHeroArt(item: PlexItem, title: String, imageLoader: ImageLoader) {
     val art = remember(item.art, item.thumb, item.grandparentArt) { widePath(item)?.let { PlexArt(it, PlexArtSizes.WIDE) } }
-    val progress = progressOf(item)
-    Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(CAPSULE_FOCUSED_WIDTH).fillMaxHeight()) {
-        AsyncImage(
-            model = art,
-            contentDescription = title,
-            imageLoader = imageLoader,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(72.dp).background(titleShade))
-        Text(
-            text = title,
-            color = OverwatchColors.Text,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-        )
-        if (progress > 0f) {
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = 0.55f)))
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(3.dp).background(OverwatchColors.Green))
-        }
+    AsyncImage(
+        model = art,
+        contentDescription = title,
+        imageLoader = imageLoader,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize(),
+    )
+    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(72.dp).background(titleShade))
+    Text(
+        text = title,
+        color = OverwatchColors.Text,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.ExtraBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+    )
+}
+
+@Composable
+private fun ProgressBar(progress: Float, modifier: Modifier) {
+    if (progress <= 0f) return
+    Box(modifier.fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = 0.55f))) {
+        Box(Modifier.fillMaxWidth(progress).height(3.dp).background(OverwatchColors.Green))
     }
 }
 
@@ -210,8 +184,8 @@ private fun NewTag(text: String, modifier: Modifier) {
 }
 
 @Composable
-fun EmptyCapsule(focused: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    CapsuleFrame(selected = false, focused = focused, onClick = onClick, modifier = modifier) {
+fun EmptyCapsule(style: CapsuleStyle, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    CapsuleFrame(style, onClick, modifier) {
         Text(
             text = "No apps to show",
             color = OverwatchColors.Soft,
@@ -225,52 +199,48 @@ fun EmptyCapsule(focused: Boolean, onClick: () -> Unit, modifier: Modifier = Mod
 
 @Composable
 private fun CapsuleFrame(
-    selected: Boolean,
-    focused: Boolean,
+    style: CapsuleStyle,
     onClick: () -> Unit,
     modifier: Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val width = animateDpAsState(
-        targetValue = if (selected) CAPSULE_FOCUSED_WIDTH else CAPSULE_WIDTH,
-        animationSpec = tween(FOCUS_MS, easing = SnapEasing),
-        label = "capsuleWidth",
-    )
     val scale by animateFloatAsState(
-        targetValue = if (focused) FOCUSED_SCALE else 1f,
+        targetValue = if (style.focused) FOCUSED_SCALE else 1f,
         animationSpec = tween(FOCUS_MS, easing = SnapEasing),
         label = "capsuleScale",
     )
     Box(
         modifier = modifier
-            .animatedWidth(width)
+            .size(style.width, style.height)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .animatedFocusRing(focused)
+            .focusOutline(style.focused, glow = style.tint)
             .clickable(interactionSource = null, indication = null, onClick = onClick)
-            .clip(RectangleShape)
+            .clip(artShape)
             .background(OverwatchColors.Card),
         content = content,
     )
 }
 
-private fun Modifier.animatedWidth(width: State<Dp>): Modifier = layout { measurable, _ ->
-    val widthPx = width.value.roundToPx()
-    val heightPx = CAPSULE_HEIGHT.roundToPx()
-    val placeable = measurable.measure(Constraints.fixed(widthPx, heightPx))
-    layout(widthPx, heightPx) { placeable.place(0, 0) }
-}
-
+/** An app has no portrait art: its banner (or icon) and label sit centred on the card. */
 @Composable
-private fun IconArt(app: LaunchableApp, imageLoader: ImageLoader) {
+private fun PortraitAppArt(app: LaunchableApp, imageLoader: ImageLoader) {
+    val icon = rememberAsyncImagePainter(model = app.artKey(ArtKind.ICON), imageLoader = imageLoader)
     Column(
-        modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(CAPSULE_WIDTH).fillMaxHeight(),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        AppIcon(app, imageLoader, Modifier.size(56.dp))
+        AsyncImage(
+            model = app.artKey(ArtKind.BANNER),
+            contentDescription = null,
+            imageLoader = imageLoader,
+            error = icon,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().aspectRatio(BANNER_ASPECT),
+        )
         Spacer(Modifier.height(12.dp))
         Text(
             text = app.label,
@@ -280,22 +250,19 @@ private fun IconArt(app: LaunchableApp, imageLoader: ImageLoader) {
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp),
         )
     }
 }
 
 @Composable
-private fun WideArt(app: LaunchableApp, tint: Color, imageLoader: ImageLoader) {
-    Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(CAPSULE_FOCUSED_WIDTH).fillMaxHeight()) {
-        BannerArt(
-            app = app,
-            tint = tint,
-            imageLoader = imageLoader,
-            style = BannerArtStyle(iconSize = 80.dp, labelSize = 26.sp, padding = 32.dp, gap = 24.dp),
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+private fun HeroAppArt(app: LaunchableApp, tint: Color, imageLoader: ImageLoader) {
+    BannerArt(
+        app = app,
+        tint = tint,
+        imageLoader = imageLoader,
+        style = BannerArtStyle(iconSize = 80.dp, labelSize = 26.sp, padding = 32.dp, gap = 24.dp),
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 class BannerArtStyle(val iconSize: Dp, val labelSize: TextUnit, val padding: Dp, val gap: Dp)

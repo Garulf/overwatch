@@ -1,16 +1,20 @@
 package com.garulf.overwatch.home
 
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -31,14 +35,12 @@ import coil3.ImageLoader
 import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
-import com.garulf.overwatch.ui.flatAlpha
 import com.garulf.overwatch.ui.theme.FOCUS_MS
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SnapEasing
 
-private val STEP = CAPSULE_WIDTH + CAPSULE_GAP
-private const val PASSED_FADE_MS = 200
 private const val EMPTY_CAPSULE_KEY = "empty"
+private val DIVIDER_COLOR = Color.White.copy(alpha = 0.25f)
 
 @Composable
 fun RecentShelfRow(
@@ -53,12 +55,13 @@ fun RecentShelfRow(
     onOpenMenu: () -> Unit,
     onOpenApps: () -> Unit,
     modifier: Modifier = Modifier,
+    layout: ShelfLayout = HomeShelf,
 ) {
     var focusedKey by remember { mutableStateOf<String?>(null) }
-    val shift by animateDpAsState(
-        targetValue = STEP * selectedIndex,
+    val scroll by animateDpAsState(
+        targetValue = layout.scroll(selectedIndex),
         animationSpec = tween(FOCUS_MS, easing = SnapEasing),
-        label = "shelfShift",
+        label = "shelfScroll",
     )
 
     fun keyAt(index: Int) = shelf.getOrNull(index)?.itemKey ?: EMPTY_CAPSULE_KEY
@@ -71,42 +74,39 @@ fun RecentShelfRow(
     Row(
         modifier = modifier
             .wrapContentWidth(Alignment.Start, unbounded = true)
-            .offset { IntOffset(-shift.roundToPx(), 0) },
-        horizontalArrangement = Arrangement.spacedBy(CAPSULE_GAP),
+            .offset { IntOffset(-scroll.roundToPx(), 0) },
+        horizontalArrangement = Arrangement.spacedBy(layout.gap),
     ) {
         if (shelf.isEmpty()) {
             EmptyCapsule(
-                focused = focusedKey == EMPTY_CAPSULE_KEY,
+                style = CapsuleStyle(layout.heroWidth, layout.height, hero = true, focused = focusedKey == EMPTY_CAPSULE_KEY, tint = OverwatchColors.Pill),
                 onClick = onOpenApps,
                 modifier = rememberCapsuleFocus(0, selectedIndex, selectedFocus, upFocus, onFocusIndex, onBlurIndex, onOpenMenu),
             )
         }
         shelf.forEachIndexed { index, entry ->
+            if (index == 1) ShelfDivider(layout)
             key(entry.itemKey) {
-                val alpha by animateFloatAsState(
-                    targetValue = if (index < selectedIndex) 0f else 1f,
-                    animationSpec = tween(PASSED_FADE_MS),
-                    label = "passedCapsule",
+                val style = CapsuleStyle(
+                    width = layout.width(index),
+                    height = layout.height,
+                    hero = layout.isHero(index),
+                    focused = entry.itemKey == focusedKey,
+                    tint = if (index == selectedIndex) tint else OverwatchColors.Pill,
                 )
-                val capsuleModifier = Modifier
-                    .flatAlpha { alpha }
-                    .then(rememberCapsuleFocus(index, selectedIndex, selectedFocus, upFocus, onFocusIndex, onBlurIndex, onOpenMenu))
-                val selected = index == selectedIndex
-                val focused = entry.itemKey == focusedKey
+                val capsuleModifier =
+                    rememberCapsuleFocus(index, selectedIndex, selectedFocus, upFocus, onFocusIndex, onBlurIndex, onOpenMenu)
                 when (entry) {
                     is ShelfEntry -> AppCapsule(
                         app = entry.app,
-                        selected = selected,
-                        focused = focused,
-                        tint = if (selected) tint else OverwatchColors.Pill,
+                        style = style,
                         imageLoader = imageLoader,
                         onClick = { onLaunch(entry) },
                         modifier = capsuleModifier,
                     )
                     is MediaShelfEntry -> MediaCapsule(
                         entry = entry,
-                        selected = selected,
-                        focused = focused,
+                        style = style,
                         imageLoader = imageLoader,
                         onClick = { onLaunch(entry) },
                         modifier = capsuleModifier,
@@ -115,6 +115,17 @@ fun RecentShelfRow(
             }
         }
     }
+}
+
+@Composable
+private fun ShelfDivider(layout: ShelfLayout) {
+    Box(
+        Modifier
+            .padding(horizontal = layout.dividerGap - layout.gap)
+            .width(ShelfLayout.DIVIDER_WIDTH)
+            .height(layout.height)
+            .background(DIVIDER_COLOR),
+    )
 }
 
 @Composable
