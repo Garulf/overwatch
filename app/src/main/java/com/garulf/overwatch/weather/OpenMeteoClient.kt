@@ -1,0 +1,116 @@
+package com.garulf.overwatch.weather
+
+import com.garulf.overwatch.settings.GeoLocation
+import com.garulf.overwatch.settings.TemperatureUnit
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+class OpenMeteoClient(
+    private val http: OkHttpClient,
+    private val forecastBase: HttpUrl = "https://api.open-meteo.com/".toHttpUrl(),
+    private val geocodingBase: HttpUrl = "https://geocoding-api.open-meteo.com/".toHttpUrl(),
+    private val clock: () -> Long,
+) : WeatherClient {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override suspend fun forecast(location: GeoLocation, unit: TemperatureUnit): Forecast {
+        val url = forecastBase.newBuilder()
+            .addPathSegments("v1/forecast")
+            .addQueryParameter("latitude", location.latitude.toString())
+            .addQueryParameter("longitude", location.longitude.toString())
+            .addQueryParameter("current", "temperature_2m,weather_code,is_day")
+            .addQueryParameter("hourly", "temperature_2m,weather_code,precipitation_probability")
+            .addQueryParameter("daily", "weather_code,temperature_2m_max,temperature_2m_min")
+            .addQueryParameter("temperature_unit", unit.apiValue)
+            .addQueryParameter("timezone", "auto")
+            .addQueryParameter("forecast_days", "6")
+            .build()
+        return get(url, ForecastDto.serializer()).toForecast(clock())
+    }
+
+    override suspend fun searchPlaces(query: String): List<GeoLocation> {
+        val url = geocodingBase.newBuilder()
+            .addPathSegments("v1/search")
+            .addQueryParameter("name", query)
+            .addQueryParameter("count", "8")
+            .addQueryParameter("language", "en")
+            .addQueryParameter("format", "json")
+            .build()
+        return get(url, SearchDto.serializer()).results.map {
+            GeoLocation(it.name, it.admin1, it.country, it.latitude, it.longitude)
+        }
+    }
+
+    private suspend fun <T> get(url: HttpUrl, serializer: kotlinx.serialization.KSerializer<T>): T =
+        withContext(Dispatchers.IO) {
+            http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("Open-Meteo returned ${response.code}")
+                json.decodeFromString(serializer, response.body.string())
+            }
+        }
+}
+
+@Serializable
+private data class SearchDto(val results: List<PlaceDto> = emptyList())
+
+@Serializable
+private data class PlaceDto(
+    val name: String,
+    val admin1: String? = null,
+    val country: String? = null,
+    val latitude: Double,
+    val longitude: Double,
+)
+
+@Serializable
+private data class ForecastDto(
+    val current: CurrentDto,
+    val hourly: HourlyDto,
+    val daily: DailyDto,
+) {
+    fun toForecast(fetchedAt: Long) = Forecast(
+        fetchedAt = fetchedAt,
+        current = CurrentWeather(current.temperature, current.code, current.isDay == 1),
+        hourly = hourly.time.indices.map {
+            HourWeather(
+                time = hourly.time[it],
+                temperature = hourly.temperature[it],
+                code = hourly.code[it],
+                precipitationChance = hourly.precipitation.getOrNull(it),
+            )
+        },
+        daily = daily.time.indices.map {
+            DayWeather(daily.time[it], daily.code[it], daily.max[it], daily.min[it])
+        },
+    )
+}
+
+@Serializable
+private data class CurrentDto(
+    @kotlinx.serialization.SerialName("temperature_2m") val temperature: Double,
+    @kotlinx.serialization.SerialName("weather_code") val code: Int,
+    @kotlinx.serialization.SerialName("is_day") val isDay: Int,
+)
+
+@Serializable
+private data class HourlyDto(
+    val time: List<String>,
+    @kotlinx.serialization.SerialName("temperature_2m") val temperature: List<Double>,
+    @kotlinx.serialization.SerialName("weather_code") val code: List<Int>,
+    @kotlinx.serialization.SerialName("precipitation_probability") val precipitation: List<Int?> = emptyList(),
+)
+
+@Serializable
+private data class DailyDto(
+    val time: List<String>,
+    @kotlinx.serialization.SerialName("weather_code") val code: List<Int>,
+    @kotlinx.serialization.SerialName("temperature_2m_max") val max: List<Double>,
+    @kotlinx.serialization.SerialName("temperature_2m_min") val min: List<Double>,
+)

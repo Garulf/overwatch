@@ -1,0 +1,36 @@
+package com.garulf.overwatch.weather
+
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Forecast(
+    val fetchedAt: Long,
+    val current: CurrentWeather,
+    val hourly: List<HourWeather>,
+    val daily: List<DayWeather>,
+)
+
+@Serializable
+data class CurrentWeather(val temperature: Double, val code: Int, val isDay: Boolean)
+
+@Serializable
+data class HourWeather(
+    val time: String,
+    val temperature: Double,
+    val code: Int,
+    val precipitationChance: Int?,
+)
+
+@Serializable
+data class DayWeather(val date: String, val code: Int, val max: Double, val min: Double)
+
+private val hourFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
+
+fun nextHours(forecast: Forecast, nowLocal: LocalDateTime, count: Int = 6): List<HourWeather> {
+    val currentHour = nowLocal.withMinute(0).withSecond(0).withNano(0)
+    return forecast.hourly
+        .filter { !LocalDateTime.parse(it.time, hourFormat).isBefore(currentHour) }
+        .take(count)
+}
