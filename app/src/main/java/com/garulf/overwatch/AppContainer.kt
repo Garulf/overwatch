@@ -28,6 +28,8 @@ import com.garulf.overwatch.plex.ConnectionProber
 import com.garulf.overwatch.plex.HttpServerProbe
 import com.garulf.overwatch.plex.PlexAccount
 import com.garulf.overwatch.plex.PlexArtGate
+import com.garulf.overwatch.plex.ServerProbe
+import com.garulf.overwatch.plex.LazyPlexTv
 import com.garulf.overwatch.plex.PlexArtMapper
 import com.garulf.overwatch.plex.plexApiDefaults
 import com.garulf.overwatch.plex.plexImageClient
@@ -209,12 +211,17 @@ class AppContainer(val context: Context) {
 
     val plexTv by lazy { PlexTvClient(plexHttp, plexHeaders, clock = System::currentTimeMillis) }
 
+    private val lazyServerProbe = object : ServerProbe {
+        private val probe by lazy { HttpServerProbe(plexHttp, plexHeaders) }
+        override suspend fun identity(baseUri: String) = probe.identity(baseUri)
+    }
+
     val plexRepository by lazy {
         PlexRepository(
             account = plexAccountSource,
             serverFor = { uri, token -> PlexServerClient(plexHttp, uri, token, plexHeaders) },
-            tv = plexTv,
-            prober = ConnectionProber(HttpServerProbe(plexHttp, plexHeaders)),
+            tv = LazyPlexTv { plexTv },
+            prober = ConnectionProber(lazyServerProbe),
             cache = RoomPlexCache(database.plexDao()),
             saveServer = settingsStore::setPlexServer,
             clock = System::currentTimeMillis,
@@ -312,10 +319,12 @@ class AppContainer(val context: Context) {
             refreshWeather = { weatherRepository.refreshIfStale() },
             refreshApps = appRepository::refresh,
             continueWatching = plexRepository.continueWatching(DEFAULT_PROFILE),
-            refreshPlex = {
-                plexRepository.refreshContinue(DEFAULT_PROFILE)
+            refreshPlex = { force ->
+                if (force) plexRepository.refreshContinue(DEFAULT_PROFILE, maxAgeMs = 0)
+                else plexRepository.refreshContinue(DEFAULT_PROFILE)
                 plexRepository.refreshLibraries(DEFAULT_PROFILE)
             },
+            handoffStarted = plexHandoff::consumeStarted,
             openPage = openPage,
         )
     }

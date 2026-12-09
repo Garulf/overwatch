@@ -20,6 +20,15 @@ interface PlexTvApi {
     suspend fun resources(accountToken: String): List<PlexResource>
 }
 
+/** Defers building the client (and its OkHttp stack) until the first Plex.tv call. */
+class LazyPlexTv(create: () -> PlexTvApi) : PlexTvApi {
+    private val delegate by lazy(create)
+
+    override suspend fun createPin() = delegate.createPin()
+    override suspend fun pollPin(id: Long) = delegate.pollPin(id)
+    override suspend fun resources(accountToken: String) = delegate.resources(accountToken)
+}
+
 private const val DEFAULT_PIN_LIFETIME_MS = 15 * 60 * 1000L
 
 class PlexTvClient(

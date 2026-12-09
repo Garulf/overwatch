@@ -102,7 +102,10 @@ fun HomeScreen(
 
     val overlayOpenNow by rememberUpdatedState(overlayOpen)
     val shelf = state.shelf
-    val selectedEntry = shelf?.getOrNull(selectedIndex)
+    val currentIndex = remember(shelf, selectedKey, selectedIndex) {
+        shelf?.let { resolveSelectedIndex(it, selectedKey, selectedIndex) } ?: selectedIndex
+    }
+    val selectedEntry = shelf?.getOrNull(currentIndex)
     val backdropSource = remember(selectedEntry) { selectedEntry?.let(::backdropSourceOf) }
     val art by rememberBackdropArt(backdropSource, backdropLoader, enabled = !state.lowEffects)
 
@@ -127,18 +130,13 @@ fun HomeScreen(
     }
 
     LaunchedEffect(shelf) {
-        val key = selectedKey ?: return@LaunchedEffect
-        val moved = shelf?.indexOfFirst { it.itemKey == key } ?: -1
-        if (moved >= 0 && moved != selectedIndex) selectedIndex = moved
-    }
-
-    LaunchedEffect(shelf?.size) {
-        val size = shelf?.size ?: return@LaunchedEffect
-        val lastIndex = (size - 1).coerceAtLeast(0)
-        val clamped = selectedIndex > lastIndex
-        if (clamped) selectedIndex = lastIndex
-        val lostFocus = clamped || size == 0
-        if (lostFocus && zone == FocusZone.SHELF && !homeHasFocus && !overlayOpenNow) shelfFocusRequests++
+        val items = shelf ?: return@LaunchedEffect
+        val removed = selectionRemoved(items, selectedKey)
+        val clamped = selectedIndex > (items.size - 1).coerceAtLeast(0)
+        selectedIndex = currentIndex
+        selectedKey = items.getOrNull(currentIndex)?.itemKey
+        val lostFocus = removed || clamped || items.isEmpty()
+        if (lostFocus && zone == FocusZone.SHELF && !overlayOpenNow) shelfFocusRequests++
     }
 
     LaunchedEffect(overlayOpen) {
@@ -177,7 +175,7 @@ fun HomeScreen(
             )
             RecentShelfRow(
                 shelf = shelf,
-                selectedIndex = selectedIndex,
+                selectedIndex = currentIndex,
                 onSelect = {
                     selectedIndex = it
                     selectedKey = shelf.getOrNull(it)?.itemKey
@@ -226,6 +224,15 @@ fun HomeScreen(
         MessageBar(state.message, Modifier.align(Alignment.BottomCenter))
     }
 }
+
+/** The index of the keyed item after a reorder or removal; a removed key falls back to the clamped old index. */
+internal fun resolveSelectedIndex(shelf: List<ShelfItem>, key: String?, fallbackIndex: Int): Int {
+    val keyed = key?.let { k -> shelf.indexOfFirst { it.itemKey == k } } ?: -1
+    return if (keyed >= 0) keyed else fallbackIndex.coerceIn(0, (shelf.size - 1).coerceAtLeast(0))
+}
+
+internal fun selectionRemoved(shelf: List<ShelfItem>, key: String?): Boolean =
+    key != null && shelf.none { it.itemKey == key }
 
 private fun backdropSourceOf(item: ShelfItem): BackdropSource? = when (item) {
     is ShelfEntry -> AppBackdrop(item.app)

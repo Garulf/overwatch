@@ -1,5 +1,6 @@
 package com.garulf.overwatch.plex.play
 
+import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.shelf.LaunchRecorder
 import java.time.Instant
@@ -36,6 +37,25 @@ class PlexHandoffTest {
             listOf("plex://libraries/$machine/unmatched/%2Flibrary%2Fmetadata%2F7" to "com.plexapp.android"),
             started,
         )
+    }
+
+    @Test
+    fun episodeRecordsEpisodeAndShowKeys() = runTest {
+        val episode = plexItem(ratingKey = "7", kind = PlexKind.EPISODE, grandparentRatingKey = "3")
+        handoff().open(episode, PlayOption.PLEX_APP, ProfileId("owner"))
+        assertEquals(
+            listOf(Triple("owner", "plex:7", 1234L), Triple("owner", "plex:3", 1234L)),
+            recorded,
+        )
+    }
+
+    @Test
+    fun startedHandoffIsConsumedOnce() = runTest {
+        val handoff = handoff()
+        assertEquals(false, handoff.consumeStarted())
+        handoff.open(plexItem(), PlayOption.PLEX_APP, ProfileId("owner"))
+        assertEquals(true, handoff.consumeStarted())
+        assertEquals(false, handoff.consumeStarted())
     }
 
     @Test

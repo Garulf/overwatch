@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import com.garulf.overwatch.plex.PlexAccount
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.itemKey
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.shelf.LaunchRecorder
@@ -35,15 +36,26 @@ class PlexHandoff(
     private val clock: () -> Instant,
     private val form: PlexLinkForm = ACTIVE_LINK_FORM,
 ) {
+    @Volatile
+    private var started = false
+
+    /** True once after a successful handoff: the next Home resume should force a refresh. */
+    fun consumeStarted(): Boolean = started.also { started = false }
+
     suspend fun open(item: PlexItem, option: PlayOption, profile: ProfileId): HandoffResult {
         val machine = machineId() ?: return HandoffResult.NoServer
         if (!starter.start(plexLinkUri(form, machine, item, option), PLEX_PACKAGE)) return HandoffResult.NotInstalled
         try {
-            recorder.record(profile.value, item.itemKey, clock().toEpochMilli())
+            val at = clock().toEpochMilli()
+            recorder.record(profile.value, item.itemKey, at)
+            if (item.kind == PlexKind.EPISODE) {
+                item.grandparentRatingKey?.let { recorder.record(profile.value, "plex:$it", at) }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
         }
+        started = true
         return HandoffResult.Started
     }
 }

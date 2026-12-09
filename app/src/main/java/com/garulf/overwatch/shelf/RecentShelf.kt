@@ -53,10 +53,11 @@ fun buildRecentShelf(
 fun mediaShelfEntries(continueItems: List<PlexItem>, stats: List<LaunchStat>, now: Long): List<MediaShelfEntry> {
     val launchedAt = stats.associate { it.itemKey to it.lastLaunchedAt }
     return continueItems.map { item ->
-        val viewed = item.lastViewedAt ?: item.addedAt ?: 0L
+        val showKey = item.grandparentRatingKey?.takeIf { item.kind == PlexKind.EPISODE }?.let { "plex:$it" }
+        val used = listOfNotNull(item.lastViewedAt, launchedAt[item.itemKey], showKey?.let(launchedAt::get))
         MediaShelfEntry(
             item = item,
-            lastUsedAt = maxOf(viewed, launchedAt[item.itemKey] ?: 0L),
+            lastUsedAt = used.maxOrNull() ?: item.addedAt ?: 0L,
             tag = NEW_EPISODE_TAG.takeIf { item.kind == PlexKind.EPISODE && isNewEpisode(item, now) },
         )
     }

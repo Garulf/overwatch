@@ -108,7 +108,7 @@ class ShowViewModelTest {
         assertEquals("RESUME S3 E4", viewModel.state.value.model?.label)
         viewModel.play()
         advanceUntilIdle()
-        assertEquals(listOf("plex:40"), recorded)
+        assertEquals(listOf("plex:40", "plex:5"), recorded)
     }
 
     @Test

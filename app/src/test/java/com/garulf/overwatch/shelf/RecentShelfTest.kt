@@ -146,6 +146,41 @@ class RecentShelfTest {
     }
 
     @Test
+    fun showLaunchSortsItsEpisode() {
+        val episode = media("5", kind = PlexKind.EPISODE).copy(grandparentRatingKey = "3", addedAt = 50)
+        val entries = mediaShelfEntries(listOf(episode), listOf(mediaStat("3", 700)), now)
+        assertEquals(700L, entries.single().lastUsedAt)
+    }
+
+    @Test
+    fun showLaunchIgnoredForMovies() {
+        val movie = media("5", addedAt = 50).copy(grandparentRatingKey = "3")
+        assertEquals(50L, mediaShelfEntries(listOf(movie), listOf(mediaStat("3", 700)), now).single().lastUsedAt)
+    }
+
+    @Test
+    fun addedAtOnlyWhenNothingElse() {
+        val entries = mediaShelfEntries(listOf(media("5", addedAt = 50)), emptyList(), now)
+        assertEquals(50L, entries.single().lastUsedAt)
+    }
+
+    @Test
+    fun nextEpisodeStaysAheadOfAppsAfterBinge() {
+        val next = media("6", kind = PlexKind.EPISODE, addedAt = 10).copy(grandparentRatingKey = "3")
+        val result = mixShelf(
+            buildRecentShelf(all, listOf(stat(a, 500)), emptyList(), limit = Int.MAX_VALUE),
+            mediaShelfEntries(listOf(next), listOf(mediaStat("3", 900)), now),
+        )
+        assertEquals("m6", (result.first() as MediaShelfEntry).let { "m" + it.item.ratingKey })
+    }
+
+    @Test
+    fun watchedEpisodeGetsNoTag() {
+        val watched = media("1", kind = PlexKind.EPISODE, addedAt = now - day).copy(viewCount = 1)
+        assertEquals(null, mediaShelfEntries(listOf(watched), emptyList(), now).single().tag)
+    }
+
+    @Test
     fun viewTimeBeatsOlderLaunch() {
         val entries = mediaShelfEntries(listOf(media("9", viewedAt = 500)), listOf(mediaStat("9", 400)), now)
         assertEquals(500L, entries.single().lastUsedAt)

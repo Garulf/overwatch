@@ -50,7 +50,8 @@ class HomeViewModel(
     private val refreshApps: () -> Unit = {},
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     continueWatching: Flow<List<PlexItem>> = flowOf(emptyList()),
-    private val refreshPlex: suspend () -> Unit = {},
+    private val refreshPlex: suspend (force: Boolean) -> Unit = {},
+    private val handoffStarted: () -> Boolean = { false },
     private val openPage: (Page) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
@@ -93,7 +94,8 @@ class HomeViewModel(
     fun onResume() {
         if (apps.value == null) refreshApps()
         viewModelScope.launch { refreshWeather() }
-        viewModelScope.launch { refreshPlex() }
+        val force = handoffStarted()
+        viewModelScope.launch { refreshPlex(force) }
     }
 
     fun statLine(item: ShelfItem, now: Instant): String = when (item) {

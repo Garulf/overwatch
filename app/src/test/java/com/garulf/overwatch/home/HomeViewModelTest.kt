@@ -56,6 +56,8 @@ class HomeViewModelTest {
 
     private var appRefreshes = 0
     private var plexRefreshes = 0
+    private var forcedRefreshes = 0
+    private var handoffPending = false
     private val continueItems = MutableSharedFlow<List<PlexItem>>(replay = 1)
     private val openedPages = mutableListOf<Page>()
     private var launched = 0
@@ -71,7 +73,8 @@ class HomeViewModelTest {
         refreshApps = { appRefreshes++ },
         zone = { ZoneOffset.UTC },
         continueWatching = continueItems,
-        refreshPlex = { plexRefreshes++ },
+        refreshPlex = { force -> plexRefreshes++; if (force) forcedRefreshes++ },
+        handoffStarted = { handoffPending.also { handoffPending = false } },
         openPage = { openedPages += it },
         now = { 1_000L },
     )
@@ -183,6 +186,20 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun resumeAfterHandoffForcesRefreshOnce() = runTest {
+        val vm = viewModel()
+        handoffPending = true
+
+        vm.onResume()
+        runCurrent()
+        vm.onResume()
+        runCurrent()
+
+        assertEquals(2, plexRefreshes)
+        assertEquals(1, forcedRefreshes)
+    }
+
+    @Test
     fun finishedItemLeavesShelf() = runTest {
         val vm = subscribed(viewModel())
         continueItems.tryEmit(listOf(plexItem("9").copy(lastViewedAt = 5_000)))
@@ -210,7 +227,7 @@ class HomeViewModelTest {
 
     @Test
     fun mediaStatLineShowsRemainingTime() {
-        val item = plexItem("9").copy(durationMs = 112 * 60_000L)
-        assertEquals("1 HR 52 MIN", viewModel().statLine(MediaShelfEntry(item, 1, null), Instant.EPOCH))
+        val item = plexItem("9", viewOffsetMs = 40 * 60_000L).copy(durationMs = 112 * 60_000L)
+        assertEquals("1 HR 12 MIN LEFT", viewModel().statLine(MediaShelfEntry(item, 1, null), Instant.EPOCH))
     }
 }
