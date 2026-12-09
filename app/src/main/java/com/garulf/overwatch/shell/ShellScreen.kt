@@ -54,13 +54,13 @@ fun ShellScreen(
     )
 
     LaunchedEffect(overlayOpen, state.section) {
-        if (!overlayOpen) contentFocus.requestFocus()
+        if (!overlayOpen) contentFocus.requestFocusIfAttached()
     }
 
     LaunchedEffect(state.overlay) {
         if (state.overlay.hasOwnFocusContainer()) {
             withFrameNanos {}
-            overlayFocus.requestFocus()
+            overlayFocus.requestFocusIfAttached()
         }
     }
 
@@ -129,5 +129,12 @@ private fun SectionContent(
             "See what everyone is watching or playing once Plex and Steam are connected.",
             openMenu,
         )
+    }
+}
+
+private fun FocusRequester.requestFocusIfAttached() {
+    try {
+        requestFocus()
+    } catch (_: IllegalStateException) {
     }
 }

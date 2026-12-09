@@ -55,6 +55,7 @@ import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private const val COLUMNS = 6
+private const val TILE_FOCUS_ATTEMPTS = 20
 private val TILE_STYLE = BannerArtStyle(iconSize = 36.dp, labelSize = 11.sp, padding = 10.dp, gap = 8.dp)
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -68,14 +69,22 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
     var menuTarget by remember { mutableStateOf<LaunchableApp?>(null) }
     var focusedIndex by rememberSaveable { mutableIntStateOf(0) }
     val tileFocus = remember { FocusRequester() }
+    var tileFocusPlaced by remember { mutableStateOf(false) }
     var screenHasFocus by remember { mutableStateOf(false) }
     val overlayOpenNow by rememberUpdatedState(overlayOpen)
     val appList = apps
+    val hasTiles by rememberUpdatedState(!appList.isNullOrEmpty())
 
     LaunchedEffect(menuTarget == null, appList?.size) {
-        if (menuTarget == null && appList != null && appList.isNotEmpty()) {
+        if (menuTarget != null || appList.isNullOrEmpty()) return@LaunchedEffect
+        repeat(TILE_FOCUS_ATTEMPTS) {
             withFrameNanos {}
-            if (!screenHasFocus && !overlayOpenNow) runCatching { tileFocus.requestFocus() }
+            if (overlayOpenNow || (tileFocusPlaced && screenHasFocus)) return@LaunchedEffect
+            val attached = runCatching { tileFocus.requestFocus() }.isSuccess
+            if (attached) {
+                tileFocusPlaced = true
+                return@LaunchedEffect
+            }
         }
     }
 
@@ -83,7 +92,7 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
         Modifier
             .fillMaxSize()
             .onFocusChanged { screenHasFocus = it.hasFocus }
-            .focusRestorer { tileFocus }
+            .focusRestorer { if (hasTiles) tileFocus else FocusRequester.Default }
             .focusGroup(),
     ) {
         Text(

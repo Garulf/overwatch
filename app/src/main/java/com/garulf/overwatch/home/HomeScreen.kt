@@ -32,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -98,8 +100,13 @@ fun HomeScreen(
         }
     }
 
+    var initialFocusDone by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(shelf == null) {
-        if (shelf != null && !homeHasFocus && !overlayOpenNow) shelfFocusRequests++
+        if (shelf == null || overlayOpenNow) return@LaunchedEffect
+        if (!initialFocusDone || !homeHasFocus) {
+            initialFocusDone = true
+            shelfFocusRequests++
+        }
     }
 
     LaunchedEffect(shelf?.size) {
@@ -157,7 +164,11 @@ fun HomeScreen(
             NowLine(
                 entry = selectedEntry,
                 statLine = { viewModel.statLine(it, now) },
-                modifier = Modifier.offset(x = NOW_LINE_X, y = NOW_LINE_Y),
+                modifier = Modifier
+                    .offset(x = NOW_LINE_X, y = NOW_LINE_Y)
+                    .drawBehind {
+                        drawRoundRect(Color.Black.copy(alpha = 0.35f), cornerRadius = CornerRadius(8.dp.toPx()))
+                    },
             )
         }
         TopBar(
