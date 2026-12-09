@@ -42,23 +42,25 @@ class MainActivity : ComponentActivity() {
             OverwatchTheme {
                 ShellScreen(
                     viewModel = viewModel,
-                    home = {
+                    home = { overlayOpen ->
                         HomeScreen(
                             viewModel = homeViewModel,
                             network = container.network,
                             imageLoader = container.imageLoader,
                             backdropLoader = container.backdropArtLoader,
+                            overlayOpen = overlayOpen,
                             onShellEvent = viewModel::dispatch,
                         )
                     },
-                    apps = {
+                    apps = { overlayOpen ->
                         AppsScreen(
                             viewModel = appsViewModel,
+                            overlayOpen = overlayOpen,
                             imageLoader = container.imageLoader,
                             onOpenMenu = { viewModel.dispatch(ShellEvent.OpenMenu) },
                         )
                     },
-                    settings = { Placeholder("Settings") },
+                    settings = { onOpenMenu -> Placeholder("Settings", onOpenMenu) },
                     quickAccess = { Placeholder("Quick access") },
                     search = { Placeholder("Search") },
                     power = { Placeholder("Power") },
@@ -80,4 +82,5 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Placeholder(title: String) = ComingLater(title, "Coming soon.")
+private fun Placeholder(title: String, onOpenMenu: (() -> Unit)? = null) =
+    ComingLater(title, "Coming soon.", onOpenMenu)

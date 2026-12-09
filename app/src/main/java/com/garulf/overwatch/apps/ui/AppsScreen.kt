@@ -21,13 +21,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
@@ -47,14 +50,16 @@ import com.garulf.overwatch.home.BannerArt
 import com.garulf.overwatch.home.BannerArtStyle
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.home.focusRing
+import com.garulf.overwatch.apps.canMovePinned
 import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private const val COLUMNS = 6
 private val TILE_STYLE = BannerArtStyle(iconSize = 36.dp, labelSize = 11.sp, padding = 10.dp, gap = 8.dp)
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, onOpenMenu: () -> Unit) {
+fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: Boolean, onOpenMenu: () -> Unit) {
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val order by viewModel.order.collectAsStateWithLifecycle()
     val pinned by viewModel.pinned.collectAsStateWithLifecycle()
@@ -63,16 +68,24 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, onOpenMenu: (
     var menuTarget by remember { mutableStateOf<LaunchableApp?>(null) }
     var focusedIndex by rememberSaveable { mutableIntStateOf(0) }
     val tileFocus = remember { FocusRequester() }
+    var screenHasFocus by remember { mutableStateOf(false) }
+    val overlayOpenNow by rememberUpdatedState(overlayOpen)
     val appList = apps
 
-    LaunchedEffect(menuTarget == null) {
-        if (menuTarget == null) {
+    LaunchedEffect(menuTarget == null, appList?.size) {
+        if (menuTarget == null && appList != null && appList.isNotEmpty()) {
             withFrameNanos {}
-            runCatching { tileFocus.requestFocus() }
+            if (!screenHasFocus && !overlayOpenNow) runCatching { tileFocus.requestFocus() }
         }
     }
 
-    Box(Modifier.fillMaxSize().focusGroup()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onFocusChanged { screenHasFocus = it.hasFocus }
+            .focusRestorer { tileFocus }
+            .focusGroup(),
+    ) {
         Text(
             text = "Apps",
             color = OverwatchColors.Text,
@@ -116,6 +129,8 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, onOpenMenu: (
             app = app,
             pinned = app.packageName in pinned,
             onTogglePin = { viewModel.togglePin(app) },
+            canMoveLeft = canMovePinned(pinned, app.packageName, -1),
+            canMoveRight = canMovePinned(pinned, app.packageName, 1),
             onMoveLeft = { viewModel.move(app, -1) },
             onMoveRight = { viewModel.move(app, 1) },
             onHide = { viewModel.hide(app) },
@@ -160,21 +175,14 @@ private fun AppTile(
 
 @Composable
 private fun OrderToggle(order: AppOrder, onChoose: (AppOrder) -> Unit, onOpenMenu: () -> Unit, modifier: Modifier) {
-    Row(
-        modifier = modifier.onPreviewKeyEvent { event ->
-            val opensMenu = event.key == Key.DirectionLeft && order == AppOrder.A_TO_Z
-            if (opensMenu && event.type == KeyEventType.KeyDown) onOpenMenu()
-            opensMenu
-        },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        OrderPill("A to Z", order == AppOrder.A_TO_Z) { onChoose(AppOrder.A_TO_Z) }
-        OrderPill("Most used", order == AppOrder.MOST_USED) { onChoose(AppOrder.MOST_USED) }
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        OrderPill("A to Z", order == AppOrder.A_TO_Z, { onChoose(AppOrder.A_TO_Z) }, onLeft = onOpenMenu)
+        OrderPill("Most used", order == AppOrder.MOST_USED, { onChoose(AppOrder.MOST_USED) })
     }
 }
 
 @Composable
-private fun OrderPill(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun OrderPill(label: String, selected: Boolean, onClick: () -> Unit, onLeft: (() -> Unit)? = null) {
     var focused by remember { mutableStateOf(false) }
     val background = when {
         focused -> OverwatchColors.Text
@@ -189,6 +197,11 @@ private fun OrderPill(label: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .background(background, RoundedCornerShape(50))
             .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { event ->
+                val opensMenu = onLeft != null && event.key == Key.DirectionLeft
+                if (opensMenu && event.type == KeyEventType.KeyDown) onLeft()
+                opensMenu
+            }
             .combinedClickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 6.dp),
     )

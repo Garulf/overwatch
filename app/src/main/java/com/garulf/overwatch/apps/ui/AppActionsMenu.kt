@@ -30,20 +30,21 @@ fun AppActionsMenu(
     app: LaunchableApp,
     pinned: Boolean,
     onTogglePin: () -> Unit,
+    canMoveLeft: Boolean,
+    canMoveRight: Boolean,
     onMoveLeft: () -> Unit,
     onMoveRight: () -> Unit,
     onHide: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val firstItem = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { firstItem.requestFocus() } }
-
     fun act(action: () -> Unit) = {
         action()
         onDismiss()
     }
 
     Dialog(onDismissRequest = onDismiss) {
+        val firstItem = remember { FocusRequester() }
+        LaunchedEffect(Unit) { firstItem.requestFocus() }
         Column(
             modifier = Modifier
                 .width(220.dp)
@@ -59,10 +60,8 @@ fun AppActionsMenu(
                 modifier = Modifier.padding(start = 10.dp, bottom = 8.dp),
             )
             MenuRow(if (pinned) "Unpin" else "Pin to Home", act(onTogglePin), Modifier.focusRequester(firstItem))
-            if (pinned) {
-                MenuRow("Move left", act(onMoveLeft))
-                MenuRow("Move right", act(onMoveRight))
-            }
+            if (pinned && canMoveLeft) MenuRow("Move left", act(onMoveLeft))
+            if (pinned && canMoveRight) MenuRow("Move right", act(onMoveRight))
             MenuRow("Hide", act(onHide))
         }
     }

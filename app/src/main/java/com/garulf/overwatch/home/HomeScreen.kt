@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -67,6 +68,7 @@ fun HomeScreen(
     network: StateFlow<NetworkKind>,
     imageLoader: ImageLoader,
     backdropLoader: BackdropArtLoader,
+    overlayOpen: Boolean,
     onShellEvent: (ShellEvent) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -81,6 +83,7 @@ fun HomeScreen(
     val capsuleFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
 
+    val overlayOpenNow by rememberUpdatedState(overlayOpen)
     val shelf = state.shelf
     val selectedEntry = shelf?.getOrNull(selectedIndex)
     val art by rememberBackdropArt(selectedEntry?.app, backdropLoader, enabled = !state.lowEffects)
@@ -96,21 +99,22 @@ fun HomeScreen(
     }
 
     LaunchedEffect(shelf == null) {
-        if (shelf != null && !homeHasFocus) shelfFocusRequests++
+        if (shelf != null && !homeHasFocus && !overlayOpenNow) shelfFocusRequests++
     }
 
     LaunchedEffect(shelf?.size) {
-        val lastIndex = shelf?.lastIndex ?: return@LaunchedEffect
-        if (selectedIndex > lastIndex.coerceAtLeast(0)) {
-            selectedIndex = lastIndex.coerceAtLeast(0)
-            if (zone == FocusZone.SHELF && !homeHasFocus) shelfFocusRequests++
-        }
+        val size = shelf?.size ?: return@LaunchedEffect
+        val lastIndex = (size - 1).coerceAtLeast(0)
+        val clamped = selectedIndex > lastIndex
+        if (clamped) selectedIndex = lastIndex
+        val lostFocus = clamped || size == 0
+        if (lostFocus && zone == FocusZone.SHELF && !homeHasFocus && !overlayOpenNow) shelfFocusRequests++
     }
 
     LaunchedEffect(shelfFocusRequests) {
         if (shelfFocusRequests == 0) return@LaunchedEffect
         withFrameNanos {}
-        capsuleFocus.requestFocusIfAttached()
+        if (!overlayOpenNow) capsuleFocus.requestFocusIfAttached()
     }
 
     Box(
@@ -141,8 +145,7 @@ fun HomeScreen(
                 tint = art?.glow ?: OverwatchColors.Pill,
                 imageLoader = imageLoader,
                 onLaunch = { entry ->
-                    returnToFirst = true
-                    viewModel.launch(entry)
+                    viewModel.launch(entry) { returnToFirst = true }
                 },
                 onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
                 onOpenApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },

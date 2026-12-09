@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
@@ -67,7 +69,10 @@ fun SideMenu(
                     item = item,
                     selected = item == current,
                     onClick = { onChoose(item) },
-                    modifier = if (item == current) Modifier.focusRequester(initialFocus) else Modifier,
+                    modifier = Modifier
+                        .then(if (item == current) Modifier.focusRequester(initialFocus) else Modifier)
+                        .then(if (item == MenuItem.entries.first()) Modifier.focusProperties { up = FocusRequester.Cancel } else Modifier)
+                        .then(if (item == MenuItem.entries.last()) Modifier.focusProperties { down = FocusRequester.Cancel } else Modifier),
                 )
             }
         }
@@ -114,8 +119,8 @@ private fun MenuHints() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Hint(glyph = "A", label = "SELECT")
-        Hint(glyph = "B", label = "BACK")
+        Hint(glyph = "OK", label = "SELECT")
+        Hint(glyph = "BACK", label = "BACK")
     }
 }
 
@@ -123,7 +128,11 @@ private fun MenuHints() {
 private fun Hint(glyph: String, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(
-            modifier = Modifier.height(12.dp).width(12.dp).background(OverwatchColors.Soft, RoundedCornerShape(6.dp)),
+            modifier = Modifier
+                .height(12.dp)
+                .widthIn(min = 12.dp)
+                .background(OverwatchColors.Soft, RoundedCornerShape(6.dp))
+                .padding(horizontal = 3.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(text = glyph, color = Color.Black, fontSize = 8.sp, fontWeight = FontWeight.Bold)
