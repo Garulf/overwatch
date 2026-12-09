@@ -52,6 +52,7 @@ import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.home.focusRing
 import com.garulf.overwatch.apps.canMovePinned
 import com.garulf.overwatch.shelf.AppOrder
+import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private const val COLUMNS = 6
@@ -80,7 +81,7 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
         repeat(TILE_FOCUS_ATTEMPTS) {
             withFrameNanos {}
             if (overlayOpenNow || screenHasFocus && tileFocusPlaced) return@LaunchedEffect
-            val placed = runCatching { tileFocus.requestFocus() }.getOrDefault(false)
+            val placed = tileFocus.requestFocusIfAttached()
             if (placed) {
                 tileFocusPlaced = true
                 return@LaunchedEffect

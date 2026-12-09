@@ -10,6 +10,7 @@ import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.buildRecentShelf
 import com.garulf.overwatch.shelf.formatLastOpened
+import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
 import com.garulf.overwatch.ui.TransientMessage
 import com.garulf.overwatch.weather.WeatherState
 import java.time.Instant
@@ -29,7 +30,6 @@ data class HomeUiState(
 )
 
 const val APP_NOT_INSTALLED_MESSAGE = "That app is no longer installed."
-private const val STOP_SHARING_AFTER_MS = 5_000L
 
 class HomeViewModel(
     private val apps: StateFlow<List<LaunchableApp>?>,

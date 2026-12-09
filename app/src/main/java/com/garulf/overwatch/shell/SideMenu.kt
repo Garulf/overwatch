@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 val SIDE_MENU_WIDTH = 178.dp
@@ -47,7 +48,7 @@ fun SideMenu(
     modifier: Modifier = Modifier,
 ) {
     val initialFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { initialFocus.requestFocus() }
+    LaunchedEffect(Unit) { initialFocus.requestFocusIfAttached() }
 
     Column(
         modifier = modifier

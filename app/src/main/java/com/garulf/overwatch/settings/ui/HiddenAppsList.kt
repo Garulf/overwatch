@@ -1,6 +1,5 @@
 package com.garulf.overwatch.settings.ui
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,9 +13,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
-import coil3.compose.AsyncImage
-import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.home.AppIcon
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
 data class HiddenApp(val packageName: String, val app: LaunchableApp?) {
@@ -46,24 +44,12 @@ internal fun HiddenAppsList(
         SettingRow(
             title = entry.label,
             subtitle = "Press OK to show it again",
-            leading = { entry.app?.let { AppIcon(it, imageLoader) } },
+            leading = { entry.app?.let { AppIcon(it, imageLoader, Modifier.size(28.dp)) } },
             onClick = {
                 refocusAfterUnhide = true
                 onUnhide(entry)
             },
             modifier = if (index == 0) Modifier.focusRequester(firstRow) else Modifier,
-        )
-    }
-}
-
-@Composable
-private fun AppIcon(app: LaunchableApp, imageLoader: ImageLoader) {
-    Box(Modifier.size(28.dp)) {
-        AsyncImage(
-            model = app.artKey(ArtKind.ICON),
-            imageLoader = imageLoader,
-            contentDescription = null,
-            modifier = Modifier.size(28.dp),
         )
     }
 }

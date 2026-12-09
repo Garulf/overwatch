@@ -21,6 +21,8 @@ fun <T> startFirstAvailable(candidates: List<T>, start: (T) -> Unit): Boolean =
             true
         } catch (_: ActivityNotFoundException) {
             false
+        } catch (_: SecurityException) {
+            false
         }
     }
 

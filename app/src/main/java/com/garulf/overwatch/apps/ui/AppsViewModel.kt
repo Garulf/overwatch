@@ -15,6 +15,7 @@ import com.garulf.overwatch.profile.DEFAULT_PROFILE
 import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.shelf.sortApps
+import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
 import com.garulf.overwatch.ui.TransientMessage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,8 +25,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-private const val STOP_SHARING_AFTER_MS = 5_000L
 
 class AppsViewModel(
     apps: Flow<List<LaunchableApp>?>,

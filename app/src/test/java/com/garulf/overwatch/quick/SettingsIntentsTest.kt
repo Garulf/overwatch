@@ -30,4 +30,20 @@ class SettingsIntentsTest {
     fun reportsFailureWhenNothingResolvesInsteadOfCrashing() {
         assertFalse(startFirstAvailable(listOf("wifi", "all")) { throw ActivityNotFoundException() })
     }
+
+    @Test
+    fun fallsBackWhenTheFirstIsNotPermitted() {
+        val started = mutableListOf<String>()
+        val ok = startFirstAvailable(listOf("wifi", "all")) {
+            if (it == "wifi") throw SecurityException("not exported")
+            started += it
+        }
+        assertTrue(ok)
+        assertEquals(listOf("all"), started)
+    }
+
+    @Test
+    fun reportsFailureWhenEveryCandidateIsDenied() {
+        assertFalse(startFirstAvailable(listOf("wifi", "all")) { throw SecurityException("denied") })
+    }
 }
