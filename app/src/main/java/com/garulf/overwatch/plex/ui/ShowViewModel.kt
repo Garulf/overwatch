@@ -1,0 +1,182 @@
+package com.garulf.overwatch.plex.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.garulf.overwatch.plex.ItemRefresh
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexLibrary
+import com.garulf.overwatch.plex.play.ACTIVE_LINK_FORM
+import com.garulf.overwatch.plex.play.LinkCapabilities
+import com.garulf.overwatch.plex.play.PlayAction
+import com.garulf.overwatch.plex.play.PlayButtonModel
+import com.garulf.overwatch.plex.play.PlayDefaultStore
+import com.garulf.overwatch.plex.play.PlayOption
+import com.garulf.overwatch.plex.play.PlexHandoff
+import com.garulf.overwatch.plex.play.defaultKey
+import com.garulf.overwatch.plex.play.playButtonModel
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
+import com.garulf.overwatch.ui.TransientMessage
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+const val CHILDREN_OPEN_MAX_AGE_MS = 15 * 60_000L
+
+data class ShowUiState(
+    val show: PlexItem?,
+    val seasons: List<PlexItem>?,
+    val selectedSeason: String?,
+    val episodes: List<PlexItem>?,
+    val nextUp: PlexItem?,
+    val model: PlayButtonModel?,
+    val message: String?,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ShowViewModel(
+    private val showKey: String,
+    private val profile: ProfileId,
+    private val library: PlexLibrary,
+    defaults: PlayDefaultStore,
+    handoff: PlexHandoff,
+    private val caps: LinkCapabilities = ACTIVE_LINK_FORM.caps,
+) : ViewModel() {
+    private val actions = PlaybackActions(library, defaults, handoff, profile)
+    private val message = TransientMessage(viewModelScope)
+    private val onDeck = MutableStateFlow<PlexItem?>(null)
+    private val notFound = MutableStateFlow(false)
+    private val loadFailed = MutableStateFlow(false)
+    private val chosenSeason = MutableStateFlow<String?>(null)
+
+    private val show: Flow<PlexItem?> = library.item(showKey, profile)
+    private val seasons: Flow<List<PlexItem>?> = library.children(showKey, profile)
+
+    private val firstSeasonEpisodes: Flow<List<PlexItem>> =
+        seasons.map { it?.firstOrNull()?.ratingKey }.distinctUntilChanged().flatMapLatest { key ->
+            if (key == null) flowOf(emptyList()) else library.children(key, profile).map { it.orEmpty() }
+        }
+
+    private val nextUp: Flow<PlexItem?> =
+        combine(onDeck, library.continueWatching(profile), firstSeasonEpisodes) { deck, continuing, first ->
+            nextUp(showKey, deck, continuing, first)
+        }
+
+    private val selectedSeason: Flow<String?> = combine(chosenSeason, seasons, nextUp) { chosen, seasons, next ->
+        val keys = seasons.orEmpty().map { it.ratingKey }
+        chosen ?: next?.parentRatingKey?.takeIf { it in keys } ?: keys.firstOrNull()
+    }.distinctUntilChanged()
+
+    private val episodes: Flow<List<PlexItem>?> = selectedSeason.flatMapLatest { key ->
+        if (key == null) flowOf(null) else library.children(key, profile)
+    }
+
+    private val model: Flow<PlayButtonModel?> =
+        combine(nextUp, notFound) { next, gone -> next.takeUnless { gone } }
+            .flatMapLatest { next ->
+                if (next == null) {
+                    flowOf(null)
+                } else {
+                    defaults.observe(profile.value, defaultKey(next)).map { stored ->
+                        playButtonModel(next, null, stored, caps, episodeSuffix(next))
+                    }
+                }
+            }
+
+    private val shownMessage: Flow<String?> =
+        combine(show, notFound, loadFailed, message.text) { show, gone, failed, transient ->
+            when {
+                gone -> TITLE_GONE_MESSAGE
+                failed && show == null -> PLEX_UNREACHABLE_MESSAGE
+                else -> transient
+            }
+        }
+
+    val state: StateFlow<ShowUiState> = combine(
+        combine(show, seasons, selectedSeason, episodes, ::Quad),
+        nextUp,
+        model,
+        shownMessage,
+    ) { quad, next, model, shown ->
+        ShowUiState(quad.show, quad.seasons, quad.selected, quad.episodes, next, model, shown)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
+        ShowUiState(null, null, null, null, null, null, null),
+    )
+
+    private class Quad(
+        val show: PlexItem?,
+        val seasons: List<PlexItem>?,
+        val selected: String?,
+        val episodes: List<PlexItem>?,
+    )
+
+    init {
+        refresh(CHILDREN_OPEN_MAX_AGE_MS)
+    }
+
+    fun refresh(maxAgeMs: Long = 0) {
+        viewModelScope.launch {
+            coroutineScope {
+                launch { refreshShow() }
+                launch { library.refreshContinue(profile) }
+                launch { library.refreshChildren(showKey, profile, maxAgeMs) }
+            }
+            selectedSeason.first()?.let { library.refreshChildren(it, profile, maxAgeMs) }
+        }
+    }
+
+    private suspend fun refreshShow() {
+        when (val result = library.refreshItem(showKey, profile, includeOnDeck = true)) {
+            is ItemRefresh.Ok -> {
+                onDeck.value = result.detail.onDeck
+                notFound.value = false
+                loadFailed.value = false
+            }
+            ItemRefresh.NotFound -> notFound.value = true
+            ItemRefresh.Failed -> loadFailed.value = true
+        }
+    }
+
+    fun selectSeason(ratingKey: String) {
+        chosenSeason.value = ratingKey
+        viewModelScope.launch { library.refreshChildren(ratingKey, profile, CHILDREN_OPEN_MAX_AGE_MS) }
+    }
+
+    fun play() {
+        val option = state.value.model?.default ?: return
+        val episode = state.value.nextUp ?: return
+        viewModelScope.launch { actions.play(episode, option)?.let(message::show) }
+    }
+
+    fun pick(option: PlayOption) {
+        val episode = state.value.nextUp ?: return
+        viewModelScope.launch { actions.pick(episode, option)?.let(message::show) }
+    }
+
+    fun runAction(action: PlayAction) {
+        val episode = state.value.nextUp ?: return
+        viewModelScope.launch {
+            val failure = actions.runAction(episode, action)
+            if (failure == null) refreshShow() else message.show(failure)
+        }
+    }
+
+    class Factory(private val create: () -> ShowViewModel) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = create() as T
+    }
+}

@@ -12,7 +12,6 @@ import com.garulf.overwatch.profile.ProfileId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
@@ -27,13 +26,17 @@ class FakePlexLibrary(vararg cached: PlexItem) : PlexLibrary {
     val continueItems = MutableStateFlow<List<PlexItem>>(emptyList())
     val libraryRefreshAges = mutableListOf<Long>()
     val continueRefreshes = mutableListOf<Long>()
+    val childItems = MutableStateFlow<Map<String, List<PlexItem>>>(emptyMap())
+    val childRefreshes = mutableListOf<Pair<String, Long>>()
+    val itemRefreshes = mutableListOf<Pair<String, Boolean>>()
 
     override val status = MutableStateFlow<PlexStatus>(PlexStatus.Ready)
     override val serverUri: StateFlow<String?> = MutableStateFlow(null)
 
     override fun continueWatching(profile: ProfileId): Flow<List<PlexItem>> = continueItems
     override fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> = libraryItems
-    override fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?> = flowOf(null)
+    override fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?> =
+        childItems.map { it[ratingKey] }
     override fun item(ratingKey: String, profile: ProfileId): Flow<PlexItem?> = items.map { it[ratingKey] }
 
     override suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long) {
@@ -43,10 +46,13 @@ class FakePlexLibrary(vararg cached: PlexItem) : PlexLibrary {
     override suspend fun refreshLibraries(profile: ProfileId, maxAgeMs: Long) {
         libraryRefreshAges += maxAgeMs
     }
-    override suspend fun refreshChildren(ratingKey: String, profile: ProfileId, maxAgeMs: Long) = Unit
+
+    override suspend fun refreshChildren(ratingKey: String, profile: ProfileId, maxAgeMs: Long) {
+        childRefreshes += ratingKey to maxAgeMs
+    }
 
     override suspend fun refreshItem(ratingKey: String, profile: ProfileId, includeOnDeck: Boolean): ItemRefresh =
-        onRefreshItem(ratingKey)
+        onRefreshItem(ratingKey).also { itemRefreshes += ratingKey to includeOnDeck }
 
     override suspend fun setWatched(item: PlexItem, watched: Boolean, profile: ProfileId): Boolean {
         watchedCalls += item.ratingKey to watched

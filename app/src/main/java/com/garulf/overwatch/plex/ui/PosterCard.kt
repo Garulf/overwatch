@@ -108,7 +108,7 @@ private fun PlexBadge(modifier: Modifier) {
 }
 
 @Composable
-private fun WatchedCheck(modifier: Modifier) {
+internal fun WatchedCheck(modifier: Modifier) {
     Box(
         modifier.size(13.dp).background(Color.Black.copy(alpha = 0.72f), CircleShape),
         contentAlignment = Alignment.Center,

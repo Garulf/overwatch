@@ -1,0 +1,158 @@
+package com.garulf.overwatch.plex.ui
+
+import com.garulf.overwatch.plex.ItemRefresh
+import com.garulf.overwatch.plex.play.FULL_CAPS
+import com.garulf.overwatch.plex.play.PlayAction
+import com.garulf.overwatch.plex.play.PlayOption
+import com.garulf.overwatch.plex.play.PlexHandoff
+import com.garulf.overwatch.plex.play.plexDetail
+import com.garulf.overwatch.profile.ProfileId
+import java.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ShowViewModelTest {
+    private val profile = ProfileId("owner")
+    private val defaults = FakePlayDefaults()
+    private val started = mutableListOf<String>()
+    private val recorded = mutableListOf<String>()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(StandardTestDispatcher())
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private val handoff = PlexHandoff(
+        starter = { uri, _ -> started += uri; true },
+        recorder = { _, key, _ -> recorded += key },
+        machineId = { "0123456789abcdef0123456789abcdef01234567" },
+        clock = { Instant.EPOCH },
+    )
+
+    private val seasons = listOf(seasonItem("11", 1), seasonItem("12", 2), seasonItem("13", 3))
+    private val seasonOneEpisodes = listOf(
+        episodeItem("21", 1, 1, viewCount = 1),
+        episodeItem("22", 1, 2),
+    )
+    private val seasonThreeEpisodes = listOf(
+        episodeItem("39", 3, 3, viewCount = 1),
+        episodeItem("40", 3, 4, viewOffsetMs = 28 * 60_000L),
+    )
+
+    private fun library(onDeck: com.garulf.overwatch.plex.PlexItem? = seasonThreeEpisodes[1]) =
+        FakePlexLibrary(showItem()).apply {
+            childItems.value = mapOf("5" to seasons, "11" to seasonOneEpisodes, "13" to seasonThreeEpisodes)
+            onRefreshItem = { ItemRefresh.Ok(plexDetail(showItem()).copy(onDeck = onDeck)) }
+        }
+
+    private fun TestScope.viewModel(library: FakePlexLibrary): ShowViewModel {
+        val viewModel = ShowViewModel("5", profile, library, defaults, handoff, FULL_CAPS)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+        return viewModel
+    }
+
+    @Test
+    fun initialSeasonIsNextUpsSeason() = runTest {
+        val library = library()
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        assertEquals("13", viewModel.state.value.selectedSeason)
+        assertEquals(seasonThreeEpisodes, viewModel.state.value.episodes)
+        assertEquals(true, library.itemRefreshes.contains("5" to true))
+        assertEquals(true, library.childRefreshes.contains("13" to CHILDREN_OPEN_MAX_AGE_MS))
+    }
+
+    @Test
+    fun withoutNextUpTheFirstSeasonIsShown() = runTest {
+        val viewModel = viewModel(library(onDeck = null))
+        advanceUntilIdle()
+        assertEquals("11", viewModel.state.value.selectedSeason)
+        assertEquals("22", viewModel.state.value.nextUp?.ratingKey)
+    }
+
+    @Test
+    fun selectingSeasonLoadsEpisodes() = runTest {
+        val library = library()
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        viewModel.selectSeason("11")
+        advanceUntilIdle()
+        assertEquals("11", viewModel.state.value.selectedSeason)
+        assertEquals(seasonOneEpisodes, viewModel.state.value.episodes)
+        assertEquals(true, library.childRefreshes.contains("11" to CHILDREN_OPEN_MAX_AGE_MS))
+    }
+
+    @Test
+    fun splitButtonActsOnNextUp() = runTest {
+        val viewModel = viewModel(library())
+        advanceUntilIdle()
+        assertEquals("RESUME S3 E4", viewModel.state.value.model?.label)
+        viewModel.play()
+        advanceUntilIdle()
+        assertEquals(listOf("plex:40"), recorded)
+    }
+
+    @Test
+    fun pickStoresTheDefaultUnderTheShow() = runTest {
+        val viewModel = viewModel(library())
+        advanceUntilIdle()
+        viewModel.pick(PlayOption.PLEX_APP)
+        advanceUntilIdle()
+        assertEquals(mapOf((profile.value to "plex:5") to PlayOption.PLEX_APP), defaults.stored.value)
+    }
+
+    @Test
+    fun markWatchedActsOnTheNextUpEpisode() = runTest {
+        val library = library()
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        viewModel.runAction(PlayAction.MARK_WATCHED)
+        advanceUntilIdle()
+        assertEquals(listOf("40" to true), library.watchedCalls)
+    }
+
+    @Test
+    fun missingShowHidesPlayAndKeepsTheMessage() = runTest {
+        val library = library().apply { onRefreshItem = { ItemRefresh.NotFound } }
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.model)
+        assertEquals("This title is no longer on your Plex server.", viewModel.state.value.message)
+    }
+
+    @Test
+    fun unreachableWithNothingCachedShowsAMessage() = runTest {
+        val viewModel = viewModel(FakePlexLibrary())
+        advanceUntilIdle()
+        assertEquals("Couldn't reach your Plex server.", viewModel.state.value.message)
+    }
+
+    @Test
+    fun refreshRunsAgainOnDemand() = runTest {
+        val library = library()
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(2, library.itemRefreshes.count { it == "5" to true })
+    }
+}

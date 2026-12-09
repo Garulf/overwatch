@@ -32,6 +32,7 @@ import com.garulf.overwatch.search.SearchScreen
 import com.garulf.overwatch.search.SearchViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garulf.overwatch.plex.ui.DetailsPage
+import com.garulf.overwatch.plex.ui.ShowPage
 import com.garulf.overwatch.plex.ui.LibraryScreen
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -170,7 +171,13 @@ class MainActivity : ComponentActivity() {
                     imageLoader = container.imageLoader,
                 )
             }
-            is Page.Show -> Unit
+            is Page.Show -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
+                ShowPage(
+                    viewModel = viewModel(factory = container.showViewModelFactory(page.ratingKey)),
+                    imageLoader = container.imageLoader,
+                    onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
+                )
+            }
         }
     }
 
