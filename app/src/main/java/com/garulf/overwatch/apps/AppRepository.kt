@@ -4,8 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -16,12 +18,20 @@ class AppRepository(
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
 ) {
-    private val _apps = MutableStateFlow<List<LaunchableApp>>(emptyList())
-    val apps: StateFlow<List<LaunchableApp>> = _apps
+    private val _apps = MutableStateFlow<List<LaunchableApp>?>(null)
+    val apps: StateFlow<List<LaunchableApp>?> = _apps
+
+    private var refreshJob: Job? = null
 
     fun refresh() {
-        scope.launch {
-            _apps.value = withContext(io) { source.query() }
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
+            try {
+                _apps.value = withContext(io) { source.query() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
         }
     }
 
