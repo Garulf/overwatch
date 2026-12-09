@@ -132,7 +132,7 @@ fun rememberBackdropArt(app: LaunchableApp?, loader: BackdropArtLoader, enabled:
             return@LaunchedEffect
         }
         delay(SETTLE_MS)
-        loader.load(app)?.let { art.value = it }
+        art.value = loader.load(app)
     }
     return art
 }
