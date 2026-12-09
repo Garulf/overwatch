@@ -124,7 +124,7 @@ fun HomeScreen(
     LaunchedEffect(shelfFocusRequests) {
         if (shelfFocusRequests == 0) return@LaunchedEffect
         withFrameNanos {}
-        if (!overlayOpenNow) capsuleFocus.requestFocusIfAttached()
+        if (!overlayOpenNow && !capsuleFocus.requestFocusIfAttached()) searchFocus.requestFocusIfAttached()
     }
 
     Box(
