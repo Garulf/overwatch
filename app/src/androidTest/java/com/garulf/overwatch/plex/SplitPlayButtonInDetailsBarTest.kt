@@ -45,7 +45,7 @@ class SplitPlayButtonInDetailsBarTest {
     @Test
     fun everyDropdownRowIsDisplayedInsideTheDetailsBarBox() {
         rule.setContent {
-            Box(Modifier.size(150.dp, 65.dp)) { SplitPlayButton(model, onPlay = {}, onPick = {}, onAction = {}) }
+            Box(Modifier.size(260.dp, 70.dp)) { SplitPlayButton(model, onPlay = {}, onPick = {}, onAction = {}) }
         }
         rule.onNodeWithTag(SPLIT_MAIN_TAG).requestFocus()
         rule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }

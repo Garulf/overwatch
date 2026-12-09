@@ -38,8 +38,8 @@ import com.garulf.overwatch.plex.StreamKind
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
-private val PanelFill = Color(0xFF1A2733)
-private val PanelBorder = Color(0xFF3A4E60)
+private val PanelFill = Color(0xFF1F252C)
+private val PanelBorder = OverwatchColors.Segment
 private val RowFocusFill = Color(0xFFE4EAEF)
 private val RowFocusText = Color(0xFF101820)
 

@@ -3,7 +3,9 @@ package com.garulf.overwatch.screenshots
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.Typeface
 import coil3.ImageLoader
 import coil3.asImage
@@ -18,7 +20,7 @@ import com.garulf.overwatch.plex.PlexArt
 import kotlinx.coroutines.Dispatchers
 
 /** Art drawn in code: a solid block with a darker band and a caption, so renders need no network. */
-data class FakeArt(val color: Int, val caption: String)
+data class FakeArt(val color: Int, val caption: String, val colorBottom: Int? = null)
 
 class FakeArtBook(
     val banners: Map<String, FakeArt> = emptyMap(),
@@ -59,15 +61,24 @@ private fun result(bitmap: Bitmap): FetchResult =
 private fun draw(art: FakeArt, width: Int, height: Int): Bitmap {
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    canvas.drawColor(art.color)
-    val band = Paint().apply { color = 0x55000000 }
-    canvas.drawRect(0f, height * 0.62f, width.toFloat(), height * 0.82f, band)
+    if (art.colorBottom != null) {
+        val sky = Paint().apply { shader = LinearGradient(0f, 0f, 0f, height.toFloat(), art.color, art.colorBottom, Shader.TileMode.CLAMP) }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), sky)
+    } else {
+        canvas.drawColor(art.color)
+    }
+    val transparent = art.color ushr 24 == 0
+    if (!transparent && art.colorBottom == null) {
+        val band = Paint().apply { color = 0x55000000 }
+        canvas.drawRect(0f, height * 0.62f, width.toFloat(), height * 0.82f, band)
+    }
     val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFFFFFF.toInt()
         typeface = Typeface.DEFAULT_BOLD
-        textSize = minOf(width, height) * 0.14f
+        textSize = if (transparent) height * 0.45f else minOf(width, height) * 0.14f
         textAlign = Paint.Align.CENTER
     }
-    canvas.drawText(art.caption, width / 2f, height * 0.76f, text)
+    val baseline = if (transparent) height * 0.65f else height * 0.76f
+    canvas.drawText(art.caption, width / 2f, baseline, text)
     return bitmap
 }

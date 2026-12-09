@@ -8,54 +8,43 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
-import coil3.compose.AsyncImage
-import com.garulf.overwatch.plex.PlexArt
-import com.garulf.overwatch.plex.PlexArtSizes
+import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.play.PlayAction
-import com.garulf.overwatch.plex.play.formatResolution
-import com.garulf.overwatch.plex.play.formatRuntime
-import com.garulf.overwatch.plex.play.formatTimeLeft
+import com.garulf.overwatch.plex.play.formatLastWatched
+import com.garulf.overwatch.plex.play.formatStatDuration
+import com.garulf.overwatch.plex.play.formatStatTimeLeft
 import com.garulf.overwatch.plex.widePath
-import com.garulf.overwatch.home.MessageBar
-import com.garulf.overwatch.shelf.formatLastOpened
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import java.time.Instant
 import java.time.ZoneId
 
-private val HERO_HEIGHT = 320.dp
-private val BAR_HEIGHT = 65.dp
 private val SUMMARY_COLOR = Color(0xFFB8C2CC)
-private val SUMMARY_TOP = 405.dp
-private val EDGE = 45.dp
+private val BAR_TOP_PADDING = 14.dp
 
 @Composable
 fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -> Instant = Instant::now) {
@@ -77,11 +66,21 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
         if (firstResume) firstResume = false else viewModel.refresh()
     }
 
-    Box(Modifier.fillMaxSize().background(OverwatchColors.Slate)) {
+    Box(Modifier.fillMaxSize().background(OverwatchColors.PageTop)) {
         if (item != null) {
-            Hero(item, imageLoader)
-            Bar(state, viewModel, playFocus, now, onStreams = { pickingStreams = true })
-            item.summary?.let { Summary(it) }
+            Column(Modifier.fillMaxSize()) {
+                PlexHero(
+                    artPath = widePath(item),
+                    logoPath = state.detail?.clearLogo,
+                    title = titleOf(item),
+                    kicker = kicker(item),
+                    imageLoader = imageLoader,
+                )
+                Column(Modifier.fillMaxSize().background(PageBackground)) {
+                    Bar(state, viewModel, playFocus, now, onStreams = { pickingStreams = true })
+                    item.summary?.let { Summary(it) }
+                }
+            }
         }
         if (state.notFound || (item == null && state.message != null)) {
             Text(
@@ -103,40 +102,6 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
                     pickingStreams = false
                     closedPicker = true
                 },
-            )
-        }
-    }
-}
-
-@Composable
-private fun Hero(item: PlexItem, imageLoader: ImageLoader) {
-    Box(Modifier.fillMaxWidth().height(HERO_HEIGHT)) {
-        AsyncImage(
-            model = widePath(item)?.let { PlexArt(it, PlexArtSizes.HERO) },
-            contentDescription = null,
-            imageLoader = imageLoader,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0.4f to Color.Transparent,
-                    1f to OverwatchColors.Slate,
-                ),
-            ),
-        )
-        Column(Modifier.align(Alignment.BottomStart).padding(start = EDGE, bottom = 35.dp)) {
-            kicker(item)?.let {
-                Text(it, color = OverwatchColors.StatGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            }
-            Text(
-                titleOf(item),
-                color = Color.White,
-                fontSize = 52.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -167,16 +132,13 @@ private fun Bar(
     val model = state.model
     Row(
         Modifier
-            .offset(y = HERO_HEIGHT)
             .zIndex(1f)
             .fillMaxWidth()
-            .height(BAR_HEIGHT)
-            .background(OverwatchColors.Deep.copy(alpha = 0.8f))
-            .padding(horizontal = EDGE),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = PAGE_EDGE, end = PAGE_EDGE, top = BAR_TOP_PADDING),
+        horizontalArrangement = Arrangement.spacedBy(28.dp),
     ) {
         if (model != null) {
-            Column(Modifier.width(150.dp)) {
+            Column {
                 SplitPlayButton(
                     model = model,
                     onPlay = viewModel::play,
@@ -186,42 +148,38 @@ private fun Bar(
                     },
                     modifier = Modifier.focusRequester(playFocus),
                 )
-                Text(model.how, color = OverwatchColors.Muted, fontSize = 7.5.sp, modifier = Modifier.padding(top = 3.dp))
+                Text(model.how, color = OverwatchColors.Muted, fontSize = 8.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        Row(Modifier.padding(start = 30.dp), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
-            Stat("LAST WATCHED", lastWatched(item, now()))
-            if (item.viewOffsetMs > 0) Stat("TIME LEFT", formatTimeLeft(item)) else Stat("RUNTIME", formatRuntime(item.durationMs))
-            Stat("SOURCE", "Plex")
-            Stat("FORMAT", formatResolution(item.resolution))
+        Row(
+            Modifier.height(SPLIT_BUTTON_HEIGHT),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StatColumn("LAST WATCHED", formatLastWatched(item.lastViewedAt, now(), ZoneId.systemDefault()))
+            if (item.viewOffsetMs > 0) {
+                StatColumn("TIME LEFT", formatStatTimeLeft(item))
+            } else {
+                StatColumn("DURATION", formatStatDuration(item.durationMs))
+            }
         }
-    }
-}
-
-@Composable
-private fun Stat(label: String, value: String?) {
-    if (value == null) return
-    Column {
-        Text(label, color = OverwatchColors.Dim, fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
-        Text(value, color = OverwatchColors.Soft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun Summary(text: String) {
-    Text(
-        text,
-        color = SUMMARY_COLOR,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        maxLines = 6,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.offset(x = EDGE, y = SUMMARY_TOP).width(500.dp),
-    )
+    Column(Modifier.fillMaxWidth().padding(horizontal = PAGE_EDGE).padding(top = 14.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            PillLabel("Summary", selected = true, focused = false)
+        }
+        Text(
+            text,
+            color = SUMMARY_COLOR,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            maxLines = 6,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(520.dp).padding(top = 6.dp),
+        )
+    }
 }
-
-@Composable
-
-private fun lastWatched(item: PlexItem, now: Instant): String =
-    item.lastViewedAt?.let { formatLastOpened(Instant.ofEpochMilli(it), now, ZoneId.systemDefault()).removePrefix("LAST OPENED ") }
-        ?: "NEVER"
