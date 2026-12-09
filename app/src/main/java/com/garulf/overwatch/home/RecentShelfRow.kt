@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.IntOffset
 import coil3.ImageLoader
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.ui.theme.FOCUS_MS
+import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SnapEasing
 
 private val STEP = CAPSULE_WIDTH + CAPSULE_GAP
@@ -86,7 +87,7 @@ fun RecentShelfRow(
                 app = entry.app,
                 selected = index == selectedIndex,
                 focused = index == focusedIndex,
-                tint = tint,
+                tint = if (index == selectedIndex) tint else OverwatchColors.Pill,
                 imageLoader = imageLoader,
                 onClick = { onLaunch(entry) },
                 modifier = Modifier
