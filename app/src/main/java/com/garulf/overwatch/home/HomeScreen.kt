@@ -1,8 +1,6 @@
 package com.garulf.overwatch.home
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
@@ -49,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.shelf.ShelfEntry
+import com.garulf.overwatch.ui.FlatCrossfade
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.shell.ShellEvent
@@ -220,8 +219,8 @@ private val headingStyle = TextStyle(
 
 @Composable
 private fun NowLine(entry: ShelfEntry?, statLine: (ShelfEntry) -> String, modifier: Modifier) {
-    Crossfade(targetState = entry, animationSpec = tween(NOW_LINE_FADE_MS), modifier = modifier, label = "nowLine") {
-        if (it == null) return@Crossfade
+    FlatCrossfade(targetState = entry, durationMillis = NOW_LINE_FADE_MS, modifier = modifier) {
+        if (it == null) return@FlatCrossfade
         Column {
             Text(
                 text = it.app.label,

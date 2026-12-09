@@ -20,7 +20,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -29,6 +28,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.IntOffset
 import coil3.ImageLoader
 import com.garulf.overwatch.shelf.ShelfEntry
+import com.garulf.overwatch.ui.flatAlpha
 import com.garulf.overwatch.ui.theme.FOCUS_MS
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SnapEasing
@@ -91,7 +91,7 @@ fun RecentShelfRow(
                 imageLoader = imageLoader,
                 onClick = { onLaunch(entry) },
                 modifier = Modifier
-                    .graphicsLayer { this.alpha = alpha }
+                    .flatAlpha { alpha }
                     .then(rememberCapsuleFocus(index, selectedIndex, selectedFocus, upFocus, onFocusIndex, onBlurIndex, onOpenMenu)),
             )
         }

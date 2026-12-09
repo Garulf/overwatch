@@ -1,6 +1,5 @@
 package com.garulf.overwatch.home
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -51,6 +50,7 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.ui.FlatCrossfade
 import com.garulf.overwatch.ui.theme.FOCUS_MS
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SnapEasing
@@ -94,7 +94,7 @@ fun AppCapsule(
     modifier: Modifier = Modifier,
 ) {
     CapsuleFrame(selected = selected, focused = focused, onClick = onClick, modifier = modifier) {
-        Crossfade(targetState = selected, animationSpec = tween(ART_FADE_MS), label = "capsuleArt") { wide ->
+        FlatCrossfade(targetState = selected, durationMillis = ART_FADE_MS) { wide ->
             if (wide) WideArt(app, tint, imageLoader) else IconArt(app, imageLoader)
         }
     }
