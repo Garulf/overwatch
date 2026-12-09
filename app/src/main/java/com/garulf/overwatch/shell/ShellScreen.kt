@@ -16,20 +16,18 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SnapEasing
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
 private const val MENU_SLIDE_MS = 220
-private const val MENU_SCRIM_ALPHA = 0.55f
+private const val MENU_SCRIM_ALPHA = 0.65f
 
 @Composable
 fun ShellScreen(
@@ -42,7 +40,6 @@ fun ShellScreen(
     power: @Composable () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
     val menuOpen = state.overlay == Overlay.Menu
     val overlayOpen = state.overlay != null
     val contentFocus = remember { FocusRequester() }
@@ -69,14 +66,13 @@ fun ShellScreen(
         Box(
             Modifier
                 .fillMaxSize()
-                .then(if (menuOpen && !lowEffects) Modifier.blur(12.dp) else Modifier)
                 .focusRequester(contentFocus)
                 .focusProperties { onEnter = { if (overlayOpen) cancelFocusChange() } }
                 .focusGroup(),
         ) {
             SectionContent(state.section, overlayOpen, openMenu, home, apps, settings)
         }
-        Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = scrimAlpha) })
+        Box(Modifier.fillMaxSize().drawBehind { if (scrimAlpha > 0f) drawRect(Color.Black, alpha = scrimAlpha) })
         AnimatedVisibility(
             visible = menuOpen,
             enter = slideInHorizontally(tween(MENU_SLIDE_MS, easing = SnapEasing)) { -it },
