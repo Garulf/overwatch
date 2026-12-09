@@ -8,8 +8,9 @@ repos:
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
-        exclude: ^app/schemas/
+        exclude: ^(app/schemas/|app/src/release/generated/baselineProfiles/)
       - id: check-added-large-files
+        exclude: ^app/src/release/generated/baselineProfiles/
       - id: check-merge-conflict
       - id: check-yaml
       - id: check-toml
