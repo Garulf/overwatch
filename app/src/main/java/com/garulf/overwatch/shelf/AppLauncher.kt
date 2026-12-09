@@ -6,6 +6,7 @@ import android.content.Intent
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.profile.ProfileId
 import java.time.Instant
+import kotlin.coroutines.cancellation.CancellationException
 
 sealed interface LaunchResult {
     data object Started : LaunchResult
@@ -27,7 +28,12 @@ class AppLauncher(
 ) {
     suspend fun launch(app: LaunchableApp, profile: ProfileId): LaunchResult {
         if (!starter.start(app.packageName)) return LaunchResult.NotFound
-        recorder.record(profile.value, app.itemKey, clock().toEpochMilli())
+        try {
+            recorder.record(profile.value, app.itemKey, clock().toEpochMilli())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
         return LaunchResult.Started
     }
 }
@@ -39,11 +45,16 @@ class PackageManagerIntentStarter(private val context: Context) : IntentStarter 
             ?: packageManager.getLaunchIntentForPackage(packageName)
             ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return try {
-            context.startActivity(intent)
-            true
-        } catch (_: ActivityNotFoundException) {
-            false
-        }
+        return startedWithoutError { context.startActivity(intent) }
     }
 }
+
+internal fun startedWithoutError(start: () -> Unit): Boolean =
+    try {
+        start()
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
