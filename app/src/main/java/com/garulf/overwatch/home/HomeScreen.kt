@@ -87,6 +87,13 @@ fun HomeScreen(
     var shelfFocusRequests by remember { mutableIntStateOf(0) }
     val capsuleFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
+    val notificationsFocus = remember { FocusRequester() }
+    val weatherFocus = remember { FocusRequester() }
+    var overlayOpener by remember { mutableStateOf<FocusRequester?>(null) }
+    val openFromTopBar = { opener: FocusRequester, event: ShellEvent ->
+        overlayOpener = opener
+        onShellEvent(event)
+    }
 
     val overlayOpenNow by rememberUpdatedState(overlayOpen)
     val shelf = state.shelf
@@ -121,6 +128,14 @@ fun HomeScreen(
         if (lostFocus && zone == FocusZone.SHELF && !homeHasFocus && !overlayOpenNow) shelfFocusRequests++
     }
 
+    LaunchedEffect(overlayOpen) {
+        val opener = overlayOpener
+        if (overlayOpen || opener == null) return@LaunchedEffect
+        withFrameNanos {}
+        opener.requestFocusIfAttached()
+        overlayOpener = null
+    }
+
     LaunchedEffect(shelfFocusRequests) {
         if (shelfFocusRequests == 0) return@LaunchedEffect
         withFrameNanos {}
@@ -133,7 +148,7 @@ fun HomeScreen(
             .onFocusChanged { homeHasFocus = it.hasFocus }
             .focusProperties {
                 onEnter = {
-                    val preferred = if (zone == FocusZone.TOP_BAR) searchFocus else capsuleFocus
+                    val preferred = overlayOpener ?: if (zone == FocusZone.TOP_BAR) searchFocus else capsuleFocus
                     val focused = preferred.requestFocusIfAttached() || searchFocus.requestFocusIfAttached()
                     if (!focused) cancelFocusChange()
                 }
@@ -181,11 +196,15 @@ fun HomeScreen(
             network = networkKind,
             now = now,
             searchFocus = searchFocus,
+            notificationsFocus = notificationsFocus,
+            weatherFocus = weatherFocus,
             downFocus = capsuleFocus,
             onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
-            onSearch = { onShellEvent(ShellEvent.OpenSearch) },
-            onNotifications = { onShellEvent(ShellEvent.OpenQuickAccess(QuickTab.NOTIFICATIONS)) },
-            onWeather = { onShellEvent(ShellEvent.OpenQuickAccess(QuickTab.WEATHER)) },
+            onSearch = { openFromTopBar(searchFocus, ShellEvent.OpenSearch) },
+            onNotifications = {
+                openFromTopBar(notificationsFocus, ShellEvent.OpenQuickAccess(QuickTab.NOTIFICATIONS))
+            },
+            onWeather = { openFromTopBar(weatherFocus, ShellEvent.OpenQuickAccess(QuickTab.WEATHER)) },
             modifier = Modifier.onFocusChanged { if (it.hasFocus) zone = FocusZone.TOP_BAR },
         )
         MessageBar(state.message, Modifier.align(Alignment.BottomCenter))

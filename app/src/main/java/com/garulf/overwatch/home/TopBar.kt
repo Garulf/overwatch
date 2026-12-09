@@ -59,6 +59,8 @@ fun TopBar(
     network: NetworkKind,
     now: Instant,
     searchFocus: FocusRequester,
+    notificationsFocus: FocusRequester,
+    weatherFocus: FocusRequester,
     downFocus: FocusRequester,
     onOpenMenu: () -> Unit,
     onSearch: () -> Unit,
@@ -80,10 +82,12 @@ fun TopBar(
                 if (opensMenu && event.type == KeyEventType.KeyDown) onOpenMenu()
                 opensMenu
             }
-        TopBarItem(onClick = onSearch, modifier = search) { Glyph(searchIcon) }
-        TopBarItem(onClick = onNotifications, modifier = down) { Glyph(bellIcon) }
+        TopBarItem(onClick = onSearch, modifier = search) { Glyph(searchIcon, "Search") }
+        TopBarItem(onClick = onNotifications, modifier = down.focusRequester(notificationsFocus)) {
+            Glyph(bellIcon, "Notifications")
+        }
         Box(Modifier.widthIn(min = 26.dp), contentAlignment = Alignment.Center) { Glyph(networkIcon(network)) }
-        WeatherItem(weather, onWeather, down)
+        WeatherItem(weather, onWeather, down.focusRequester(weatherFocus))
         Clock(now, Modifier.padding(start = 5.dp, end = 11.dp))
         Avatar(down)
     }
@@ -165,8 +169,8 @@ private fun FocusableSurface(
 }
 
 @Composable
-private fun Glyph(vector: ImageVector) {
-    Image(imageVector = vector, contentDescription = null, modifier = Modifier.size(15.dp))
+private fun Glyph(vector: ImageVector, description: String? = null) {
+    Image(imageVector = vector, contentDescription = description, modifier = Modifier.size(15.dp))
 }
 
 private fun icon24(build: ImageVector.Builder.() -> Unit): ImageVector =
