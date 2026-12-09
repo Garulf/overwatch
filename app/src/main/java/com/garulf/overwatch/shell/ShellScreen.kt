@@ -16,7 +16,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -72,7 +73,15 @@ fun ShellScreen(
         ) {
             SectionContent(state.section, overlayOpen, openMenu, home, apps, settings)
         }
-        Box(Modifier.fillMaxSize().drawBehind { if (scrimAlpha > 0f) drawRect(Color.Black, alpha = scrimAlpha) })
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = scrimAlpha
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }
+                .background(Color.Black),
+        )
         AnimatedVisibility(
             visible = menuOpen,
             enter = slideInHorizontally(tween(MENU_SLIDE_MS, easing = SnapEasing)) { -it },
