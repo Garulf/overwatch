@@ -32,7 +32,11 @@ class WeatherRepositoryTest {
     private var now = 10 * 60 * minute
 
     private class FakeCache(var stored: Forecast?) : ForecastCache {
-        override suspend fun read() = stored
+        var reads = 0
+        override suspend fun read(): Forecast? {
+            reads++
+            return stored
+        }
         override suspend fun write(f: Forecast) {
             stored = f
         }
@@ -216,5 +220,31 @@ class WeatherRepositoryTest {
         assertEquals(false, repo.state.value.loaded)
         settle { repo.state.value.loaded }
         assertEquals(true, repo.state.value.loaded)
+    }
+
+    @Test
+    fun cacheIsReadFromDiskOnlyOnce() = runTest {
+        val cache = FakeCache(forecast(now - minute))
+        val repo = repository(FakeClient(), cache, chicago)
+        settle { repo.state.value.forecast != null }
+        repo.refreshIfStale()
+        repo.refreshIfStale()
+        advanceUntilIdle()
+        assertEquals(1, cache.reads)
+        assertNotNull(repo.state.value.forecast)
+    }
+
+    @Test
+    fun freshFetchIsServedFromMemory() = runTest {
+        val client = FakeClient().apply { fetchedAt = now }
+        val cache = FakeCache(null)
+        val repo = repository(client, cache, chicago)
+        settle { repo.state.value.loaded }
+        repo.refreshIfStale()
+        cache.stored = null
+        repo.refreshIfStale()
+        advanceUntilIdle()
+        assertEquals(1, client.forecastCalls)
+        assertEquals(now, repo.state.value.forecast?.fetchedAt)
     }
 }

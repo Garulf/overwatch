@@ -61,6 +61,8 @@ class WeatherRepository(
         val location = current.location ?: return
         try {
             val fresh = client.forecast(location, current.unit)
+            remembered = fresh
+            diskRead = true
             cache.write(fresh)
             publish(current, fresh)
         } catch (e: CancellationException) {
@@ -70,9 +72,16 @@ class WeatherRepository(
         }
     }
 
+    private var remembered: Forecast? = null
+    private var diskRead = false
+
     private suspend fun cachedFor(current: LauncherSettings): Forecast? {
         val location = current.location ?: return null
-        return cache.read()?.takeIf { it.matches(location, current.unit) }
+        if (!diskRead) {
+            remembered = cache.read()
+            diskRead = true
+        }
+        return remembered?.takeIf { it.matches(location, current.unit) }
     }
 
     private fun publish(current: LauncherSettings, forecast: Forecast?) {

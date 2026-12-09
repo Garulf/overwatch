@@ -30,6 +30,9 @@ import com.garulf.overwatch.settings.resetOnCorruption
 import com.garulf.overwatch.weather.DataStoreForecastCache
 import com.garulf.overwatch.weather.OpenMeteoClient
 import com.garulf.overwatch.weather.WeatherClient
+import com.garulf.overwatch.settings.GeoLocation
+import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.weather.WeatherRefreshWorker
 import com.garulf.overwatch.weather.WeatherRepository
 import android.os.Build
 import java.io.File
@@ -39,6 +42,7 @@ import java.util.Locale
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings", corruptionHandler = resetOnCorruption())
 private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache", corruptionHandler = resetOnCorruption())
@@ -79,19 +83,27 @@ class AppContainer(val context: Context) {
 
     private val deviceName = { Build.MODEL ?: "tv" }
 
-    val backupManager = BackupManager(
-        service = BackupService(settingsStore, database.appPrefDao(), deviceName, Instant::now),
-        folder = BackupFolder(
-            dir = context.getExternalFilesDir("backups") ?: File(context.filesDir, "backups"),
-            clock = Instant::now,
-            zone = ZoneId.systemDefault(),
-        ),
-        deviceName = deviceName,
-    )
+    val backupManager by lazy {
+        BackupManager(
+            service = BackupService(settingsStore, database.appPrefDao(), deviceName, Instant::now),
+            folder = BackupFolder(
+                dir = context.getExternalFilesDir("backups") ?: File(context.filesDir, "backups"),
+                clock = Instant::now,
+                zone = ZoneId.systemDefault(),
+            ),
+            deviceName = deviceName,
+        )
+    }
 
-    val httpClient = OkHttpClient()
+    private val httpClient by lazy { OkHttpClient() }
 
-    val weatherClient: WeatherClient = OpenMeteoClient(httpClient, clock = System::currentTimeMillis)
+    val weatherClient: WeatherClient = object : WeatherClient {
+        private val delegate by lazy { OpenMeteoClient(httpClient, clock = System::currentTimeMillis) }
+
+        override suspend fun forecast(location: GeoLocation, unit: TemperatureUnit) = delegate.forecast(location, unit)
+
+        override suspend fun searchPlaces(query: String) = delegate.searchPlaces(query)
+    }
 
     val weatherRepository = WeatherRepository(
         client = weatherClient,
@@ -103,7 +115,14 @@ class AppContainer(val context: Context) {
 
     val backdropArtLoader = BackdropArtLoader(context, imageLoader)
 
-    val network = networkStatus(context)
+    val network by lazy { networkStatus(context, applicationScope) }
+
+    fun startBackgroundWork() {
+        applicationScope.launch(Dispatchers.Default) {
+            appRepository.watchPackages(context)
+            WeatherRefreshWorker.enqueue(context)
+        }
+    }
 
     fun appsViewModelFactory() = AppsViewModel.Factory {
         val prefDao = database.appPrefDao()
