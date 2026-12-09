@@ -1,26 +1,60 @@
 package com.garulf.overwatch
 
+import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.tv.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.activity.viewModels
+import androidx.compose.runtime.Composable
+import com.garulf.overwatch.shell.ComingLater
+import com.garulf.overwatch.shell.ShellEvent
+import com.garulf.overwatch.shell.ShellScreen
+import com.garulf.overwatch.shell.ShellViewModel
+import com.garulf.overwatch.ui.theme.OverwatchTheme
+import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
+    private val viewModel: ShellViewModel by viewModels {
+        val container = (application as OverwatchApp).container
+        ShellViewModel.Factory(container.settingsStore.settings.map { it.lowEffects })
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() = viewModel.dispatch(ShellEvent.Back)
+            },
+        )
         setContent {
-            Box(
-                modifier = Modifier.fillMaxSize().background(Color(0xFF06090D)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = "Overwatch", color = Color.White)
+            OverwatchTheme {
+                ShellScreen(
+                    viewModel = viewModel,
+                    home = { Placeholder("Home") },
+                    apps = { Placeholder("Apps") },
+                    settings = { Placeholder("Settings") },
+                    quickAccess = { Placeholder("Quick access") },
+                    search = { Placeholder("Search") },
+                    power = { Placeholder("Power") },
+                )
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) viewModel.dispatch(ShellEvent.HomeIntent)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {
+        KeyEvent.KEYCODE_MENU -> true.also { viewModel.dispatch(ShellEvent.OpenMenu) }
+        KeyEvent.KEYCODE_SEARCH -> true.also { viewModel.dispatch(ShellEvent.OpenSearch) }
+        else -> super.onKeyDown(keyCode, event)
+    }
 }
+
+@Composable
+private fun Placeholder(title: String) = ComingLater(title, "Coming soon.")
