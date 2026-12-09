@@ -8,6 +8,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
+import com.garulf.overwatch.home.HomeScreen
+import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.shell.ComingLater
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
@@ -16,10 +18,13 @@ import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
+    private val container get() = (application as OverwatchApp).container
+
     private val viewModel: ShellViewModel by viewModels {
-        val container = (application as OverwatchApp).container
         ShellViewModel.Factory(container.settingsStore.settings.map { it.lowEffects })
     }
+
+    private val homeViewModel: HomeViewModel by viewModels { container.homeViewModelFactory() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,7 +38,15 @@ class MainActivity : ComponentActivity() {
             OverwatchTheme {
                 ShellScreen(
                     viewModel = viewModel,
-                    home = { Placeholder("Home") },
+                    home = {
+                        HomeScreen(
+                            viewModel = homeViewModel,
+                            network = container.network,
+                            imageLoader = container.imageLoader,
+                            backdropLoader = container.backdropArtLoader,
+                            onShellEvent = viewModel::dispatch,
+                        )
+                    },
                     apps = { Placeholder("Apps") },
                     settings = { Placeholder("Settings") },
                     quickAccess = { Placeholder("Quick access") },

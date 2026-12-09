@@ -11,6 +11,10 @@ import com.garulf.overwatch.apps.PackageManagerAppSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import com.garulf.overwatch.data.OverwatchDatabase
+import com.garulf.overwatch.home.BackdropArtLoader
+import com.garulf.overwatch.home.HomeViewModel
+import com.garulf.overwatch.home.networkStatus
+import com.garulf.overwatch.profile.DEFAULT_PROFILE
 import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import com.garulf.overwatch.settings.SettingsStore
@@ -23,6 +27,7 @@ import java.time.Instant
 import java.util.Locale
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.map
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache")
@@ -68,4 +73,20 @@ class AppContainer(val context: Context) {
         clock = System::currentTimeMillis,
         scope = applicationScope,
     )
+
+    val backdropArtLoader = BackdropArtLoader(context, imageLoader)
+
+    val network = networkStatus(context)
+
+    fun homeViewModelFactory() = HomeViewModel.Factory {
+        HomeViewModel(
+            apps = appRepository.apps,
+            launchStats = database.launchDao().observe(DEFAULT_PROFILE.value),
+            appPrefs = database.appPrefDao().observe(DEFAULT_PROFILE.value),
+            weather = weatherRepository.state,
+            lowEffects = settingsStore.settings.map { it.lowEffects },
+            launchApp = { appLauncher.launch(it, DEFAULT_PROFILE) },
+            refreshWeather = { weatherRepository.refreshIfStale() },
+        )
+    }
 }
