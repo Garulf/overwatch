@@ -1,0 +1,23 @@
+package com.garulf.overwatch.apps
+
+data class LaunchableApp(
+    val packageName: String,
+    val activityName: String,
+    val label: String,
+    val isLeanback: Boolean,
+) {
+    val itemKey: String get() = "app:$packageName"
+}
+
+fun mergeLaunchables(
+    leanback: List<LaunchableApp>,
+    launcher: List<LaunchableApp>,
+    selfPackage: String,
+): List<LaunchableApp> {
+    val byPackage = LinkedHashMap<String, LaunchableApp>()
+    leanback.forEach { byPackage.putIfAbsent(it.packageName, it) }
+    launcher.forEach { byPackage.putIfAbsent(it.packageName, it) }
+    return byPackage.values
+        .filter { it.packageName != selfPackage }
+        .sortedWith(compareBy({ it.label.lowercase() }, { it.packageName }))
+}

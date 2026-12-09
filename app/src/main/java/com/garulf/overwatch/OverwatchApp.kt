@@ -9,5 +9,7 @@ class OverwatchApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.appRepository.watchPackages(this)
+        container.appRepository.refresh()
     }
 }
