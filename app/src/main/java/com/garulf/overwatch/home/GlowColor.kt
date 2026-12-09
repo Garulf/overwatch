@@ -8,12 +8,31 @@ import kotlin.math.min
 
 private const val MAX_LIGHTNESS = 0.45f
 private const val MIN_SATURATION = 0.45f
-private const val NEAR_GRAY_SATURATION = 0.15f
+private const val NEAR_GRAY_CHROMA = 0.08f
+private const val MAX_LUMINANCE = 0.18
+private const val LIGHTNESS_STEP = 0.02f
 
 fun clampGlow(color: Color): Color {
-    if (saturation(color) < NEAR_GRAY_SATURATION) return OverwatchColors.Accent
-    return fromHsl(hue(color), max(saturation(color), MIN_SATURATION), min(lightness(color), MAX_LIGHTNESS))
+    val base = if (chroma(color) < NEAR_GRAY_CHROMA) OverwatchColors.Accent else color
+    var lightness = min(lightness(base), MAX_LIGHTNESS)
+    val hue = hue(base)
+    val saturation = max(saturation(base), MIN_SATURATION)
+    var result = fromHsl(hue, saturation, lightness)
+    while (relativeLuminance(result) > MAX_LUMINANCE && lightness > 0f) {
+        lightness = max(0f, lightness - LIGHTNESS_STEP)
+        result = fromHsl(hue, saturation, lightness)
+    }
+    return result
 }
+
+private fun chroma(color: Color): Float =
+    max(color.red, max(color.green, color.blue)) - min(color.red, min(color.green, color.blue))
+
+private fun relativeLuminance(color: Color): Double =
+    0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
+
+private fun linear(channel: Float): Double =
+    if (channel <= 0.03928f) channel / 12.92 else Math.pow((channel + 0.055) / 1.055, 2.4)
 
 fun lightness(color: Color): Float = (max(color.red, max(color.green, color.blue)) + min(color.red, min(color.green, color.blue))) / 2f
 
