@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -29,5 +30,13 @@ class DeviceIdentityTest {
         val store = dataStore()
         val first = DeviceIdentity(store) { "00000000-0000-4000-8000-000000000000" }.plexClientId()
         assertEquals(first, DeviceIdentity(store) { "ffffffff-0000-4000-8000-000000000000" }.plexClientId())
+    }
+
+    @Test
+    fun cachedIdIsNullUntilResolved() = runBlocking {
+        val identity = DeviceIdentity(dataStore()) { "00000000-0000-4000-8000-000000000000" }
+        assertNull(identity.cachedPlexClientId)
+        val id = identity.plexClientId()
+        assertEquals(id, identity.cachedPlexClientId)
     }
 }

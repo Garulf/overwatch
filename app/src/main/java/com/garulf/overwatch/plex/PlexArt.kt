@@ -1,6 +1,12 @@
 package com.garulf.overwatch.plex
 
+import coil3.intercept.Interceptor
 import coil3.map.Mapper
+import coil3.request.ImageResult
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import coil3.request.Options
 import com.garulf.overwatch.apps.ArtSize
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -44,3 +50,27 @@ fun widePath(item: PlexItem): String? = when (item.kind) {
 }
 
 fun episodePath(item: PlexItem): String? = item.thumb ?: item.art
+
+suspend fun awaitServerUri(
+    serverUri: StateFlow<String?>,
+    status: StateFlow<PlexStatus>,
+    timeoutMs: Long,
+): String? {
+    serverUri.value?.let { return it }
+    if (status.value == PlexStatus.SignedOut) return null
+    return withTimeoutOrNull(timeoutMs) { serverUri.filterNotNull().first() }
+}
+
+class PlexArtGate(
+    private val library: () -> PlexLibrary,
+    private val warmIdentity: suspend () -> Unit,
+    private val timeoutMs: Long = 10_000,
+) : Interceptor {
+    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        if (chain.request.data is PlexArt) {
+            library().let { awaitServerUri(it.serverUri, it.status, timeoutMs) }
+            runCatching { warmIdentity() }
+        }
+        return chain.proceed()
+    }
+}

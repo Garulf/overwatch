@@ -130,6 +130,17 @@ class PlexRepositoryTest {
     private suspend fun Flow<List<PlexItem>?>.current() = first()
 
     @Test
+    fun artTargetFollowsAccount() = runTest {
+        val h = harness(signedIn())
+        val target = checkNotNull(h.repository.artTarget())
+        assertEquals(secrets.serverToken, target.second)
+        assertEquals(h.repository.serverUri.value, target.first.toString().trimEnd('/'))
+        h.account.value = null
+        runCurrent()
+        assertNull(h.repository.artTarget())
+    }
+
+    @Test
     fun constructionAndObservingDoNotFetch() = runTest {
         val h = harness(signedIn())
         listOf(

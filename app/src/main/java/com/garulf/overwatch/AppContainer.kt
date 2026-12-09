@@ -27,8 +27,10 @@ import com.garulf.overwatch.home.networkStatus
 import com.garulf.overwatch.plex.ConnectionProber
 import com.garulf.overwatch.plex.HttpServerProbe
 import com.garulf.overwatch.plex.PlexAccount
+import com.garulf.overwatch.plex.PlexArtGate
 import com.garulf.overwatch.plex.PlexArtMapper
-import com.garulf.overwatch.plex.PlexTokenInterceptor
+import com.garulf.overwatch.plex.plexApiDefaults
+import com.garulf.overwatch.plex.plexImageClient
 import com.garulf.overwatch.plex.PlexHeaders
 import com.garulf.overwatch.plex.PlexRefreshWorker
 import com.garulf.overwatch.plex.PlexRepository
@@ -58,10 +60,7 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
-import kotlinx.coroutines.runBlocking
-import okhttp3.HttpUrl
 import okio.Path.Companion.toOkioPath
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
@@ -71,7 +70,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings", corruptionHandler = resetOnCorruption())
@@ -105,17 +103,14 @@ class AppContainer(val context: Context) {
     )
 
     private val imageHttp by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(3, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .addInterceptor(PlexTokenInterceptor(::currentPlexServer, ::plexImageIdentity))
-            .build()
+        plexImageClient(current = { plexRepository.artTarget() }, identity = ::plexImageIdentity)
     }
 
     val imageLoader: ImageLoader = ImageLoader.Builder(context)
         .components {
             add(AppArtKeyer())
             add(AppArtFetcher.Factory(context))
+            add(PlexArtGate({ plexRepository }, { deviceIdentity.plexClientId() }))
             add(PlexArtMapper { plexRepository.serverUri.value })
             add(OkHttpNetworkFetcherFactory(callFactory = { imageHttp }))
         }
@@ -128,16 +123,10 @@ class AppContainer(val context: Context) {
         }
         .build()
 
-    private fun currentPlexServer(): Pair<HttpUrl, String>? {
-        val uri = plexRepository.serverUri.value?.toHttpUrlOrNull() ?: return null
-        val secrets = runBlocking { plexAccountSource.first() }?.secrets ?: return null
-        return uri to secrets.serverToken
+    private fun plexImageIdentity(): Map<String, String> {
+        val clientId = deviceIdentity.cachedPlexClientId ?: return emptyMap()
+        return mapOf("X-Plex-Client-Identifier" to clientId, "X-Plex-Product" to "Overwatch")
     }
-
-    private fun plexImageIdentity(): Map<String, String> = mapOf(
-        "X-Plex-Client-Identifier" to runBlocking { deviceIdentity.plexClientId() },
-        "X-Plex-Product" to "Overwatch",
-    )
 
     val settingsStore = SettingsStore(
         dataStore = context.settingsDataStore,
@@ -192,10 +181,7 @@ class AppContainer(val context: Context) {
     }
 
     private val plexHttp by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(3, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .build()
+        OkHttpClient.Builder().plexApiDefaults().build()
     }
 
     private val plexHeaders: suspend () -> PlexHeaders = {

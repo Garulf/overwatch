@@ -1,7 +1,9 @@
 package com.garulf.overwatch.plex
 
 import okhttp3.HttpUrl
+import java.util.concurrent.TimeUnit
 import okhttp3.Interceptor
+import okhttp3.OkHttpClient
 import okhttp3.Response
 
 class PlexTokenInterceptor(
@@ -20,3 +22,17 @@ class PlexTokenInterceptor(
     private fun HttpUrl.sameOrigin(other: HttpUrl) =
         scheme == other.scheme && host == other.host && port == other.port
 }
+
+fun OkHttpClient.Builder.plexApiDefaults(): OkHttpClient.Builder = connectTimeout(3, TimeUnit.SECONDS)
+    .readTimeout(15, TimeUnit.SECONDS)
+    .followRedirects(false)
+    .followSslRedirects(false)
+
+fun plexImageClient(
+    current: () -> Pair<HttpUrl, String>?,
+    identity: () -> Map<String, String>,
+): OkHttpClient = OkHttpClient.Builder()
+    .plexApiDefaults()
+    .followRedirects(true)
+    .addNetworkInterceptor(PlexTokenInterceptor(current, identity))
+    .build()

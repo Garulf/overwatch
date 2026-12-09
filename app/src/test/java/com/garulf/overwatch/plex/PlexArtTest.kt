@@ -1,8 +1,10 @@
 package com.garulf.overwatch.plex
 
+import com.garulf.overwatch.settings.PlexSecrets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import kotlinx.coroutines.async
 import org.junit.Test
 
 class PlexArtTest {
@@ -20,9 +22,19 @@ class PlexArtTest {
 
     @Test
     fun urlNeverContainsToken() {
-        val url = transcodeUrl(base, PlexArt("/library/metadata/7/art/1", PlexArtSizes.WIDE))
-        assertFalse(url.contains("X-Plex-Token", ignoreCase = true))
-        assertFalse(url.contains("test-server-token"))
+        val account = PlexAccount(
+            PlexServerConfig("m", "Test Server", listOf(base), base),
+            PlexSecrets(accountToken = "test-account-token", serverToken = "test-server-token"),
+        )
+        val mapper = PlexArtMapper { account.server.preferredUri }
+        val art = PlexArt("/library/metadata/7/art/1", PlexArtSizes.WIDE)
+        val mapped = checkNotNull(mapper.urlFor(art))
+        listOf(mapped, art.toString()).forEach { text ->
+            assertFalse(text, text.contains(account.secrets.serverToken))
+            assertFalse(text, text.contains(account.secrets.accountToken))
+            assertFalse(text, text.contains("X-Plex-Token", ignoreCase = true))
+        }
+        assertFalse(account.toString().contains(account.secrets.serverToken))
     }
 
     @Test
@@ -71,5 +83,30 @@ class PlexArtTest {
         assertEquals(transcodeUrl(base, art), mapper.urlFor(art))
         current = null
         assertNull(mapper.urlFor(art))
+    }
+
+    @Test
+    fun gateWaitsForServerUri() = kotlinx.coroutines.test.runTest {
+        val uri = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+        val status = kotlinx.coroutines.flow.MutableStateFlow<PlexStatus>(PlexStatus.Loading)
+        val waiting = async { awaitServerUri(uri, status, timeoutMs = 10_000) }
+        testScheduler.runCurrent()
+        assertFalse(waiting.isCompleted)
+        uri.value = base
+        assertEquals(base, waiting.await())
+    }
+
+    @Test
+    fun gateDoesNotWaitWhenSignedOut() = kotlinx.coroutines.test.runTest {
+        val uri = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+        val status = kotlinx.coroutines.flow.MutableStateFlow<PlexStatus>(PlexStatus.SignedOut)
+        assertNull(awaitServerUri(uri, status, timeoutMs = 10_000))
+    }
+
+    @Test
+    fun gateGivesUpAfterTimeout() = kotlinx.coroutines.test.runTest {
+        val uri = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+        val status = kotlinx.coroutines.flow.MutableStateFlow<PlexStatus>(PlexStatus.Loading)
+        assertNull(awaitServerUri(uri, status, timeoutMs = 50))
     }
 }

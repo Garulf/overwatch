@@ -17,14 +17,10 @@ class PlexTokenInterceptorTest {
     private var current: Pair<HttpUrl, String>? = null
     private val extras = mapOf("X-Plex-Client-Identifier" to "cid", "X-Plex-Product" to "Overwatch")
 
-    private val client by lazy {
-        OkHttpClient.Builder().addInterceptor(PlexTokenInterceptor({ current }, { extras })).build()
-    }
+    private val client by lazy { plexImageClient({ current }, { extras }) }
 
     @Before
     fun start() {
-        server.enqueue(MockResponse())
-        other.enqueue(MockResponse())
         server.start()
         other.start()
         current = server.url("/") to "test-server-token"
@@ -36,13 +32,22 @@ class PlexTokenInterceptorTest {
         other.shutdown()
     }
 
-    private fun get(url: HttpUrl) = client.newCall(Request.Builder().url(url).build()).execute().close()
+    private fun get(url: HttpUrl) = get(url, MockResponse())
+
+    private fun get(url: HttpUrl, response: MockResponse) = run {
+        (if (url.port == server.port) server else other).enqueue(response)
+        client.newCall(Request.Builder().url(url).build()).execute().close()
+    }
+
+    private fun redirectToOther() =
+        MockResponse().setResponseCode(302).setHeader("Location", other.url("/elsewhere").toString())
 
     @Test
     fun addsTokenForServerHost() {
         get(server.url("/photo/:/transcode"))
         val request = server.takeRequest()
         assertEquals("test-server-token", request.getHeader("X-Plex-Token"))
+        assertEquals(false, request.path.orEmpty().contains("test-server-token"))
         assertEquals("cid", request.getHeader("X-Plex-Client-Identifier"))
         assertEquals("Overwatch", request.getHeader("X-Plex-Product"))
         assertNull(request.getHeader("Accept")?.takeIf { it.contains("json") })
@@ -61,5 +66,24 @@ class PlexTokenInterceptorTest {
         current = null
         get(server.url("/x"))
         assertNull(server.takeRequest().getHeader("X-Plex-Token"))
+    }
+
+    @Test
+    fun redirectToOtherHostCarriesNoToken() {
+        other.enqueue(MockResponse())
+        get(server.url("/photo/:/transcode"), redirectToOther())
+        server.takeRequest()
+        val hop = other.takeRequest()
+        assertNull(hop.getHeader("X-Plex-Token"))
+        assertNull(hop.getHeader("X-Plex-Client-Identifier"))
+    }
+
+    @Test
+    fun apiClientDoesNotFollowRedirects() {
+        server.enqueue(redirectToOther())
+        val api = OkHttpClient.Builder().plexApiDefaults().build()
+        val request = Request.Builder().url(server.url("/")).header("X-Plex-Token", "test-server-token").build()
+        api.newCall(request).execute().use { assertEquals(302, it.code) }
+        assertEquals(0, other.requestCount)
     }
 }

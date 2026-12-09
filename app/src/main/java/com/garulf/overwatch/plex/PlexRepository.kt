@@ -1,5 +1,7 @@
 package com.garulf.overwatch.plex
 
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.util.Log
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.PlexSecrets
@@ -78,6 +80,15 @@ class PlexRepository(
     private val mutableServerUri = MutableStateFlow<String?>(null)
     override val serverUri: StateFlow<String?> = mutableServerUri
 
+    @Volatile
+    private var tokenSnapshot: String? = null
+
+    fun artTarget(): Pair<HttpUrl, String>? {
+        val token = tokenSnapshot ?: return null
+        val uri = mutableServerUri.value?.toHttpUrlOrNull() ?: return null
+        return uri to token
+    }
+
     private val locks = HashMap<String, Mutex>()
     private var rejected: PlexSecrets? = null
     private var knownMachineId: String? = null
@@ -87,6 +98,7 @@ class PlexRepository(
     }
 
     private suspend fun onAccount(current: PlexAccount?) {
+        tokenSnapshot = current?.secrets?.serverToken
         if (current == null) {
             rejected = null
             mutableServerUri.value = null
