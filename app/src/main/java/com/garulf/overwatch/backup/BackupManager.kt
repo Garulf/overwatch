@@ -19,6 +19,8 @@ class BackupManager(
 ) {
     val folderPath: String get() = folder.dir.path
 
+    fun exportFileName(): String = folder.exportName(deviceName())
+
     suspend fun exportText(includeSecrets: Boolean): String =
         BackupCodec.encode(service.snapshot(includeSecrets))
 

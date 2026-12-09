@@ -42,7 +42,9 @@ import com.garulf.overwatch.quick.launchSettings
 import com.garulf.overwatch.ui.TransientMessage
 import com.garulf.overwatch.settings.ui.BackupActions
 import com.garulf.overwatch.settings.ui.HiddenApp
+import com.garulf.overwatch.backup.share.lanIpv4
 import com.garulf.overwatch.settings.ui.SettingsActions
+import com.garulf.overwatch.settings.ui.ShareActions
 import com.garulf.overwatch.settings.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
@@ -135,6 +137,14 @@ class MainActivity : ComponentActivity() {
                     preview = container.backupManager::previewFile,
                     import = container.backupManager::importFile,
                     showMessage = settingsMessage::show,
+                    share = ShareActions(
+                        lanIp = { lanIpv4(this@MainActivity) },
+                        exportText = container.backupManager::exportText,
+                        fileName = container.backupManager::exportFileName,
+                        preview = container.backupManager::preview,
+                        import = container.backupManager::importText,
+                        showMessage = settingsMessage::show,
+                    ),
                 ),
             )
         }

@@ -28,6 +28,7 @@ data class BackupActions(
     val preview: suspend (name: String) -> DecodeResult,
     val import: suspend (name: String) -> ImportResult,
     val showMessage: (String) -> Unit,
+    val share: ShareActions = ShareActions.Unavailable,
 ) {
     companion object {
         val Unavailable = BackupActions(
@@ -45,6 +46,9 @@ private class PendingImport(val name: String, val preview: DecodeResult)
 
 @Composable
 internal fun BackupPane(actions: BackupActions) {
+    var sharing by remember { mutableStateOf(false) }
+    var refocusShare by remember { mutableStateOf(false) }
+    val shareRow = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     var includeSecrets by remember { mutableStateOf(false) }
     var savedName by remember { mutableStateOf<String?>(null) }
@@ -59,6 +63,12 @@ internal fun BackupPane(actions: BackupActions) {
     }
 
     LaunchedEffect(listOpen) { if (listOpen) refreshEntries() }
+    LaunchedEffect(refocusShare) {
+        if (!refocusShare) return@LaunchedEffect
+        withFrameNanos {}
+        shareRow.requestFocusIfAttached()
+        refocusShare = false
+    }
     LaunchedEffect(refocusImport) {
         if (!refocusImport) return@LaunchedEffect
         withFrameNanos {}
@@ -109,7 +119,22 @@ internal fun BackupPane(actions: BackupActions) {
         trailing = { SwitchThumb(includeSecrets) },
         onClick = { includeSecrets = !includeSecrets },
     )
-    ComingSoonRow("Share over network")
+    SettingRow(
+        title = "Share over network",
+        subtitle = "Download or upload a backup from a phone or computer",
+        onClick = { sharing = true },
+        modifier = Modifier.focusRequester(shareRow),
+    )
+    if (sharing) {
+        ShareOverNetworkScreen(
+            actions = actions.share,
+            includeSecrets = includeSecrets,
+            onClose = {
+                sharing = false
+                refocusShare = true
+            },
+        )
+    }
 
     pending?.let { request ->
         val close = {
