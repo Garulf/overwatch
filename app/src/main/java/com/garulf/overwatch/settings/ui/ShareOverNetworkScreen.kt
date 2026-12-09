@@ -95,8 +95,9 @@ fun ShareOverNetworkScreen(
 @Composable
 private fun SharingContent(session: ShareSession, actions: ShareActions, windowMs: Long) {
     val scope = rememberCoroutineScope()
+    var bindFailed by remember(session) { mutableStateOf(false) }
     DisposableEffect(session) {
-        session.start()
+        bindFailed = !session.start()
         onDispose { session.stop() }
     }
     LaunchedEffect(session) {
@@ -105,6 +106,10 @@ private fun SharingContent(session: ShareSession, actions: ShareActions, windowM
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { session.stop() }
 
+    if (bindFailed) {
+        ShareLayout { Text(NO_NETWORK_MESSAGE, color = OverwatchColors.Text, fontSize = 16.sp) }
+        return
+    }
     ShareLayout {
         val url = session.url
         Row(horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {

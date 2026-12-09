@@ -3,6 +3,7 @@ package com.garulf.overwatch.backup.share
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.io.IOException
 
 enum class ShareStatus(val label: String) {
     WAITING("Waiting"),
@@ -16,6 +17,7 @@ class ShareSession(
     private val ip: String,
     backupText: suspend () -> String,
     fileName: () -> String,
+    private val port: Int = 0,
 ) {
     var status by mutableStateOf(ShareStatus.WAITING)
         private set
@@ -35,9 +37,13 @@ class ShareSession(
         onDownload = { status = ShareStatus.DOWNLOADED },
     )
 
-    fun start() {
-        url = "http://$ip:${server.start()}/"
-    }
+    fun start(): Boolean =
+        try {
+            url = "http://$ip:${server.start(port)}/"
+            true
+        } catch (_: IOException) {
+            false
+        }
 
     fun stop() {
         server.stop()
