@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,22 +57,11 @@ fun RecentShelfRow(
         label = "shelfShift",
     )
 
-    fun Modifier.capsuleFocus(index: Int): Modifier = this
-        .then(if (index == selectedIndex) Modifier.focusRequester(selectedFocus) else Modifier)
-        .focusProperties { up = upFocus }
-        .onFocusChanged { state ->
-            if (state.isFocused) {
-                focusedIndex = index
-                onSelect(index)
-            } else if (focusedIndex == index) {
-                focusedIndex = NO_CAPSULE
-            }
-        }
-        .onPreviewKeyEvent { event ->
-            val opensMenu = index == 0 && event.key == Key.DirectionLeft
-            if (opensMenu && event.type == KeyEventType.KeyDown) onOpenMenu()
-            opensMenu
-        }
+    val onFocusIndex: (Int) -> Unit = { index ->
+        focusedIndex = index
+        onSelect(index)
+    }
+    val onBlurIndex: (Int) -> Unit = { index -> if (focusedIndex == index) focusedIndex = NO_CAPSULE }
 
     Row(
         modifier = modifier
@@ -83,7 +73,7 @@ fun RecentShelfRow(
             EmptyCapsule(
                 focused = focusedIndex == 0,
                 onClick = onOpenApps,
-                modifier = Modifier.capsuleFocus(0),
+                modifier = rememberCapsuleFocus(0, selectedIndex, selectedFocus, upFocus, onFocusIndex, onBlurIndex, onOpenMenu),
             )
         }
         shelf.forEachIndexed { index, entry ->
@@ -99,8 +89,39 @@ fun RecentShelfRow(
                 tint = tint,
                 imageLoader = imageLoader,
                 onClick = { onLaunch(entry) },
-                modifier = Modifier.graphicsLayer { this.alpha = alpha }.capsuleFocus(index),
+                modifier = Modifier
+                    .graphicsLayer { this.alpha = alpha }
+                    .then(rememberCapsuleFocus(index, selectedIndex, selectedFocus, upFocus, onFocusIndex, onBlurIndex, onOpenMenu)),
             )
         }
+    }
+}
+
+@Composable
+private fun rememberCapsuleFocus(
+    index: Int,
+    selectedIndex: Int,
+    selectedFocus: FocusRequester,
+    upFocus: FocusRequester,
+    onFocusIndex: (Int) -> Unit,
+    onBlurIndex: (Int) -> Unit,
+    onOpenMenu: () -> Unit,
+): Modifier {
+    val focusIndex by rememberUpdatedState(onFocusIndex)
+    val blurIndex by rememberUpdatedState(onBlurIndex)
+    val openMenu by rememberUpdatedState(onOpenMenu)
+    val isSelected = index == selectedIndex
+    return remember(index, isSelected, selectedFocus, upFocus) {
+        Modifier
+            .then(if (isSelected) Modifier.focusRequester(selectedFocus) else Modifier)
+            .focusProperties { up = upFocus }
+            .onFocusChanged { state ->
+                if (state.isFocused) focusIndex(index) else blurIndex(index)
+            }
+            .onPreviewKeyEvent { event ->
+                val opensMenu = index == 0 && event.key == Key.DirectionLeft
+                if (opensMenu && event.type == KeyEventType.KeyDown) openMenu()
+                opensMenu
+            }
     }
 }

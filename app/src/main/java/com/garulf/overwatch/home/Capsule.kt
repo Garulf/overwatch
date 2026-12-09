@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,9 +36,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.TextUnit
@@ -108,7 +111,7 @@ private fun CapsuleFrame(
     modifier: Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val width by animateDpAsState(
+    val width = animateDpAsState(
         targetValue = if (selected) CAPSULE_FOCUSED_WIDTH else CAPSULE_WIDTH,
         animationSpec = tween(FOCUS_MS, easing = SnapEasing),
         label = "capsuleWidth",
@@ -120,8 +123,7 @@ private fun CapsuleFrame(
     )
     Box(
         modifier = modifier
-            .width(width)
-            .height(CAPSULE_HEIGHT)
+            .animatedWidth(width)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -132,6 +134,13 @@ private fun CapsuleFrame(
             .background(OverwatchColors.Card),
         content = content,
     )
+}
+
+private fun Modifier.animatedWidth(width: State<Dp>): Modifier = layout { measurable, _ ->
+    val widthPx = width.value.roundToPx()
+    val heightPx = CAPSULE_HEIGHT.roundToPx()
+    val placeable = measurable.measure(Constraints.fixed(widthPx, heightPx))
+    layout(widthPx, heightPx) { placeable.place(0, 0) }
 }
 
 @Composable
