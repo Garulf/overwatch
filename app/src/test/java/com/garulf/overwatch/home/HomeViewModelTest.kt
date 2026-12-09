@@ -49,6 +49,8 @@ class HomeViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private var appRefreshes = 0
+
     private fun viewModel() = HomeViewModel(
         apps = apps,
         launchStats = stats,
@@ -57,6 +59,7 @@ class HomeViewModelTest {
         lowEffects = lowEffects,
         launchApp = { launchResult },
         refreshWeather = {},
+        refreshApps = { appRefreshes++ },
         zone = { ZoneOffset.UTC },
     )
 
@@ -105,6 +108,27 @@ class HomeViewModelTest {
         vm.launch(entry) { started++ }
         runCurrent()
         assertEquals(1, started)
+    }
+
+    @Test
+    fun resumeRefreshesAppsWhileTheListIsMissing() = runTest {
+        apps.value = null
+        val vm = viewModel()
+
+        vm.onResume()
+        runCurrent()
+
+        assertEquals(1, appRefreshes)
+    }
+
+    @Test
+    fun resumeLeavesLoadedAppsAlone() = runTest {
+        val vm = viewModel()
+
+        vm.onResume()
+        runCurrent()
+
+        assertEquals(0, appRefreshes)
     }
 
     @Test

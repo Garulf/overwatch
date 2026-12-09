@@ -133,6 +133,7 @@ class AppContainer(val context: Context) {
             lowEffects = settingsStore.settings.map { it.lowEffects },
             launchApp = { appLauncher.launch(it, DEFAULT_PROFILE) },
             refreshWeather = { weatherRepository.refreshIfStale() },
+            refreshApps = appRepository::refresh,
         )
     }
 }

@@ -32,13 +32,14 @@ const val APP_NOT_INSTALLED_MESSAGE = "That app is no longer installed."
 private const val STOP_SHARING_AFTER_MS = 5_000L
 
 class HomeViewModel(
-    apps: Flow<List<LaunchableApp>?>,
+    private val apps: StateFlow<List<LaunchableApp>?>,
     launchStats: Flow<List<LaunchStat>>,
     appPrefs: Flow<List<AppPref>>,
     weather: StateFlow<WeatherState>,
     lowEffects: Flow<Boolean>,
     private val launchApp: suspend (LaunchableApp) -> LaunchResult,
     private val refreshWeather: suspend () -> Unit,
+    private val refreshApps: () -> Unit = {},
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
@@ -66,6 +67,7 @@ class HomeViewModel(
     }
 
     fun onResume() {
+        if (apps.value == null) refreshApps()
         viewModelScope.launch { refreshWeather() }
     }
 

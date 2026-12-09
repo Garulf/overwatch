@@ -133,8 +133,9 @@ fun HomeScreen(
             .onFocusChanged { homeHasFocus = it.hasFocus }
             .focusProperties {
                 onEnter = {
-                    val target = if (zone == FocusZone.TOP_BAR) searchFocus else capsuleFocus
-                    if (!target.requestFocusIfAttached()) cancelFocusChange()
+                    val preferred = if (zone == FocusZone.TOP_BAR) searchFocus else capsuleFocus
+                    val focused = preferred.requestFocusIfAttached() || searchFocus.requestFocusIfAttached()
+                    if (!focused) cancelFocusChange()
                 }
             }
             .focusGroup(),
