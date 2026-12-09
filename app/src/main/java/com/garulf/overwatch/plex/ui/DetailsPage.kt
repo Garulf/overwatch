@@ -168,18 +168,13 @@ private fun Bar(
 
 @Composable
 private fun Summary(text: String) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = PAGE_EDGE).padding(top = 14.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            PillLabel("Summary", selected = true, focused = false)
-        }
-        Text(
-            text,
-            color = SUMMARY_COLOR,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            maxLines = 6,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(520.dp).padding(top = 6.dp),
-        )
-    }
+    Text(
+        text,
+        color = SUMMARY_COLOR,
+        fontSize = 12.sp,
+        lineHeight = 17.sp,
+        maxLines = 6,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(start = PAGE_EDGE, top = 24.dp).width(520.dp),
+    )
 }

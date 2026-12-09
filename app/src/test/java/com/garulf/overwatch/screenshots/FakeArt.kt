@@ -76,9 +76,9 @@ private fun draw(art: FakeArt, width: Int, height: Int): Bitmap {
         color = 0xFFFFFFFF.toInt()
         typeface = Typeface.DEFAULT_BOLD
         textSize = if (transparent) height * 0.45f else minOf(width, height) * 0.14f
-        textAlign = Paint.Align.CENTER
+        textAlign = if (art.color ushr 24 == 0) Paint.Align.LEFT else Paint.Align.CENTER
     }
     val baseline = if (transparent) height * 0.65f else height * 0.76f
-    canvas.drawText(art.caption, width / 2f, baseline, text)
+    canvas.drawText(art.caption, if (transparent) 0f else width / 2f, baseline, text)
     return bitmap
 }

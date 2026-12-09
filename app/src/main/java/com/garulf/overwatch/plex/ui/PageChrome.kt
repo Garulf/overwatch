@@ -32,7 +32,7 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 
 const val HERO_FRACTION = 0.45f
 val PAGE_EDGE = 32.dp
-private const val HERO_SHADE_START = 0.7f
+private const val HERO_SHADE_START = 0.85f
 private val LOGO_MAX_WIDTH = 300.dp
 private val LOGO_MAX_HEIGHT = 120.dp
 
