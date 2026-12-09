@@ -93,6 +93,7 @@ fun TopBar(
 private fun WeatherItem(weather: WeatherState, onClick: () -> Unit, modifier: Modifier) {
     val forecast = weather.forecast
     when {
+        !weather.loaded -> Unit
         weather.location == null -> TopBarItem(onClick = onClick, modifier = modifier) {
             Text("Set location", color = OverwatchColors.Text, fontSize = 11.sp, fontWeight = FontWeight.Medium)
         }

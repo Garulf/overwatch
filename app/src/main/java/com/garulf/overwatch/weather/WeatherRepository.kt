@@ -15,6 +15,7 @@ data class WeatherState(
     val location: GeoLocation?,
     val forecast: Forecast?,
     val unit: TemperatureUnit,
+    val loaded: Boolean = true,
 )
 
 private const val HIDE_AFTER_MS = 3 * 60 * 60_000L
@@ -26,7 +27,7 @@ class WeatherRepository(
     private val clock: () -> Long,
     scope: CoroutineScope,
 ) {
-    private val _state = MutableStateFlow(WeatherState(null, null, TemperatureUnit.CELSIUS))
+    private val _state = MutableStateFlow(WeatherState(null, null, TemperatureUnit.CELSIUS, loaded = false))
     val state: StateFlow<WeatherState> = _state
 
     init {

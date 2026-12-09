@@ -209,4 +209,12 @@ class WeatherRepositoryTest {
         assertEquals(1, client.forecastCalls)
         assertEquals(TemperatureUnit.FAHRENHEIT, repo.state.value.forecast?.unit)
     }
+
+    @Test
+    fun stateIsNotLoadedBeforeTheFirstPublish() = runTest {
+        val repo = repository(FakeClient(), FakeCache(null), location = null)
+        assertEquals(false, repo.state.value.loaded)
+        settle { repo.state.value.loaded }
+        assertEquals(true, repo.state.value.loaded)
+    }
 }
