@@ -53,6 +53,7 @@ class DetailsViewModel(
     private val message = TransientMessage(viewModelScope)
     private val detail = MutableStateFlow<PlexDetail?>(null)
     private val notFound = MutableStateFlow(false)
+    private val loadFailed = MutableStateFlow(false)
 
     private val item: Flow<PlexItem?> = library.item(ratingKey, profile)
 
@@ -60,12 +61,22 @@ class DetailsViewModel(
         if (it == null) flowOf(null) else defaults.observe(profile.value, defaultKey(it))
     }
 
-    private val model: Flow<PlayButtonModel?> = combine(item, detail, storedDefault) { item, detail, stored ->
-        item?.let { playButtonModel(it, detail, stored, caps) }
-    }
+    private val model: Flow<PlayButtonModel?> =
+        combine(item, detail, storedDefault, notFound) { item, detail, stored, gone ->
+            item?.takeUnless { gone }?.let { playButtonModel(it, detail, stored, caps) }
+        }
+
+    private val shownMessage: Flow<String?> =
+        combine(item, notFound, loadFailed, message.text) { item, gone, failed, transient ->
+            when {
+                gone -> TITLE_GONE_MESSAGE
+                failed && item == null -> PLEX_UNREACHABLE_MESSAGE
+                else -> transient
+            }
+        }
 
     val state: StateFlow<DetailsUiState> =
-        combine(item, detail, model, notFound, message.text, ::DetailsUiState)
+        combine(item, detail, model, notFound, shownMessage, ::DetailsUiState)
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
@@ -76,15 +87,16 @@ class DetailsViewModel(
         refresh()
     }
 
-    private fun refresh() {
+    fun refresh() {
         viewModelScope.launch {
             when (val result = library.refreshItem(ratingKey, profile)) {
-                is ItemRefresh.Ok -> detail.value = result.detail
-                ItemRefresh.NotFound -> {
-                    notFound.value = true
-                    message.show(TITLE_GONE_MESSAGE)
+                is ItemRefresh.Ok -> {
+                    detail.value = result.detail
+                    notFound.value = false
+                    loadFailed.value = false
                 }
-                ItemRefresh.Failed -> Unit
+                ItemRefresh.NotFound -> notFound.value = true
+                ItemRefresh.Failed -> loadFailed.value = true
             }
         }
     }

@@ -32,7 +32,10 @@ import com.garulf.overwatch.search.SearchScreen
 import com.garulf.overwatch.search.SearchViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garulf.overwatch.plex.ui.DetailsPage
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.garulf.overwatch.shell.Page
+import com.garulf.overwatch.shell.PageStores
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
@@ -80,6 +83,8 @@ class MainActivity : ComponentActivity() {
 
     private var pendingSettingsCategory by mutableStateOf<SettingsCategory?>(null)
 
+    private val pageStores = PageStores()
+
     private val homeViewModel: HomeViewModel by viewModels { container.homeViewModelFactory() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,6 +100,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             OverwatchTheme {
                 val message by settingsMessage.text.collectAsStateWithLifecycle()
+                val shellState by viewModel.state.collectAsStateWithLifecycle()
+                LaunchedEffect(shellState.pages) { pageStores.retain(shellState.pages) }
                 Box(Modifier.fillMaxSize()) {
                     ShellScreen(
                         viewModel = viewModel,
@@ -142,10 +149,12 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun PageHost(page: Page) {
         when (page) {
-            is Page.Details -> DetailsPage(
-                viewModel = viewModel(key = "details:${page.ratingKey}", factory = container.detailsViewModelFactory(page.ratingKey)),
-                imageLoader = container.imageLoader,
-            )
+            is Page.Details -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
+                DetailsPage(
+                    viewModel = viewModel(factory = container.detailsViewModelFactory(page.ratingKey)),
+                    imageLoader = container.imageLoader,
+                )
+            }
             is Page.Show -> Unit
         }
     }

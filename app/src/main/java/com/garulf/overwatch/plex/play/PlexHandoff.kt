@@ -19,6 +19,7 @@ const val PLEX_PACKAGE = "com.plexapp.android"
 sealed interface HandoffResult {
     data object Started : HandoffResult
     data object NotInstalled : HandoffResult
+    data object NoServer : HandoffResult
 }
 
 fun interface UriStarter {
@@ -35,7 +36,7 @@ class PlexHandoff(
     private val form: PlexLinkForm = ACTIVE_LINK_FORM,
 ) {
     suspend fun open(item: PlexItem, option: PlayOption, profile: ProfileId): HandoffResult {
-        val machine = machineId() ?: return HandoffResult.NotInstalled
+        val machine = machineId() ?: return HandoffResult.NoServer
         if (!starter.start(plexLinkUri(form, machine, item, option), PLEX_PACKAGE)) return HandoffResult.NotInstalled
         try {
             recorder.record(profile.value, item.itemKey, clock().toEpochMilli())

@@ -24,6 +24,7 @@ class PlaybackActions(
         when (handoff.open(item, option, profile)) {
             HandoffResult.Started -> null
             HandoffResult.NotInstalled -> PLEX_NOT_INSTALLED_MESSAGE
+            HandoffResult.NoServer -> PLEX_UNREACHABLE_MESSAGE
         }
 
     suspend fun pick(item: PlexItem, option: PlayOption): String? {

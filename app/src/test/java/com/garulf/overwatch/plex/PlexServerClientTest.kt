@@ -232,6 +232,13 @@ class PlexServerClientTest {
     }
 
     @Test
+    fun selectStreamsTurnsSubtitlesOffWithZero() = runTest {
+        route = { ok("") }
+        client.selectStreams(601, audioStreamId = null, subtitleStreamId = 0)
+        assertEquals("allParts=1&subtitleStreamID=0", recorded.single().requestUrl?.encodedQuery)
+    }
+
+    @Test
     fun selectStreamsOmitsUnchangedKinds() = runTest {
         route = { ok("") }
         client.selectStreams(601, audioStreamId = null, subtitleStreamId = 13)

@@ -27,6 +27,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
@@ -59,9 +62,20 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pickingStreams by remember { mutableStateOf(false) }
     val playFocus = remember { FocusRequester() }
+    var closedPicker by remember { mutableStateOf(false) }
+    LaunchedEffect(closedPicker) {
+        if (closedPicker) {
+            playFocus.requestFocusIfAttached()
+            closedPicker = false
+        }
+    }
     val item = state.item
 
-    LaunchedEffect(item != null) { if (item != null) playFocus.requestFocusIfAttached() }
+    LaunchedEffect(state.model != null) { if (state.model != null) playFocus.requestFocusIfAttached() }
+    var firstResume by remember { mutableStateOf(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (firstResume) firstResume = false else viewModel.refresh()
+    }
 
     Box(Modifier.fillMaxSize().background(OverwatchColors.Slate)) {
         if (item != null) {
@@ -69,13 +83,25 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
             Bar(state, viewModel, playFocus, now, onStreams = { pickingStreams = true })
             item.summary?.let { Summary(it) }
         }
-        MessageBar(state.message, Modifier.align(Alignment.BottomCenter))
+        if (state.notFound || (item == null && state.message != null)) {
+            Text(
+                state.message.orEmpty(),
+                color = Color.White,
+                fontSize = 14.sp,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        } else {
+            MessageBar(state.message, Modifier.align(Alignment.BottomCenter))
+        }
         val streams = state.detail?.streams
         if (pickingStreams && streams != null) {
             AudioSubtitlePicker(
                 streams = streams,
                 onChoose = viewModel::chooseStreams,
-                onClose = { pickingStreams = false },
+                onClose = {
+                    pickingStreams = false
+                    closedPicker = true
+                },
             )
         }
     }
@@ -141,6 +167,7 @@ private fun Bar(
     Row(
         Modifier
             .offset(y = HERO_HEIGHT)
+            .zIndex(1f)
             .fillMaxWidth()
             .height(BAR_HEIGHT)
             .background(OverwatchColors.Deep.copy(alpha = 0.8f))

@@ -159,4 +159,52 @@ class DetailsViewModelTest {
         assertEquals(listOf(Triple(1L, 11L, null)), library.streamCalls)
         assertEquals(2, refreshes)
     }
+
+    @Test
+    fun notFoundHidesPlayAndKeepsTheMessage() = runTest {
+        val library = FakePlexLibrary(plexItem()).apply { onRefreshItem = { ItemRefresh.NotFound } }
+        val viewModel = viewModel(library, "7")
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.model)
+        assertEquals("This title is no longer on your Plex server.", viewModel.state.value.message)
+    }
+
+    @Test
+    fun everyNewViewModelRefreshes() = runTest {
+        var refreshes = 0
+        val library = FakePlexLibrary(plexItem()).apply { onRefreshItem = { refreshes++; ItemRefresh.Failed } }
+        viewModel(library, "7")
+        viewModel(library, "7")
+        advanceUntilIdle()
+        assertEquals(2, refreshes)
+    }
+
+    @Test
+    fun refreshCanBeRepeated() = runTest {
+        var refreshes = 0
+        val library = FakePlexLibrary(plexItem()).apply { onRefreshItem = { refreshes++; ItemRefresh.Failed } }
+        val viewModel = viewModel(library, "7")
+        advanceUntilIdle()
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(2, refreshes)
+    }
+
+    @Test
+    fun failedRefreshOfUncachedItemShowsAMessage() = runTest {
+        val viewModel = viewModel(FakePlexLibrary(), "7")
+        advanceUntilIdle()
+        assertEquals("Couldn't reach your Plex server.", viewModel.state.value.message)
+    }
+
+    @Test
+    fun noServerShowsTheServerMessageNotTheInstallMessage() = runTest {
+        val noServer = PlexHandoff({ _, _ -> true }, { _, _, _ -> }, { null }, { Instant.EPOCH })
+        val viewModel = DetailsViewModel("7", profile, FakePlexLibrary(plexItem()), defaults, noServer, FULL_CAPS)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+        advanceUntilIdle()
+        viewModel.play()
+        runCurrent()
+        assertEquals("Couldn't reach your Plex server.", viewModel.state.value.message)
+    }
 }

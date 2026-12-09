@@ -48,7 +48,7 @@ class PlexHandoffTest {
     @Test
     fun missingMachineIdDoesNotStart() = runTest {
         val result = handoff(machineId = null).open(plexItem(), PlayOption.RESUME, ProfileId("owner"))
-        assertEquals(HandoffResult.NotInstalled, result)
+        assertEquals(HandoffResult.NoServer, result)
         assertEquals(emptyList<Pair<String, String>>(), started)
         assertEquals(emptyList<Triple<String, String, Long>>(), recorded)
     }
