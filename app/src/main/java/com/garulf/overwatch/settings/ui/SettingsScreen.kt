@@ -2,7 +2,6 @@ package com.garulf.overwatch.settings.ui
 
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -18,10 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,12 +48,14 @@ import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.displayLabel
+import com.garulf.overwatch.ui.FocusedFill
+import com.garulf.overwatch.ui.SwitchThumb
+import com.garulf.overwatch.ui.focusedRowStyle
+import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
-private val FocusedFill = Color(0xFF3A4654)
 private val SelectedFill = Color(0xFF24313F)
 private val RowDivider = Color(0xFF26323F)
-private val SwitchOff = Color(0xFF9AA4AE)
 private val rowShape = RoundedCornerShape(2.dp)
 
 data class SettingsActions(
@@ -83,7 +85,7 @@ fun SettingsScreen(
             CategoryColumn(
                 selected = selected,
                 onSelect = { selected = it },
-                onEnterRows = { runCatching { rowsFocus.requestFocus() } },
+                onEnterRows = { rowsFocus.requestFocusIfAttached() },
                 onOpenMenu = actions.openMenu,
             )
             Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0xFF243140)))
@@ -192,20 +194,33 @@ private fun CategoryPane(
 @Composable
 private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsActions) {
     var pickerOpen by remember { mutableStateOf(false) }
+    var refocusLocation by remember { mutableStateOf(false) }
+    val locationRow = remember { FocusRequester() }
+    LaunchedEffect(refocusLocation, settings.location) {
+        if (!refocusLocation) return@LaunchedEffect
+        withFrameNanos {}
+        locationRow.requestFocusIfAttached()
+        refocusLocation = false
+    }
+    val closePicker = {
+        pickerOpen = false
+        refocusLocation = true
+    }
     SectionHeader("Weather")
     SettingRow(
         title = "Location",
         subtitle = settings.location?.displayLabel() ?: "Not set",
         onClick = { pickerOpen = !pickerOpen },
+        modifier = Modifier.focusRequester(locationRow),
     )
     if (pickerOpen) {
         WeatherLocationPicker(
             search = actions.searchPlaces,
             onPick = {
                 actions.setLocation(it)
-                pickerOpen = false
+                closePicker()
             },
-            onClose = { pickerOpen = false },
+            onClose = closePicker,
         )
     }
     SettingRow(
@@ -214,7 +229,13 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
         onClick = { actions.setUnit(settings.unit.other()) },
     )
     if (settings.location != null) {
-        SettingRow(title = "Clear location", onClick = { actions.setLocation(null) })
+        SettingRow(
+            title = "Clear location",
+            onClick = {
+                refocusLocation = true
+                actions.setLocation(null)
+            },
+        )
     }
     SectionHeader("Services")
     listOf("Steam", "Plex", "YouTube", "Moonlight").forEach { ComingSoonRow(it) }
@@ -258,14 +279,14 @@ internal fun SettingRow(
     value: String? = null,
     leading: @Composable () -> Unit = {},
     trailing: @Composable () -> Unit = {},
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     SettingRowLayout(
-        modifier = Modifier
+        modifier = modifier
             .onFocusChanged { focused = it.isFocused }
-            .background(if (focused) FocusedFill else Color.Transparent, rowShape)
-            .border(1.dp, if (focused) Color.White.copy(alpha = 0.35f) else Color.Transparent, rowShape)
+            .focusedRowStyle(focused)
             .clickable(interactionSource = null, indication = null, onClick = onClick),
         title = title,
         subtitle = subtitle,
@@ -300,17 +321,4 @@ private fun SettingRowLayout(
         trailing()
     }
     Box(Modifier.fillMaxWidth().height(0.5.dp).background(RowDivider))
-}
-
-@Composable
-private fun SwitchThumb(on: Boolean) {
-    Box(
-        modifier = Modifier
-            .size(width = 28.dp, height = 15.dp)
-            .background(if (on) OverwatchColors.Accent else OverwatchColors.Deep, CircleShape)
-            .padding(2.dp),
-        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Box(Modifier.size(11.dp).background(if (on) Color.White else SwitchOff, CircleShape))
-    }
 }

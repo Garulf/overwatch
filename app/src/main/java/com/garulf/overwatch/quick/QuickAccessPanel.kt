@@ -35,7 +35,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -68,9 +67,9 @@ fun QuickAccessPanel(
     lowEffects: Boolean,
     onLowEffects: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
+    onLaunchSettings: (Intent) -> Unit,
     now: () -> Long = System::currentTimeMillis,
 ) {
-    val context = LocalContext.current
     var tab by remember(initialTab) { mutableStateOf(initialTab) }
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
     val tabRequesters = remember { QuickTab.entries.associateWith { FocusRequester() } }
@@ -99,7 +98,7 @@ fun QuickAccessPanel(
                     lowEffects = lowEffects,
                     onLowEffects = onLowEffects,
                     onOpenSettings = onOpenSettings,
-                    onLaunch = { intent: Intent -> context.launchSettings(intent) },
+                    onLaunch = onLaunchSettings,
                     now = now,
                     modifier = Modifier.align(Alignment.TopStart).focusRequester(bodyRequester),
                 )

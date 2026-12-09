@@ -1,8 +1,11 @@
 package com.garulf.overwatch.quick
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+
+const val SETTINGS_UNAVAILABLE_MESSAGE = "Settings can't be opened on this device"
 
 object SettingsIntents {
     fun all() = Intent(Settings.ACTION_SETTINGS)
@@ -11,7 +14,15 @@ object SettingsIntents {
     fun sound() = Intent(Settings.ACTION_SOUND_SETTINGS)
 }
 
-fun Context.launchSettings(intent: Intent) {
-    val target = if (intent.resolveActivity(packageManager) != null) intent else SettingsIntents.all()
-    startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-}
+fun <T> startFirstAvailable(candidates: List<T>, start: (T) -> Unit): Boolean =
+    candidates.any { candidate ->
+        try {
+            start(candidate)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
+    }
+
+fun Context.launchSettings(intent: Intent): Boolean =
+    startFirstAvailable(listOf(intent, SettingsIntents.all())) { startActivity(Intent(it).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

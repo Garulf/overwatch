@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SnapEasing
+import com.garulf.overwatch.ui.requestFocusIfAttached
 
 private const val MENU_SLIDE_MS = 220
 private const val MENU_SCRIM_ALPHA = 0.55f
@@ -129,12 +130,5 @@ private fun SectionContent(
             "See what everyone is watching or playing once Plex and Steam are connected.",
             openMenu,
         )
-    }
-}
-
-private fun FocusRequester.requestFocusIfAttached() {
-    try {
-        requestFocus()
-    } catch (_: IllegalStateException) {
     }
 }

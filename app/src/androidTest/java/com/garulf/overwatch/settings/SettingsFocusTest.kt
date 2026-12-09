@@ -21,6 +21,10 @@ import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
 import kotlinx.coroutines.flow.flowOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.garulf.overwatch.settings.ui.HiddenApp
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -77,5 +81,69 @@ class SettingsFocusTest {
         rule.waitForIdle()
         assertEquals(Section.HOME, viewModel.state.value.section)
         rule.onNodeWithText("home-content").assertIsFocused()
+    }
+
+    private var settings by mutableStateOf(
+        LauncherSettings(
+            GeoLocation("Chicago", "Illinois", "United States", 41.88, -87.63),
+            TemperatureUnit.FAHRENHEIT,
+            lowEffects = false,
+        ),
+    )
+    private var hidden by mutableStateOf(listOf(HiddenApp("com.a", null), HiddenApp("com.b", null)))
+
+    private fun showSettings() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val stateful = noActions.copy(
+            setLocation = { settings = settings.copy(location = it) },
+            unhide = { entry -> hidden = hidden - entry },
+        )
+        rule.setContent {
+            ShellScreen(
+                viewModel = viewModel,
+                home = { Text("home-content", Modifier.focusable()) },
+                apps = { Text("apps-content", Modifier.focusable()) },
+                settings = {
+                    SettingsScreen(settings, hidden, ImageLoader.Builder(context).build(), stateful)
+                },
+                quickAccess = { Text("quick-content", Modifier.focusable()) },
+                search = { Text("search-content", Modifier.focusable()) },
+                power = { Text("power-content", Modifier.focusable()) },
+            )
+        }
+        rule.runOnIdle { viewModel.dispatch(ShellEvent.Choose(MenuItem.SETTINGS)) }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun clearingTheLocationKeepsFocusOnTheLocationRow() {
+        showSettings()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        rule.onNodeWithText("Clear location").assertIsFocused()
+
+        press(Key.DirectionCenter)
+        assertEquals(null, settings.location)
+        rule.waitForIdle()
+        rule.onNodeWithText("Location").assertIsFocused()
+    }
+
+    @Test
+    fun unhidingKeepsFocusInTheListThenReturnsToTheCategories() {
+        showSettings()
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        rule.onNodeWithText("com.a").assertIsFocused()
+
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        rule.onNodeWithText("com.b").assertIsFocused()
+
+        press(Key.DirectionCenter)
+        rule.waitForIdle()
+        rule.onNodeWithText(SettingsCategory.HOME_ROWS.label).assertIsFocused()
     }
 }

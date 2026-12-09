@@ -3,7 +3,7 @@ package com.garulf.overwatch.settings.ui
 import androidx.compose.runtime.Composable
 import com.garulf.overwatch.BuildConfig
 
-private const val WEATHER_CREDIT_URL = "https://open-meteo.com"
+private const val WEATHER_CREDIT_URL = "https://open-meteo.com/"
 
 @Composable
 internal fun AboutPane() {

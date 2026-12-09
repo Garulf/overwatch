@@ -38,11 +38,13 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.displayLabel
+import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 private const val SEARCH_DEBOUNCE_MS = 400L
+private const val MIN_QUERY_LENGTH = 2
 private const val PLACEHOLDER = "Search for a city"
 private const val SEARCHING = "Searching..."
 private const val NO_PLACES = "No places found"
@@ -60,7 +62,7 @@ internal suspend fun searchPlacesAfterDebounce(
     search: suspend (String) -> List<GeoLocation>,
     onState: (PlaceSearchState) -> Unit,
 ) {
-    if (query.isBlank()) return onState(PlaceSearchState.Idle)
+    if (query.trim().length < MIN_QUERY_LENGTH) return onState(PlaceSearchState.Idle)
     onState(PlaceSearchState.Searching)
     delay(SEARCH_DEBOUNCE_MS)
     try {
@@ -85,7 +87,7 @@ internal fun WeatherLocationPicker(
     BackHandler(onBack = onClose)
     LaunchedEffect(Unit) {
         withFrameNanos {}
-        runCatching { fieldFocus.requestFocus() }
+        fieldFocus.requestFocusIfAttached()
     }
     LaunchedEffect(query) { searchPlacesAfterDebounce(query, search) { state = it } }
 
@@ -128,9 +130,12 @@ private fun PlaceField(query: String, onQueryChange: (String) -> Unit, modifier:
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { event ->
-                val opensKeyboard = event.key == Key.DirectionCenter
-                if (opensKeyboard && event.type == KeyEventType.KeyDown) keyboard?.show()
-                opensKeyboard
+                val isKeyDown = event.type == KeyEventType.KeyDown
+                when (event.key) {
+                    Key.DirectionCenter -> true.also { if (isKeyDown) keyboard?.show() }
+                    Key.DirectionDown -> true.also { if (isKeyDown) submit() }
+                    else -> false
+                }
             }
             .background(OverwatchColors.QuickAccessPanel, shape)
             .border(1.dp, if (focused) OverwatchColors.Accent else OverwatchColors.Pill, shape),

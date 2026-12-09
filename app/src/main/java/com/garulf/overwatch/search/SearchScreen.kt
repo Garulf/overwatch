@@ -47,6 +47,7 @@ import com.garulf.overwatch.home.AppCapsule
 import com.garulf.overwatch.home.CAPSULE_GAP
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.requestFocusIfAttached
 
 private const val PLACEHOLDER = "Search apps"
 private const val NO_MATCH = "No apps match"
@@ -63,7 +64,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
     DisposableEffect(viewModel) { onDispose { viewModel.setQuery("") } }
     LaunchedEffect(Unit) {
         withFrameNanos {}
-        runCatching { fieldFocus.requestFocus() }
+        fieldFocus.requestFocusIfAttached()
     }
 
     Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) {
@@ -71,7 +72,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
             SearchField(
                 query = query,
                 onQueryChange = viewModel::setQuery,
-                onSubmit = { runCatching { resultsFocus.requestFocus() } },
+                onSubmit = { resultsFocus.requestFocusIfAttached() },
                 modifier = Modifier.focusRequester(fieldFocus),
             )
             Box(Modifier.fillMaxWidth().padding(top = 24.dp)) {

@@ -7,7 +7,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.garulf.overwatch.home.MessageBar
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -32,7 +37,9 @@ import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.remember
 import com.garulf.overwatch.apps.setHidden
 import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.quick.SETTINGS_UNAVAILABLE_MESSAGE
 import com.garulf.overwatch.quick.launchSettings
+import com.garulf.overwatch.ui.TransientMessage
 import com.garulf.overwatch.settings.ui.HiddenApp
 import com.garulf.overwatch.settings.ui.SettingsActions
 import com.garulf.overwatch.settings.ui.SettingsScreen
@@ -48,6 +55,8 @@ class MainActivity : ComponentActivity() {
 
     private val searchViewModel: SearchViewModel by viewModels { container.searchViewModelFactory() }
 
+    private val settingsMessage by lazy { TransientMessage(lifecycleScope) }
+
     private val homeViewModel: HomeViewModel by viewModels { container.homeViewModelFactory() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,41 +69,46 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             OverwatchTheme {
-                ShellScreen(
-                    viewModel = viewModel,
-                    home = { overlayOpen ->
-                        HomeScreen(
-                            viewModel = homeViewModel,
-                            network = container.network,
-                            imageLoader = container.imageLoader,
-                            backdropLoader = container.backdropArtLoader,
-                            overlayOpen = overlayOpen,
-                            onShellEvent = viewModel::dispatch,
-                        )
-                    },
-                    apps = { overlayOpen ->
-                        AppsScreen(
-                            viewModel = appsViewModel,
-                            overlayOpen = overlayOpen,
-                            imageLoader = container.imageLoader,
-                            onOpenMenu = { viewModel.dispatch(ShellEvent.OpenMenu) },
-                        )
-                    },
-                    settings = { onOpenMenu -> SettingsHost(onOpenMenu) },
-                    quickAccess = { tab ->
-                        val weather by container.weatherRepository.state.collectAsStateWithLifecycle()
-                        val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
-                        QuickAccessPanel(
-                            initialTab = tab,
-                            weather = weather,
-                            lowEffects = lowEffects,
-                            onLowEffects = { enabled -> lifecycleScope.launch { container.settingsStore.setLowEffects(enabled) } },
-                            onOpenSettings = { viewModel.dispatch(ShellEvent.Choose(MenuItem.SETTINGS)) },
-                        )
-                    },
-                    search = { SearchScreen(viewModel = searchViewModel, imageLoader = container.imageLoader) },
-                    power = { Placeholder("Power") },
-                )
+                val message by settingsMessage.text.collectAsStateWithLifecycle()
+                Box(Modifier.fillMaxSize()) {
+                    ShellScreen(
+                        viewModel = viewModel,
+                        home = { overlayOpen ->
+                            HomeScreen(
+                                viewModel = homeViewModel,
+                                network = container.network,
+                                imageLoader = container.imageLoader,
+                                backdropLoader = container.backdropArtLoader,
+                                overlayOpen = overlayOpen,
+                                onShellEvent = viewModel::dispatch,
+                            )
+                        },
+                        apps = { overlayOpen ->
+                            AppsScreen(
+                                viewModel = appsViewModel,
+                                overlayOpen = overlayOpen,
+                                imageLoader = container.imageLoader,
+                                onOpenMenu = { viewModel.dispatch(ShellEvent.OpenMenu) },
+                            )
+                        },
+                        settings = { onOpenMenu -> SettingsHost(onOpenMenu) },
+                        quickAccess = { tab ->
+                            val weather by container.weatherRepository.state.collectAsStateWithLifecycle()
+                            val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
+                            QuickAccessPanel(
+                                onLaunchSettings = ::openSettings,
+                                initialTab = tab,
+                                weather = weather,
+                                lowEffects = lowEffects,
+                                onLowEffects = { enabled -> lifecycleScope.launch { container.settingsStore.setLowEffects(enabled) } },
+                                onOpenSettings = { viewModel.dispatch(ShellEvent.Choose(MenuItem.SETTINGS)) },
+                            )
+                        },
+                        search = { SearchScreen(viewModel = searchViewModel, imageLoader = container.imageLoader) },
+                        power = { Placeholder("Power") },
+                    )
+                    MessageBar(message, Modifier.align(Alignment.BottomCenter))
+                }
             }
         }
     }
@@ -111,7 +125,7 @@ class MainActivity : ComponentActivity() {
                 setLowEffects = { on -> lifecycleScope.launch { container.settingsStore.setLowEffects(on) } },
                 searchPlaces = container.weatherClient::searchPlaces,
                 unhide = ::unhide,
-                launchSettings = { intent -> launchSettings(intent) },
+                launchSettings = ::openSettings,
                 openMenu = onOpenMenu,
             )
         }
@@ -125,6 +139,10 @@ class MainActivity : ComponentActivity() {
         val byPackage = apps.orEmpty().associateBy { it.packageName }
         prefs.filter { it.hidden }.map { HiddenApp(it.packageName, byPackage[it.packageName]) }
             .sortedBy { it.label.lowercase() }
+    }
+
+    private fun openSettings(intent: Intent) {
+        if (!launchSettings(intent)) settingsMessage.show(SETTINGS_UNAVAILABLE_MESSAGE)
     }
 
     private fun unhide(entry: HiddenApp) {

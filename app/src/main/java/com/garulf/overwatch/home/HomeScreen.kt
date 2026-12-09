@@ -54,6 +54,7 @@ import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.flow.StateFlow
+import com.garulf.overwatch.ui.requestFocusIfAttached
 
 private enum class FocusZone { SHELF, TOP_BAR }
 
@@ -189,14 +190,6 @@ fun HomeScreen(
         MessageBar(state.message, Modifier.align(Alignment.BottomCenter))
     }
 }
-
-private fun FocusRequester.requestFocusIfAttached(): Boolean =
-    try {
-        requestFocus()
-        true
-    } catch (_: IllegalStateException) {
-        false
-    }
 
 private val headingStyle = TextStyle(
     color = OverwatchColors.Text,

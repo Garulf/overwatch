@@ -37,6 +37,7 @@ class QuickAccessFocusTest {
                     lowEffects = false,
                     onLowEffects = {},
                     onOpenSettings = {},
+                    onLaunchSettings = {},
                 )
             },
             search = {},
