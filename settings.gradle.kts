@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "overwatch"
 include(":app")
+include(":baselineprofile")
