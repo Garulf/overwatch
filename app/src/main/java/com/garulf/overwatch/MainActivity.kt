@@ -152,7 +152,7 @@ class MainActivity : ComponentActivity() {
                         exportText = container.backupManager::exportText,
                         fileName = container.backupManager::exportFileName,
                         preview = container.backupManager::preview,
-                        import = container.backupManager::importText,
+                        import = container.backupManager::importDecoded,
                         showMessage = settingsMessage::show,
                     ),
                 ),

@@ -44,10 +44,8 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 import java.security.SecureRandom
 import kotlin.random.asKotlinRandom
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 const val NO_NETWORK_MESSAGE = "Connect the TV to your network to share."
 const val SHARE_WINDOW_MS = 10 * 60 * 1000L
@@ -57,8 +55,8 @@ data class ShareActions(
     val lanIp: () -> String?,
     val exportText: suspend (includeSecrets: Boolean) -> String,
     val fileName: () -> String,
-    val preview: (String) -> DecodeResult,
-    val import: suspend (String) -> ImportResult,
+    val preview: suspend (String) -> DecodeResult,
+    val import: suspend (DecodeResult) -> ImportResult,
     val showMessage: (String) -> Unit,
 ) {
     companion object {
@@ -127,25 +125,24 @@ private fun SharingContent(session: ShareSession, actions: ShareActions, windowM
 
     val uploaded = session.uploadedText
     val decoded by produceState<Pair<String, DecodeResult>?>(null, uploaded) {
-        value = uploaded?.let { text -> text to withContext(Dispatchers.Default) { actions.preview(text) } }
+        value = uploaded?.let { text -> text to actions.preview(text) }
     }
     val ready = decoded?.takeIf { it.first == uploaded }
     if (uploaded != null && ready != null) {
-        val text = uploaded
         ImportConfirmDialog(
             preview = ready.second,
             onImport = {
                 session.clearUpload()
-                scope.launch { applyUpload(actions, text) }
+                scope.launch { applyUpload(actions, ready.second) }
             },
             onCancel = session::clearUpload,
         )
     }
 }
 
-private suspend fun applyUpload(actions: ShareActions, text: String) {
+private suspend fun applyUpload(actions: ShareActions, decoded: DecodeResult) {
     val message = try {
-        when (val result = actions.import(text)) {
+        when (val result = actions.import(decoded)) {
             is ImportResult.Applied -> "Imported. Undo with ${result.undoFile}"
             is ImportResult.TooNew -> TOO_NEW_MESSAGE
             is ImportResult.Invalid -> INVALID_MESSAGE

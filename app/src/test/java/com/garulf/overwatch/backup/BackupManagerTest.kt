@@ -5,8 +5,15 @@ import com.garulf.overwatch.settings.TemperatureUnit
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import com.garulf.overwatch.data.AppPref as Pref
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -51,5 +58,57 @@ class BackupManagerTest {
         assertEquals(ImportResult.TooNew(2), manager.importText(tooNew))
         assertEquals(listOf("plex"), prefs.prefs.map { it.packageName })
         assertTrue(folder.list().isEmpty())
+    }
+
+    private class CountingDispatcher : CoroutineDispatcher() {
+        val dispatches = AtomicInteger()
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            dispatches.incrementAndGet()
+            block.run()
+        }
+    }
+
+    private class SlowPrefStore : AppPrefStore {
+        var replaced = false
+        override suspend fun all(): List<Pref> = emptyList()
+        override suspend fun replaceProfile(profileId: String, prefs: List<Pref>) {
+            delay(100)
+            replaced = true
+        }
+    }
+
+    @Test
+    fun encodingAndDecodingRunOnTheCodecDispatcher() = runBlocking {
+        val codec = CountingDispatcher()
+        val manager = BackupManager(
+            BackupService(store, prefs, { "tv" }, clock), folder, { "tv" },
+            io = Dispatchers.Unconfined, codec = codec,
+        )
+        manager.exportText(includeSecrets = false)
+        val afterExport = codec.dispatches.get()
+        manager.preview(incoming("youtube"))
+        assertTrue(afterExport > 0)
+        assertTrue(codec.dispatches.get() > afterExport)
+    }
+
+    @Test
+    fun importDecodedAppliesAnAlreadyDecodedBackup() = runBlocking {
+        val decoded = manager.preview(incoming("youtube"))
+        assertTrue(manager.importDecoded(decoded) is ImportResult.Applied)
+        assertEquals(listOf("youtube"), prefs.prefs.map { it.packageName })
+    }
+
+    @Test
+    fun cancellingTheCallerDoesNotAbandonAHalfAppliedImport() = runBlocking {
+        val slow = SlowPrefStore()
+        val manager = BackupManager(
+            BackupService(store, slow, { "tv" }, clock), folder, { "tv" },
+            io = Dispatchers.Unconfined, codec = Dispatchers.Unconfined,
+        )
+        val job = launch(Dispatchers.Default) { manager.importText(incoming("youtube")) }
+        while (store.settings.first().unit != TemperatureUnit.CELSIUS) delay(5)
+        job.cancel()
+        job.join()
+        assertTrue(slow.replaced)
     }
 }
