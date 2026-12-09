@@ -1,7 +1,6 @@
 package com.garulf.overwatch.plex.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -46,6 +44,7 @@ import com.garulf.overwatch.plex.play.formatRuntime
 import com.garulf.overwatch.plex.play.formatTimeLeft
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.shell.Page
+import com.garulf.overwatch.ui.FilterPill
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
@@ -195,7 +194,7 @@ private fun Seasons(state: ShowUiState, onSelect: (String) -> Unit) {
     ) {
         itemsIndexed(seasons, key = { _, season -> season.ratingKey }) { _, season ->
             val selected = season.ratingKey == state.selectedSeason
-            SeasonPill(
+            FilterPill(
                 label = seasonLabel(season),
                 selected = selected,
                 onClick = { onSelect(season.ratingKey) },
@@ -208,19 +207,6 @@ private fun Seasons(state: ShowUiState, onSelect: (String) -> Unit) {
 }
 
 fun seasonLabel(season: PlexItem): String = if ((season.index ?: 0) == 0) "SPECIALS" else "SEASON ${season.index}"
-
-@Composable
-private fun SeasonPill(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    PillLabel(
-        label = label,
-        selected = selected,
-        focused = focused,
-        modifier = modifier
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(interactionSource = null, indication = null, onClick = onClick),
-    )
-}
 
 @Composable
 private fun Episodes(

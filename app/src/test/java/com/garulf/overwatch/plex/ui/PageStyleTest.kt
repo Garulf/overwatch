@@ -1,6 +1,7 @@
 package com.garulf.overwatch.plex.ui
 
 import androidx.compose.ui.graphics.Color
+import com.garulf.overwatch.ui.pillColors
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import org.junit.Assert.assertEquals
 import org.junit.Test

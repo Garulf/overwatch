@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -101,29 +100,4 @@ fun StatColumn(label: String, value: String?) {
         Text(label.uppercase(), color = OverwatchColors.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         Text(value, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
-}
-
-val PillShape = RoundedCornerShape(50)
-
-/** Look of one pill tab: selected is dark grey, focused is light, otherwise bare text. */
-fun pillColors(selected: Boolean, focused: Boolean): Pair<Color, Color> = when {
-    focused -> OverwatchColors.Soft to OverwatchColors.Background
-    selected -> OverwatchColors.Segment to Color.White
-    else -> Color.Transparent to Color.White
-}
-
-@Composable
-fun PillLabel(label: String, selected: Boolean, focused: Boolean, modifier: Modifier = Modifier) {
-    val (fill, text) = pillColors(selected, focused)
-    Text(
-        text = label.uppercase(),
-        color = text,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.sp,
-        maxLines = 1,
-        modifier = modifier
-            .background(fill, PillShape)
-            .padding(horizontal = 16.dp, vertical = 7.dp),
-    )
 }
