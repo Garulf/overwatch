@@ -35,6 +35,7 @@ import coil3.request.SuccessResult
 import com.garulf.overwatch.apps.AppArtKey
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
@@ -45,6 +46,18 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 data class BackdropArt(val image: ImageBitmap, val glow: Color)
+
+sealed interface BackdropSource {
+    val key: Any
+}
+
+data class AppBackdrop(val app: LaunchableApp) : BackdropSource {
+    override val key: Any get() = app.artKey(ArtKind.BANNER)
+}
+
+data class ImageBackdrop(val art: PlexArt) : BackdropSource {
+    override val key: Any get() = art
+}
 
 private const val SAMPLE_WIDTH = 160
 private const val SAMPLE_HEIGHT = 90
@@ -58,18 +71,21 @@ class BackdropArtLoader(
     private val imageLoader: ImageLoader,
     private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) {
-    private val cache = LruCache<AppArtKey, BackdropArt>(CACHE_ENTRIES)
+    private val cache = LruCache<Any, BackdropArt>(CACHE_ENTRIES)
 
-    suspend fun load(app: LaunchableApp): BackdropArt? {
-        val key = app.artKey(ArtKind.BANNER)
+    suspend fun load(source: BackdropSource): BackdropArt? {
+        val key = source.key
         cache.get(key)?.let { return it }
-        val art = withContext(worker) { render(app) } ?: return null
+        val art = withContext(worker) { render(source) } ?: return null
         cache.put(key, art)
         return art
     }
 
-    private suspend fun render(app: LaunchableApp): BackdropArt? {
-        val drawable = drawable(app.artKey(ArtKind.BANNER)) ?: drawable(app.artKey(ArtKind.ICON)) ?: return null
+    private suspend fun render(source: BackdropSource): BackdropArt? {
+        val drawable = when (source) {
+            is AppBackdrop -> drawable(source.app.artKey(ArtKind.BANNER)) ?: drawable(source.app.artKey(ArtKind.ICON))
+            is ImageBackdrop -> drawable(source.art)
+        } ?: return null
         val sample = drawCentreCropped(drawable)
         coroutineContext.ensureActive()
         val glow = glowColor(sample)
@@ -83,7 +99,7 @@ class BackdropArtLoader(
         return BackdropArt(sample.asImageBitmap(), glow)
     }
 
-    private suspend fun drawable(key: AppArtKey): Drawable? {
+    private suspend fun drawable(key: Any): Drawable? {
         val request = ImageRequest.Builder(context).data(key).build()
         val result = imageLoader.execute(request) as? SuccessResult ?: return null
         val shared = result.image.asDrawable(context.resources)
@@ -114,15 +130,15 @@ class BackdropArtLoader(
 }
 
 @Composable
-fun rememberBackdropArt(app: LaunchableApp?, loader: BackdropArtLoader, enabled: Boolean): State<BackdropArt?> {
+fun rememberBackdropArt(source: BackdropSource?, loader: BackdropArtLoader, enabled: Boolean): State<BackdropArt?> {
     val art = remember { mutableStateOf<BackdropArt?>(null) }
-    LaunchedEffect(app?.artKey(ArtKind.BANNER), enabled) {
-        if (app == null || !enabled) {
+    LaunchedEffect(source?.key, enabled) {
+        if (source == null || !enabled) {
             art.value = null
             return@LaunchedEffect
         }
         if (art.value != null) delay(SETTLE_MS)
-        art.value = loader.load(app)
+        art.value = loader.load(source)
     }
     return art
 }

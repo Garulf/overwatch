@@ -97,7 +97,7 @@ fun HomeScreen(
     val overlayOpenNow by rememberUpdatedState(overlayOpen)
     val shelf = state.shelf
     val selectedEntry = shelf?.getOrNull(selectedIndex)
-    val art by rememberBackdropArt(selectedEntry?.app, backdropLoader, enabled = !state.lowEffects)
+    val art by rememberBackdropArt(selectedEntry?.app?.let(::AppBackdrop), backdropLoader, enabled = !state.lowEffects)
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.onResume()

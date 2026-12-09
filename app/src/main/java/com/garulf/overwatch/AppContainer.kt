@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import coil3.ImageLoader
+import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.garulf.overwatch.apps.AppArtFetcher
 import com.garulf.overwatch.apps.AppArtKeyer
 import com.garulf.overwatch.apps.AppRepository
@@ -25,6 +27,8 @@ import com.garulf.overwatch.home.networkStatus
 import com.garulf.overwatch.plex.ConnectionProber
 import com.garulf.overwatch.plex.HttpServerProbe
 import com.garulf.overwatch.plex.PlexAccount
+import com.garulf.overwatch.plex.PlexArtMapper
+import com.garulf.overwatch.plex.PlexTokenInterceptor
 import com.garulf.overwatch.plex.PlexHeaders
 import com.garulf.overwatch.plex.PlexRefreshWorker
 import com.garulf.overwatch.plex.PlexRepository
@@ -53,6 +57,10 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
+import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl
+import okio.Path.Companion.toOkioPath
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
@@ -74,6 +82,7 @@ private val Context.weatherCacheDataStore by preferencesDataStore(name = "weathe
 private val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
 
 private const val ART_CACHE_BYTES = 32L * 1024 * 1024
+private const val IMAGE_DISK_CACHE_BYTES = 128L * 1024 * 1024
 
 class AppContainer(val context: Context) {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -94,13 +103,40 @@ class AppContainer(val context: Context) {
         clock = Instant::now,
     )
 
+    private val imageHttp by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .addInterceptor(PlexTokenInterceptor(::currentPlexServer, ::plexImageIdentity))
+            .build()
+    }
+
     val imageLoader: ImageLoader = ImageLoader.Builder(context)
         .components {
             add(AppArtKeyer())
             add(AppArtFetcher.Factory(context))
+            add(PlexArtMapper { plexRepository.serverUri.value })
+            add(OkHttpNetworkFetcherFactory(callFactory = { imageHttp }))
         }
         .memoryCache { MemoryCache.Builder().maxSizeBytes(ART_CACHE_BYTES).build() }
+        .diskCache {
+            DiskCache.Builder()
+                .directory(File(context.cacheDir, "image_cache").toOkioPath())
+                .maxSizeBytes(IMAGE_DISK_CACHE_BYTES)
+                .build()
+        }
         .build()
+
+    private fun currentPlexServer(): Pair<HttpUrl, String>? {
+        val uri = plexRepository.serverUri.value?.toHttpUrlOrNull() ?: return null
+        val secrets = runBlocking { plexAccountSource.first() }?.secrets ?: return null
+        return uri to secrets.serverToken
+    }
+
+    private fun plexImageIdentity(): Map<String, String> = mapOf(
+        "X-Plex-Client-Identifier" to runBlocking { deviceIdentity.plexClientId() },
+        "X-Plex-Product" to "Overwatch",
+    )
 
     val settingsStore = SettingsStore(
         dataStore = context.settingsDataStore,
