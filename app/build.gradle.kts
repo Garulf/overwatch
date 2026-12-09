@@ -78,6 +78,7 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.work.runtime.ktx)
     implementation(libs.palette)
+    implementation(libs.profileinstaller)
     implementation(libs.zxing.core)
 
     debugImplementation(libs.compose.ui.tooling)
