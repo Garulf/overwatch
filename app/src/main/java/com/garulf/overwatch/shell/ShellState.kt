@@ -23,9 +23,15 @@ sealed interface Overlay {
     data object PowerMenu : Overlay
 }
 
+sealed interface Page {
+    data class Details(val ratingKey: String) : Page
+    data class Show(val ratingKey: String) : Page
+}
+
 data class ShellState(
     val section: Section = Section.HOME,
     val overlay: Overlay? = null,
+    val pages: List<Page> = emptyList(),
 )
 
 sealed interface ShellEvent {
@@ -35,6 +41,7 @@ sealed interface ShellEvent {
     data class Choose(val item: MenuItem) : ShellEvent
     data class OpenQuickAccess(val tab: QuickTab) : ShellEvent
     data object OpenSearch : ShellEvent
+    data class OpenPage(val page: Page) : ShellEvent
 }
 
 fun MenuItem.toSection(): Section? = when (this) {
@@ -64,9 +71,11 @@ fun reduce(state: ShellState, event: ShellEvent): ShellState = when (event) {
     ShellEvent.OpenMenu -> state.copy(overlay = Overlay.Menu)
     ShellEvent.OpenSearch -> state.copy(overlay = Overlay.Search)
     is ShellEvent.OpenQuickAccess -> state.copy(overlay = Overlay.QuickAccess(event.tab))
+    is ShellEvent.OpenPage -> state.copy(overlay = null, pages = state.pages + event.page)
     ShellEvent.HomeIntent -> ShellState()
     ShellEvent.Back -> when {
         state.overlay != null -> state.copy(overlay = null)
+        state.pages.isNotEmpty() -> state.copy(pages = state.pages.dropLast(1))
         state.section != Section.HOME -> state.copy(section = Section.HOME)
         else -> state
     }

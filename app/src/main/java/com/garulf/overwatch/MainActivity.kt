@@ -30,6 +30,9 @@ import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.search.SearchScreen
 import com.garulf.overwatch.search.SearchViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.garulf.overwatch.plex.ui.DetailsPage
+import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
@@ -128,10 +131,22 @@ class MainActivity : ComponentActivity() {
                         },
                         search = { SearchScreen(viewModel = searchViewModel, imageLoader = container.imageLoader) },
                         power = { PowerMenu(powerController, onClose = { viewModel.dispatch(ShellEvent.Back) }) },
+                        page = { page -> PageHost(page) },
                     )
                     MessageBar(message, Modifier.align(Alignment.BottomCenter))
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun PageHost(page: Page) {
+        when (page) {
+            is Page.Details -> DetailsPage(
+                viewModel = viewModel(key = "details:${page.ratingKey}", factory = container.detailsViewModelFactory(page.ratingKey)),
+                imageLoader = container.imageLoader,
+            )
+            is Page.Show -> Unit
         }
     }
 

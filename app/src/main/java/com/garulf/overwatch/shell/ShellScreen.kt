@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -39,12 +40,14 @@ fun ShellScreen(
     quickAccess: @Composable (QuickTab) -> Unit,
     search: @Composable () -> Unit,
     power: @Composable () -> Unit,
+    page: @Composable (Page) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val menuOpen = state.overlay == Overlay.Menu
     val overlayOpen = state.overlay != null
     val contentFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
+    val stateHolder = rememberSaveableStateHolder()
     val openMenu = { viewModel.dispatch(ShellEvent.OpenMenu) }
     val scrimAlpha by animateFloatAsState(
         targetValue = if (menuOpen) MENU_SCRIM_ALPHA else 0f,
@@ -52,7 +55,7 @@ fun ShellScreen(
         label = "menuScrim",
     )
 
-    LaunchedEffect(overlayOpen, state.section) {
+    LaunchedEffect(overlayOpen, state.section, state.pages.size) {
         if (!overlayOpen) contentFocus.requestFocusIfAttached()
     }
 
@@ -71,7 +74,14 @@ fun ShellScreen(
                 .focusProperties { onEnter = { if (overlayOpen) cancelFocusChange() } }
                 .focusGroup(),
         ) {
-            SectionContent(state.section, overlayOpen, openMenu, home, apps, settings)
+            val topPage = state.pages.lastOrNull()
+            if (topPage == null) {
+                stateHolder.SaveableStateProvider(state.section.name) {
+                    SectionContent(state.section, overlayOpen, openMenu, home, apps, settings)
+                }
+            } else {
+                stateHolder.SaveableStateProvider(topPage.toString()) { page(topPage) }
+            }
         }
         Box(
             Modifier

@@ -1,0 +1,162 @@
+package com.garulf.overwatch.plex.ui
+
+import com.garulf.overwatch.plex.ItemRefresh
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.play.FULL_CAPS
+import com.garulf.overwatch.plex.play.PlayAction
+import com.garulf.overwatch.plex.play.PlayOption
+import com.garulf.overwatch.plex.play.PlayRow
+import com.garulf.overwatch.plex.play.PlexHandoff
+import com.garulf.overwatch.plex.play.plexDetail
+import com.garulf.overwatch.plex.play.plexItem
+import com.garulf.overwatch.plex.play.startedItem
+import com.garulf.overwatch.profile.ProfileId
+import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DetailsViewModelTest {
+    private val profile = ProfileId("owner")
+    private val machine = "0123456789abcdef0123456789abcdef01234567"
+    private val defaults = FakePlayDefaults()
+    private val started = mutableListOf<String>()
+    private var plexInstalled = true
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(StandardTestDispatcher())
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private val handoff = PlexHandoff(
+        starter = { uri, _ -> started += uri; plexInstalled },
+        recorder = { _, _, _ -> },
+        machineId = { machine },
+        clock = { Instant.EPOCH },
+    )
+
+    private fun TestScope.viewModel(library: FakePlexLibrary, ratingKey: String): DetailsViewModel {
+        val viewModel = DetailsViewModel(ratingKey, profile, library, defaults, handoff, FULL_CAPS)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+        return viewModel
+    }
+
+    private fun episode() = plexItem(ratingKey = "9", kind = PlexKind.EPISODE, grandparentRatingKey = "5")
+
+    @Test
+    fun cachedItemShownBeforeRefresh() = runTest {
+        val cached = startedItem()
+        val answer = CompletableDeferred<ItemRefresh>()
+        val library = FakePlexLibrary(cached).apply { onRefreshItem = { answer.await() } }
+        val viewModel = viewModel(library, cached.ratingKey)
+        advanceUntilIdle()
+        assertEquals(cached, viewModel.state.value.item)
+        assertEquals("RESUME", viewModel.state.value.model?.label)
+        assertNull(viewModel.state.value.detail)
+        answer.complete(ItemRefresh.Ok(plexDetail(cached)))
+        advanceUntilIdle()
+        assertEquals(plexDetail(cached), viewModel.state.value.detail)
+    }
+
+    @Test
+    fun missingItemShowsMessage() = runTest {
+        val library = FakePlexLibrary(plexItem()).apply { onRefreshItem = { ItemRefresh.NotFound } }
+        val viewModel = viewModel(library, "7")
+        runCurrent()
+        assertTrue(viewModel.state.value.notFound)
+        assertEquals("This title is no longer on your Plex server.", viewModel.state.value.message)
+    }
+
+    @Test
+    fun pickPersistsDefault() = runTest {
+        val library = FakePlexLibrary(episode())
+        val viewModel = viewModel(library, "9")
+        advanceUntilIdle()
+        viewModel.pick(PlayOption.FROM_START)
+        advanceUntilIdle()
+        assertEquals(mapOf((profile.value to "plex:5") to PlayOption.FROM_START), defaults.stored.value)
+        assertEquals(listOf("plex://libraries/$machine/unmatched/tv/%2Flibrary%2Fmetadata%2F5"), started)
+    }
+
+    @Test
+    fun playUsesDefault() = runTest {
+        defaults.set(profile.value, "plex:7", PlayOption.PLEX_APP)
+        val viewModel = viewModel(FakePlexLibrary(startedItem()), "7")
+        advanceUntilIdle()
+        assertEquals(PlayOption.PLEX_APP, viewModel.state.value.model?.default)
+        viewModel.play()
+        advanceUntilIdle()
+        assertEquals(1, started.size)
+        assertEquals(mapOf((profile.value to "plex:7") to PlayOption.PLEX_APP), defaults.stored.value)
+    }
+
+    @Test
+    fun plexMissingShowsMessage() = runTest {
+        plexInstalled = false
+        val viewModel = viewModel(FakePlexLibrary(plexItem()), "7")
+        runCurrent()
+        viewModel.play()
+        runCurrent()
+        assertEquals("Plex isn't installed on this TV.", viewModel.state.value.message)
+    }
+
+    @Test
+    fun markWatchedFlipsRow() = runTest {
+        val library = FakePlexLibrary(plexItem())
+        val viewModel = viewModel(library, "7")
+        advanceUntilIdle()
+        fun actions() = viewModel.state.value.model!!.rows.filterIsInstance<PlayRow.Action>().map { it.action }
+        assertEquals(listOf(PlayAction.MARK_WATCHED), actions())
+        viewModel.runAction(PlayAction.MARK_WATCHED)
+        advanceUntilIdle()
+        assertEquals(listOf("7" to true), library.watchedCalls)
+        assertEquals(listOf(PlayAction.MARK_UNWATCHED), actions())
+    }
+
+    @Test
+    fun failedMarkWatchedLeavesRowAndSaysSo() = runTest {
+        val library = FakePlexLibrary(plexItem()).apply { watchedAnswer = false }
+        val viewModel = viewModel(library, "7")
+        runCurrent()
+        viewModel.runAction(PlayAction.MARK_WATCHED)
+        runCurrent()
+        assertFalse(viewModel.state.value.message == null)
+    }
+
+    @Test
+    fun chooseStreamsSendsSelectionAndRefreshes() = runTest {
+        val item = plexItem()
+        var refreshes = 0
+        val library = FakePlexLibrary(item).apply {
+            onRefreshItem = { refreshes++; ItemRefresh.Ok(plexDetail(item)) }
+        }
+        val viewModel = viewModel(library, "7")
+        advanceUntilIdle()
+        viewModel.chooseStreams(audio = 11, subtitle = null)
+        advanceUntilIdle()
+        assertEquals(listOf(Triple(1L, 11L, null)), library.streamCalls)
+        assertEquals(2, refreshes)
+    }
+}

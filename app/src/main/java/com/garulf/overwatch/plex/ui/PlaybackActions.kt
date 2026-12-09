@@ -1,0 +1,42 @@
+package com.garulf.overwatch.plex.ui
+
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexLibrary
+import com.garulf.overwatch.plex.play.HandoffResult
+import com.garulf.overwatch.plex.play.PlayAction
+import com.garulf.overwatch.plex.play.PlayDefaultStore
+import com.garulf.overwatch.plex.play.PlayOption
+import com.garulf.overwatch.plex.play.PlexHandoff
+import com.garulf.overwatch.plex.play.defaultKey
+import com.garulf.overwatch.profile.ProfileId
+
+const val PLEX_NOT_INSTALLED_MESSAGE = "Plex isn't installed on this TV."
+const val PLEX_UNREACHABLE_MESSAGE = "Couldn't reach your Plex server."
+
+/** Play, pick and row actions shared by the details page and the show page. Each returns a message to show, or null. */
+class PlaybackActions(
+    private val library: PlexLibrary,
+    private val defaults: PlayDefaultStore,
+    private val handoff: PlexHandoff,
+    private val profile: ProfileId,
+) {
+    suspend fun play(item: PlexItem, option: PlayOption): String? =
+        when (handoff.open(item, option, profile)) {
+            HandoffResult.Started -> null
+            HandoffResult.NotInstalled -> PLEX_NOT_INSTALLED_MESSAGE
+        }
+
+    suspend fun pick(item: PlexItem, option: PlayOption): String? {
+        defaults.set(profile.value, defaultKey(item), option)
+        return play(item, option)
+    }
+
+    suspend fun runAction(item: PlexItem, action: PlayAction): String? = when (action) {
+        PlayAction.MARK_WATCHED -> setWatched(item, true)
+        PlayAction.MARK_UNWATCHED -> setWatched(item, false)
+        PlayAction.AUDIO_SUBTITLES -> null
+    }
+
+    private suspend fun setWatched(item: PlexItem, watched: Boolean): String? =
+        if (library.setWatched(item, watched, profile)) null else PLEX_UNREACHABLE_MESSAGE
+}

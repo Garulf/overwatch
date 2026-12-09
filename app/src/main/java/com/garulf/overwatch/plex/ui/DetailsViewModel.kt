@@ -1,0 +1,120 @@
+package com.garulf.overwatch.plex.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.garulf.overwatch.plex.ItemRefresh
+import com.garulf.overwatch.plex.PlexDetail
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexLibrary
+import com.garulf.overwatch.plex.play.ACTIVE_LINK_FORM
+import com.garulf.overwatch.plex.play.LinkCapabilities
+import com.garulf.overwatch.plex.play.PlayAction
+import com.garulf.overwatch.plex.play.PlayButtonModel
+import com.garulf.overwatch.plex.play.PlayDefaultStore
+import com.garulf.overwatch.plex.play.PlayOption
+import com.garulf.overwatch.plex.play.PlexHandoff
+import com.garulf.overwatch.plex.play.defaultKey
+import com.garulf.overwatch.plex.play.playButtonModel
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
+import com.garulf.overwatch.ui.TransientMessage
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+const val TITLE_GONE_MESSAGE = "This title is no longer on your Plex server."
+
+data class DetailsUiState(
+    val item: PlexItem?,
+    val detail: PlexDetail?,
+    val model: PlayButtonModel?,
+    val notFound: Boolean,
+    val message: String?,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DetailsViewModel(
+    private val ratingKey: String,
+    private val profile: ProfileId,
+    private val library: PlexLibrary,
+    defaults: PlayDefaultStore,
+    handoff: PlexHandoff,
+    private val caps: LinkCapabilities = ACTIVE_LINK_FORM.caps,
+) : ViewModel() {
+    private val actions = PlaybackActions(library, defaults, handoff, profile)
+    private val message = TransientMessage(viewModelScope)
+    private val detail = MutableStateFlow<PlexDetail?>(null)
+    private val notFound = MutableStateFlow(false)
+
+    private val item: Flow<PlexItem?> = library.item(ratingKey, profile)
+
+    private val storedDefault: Flow<PlayOption?> = item.flatMapLatest {
+        if (it == null) flowOf(null) else defaults.observe(profile.value, defaultKey(it))
+    }
+
+    private val model: Flow<PlayButtonModel?> = combine(item, detail, storedDefault) { item, detail, stored ->
+        item?.let { playButtonModel(it, detail, stored, caps) }
+    }
+
+    val state: StateFlow<DetailsUiState> =
+        combine(item, detail, model, notFound, message.text, ::DetailsUiState)
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
+                DetailsUiState(item = null, detail = null, model = null, notFound = false, message = null),
+            )
+
+    init {
+        refresh()
+    }
+
+    private fun refresh() {
+        viewModelScope.launch {
+            when (val result = library.refreshItem(ratingKey, profile)) {
+                is ItemRefresh.Ok -> detail.value = result.detail
+                ItemRefresh.NotFound -> {
+                    notFound.value = true
+                    message.show(TITLE_GONE_MESSAGE)
+                }
+                ItemRefresh.Failed -> Unit
+            }
+        }
+    }
+
+    fun play() {
+        val current = state.value
+        val option = current.model?.default ?: return
+        val item = current.item ?: return
+        viewModelScope.launch { actions.play(item, option)?.let(message::show) }
+    }
+
+    fun pick(option: PlayOption) {
+        val item = state.value.item ?: return
+        viewModelScope.launch { actions.pick(item, option)?.let(message::show) }
+    }
+
+    fun runAction(action: PlayAction) {
+        val item = state.value.item ?: return
+        viewModelScope.launch { actions.runAction(item, action)?.let(message::show) }
+    }
+
+    fun chooseStreams(audio: Long?, subtitle: Long?) {
+        val partId = state.value.detail?.partId ?: return
+        viewModelScope.launch {
+            if (library.selectStreams(partId, audio, subtitle, profile)) refresh() else message.show(PLEX_UNREACHABLE_MESSAGE)
+        }
+    }
+
+    class Factory(private val create: () -> DetailsViewModel) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = create() as T
+    }
+}

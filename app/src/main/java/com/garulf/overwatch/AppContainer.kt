@@ -40,6 +40,7 @@ import com.garulf.overwatch.plex.storePlexSignIn
 import com.garulf.overwatch.plex.PlexTvClient
 import com.garulf.overwatch.plex.RoomPlexCache
 import com.garulf.overwatch.plex.play.AndroidUriStarter
+import com.garulf.overwatch.plex.ui.DetailsViewModel
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.play.currentMachineId
@@ -272,6 +273,10 @@ class AppContainer(val context: Context) {
             savePrefs = prefDao::upsertAll,
             launchApp = { appLauncher.launch(it, DEFAULT_PROFILE) },
         )
+    }
+
+    fun detailsViewModelFactory(ratingKey: String) = DetailsViewModel.Factory {
+        DetailsViewModel(ratingKey, DEFAULT_PROFILE, plexRepository, playDefaults, plexHandoff)
     }
 
     fun searchViewModelFactory() = SearchViewModel.Factory {

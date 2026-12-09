@@ -41,4 +41,38 @@ class ShellStateTest {
     fun openMenuFromAnySection() {
         assertEquals(ShellState(Section.APPS, Overlay.Menu), reduce(ShellState(Section.APPS, null), ShellEvent.OpenMenu))
     }
+
+    @Test
+    fun openPagePushes() {
+        val state = ShellState(Section.MOVIES, Overlay.Menu)
+        val next = reduce(state, ShellEvent.OpenPage(Page.Show("5")))
+        assertEquals(ShellState(Section.MOVIES, null, listOf(Page.Show("5"))), next)
+        assertEquals(listOf<Page>(Page.Show("5"), Page.Details("9")), reduce(next, ShellEvent.OpenPage(Page.Details("9"))).pages)
+    }
+
+    @Test
+    fun backPopsPageBeforeSection() {
+        val state = ShellState(Section.MOVIES, null, listOf(Page.Show("5"), Page.Details("9")))
+        val next = reduce(state, ShellEvent.Back)
+        assertEquals(ShellState(Section.MOVIES, null, listOf(Page.Show("5"))), next)
+        assertEquals(ShellState(Section.MOVIES, null), reduce(next, ShellEvent.Back))
+    }
+
+    @Test
+    fun backClosesOverlayBeforePage() {
+        val state = ShellState(Section.MOVIES, Overlay.Search, listOf(Page.Details("9")))
+        assertEquals(ShellState(Section.MOVIES, null, listOf(Page.Details("9"))), reduce(state, ShellEvent.Back))
+    }
+
+    @Test
+    fun chooseClearsPages() {
+        val state = ShellState(Section.MOVIES, Overlay.Menu, listOf(Page.Details("9")))
+        assertEquals(ShellState(Section.APPS), reduce(state, ShellEvent.Choose(MenuItem.APPS)))
+    }
+
+    @Test
+    fun homeIntentClearsPages() {
+        val state = ShellState(Section.MOVIES, null, listOf(Page.Details("9")))
+        assertEquals(ShellState(), reduce(state, ShellEvent.HomeIntent))
+    }
 }
