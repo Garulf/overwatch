@@ -10,13 +10,11 @@ import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.buildRecentShelf
 import com.garulf.overwatch.shelf.formatLastOpened
+import com.garulf.overwatch.ui.TransientMessage
 import com.garulf.overwatch.weather.WeatherState
 import java.time.Instant
 import java.time.ZoneId
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -31,7 +29,6 @@ data class HomeUiState(
 )
 
 const val APP_NOT_INSTALLED_MESSAGE = "That app is no longer installed."
-private const val MESSAGE_MS = 3_000L
 private const val STOP_SHARING_AFTER_MS = 5_000L
 
 class HomeViewModel(
@@ -44,8 +41,7 @@ class HomeViewModel(
     private val refreshWeather: suspend () -> Unit,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : ViewModel() {
-    private val message = MutableStateFlow<String?>(null)
-    private var messageJob: Job? = null
+    private val message = TransientMessage(viewModelScope)
 
     private val shelf: Flow<List<ShelfEntry>?> =
         combine(apps, launchStats, appPrefs) { appList, stats, prefs ->
@@ -53,7 +49,7 @@ class HomeViewModel(
         }
 
     val state: StateFlow<HomeUiState> =
-        combine(shelf, weather, lowEffects, message, ::HomeUiState)
+        combine(shelf, weather, lowEffects, message.text, ::HomeUiState)
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
@@ -62,7 +58,7 @@ class HomeViewModel(
 
     fun launch(entry: ShelfEntry) {
         viewModelScope.launch {
-            if (launchApp(entry.app) == LaunchResult.NotFound) showMessage(APP_NOT_INSTALLED_MESSAGE)
+            if (launchApp(entry.app) == LaunchResult.NotFound) message.show(APP_NOT_INSTALLED_MESSAGE)
         }
     }
 
@@ -72,15 +68,6 @@ class HomeViewModel(
 
     fun statLine(entry: ShelfEntry, now: Instant): String =
         formatLastOpened(entry.lastLaunchedAt?.let(Instant::ofEpochMilli), now, zone())
-
-    private fun showMessage(text: String) {
-        messageJob?.cancel()
-        message.value = text
-        messageJob = viewModelScope.launch {
-            delay(MESSAGE_MS)
-            message.value = null
-        }
-    }
 
     class Factory(private val create: () -> HomeViewModel) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

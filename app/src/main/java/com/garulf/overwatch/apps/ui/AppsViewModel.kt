@@ -15,10 +15,8 @@ import com.garulf.overwatch.profile.DEFAULT_PROFILE
 import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.shelf.sortApps
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import com.garulf.overwatch.ui.TransientMessage
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -27,7 +25,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-private const val MESSAGE_MS = 3_000L
 private const val STOP_SHARING_AFTER_MS = 5_000L
 
 class AppsViewModel(
@@ -40,8 +37,7 @@ class AppsViewModel(
     private val launchApp: suspend (LaunchableApp) -> LaunchResult,
     private val profileId: String = DEFAULT_PROFILE.value,
 ) : ViewModel() {
-    private val _message = MutableStateFlow<String?>(null)
-    private var messageJob: Job? = null
+    private val transientMessage = TransientMessage(viewModelScope)
 
     val order: StateFlow<AppOrder> = storedOrder.share(AppOrder.A_TO_Z)
 
@@ -54,7 +50,7 @@ class AppsViewModel(
         .map { prefs -> prefs.filter { it.pinned }.sortedBy { it.pinOrder }.map { it.packageName } }
         .share(emptyList())
 
-    val message: StateFlow<String?> = _message
+    val message: StateFlow<String?> = transientMessage.text
 
     fun setOrder(order: AppOrder) {
         viewModelScope.launch { saveOrder(order) }
@@ -62,7 +58,7 @@ class AppsViewModel(
 
     fun launch(app: LaunchableApp) {
         viewModelScope.launch {
-            if (launchApp(app) == LaunchResult.NotFound) showMessage(APP_NOT_INSTALLED_MESSAGE)
+            if (launchApp(app) == LaunchResult.NotFound) transientMessage.show(APP_NOT_INSTALLED_MESSAGE)
         }
     }
 
@@ -78,15 +74,6 @@ class AppsViewModel(
         viewModelScope.launch {
             val changed = change(appPrefs.first())
             if (changed.isNotEmpty()) savePrefs(changed)
-        }
-    }
-
-    private fun showMessage(text: String) {
-        messageJob?.cancel()
-        _message.value = text
-        messageJob = viewModelScope.launch {
-            delay(MESSAGE_MS)
-            _message.value = null
         }
     }
 
