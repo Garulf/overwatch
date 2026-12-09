@@ -1,0 +1,118 @@
+package com.garulf.overwatch.quick
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import com.garulf.overwatch.home.WeatherGlyph
+import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.weather.DayWeather
+import com.garulf.overwatch.weather.Forecast
+import com.garulf.overwatch.weather.HourWeather
+import com.garulf.overwatch.weather.WeatherState
+import com.garulf.overwatch.weather.label
+import com.garulf.overwatch.weather.nextHours
+import com.garulf.overwatch.weather.weatherKind
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private const val CREDIT = "Weather data by Open-Meteo"
+private const val CREDIT_URL = "https://open-meteo.com/"
+private const val HOURS_SHOWN = 6
+
+@Composable
+internal fun WeatherTab(weather: WeatherState, now: Long, onOpenSettings: () -> Unit) {
+    val location = weather.location
+    val forecast = weather.forecast
+    when {
+        location == null -> NoLocation(onOpenSettings)
+        forecast == null -> Muted("Weather is not available right now.")
+        else -> ForecastView(forecast, now)
+    }
+    Credit()
+}
+
+@Composable
+private fun NoLocation(onOpenSettings: () -> Unit) {
+    Muted("No location is set yet.")
+    QuickRow("Set your location in Settings", onClick = onOpenSettings)
+}
+
+@Composable
+private fun ForecastView(forecast: Forecast, now: Long) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val kind = weatherKind(forecast.current.code)
+        WeatherGlyph(kind, forecast.current.isDay, Modifier.size(34.dp))
+        Column {
+            Text("${forecast.current.temperature.roundToInt()}°", color = OverwatchColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(kind.label(), color = OverwatchColors.Soft, fontSize = 10.sp)
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        nextHours(forecast, LocalDateTime.now(), HOURS_SHOWN).forEach { HourCell(it) }
+    }
+    Column(Modifier.padding(top = 8.dp)) {
+        upcomingDays(forecast, LocalDate.now()).forEach { DayRow(it) }
+    }
+    Text(
+        updatedAgo(forecast.fetchedAt, now),
+        color = OverwatchColors.Muted,
+        fontSize = 8.sp,
+        modifier = Modifier.padding(top = 6.dp),
+    )
+}
+
+private val hourLabel = DateTimeFormatter.ofPattern("h a", Locale.getDefault())
+private val hourParse = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
+
+@Composable
+private fun HourCell(hour: HourWeather) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(LocalDateTime.parse(hour.time, hourParse).format(hourLabel), color = OverwatchColors.Muted, fontSize = 8.sp)
+        WeatherGlyph(weatherKind(hour.code), isDay = true, Modifier.padding(vertical = 2.dp).size(20.dp))
+        Text("${hour.temperature.roundToInt()}°", color = OverwatchColors.Text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun DayRow(day: DayWeather) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        val name = LocalDate.parse(day.date).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+        Text(name, color = OverwatchColors.Soft, fontSize = 10.sp, modifier = Modifier.weight(1f))
+        WeatherGlyph(weatherKind(day.code), isDay = true, Modifier.size(18.dp))
+        Text(
+            "${day.max.roundToInt()}° / ${day.min.roundToInt()}°",
+            color = OverwatchColors.Text,
+            fontSize = 10.sp,
+            modifier = Modifier.weight(1f),
+            textAlign = TextAlign.End,
+        )
+    }
+}
+
+@Composable
+private fun Muted(text: String) {
+    Text(text, color = OverwatchColors.Muted, fontSize = 10.sp, modifier = Modifier.padding(bottom = 8.dp))
+}
+
+@Composable
+private fun Credit() {
+    Column(Modifier.padding(top = 10.dp)) {
+        Text(CREDIT, color = OverwatchColors.Dim, fontSize = 8.sp)
+        Text(CREDIT_URL, color = OverwatchColors.Dim, fontSize = 8.sp)
+    }
+}

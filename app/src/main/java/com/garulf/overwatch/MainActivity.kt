@@ -8,6 +8,12 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.garulf.overwatch.quick.QuickAccessPanel
+import com.garulf.overwatch.shell.MenuItem
+import kotlinx.coroutines.launch
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.apps.ui.AppsViewModel
 import com.garulf.overwatch.home.HomeScreen
@@ -65,7 +71,17 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     settings = { onOpenMenu -> Placeholder("Settings", onOpenMenu) },
-                    quickAccess = { Placeholder("Quick access") },
+                    quickAccess = { tab ->
+                        val weather by container.weatherRepository.state.collectAsStateWithLifecycle()
+                        val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
+                        QuickAccessPanel(
+                            initialTab = tab,
+                            weather = weather,
+                            lowEffects = lowEffects,
+                            onLowEffects = { enabled -> lifecycleScope.launch { container.settingsStore.setLowEffects(enabled) } },
+                            onOpenSettings = { viewModel.dispatch(ShellEvent.Choose(MenuItem.SETTINGS)) },
+                        )
+                    },
                     search = { SearchScreen(viewModel = searchViewModel, imageLoader = container.imageLoader) },
                     power = { Placeholder("Power") },
                 )

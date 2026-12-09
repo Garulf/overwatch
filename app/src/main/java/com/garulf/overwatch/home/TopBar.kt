@@ -177,7 +177,7 @@ private val searchIcon = icon24 {
     stroke(circle(10.5f, 10.5f, 6.5f) + "M20 20l-4.6-4.6", Color.White, width = 2.2f)
 }
 
-private val bellIcon = icon24 {
+internal val bellIcon = icon24 {
     fill(
         "M12 2.2a1.6 1.6 0 0 1 1.6 1.6v.6A6.5 6.5 0 0 1 18.5 10.8V16l2 2.3V19.5h-17v-1.2l2-2.3v-5.2" +
             "a6.5 6.5 0 0 1 4.9-6.4v-.6A1.6 1.6 0 0 1 12 2.2zM9.6 20.8h4.8a2.4 2.4 0 0 1-4.8 0z",
