@@ -182,7 +182,7 @@ private fun CategoryPane(
         SettingsCategory.APPEARANCE ->
             SettingRow(
                 title = "Low effects",
-                subtitle = "Turns off blur and motion for a smoother feel on slower hardware",
+                subtitle = "Swaps the app art backdrop on Home for a plain gradient, which is smoother on slower hardware",
                 trailing = { SwitchThumb(settings.lowEffects) },
                 onClick = { actions.setLowEffects(!settings.lowEffects) },
             )
