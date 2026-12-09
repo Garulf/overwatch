@@ -29,3 +29,6 @@ data class LauncherSettings(
     val lowEffects: Boolean,
     val appsOrder: AppOrder = AppOrder.A_TO_Z,
 )
+
+fun GeoLocation.displayLabel(): String =
+    listOfNotNull(name, region, country).distinct().joinToString(", ")

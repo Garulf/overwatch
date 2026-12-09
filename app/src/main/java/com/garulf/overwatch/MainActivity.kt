@@ -25,7 +25,17 @@ import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import androidx.compose.runtime.remember
+import com.garulf.overwatch.apps.setHidden
+import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.quick.launchSettings
+import com.garulf.overwatch.settings.ui.HiddenApp
+import com.garulf.overwatch.settings.ui.SettingsActions
+import com.garulf.overwatch.settings.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
     private val container get() = (application as OverwatchApp).container
@@ -70,7 +80,7 @@ class MainActivity : ComponentActivity() {
                             onOpenMenu = { viewModel.dispatch(ShellEvent.OpenMenu) },
                         )
                     },
-                    settings = { onOpenMenu -> Placeholder("Settings", onOpenMenu) },
+                    settings = { onOpenMenu -> SettingsHost(onOpenMenu) },
                     quickAccess = { tab ->
                         val weather by container.weatherRepository.state.collectAsStateWithLifecycle()
                         val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
@@ -86,6 +96,42 @@ class MainActivity : ComponentActivity() {
                     power = { Placeholder("Power") },
                 )
             }
+        }
+    }
+
+    @Composable
+    private fun SettingsHost(onOpenMenu: () -> Unit) {
+        val settings by container.settingsStore.settings.collectAsStateWithLifecycle(initialValue = null)
+        val hiddenApps by remember { hiddenAppsFlow() }.collectAsStateWithLifecycle(emptyList())
+        val current = settings ?: return
+        val actions = remember(onOpenMenu) {
+            SettingsActions(
+                setUnit = { unit -> lifecycleScope.launch { container.settingsStore.setUnit(unit) } },
+                setLocation = { place -> lifecycleScope.launch { container.settingsStore.setLocation(place) } },
+                setLowEffects = { on -> lifecycleScope.launch { container.settingsStore.setLowEffects(on) } },
+                searchPlaces = container.weatherClient::searchPlaces,
+                unhide = ::unhide,
+                launchSettings = { intent -> launchSettings(intent) },
+                openMenu = onOpenMenu,
+            )
+        }
+        SettingsScreen(current, hiddenApps, container.imageLoader, actions)
+    }
+
+    private fun hiddenAppsFlow(): Flow<List<HiddenApp>> = combine(
+        container.database.appPrefDao().observe(DEFAULT_PROFILE.value),
+        container.appRepository.apps,
+    ) { prefs, apps ->
+        val byPackage = apps.orEmpty().associateBy { it.packageName }
+        prefs.filter { it.hidden }.map { HiddenApp(it.packageName, byPackage[it.packageName]) }
+            .sortedBy { it.label.lowercase() }
+    }
+
+    private fun unhide(entry: HiddenApp) {
+        val dao = container.database.appPrefDao()
+        lifecycleScope.launch {
+            val prefs = dao.observe(DEFAULT_PROFILE.value).first()
+            dao.upsertAll(setHidden(prefs, entry.packageName, hidden = false, DEFAULT_PROFILE.value))
         }
     }
 
