@@ -1,0 +1,206 @@
+package com.garulf.overwatch.screenshots
+
+import android.app.Application
+import android.view.View
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.test.core.app.ApplicationProvider
+import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.data.LaunchStat
+import com.garulf.overwatch.home.BackdropArtLoader
+import com.garulf.overwatch.home.HomeScreen
+import com.garulf.overwatch.home.HomeViewModel
+import com.garulf.overwatch.home.NetworkKind
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.weather.WeatherState
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val HOUR = 3_600_000L
+private val NOW = System.currentTimeMillis()
+private const val OUT_DIR = "build/outputs/roborazzi"
+
+/**
+ * Renders Home at the TV's 1920x1080 (960x540 dp at 2 px per dp) with code-drawn art, for
+ * comparing against the SteamOS references by eye. Writes PNGs only; it asserts nothing.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class HomeScreenshotTest {
+    @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    private val apps = listOf(
+        app("crossy", "Crossy Road"),
+        app("netflix", "Netflix"),
+        app("moonlight", "Moonlight"),
+        app("perch", "Perch"),
+    )
+
+    private val movie = media("101", "Arrival", PlexKind.MOVIE, offsetMs = 40 * 60_000L)
+    private val episode = media("202", "Pilot", PlexKind.EPISODE, show = "Severance")
+    private val secondMovie = media("303", "Dune", PlexKind.MOVIE)
+
+    private val stats = listOf(
+        LaunchStat("owner", "app:pkg.crossy", NOW - 1 * HOUR, 3),
+        LaunchStat("owner", "app:pkg.netflix", NOW - 3 * HOUR, 3),
+        LaunchStat("owner", "app:pkg.moonlight", NOW - 5 * HOUR, 3),
+        LaunchStat("owner", "app:pkg.perch", NOW - 30 * HOUR, 3),
+    )
+
+    private val art = FakeArtBook(
+        banners = mapOf(
+            "pkg.crossy" to FakeArt(0xFF4FB8D8.toInt(), "CROSSY ROAD"),
+            "pkg.netflix" to FakeArt(0xFF141414.toInt(), "NETFLIX"),
+        ),
+        icons = mapOf(
+            "pkg.crossy" to FakeArt(0xFFE85B3A.toInt(), "CR"),
+            "pkg.netflix" to FakeArt(0xFFB20710.toInt(), "N"),
+            "pkg.moonlight" to FakeArt(0xFF4A5560.toInt(), "ML"),
+            "pkg.perch" to FakeArt(0xFFE8B23A.toInt(), "P"),
+        ),
+        plex = mapOf(
+            "/poster/101" to FakeArt(0xFF8A6A3C.toInt(), "ARRIVAL"),
+            "/poster/202" to FakeArt(0xFF2E6E5A.toInt(), "SEVERANCE"),
+            "/poster/303" to FakeArt(0xFFC9A227.toInt(), "DUNE"),
+            "/art/101" to FakeArt(0xFF6B5A44.toInt(), "Arrival"),
+            "/art/202" to FakeArt(0xFF2F5D50.toInt(), "Severance"),
+            "/art/303" to FakeArt(0xFFB58E2A.toInt(), "Dune"),
+        ),
+    )
+
+    @Test
+    fun heroFocused() {
+        renderHome()
+        focusShelfItem(0)
+        capture("home-hero-focused")
+    }
+
+    @Test
+    fun plexHeroFocused() {
+        renderHome(continueItems = listOf(movie.copy(lastViewedAt = NOW - HOUR / 2), episode, secondMovie))
+        focusShelfItem(0)
+        capture("home-plex-hero-focused")
+    }
+
+    @Test
+    fun secondItemFocused() {
+        renderHome()
+        focusShelfItem(1)
+        capture("home-second-focused")
+    }
+
+    @Test
+    fun thirdItemFocused() {
+        renderHome()
+        focusShelfItem(2)
+        capture("home-third-focused")
+    }
+
+    @Test
+    fun fifthItemFocused() {
+        renderHome()
+        focusShelfItem(4)
+        capture("home-fifth-focused")
+    }
+
+    /** Focuses the hero, then walks right with the D-pad the way the remote would. */
+    @OptIn(ExperimentalTestApi::class)
+    private fun focusShelfItem(index: Int) {
+        compose.onAllNodes(hasClickAction())[0].requestFocus()
+        settle()
+        repeat(index) {
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+            settle()
+        }
+    }
+
+    private fun renderHome(continueItems: List<PlexItem> = listOf(movie, episode, secondMovie)) {
+        leaveTouchMode()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val imageLoader = fakeImageLoader(context, art)
+        val viewModel = HomeViewModel(
+            apps = MutableStateFlow(apps),
+            launchStats = flowOf(stats),
+            appPrefs = flowOf(emptyList()),
+            weather = MutableStateFlow(WeatherState(null, null, TemperatureUnit.CELSIUS)),
+            lowEffects = flowOf(false),
+            launchApp = { LaunchResult.Started },
+            refreshWeather = {},
+            continueWatching = flowOf(continueItems),
+            now = { NOW },
+        )
+        compose.setContent {
+            OverwatchTheme {
+                HomeScreen(
+                    viewModel = viewModel,
+                    network = MutableStateFlow(NetworkKind.WIFI),
+                    imageLoader = imageLoader,
+                    backdropLoader = BackdropArtLoader(context, imageLoader, worker = Dispatchers.Unconfined),
+                    overlayOpen = false,
+                    onShellEvent = {},
+                )
+            }
+        }
+        settle()
+    }
+
+    /** A remote never puts the TV in touch mode, and Compose only focuses clickables outside it. */
+    private fun leaveTouchMode() {
+        val decor = compose.activity.window.decorView
+        val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
+        attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
+    }
+
+    private fun settle() {
+        repeat(6) {
+            compose.mainClock.advanceTimeBy(250)
+            compose.waitForIdle()
+        }
+    }
+
+    private fun capture(name: String) {
+        compose.onRoot().captureRoboImage("$OUT_DIR/$name.png")
+    }
+
+    private fun app(id: String, label: String) = LaunchableApp("pkg.$id", "$id.Main", label, isLeanback = true)
+
+    private fun media(
+        key: String,
+        title: String,
+        kind: PlexKind,
+        show: String? = null,
+        offsetMs: Long = 0,
+    ) = PlexItem(
+        ratingKey = key, kind = kind, title = title, titleSort = null, year = 2024, summary = null,
+        thumb = "/poster/$key", art = "/art/$key", durationMs = 116 * 60_000L, addedAt = NOW - 48 * HOUR,
+        sectionKey = "1", parentRatingKey = null, grandparentRatingKey = show?.let { "g$key" }, parentTitle = null,
+        grandparentTitle = show, grandparentThumb = show?.let { "/poster/$key" }, grandparentArt = show?.let { "/art/$key" },
+        index = if (show != null) 4 else null, parentIndex = if (show != null) 2 else null, leafCount = null,
+        childCount = null, resolution = null, viewOffsetMs = offsetMs, viewCount = 0,
+        lastViewedAt = when (key) {
+            "101" -> NOW - 2 * HOUR
+            "202" -> NOW - 4 * HOUR
+            else -> NOW - 50 * HOUR
+        },
+        viewedLeafCount = null,
+    )
+}

@@ -48,7 +48,14 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
-        unitTests.all { it.systemProperty("overwatch.repoRoot", rootDir.path) }
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            val jvmTmp = layout.buildDirectory.dir("tmp/unitTestJvm").get().asFile
+            it.doFirst { jvmTmp.mkdirs() }
+            it.systemProperty("java.io.tmpdir", jvmTmp.path)
+            it.systemProperty("overwatch.repoRoot", rootDir.path)
+            it.systemProperty("roborazzi.test.record", "true")
+        }
     }
 }
 
@@ -92,6 +99,10 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
