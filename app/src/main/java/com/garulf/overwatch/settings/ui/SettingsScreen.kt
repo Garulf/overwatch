@@ -67,6 +67,7 @@ data class SettingsActions(
     val launchSettings: (Intent) -> Unit,
     val openMenu: () -> Unit,
     val backup: BackupActions = BackupActions.Unavailable,
+    val plex: PlexActions = PlexActions.Unavailable,
 )
 
 @Composable
@@ -75,8 +76,9 @@ fun SettingsScreen(
     hiddenApps: List<HiddenApp>,
     imageLoader: ImageLoader,
     actions: SettingsActions,
+    initialCategory: SettingsCategory = SettingsCategory.PROFILES,
 ) {
-    var selected by remember { mutableStateOf(SettingsCategory.PROFILES) }
+    var selected by remember { mutableStateOf(initialCategory) }
     val rowsFocus = remember { FocusRequester() }
 
     Column(Modifier.fillMaxSize().padding(start = 20.dp, top = 24.dp)) {
@@ -239,7 +241,10 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
         )
     }
     SectionHeader("Services")
-    listOf("Steam", "Plex", "YouTube", "Moonlight").forEach { ComingSoonRow(it) }
+    ComingSoonRow("Steam")
+    PlexIntegration(actions.plex)
+    ComingSoonRow("YouTube")
+    ComingSoonRow("Moonlight")
 }
 
 private fun TemperatureUnit.other() =

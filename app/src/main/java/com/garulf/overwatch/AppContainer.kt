@@ -2,6 +2,8 @@ package com.garulf.overwatch
 
 import android.content.Context
 import androidx.room.Room
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import coil3.ImageLoader
 import coil3.memory.MemoryCache
@@ -27,6 +29,7 @@ import com.garulf.overwatch.plex.PlexHeaders
 import com.garulf.overwatch.plex.PlexRefreshWorker
 import com.garulf.overwatch.plex.PlexRepository
 import com.garulf.overwatch.plex.PlexServerClient
+import com.garulf.overwatch.plex.PlexSignIn
 import com.garulf.overwatch.plex.PlexTvClient
 import com.garulf.overwatch.plex.RoomPlexCache
 import com.garulf.overwatch.profile.DEFAULT_PROFILE
@@ -56,6 +59,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.util.concurrent.TimeUnit
@@ -64,7 +68,10 @@ import kotlinx.coroutines.launch
 private val Context.settingsDataStore by preferencesDataStore(name = "settings", corruptionHandler = resetOnCorruption())
 private val Context.secretsDataStore by preferencesDataStore(name = "secrets", corruptionHandler = resetOnCorruption())
 private val Context.deviceIdentityDataStore by preferencesDataStore(name = "device_identity", corruptionHandler = resetOnCorruption())
+private val Context.plexStateDataStore by preferencesDataStore(name = "plex_state", corruptionHandler = resetOnCorruption())
 private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache", corruptionHandler = resetOnCorruption())
+
+private val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
 
 private const val ART_CACHE_BYTES = 32L * 1024 * 1024
 
@@ -176,7 +183,28 @@ class AppContainer(val context: Context) {
             clock = System::currentTimeMillis,
             scope = applicationScope,
             io = Dispatchers.IO,
+            loadMachineId = { context.plexStateDataStore.data.first()[PLEX_MACHINE_ID] },
+            saveMachineId = { id -> context.plexStateDataStore.edit { it[PLEX_MACHINE_ID] = id } },
         )
+    }
+
+    val plexSignIn by lazy {
+        PlexSignIn(
+            tv = plexTv,
+            prober = ConnectionProber(HttpServerProbe(plexHttp, plexHeaders)),
+            save = { server, secrets ->
+                secretStore.setPlex(secrets)
+                settingsStore.setPlexServer(server)
+            },
+            clock = System::currentTimeMillis,
+            scope = applicationScope,
+        )
+    }
+
+    suspend fun signOutOfPlex() {
+        secretStore.setPlex(null)
+        settingsStore.setPlexServer(null)
+        plexRepository.signOut()
     }
 
     val backdropArtLoader = BackdropArtLoader(context, imageLoader)

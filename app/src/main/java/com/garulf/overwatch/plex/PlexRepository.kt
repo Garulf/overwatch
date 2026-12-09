@@ -68,6 +68,8 @@ class PlexRepository(
     private val clock: () -> Long,
     scope: CoroutineScope,
     private val io: CoroutineDispatcher,
+    private val loadMachineId: suspend () -> String? = { null },
+    private val saveMachineId: suspend (String) -> Unit = {},
 ) : PlexLibrary {
     private val mutableStatus = MutableStateFlow<PlexStatus>(PlexStatus.SignedOut)
     override val status: StateFlow<PlexStatus> = mutableStatus
@@ -90,9 +92,11 @@ class PlexRepository(
             mutableStatus.value = PlexStatus.SignedOut
             return
         }
-        val machineChanged = knownMachineId != null && knownMachineId != current.server.machineId
+        val known = knownMachineId ?: loadMachineId()
+        val machineChanged = known != null && known != current.server.machineId
         if (machineChanged) cache.clearAll()
         if (machineChanged || mutableServerUri.value == null) mutableServerUri.value = current.server.preferredUri
+        if (known != current.server.machineId) saveMachineId(current.server.machineId)
         knownMachineId = current.server.machineId
         if (rejected != current.secrets) {
             rejected = null

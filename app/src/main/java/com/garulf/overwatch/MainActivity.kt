@@ -50,6 +50,11 @@ import com.garulf.overwatch.backup.share.lanIpv4
 import com.garulf.overwatch.settings.ui.SettingsActions
 import com.garulf.overwatch.settings.ui.ShareActions
 import com.garulf.overwatch.settings.ui.SettingsScreen
+import com.garulf.overwatch.settings.ui.SettingsCategory
+import com.garulf.overwatch.settings.ui.PlexActions
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 class MainActivity : ComponentActivity() {
     private val container get() = (application as OverwatchApp).container
@@ -69,6 +74,8 @@ class MainActivity : ComponentActivity() {
         val admin = ComponentName(this, OverwatchAdminReceiver::class.java)
         PowerController(isAdminActive = { dpm.isAdminActive(admin) }, lockNow = { dpm.lockNow() })
     }
+
+    private var pendingSettingsCategory by mutableStateOf<SettingsCategory?>(null)
 
     private val homeViewModel: HomeViewModel by viewModels { container.homeViewModelFactory() }
 
@@ -116,7 +123,7 @@ class MainActivity : ComponentActivity() {
                                 weather = weather,
                                 lowEffects = lowEffects,
                                 onLowEffects = { enabled -> lifecycleScope.launch { container.settingsStore.setLowEffects(enabled) } },
-                                onOpenSettings = { viewModel.dispatch(ShellEvent.Choose(MenuItem.SETTINGS)) },
+                                onOpenSettings = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
                             )
                         },
                         search = { SearchScreen(viewModel = searchViewModel, imageLoader = container.imageLoader) },
@@ -130,6 +137,8 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun SettingsHost(onOpenMenu: () -> Unit) {
+        val initialCategory = remember { pendingSettingsCategory ?: SettingsCategory.PROFILES }
+        LaunchedEffect(Unit) { pendingSettingsCategory = null }
         val settings by container.settingsStore.settings.collectAsStateWithLifecycle(initialValue = null)
         val hiddenApps by remember { hiddenAppsFlow() }.collectAsStateWithLifecycle(emptyList())
         val current = settings ?: return
@@ -142,6 +151,15 @@ class MainActivity : ComponentActivity() {
                 unhide = ::unhide,
                 launchSettings = ::openSettings,
                 openMenu = onOpenMenu,
+                plex = PlexActions(
+                    state = container.plexSignIn.state,
+                    status = container.plexRepository.status,
+                    serverName = container.plexAccount.map { it?.server?.name },
+                    start = container.plexSignIn::start,
+                    cancel = container.plexSignIn::cancel,
+                    choose = container.plexSignIn::choose,
+                    signOut = { lifecycleScope.launch { container.signOutOfPlex() } },
+                ),
                 backup = BackupActions(
                     folderPath = container.backupManager.folderPath,
                     export = { includeSecrets -> container.backupManager.exportToFolder(includeSecrets).name },
@@ -160,7 +178,7 @@ class MainActivity : ComponentActivity() {
                 ),
             )
         }
-        SettingsScreen(current, hiddenApps, container.imageLoader, actions)
+        SettingsScreen(current, hiddenApps, container.imageLoader, actions, initialCategory)
     }
 
     private fun hiddenAppsFlow(): Flow<List<HiddenApp>> = combine(
@@ -170,6 +188,11 @@ class MainActivity : ComponentActivity() {
         val byPackage = apps.orEmpty().associateBy { it.packageName }
         prefs.filter { it.hidden }.map { HiddenApp(it.packageName, byPackage[it.packageName]) }
             .sortedBy { it.label.lowercase() }
+    }
+
+    private fun openSettingsCategory(category: SettingsCategory) {
+        pendingSettingsCategory = category
+        viewModel.dispatch(ShellEvent.Choose(MenuItem.SETTINGS))
     }
 
     private fun openSettings(intent: Intent) {

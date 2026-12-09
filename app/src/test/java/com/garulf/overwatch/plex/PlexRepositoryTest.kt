@@ -103,6 +103,8 @@ class PlexRepositoryTest {
         account: PlexAccount?,
         cache: InMemoryPlexCache = InMemoryPlexCache(),
         env: Env = Env().apply { reachable += lan },
+        persistedMachineId: String? = null,
+        onMachineIdSaved: (String) -> Unit = {},
     ): Harness {
         val accountFlow = MutableStateFlow(account)
         val dispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler)
@@ -116,6 +118,8 @@ class PlexRepositoryTest {
             clock = { now },
             scope = backgroundScope,
             io = dispatcher,
+            loadMachineId = { persistedMachineId },
+            saveMachineId = onMachineIdSaved,
         )
         runCurrent()
         return Harness(env, cache, accountFlow, repository)
@@ -245,6 +249,28 @@ class PlexRepositoryTest {
         h.account.value = PlexAccount(config("ffffffffffffffffffffffffffffffffffffffff"), secrets)
         runCurrent()
         assertEquals(1, h.cache.clearCount)
+    }
+
+    @Test
+    fun serverChangedWhileProcessWasDeadClearsCache() = runTest {
+        val h = harness(signedIn(), persistedMachineId = "ffffffffffffffffffffffffffffffffffffffff")
+        assertEquals(1, h.cache.clearCount)
+    }
+
+    @Test
+    fun sameServerAfterRestartKeepsCache() = runTest {
+        val saved = mutableListOf<String>()
+        val h = harness(signedIn(), persistedMachineId = machineId, onMachineIdSaved = { saved += it })
+        assertEquals(0, h.cache.clearCount)
+        assertEquals(emptyList<String>(), saved)
+    }
+
+    @Test
+    fun firstSignInRemembersMachineWithoutClearing() = runTest {
+        val saved = mutableListOf<String>()
+        val h = harness(signedIn(), onMachineIdSaved = { saved += it })
+        assertEquals(0, h.cache.clearCount)
+        assertEquals(listOf(machineId), saved)
     }
 
     @Test

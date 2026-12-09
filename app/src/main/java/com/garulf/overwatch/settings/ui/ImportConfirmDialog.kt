@@ -93,7 +93,7 @@ private fun summaryLines(s: BackupSummary, savedAt: String): List<String> = list
 )
 
 @Composable
-private fun DialogText(text: String, muted: Boolean = false) {
+internal fun DialogText(text: String, muted: Boolean = false) {
     Text(
         text,
         color = if (muted) OverwatchColors.Muted else OverwatchColors.Text,
@@ -103,7 +103,7 @@ private fun DialogText(text: String, muted: Boolean = false) {
 }
 
 @Composable
-private fun DialogButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun DialogButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     Text(
         text = label,
