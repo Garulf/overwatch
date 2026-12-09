@@ -2,6 +2,9 @@ package com.garulf.overwatch.settings
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -12,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.settings.ui.BackupActions
 import com.garulf.overwatch.settings.ui.SettingsActions
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.settings.ui.SettingsScreen
@@ -20,6 +24,7 @@ import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,11 +97,19 @@ class SettingsFocusTest {
     )
     private var hidden by mutableStateOf(listOf(HiddenApp("com.a", null), HiddenApp("com.b", null)))
 
-    private fun showSettings() {
+    private val springfield = GeoLocation("Springfield", "Illinois", "United States", 39.8, -89.64)
+    private val shelbyville = GeoLocation("Shelbyville", "Illinois", "United States", 39.41, -88.8)
+
+    private fun showSettings(backup: BackupActions = BackupActions.Unavailable) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val stateful = noActions.copy(
             setLocation = { settings = settings.copy(location = it) },
+            searchPlaces = {
+                delay(300)
+                listOf(springfield, shelbyville)
+            },
             unhide = { entry -> hidden = hidden - entry },
+            backup = backup,
         )
         rule.setContent {
             ShellScreen(
@@ -145,5 +158,42 @@ class SettingsFocusTest {
         press(Key.DirectionCenter)
         rule.waitForIdle()
         rule.onNodeWithText(SettingsCategory.HOME_ROWS.label).assertIsFocused()
+    }
+
+    @Test
+    fun cityResultsTakeFocusAndPickingReturnsToTheLocationRow() {
+        showSettings()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        rule.onNode(hasSetTextAction()).assertIsFocused().performTextInput("Spring")
+        press(Key.DirectionDown)
+
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(springfield.displayLabel()).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        rule.onNodeWithText(springfield.displayLabel()).assertIsFocused()
+
+        press(Key.DirectionCenter)
+        assertEquals(springfield, settings.location)
+        rule.onNodeWithText("Location").assertIsFocused()
+    }
+
+    @Test
+    fun downAfterExportLandsOnImport() {
+        showSettings(
+            BackupActions.Unavailable.copy(folderPath = "/backups", export = { "backup.json" }),
+        )
+        repeat(4) { press(Key.DirectionDown) }
+        rule.onNodeWithText(SettingsCategory.BACKUP.label).assertIsFocused()
+        press(Key.DirectionRight)
+        rule.onNodeWithText("Export to file").assertIsFocused()
+
+        press(Key.DirectionCenter)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Folder").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Export to file").assertIsFocused()
+
+        press(Key.DirectionDown)
+        rule.onNodeWithText("Import from file").assertIsFocused()
     }
 }

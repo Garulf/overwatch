@@ -64,4 +64,13 @@ class PlaceSearchTest {
         assertEquals(List(4) { PlaceSearchState.Idle }, states)
         assertEquals(emptyList<String>(), searched)
     }
+
+    @Test
+    fun submitWaitsForResultsOnlyWhileSomethingCanBeFocused() {
+        assertEquals(true, PlaceSearchState.Searching.leadsToResults())
+        assertEquals(true, PlaceSearchState.Found(listOf(chicago)).leadsToResults())
+        assertEquals(false, PlaceSearchState.Found(emptyList()).leadsToResults())
+        assertEquals(false, PlaceSearchState.Failed.leadsToResults())
+        assertEquals(false, PlaceSearchState.Idle.leadsToResults())
+    }
 }

@@ -57,6 +57,9 @@ internal sealed interface PlaceSearchState {
     data object Failed : PlaceSearchState
 }
 
+internal fun PlaceSearchState.leadsToResults(): Boolean =
+    this == PlaceSearchState.Searching || (this is PlaceSearchState.Found && places.isNotEmpty())
+
 internal suspend fun searchPlacesAfterDebounce(
     query: String,
     search: suspend (String) -> List<GeoLocation>,
@@ -82,7 +85,10 @@ internal fun WeatherLocationPicker(
 ) {
     var query by remember { mutableStateOf("") }
     var state by remember { mutableStateOf<PlaceSearchState>(PlaceSearchState.Idle) }
+    var focusFirstResult by remember { mutableStateOf(false) }
     val fieldFocus = remember { FocusRequester() }
+    val firstResult = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
 
     BackHandler(onBack = onClose)
     LaunchedEffect(Unit) {
@@ -90,8 +96,23 @@ internal fun WeatherLocationPicker(
         fieldFocus.requestFocusIfAttached()
     }
     LaunchedEffect(query) { searchPlacesAfterDebounce(query, search) { state = it } }
+    LaunchedEffect(focusFirstResult, state) {
+        if (!focusFirstResult || state == PlaceSearchState.Searching) return@LaunchedEffect
+        if (state.leadsToResults()) {
+            withFrameNanos {}
+            firstResult.requestFocusIfAttached()
+        }
+        focusFirstResult = false
+    }
+    val submit: () -> Unit = {
+        if (state.leadsToResults()) {
+            focusFirstResult = true
+        } else {
+            focusManager.moveFocus(FocusDirection.Down)
+        }
+    }
 
-    PlaceField(query, { query = it }, Modifier.focusRequester(fieldFocus))
+    PlaceField(query, { query = it }, submit, Modifier.focusRequester(fieldFocus))
     when (val current = state) {
         PlaceSearchState.Idle -> Unit
         PlaceSearchState.Searching -> InfoRow(SEARCHING)
@@ -100,22 +121,24 @@ internal fun WeatherLocationPicker(
             if (current.places.isEmpty()) {
                 InfoRow(NO_PLACES)
             } else {
-                current.places.forEach { place ->
-                    SettingRow(title = place.displayLabel(), onClick = { onPick(place) })
+                current.places.forEachIndexed { index, place ->
+                    SettingRow(
+                        title = place.displayLabel(),
+                        onClick = { onPick(place) },
+                        modifier = if (index == 0) Modifier.focusRequester(firstResult) else Modifier,
+                    )
                 }
             }
     }
 }
 
 @Composable
-private fun PlaceField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier) {
+private fun PlaceField(query: String, onQueryChange: (String) -> Unit, onSubmit: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
     val submit = {
         keyboard?.hide()
-        focusManager.moveFocus(FocusDirection.Down)
-        Unit
+        onSubmit()
     }
     val shape = RoundedCornerShape(4.dp)
     BasicTextField(
