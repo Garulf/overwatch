@@ -2,7 +2,8 @@ package com.garulf.overwatch.plex
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -33,6 +34,6 @@ class AudioSubtitlePickerTest {
             rule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         }
         rule.waitForIdle()
-        rule.onNodeWithText("English", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("audio-row-1").assertIsFocused()
     }
 }

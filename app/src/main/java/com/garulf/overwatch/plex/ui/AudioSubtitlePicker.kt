@@ -28,6 +28,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -103,7 +104,7 @@ private fun StreamColumn(
         Text(title, color = OverwatchColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
         options.forEachIndexed { index, (id, label) ->
             val requester = if (index == 0 && firstRow != null) Modifier.focusRequester(firstRow) else Modifier
-            StreamRow(label, checked = id == selected, onClick = { onChoose(id) }, modifier = requester)
+            StreamRow(label, checked = id == selected, onClick = { onChoose(id) }, modifier = requester.testTag("${title.lowercase()}-row-${id}"))
         }
     }
 }

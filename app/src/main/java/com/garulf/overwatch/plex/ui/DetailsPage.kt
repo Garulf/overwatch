@@ -96,6 +96,7 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
         val streams = state.detail?.streams
         if (pickingStreams && streams != null) {
             AudioSubtitlePicker(
+                modifier = Modifier.zIndex(2f),
                 streams = streams,
                 onChoose = viewModel::chooseStreams,
                 onClose = {
