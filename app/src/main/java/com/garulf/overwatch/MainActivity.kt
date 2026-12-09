@@ -1,5 +1,7 @@
 package com.garulf.overwatch
 
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
@@ -16,6 +18,9 @@ import com.garulf.overwatch.home.MessageBar
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.garulf.overwatch.power.OverwatchAdminReceiver
+import com.garulf.overwatch.power.PowerController
+import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.QuickAccessPanel
 import com.garulf.overwatch.shell.MenuItem
 import kotlinx.coroutines.launch
@@ -25,7 +30,6 @@ import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.search.SearchScreen
 import com.garulf.overwatch.search.SearchViewModel
-import com.garulf.overwatch.shell.ComingLater
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
@@ -59,6 +63,12 @@ class MainActivity : ComponentActivity() {
     private val searchViewModel: SearchViewModel by viewModels { container.searchViewModelFactory() }
 
     private val settingsMessage by lazy { TransientMessage(lifecycleScope) }
+
+    private val powerController by lazy {
+        val dpm = getSystemService(DevicePolicyManager::class.java)
+        val admin = ComponentName(this, OverwatchAdminReceiver::class.java)
+        PowerController(isAdminActive = { dpm.isAdminActive(admin) }, lockNow = { dpm.lockNow() })
+    }
 
     private val homeViewModel: HomeViewModel by viewModels { container.homeViewModelFactory() }
 
@@ -108,7 +118,7 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         search = { SearchScreen(viewModel = searchViewModel, imageLoader = container.imageLoader) },
-                        power = { Placeholder("Power") },
+                        power = { PowerMenu(powerController, onClose = { viewModel.dispatch(ShellEvent.Back) }) },
                     )
                     MessageBar(message, Modifier.align(Alignment.BottomCenter))
                 }
@@ -183,7 +193,3 @@ class MainActivity : ComponentActivity() {
         else -> super.onKeyDown(keyCode, event)
     }
 }
-
-@Composable
-private fun Placeholder(title: String, onOpenMenu: (() -> Unit)? = null) =
-    ComingLater(title, "Coming soon.", onOpenMenu)
