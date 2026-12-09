@@ -13,9 +13,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
@@ -50,12 +53,14 @@ internal fun shadowSlices(size: Size, blurRadius: Float, spread: Float, offset: 
     val reach = REACH_IN_SIGMAS * sigma
     val centre = shape.center
     val core = Rect(
-        left = min(shape.left + reach, centre.x),
-        top = min(shape.top + reach, centre.y),
-        right = max(shape.right - reach, centre.x),
-        bottom = max(shape.bottom - reach, centre.y),
+        left = min(shape.left + reach, centre.x).roundToInt().toFloat(),
+        top = min(shape.top + reach, centre.y).roundToInt().toFloat(),
+        right = max(shape.right - reach, centre.x).roundToInt().toFloat(),
+        bottom = max(shape.bottom - reach, centre.y).roundToInt().toFloat(),
     )
-    return ShadowSlices(shape, shape.inflate(reach), core, reach, sigma)
+    val outer = shape.inflate(reach)
+    val wholePixelOuter = Rect(floor(outer.left), floor(outer.top), ceil(outer.right), ceil(outer.bottom))
+    return ShadowSlices(shape, wholePixelOuter, core, reach, sigma)
 }
 
 /** Opacity of a blurred edge at [distanceInside] the shape (negative is outside). */

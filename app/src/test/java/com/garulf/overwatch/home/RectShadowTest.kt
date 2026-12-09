@@ -23,9 +23,23 @@ class RectShadowTest {
 
         assertEquals(reach, slices.reach, tolerance)
         assertRectEquals(Rect(0f, 0f, 200f, 100f), slices.shape)
-        assertRectEquals(Rect(-reach, -reach, 200f + reach, 100f + reach), slices.outer)
-        assertRectEquals(Rect(reach, reach, 200f - reach, 100f - reach), slices.core)
-        assertEquals(reach, slices.cornerDistance, tolerance)
+        assertRectEquals(Rect(-19f, -19f, 219f, 119f), slices.outer)
+        assertRectEquals(Rect(19f, 19f, 181f, 81f), slices.core)
+        assertEquals(19f, slices.cornerDistance, tolerance)
+    }
+
+    @Test
+    fun sliceEdgesLandOnWholePixels() {
+        val slices = shadowSlices(Size(333.3f, 181.7f), blurRadius = 20f, spread = 1.5f, offset = Offset(0.4f, 9f))
+
+        listOf(slices.outer, slices.core).forEach { rect ->
+            listOf(rect.left, rect.top, rect.right, rect.bottom).forEach {
+                assertEquals(it, Math.round(it).toFloat(), 0f)
+            }
+        }
+        assertTrue(slices.outer.contains(slices.shape.inflate(slices.reach).center))
+        assertTrue(slices.outer.left <= slices.shape.left - slices.reach)
+        assertTrue(slices.outer.right >= slices.shape.right + slices.reach)
     }
 
     @Test

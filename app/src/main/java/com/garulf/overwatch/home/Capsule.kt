@@ -27,12 +27,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
@@ -64,15 +66,22 @@ private val focusShadows = Modifier.rectShadows(
     RectShadow(Color.Black.copy(alpha = 0.55f), blurRadius = 20.dp, offset = DpOffset(0.dp, 9.dp)),
     RectShadow(Color.White.copy(alpha = 0.2f), blurRadius = 13.dp, spread = 1.5.dp),
 )
+private val FOCUS_BORDER = Color.White.copy(alpha = 0.92f)
 
+/** For items whose size never changes: Compose caches the blurred shadow per size. */
 fun Modifier.focusRing(focused: Boolean, shape: Shape = RectangleShape): Modifier =
     if (!focused) {
         this
     } else {
         this
-            .then(focusShadows)
-            .border(1.dp, Color.White.copy(alpha = 0.92f), shape)
+            .dropShadow(shape, Shadow(radius = 20.dp, color = Color.Black.copy(alpha = 0.55f), offset = DpOffset(0.dp, 9.dp)))
+            .dropShadow(shape, Shadow(radius = 13.dp, color = Color.White.copy(alpha = 0.2f), spread = 1.5.dp))
+            .border(1.dp, FOCUS_BORDER, shape)
     }
+
+/** For the capsule, whose width animates: draws the same shadows from gradients at any size. */
+private fun Modifier.animatedFocusRing(focused: Boolean): Modifier =
+    if (!focused) this else this.then(focusShadows).border(1.dp, FOCUS_BORDER, RectangleShape)
 
 @Composable
 fun AppCapsule(
@@ -130,7 +139,7 @@ private fun CapsuleFrame(
                 scaleX = scale
                 scaleY = scale
             }
-            .focusRing(focused)
+            .animatedFocusRing(focused)
             .clickable(interactionSource = null, indication = null, onClick = onClick)
             .clip(RectangleShape)
             .background(OverwatchColors.Card),
