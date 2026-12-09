@@ -45,6 +45,13 @@ The Sleep action needs device admin:
 adb shell dpm set-active-admin com.garulf.overwatch/.power.OverwatchAdminReceiver
 ```
 
+Remove the admin before uninstalling, otherwise Android refuses to uninstall the app:
+
+```sh
+adb shell dpm remove-active-admin com.garulf.overwatch/.power.OverwatchAdminReceiver
+adb uninstall com.garulf.overwatch
+```
+
 ## Later
 
 Library baseline profiles ship through `androidx.profileinstaller`. An app-specific baseline profile still has to be generated on a TV that is awake.
