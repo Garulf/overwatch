@@ -120,12 +120,12 @@ private fun MenuHints() {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Hint(glyph = "OK", label = "SELECT")
-        Hint(glyph = "BACK", label = "BACK")
+        Hint(glyph = "BACK", label = null)
     }
 }
 
 @Composable
-private fun Hint(glyph: String, label: String) {
+private fun Hint(glyph: String, label: String?) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(
             modifier = Modifier
@@ -137,6 +137,6 @@ private fun Hint(glyph: String, label: String) {
         ) {
             Text(text = glyph, color = Color.Black, fontSize = 8.sp, fontWeight = FontWeight.Bold)
         }
-        Text(text = label, color = OverwatchColors.Text, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        if (label != null) Text(text = label, color = OverwatchColors.Text, fontSize = 8.sp, fontWeight = FontWeight.Bold)
     }
 }
