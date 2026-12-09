@@ -1,0 +1,14 @@
+{
+  "id": 1234567890,
+  "code": "ABCD",
+  "product": "Overwatch",
+  "trusted": false,
+  "qr": "https://clients.plex.tv/api/v2/pins/qr/ABCD",
+  "clientIdentifier": "00000000-0000-4000-8000-000000000000",
+  "location": {"code": "XX", "country": "Testland", "city": "Testville", "time_zone": "Etc/UTC", "postal_code": "00000", "subdivisions": "Test", "coordinates": "0.0, 0.0"},
+  "expiresIn": 1800,
+  "createdAt": "2026-12-09T12:00:00Z",
+  "expiresAt": "2026-12-09T12:30:00Z",
+  "authToken": null,
+  "newRegistration": null
+}
