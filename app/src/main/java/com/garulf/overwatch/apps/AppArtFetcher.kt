@@ -16,10 +16,12 @@ import coil3.request.Options
 
 enum class ArtKind { BANNER, ICON }
 
-data class AppArtKey(val packageName: String, val kind: ArtKind)
+data class AppArtKey(val packageName: String, val kind: ArtKind, val lastUpdateTime: Long) {
+    val cacheKey: String get() = "appart:$kind:$packageName:$lastUpdateTime"
+}
 
 class AppArtKeyer : Keyer<AppArtKey> {
-    override fun key(data: AppArtKey, options: Options) = "appart:${data.kind}:${data.packageName}"
+    override fun key(data: AppArtKey, options: Options) = data.cacheKey
 }
 
 class AppArtFetcher(

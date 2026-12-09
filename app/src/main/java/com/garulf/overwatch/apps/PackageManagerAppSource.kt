@@ -24,5 +24,13 @@ class PackageManagerAppSource(private val context: Context) : AppSource {
         activityName = activityInfo.name,
         label = loadLabel(packageManager).toString(),
         isLeanback = isLeanback,
+        lastUpdateTime = lastUpdateTime(activityInfo.packageName),
     )
+
+    private fun lastUpdateTime(packageName: String): Long =
+        try {
+            packageManager.getPackageInfo(packageName, 0).lastUpdateTime
+        } catch (_: PackageManager.NameNotFoundException) {
+            0L
+        }
 }

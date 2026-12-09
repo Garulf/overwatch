@@ -5,8 +5,11 @@ data class LaunchableApp(
     val activityName: String,
     val label: String,
     val isLeanback: Boolean,
+    val lastUpdateTime: Long = 0,
 ) {
     val itemKey: String get() = "app:$packageName"
+
+    fun artKey(kind: ArtKind) = AppArtKey(packageName, kind, lastUpdateTime)
 }
 
 fun mergeLaunchables(
