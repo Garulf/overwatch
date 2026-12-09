@@ -75,4 +75,10 @@ class ShellStateTest {
         val state = ShellState(Section.MOVIES, null, listOf(Page.Details("9")))
         assertEquals(ShellState(), reduce(state, ShellEvent.HomeIntent))
     }
+
+    @Test
+    fun openPageEqualToTopIsIgnored() {
+        val state = ShellState(Section.MOVIES, null, listOf(Page.Details("9")))
+        assertEquals(state, reduce(state, ShellEvent.OpenPage(Page.Details("9"))))
+    }
 }

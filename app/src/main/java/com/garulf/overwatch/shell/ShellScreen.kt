@@ -55,6 +55,14 @@ fun ShellScreen(
         label = "menuScrim",
     )
 
+    val savedPageKeys = remember { HashSet<String>() }
+    LaunchedEffect(state.pages) {
+        val open = state.pages.mapIndexed { index, page -> "$index:$page" }.toSet()
+        (savedPageKeys - open).forEach(stateHolder::removeState)
+        savedPageKeys.clear()
+        savedPageKeys.addAll(open)
+    }
+
     LaunchedEffect(overlayOpen, state.section, state.pages.size) {
         if (!overlayOpen) contentFocus.requestFocusIfAttached()
     }
@@ -75,12 +83,13 @@ fun ShellScreen(
                 .focusGroup(),
         ) {
             val topPage = state.pages.lastOrNull()
+            val pageKeys = state.pages.mapIndexed { index, page -> "$index:$page" }
             if (topPage == null) {
                 stateHolder.SaveableStateProvider(state.section.name) {
                     SectionContent(state.section, overlayOpen, openMenu, home, apps, settings)
                 }
             } else {
-                stateHolder.SaveableStateProvider(topPage.toString()) { page(topPage) }
+                stateHolder.SaveableStateProvider(pageKeys.last()) { page(topPage) }
             }
         }
         Box(

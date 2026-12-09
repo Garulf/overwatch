@@ -71,7 +71,9 @@ fun reduce(state: ShellState, event: ShellEvent): ShellState = when (event) {
     ShellEvent.OpenMenu -> state.copy(overlay = Overlay.Menu)
     ShellEvent.OpenSearch -> state.copy(overlay = Overlay.Search)
     is ShellEvent.OpenQuickAccess -> state.copy(overlay = Overlay.QuickAccess(event.tab))
-    is ShellEvent.OpenPage -> state.copy(overlay = null, pages = state.pages + event.page)
+    is ShellEvent.OpenPage ->
+        if (state.pages.lastOrNull() == event.page) state.copy(overlay = null)
+        else state.copy(overlay = null, pages = state.pages + event.page)
     ShellEvent.HomeIntent -> ShellState()
     ShellEvent.Back -> when {
         state.overlay != null -> state.copy(overlay = null)
