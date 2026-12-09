@@ -42,6 +42,7 @@ import com.garulf.overwatch.plex.RoomPlexCache
 import com.garulf.overwatch.plex.play.AndroidUriStarter
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlexHandoff
+import com.garulf.overwatch.plex.play.currentMachineId
 import com.garulf.overwatch.plex.play.RoomPlayDefaultStore
 import com.garulf.overwatch.profile.DEFAULT_PROFILE
 import com.garulf.overwatch.search.SearchViewModel
@@ -223,7 +224,7 @@ class AppContainer(val context: Context) {
         PlexHandoff(
             starter = AndroidUriStarter(context),
             recorder = database.launchDao()::recordLaunch,
-            machineId = { plexAccount.value?.server?.machineId },
+            machineId = { plexAccountSource.currentMachineId() },
             clock = Instant::now,
         )
     }

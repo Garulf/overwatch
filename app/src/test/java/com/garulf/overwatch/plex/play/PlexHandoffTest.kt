@@ -4,7 +4,14 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.shelf.LaunchRecorder
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
+import com.garulf.overwatch.plex.PlexAccount
+import com.garulf.overwatch.plex.PlexServerConfig
+import com.garulf.overwatch.settings.PlexSecrets
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PlexHandoffTest {
@@ -56,5 +63,21 @@ class PlexHandoffTest {
     fun defaultKeyIsTheShowForEpisodes() {
         assertEquals("plex:5", defaultKey(plexItem(ratingKey = "9", kind = com.garulf.overwatch.plex.PlexKind.EPISODE, grandparentRatingKey = "5")))
         assertEquals("plex:7", defaultKey(plexItem(ratingKey = "7")))
+    }
+
+    @Test
+    fun machineIdMayBeReadFromASuspendingSource() = runTest {
+        val slow = PlexHandoff({ _, _ -> true }, recorder, { delay(10); machine }, { Instant.EPOCH })
+        assertEquals(HandoffResult.Started, slow.open(plexItem(), PlayOption.RESUME, ProfileId("owner")))
+    }
+
+    @Test
+    fun currentMachineIdWaitsForAColdAccountFlow() = runTest {
+        val account = PlexAccount(
+            PlexServerConfig(machine, "Test Server", emptyList(), null),
+            PlexSecrets("test-account-token", "test-server-token"),
+        )
+        assertEquals(machine, flow { delay(10); emit(account) }.currentMachineId())
+        assertNull(flowOf<PlexAccount?>(null).currentMachineId())
     }
 }

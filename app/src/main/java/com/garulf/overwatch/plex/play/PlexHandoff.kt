@@ -3,12 +3,15 @@ package com.garulf.overwatch.plex.play
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.garulf.overwatch.plex.PlexAccount
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.itemKey
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.shelf.LaunchRecorder
 import com.garulf.overwatch.shelf.startedWithoutError
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlin.coroutines.cancellation.CancellationException
 
 const val PLEX_PACKAGE = "com.plexapp.android"
@@ -22,10 +25,12 @@ fun interface UriStarter {
     fun start(uri: String, packageName: String): Boolean
 }
 
+suspend fun Flow<PlexAccount?>.currentMachineId(): String? = first()?.server?.machineId
+
 class PlexHandoff(
     private val starter: UriStarter,
     private val recorder: LaunchRecorder,
-    private val machineId: () -> String?,
+    private val machineId: suspend () -> String?,
     private val clock: () -> Instant,
     private val form: PlexLinkForm = ACTIVE_LINK_FORM,
 ) {
