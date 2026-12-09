@@ -28,6 +28,7 @@ import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.ui.ShowPage
 import com.garulf.overwatch.plex.ui.ShowViewModel
 import com.garulf.overwatch.plex.ui.episodeTag
+import com.garulf.overwatch.plex.ui.seasonPillTag
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.shell.Page
 import java.time.Instant
@@ -53,7 +54,7 @@ class ShowFocusTest {
     )
 
     private val show = item("5", PlexKind.SHOW)
-    private val season = item("11", PlexKind.SEASON, index = 1)
+    private val seasons = (1..30).map { item((100 + it).toString(), PlexKind.SEASON, index = it) }
     private val episodes = (1..12).map { item((20 + it).toString(), PlexKind.EPISODE, index = it, parentIndex = 1) }
 
     private class FakeLibrary(private val children: Map<String, List<PlexItem>>, private val show: PlexItem) : PlexLibrary {
@@ -83,7 +84,7 @@ class ShowFocusTest {
 
     private fun showPage() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val library = FakeLibrary(mapOf("5" to listOf(season), "11" to episodes), show)
+        val library = FakeLibrary(mapOf("5" to seasons, "101" to episodes), show)
         val handoff = PlexHandoff({ _, _ -> true }, { _, _, _ -> }, { null }, { Instant.EPOCH })
         val viewModel = ShowViewModel("5", ProfileId("owner"), library, NoDefaults, handoff)
         rule.setContent { Host(viewModel, ImageLoader.Builder(context).build()) }
@@ -121,6 +122,14 @@ class ShowFocusTest {
         rule.runOnIdle { openPage = null }
         rule.waitForIdle()
         rule.onNodeWithTag(episodeTag("23")).assertIsFocused()
+    }
+
+    @Test
+    fun lateSeasonPillsAreReachable() {
+        showPage()
+        rule.onNodeWithTag(seasonPillTag("101")).requestFocus()
+        repeat(29) { press(Key.DirectionRight) }
+        rule.onNodeWithTag(seasonPillTag("130")).assertIsFocused()
     }
 
     private companion object {

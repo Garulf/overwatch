@@ -155,4 +155,40 @@ class ShowViewModelTest {
         advanceUntilIdle()
         assertEquals(2, library.itemRefreshes.count { it == "5" to true })
     }
+
+    @Test
+    fun specialsAreSkippedForTheFallbackNextUp() = runTest {
+        val library = FakePlexLibrary(showItem()).apply {
+            childItems.value = mapOf(
+                "5" to listOf(seasonItem("10", 0)) + seasons,
+                "10" to listOf(episodeItem("30", 0, 1, seasonKey = "10")),
+                "11" to seasonOneEpisodes,
+            )
+            onRefreshItem = { ItemRefresh.Ok(plexDetail(showItem())) }
+        }
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        assertEquals("11", viewModel.state.value.selectedSeason)
+        assertEquals("22", viewModel.state.value.nextUp?.ratingKey)
+    }
+
+    @Test
+    fun resumeRefreshesExceptTheFirst() = runTest {
+        val library = library()
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        viewModel.onResume()
+        advanceUntilIdle()
+        assertEquals(1, library.itemRefreshes.count { it == "5" to true })
+        viewModel.onResume()
+        advanceUntilIdle()
+        assertEquals(2, library.itemRefreshes.count { it == "5" to true })
+    }
+
+    @Test
+    fun missingShowIsFlagged() = runTest {
+        val viewModel = viewModel(library().apply { onRefreshItem = { ItemRefresh.NotFound } })
+        advanceUntilIdle()
+        assertEquals(true, viewModel.state.value.notFound)
+    }
 }

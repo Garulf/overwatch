@@ -25,11 +25,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -139,6 +141,7 @@ private fun ChevronSegment(focusRequester: FocusRequester, onOpen: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun DropdownMenu(
     model: PlayButtonModel,
@@ -155,6 +158,7 @@ private fun DropdownMenu(
             .background(MenuFill)
             .border(1.dp, MenuBorder)
             .padding(vertical = 4.dp)
+            .focusProperties { exit = { FocusRequester.Cancel } }
             .focusGroup(),
     ) {
         model.rows.forEachIndexed { index, row ->

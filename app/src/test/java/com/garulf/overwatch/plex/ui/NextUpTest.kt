@@ -45,6 +45,29 @@ class NextUpTest {
     }
 
     @Test
+    fun suffixIsEmptyWithoutIndices() {
+        val bare = episodeItem("39", season = 3, index = 4).copy(index = null, parentIndex = null)
+        assertEquals("", episodeSuffix(bare))
+        assertEquals("", episodeNumber(bare))
+        assertEquals(" S3", episodeSuffix(bare.copy(parentIndex = 3)))
+    }
+
+    @Test
+    fun watchedEpisodeIsNotNew() {
+        val now = 100 * DAY_MS
+        assertEquals(false, isNewEpisode(episodeItem("1", 1, 1, addedAt = now, viewCount = 1), now))
+    }
+
+    @Test
+    fun specialsAreNeitherFirstNorCounted() {
+        val specials = seasonItem("10", 0)
+        val one = seasonItem("11", 1)
+        assertEquals(one, firstRegularSeason(listOf(specials, one)))
+        assertEquals(1, countedSeasons(listOf(specials, one)))
+        assertEquals(specials, firstRegularSeason(listOf(specials)))
+    }
+
+    @Test
     fun newEpisodeNeedsNoProgressAndAWeekOldAdd() {
         val now = 100 * DAY_MS
         assertEquals(true, isNewEpisode(episodeItem("1", 1, 1, addedAt = now - 6 * DAY_MS), now))

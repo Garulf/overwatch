@@ -109,4 +109,11 @@ class SplitPlayButtonTest {
         press(Key.DirectionCenter)
         assertEquals(listOf(PlayOption.FROM_START, PlayOption.FROM_START), picks)
     }
+
+    @Test
+    fun downFromTheLastRowKeepsFocusInTheDropdown() {
+        openDropdown()
+        repeat(5) { press(Key.DirectionDown) }
+        rule.onNodeWithText("Mark as watched").assertIsFocused()
+    }
 }

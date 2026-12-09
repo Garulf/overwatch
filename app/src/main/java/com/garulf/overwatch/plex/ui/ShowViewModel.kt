@@ -43,6 +43,7 @@ data class ShowUiState(
     val nextUp: PlexItem?,
     val model: PlayButtonModel?,
     val message: String?,
+    val notFound: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -65,7 +66,7 @@ class ShowViewModel(
     private val seasons: Flow<List<PlexItem>?> = library.children(showKey, profile)
 
     private val firstSeasonEpisodes: Flow<List<PlexItem>> =
-        seasons.map { it?.firstOrNull()?.ratingKey }.distinctUntilChanged().flatMapLatest { key ->
+        seasons.map { it?.let(::firstRegularSeason)?.ratingKey }.distinctUntilChanged().flatMapLatest { key ->
             if (key == null) flowOf(emptyList()) else library.children(key, profile).map { it.orEmpty() }
         }
 
@@ -76,7 +77,7 @@ class ShowViewModel(
 
     private val selectedSeason: Flow<String?> = combine(chosenSeason, seasons, nextUp) { chosen, seasons, next ->
         val keys = seasons.orEmpty().map { it.ratingKey }
-        chosen ?: next?.parentRatingKey?.takeIf { it in keys } ?: keys.firstOrNull()
+        chosen ?: next?.parentRatingKey?.takeIf { it in keys } ?: firstRegularSeason(seasons.orEmpty())?.ratingKey
     }.distinctUntilChanged()
 
     private val episodes: Flow<List<PlexItem>?> = selectedSeason.flatMapLatest { key ->
@@ -109,8 +110,9 @@ class ShowViewModel(
         nextUp,
         model,
         shownMessage,
-    ) { quad, next, model, shown ->
-        ShowUiState(quad.show, quad.seasons, quad.selected, quad.episodes, next, model, shown)
+        notFound,
+    ) { quad, next, model, shown, gone ->
+        ShowUiState(quad.show, quad.seasons, quad.selected, quad.episodes, next, model, shown, gone)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
@@ -124,8 +126,14 @@ class ShowViewModel(
         val episodes: List<PlexItem>?,
     )
 
+    private var skipNextResume = true
+
     init {
         refresh(CHILDREN_OPEN_MAX_AGE_MS)
+    }
+
+    fun onResume() {
+        if (skipNextResume) skipNextResume = false else refresh()
     }
 
     fun refresh(maxAgeMs: Long = 0) {

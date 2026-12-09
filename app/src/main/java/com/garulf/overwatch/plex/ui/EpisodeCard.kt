@@ -75,7 +75,9 @@ fun EpisodeCard(
             ProgressBar(progressOf(episode), Modifier.align(Alignment.BottomStart))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(episodeNumber(episode), color = OverwatchColors.Text, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            episodeNumber(episode).takeIf { it.isNotEmpty() }?.let {
+                Text(it, color = OverwatchColors.Text, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
             Text(episodeLength(episode), color = OverwatchColors.Muted, fontSize = 7.sp, maxLines = 1)
         }
         Text(

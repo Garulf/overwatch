@@ -79,19 +79,16 @@ fun ShowPage(
     now: () -> Long = System::currentTimeMillis,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var firstResume by remember { mutableStateOf(true) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (firstResume) firstResume = false else viewModel.refresh()
-    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
 
     val playFocus = remember { FocusRequester() }
     val restoreFocus = remember { FocusRequester() }
     val rowState = rememberLazyListState()
     var restoreKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var focusPlaced by rememberSaveable { mutableStateOf(false) }
     val episodeKeys = state.episodes?.map { it.ratingKey }
-    val restoring = restoreKey != null
     val restorable = restoreKey != null && episodeKeys?.contains(restoreKey) == true
-    LaunchedEffect(restorable, episodeKeys != null, restoring, state.model != null) {
+    LaunchedEffect(restorable, episodeKeys != null, state.model != null) {
         when {
             restorable -> {
                 rowState.scrollToItem(episodeKeys.orEmpty().indexOf(restoreKey).coerceAtLeast(0))
@@ -99,24 +96,30 @@ fun ShowPage(
                     withFrameNanos {}
                     if (restoreFocus.requestFocusIfAttached()) {
                         restoreKey = null
+                        focusPlaced = true
                         return@LaunchedEffect
                     }
                 }
             }
-            restoring && episodeKeys != null -> restoreKey = null
-            !restoring && state.model != null -> playFocus.requestFocusIfAttached()
+            restoreKey != null && episodeKeys != null -> restoreKey = null
+            restoreKey == null && !focusPlaced && state.model != null -> {
+                playFocus.requestFocusIfAttached()
+                focusPlaced = true
+            }
         }
     }
 
     val show = state.show
     Box(Modifier.fillMaxSize().background(OverwatchColors.Slate)) {
         if (show != null) {
-            Hero(show, state.seasons?.size ?: show.childCount, imageLoader)
+            Hero(show, state.seasons?.let(::countedSeasons) ?: show.childCount, imageLoader)
             Bar(state, viewModel, playFocus)
-            Seasons(state, viewModel::selectSeason)
-            Episodes(state, imageLoader, rowState, restoreKey, restoreFocus, now()) {
-                restoreKey = it.ratingKey
-                onOpenPage(Page.Details(it.ratingKey))
+            if (!state.notFound) {
+                Seasons(state, viewModel::selectSeason)
+                Episodes(state, imageLoader, rowState, restoreKey, restoreFocus, now()) {
+                    restoreKey = it.ratingKey
+                    onOpenPage(Page.Details(it.ratingKey))
+                }
             }
         }
         if (show == null && state.message != null || state.model == null && state.message == TITLE_GONE_MESSAGE) {
@@ -199,7 +202,7 @@ private fun Bar(state: ShowUiState, viewModel: ShowViewModel, playFocus: FocusRe
 
 private fun nextUpStat(next: PlexItem): String {
     val remaining = if (next.viewOffsetMs > 0) formatTimeLeft(next) else formatRuntime(next.durationMs)
-    return listOfNotNull(episodeSuffix(next).trim(), remaining).joinToString(" · ")
+    return listOfNotNull(episodeSuffix(next).trim().ifEmpty { null }, remaining).joinToString(" · ")
 }
 
 @Composable
@@ -216,24 +219,34 @@ private fun Stat(label: String, value: String?) {
 private fun Seasons(state: ShowUiState, onSelect: (String) -> Unit) {
     val seasons = state.seasons.orEmpty()
     val selectedFocus = remember { FocusRequester() }
-    Row(
-        Modifier
-            .offset(x = EDGE, y = PILLS_TOP)
+    val pillsState = rememberLazyListState()
+    val selectedIndex = seasons.indexOfFirst { it.ratingKey == state.selectedSeason }
+    LaunchedEffect(selectedIndex) { if (selectedIndex >= 0) pillsState.scrollToItem(selectedIndex) }
+    LazyRow(
+        state = pillsState,
+        modifier = Modifier
+            .offset(y = PILLS_TOP)
+            .fillMaxWidth()
             .focusProperties { enter = { selectedFocus } }
             .focusGroup(),
+        contentPadding = PaddingValues(horizontal = EDGE),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        seasons.forEach { season ->
+        itemsIndexed(seasons, key = { _, season -> season.ratingKey }) { _, season ->
             val selected = season.ratingKey == state.selectedSeason
             SeasonPill(
-                label = "SEASON ${season.index ?: 0}",
+                label = seasonLabel(season),
                 selected = selected,
                 onClick = { onSelect(season.ratingKey) },
-                modifier = Modifier.testTag(seasonPillTag(season.ratingKey)).then(if (selected) Modifier.focusRequester(selectedFocus) else Modifier),
+                modifier = Modifier
+                    .testTag(seasonPillTag(season.ratingKey))
+                    .then(if (selected) Modifier.focusRequester(selectedFocus) else Modifier),
             )
         }
     }
 }
+
+fun seasonLabel(season: PlexItem): String = if ((season.index ?: 0) == 0) "SPECIALS" else "SEASON ${season.index}"
 
 @Composable
 private fun SeasonPill(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {

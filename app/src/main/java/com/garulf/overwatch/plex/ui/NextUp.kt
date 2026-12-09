@@ -17,14 +17,23 @@ fun nextUp(
         ?: firstSeasonEpisodes.firstOrNull { it.viewCount == 0 }
         ?: firstSeasonEpisodes.firstOrNull()
 
-fun episodeSuffix(episode: PlexItem): String = " S${episode.parentIndex ?: 0} E${episode.index ?: 0}"
+fun episodeSuffix(episode: PlexItem): String =
+    listOfNotNull(episode.parentIndex?.let { "S$it" }, episode.index?.let { "E$it" })
+        .joinToString(" ")
+        .let { if (it.isEmpty()) "" else " $it" }
+
+private fun isRegular(season: PlexItem) = (season.index ?: 0) >= 1
+
+fun firstRegularSeason(seasons: List<PlexItem>): PlexItem? = seasons.firstOrNull(::isRegular) ?: seasons.firstOrNull()
+
+fun countedSeasons(seasons: List<PlexItem>): Int = seasons.count(::isRegular)
 
 fun isNewEpisode(episode: PlexItem, now: Long): Boolean {
     val addedAt = episode.addedAt ?: return false
-    return episode.viewOffsetMs == 0L && now - addedAt in 0..NEW_EPISODE_WINDOW_MS
+    return episode.viewOffsetMs == 0L && episode.viewCount == 0 && now - addedAt in 0..NEW_EPISODE_WINDOW_MS
 }
 
-fun episodeNumber(episode: PlexItem): String = "E${episode.index ?: 0}"
+fun episodeNumber(episode: PlexItem): String = episode.index?.let { "E$it" }.orEmpty()
 
 fun episodeLength(episode: PlexItem): String {
     val length = formatRuntime(episode.durationMs)?.lowercase() ?: return ""
