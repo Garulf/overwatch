@@ -91,6 +91,23 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun onStartedRunsOnlyWhenTheAppStarts() = runTest {
+        val vm = subscribed(viewModel())
+        val entry = ShelfEntry(termux, lastLaunchedAt = null, pinned = false)
+        var started = 0
+
+        launchResult = LaunchResult.NotFound
+        vm.launch(entry) { started++ }
+        runCurrent()
+        assertEquals(0, started)
+
+        launchResult = LaunchResult.Started
+        vm.launch(entry) { started++ }
+        runCurrent()
+        assertEquals(1, started)
+    }
+
+    @Test
     fun statLineUsesLastOpened() {
         val now = Instant.parse("2026-12-08T15:00:00Z")
         val opened = now.minus(Duration.ofHours(2)).toEpochMilli()

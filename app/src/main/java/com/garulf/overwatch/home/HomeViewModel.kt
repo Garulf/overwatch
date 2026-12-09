@@ -56,9 +56,12 @@ class HomeViewModel(
                 HomeUiState(shelf = null, weather = weather.value, lowEffects = false, message = null),
             )
 
-    fun launch(entry: ShelfEntry) {
+    fun launch(entry: ShelfEntry, onStarted: () -> Unit = {}) {
         viewModelScope.launch {
-            if (launchApp(entry.app) == LaunchResult.NotFound) message.show(APP_NOT_INSTALLED_MESSAGE)
+            when (launchApp(entry.app)) {
+                LaunchResult.Started -> onStarted()
+                LaunchResult.NotFound -> message.show(APP_NOT_INSTALLED_MESSAGE)
+            }
         }
     }
 
