@@ -83,14 +83,29 @@ private fun CacheDrawScope.shadowPainter(shadow: RectShadow): DrawScope.() -> Un
 }
 
 private fun slicedShadow(slices: ShadowSlices, color: Color): DrawScope.() -> Unit {
-    val (shape, outer, core) = Triple(slices.shape, slices.outer, slices.core)
-    val edge = { from: Float, to: Float, edgeAt: Float, inward: Float ->
-        stops(slices.sigma) { fraction -> inward * (from + (to - from) * fraction - edgeAt) }.tinted(color)
-    }
-    val top = Brush.verticalGradient(*edge(outer.top, core.top, shape.top, 1f), startY = outer.top, endY = core.top)
-    val bottom = Brush.verticalGradient(*edge(core.bottom, outer.bottom, shape.bottom, -1f), startY = core.bottom, endY = outer.bottom)
-    val left = Brush.horizontalGradient(*edge(outer.left, core.left, shape.left, 1f), startX = outer.left, endX = core.left)
-    val right = Brush.horizontalGradient(*edge(core.right, outer.right, shape.right, -1f), startX = core.right, endX = outer.right)
+    val shape = slices.shape
+    val outer = slices.outer
+    val core = slices.core
+    val top = Brush.verticalGradient(
+        *slices.edgeStops(color, from = outer.top, to = core.top, edgeAt = shape.top, inward = 1f),
+        startY = outer.top,
+        endY = core.top,
+    )
+    val bottom = Brush.verticalGradient(
+        *slices.edgeStops(color, from = core.bottom, to = outer.bottom, edgeAt = shape.bottom, inward = -1f),
+        startY = core.bottom,
+        endY = outer.bottom,
+    )
+    val left = Brush.horizontalGradient(
+        *slices.edgeStops(color, from = outer.left, to = core.left, edgeAt = shape.left, inward = 1f),
+        startX = outer.left,
+        endX = core.left,
+    )
+    val right = Brush.horizontalGradient(
+        *slices.edgeStops(color, from = core.right, to = outer.right, edgeAt = shape.right, inward = -1f),
+        startX = core.right,
+        endX = outer.right,
+    )
     val cornerRadius = slices.cornerDistance + slices.reach
     val cornerStops = stops(slices.sigma) { fraction -> slices.cornerDistance - fraction * cornerRadius }.tinted(color)
     val corner = { centre: Offset -> Brush.radialGradient(*cornerStops, center = centre, radius = cornerRadius) }
@@ -113,6 +128,9 @@ private fun slicedShadow(slices: ShadowSlices, color: Color): DrawScope.() -> Un
         }
     }
 }
+
+private fun ShadowSlices.edgeStops(color: Color, from: Float, to: Float, edgeAt: Float, inward: Float) =
+    stops(sigma) { fraction -> inward * (from + (to - from) * fraction - edgeAt) }.tinted(color)
 
 private fun stops(sigma: Float, distanceAt: (fraction: Float) -> Float): List<Pair<Float, Float>> =
     (0 until GRADIENT_STOPS).map { step ->
