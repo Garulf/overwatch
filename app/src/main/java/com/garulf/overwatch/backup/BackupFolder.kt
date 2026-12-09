@@ -33,7 +33,7 @@ class BackupFolder(
         dir.mkdirs()
         val file = File(dir, plainName(name))
         file.writeText(text)
-        if (name.startsWith(BEFORE_IMPORT_PREFIX)) pruneBeforeImportFiles()
+        if (name.startsWith(BEFORE_IMPORT_PREFIX)) pruneBeforeImportFiles(keep = file)
         return file
     }
 
@@ -49,10 +49,10 @@ class BackupFolder(
         return name
     }
 
-    private fun pruneBeforeImportFiles() {
-        dir.listFiles { f -> f.name.startsWith(BEFORE_IMPORT_PREFIX) && f.name.endsWith(".json") }.orEmpty()
-            .sortedBy { it.name }
-            .dropLast(KEPT_BEFORE_IMPORT_FILES)
+    private fun pruneBeforeImportFiles(keep: File) {
+        dir.listFiles { f -> f.name.startsWith(BEFORE_IMPORT_PREFIX) && f.name.endsWith(".json") && f != keep }.orEmpty()
+            .sortedByDescending { it.lastModified() }
+            .drop(KEPT_BEFORE_IMPORT_FILES - 1)
             .forEach { it.delete() }
     }
 }

@@ -69,6 +69,14 @@ class BackupServiceTest {
     )
 
     @Test
+    fun everyDeclaredSettingsKeyIsListedInAll() {
+        val declared = SettingsKeys::class.java.declaredFields
+            .filter { Preferences.Key::class.java.isAssignableFrom(it.type) }
+            .map { field -> field.isAccessible = true; field.get(SettingsKeys) as Preferences.Key<*> }
+        assertEquals(declared.toSet(), SettingsKeys.all.toSet())
+    }
+
+    @Test
     fun everySettingsKeyIsCovered() = runBlocking {
         assertEquals(SettingsKeys.all.toSet(), sampleValues.keys)
         val a = dataStore(folder.root, "a")

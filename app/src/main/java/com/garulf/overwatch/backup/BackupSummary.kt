@@ -1,6 +1,10 @@
 package com.garulf.overwatch.backup
 
 import com.garulf.overwatch.settings.displayLabel
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 data class BackupSummary(
     val device: String,
@@ -23,4 +27,10 @@ fun summarize(b: BackupFile): BackupSummary {
         location = b.launcher.location?.displayLabel(),
         includesSecrets = b.secrets != null,
     )
+}
+
+fun formatSavedAt(iso: String, zone: ZoneId, is24Hour: Boolean, locale: Locale): String {
+    val instant = runCatching { Instant.parse(iso) }.getOrNull() ?: return iso
+    val pattern = if (is24Hour) "MMM d, HH:mm" else "MMM d, h:mm a"
+    return DateTimeFormatter.ofPattern(pattern, locale).withZone(zone).format(instant)
 }

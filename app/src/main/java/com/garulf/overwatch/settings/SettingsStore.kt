@@ -55,6 +55,19 @@ class SettingsStore(
         dataStore.edit { it[SettingsKeys.APPS_ORDER] = order.name }
     }
 
+    suspend fun replaceAll(location: GeoLocation?, unit: TemperatureUnit, lowEffects: Boolean, appsOrder: AppOrder) {
+        dataStore.edit { prefs ->
+            if (location == null) {
+                prefs.remove(SettingsKeys.LOCATION_JSON)
+            } else {
+                prefs[SettingsKeys.LOCATION_JSON] = Json.encodeToString(GeoLocation.serializer(), location)
+            }
+            prefs[SettingsKeys.TEMPERATURE_UNIT] = unit.name
+            prefs[SettingsKeys.LOW_EFFECTS] = lowEffects
+            prefs[SettingsKeys.APPS_ORDER] = appsOrder.name
+        }
+    }
+
     private fun decodeAppOrder(name: String): AppOrder? =
         AppOrder.entries.firstOrNull { it.name == name }
 

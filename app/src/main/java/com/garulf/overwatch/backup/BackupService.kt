@@ -34,12 +34,7 @@ class BackupService(
     }
 
     suspend fun apply(backup: BackupFile) {
-        with(backup.launcher) {
-            settings.setLocation(location)
-            settings.setUnit(unit)
-            settings.setLowEffects(lowEffects)
-            settings.setAppsOrder(appsOrder)
-        }
+        with(backup.launcher) { settings.replaceAll(location, unit, lowEffects, appsOrder) }
         backup.profiles.forEach { profile ->
             appPrefs.replaceProfile(profile.id, profile.apps.map { toPref(profile.id, it) })
         }

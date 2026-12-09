@@ -19,13 +19,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import android.text.format.DateFormat
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import java.time.ZoneId
+import java.util.Locale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Text
 import com.garulf.overwatch.backup.BackupSummary
 import com.garulf.overwatch.backup.DecodeResult
+import com.garulf.overwatch.backup.formatSavedAt
 import com.garulf.overwatch.backup.summarize
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -47,9 +52,17 @@ fun ImportConfirmDialog(preview: DecodeResult, onImport: () -> Unit, onCancel: (
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            val context = LocalContext.current
             when (preview) {
                 is DecodeResult.Ok -> {
-                    summaryLines(summarize(preview.backup)).forEach { DialogText(it) }
+                    val summary = summarize(preview.backup)
+                    val savedAt = formatSavedAt(
+                        summary.exportedAt,
+                        ZoneId.systemDefault(),
+                        DateFormat.is24HourFormat(context),
+                        Locale.getDefault(),
+                    )
+                    summaryLines(summary, savedAt).forEach { DialogText(it) }
                     DialogText(IMPORT_WARNING, muted = true)
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DialogButton("Import", onImport, Modifier.focusRequester(firstButton))
@@ -69,9 +82,9 @@ fun ImportConfirmDialog(preview: DecodeResult, onImport: () -> Unit, onCancel: (
     }
 }
 
-private fun summaryLines(s: BackupSummary): List<String> = listOfNotNull(
+private fun summaryLines(s: BackupSummary, savedAt: String): List<String> = listOfNotNull(
     "From ${s.device}",
-    "Saved ${s.exportedAt}",
+    "Saved $savedAt",
     "${s.profileCount} ${if (s.profileCount == 1) "profile" else "profiles"}",
     "${s.pinnedCount} pinned, ${s.hiddenCount} hidden",
     s.location?.let { "Weather: $it" },

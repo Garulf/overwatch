@@ -54,4 +54,35 @@ class BackupFolderTest {
         folder.write(folder.beforeImportName(), "{}")
         assertEquals("overwatch-before-import-20261208-1805-2.json", folder.beforeImportName())
     }
+
+    private fun seed(folder: BackupFolder, name: String, modified: Long) {
+        folder.dir.mkdirs()
+        File(folder.dir, name).apply { writeText("{}") }.setLastModified(modified)
+    }
+
+    @Test
+    fun pruneUsesModifiedTimeNotNameOrder() {
+        val folder = folder()
+        val base = "overwatch-before-import-20261208-1805"
+        seed(folder, "$base.json", 1_000)
+        (2..11).forEach { seed(folder, "$base-$it.json", 1_000L + it) }
+        folder.write(folder.beforeImportName(), "{}")
+        val names = folder.list().map { it.name }.toSet()
+        assertEquals(10, names.size)
+        assertEquals(false, "$base.json" in names)
+        assertEquals(false, "$base-2.json" in names)
+        assertEquals(true, "$base-10.json" in names)
+        assertEquals(true, "$base-11.json" in names)
+    }
+
+    @Test
+    fun pruneNeverDeletesTheFileJustWrittenEvenWithAnEarlierClock() {
+        val folder = folder()
+        repeat(10) { seed(folder, "overwatch-before-import-20271231-2359-${it + 2}.json", 1_000L + it) }
+        val fresh = folder.beforeImportName()
+        folder.write(fresh, "{}")
+        val names = folder.list().map { it.name }
+        assertEquals(10, names.size)
+        assertEquals(true, fresh in names)
+    }
 }
