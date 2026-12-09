@@ -112,7 +112,11 @@ internal fun WeatherLocationPicker(
         }
     }
 
-    PlaceField(query, { query = it }, submit, Modifier.focusRequester(fieldFocus))
+    val changeQuery: (String) -> Unit = {
+        query = it
+        focusFirstResult = false
+    }
+    PlaceField(query, changeQuery, submit, Modifier.focusRequester(fieldFocus))
     when (val current = state) {
         PlaceSearchState.Idle -> Unit
         PlaceSearchState.Searching -> InfoRow(SEARCHING)
