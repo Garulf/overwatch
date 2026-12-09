@@ -78,15 +78,6 @@ class LibrarySortTest {
     }
 
     @Test
-    fun libraryCountLabels() {
-        assertEquals(null, libraryCountLabel(PlexKind.MOVIE, null))
-        assertEquals("1 film from Plex", libraryCountLabel(PlexKind.MOVIE, 1))
-        assertEquals("2 films from Plex", libraryCountLabel(PlexKind.MOVIE, 2))
-        assertEquals("1 show from Plex", libraryCountLabel(PlexKind.SHOW, 1))
-        assertEquals("0 shows from Plex", libraryCountLabel(PlexKind.SHOW, 0))
-    }
-
-    @Test
     fun unreachableNoteNeedsACache() {
         assertEquals(null, noteFor(com.garulf.overwatch.plex.PlexStatus.Unreachable, hasCache = false))
         assertEquals(UNREACHABLE_NOTE, noteFor(com.garulf.overwatch.plex.PlexStatus.Unreachable, hasCache = true))

@@ -1,7 +1,6 @@
 package com.garulf.overwatch.apps.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +37,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,19 +48,25 @@ import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.home.BannerArt
 import com.garulf.overwatch.home.BannerArtStyle
 import com.garulf.overwatch.home.MessageBar
-import com.garulf.overwatch.home.focusRing
+import com.garulf.overwatch.ui.FilterPill
+import com.garulf.overwatch.ui.focusOutline
+import com.garulf.overwatch.ui.gridMetrics
+import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.apps.canMovePinned
 import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
-private const val COLUMNS = 6
+private val TILE_TARGET_WIDTH = 120.dp
+private val SCREEN_EDGE = 27.dp
+private const val TILE_ASPECT = 9f / 16f
 private const val TILE_FOCUS_ATTEMPTS = 20
 private val TILE_STYLE = BannerArtStyle(iconSize = 36.dp, labelSize = 11.sp, padding = 10.dp, gap = 8.dp)
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: Boolean, onOpenMenu: () -> Unit) {
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val order by viewModel.order.collectAsStateWithLifecycle()
     val pinned by viewModel.pinned.collectAsStateWithLifecycle()
@@ -111,11 +116,12 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
         )
         if (appList != null) {
             val selected = focusedIndex.coerceIn(0, (appList.size - 1).coerceAtLeast(0))
+            val grid = remember(screenWidthDp) { gridMetrics(screenWidthDp.dp - SCREEN_EDGE * 2, TILE_TARGET_WIDTH, TILE_ASPECT) }
             LazyVerticalGrid(
-                columns = GridCells.Fixed(COLUMNS),
-                contentPadding = PaddingValues(start = 27.dp, end = 27.dp, top = 12.dp, bottom = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                columns = GridCells.Fixed(grid.columns),
+                contentPadding = PaddingValues(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 12.dp, bottom = 32.dp),
+                horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
+                verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
                 modifier = Modifier.fillMaxSize().padding(top = 60.dp),
             ) {
                 itemsIndexed(appList, key = { _, app -> app.packageName }) { index, app ->
@@ -124,7 +130,7 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
                         imageLoader = imageLoader,
                         onClick = { viewModel.launch(app) },
                         onLongClick = { menuTarget = app },
-                        onOpenMenu = onOpenMenu.takeIf { index % COLUMNS == 0 },
+                        onOpenMenu = onOpenMenu.takeIf { isFirstColumn(index, grid.columns) },
                         onFocused = { focusedIndex = index },
                         modifier = if (index == selected) Modifier.focusRequester(tileFocus) else Modifier,
                     )
@@ -168,7 +174,7 @@ private fun AppTile(
         style = TILE_STYLE,
         modifier = modifier
             .aspectRatio(16f / 9f)
-            .focusRing(focused)
+            .focusOutline(focused, glow = OverwatchColors.Pill)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
@@ -186,33 +192,7 @@ private fun AppTile(
 @Composable
 private fun OrderToggle(order: AppOrder, onChoose: (AppOrder) -> Unit, onOpenMenu: () -> Unit, modifier: Modifier) {
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        OrderPill("A to Z", order == AppOrder.A_TO_Z, { onChoose(AppOrder.A_TO_Z) }, onLeft = onOpenMenu)
-        OrderPill("Most used", order == AppOrder.MOST_USED, { onChoose(AppOrder.MOST_USED) })
+        FilterPill("A to Z", order == AppOrder.A_TO_Z, { onChoose(AppOrder.A_TO_Z) }, onLeft = onOpenMenu)
+        FilterPill("Most used", order == AppOrder.MOST_USED, { onChoose(AppOrder.MOST_USED) })
     }
-}
-
-@Composable
-private fun OrderPill(label: String, selected: Boolean, onClick: () -> Unit, onLeft: (() -> Unit)? = null) {
-    var focused by remember { mutableStateOf(false) }
-    val background = when {
-        focused -> OverwatchColors.Text
-        selected -> OverwatchColors.Accent
-        else -> OverwatchColors.Pill
-    }
-    Text(
-        text = label,
-        color = if (focused) OverwatchColors.Background else OverwatchColors.Text,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .background(background, RoundedCornerShape(50))
-            .onFocusChanged { focused = it.isFocused }
-            .onPreviewKeyEvent { event ->
-                val opensMenu = onLeft != null && event.key == Key.DirectionLeft
-                if (opensMenu && event.type == KeyEventType.KeyDown) onLeft()
-                opensMenu
-            }
-            .combinedClickable(interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-    )
 }

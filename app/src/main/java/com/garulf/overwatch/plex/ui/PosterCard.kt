@@ -25,20 +25,20 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
-import com.garulf.overwatch.home.focusRing
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.posterPath
+import com.garulf.overwatch.ui.focusOutline
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
-private val POSTER_WIDTH = 120.dp
-private val POSTER_HEIGHT = 181.dp
+const val POSTER_ASPECT = 1.5f
 private const val FOCUSED_SCALE = 1.05f
 
 fun posterTag(ratingKey: String) = "poster-$ratingKey"
@@ -46,6 +46,7 @@ fun posterTag(ratingKey: String) = "poster-$ratingKey"
 @Composable
 fun PosterCard(
     item: PlexItem,
+    width: Dp,
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     onFocused: () -> Unit,
@@ -55,9 +56,9 @@ fun PosterCard(
     Box(
         modifier
             .testTag(posterTag(item.ratingKey))
-            .size(POSTER_WIDTH, POSTER_HEIGHT)
+            .size(width, width * POSTER_ASPECT)
             .scale(if (focused) FOCUSED_SCALE else 1f)
-            .focusRing(focused)
+            .focusOutline(focused)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()

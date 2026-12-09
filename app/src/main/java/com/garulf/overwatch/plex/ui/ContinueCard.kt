@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
-import com.garulf.overwatch.home.focusRing
+import com.garulf.overwatch.ui.focusOutline
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexItem
@@ -76,7 +76,7 @@ fun ContinueCard(
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.1.sp,
         )
-        Box(Modifier.size(CARD_WIDTH, CARD_HEIGHT).focusRing(focused).clip(RectangleShape).background(OverwatchColors.Card)) {
+        Box(Modifier.size(CARD_WIDTH, CARD_HEIGHT).focusOutline(focused).clip(RectangleShape).background(OverwatchColors.Card)) {
             AsyncImage(
                 model = widePath(item)?.let { PlexArt(it, PlexArtSizes.WIDE) },
                 contentDescription = null,

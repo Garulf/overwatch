@@ -47,12 +47,6 @@ private fun showStatus(item: PlexItem): String? = when {
     else -> item.childCount?.let { "$it ${if (it == 1) "SEASON" else "SEASONS"}" }
 }
 
-fun libraryCountLabel(kind: PlexKind, count: Int?): String? {
-    if (count == null) return null
-    val noun = if (kind == PlexKind.SHOW) "show" else "film"
-    return "$count ${if (count == 1) noun else "${noun}s"} from Plex"
-}
-
 fun continueFor(kind: PlexKind, items: List<PlexItem>): List<PlexItem> {
     val wanted = if (kind == PlexKind.SHOW) PlexKind.EPISODE else kind
     return items.filter { it.kind == wanted }
