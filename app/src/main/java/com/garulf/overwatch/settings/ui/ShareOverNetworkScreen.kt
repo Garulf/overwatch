@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,10 +41,13 @@ import com.garulf.overwatch.backup.share.newShareCode
 import com.garulf.overwatch.backup.share.qrBitmap
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
-import kotlin.random.Random
+import java.security.SecureRandom
+import kotlin.random.asKotlinRandom
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 const val NO_NETWORK_MESSAGE = "Connect the TV to your network to share."
 const val SHARE_WINDOW_MS = 10 * 60 * 1000L
@@ -75,7 +79,7 @@ fun ShareOverNetworkScreen(
     includeSecrets: Boolean,
     onClose: () -> Unit,
     windowMs: Long = SHARE_WINDOW_MS,
-    code: String = remember { newShareCode(Random.Default) },
+    code: String = remember { newShareCode(SecureRandom().asKotlinRandom()) },
 ) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val ip = remember { actions.lanIp() }
@@ -121,9 +125,15 @@ private fun SharingContent(session: ShareSession, actions: ShareActions, windowM
         }
     }
 
-    session.uploadedText?.let { text ->
+    val uploaded = session.uploadedText
+    val decoded by produceState<Pair<String, DecodeResult>?>(null, uploaded) {
+        value = uploaded?.let { text -> text to withContext(Dispatchers.Default) { actions.preview(text) } }
+    }
+    val ready = decoded?.takeIf { it.first == uploaded }
+    if (uploaded != null && ready != null) {
+        val text = uploaded
         ImportConfirmDialog(
-            preview = actions.preview(text),
+            preview = ready.second,
             onImport = {
                 session.clearUpload()
                 scope.launch { applyUpload(actions, text) }
