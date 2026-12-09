@@ -12,6 +12,7 @@ val FULL_CAPS = LinkCapabilities(autoplay = true, startAt = true)
 fun plexItem(
     ratingKey: String = "7",
     kind: PlexKind = PlexKind.MOVIE,
+    title: String = "Test Title",
     durationMs: Long? = 100 * 60_000L,
     viewOffsetMs: Long = 0,
     viewCount: Int = 0,
@@ -19,7 +20,7 @@ fun plexItem(
 ) = PlexItem(
     ratingKey = ratingKey,
     kind = kind,
-    title = "Test Title",
+    title = title,
     titleSort = null,
     year = null,
     summary = null,

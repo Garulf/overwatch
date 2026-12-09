@@ -45,12 +45,18 @@ import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.home.AppCapsule
 import com.garulf.overwatch.home.CAPSULE_GAP
+import com.garulf.overwatch.home.MediaCapsule
 import com.garulf.overwatch.home.MessageBar
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
-private const val PLACEHOLDER = "Search apps"
-private const val NO_MATCH = "No apps match"
+private const val PLACEHOLDER = "Search apps and Plex"
+private const val NO_MATCH = "No matches"
+
+private fun kindLabel(item: PlexItem) = if (item.kind == PlexKind.SHOW) "SHOW" else "MOVIE"
 
 @Composable
 fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
@@ -83,22 +89,35 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                     horizontalArrangement = Arrangement.spacedBy(CAPSULE_GAP),
                     modifier = Modifier.focusRequester(resultsFocus).focusRestorer(),
                 ) {
-                    itemsIndexed(results, key = { _, app -> app.packageName }) { index, app ->
-                        AppCapsule(
-                            app = app,
-                            selected = index == focusedIndex,
-                            focused = index == focusedIndex,
-                            tint = OverwatchColors.Pill,
-                            imageLoader = imageLoader,
-                            onClick = { viewModel.launch(app) },
-                            modifier = Modifier.onFocusChanged {
-                                if (it.hasFocus) {
-                                    focusedIndex = index
-                                } else if (focusedIndex == index) {
-                                    focusedIndex = -1
-                                }
-                            },
-                        )
+                    itemsIndexed(results, key = { _, result -> result.key }) { index, result ->
+                        val track = Modifier.onFocusChanged {
+                            if (it.hasFocus) {
+                                focusedIndex = index
+                            } else if (focusedIndex == index) {
+                                focusedIndex = -1
+                            }
+                        }
+                        when (result) {
+                            is SearchResult.App -> AppCapsule(
+                                app = result.app,
+                                selected = index == focusedIndex,
+                                focused = index == focusedIndex,
+                                tint = OverwatchColors.Pill,
+                                imageLoader = imageLoader,
+                                onClick = { viewModel.launch(result.app) },
+                                modifier = track,
+                            )
+                            is SearchResult.Media -> MediaCapsule(
+                                entry = remember(result.item) {
+                                    MediaShelfEntry(result.item, lastUsedAt = 0, tag = kindLabel(result.item))
+                                },
+                                selected = index == focusedIndex,
+                                focused = index == focusedIndex,
+                                imageLoader = imageLoader,
+                                onClick = { viewModel.open(result) },
+                                modifier = track,
+                            )
+                        }
                     }
                 }
             }

@@ -5,10 +5,17 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.home.APP_NOT_INSTALLED_MESSAGE
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.itemKey
+import com.garulf.overwatch.plex.ui.pageFor
+import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
 import com.garulf.overwatch.ui.TransientMessage
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -16,19 +23,34 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+sealed interface SearchResult {
+    data class App(val app: LaunchableApp) : SearchResult
+    data class Media(val item: PlexItem) : SearchResult
+}
+
+val SearchResult.key: String
+    get() = when (this) {
+        is SearchResult.App -> appHitKey(app)
+        is SearchResult.Media -> item.itemKey
+    }
+
 class SearchViewModel(
     apps: Flow<List<LaunchableApp>?>,
+    movies: Flow<List<PlexItem>?>,
+    shows: Flow<List<PlexItem>?>,
     private val launchApp: suspend (LaunchableApp) -> LaunchResult,
+    private val openPage: (Page) -> Unit,
+    rankDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val transientMessage = TransientMessage(viewModelScope)
     private val queryText = MutableStateFlow("")
 
     val query: StateFlow<String> = queryText
 
-    val results: StateFlow<List<LaunchableApp>> = combine(apps, queryText) { appList, text ->
-        val byKey = appList.orEmpty().associateBy { it.packageName }
-        rankApps(text, byKey.values.toList()).mapNotNull { byKey[it.key] }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), emptyList())
+    val results: StateFlow<List<SearchResult>> = combine(apps, movies, shows, queryText) { appList, movieList, showList, text ->
+        rank(text, appList.orEmpty(), movieList.orEmpty() + showList.orEmpty())
+    }.flowOn(rankDispatcher)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), emptyList())
 
     val message: StateFlow<String?> = transientMessage.text
 
@@ -42,8 +64,18 @@ class SearchViewModel(
         }
     }
 
+    fun open(media: SearchResult.Media) = openPage(pageFor(media.item))
+
     class Factory(private val create: () -> SearchViewModel) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = create() as T
+    }
+}
+
+private fun rank(text: String, apps: List<LaunchableApp>, plex: List<PlexItem>): List<SearchResult> {
+    val appsByKey = apps.associateBy(::appHitKey)
+    val plexByKey = plex.associateBy { it.itemKey }
+    return rankAll(text, appsByKey.values.toList(), plexByKey.values.toList()).mapNotNull { hit ->
+        appsByKey[hit.key]?.let { SearchResult.App(it) } ?: plexByKey[hit.key]?.let { SearchResult.Media(it) }
     }
 }

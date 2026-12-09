@@ -1,6 +1,8 @@
 package com.garulf.overwatch.search
 
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.play.plexItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,7 +16,7 @@ class SearchIndexTest {
     )
 
     private fun titles(query: String, vararg labels: String) =
-        rankApps(query, labels.map(::app)).map { it.title }
+        rankAll(query, labels.map(::app), emptyList()).map { it.title }
 
     @Test
     fun prefixBeatsWordPrefixBeatsSubstring() {
@@ -37,5 +39,49 @@ class SearchIndexTest {
     @Test
     fun noMatchEmpty() {
         assertTrue(titles("zzz", "Plex", "Music").isEmpty())
+    }
+
+    @Test
+    fun plexTitlesRanked() {
+        val hits = rankAll(
+            "ma",
+            listOf(app("Maps")),
+            listOf(
+                plexItem(ratingKey = "1", kind = PlexKind.MOVIE, title = "Matrix"),
+                plexItem(ratingKey = "2", kind = PlexKind.SHOW, title = "Mad Men"),
+            ),
+        )
+        assertEquals(listOf("Mad Men", "Maps", "Matrix"), hits.map { it.title })
+        assertEquals(listOf(SearchKind.SHOW, SearchKind.APP, SearchKind.MOVIE), hits.map { it.kind })
+    }
+
+    @Test
+    fun diacriticsMatchPlex() {
+        val hits = rankAll("amelie", emptyList(), listOf(plexItem(ratingKey = "1", kind = PlexKind.MOVIE, title = "Amélie")))
+        assertEquals(listOf("Amélie"), hits.map { it.title })
+    }
+
+    @Test
+    fun sameTitleOrdersAppThenMovieThenShow() {
+        val hits = rankAll(
+            "dune",
+            listOf(app("Dune")),
+            listOf(
+                plexItem(ratingKey = "2", kind = PlexKind.SHOW, title = "Dune"),
+                plexItem(ratingKey = "1", kind = PlexKind.MOVIE, title = "Dune"),
+            ),
+        )
+        assertEquals(listOf(SearchKind.APP, SearchKind.MOVIE, SearchKind.SHOW), hits.map { it.kind })
+    }
+
+    @Test
+    fun keysNeverCollide() {
+        val hits = rankAll(
+            "x",
+            listOf(LaunchableApp("42", "Main", "X", true)),
+            listOf(plexItem(ratingKey = "42", kind = PlexKind.MOVIE, title = "X")),
+        )
+        assertEquals(2, hits.map { it.key }.toSet().size)
+        assertEquals(setOf("app:42", "plex:42"), hits.map { it.key }.toSet())
     }
 }

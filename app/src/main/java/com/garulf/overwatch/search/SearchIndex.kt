@@ -1,9 +1,12 @@
 package com.garulf.overwatch.search
 
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.itemKey
 import java.text.Normalizer
 
-enum class SearchKind { APP }
+enum class SearchKind { APP, MOVIE, SHOW }
 
 data class SearchHit(val key: String, val title: String, val kind: SearchKind)
 
@@ -26,14 +29,28 @@ private fun tierOf(title: String, query: String): MatchTier? = when {
     else -> null
 }
 
-fun rankApps(query: String, apps: List<LaunchableApp>): List<SearchHit> {
+fun appHitKey(app: LaunchableApp) = "app:${app.packageName}"
+
+private class Candidate(val title: String, val hit: SearchHit)
+
+private fun searchKindOf(item: PlexItem): SearchKind? = when (item.kind) {
+    PlexKind.MOVIE -> SearchKind.MOVIE
+    PlexKind.SHOW -> SearchKind.SHOW
+    else -> null
+}
+
+fun rankAll(query: String, apps: List<LaunchableApp>, plex: List<PlexItem>): List<SearchHit> {
     val needle = normalize(query)
     if (needle.isEmpty()) return emptyList()
-    return apps
-        .mapNotNull { app ->
-            val title = normalize(app.label)
-            tierOf(title, needle)?.let { tier -> Triple(tier, title, app) }
+    val candidates = apps.map { Candidate(it.label, SearchHit(appHitKey(it), it.label, SearchKind.APP)) } +
+        plex.mapNotNull { item ->
+            searchKindOf(item)?.let { Candidate(item.title, SearchHit(item.itemKey, item.title, it)) }
         }
-        .sortedWith(compareBy({ it.first }, { it.second }))
-        .map { (_, _, app) -> SearchHit(app.packageName, app.label, SearchKind.APP) }
+    return candidates
+        .mapNotNull { candidate ->
+            val title = normalize(candidate.title)
+            tierOf(title, needle)?.let { tier -> Triple(tier, title, candidate.hit) }
+        }
+        .sortedWith(compareBy({ it.first }, { it.second }, { it.third.kind }))
+        .map { it.third }
 }

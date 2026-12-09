@@ -291,10 +291,13 @@ class AppContainer(val context: Context) {
         LibraryViewModel(kind, DEFAULT_PROFILE, plexRepository)
     }
 
-    fun searchViewModelFactory() = SearchViewModel.Factory {
+    fun searchViewModelFactory(openPage: (Page) -> Unit) = SearchViewModel.Factory {
         SearchViewModel(
             apps = appRepository.apps,
+            movies = plexRepository.library(PlexKind.MOVIE, DEFAULT_PROFILE),
+            shows = plexRepository.library(PlexKind.SHOW, DEFAULT_PROFILE),
             launchApp = { appLauncher.launch(it, DEFAULT_PROFILE) },
+            openPage = openPage,
         )
     }
 

@@ -73,7 +73,10 @@ class MainActivity : ComponentActivity() {
 
     private val appsViewModel: AppsViewModel by viewModels { container.appsViewModelFactory() }
 
-    private val searchViewModel: SearchViewModel by viewModels { container.searchViewModelFactory() }
+    private val searchViewModel: SearchViewModel by viewModels {
+        val shell = viewModel
+        container.searchViewModelFactory(openPage = { shell.dispatch(ShellEvent.OpenPage(it)) })
+    }
 
     private val settingsMessage by lazy { TransientMessage(lifecycleScope) }
 
