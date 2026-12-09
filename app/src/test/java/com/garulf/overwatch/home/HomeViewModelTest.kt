@@ -5,6 +5,10 @@ import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.plexItem
+import com.garulf.overwatch.shell.Page
+import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.weather.WeatherState
 import java.time.Duration
@@ -12,6 +16,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -50,6 +55,10 @@ class HomeViewModelTest {
     }
 
     private var appRefreshes = 0
+    private var plexRefreshes = 0
+    private val continueItems = MutableSharedFlow<List<PlexItem>>(replay = 1)
+    private val openedPages = mutableListOf<Page>()
+    private var launched = 0
 
     private fun viewModel() = HomeViewModel(
         apps = apps,
@@ -57,26 +66,32 @@ class HomeViewModelTest {
         appPrefs = prefs,
         weather = weather,
         lowEffects = lowEffects,
-        launchApp = { launchResult },
+        launchApp = { launched++; launchResult },
         refreshWeather = {},
         refreshApps = { appRefreshes++ },
         zone = { ZoneOffset.UTC },
+        continueWatching = continueItems,
+        refreshPlex = { plexRefreshes++ },
+        openPage = { openedPages += it },
+        now = { 1_000L },
     )
 
-    private fun TestScope.subscribed(vm: HomeViewModel) = vm.also {
+    private fun TestScope.subscribed(vm: HomeViewModel, withContinue: Boolean = true) = vm.also {
+        if (withContinue) continueItems.tryEmit(emptyList())
         backgroundScope.launch(Dispatchers.Main) { it.state.collect {} }
         runCurrent()
     }
 
     @Test
     fun shelfUpdatesWhenAppRemoved() = runTest {
+        continueItems.tryEmit(emptyList())
         val vm = subscribed(viewModel())
-        assertEquals(listOf(plex, termux), vm.state.value.shelf?.map { it.app })
+        assertEquals(listOf(plex, termux), vm.state.value.shelf?.map { (it as ShelfEntry).app })
 
         apps.value = listOf(plex)
         runCurrent()
 
-        assertEquals(listOf(plex), vm.state.value.shelf?.map { it.app })
+        assertEquals(listOf(plex), vm.state.value.shelf?.map { (it as ShelfEntry).app })
     }
 
     @Test
@@ -84,7 +99,7 @@ class HomeViewModelTest {
         launchResult = LaunchResult.NotFound
         val vm = subscribed(viewModel())
 
-        vm.launch(ShelfEntry(termux, lastLaunchedAt = null, pinned = false))
+        vm.open(ShelfEntry(termux, lastLaunchedAt = null, pinned = false))
         runCurrent()
         assertEquals("That app is no longer installed.", vm.state.value.message)
 
@@ -100,12 +115,12 @@ class HomeViewModelTest {
         var started = 0
 
         launchResult = LaunchResult.NotFound
-        vm.launch(entry) { started++ }
+        vm.open(entry) { started++ }
         runCurrent()
         assertEquals(0, started)
 
         launchResult = LaunchResult.Started
-        vm.launch(entry) { started++ }
+        vm.open(entry) { started++ }
         runCurrent()
         assertEquals(1, started)
     }
@@ -137,5 +152,65 @@ class HomeViewModelTest {
         val opened = now.minus(Duration.ofHours(2)).toEpochMilli()
         val entry = ShelfEntry(plex, lastLaunchedAt = opened, pinned = false)
         assertEquals("LAST OPENED 2 HRS AGO", viewModel().statLine(entry, now))
+    }
+
+    private fun labelsOf(vm: HomeViewModel) = vm.state.value.shelf?.map {
+        when (it) {
+            is ShelfEntry -> it.app.label
+            is MediaShelfEntry -> "m" + it.item.ratingKey
+        }
+    }
+
+    @Test
+    fun shelfWaitsForContinueWatching() = runTest {
+        val vm = subscribed(viewModel(), withContinue = false)
+        assertNull(vm.state.value.shelf)
+
+        continueItems.tryEmit(emptyList())
+        runCurrent()
+
+        assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+    }
+
+    @Test
+    fun resumeRefreshesContinueWatching() = runTest {
+        val vm = viewModel()
+
+        vm.onResume()
+        runCurrent()
+
+        assertEquals(1, plexRefreshes)
+    }
+
+    @Test
+    fun finishedItemLeavesShelf() = runTest {
+        val vm = subscribed(viewModel())
+        continueItems.tryEmit(listOf(plexItem("9").copy(lastViewedAt = 5_000)))
+        runCurrent()
+        assertEquals(listOf("m9", "Plex", "Termux"), labelsOf(vm))
+
+        continueItems.tryEmit(emptyList())
+        runCurrent()
+
+        assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+    }
+
+    @Test
+    fun openMediaPushesDetails() = runTest {
+        val vm = subscribed(viewModel())
+        var started = 0
+
+        vm.open(MediaShelfEntry(plexItem("9"), lastUsedAt = 1, tag = null)) { started++ }
+        runCurrent()
+
+        assertEquals(listOf<Page>(Page.Details("9")), openedPages)
+        assertEquals(0, launched)
+        assertEquals(0, started)
+    }
+
+    @Test
+    fun mediaStatLineShowsRemainingTime() {
+        val item = plexItem("9").copy(durationMs = 112 * 60_000L)
+        assertEquals("1 HR 52 MIN", viewModel().statLine(MediaShelfEntry(item, 1, null), Instant.EPOCH))
     }
 }

@@ -46,7 +46,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.plex.PlexArt
+import com.garulf.overwatch.plex.PlexArtSizes
+import com.garulf.overwatch.plex.widePath
+import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
+import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.ui.FlatCrossfade
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.QuickTab
@@ -80,6 +85,7 @@ fun HomeScreen(
     val now by rememberMinuteTick()
 
     var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
+    var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var zone by rememberSaveable { mutableStateOf(FocusZone.SHELF) }
     var returnToFirst by rememberSaveable { mutableStateOf(false) }
     var homeHasFocus by remember { mutableStateOf(false) }
@@ -97,13 +103,15 @@ fun HomeScreen(
     val overlayOpenNow by rememberUpdatedState(overlayOpen)
     val shelf = state.shelf
     val selectedEntry = shelf?.getOrNull(selectedIndex)
-    val art by rememberBackdropArt(selectedEntry?.app?.let(::AppBackdrop), backdropLoader, enabled = !state.lowEffects)
+    val backdropSource = remember(selectedEntry) { selectedEntry?.let(::backdropSourceOf) }
+    val art by rememberBackdropArt(backdropSource, backdropLoader, enabled = !state.lowEffects)
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.onResume()
         if (returnToFirst) {
             returnToFirst = false
             selectedIndex = 0
+            selectedKey = null
             zone = FocusZone.SHELF
             shelfFocusRequests++
         }
@@ -116,6 +124,12 @@ fun HomeScreen(
             initialFocusDone = true
             shelfFocusRequests++
         }
+    }
+
+    LaunchedEffect(shelf) {
+        val key = selectedKey ?: return@LaunchedEffect
+        val moved = shelf?.indexOfFirst { it.itemKey == key } ?: -1
+        if (moved >= 0 && moved != selectedIndex) selectedIndex = moved
     }
 
     LaunchedEffect(shelf?.size) {
@@ -164,13 +178,16 @@ fun HomeScreen(
             RecentShelfRow(
                 shelf = shelf,
                 selectedIndex = selectedIndex,
-                onSelect = { selectedIndex = it },
+                onSelect = {
+                    selectedIndex = it
+                    selectedKey = shelf.getOrNull(it)?.itemKey
+                },
                 selectedFocus = capsuleFocus,
                 upFocus = searchFocus,
                 tint = art?.glow ?: OverwatchColors.Pill,
                 imageLoader = imageLoader,
                 onLaunch = { entry ->
-                    viewModel.launch(entry) { returnToFirst = true }
+                    viewModel.open(entry) { returnToFirst = true }
                 },
                 onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
                 onOpenApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
@@ -210,6 +227,11 @@ fun HomeScreen(
     }
 }
 
+private fun backdropSourceOf(item: ShelfItem): BackdropSource? = when (item) {
+    is ShelfEntry -> AppBackdrop(item.app)
+    is MediaShelfEntry -> widePath(item.item)?.let { ImageBackdrop(PlexArt(it, PlexArtSizes.WIDE)) }
+}
+
 private val headingStyle = TextStyle(
     color = OverwatchColors.Text,
     fontSize = 17.sp,
@@ -217,13 +239,18 @@ private val headingStyle = TextStyle(
     shadow = Shadow(color = Color.Black.copy(alpha = 0.35f), blurRadius = 12f),
 )
 
+private fun nowTitle(item: ShelfItem): String = when (item) {
+    is ShelfEntry -> item.app.label
+    is MediaShelfEntry -> mediaTitle(item.item)
+}
+
 @Composable
-private fun NowLine(entry: ShelfEntry?, statLine: (ShelfEntry) -> String, modifier: Modifier) {
+private fun NowLine(entry: ShelfItem?, statLine: (ShelfItem) -> String, modifier: Modifier) {
     FlatCrossfade(targetState = entry, durationMillis = NOW_LINE_FADE_MS, modifier = modifier) {
         if (it == null) return@FlatCrossfade
         Column {
             Text(
-                text = it.app.label,
+                text = nowTitle(it),
                 color = OverwatchColors.Text,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,7 +21,9 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -44,12 +47,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.plex.PlexArt
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexArtSizes
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.posterPath
+import com.garulf.overwatch.plex.widePath
+import com.garulf.overwatch.plex.ui.progressOf
+import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.ui.FlatCrossfade
 import com.garulf.overwatch.ui.theme.FOCUS_MS
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -98,6 +110,101 @@ fun AppCapsule(
             if (wide) WideArt(app, tint, imageLoader) else IconArt(app, imageLoader)
         }
     }
+}
+
+@Composable
+fun MediaCapsule(
+    entry: MediaShelfEntry,
+    selected: Boolean,
+    focused: Boolean,
+    imageLoader: ImageLoader,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val item = entry.item
+    val title = remember(item) { mediaTitle(item) }
+    CapsuleFrame(selected = selected, focused = focused, onClick = onClick, modifier = modifier) {
+        FlatCrossfade(targetState = selected, durationMillis = ART_FADE_MS) { wide ->
+            if (wide) {
+                MediaWideArt(item, title, imageLoader)
+            } else {
+                MediaPosterArt(item, title, imageLoader)
+            }
+        }
+        entry.tag?.let { NewTag(it, Modifier.align(Alignment.TopCenter)) }
+    }
+}
+
+fun mediaTitle(item: PlexItem): String = if (item.kind == PlexKind.EPISODE) item.grandparentTitle ?: item.title else item.title
+
+@Composable
+private fun MediaPosterArt(item: PlexItem, title: String, imageLoader: ImageLoader) {
+    val art = remember(item.thumb, item.grandparentThumb) { posterPath(item)?.let { PlexArt(it, PlexArtSizes.POSTER) } }
+    Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(CAPSULE_WIDTH).fillMaxHeight()) {
+        Text(
+            text = title,
+            color = OverwatchColors.Text,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = 8.dp),
+        )
+        AsyncImage(
+            model = art,
+            contentDescription = title,
+            imageLoader = imageLoader,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+private val titleShade = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))
+
+@Composable
+private fun MediaWideArt(item: PlexItem, title: String, imageLoader: ImageLoader) {
+    val art = remember(item.art, item.thumb, item.grandparentArt) { widePath(item)?.let { PlexArt(it, PlexArtSizes.WIDE) } }
+    val progress = progressOf(item)
+    Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).requiredWidth(CAPSULE_FOCUSED_WIDTH).fillMaxHeight()) {
+        AsyncImage(
+            model = art,
+            contentDescription = title,
+            imageLoader = imageLoader,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(72.dp).background(titleShade))
+        Text(
+            text = title,
+            color = OverwatchColors.Text,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+        )
+        if (progress > 0f) {
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = 0.55f)))
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(3.dp).background(OverwatchColors.Green))
+        }
+    }
+}
+
+@Composable
+private fun NewTag(text: String, modifier: Modifier) {
+    Text(
+        text = text,
+        color = Color.White,
+        fontSize = 7.5.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.1.em,
+        maxLines = 1,
+        modifier = modifier
+            .background(OverwatchColors.Accent, RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
 }
 
 @Composable

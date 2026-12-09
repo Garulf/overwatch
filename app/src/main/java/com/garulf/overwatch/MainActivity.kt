@@ -87,7 +87,10 @@ class MainActivity : ComponentActivity() {
 
     private val pageStores = PageStores()
 
-    private val homeViewModel: HomeViewModel by viewModels { container.homeViewModelFactory() }
+    private val homeViewModel: HomeViewModel by viewModels {
+        val shell = viewModel
+        container.homeViewModelFactory(openPage = { shell.dispatch(ShellEvent.OpenPage(it)) })
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

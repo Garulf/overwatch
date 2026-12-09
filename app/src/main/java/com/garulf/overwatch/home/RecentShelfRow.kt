@@ -9,7 +9,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -27,7 +28,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.IntOffset
 import coil3.ImageLoader
+import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
+import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.ui.flatAlpha
 import com.garulf.overwatch.ui.theme.FOCUS_MS
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -35,34 +38,35 @@ import com.garulf.overwatch.ui.theme.SnapEasing
 
 private val STEP = CAPSULE_WIDTH + CAPSULE_GAP
 private const val PASSED_FADE_MS = 200
-private const val NO_CAPSULE = -1
+private const val EMPTY_CAPSULE_KEY = "empty"
 
 @Composable
 fun RecentShelfRow(
-    shelf: List<ShelfEntry>,
+    shelf: List<ShelfItem>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     selectedFocus: FocusRequester,
     upFocus: FocusRequester,
     tint: Color,
     imageLoader: ImageLoader,
-    onLaunch: (ShelfEntry) -> Unit,
+    onLaunch: (ShelfItem) -> Unit,
     onOpenMenu: () -> Unit,
     onOpenApps: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var focusedIndex by remember { mutableIntStateOf(NO_CAPSULE) }
+    var focusedKey by remember { mutableStateOf<String?>(null) }
     val shift by animateDpAsState(
         targetValue = STEP * selectedIndex,
         animationSpec = tween(FOCUS_MS, easing = SnapEasing),
         label = "shelfShift",
     )
 
+    fun keyAt(index: Int) = shelf.getOrNull(index)?.itemKey ?: EMPTY_CAPSULE_KEY
     val onFocusIndex: (Int) -> Unit = { index ->
-        focusedIndex = index
+        focusedKey = keyAt(index)
         onSelect(index)
     }
-    val onBlurIndex: (Int) -> Unit = { index -> if (focusedIndex == index) focusedIndex = NO_CAPSULE }
+    val onBlurIndex: (Int) -> Unit = { index -> if (focusedKey == keyAt(index)) focusedKey = null }
 
     Row(
         modifier = modifier
@@ -72,28 +76,43 @@ fun RecentShelfRow(
     ) {
         if (shelf.isEmpty()) {
             EmptyCapsule(
-                focused = focusedIndex == 0,
+                focused = focusedKey == EMPTY_CAPSULE_KEY,
                 onClick = onOpenApps,
                 modifier = rememberCapsuleFocus(0, selectedIndex, selectedFocus, upFocus, onFocusIndex, onBlurIndex, onOpenMenu),
             )
         }
         shelf.forEachIndexed { index, entry ->
-            val alpha by animateFloatAsState(
-                targetValue = if (index < selectedIndex) 0f else 1f,
-                animationSpec = tween(PASSED_FADE_MS),
-                label = "passedCapsule",
-            )
-            AppCapsule(
-                app = entry.app,
-                selected = index == selectedIndex,
-                focused = index == focusedIndex,
-                tint = if (index == selectedIndex) tint else OverwatchColors.Pill,
-                imageLoader = imageLoader,
-                onClick = { onLaunch(entry) },
-                modifier = Modifier
+            key(entry.itemKey) {
+                val alpha by animateFloatAsState(
+                    targetValue = if (index < selectedIndex) 0f else 1f,
+                    animationSpec = tween(PASSED_FADE_MS),
+                    label = "passedCapsule",
+                )
+                val capsuleModifier = Modifier
                     .flatAlpha { alpha }
-                    .then(rememberCapsuleFocus(index, selectedIndex, selectedFocus, upFocus, onFocusIndex, onBlurIndex, onOpenMenu)),
-            )
+                    .then(rememberCapsuleFocus(index, selectedIndex, selectedFocus, upFocus, onFocusIndex, onBlurIndex, onOpenMenu))
+                val selected = index == selectedIndex
+                val focused = entry.itemKey == focusedKey
+                when (entry) {
+                    is ShelfEntry -> AppCapsule(
+                        app = entry.app,
+                        selected = selected,
+                        focused = focused,
+                        tint = if (selected) tint else OverwatchColors.Pill,
+                        imageLoader = imageLoader,
+                        onClick = { onLaunch(entry) },
+                        modifier = capsuleModifier,
+                    )
+                    is MediaShelfEntry -> MediaCapsule(
+                        entry = entry,
+                        selected = selected,
+                        focused = focused,
+                        imageLoader = imageLoader,
+                        onClick = { onLaunch(entry) },
+                        modifier = capsuleModifier,
+                    )
+                }
+            }
         }
     }
 }

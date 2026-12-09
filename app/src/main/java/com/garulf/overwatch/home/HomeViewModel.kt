@@ -7,7 +7,14 @@ import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.shell.Page
+import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
+import com.garulf.overwatch.shelf.ShelfItem
+import com.garulf.overwatch.shelf.formatMediaStat
+import com.garulf.overwatch.shelf.mediaShelfEntries
+import com.garulf.overwatch.shelf.mixShelf
 import com.garulf.overwatch.shelf.buildRecentShelf
 import com.garulf.overwatch.shelf.formatLastOpened
 import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
@@ -19,11 +26,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class HomeUiState(
-    val shelf: List<ShelfEntry>?,
+    val shelf: List<ShelfItem>?,
     val weather: WeatherState,
     val lowEffects: Boolean,
     val message: String?,
@@ -41,12 +49,21 @@ class HomeViewModel(
     private val refreshWeather: suspend () -> Unit,
     private val refreshApps: () -> Unit = {},
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    continueWatching: Flow<List<PlexItem>> = flowOf(emptyList()),
+    private val refreshPlex: suspend () -> Unit = {},
+    private val openPage: (Page) -> Unit = {},
+    private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
 
-    private val shelf: Flow<List<ShelfEntry>?> =
-        combine(apps, launchStats, appPrefs) { appList, stats, prefs ->
-            appList?.let { buildRecentShelf(it, stats, prefs) }
+    private val shelf: Flow<List<ShelfItem>?> =
+        combine(apps, launchStats, appPrefs, continueWatching) { appList, stats, prefs, continueItems ->
+            appList?.let {
+                mixShelf(
+                    buildRecentShelf(it, stats, prefs, limit = Int.MAX_VALUE),
+                    mediaShelfEntries(continueItems, stats, now()),
+                )
+            }
         }
 
     val state: StateFlow<HomeUiState> =
@@ -57,7 +74,14 @@ class HomeViewModel(
                 HomeUiState(shelf = null, weather = weather.value, lowEffects = false, message = null),
             )
 
-    fun launch(entry: ShelfEntry, onStarted: () -> Unit = {}) {
+    fun open(item: ShelfItem, onStarted: () -> Unit = {}) {
+        when (item) {
+            is ShelfEntry -> launch(item, onStarted)
+            is MediaShelfEntry -> openPage(Page.Details(item.item.ratingKey))
+        }
+    }
+
+    private fun launch(entry: ShelfEntry, onStarted: () -> Unit) {
         viewModelScope.launch {
             when (launchApp(entry.app)) {
                 LaunchResult.Started -> onStarted()
@@ -69,10 +93,13 @@ class HomeViewModel(
     fun onResume() {
         if (apps.value == null) refreshApps()
         viewModelScope.launch { refreshWeather() }
+        viewModelScope.launch { refreshPlex() }
     }
 
-    fun statLine(entry: ShelfEntry, now: Instant): String =
-        formatLastOpened(entry.lastLaunchedAt?.let(Instant::ofEpochMilli), now, zone())
+    fun statLine(item: ShelfItem, now: Instant): String = when (item) {
+        is ShelfEntry -> formatLastOpened(item.lastLaunchedAt?.let(Instant::ofEpochMilli), now, zone())
+        is MediaShelfEntry -> formatMediaStat(item.item, item.tag)
+    }
 
     class Factory(private val create: () -> HomeViewModel) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

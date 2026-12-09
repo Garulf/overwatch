@@ -3,6 +3,8 @@ package com.garulf.overwatch.shelf
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.plexItem
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -20,4 +22,22 @@ class StatLineTest {
     @Test fun yesterdayBeatsHours() = assertEquals("LAST OPENED YESTERDAY", ago(Duration.ofHours(20)))
     @Test fun days() = assertEquals("LAST OPENED 3 DAYS AGO", ago(Duration.ofDays(3)))
     @Test fun olderUsesDate() = assertEquals("LAST OPENED NOV 28", ago(Duration.ofDays(10)))
+
+    private val min = 60_000L
+
+    private fun episode(offsetMin: Long = 0, season: Int? = 3, number: Int? = 4, lengthMin: Long = 46) =
+        plexItem("1", PlexKind.EPISODE, viewOffsetMs = offsetMin * min)
+            .copy(parentIndex = season, index = number, durationMs = lengthMin * min)
+
+    @Test fun episodeStarted() = assertEquals("S3 · E4 · 18 MIN LEFT", formatMediaStat(episode(offsetMin = 28)))
+    @Test fun episodeNotStarted() = assertEquals("S3 · E4 · 46 MIN", formatMediaStat(episode()))
+    @Test fun episodeWithTag() = assertEquals("S1 · E8 · NEW · 46 MIN", formatMediaStat(episode(season = 1, number = 8), tag = "NEW EPISODE"))
+    @Test fun movieStarted() =
+        assertEquals("1 HR 12 MIN LEFT", formatMediaStat(plexItem("2", viewOffsetMs = 40 * min).copy(durationMs = 112 * min)))
+    @Test fun movieNotStarted() = assertEquals("1 HR 52 MIN", formatMediaStat(plexItem("2").copy(durationMs = 112 * min)))
+    @Test fun missingNumbersDropped() {
+        assertEquals("E4 · 46 MIN", formatMediaStat(episode(season = null)))
+        assertEquals("S3 · 46 MIN", formatMediaStat(episode(number = null)))
+        assertEquals("46 MIN", formatMediaStat(episode(season = null, number = null)))
+    }
 }

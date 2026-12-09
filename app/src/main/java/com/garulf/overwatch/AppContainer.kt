@@ -49,6 +49,7 @@ import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.play.currentMachineId
 import com.garulf.overwatch.plex.play.RoomPlayDefaultStore
 import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
@@ -297,7 +298,7 @@ class AppContainer(val context: Context) {
         )
     }
 
-    fun homeViewModelFactory() = HomeViewModel.Factory {
+    fun homeViewModelFactory(openPage: (Page) -> Unit = {}) = HomeViewModel.Factory {
         HomeViewModel(
             apps = appRepository.apps,
             launchStats = database.launchDao().observe(DEFAULT_PROFILE.value),
@@ -307,6 +308,12 @@ class AppContainer(val context: Context) {
             launchApp = { appLauncher.launch(it, DEFAULT_PROFILE) },
             refreshWeather = { weatherRepository.refreshIfStale() },
             refreshApps = appRepository::refresh,
+            continueWatching = plexRepository.continueWatching(DEFAULT_PROFILE),
+            refreshPlex = {
+                plexRepository.refreshContinue(DEFAULT_PROFILE)
+                plexRepository.refreshLibraries(DEFAULT_PROFILE)
+            },
+            openPage = openPage,
         )
     }
 }
