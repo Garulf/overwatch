@@ -9,7 +9,10 @@ import com.garulf.overwatch.plex.PlexLibrary
 import com.garulf.overwatch.plex.PlexStatus
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,23 +27,31 @@ data class LibraryUiState(
     val continueItems: List<PlexItem>,
     val sort: LibrarySort,
     val status: PlexStatus,
+    val total: Int? = null,
 )
 
 class LibraryViewModel(
     private val kind: PlexKind,
     private val profile: ProfileId,
     private val library: PlexLibrary,
+    private val sortDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val sort = MutableStateFlow(LibrarySort.RECENTLY_ADDED)
     private var refreshJob: Job? = null
 
+    private data class Sorted(val items: List<PlexItem>?, val total: Int?)
+
+    private val sorted = combine(library.library(kind, profile), sort) { items, sort ->
+        Sorted(items?.let { sortLibrary(it, sort) }, items?.size)
+    }.flowOn(sortDispatcher)
+
     val state: StateFlow<LibraryUiState> = combine(
-        library.library(kind, profile),
+        sorted,
         library.continueWatching(profile),
         sort,
         library.status,
-    ) { items, continuing, sort, status ->
-        LibraryUiState(items?.let { sortLibrary(it, sort) }, continueFor(kind, continuing), sort, status)
+    ) { sorted, continuing, sort, status ->
+        LibraryUiState(sorted.items, continueFor(kind, continuing), sort, status, sorted.total)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
@@ -54,8 +65,8 @@ class LibraryViewModel(
     fun onOpen() {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
+            launch { library.refreshContinue(profile) }
             library.refreshLibraries(profile, LIBRARY_OPEN_MAX_AGE_MS)
-            library.refreshContinue(profile)
         }
     }
 

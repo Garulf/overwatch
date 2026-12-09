@@ -43,8 +43,11 @@ class FakePlexLibrary(vararg cached: PlexItem) : PlexLibrary {
         continueRefreshes += maxAgeMs
     }
 
+    var onRefreshLibraries: suspend () -> Unit = {}
+
     override suspend fun refreshLibraries(profile: ProfileId, maxAgeMs: Long) {
         libraryRefreshAges += maxAgeMs
+        onRefreshLibraries()
     }
 
     override suspend fun refreshChildren(ratingKey: String, profile: ProfileId, maxAgeMs: Long) {

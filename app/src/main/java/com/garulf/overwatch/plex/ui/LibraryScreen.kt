@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +34,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -67,9 +70,9 @@ private const val COLUMNS = 7
 private const val FOCUS_ATTEMPTS = 20
 private val POSTER_GRID_WIDTH = 891.dp
 
-fun noteFor(status: PlexStatus): String? = when (status) {
-    PlexStatus.Unreachable -> UNREACHABLE_NOTE
-    PlexStatus.NeedsSignIn -> NEEDS_SIGN_IN_NOTE
+fun noteFor(status: PlexStatus, hasCache: Boolean): String? = when {
+    status == PlexStatus.Unreachable && hasCache -> UNREACHABLE_NOTE
+    status == PlexStatus.NeedsSignIn -> NEEDS_SIGN_IN_NOTE
     else -> null
 }
 
@@ -95,6 +98,16 @@ fun LibraryScreen(
     Library(kind, state, viewModel::setSort, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
 }
 
+private class RestorePoint(var id: String?) {
+    companion object {
+        val Saver = androidx.compose.runtime.saveable.Saver<RestorePoint, String>(
+            save = { it.id ?: "" },
+            restore = { RestorePoint(it.ifEmpty { null }) },
+        )
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Library(
     kind: PlexKind,
@@ -106,26 +119,44 @@ private fun Library(
     onOpenPage: (Page) -> Unit,
 ) {
     val items = state.items.orEmpty()
-    var restoreId by rememberSaveable { mutableStateOf<String?>(null) }
-    var focusedItem by remember { mutableStateOf<PlexItem?>(null) }
+    val restorePoint = rememberSaveable(saver = RestorePoint.Saver) { RestorePoint(null) }
+    val focusedItem = remember { mutableStateOf<PlexItem?>(null) }
+    var lastFocusedId by remember { mutableStateOf<String?>(null) }
     val gridState = rememberLazyGridState()
     val restoreFocus = remember { FocusRequester() }
     val overlayOpenNow by rememberUpdatedState(overlayOpen)
-    val posterIds = items.map { posterId(it) }
-    val continueIds = state.continueItems.map { continueId(it) }
-    val target = restoreId?.takeIf { it in posterIds || it in continueIds }
-        ?: continueIds.firstOrNull() ?: posterIds.firstOrNull()
+    var screenHasFocus by remember { mutableStateOf(false) }
+    val ids = remember(items, state.continueItems) {
+        LibraryIds(items.mapTo(HashSet()) { posterId(it) }, state.continueItems.map { continueId(it) })
+    }
+    val target = remember(ids) { ids.target(restorePoint.id) }
+    val hasTarget = target != null
+    val keepPlace = { restorePoint.id = lastFocusedId }
 
-    LaunchedEffect(items.isEmpty(), state.continueItems.isEmpty()) {
-        if (target == null) return@LaunchedEffect
+    LaunchedEffect(hasTarget) {
+        if (!hasTarget) return@LaunchedEffect
         repeat(FOCUS_ATTEMPTS) {
             withFrameNanos {}
-            if (overlayOpenNow || restoreFocus.requestFocusIfAttached()) return@LaunchedEffect
+            if (overlayOpenNow || screenHasFocus || restoreFocus.requestFocusIfAttached()) return@LaunchedEffect
         }
     }
 
-    Column(Modifier.fillMaxSize().focusGroup()) {
-        Header(kind, items.size, state.sort, onSort, onOpenMenu, focusedItem, state.status)
+    Column(
+        Modifier
+            .fillMaxSize()
+            .onFocusChanged { screenHasFocus = it.hasFocus }
+            .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
+            .focusGroup(),
+    ) {
+        Header(
+            kind = kind,
+            total = state.total,
+            sort = state.sort,
+            onSort = onSort,
+            onOpenMenu = { keepPlace(); onOpenMenu() },
+            focused = focusedItem,
+            note = noteFor(state.status, hasCache = items.isNotEmpty()),
+        )
         LibraryGrid(
             items = items,
             continueItems = state.continueItems,
@@ -133,14 +164,20 @@ private fun Library(
             gridState = gridState,
             restoreFocus = restoreFocus,
             imageLoader = imageLoader,
-            onOpenMenu = onOpenMenu,
-            onOpenPage = onOpenPage,
+            onOpenMenu = { keepPlace(); onOpenMenu() },
+            onOpenPage = { id, page -> restorePoint.id = id; onOpenPage(page) },
             onFocused = { id, item ->
-                restoreId = id
-                focusedItem = item
+                lastFocusedId = id
+                focusedItem.value = item
             },
         )
     }
+}
+
+private class LibraryIds(val posters: Set<String>, val continues: List<String>) {
+    fun target(saved: String?): String? =
+        saved?.takeIf { it in posters || it in continues }
+            ?: continues.firstOrNull() ?: posters.firstOrNull()
 }
 
 private fun posterId(item: PlexItem) = "p:${item.ratingKey}"
@@ -150,14 +187,13 @@ private fun continueId(item: PlexItem) = "c:${item.ratingKey}"
 @Composable
 private fun Header(
     kind: PlexKind,
-    count: Int,
+    total: Int?,
     sort: LibrarySort,
     onSort: (LibrarySort) -> Unit,
     onOpenMenu: () -> Unit,
-    focused: PlexItem?,
-    status: PlexStatus,
+    focused: State<PlexItem?>,
+    note: String?,
 ) {
-    val noun = if (kind == PlexKind.SHOW) "shows" else "films"
     Column(Modifier.padding(start = 27.dp, end = 27.dp, top = 24.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
@@ -166,9 +202,9 @@ private fun Header(
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
             )
-            Text(text = "$count $noun from Plex", color = OverwatchColors.Muted, fontSize = 9.sp)
+            libraryCountLabel(kind, total)?.let { Text(text = it, color = OverwatchColors.Muted, fontSize = 9.sp) }
         }
-        noteFor(status)?.let { Text(text = it, color = OverwatchColors.Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 2.dp)) }
+        note?.let { Text(text = it, color = OverwatchColors.Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 2.dp)) }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 LibrarySort.entries.forEachIndexed { index, option ->
@@ -181,7 +217,8 @@ private fun Header(
 }
 
 @Composable
-private fun FocusedInfo(item: PlexItem?, modifier: Modifier) {
+private fun FocusedInfo(focused: State<PlexItem?>, modifier: Modifier) {
+    val item = focused.value
     Row(modifier, horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
         if (item == null) return@Row
         Text(
@@ -243,7 +280,7 @@ private fun LibraryGrid(
     restoreFocus: FocusRequester,
     imageLoader: ImageLoader,
     onOpenMenu: () -> Unit,
-    onOpenPage: (Page) -> Unit,
+    onOpenPage: (String, Page) -> Unit,
     onFocused: (String, PlexItem) -> Unit,
 ) {
     fun attach(id: String) = if (id == target) Modifier.focusRequester(restoreFocus) else Modifier
@@ -265,7 +302,7 @@ private fun LibraryGrid(
                             ContinueCard(
                                 item = item,
                                 imageLoader = imageLoader,
-                                onClick = { onOpenPage(Page.Details(item.ratingKey)) },
+                                onClick = { onOpenPage(id, Page.Details(item.ratingKey)) },
                                 onFocused = { onFocused(id, item) },
                                 modifier = attach(id).onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { index == 0 }) },
                             )
@@ -280,7 +317,7 @@ private fun LibraryGrid(
             PosterCard(
                 item = item,
                 imageLoader = imageLoader,
-                onClick = { onOpenPage(pageFor(item)) },
+                onClick = { onOpenPage(id, pageFor(item)) },
                 onFocused = { onFocused(id, item) },
                 modifier = attach(id).onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { index % COLUMNS == 0 }) },
             )

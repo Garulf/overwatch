@@ -66,4 +66,30 @@ class LibrarySortTest {
         assertEquals(listOf(film), continueFor(PlexKind.MOVIE, items))
         assertEquals(listOf(episode), continueFor(PlexKind.SHOW, items))
     }
+
+    @Test
+    fun unwatchedShowsWithoutLeafCountsFollowThePinnedRule() {
+        val items = listOf(
+            show("none", leaf = null, viewed = null, addedAt = 3),
+            show("zero", leaf = 0, viewed = 0, addedAt = 2),
+            show("unseen", leaf = 4, viewed = 0, addedAt = 1),
+        )
+        assertEquals(listOf("unseen"), keys(sortLibrary(items, LibrarySort.UNWATCHED)))
+    }
+
+    @Test
+    fun libraryCountLabels() {
+        assertEquals(null, libraryCountLabel(PlexKind.MOVIE, null))
+        assertEquals("1 film from Plex", libraryCountLabel(PlexKind.MOVIE, 1))
+        assertEquals("2 films from Plex", libraryCountLabel(PlexKind.MOVIE, 2))
+        assertEquals("1 show from Plex", libraryCountLabel(PlexKind.SHOW, 1))
+        assertEquals("0 shows from Plex", libraryCountLabel(PlexKind.SHOW, 0))
+    }
+
+    @Test
+    fun unreachableNoteNeedsACache() {
+        assertEquals(null, noteFor(com.garulf.overwatch.plex.PlexStatus.Unreachable, hasCache = false))
+        assertEquals(UNREACHABLE_NOTE, noteFor(com.garulf.overwatch.plex.PlexStatus.Unreachable, hasCache = true))
+        assertEquals(NEEDS_SIGN_IN_NOTE, noteFor(com.garulf.overwatch.plex.PlexStatus.NeedsSignIn, hasCache = false))
+    }
 }

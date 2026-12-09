@@ -17,6 +17,9 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.tv.material3.Text
@@ -75,6 +78,7 @@ class LibraryFocusTest {
     private var menuOpened = 0
     private var signInTapped = 0
     private val opened = mutableListOf<Page>()
+    private val contentFocus = FocusRequester()
     private var openPage by mutableStateOf<Page?>(null)
 
     private fun library(items: List<PlexItem>?, status: PlexStatus = PlexStatus.Ready) =
@@ -92,6 +96,7 @@ class LibraryFocusTest {
         val current = openPage
         if (current == null) {
             holder.SaveableStateProvider("library") {
+                Box(Modifier.focusRequester(contentFocus).focusGroup()) {
                 LibraryScreen(
                     kind = PlexKind.MOVIE,
                     viewModel = viewModel,
@@ -101,6 +106,7 @@ class LibraryFocusTest {
                     onOpenPage = { opened += it; openPage = it },
                     onSignIn = { signInTapped++ },
                 )
+                }
             }
         } else {
             Box(Modifier.testTag(DETAILS_TAG).focusable()) { Text("Details") }
@@ -132,6 +138,17 @@ class LibraryFocusTest {
         press(Key.DirectionLeft)
         assertEquals(1, menuOpened)
         rule.onNodeWithTag(posterTag("1")).assertIsFocused()
+    }
+
+    @Test
+    fun closingTheMenuReturnsFocusToThePosterThatOpenedIt() {
+        show(library(posters))
+        rule.onNodeWithTag(posterTag("8")).requestFocus()
+        press(Key.DirectionLeft)
+        assertEquals(1, menuOpened)
+        rule.runOnIdle { contentFocus.requestFocus() }
+        rule.waitForIdle()
+        rule.onNodeWithTag(posterTag("8")).assertIsFocused()
     }
 
     @Test

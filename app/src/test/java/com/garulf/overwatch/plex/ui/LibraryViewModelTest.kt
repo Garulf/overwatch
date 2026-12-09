@@ -35,7 +35,7 @@ class LibraryViewModelTest {
     }
 
     private fun TestScope.viewModel(library: FakePlexLibrary, kind: PlexKind = PlexKind.MOVIE): LibraryViewModel {
-        val viewModel = LibraryViewModel(kind, profile, library)
+        val viewModel = LibraryViewModel(kind, profile, library, UnconfinedTestDispatcher(testScheduler))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         return viewModel
     }
@@ -92,5 +92,35 @@ class LibraryViewModelTest {
         val viewModel = viewModel(library, PlexKind.SHOW)
         advanceUntilIdle()
         assertEquals(listOf(episode), viewModel.state.value.continueItems)
+    }
+
+    @Test
+    fun totalCountIgnoresTheUnwatchedFilter() = runTest {
+        val library = FakePlexLibrary().apply {
+            libraryItems.value = listOf(plexItem(ratingKey = "a"), plexItem(ratingKey = "b", viewCount = 1))
+        }
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        viewModel.setSort(LibrarySort.UNWATCHED)
+        advanceUntilIdle()
+        assertEquals(1, viewModel.state.value.items?.size)
+        assertEquals(2, viewModel.state.value.total)
+    }
+
+    @Test
+    fun totalIsNullWhileLoading() = runTest {
+        val viewModel = viewModel(FakePlexLibrary())
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.total)
+    }
+
+    @Test
+    fun continueRefreshDoesNotWaitForLibraryPaging() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val library = FakePlexLibrary().apply { onRefreshLibraries = { gate.await() } }
+        viewModel(library)
+        advanceUntilIdle()
+        assertEquals(1, library.continueRefreshes.size)
+        gate.complete(Unit)
     }
 }
