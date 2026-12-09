@@ -58,4 +58,14 @@ class PinOrderTest {
         val changed = setHidden(abc + hidden, "H", hidden = false, profileId = profile)
         assertEquals(listOf(hidden.copy(hidden = false)), changed)
     }
+
+    @Test
+    fun canMoveIsFalseAtTheEnds() {
+        val order = listOf("A", "B", "C")
+        assertEquals(false, canMovePinned(order, "A", -1))
+        assertEquals(true, canMovePinned(order, "A", 1))
+        assertEquals(true, canMovePinned(order, "C", -1))
+        assertEquals(false, canMovePinned(order, "C", 1))
+        assertEquals(false, canMovePinned(order, "Z", 1))
+    }
 }

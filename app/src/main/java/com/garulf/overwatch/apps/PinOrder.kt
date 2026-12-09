@@ -43,3 +43,8 @@ fun setHidden(prefs: List<AppPref>, packageName: String, hidden: Boolean, profil
         ?: AppPref(profileId, packageName, pinned = false, hidden = false, pinOrder = 0)
     return unpinned.filter { it.packageName != packageName } + base.copy(hidden = true)
 }
+
+fun canMovePinned(pinnedOrder: List<String>, packageName: String, delta: Int): Boolean {
+    val from = pinnedOrder.indexOf(packageName)
+    return from >= 0 && from + delta in pinnedOrder.indices
+}
