@@ -1,5 +1,8 @@
 package com.garulf.overwatch.apps
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class LaunchableApp(
     val packageName: String,
     val activityName: String,

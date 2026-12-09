@@ -101,6 +101,96 @@ class AppRepositoryTest {
         assertEquals(listOf("a"), repository.apps.value.orEmpty().map { it.packageName })
     }
 
+    private class FakeCache(var stored: List<LaunchableApp>?) : AppListCache {
+        override fun read() = stored
+        override fun write(apps: List<LaunchableApp>) {
+            stored = apps
+        }
+    }
+
+    @Test
+    fun cachedListIsPublishedBeforeTheSourceIsQueried() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        lateinit var repository: AppRepository
+        var seenAtQuery: List<String>? = null
+        val source = object : AppSource {
+            override fun query(): List<LaunchableApp> {
+                seenAtQuery = repository.apps.value?.map { it.packageName }
+                return listOf(app("fresh"))
+            }
+        }
+        repository = AppRepository(source, TestScope(dispatcher), dispatcher, FakeCache(listOf(app("cached"))))
+
+        repository.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf("cached"), seenAtQuery)
+    }
+
+    @Test
+    fun refreshReplacesCachedListAndStoresIt() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cache = FakeCache(listOf(app("cached")))
+        val repository = AppRepository(FakeSource(listOf(app("fresh"))), TestScope(dispatcher), dispatcher, cache)
+
+        repository.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf("fresh"), repository.apps.value.orEmpty().map { it.packageName })
+        assertEquals(listOf("fresh"), cache.stored.orEmpty().map { it.packageName })
+    }
+
+    @Test
+    fun failingSourceKeepsCachedList() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = object : AppSource {
+            override fun query(): List<LaunchableApp> = throw IllegalStateException("down")
+        }
+        val repository = AppRepository(source, TestScope(dispatcher), dispatcher, FakeCache(listOf(app("cached"))))
+
+        repository.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf("cached"), repository.apps.value.orEmpty().map { it.packageName })
+    }
+
+    @Test
+    fun throwingSourceIsRetriedUntilItPublishes() = runTest {
+        val source = ScriptedSource(
+            listOf(
+                { throw IllegalStateException("not ready") },
+                { throw IllegalStateException("not ready") },
+                { listOf(app("a")) },
+            ),
+        )
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repository = AppRepository(source, TestScope(dispatcher), dispatcher)
+
+        repository.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf("a"), repository.apps.value.orEmpty().map { it.packageName })
+    }
+
+    @Test
+    fun retriesGiveUpAfterTheBackoffSchedule() = runTest {
+        val calls = AtomicInteger()
+        val source = object : AppSource {
+            override fun query(): List<LaunchableApp> {
+                calls.incrementAndGet()
+                throw IllegalStateException("never")
+            }
+        }
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repository = AppRepository(source, TestScope(dispatcher), dispatcher)
+
+        repository.refresh()
+        advanceUntilIdle()
+
+        assertEquals(4, calls.get())
+        assertNull(repository.apps.value)
+    }
+
     private fun awaitTrue(condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 5_000
         while (!condition() && System.currentTimeMillis() < deadline) Thread.sleep(20)

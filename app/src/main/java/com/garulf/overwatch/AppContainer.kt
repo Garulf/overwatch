@@ -8,6 +8,7 @@ import coil3.memory.MemoryCache
 import com.garulf.overwatch.apps.AppArtFetcher
 import com.garulf.overwatch.apps.AppArtKeyer
 import com.garulf.overwatch.apps.AppRepository
+import com.garulf.overwatch.apps.JsonAppListCache
 import com.garulf.overwatch.apps.PackageManagerAppSource
 import com.garulf.overwatch.apps.ui.AppsViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +51,7 @@ class AppContainer(val context: Context) {
         source = PackageManagerAppSource(context),
         scope = applicationScope,
         io = Dispatchers.IO,
+        cache = JsonAppListCache(File(context.filesDir, "app_list.json")),
     )
 
     val database: OverwatchDatabase =
