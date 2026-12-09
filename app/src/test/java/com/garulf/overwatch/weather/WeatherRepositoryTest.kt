@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -43,17 +44,19 @@ class WeatherRepositoryTest {
         override suspend fun forecast(location: GeoLocation, unit: TemperatureUnit): Forecast {
             forecastCalls++
             failure?.let { throw it }
-            return forecast(fetchedAt)
+            return forecast(fetchedAt, location, unit)
         }
         override suspend fun searchPlaces(query: String) = emptyList<GeoLocation>()
     }
+
+    private lateinit var store: SettingsStore
 
     private fun TestScope.repository(
         client: WeatherClient,
         cache: ForecastCache,
         location: GeoLocation?,
     ): WeatherRepository {
-        val store = SettingsStore(
+        store = SettingsStore(
             PreferenceDataStoreFactory.create(
                 scope = CoroutineScope(Dispatchers.IO),
                 produceFile = { File(folder.root, "settings.preferences_pb") },
@@ -66,8 +69,17 @@ class WeatherRepositoryTest {
     }
 
     private companion object {
-        fun forecast(fetchedAt: Long) = Forecast(
+        private val chicagoPlace = GeoLocation("Chicago", "Illinois", "United States", 41.88, -87.63)
+
+        fun forecast(
+            fetchedAt: Long,
+            location: GeoLocation = chicagoPlace,
+            unit: TemperatureUnit = TemperatureUnit.CELSIUS,
+        ) = Forecast(
             fetchedAt = fetchedAt,
+            latitude = location.latitude,
+            longitude = location.longitude,
+            unit = unit,
             current = CurrentWeather(20.0, 0, true),
             hourly = emptyList(),
             daily = emptyList(),
@@ -123,5 +135,77 @@ class WeatherRepositoryTest {
         repo.refreshIfStale()
         advanceUntilIdle()
         assertNull(repo.state.value.forecast)
+    }
+
+    private val berlin = GeoLocation("Berlin", "Berlin", "Germany", 52.52, 13.41)
+
+    private suspend fun TestScope.settle(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (!condition() && System.currentTimeMillis() < deadline) {
+            advanceUntilIdle()
+            withContext(Dispatchers.Default) { Thread.sleep(20) }
+        }
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun cachedForecastForOtherLocationIsHidden() = runTest {
+        val berlinSettingsClient = FakeClient(IOException("offline"))
+        val repo = repository(berlinSettingsClient, FakeCache(forecast(now - minute)), berlin)
+        repo.refreshNow()
+        advanceUntilIdle()
+        assertNull(repo.state.value.forecast)
+    }
+
+    @Test
+    fun cachedForecastForOtherUnitIsHidden() = runTest {
+        val client = FakeClient(IOException("offline"))
+        val repo = repository(client, FakeCache(forecast(now - minute)), chicago)
+        runBlocking { store.setUnit(TemperatureUnit.FAHRENHEIT) }
+        repo.refreshNow()
+        advanceUntilIdle()
+        assertNull(repo.state.value.forecast)
+    }
+
+    @Test
+    fun cachedForecastForOtherLocationIsRefetched() = runTest {
+        val client = FakeClient().apply { fetchedAt = now }
+        val repo = repository(client, FakeCache(forecast(now - minute)), berlin)
+        repo.refreshIfStale()
+        advanceUntilIdle()
+        assertEquals(1, client.forecastCalls)
+        assertEquals(berlin.latitude, repo.state.value.forecast?.latitude)
+    }
+
+    @Test
+    fun firstSettingsEmissionDoesNotFetch() = runTest {
+        val client = FakeClient().apply { fetchedAt = now }
+        val repo = repository(client, FakeCache(forecast(now - minute)), chicago)
+        settle { repo.state.value.forecast != null }
+        assertEquals(0, client.forecastCalls)
+        assertNotNull(repo.state.value.forecast)
+    }
+
+    @Test
+    fun locationChangeTriggersFetch() = runTest {
+        val client = FakeClient().apply { fetchedAt = now }
+        val repo = repository(client, FakeCache(forecast(now - minute)), chicago)
+        settle { repo.state.value.forecast != null }
+        store.setLocation(berlin)
+        settle { repo.state.value.forecast?.latitude == berlin.latitude }
+        assertEquals(1, client.forecastCalls)
+        assertEquals(berlin, repo.state.value.location)
+        assertEquals(berlin.latitude, repo.state.value.forecast?.latitude)
+    }
+
+    @Test
+    fun unitChangeTriggersFetch() = runTest {
+        val client = FakeClient().apply { fetchedAt = now }
+        val repo = repository(client, FakeCache(forecast(now - minute)), chicago)
+        settle { repo.state.value.forecast != null }
+        store.setUnit(TemperatureUnit.FAHRENHEIT)
+        settle { repo.state.value.forecast?.unit == TemperatureUnit.FAHRENHEIT }
+        assertEquals(1, client.forecastCalls)
+        assertEquals(TemperatureUnit.FAHRENHEIT, repo.state.value.forecast?.unit)
     }
 }

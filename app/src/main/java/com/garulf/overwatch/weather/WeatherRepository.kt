@@ -36,14 +36,14 @@ class WeatherRepository(
                 val changed = previous != null &&
                     (previous?.location != current.location || previous?.unit != current.unit)
                 previous = current
-                if (changed) refreshNow() else publish(current, cache.read())
+                if (changed) refreshNow() else publish(current, cachedFor(current))
             }
         }
     }
 
     suspend fun refreshIfStale(maxAgeMs: Long = 15 * 60_000L) {
         val current = settings.settings.first()
-        val cached = cache.read()
+        val cached = cachedFor(current)
         publish(current, cached)
         if (current.location == null) return
         if (cached == null || clock() - cached.fetchedAt > maxAgeMs) fetch(current, cached)
@@ -51,7 +51,7 @@ class WeatherRepository(
 
     suspend fun refreshNow() {
         val current = settings.settings.first()
-        val cached = cache.read()
+        val cached = cachedFor(current)
         publish(current, cached)
         if (current.location != null) fetch(current, cached)
     }
@@ -67,6 +67,11 @@ class WeatherRepository(
         } catch (e: Exception) {
             publish(current, cached)
         }
+    }
+
+    private suspend fun cachedFor(current: LauncherSettings): Forecast? {
+        val location = current.location ?: return null
+        return cache.read()?.takeIf { it.matches(location, current.unit) }
     }
 
     private fun publish(current: LauncherSettings, forecast: Forecast?) {

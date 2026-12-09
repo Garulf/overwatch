@@ -1,5 +1,7 @@
 package com.garulf.overwatch.weather
 
+import com.garulf.overwatch.settings.GeoLocation
+import com.garulf.overwatch.settings.TemperatureUnit
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlinx.serialization.Serializable
@@ -7,6 +9,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class Forecast(
     val fetchedAt: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val unit: TemperatureUnit,
     val current: CurrentWeather,
     val hourly: List<HourWeather>,
     val daily: List<DayWeather>,
@@ -25,6 +30,9 @@ data class HourWeather(
 
 @Serializable
 data class DayWeather(val date: String, val code: Int, val max: Double, val min: Double)
+
+fun Forecast.matches(location: GeoLocation, unit: TemperatureUnit) =
+    latitude == location.latitude && longitude == location.longitude && this.unit == unit
 
 private val hourFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
 

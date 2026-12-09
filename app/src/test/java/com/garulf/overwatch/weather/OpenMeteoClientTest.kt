@@ -105,4 +105,14 @@ class OpenMeteoClientTest {
         assertTrue(hours.first().time.endsWith("T14:00"))
         assertEquals(6, hours.size)
     }
+
+    @Test
+    fun nullTemperaturesAreSkipped() = runTest {
+        val body = resource("forecast.json")
+            .replaceFirst(Regex("(\"hourly\":\\{\"time\":\\[[^\\]]*\\],\"temperature_2m\":\\[)[^,\\]]+"), "$1null")
+        enqueue(body)
+        val forecast = client.forecast(chicago, TemperatureUnit.FAHRENHEIT)
+        assertEquals("2026-12-08T01:00", forecast.hourly.first().time)
+        assertEquals(143, forecast.hourly.size)
+    }
 }
