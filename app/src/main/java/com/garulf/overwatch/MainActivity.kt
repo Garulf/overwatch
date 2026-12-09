@@ -80,6 +80,8 @@ class MainActivity : ComponentActivity() {
                 override fun handleOnBackPressed() = viewModel.dispatch(ShellEvent.Back)
             },
         )
+        // ShellScreen paints the whole window; the theme background would be one more full-screen fill per frame.
+        window.setBackgroundDrawable(null)
         setContent {
             OverwatchTheme {
                 val message by settingsMessage.text.collectAsStateWithLifecycle()
