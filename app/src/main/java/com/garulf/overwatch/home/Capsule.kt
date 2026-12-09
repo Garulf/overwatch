@@ -63,6 +63,8 @@ import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.plex.ui.progressOf
 import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.ui.FlatCrossfade
+import com.garulf.overwatch.ui.RectShadow
+import com.garulf.overwatch.ui.rectShadows
 import com.garulf.overwatch.ui.theme.FOCUS_MS
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SnapEasing

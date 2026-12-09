@@ -1,4 +1,4 @@
-package com.garulf.overwatch.home
+package com.garulf.overwatch.ui
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect

@@ -1,4 +1,4 @@
-package com.garulf.overwatch.home
+package com.garulf.overwatch.ui
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
@@ -22,9 +22,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * A blurred rectangle shadow drawn from gradients, so it costs the same at every size.
- * Compose's dropShadow rasterizes and blurs a new bitmap for every size it sees, which
- * made each frame of the capsule width animation blur two bitmaps on the CPU.
+ * A blurred rectangle shadow drawn from gradients, so it costs a few draw calls at any size.
+ * Compose's dropShadow rasterizes and blurs a bitmap on the CPU instead.
  */
 class RectShadow(
     val color: Color,
@@ -76,7 +75,7 @@ private fun erf(x: Float): Float {
     return if (x < 0f) -magnitude else magnitude
 }
 
-private fun CacheDrawScope.shadowPainter(shadow: RectShadow): DrawScope.() -> Unit {
+internal fun CacheDrawScope.shadowPainter(shadow: RectShadow): DrawScope.() -> Unit {
     val slices = shadowSlices(
         size = size,
         blurRadius = shadow.blurRadius.toPx(),
