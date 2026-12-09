@@ -2,6 +2,8 @@ package com.garulf.overwatch.backup
 
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.settings.PlexSecrets
+import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SettingsStore
 import java.time.Instant
 import kotlinx.coroutines.flow.first
@@ -13,6 +15,7 @@ interface AppPrefStore {
 
 class BackupService(
     private val settings: SettingsStore,
+    private val secrets: SecretStore,
     private val appPrefs: AppPrefStore,
     private val deviceName: () -> String,
     private val clock: () -> Instant,
@@ -29,15 +32,28 @@ class BackupService(
             profiles = profileIds.map { id ->
                 ProfileSection(id, byProfile[id].orEmpty().sortedBy { it.packageName }.map(::toEntry))
             },
-            secrets = if (includeSecrets) SecretsSection() else null,
+            integrations = IntegrationsSection(current.plexServer),
+            secrets = if (includeSecrets) secretsSection() else null,
         )
     }
 
     suspend fun apply(backup: BackupFile) {
-        with(backup.launcher) { settings.replaceAll(location, unit, lowEffects, appsOrder) }
+        with(backup.launcher) { settings.replaceAll(location, unit, lowEffects, appsOrder, backup.integrations.plex) }
+        backup.secrets?.let { secrets.setPlex(it.toPlexSecrets()) }
         backup.profiles.forEach { profile ->
             appPrefs.replaceProfile(profile.id, profile.apps.map { toPref(profile.id, it) })
         }
+    }
+
+    private suspend fun secretsSection(): SecretsSection {
+        val plex = secrets.plex.first()
+        return SecretsSection(plex?.accountToken, plex?.serverToken)
+    }
+
+    private fun SecretsSection.toPlexSecrets(): PlexSecrets? {
+        val account = plexAccountToken?.takeIf { it.isNotEmpty() } ?: return null
+        val server = plexServerToken?.takeIf { it.isNotEmpty() } ?: return null
+        return PlexSecrets(account, server)
     }
 
     private fun toEntry(pref: AppPref) = AppPrefEntry(pref.packageName, pref.pinned, pref.hidden, pref.pinOrder)

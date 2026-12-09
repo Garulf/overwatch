@@ -88,6 +88,7 @@ private fun summaryLines(s: BackupSummary, savedAt: String): List<String> = list
     "${s.profileCount} ${if (s.profileCount == 1) "profile" else "profiles"}",
     "${s.pinnedCount} pinned, ${s.hiddenCount} hidden",
     s.location?.let { "Weather: $it" },
+    s.plexServer?.let { "Plex server: $it" },
     "Sign-ins and keys: ${if (s.includesSecrets) "included" else "not included"}",
 )
 

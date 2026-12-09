@@ -2,14 +2,17 @@ package com.garulf.overwatch.settings
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.garulf.overwatch.plex.PlexServerConfig
 import com.garulf.overwatch.shelf.AppOrder
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import kotlinx.serialization.json.Json
@@ -21,7 +24,10 @@ object SettingsKeys {
 
     val APPS_ORDER = stringPreferencesKey("apps_order")
 
-    val all: List<Preferences.Key<*>> = listOf(LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER)
+    val PLEX_SERVER_JSON = stringPreferencesKey("plex_server_json")
+
+    val all: List<Preferences.Key<*>> =
+        listOf(LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON)
 }
 
 fun resetOnCorruption() = ReplaceFileCorruptionHandler<Preferences> { emptyPreferences() }
@@ -29,13 +35,20 @@ fun resetOnCorruption() = ReplaceFileCorruptionHandler<Preferences> { emptyPrefe
 class SettingsStore(
     private val dataStore: DataStore<Preferences>,
     private val defaultUnit: TemperatureUnit,
+    private val readRetryDelayMs: Long = 1_000,
 ) {
-    val settings: Flow<LauncherSettings> = dataStore.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }.map { prefs ->
+    val settings: Flow<LauncherSettings> = dataStore.data.retryWhen { cause, _ ->
+        if (cause !is IOException) throw cause
+        emit(emptyPreferences())
+        delay(readRetryDelayMs)
+        true
+    }.map { prefs ->
         LauncherSettings(
             location = prefs[SettingsKeys.LOCATION_JSON]?.let(::decodeLocation),
             unit = prefs[SettingsKeys.TEMPERATURE_UNIT]?.let(::decodeUnit) ?: defaultUnit,
             lowEffects = prefs[SettingsKeys.LOW_EFFECTS] ?: false,
             appsOrder = prefs[SettingsKeys.APPS_ORDER]?.let(::decodeAppOrder) ?: AppOrder.A_TO_Z,
+            plexServer = prefs[SettingsKeys.PLEX_SERVER_JSON]?.let(::decodePlexServer),
         )
     }
 
@@ -61,7 +74,17 @@ class SettingsStore(
         dataStore.edit { it[SettingsKeys.APPS_ORDER] = order.name }
     }
 
-    suspend fun replaceAll(location: GeoLocation?, unit: TemperatureUnit, lowEffects: Boolean, appsOrder: AppOrder) {
+    suspend fun setPlexServer(config: PlexServerConfig?) {
+        dataStore.edit { it.writePlexServer(config) }
+    }
+
+    suspend fun replaceAll(
+        location: GeoLocation?,
+        unit: TemperatureUnit,
+        lowEffects: Boolean,
+        appsOrder: AppOrder,
+        plexServer: PlexServerConfig?,
+    ) {
         dataStore.edit { prefs ->
             if (location == null) {
                 prefs.remove(SettingsKeys.LOCATION_JSON)
@@ -71,8 +94,20 @@ class SettingsStore(
             prefs[SettingsKeys.TEMPERATURE_UNIT] = unit.name
             prefs[SettingsKeys.LOW_EFFECTS] = lowEffects
             prefs[SettingsKeys.APPS_ORDER] = appsOrder.name
+            prefs.writePlexServer(plexServer)
         }
     }
+
+    private fun MutablePreferences.writePlexServer(config: PlexServerConfig?) {
+        if (config == null) {
+            remove(SettingsKeys.PLEX_SERVER_JSON)
+        } else {
+            this[SettingsKeys.PLEX_SERVER_JSON] = Json.encodeToString(PlexServerConfig.serializer(), config)
+        }
+    }
+
+    private fun decodePlexServer(json: String): PlexServerConfig? =
+        runCatching { Json.decodeFromString(PlexServerConfig.serializer(), json) }.getOrNull()
 
     private fun decodeAppOrder(name: String): AppOrder? =
         AppOrder.entries.firstOrNull { it.name == name }

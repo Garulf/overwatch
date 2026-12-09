@@ -24,6 +24,8 @@ import com.garulf.overwatch.profile.DEFAULT_PROFILE
 import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
+import com.garulf.overwatch.settings.DeviceIdentity
+import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SettingsStore
 import com.garulf.overwatch.settings.defaultUnitFor
 import com.garulf.overwatch.settings.resetOnCorruption
@@ -45,6 +47,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings", corruptionHandler = resetOnCorruption())
+private val Context.secretsDataStore by preferencesDataStore(name = "secrets", corruptionHandler = resetOnCorruption())
+private val Context.deviceIdentityDataStore by preferencesDataStore(name = "device_identity", corruptionHandler = resetOnCorruption())
 private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache", corruptionHandler = resetOnCorruption())
 
 private const val ART_CACHE_BYTES = 32L * 1024 * 1024
@@ -81,11 +85,15 @@ class AppContainer(val context: Context) {
         defaultUnit = defaultUnitFor(Locale.getDefault()),
     )
 
+    val secretStore = SecretStore(context.secretsDataStore)
+
+    val deviceIdentity = DeviceIdentity(context.deviceIdentityDataStore)
+
     private val deviceName = { Build.MODEL ?: "tv" }
 
     val backupManager by lazy {
         BackupManager(
-            service = BackupService(settingsStore, database.appPrefDao(), deviceName, Instant::now),
+            service = BackupService(settingsStore, secretStore, database.appPrefDao(), deviceName, Instant::now),
             folder = BackupFolder(
                 dir = context.getExternalFilesDir("backups") ?: File(context.filesDir, "backups"),
                 clock = Instant::now,

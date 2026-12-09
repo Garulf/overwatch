@@ -48,7 +48,7 @@ class BackupManager(
             is DecodeResult.TooNew -> ImportResult.TooNew(decoded.version)
             is DecodeResult.Invalid -> ImportResult.Invalid(decoded.reason)
             is DecodeResult.Ok -> {
-                val undo = encode(service.snapshot(includeSecrets = true))
+                val undo = encode(service.snapshot(includeSecrets = decoded.backup.secrets != null))
                 val undoName = withContext(io) { folder.beforeImportName().also { folder.write(it, undo) } }
                 withContext(NonCancellable) { service.apply(decoded.backup) }
                 ImportResult.Applied(undoName)

@@ -14,6 +14,7 @@ data class BackupSummary(
     val hiddenCount: Int,
     val location: String?,
     val includesSecrets: Boolean,
+    val plexServer: String?,
 )
 
 fun summarize(b: BackupFile): BackupSummary {
@@ -26,6 +27,7 @@ fun summarize(b: BackupFile): BackupSummary {
         hiddenCount = apps.count { it.hidden },
         location = b.launcher.location?.displayLabel(),
         includesSecrets = b.secrets != null,
+        plexServer = b.integrations.plex?.name,
     )
 }
 

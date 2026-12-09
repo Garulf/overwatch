@@ -1,12 +1,28 @@
 package com.garulf.overwatch.backup
 
+import com.garulf.overwatch.plex.PlexServerConfig
+import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.shelf.AppOrder
 import java.time.ZoneId
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BackupSummaryTest {
     private val zone = ZoneId.of("America/Chicago")
+
+    @Test
+    fun plexServerNamed() {
+        val backup = BackupFile(
+            2, "2026-01-01T00:00:00Z", "tv",
+            LauncherSection(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z),
+            emptyList(),
+            IntegrationsSection(PlexServerConfig("0123456789abcdef0123456789abcdef01234567", "Test Server", emptyList(), null)),
+        )
+        assertEquals("Test Server", summarize(backup).plexServer)
+        assertNull(summarize(backup.copy(integrations = IntegrationsSection())).plexServer)
+    }
 
     @Test
     fun savedAtShownInLocalTime12h() {

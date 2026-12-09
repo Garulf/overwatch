@@ -2,6 +2,8 @@ package com.garulf.overwatch.backup
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,7 +16,25 @@ class BackupCodecTest {
 
     @Test
     fun newerSchemaRefused() {
-        assertEquals(DecodeResult.TooNew(2), BackupCodec.decode(minimal.format(2, "")))
+        assertEquals(DecodeResult.TooNew(3), BackupCodec.decode(minimal.format(3, "")))
+    }
+
+    @Test
+    fun version1FileImports() {
+        val result = BackupCodec.decode(minimal.format(1, ", \"secrets\": {}")) as DecodeResult.Ok
+        assertNull(result.backup.integrations.plex)
+    }
+
+    @Test
+    fun version3Refused() {
+        assertEquals(DecodeResult.TooNew(3), BackupCodec.decode(minimal.format(3, "")))
+    }
+
+    @Test
+    fun secretsDoNotAppearInToString() {
+        val text = minimal.format(2, ", \"secrets\": {\"plexServerToken\": \"test-server-token\"}")
+        val result = BackupCodec.decode(text) as DecodeResult.Ok
+        assertFalse(result.toString().contains("test-server-token"))
     }
 
     @Test

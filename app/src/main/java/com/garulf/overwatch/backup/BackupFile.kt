@@ -1,11 +1,12 @@
 package com.garulf.overwatch.backup
 
+import com.garulf.overwatch.plex.PlexServerConfig
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.AppOrder
 import kotlinx.serialization.Serializable
 
-const val BACKUP_SCHEMA_VERSION = 1
+const val BACKUP_SCHEMA_VERSION = 2
 
 @Serializable
 data class BackupFile(
@@ -14,6 +15,7 @@ data class BackupFile(
     val device: String,
     val launcher: LauncherSection,
     val profiles: List<ProfileSection>,
+    val integrations: IntegrationsSection = IntegrationsSection(),
     val secrets: SecretsSection? = null,
 )
 
@@ -37,4 +39,12 @@ data class AppPrefEntry(
 )
 
 @Serializable
-class SecretsSection
+data class IntegrationsSection(val plex: PlexServerConfig? = null)
+
+@Serializable
+data class SecretsSection(
+    val plexAccountToken: String? = null,
+    val plexServerToken: String? = null,
+) {
+    override fun toString(): String = "SecretsSection(plexAccountToken=***, plexServerToken=***)"
+}

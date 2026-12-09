@@ -1,5 +1,5 @@
 {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "exportedAt": "2026-01-01T12:00:00Z",
     "device": "ExampleTV",
     "launcher": {
@@ -33,5 +33,18 @@
             ]
         }
     ],
-    "secrets": {}
+    "integrations": {
+        "plex": {
+            "machineId": "0123456789abcdef0123456789abcdef01234567",
+            "name": "Example Server",
+            "connections": [
+                "https://192-168-1-10.example.plex.direct:32400"
+            ],
+            "preferredUri": "https://192-168-1-10.example.plex.direct:32400"
+        }
+    },
+    "secrets": {
+        "plexAccountToken": "PLEX_ACCOUNT_TOKEN_PLACEHOLDER",
+        "plexServerToken": "PLEX_SERVER_TOKEN_PLACEHOLDER"
+    }
 }
