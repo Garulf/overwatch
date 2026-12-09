@@ -20,6 +20,15 @@ import com.garulf.overwatch.data.OverwatchDatabase
 import com.garulf.overwatch.home.BackdropArtLoader
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.networkStatus
+import com.garulf.overwatch.plex.ConnectionProber
+import com.garulf.overwatch.plex.HttpServerProbe
+import com.garulf.overwatch.plex.PlexAccount
+import com.garulf.overwatch.plex.PlexHeaders
+import com.garulf.overwatch.plex.PlexRefreshWorker
+import com.garulf.overwatch.plex.PlexRepository
+import com.garulf.overwatch.plex.PlexServerClient
+import com.garulf.overwatch.plex.PlexTvClient
+import com.garulf.overwatch.plex.RoomPlexCache
 import com.garulf.overwatch.profile.DEFAULT_PROFILE
 import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.shelf.AppLauncher
@@ -43,7 +52,12 @@ import java.time.ZoneId
 import java.util.Locale
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings", corruptionHandler = resetOnCorruption())
@@ -121,6 +135,45 @@ class AppContainer(val context: Context) {
         scope = applicationScope,
     )
 
+    val plexAccount: StateFlow<PlexAccount?> by lazy {
+        combine(settingsStore.settings, secretStore.plex) { settings, secrets ->
+            val server = settings.plexServer
+            if (server != null && secrets != null) PlexAccount(server, secrets) else null
+        }.stateIn(applicationScope, SharingStarted.Lazily, null)
+    }
+
+    private val plexHttp by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val plexHeaders: suspend () -> PlexHeaders = {
+        PlexHeaders(
+            clientId = deviceIdentity.plexClientId(),
+            version = BuildConfig.VERSION_NAME,
+            platformVersion = Build.VERSION.RELEASE ?: "",
+            device = Build.MODEL ?: "tv",
+        )
+    }
+
+    val plexTv by lazy { PlexTvClient(plexHttp, plexHeaders, clock = System::currentTimeMillis) }
+
+    val plexRepository by lazy {
+        PlexRepository(
+            account = plexAccount,
+            serverFor = { uri, token -> PlexServerClient(plexHttp, uri, token, plexHeaders) },
+            tv = plexTv,
+            prober = ConnectionProber(HttpServerProbe(plexHttp, plexHeaders)),
+            cache = RoomPlexCache(database.plexDao()),
+            saveServer = settingsStore::setPlexServer,
+            clock = System::currentTimeMillis,
+            scope = applicationScope,
+            io = Dispatchers.IO,
+        )
+    }
+
     val backdropArtLoader = BackdropArtLoader(context, imageLoader)
 
     val network by lazy { networkStatus(context, applicationScope) }
@@ -129,6 +182,7 @@ class AppContainer(val context: Context) {
         applicationScope.launch(Dispatchers.Default) {
             appRepository.watchPackages(context)
             WeatherRefreshWorker.enqueue(context)
+            PlexRefreshWorker.enqueue(context)
         }
     }
 

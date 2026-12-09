@@ -1,5 +1,6 @@
 package com.garulf.overwatch.plex
 
+import android.util.Log
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +53,9 @@ class PlexTvClient(
 
     private suspend fun <T> send(builder: Request.Builder, serializer: KSerializer<T>): T =
         withContext(Dispatchers.IO) {
-            http.newCall(builder.build()).execute().use { response ->
+            val request = builder.build()
+            Log.d("PlexTv", redact("${request.method} ${request.url.encodedPath}", null))
+            http.newCall(request).execute().use { response ->
                 when {
                     response.code == 401 -> throw PlexUnauthorizedException()
                     !response.isSuccessful -> throw IOException("plex.tv returned ${response.code}")

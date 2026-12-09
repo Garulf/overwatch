@@ -44,6 +44,8 @@ android {
         buildConfig = true
     }
 
+    sourceSets["androidTest"].assets.directories.add("$projectDir/schemas")
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.all { it.systemProperty("overwatch.repoRoot", rootDir.path) }
@@ -94,4 +96,5 @@ dependencies {
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.room.testing)
 }

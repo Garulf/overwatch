@@ -1,0 +1,312 @@
+package com.garulf.overwatch.plex
+
+import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.settings.PlexSecrets
+import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlexRepositoryTest {
+    private val machineId = "0123456789abcdef0123456789abcdef01234567"
+    private val lan = "http://192.168.1.10:32400"
+    private val newLan = "http://192.168.1.20:32400"
+    private val now = 10_000_000L
+    private val profile = DEFAULT_PROFILE
+    private val secrets = PlexSecrets("test-account-token", "test-server-token")
+
+    private fun config(machine: String = machineId) =
+        PlexServerConfig(machine, "Test Server", listOf(lan, "https://192-168-1-10.abc.plex.direct:32400"), lan)
+
+    private class Env {
+        val reachable = mutableSetOf<String>()
+        var failure: IOException? = null
+        var continueItems = listOf(plexItem("1"))
+        var sections = listOf<PlexSection>()
+        var sectionItems = mapOf<String, List<PlexItem>>()
+        var details = mapOf<String, PlexDetail?>()
+        var continueCalls = 0
+        var sectionCalls = 0
+        var setWatchedCalls = 0
+        var resourcesCalls = 0
+        var resources = listOf<PlexResource>()
+        var resourcesFailure: IOException? = null
+        val probed = mutableListOf<String>()
+        val saved = mutableListOf<PlexServerConfig>()
+        val requestedUris = mutableListOf<String>()
+
+        fun server(uri: String) = object : PlexServerApi {
+            private fun guard() {
+                requestedUris += uri
+                if (uri !in reachable) throw IOException("unreachable")
+                failure?.let { throw it }
+            }
+
+            override suspend fun sections(): List<PlexSection> { guard(); sectionCalls++; return sections }
+            override suspend fun sectionItems(section: PlexSection): List<PlexItem> { guard(); return sectionItems.getValue(section.key) }
+            override suspend fun children(ratingKey: String): List<PlexItem> { guard(); return emptyList() }
+            override suspend fun detail(ratingKey: String, includeOnDeck: Boolean): PlexDetail? { guard(); return details[ratingKey] }
+            override suspend fun continueWatching(): List<PlexItem> { guard(); continueCalls++; return continueItems }
+            override suspend fun setWatched(ratingKey: String, watched: Boolean) { guard(); setWatchedCalls++ }
+            override suspend fun selectStreams(partId: Long, audioStreamId: Long?, subtitleStreamId: Long?) { guard() }
+        }
+
+        val tv = object : PlexTvApi {
+            override suspend fun createPin() = error("unused")
+            override suspend fun pollPin(id: Long) = error("unused")
+            override suspend fun resources(accountToken: String): List<PlexResource> {
+                resourcesCalls++
+                resourcesFailure?.let { throw it }
+                return resources
+            }
+        }
+    }
+
+    private class Harness(
+        val env: Env,
+        val cache: InMemoryPlexCache,
+        val account: MutableStateFlow<PlexAccount?>,
+        val repository: PlexRepository,
+    )
+
+    private fun TestScope.harness(
+        account: PlexAccount?,
+        cache: InMemoryPlexCache = InMemoryPlexCache(),
+        env: Env = Env().apply { reachable += lan },
+    ): Harness {
+        val accountFlow = MutableStateFlow(account)
+        val dispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler)
+        val repository = PlexRepository(
+            account = accountFlow,
+            serverFor = { uri, _ -> env.server(uri) },
+            tv = env.tv,
+            prober = ConnectionProber({ uri -> env.probed += uri; if (uri in env.reachable) machineId else null }),
+            cache = cache,
+            saveServer = { env.saved += it },
+            clock = { now },
+            scope = backgroundScope,
+            io = dispatcher,
+        )
+        runCurrent()
+        return Harness(env, cache, accountFlow, repository)
+    }
+
+    private fun signedIn() = PlexAccount(config(), secrets)
+
+    private suspend fun Flow<List<PlexItem>?>.current() = first()
+
+    @Test
+    fun constructionAndObservingDoNotFetch() = runTest {
+        val h = harness(signedIn())
+        listOf(
+            h.repository.continueWatching(profile),
+            h.repository.library(PlexKind.MOVIE, profile),
+            h.repository.children("5", profile),
+        ).forEach { backgroundScope.launch { it.collect {} } }
+        backgroundScope.launch { h.repository.item("1", profile).collect {} }
+        runCurrent()
+        assertEquals(0, h.env.requestedUris.size)
+        assertEquals(0, h.env.probed.size)
+        assertEquals(0, h.env.resourcesCalls)
+    }
+
+    @Test
+    fun signedOutContinueIsEmpty() = runTest {
+        val cache = InMemoryPlexCache().apply { replaceList("owner", ListKeys.CONTINUE, listOf(plexItem("1")), now) }
+        val h = harness(null, cache)
+        assertEquals(emptyList<PlexItem>(), h.repository.continueWatching(profile).first())
+        assertEquals(PlexStatus.SignedOut, h.repository.status.value)
+        h.repository.refreshContinue(profile)
+        assertEquals(0, h.env.continueCalls)
+    }
+
+    @Test
+    fun freshContinueSkipsFetch() = runTest {
+        val cache = InMemoryPlexCache().apply { replaceList("owner", ListKeys.CONTINUE, listOf(plexItem("9")), now - 30_000) }
+        val h = harness(signedIn(), cache)
+        h.repository.refreshContinue(profile, maxAgeMs = 60_000)
+        assertEquals(0, h.env.continueCalls)
+    }
+
+    @Test
+    fun staleContinueRefetches() = runTest {
+        val cache = InMemoryPlexCache().apply { replaceList("owner", ListKeys.CONTINUE, listOf(plexItem("9")), now - 90_000) }
+        val h = harness(signedIn(), cache)
+        h.repository.refreshContinue(profile, maxAgeMs = 60_000)
+        assertEquals(1, h.env.continueCalls)
+        assertEquals(listOf("1"), h.repository.continueWatching(profile).first().map { it.ratingKey })
+        assertEquals(PlexStatus.Ready, h.repository.status.value)
+        assertEquals(lan, h.repository.serverUri.value)
+    }
+
+    @Test
+    fun unreachableServerKeepsCache() = runTest {
+        val cache = InMemoryPlexCache().apply { replaceList("owner", ListKeys.CONTINUE, listOf(plexItem("9")), 0) }
+        val env = Env()
+        val h = harness(signedIn(), cache, env)
+        h.repository.refreshContinue(profile, maxAgeMs = 0)
+        assertEquals(listOf("9"), h.repository.continueWatching(profile).first().map { it.ratingKey })
+        assertEquals(PlexStatus.Unreachable, h.repository.status.value)
+        assertEquals(0, env.continueCalls)
+    }
+
+    @Test
+    fun reprobesThenRediscovers() = runTest {
+        val env = Env().apply {
+            reachable += newLan
+            resources = listOf(
+                PlexResource(
+                    name = "Test Server", provides = "server", owned = true, clientIdentifier = machineId,
+                    connections = listOf(PlexConnection("http", "192.168.1.20", 32400, newLan, local = true)),
+                ),
+            )
+        }
+        val h = harness(signedIn(), env = env)
+        h.repository.refreshContinue(profile)
+        assertEquals(1, env.continueCalls)
+        assertEquals(1, env.resourcesCalls)
+        assertEquals(listOf(newLan), env.saved.map { it.preferredUri })
+        assertEquals(newLan, h.repository.serverUri.value)
+        assertEquals(PlexStatus.Ready, h.repository.status.value)
+    }
+
+    @Test
+    fun rediscoveryFailureIsUnreachable() = runTest {
+        val env = Env().apply { resourcesFailure = IOException("offline") }
+        val h = harness(signedIn(), env = env)
+        h.repository.refreshContinue(profile)
+        assertEquals(PlexStatus.Unreachable, h.repository.status.value)
+        assertTrue(env.saved.isEmpty())
+    }
+
+    @Test
+    fun unauthorizedMarksNeedsSignInKeepsCache() = runTest {
+        val cache = InMemoryPlexCache().apply { replaceList("owner", ListKeys.CONTINUE, listOf(plexItem("9")), 0) }
+        val env = Env().apply { reachable += lan; failure = PlexUnauthorizedException() }
+        val h = harness(signedIn(), cache, env)
+        h.repository.refreshContinue(profile, maxAgeMs = 0)
+        assertEquals(PlexStatus.NeedsSignIn, h.repository.status.value)
+        assertEquals(listOf("9"), h.repository.continueWatching(profile).first().map { it.ratingKey })
+        val requests = env.requestedUris.size
+        h.repository.refreshContinue(profile, maxAgeMs = 0)
+        assertEquals(requests, env.requestedUris.size)
+    }
+
+    @Test
+    fun newSecretsResumeAfterUnauthorized() = runTest {
+        val env = Env().apply { reachable += lan; failure = PlexUnauthorizedException() }
+        val h = harness(signedIn(), env = env)
+        h.repository.refreshContinue(profile)
+        env.failure = null
+        h.account.value = PlexAccount(config(), PlexSecrets("test-account-token", "other-server-token"))
+        runCurrent()
+        assertEquals(PlexStatus.Ready, h.repository.status.value)
+        h.repository.refreshContinue(profile)
+        assertEquals(1, env.continueCalls)
+    }
+
+    @Test
+    fun serverChangeClearsCache() = runTest {
+        val h = harness(signedIn())
+        assertEquals(0, h.cache.clearCount)
+        h.account.value = PlexAccount(config("ffffffffffffffffffffffffffffffffffffffff"), secrets)
+        runCurrent()
+        assertEquals(1, h.cache.clearCount)
+    }
+
+    @Test
+    fun signOutClearsCache() = runTest {
+        val h = harness(signedIn())
+        h.account.value = null
+        runCurrent()
+        assertEquals(1, h.cache.clearCount)
+        assertEquals(PlexStatus.SignedOut, h.repository.status.value)
+    }
+
+    @Test
+    fun concurrentRefreshesFetchOnce() = runTest {
+        val h = harness(signedIn())
+        backgroundScope.launch { h.repository.refreshContinue(profile) }
+        backgroundScope.launch { h.repository.refreshContinue(profile) }
+        runCurrent()
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, h.env.continueCalls)
+    }
+
+    @Test
+    fun librariesMergeSections() = runTest {
+        val env = Env().apply {
+            reachable += lan
+            sections = listOf(
+                PlexSection("1", PlexKind.MOVIE, "Movies"),
+                PlexSection("2", PlexKind.MOVIE, "Kids"),
+                PlexSection("3", PlexKind.SHOW, "Shows"),
+            )
+            sectionItems = mapOf(
+                "1" to listOf(plexItem("a")),
+                "2" to listOf(plexItem("b")),
+                "3" to listOf(plexItem("s", PlexKind.SHOW)),
+            )
+        }
+        val h = harness(signedIn(), env = env)
+        h.repository.refreshLibraries(profile)
+        assertEquals(listOf("a", "b"), h.repository.library(PlexKind.MOVIE, profile).first()?.map { it.ratingKey })
+        assertEquals(listOf("s"), h.repository.library(PlexKind.SHOW, profile).first()?.map { it.ratingKey })
+        assertEquals(1, env.sectionCalls)
+    }
+
+    @Test
+    fun metadataNotFoundIsReported() = runTest {
+        val cache = InMemoryPlexCache().apply { replaceList("owner", ListKeys.library(PlexKind.MOVIE), listOf(plexItem("7")), now) }
+        val env = Env().apply { reachable += lan; details = mapOf("7" to null) }
+        val h = harness(signedIn(), cache, env)
+        assertEquals(ItemRefresh.NotFound, h.repository.refreshItem("7", profile))
+        assertEquals(emptyList<PlexItem>(), h.repository.library(PlexKind.MOVIE, profile).first())
+    }
+
+    @Test
+    fun refreshItemReportsFailedWhenUnreachable() = runTest {
+        val h = harness(signedIn(), env = Env())
+        assertEquals(ItemRefresh.Failed, h.repository.refreshItem("7", profile))
+    }
+
+    @Test
+    fun setWatchedUpdatesCache() = runTest {
+        val item = plexItem("3", viewOffsetMs = 5_000)
+        val cache = InMemoryPlexCache().apply { replaceList("owner", ListKeys.CONTINUE, listOf(item), now) }
+        val h = harness(signedIn(), cache)
+        assertTrue(h.repository.setWatched(item, true, profile))
+        val updated = h.repository.item("3", profile).first()
+        assertEquals(1, updated?.viewCount)
+        assertEquals(0L, updated?.viewOffsetMs)
+        assertEquals(1, h.env.setWatchedCalls)
+        assertEquals(1, h.env.continueCalls)
+    }
+
+    @Test
+    fun setWatchedFailureLeavesCache() = runTest {
+        val item = plexItem("3", viewOffsetMs = 5_000)
+        val cache = InMemoryPlexCache().apply { replaceList("owner", ListKeys.CONTINUE, listOf(item), now) }
+        val h = harness(signedIn(), cache, Env())
+        assertEquals(false, h.repository.setWatched(item, true, profile))
+        assertEquals(5_000L, h.repository.item("3", profile).first()?.viewOffsetMs)
+    }
+
+    @Test
+    fun unsyncedLibraryIsNull() = runTest {
+        val h = harness(signedIn())
+        assertNull(h.repository.library(PlexKind.SHOW, profile).current())
+    }
+}

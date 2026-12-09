@@ -1,5 +1,6 @@
 package com.garulf.overwatch.plex
 
+import android.util.Log
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -107,7 +108,9 @@ class PlexServerClient(
 
     private suspend fun execute(builder: Request.Builder, allowNotFound: Boolean): String? =
         withContext(Dispatchers.IO) {
-            http.newCall(builder.build()).execute().use { response ->
+            val request = builder.build()
+            Log.d("PlexServer", redact("${request.method} ${request.url.encodedPath}", null))
+            http.newCall(request).execute().use { response ->
                 when {
                     response.code == 401 -> throw PlexUnauthorizedException()
                     response.code == 404 && allowNotFound -> null

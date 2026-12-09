@@ -1,0 +1,259 @@
+package com.garulf.overwatch.plex
+
+import android.util.Log
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.PlexSecrets
+import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+sealed interface PlexStatus {
+    data object SignedOut : PlexStatus
+    data object Ready : PlexStatus
+    data object Unreachable : PlexStatus
+    data object NeedsSignIn : PlexStatus
+}
+
+sealed interface ItemRefresh {
+    data class Ok(val detail: PlexDetail) : ItemRefresh
+    data object NotFound : ItemRefresh
+    data object Failed : ItemRefresh
+}
+
+const val CONTINUE_MAX_AGE_MS = 60_000L
+const val LIBRARY_MAX_AGE_MS = 6 * 3_600_000L
+const val CHILDREN_MAX_AGE_MS = 15 * 60_000L
+
+interface PlexLibrary {
+    val status: StateFlow<PlexStatus>
+    val serverUri: StateFlow<String?>
+    fun continueWatching(profile: ProfileId): Flow<List<PlexItem>>
+    fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?>
+    fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?>
+    fun item(ratingKey: String, profile: ProfileId): Flow<PlexItem?>
+    suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long = CONTINUE_MAX_AGE_MS)
+    suspend fun refreshLibraries(profile: ProfileId, maxAgeMs: Long = LIBRARY_MAX_AGE_MS)
+    suspend fun refreshChildren(ratingKey: String, profile: ProfileId, maxAgeMs: Long = CHILDREN_MAX_AGE_MS)
+    suspend fun refreshItem(ratingKey: String, profile: ProfileId, includeOnDeck: Boolean = false): ItemRefresh
+    suspend fun setWatched(item: PlexItem, watched: Boolean, profile: ProfileId): Boolean
+    suspend fun selectStreams(partId: Long, audio: Long?, subtitle: Long?, profile: ProfileId): Boolean
+}
+
+private class Fetched<T>(val value: T)
+
+private const val TAG = "PlexRepository"
+private val LIBRARY_KINDS = listOf(PlexKind.MOVIE, PlexKind.SHOW)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlexRepository(
+    private val account: Flow<PlexAccount?>,
+    private val serverFor: (baseUri: String, token: String) -> PlexServerApi,
+    private val tv: PlexTvApi,
+    private val prober: ConnectionProber,
+    private val cache: PlexCache,
+    private val saveServer: suspend (PlexServerConfig) -> Unit,
+    private val clock: () -> Long,
+    scope: CoroutineScope,
+    private val io: CoroutineDispatcher,
+) : PlexLibrary {
+    private val mutableStatus = MutableStateFlow<PlexStatus>(PlexStatus.SignedOut)
+    override val status: StateFlow<PlexStatus> = mutableStatus
+
+    private val mutableServerUri = MutableStateFlow<String?>(null)
+    override val serverUri: StateFlow<String?> = mutableServerUri
+
+    private val locks = HashMap<String, Mutex>()
+    private var rejected: PlexSecrets? = null
+    private var knownMachineId: String? = null
+
+    init {
+        scope.launch { account.collect(::onAccount) }
+    }
+
+    private suspend fun onAccount(current: PlexAccount?) {
+        if (current == null) {
+            knownMachineId = null
+            rejected = null
+            mutableServerUri.value = null
+            mutableStatus.value = PlexStatus.SignedOut
+            cache.clearAll()
+            return
+        }
+        val machineChanged = knownMachineId != null && knownMachineId != current.server.machineId
+        if (machineChanged) cache.clearAll()
+        if (machineChanged || knownMachineId == null) mutableServerUri.value = current.server.preferredUri
+        knownMachineId = current.server.machineId
+        if (rejected != current.secrets) {
+            rejected = null
+            if (mutableStatus.value is PlexStatus.SignedOut || mutableStatus.value is PlexStatus.NeedsSignIn) {
+                mutableStatus.value = PlexStatus.Ready
+            }
+        }
+    }
+
+    private val signedIn: Flow<Boolean> = account.map { it != null }.distinctUntilChanged()
+
+    override fun continueWatching(profile: ProfileId): Flow<List<PlexItem>> =
+        signedIn.flatMapLatest { if (it) cache.observeList(profile.value, ListKeys.CONTINUE).map { list -> list.orEmpty() } else flowOf(emptyList()) }
+
+    override fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> =
+        observeList(ListKeys.library(kind), profile)
+
+    override fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?> =
+        observeList(ListKeys.children(ratingKey), profile)
+
+    override fun item(ratingKey: String, profile: ProfileId): Flow<PlexItem?> =
+        signedIn.flatMapLatest { if (it) cache.observeItem(profile.value, ratingKey) else flowOf(null) }
+
+    private fun observeList(listKey: String, profile: ProfileId): Flow<List<PlexItem>?> =
+        signedIn.flatMapLatest { if (it) cache.observeList(profile.value, listKey) else flowOf(null) }
+
+    override suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long) {
+        refreshList(ListKeys.CONTINUE, profile, maxAgeMs) { it.continueWatching() }
+    }
+
+    override suspend fun refreshChildren(ratingKey: String, profile: ProfileId, maxAgeMs: Long) {
+        refreshList(ListKeys.children(ratingKey), profile, maxAgeMs) { it.children(ratingKey) }
+    }
+
+    private suspend fun refreshList(
+        listKey: String,
+        profile: ProfileId,
+        maxAgeMs: Long,
+        fetch: suspend (PlexServerApi) -> List<PlexItem>,
+    ) {
+        lockFor(listKey).withLock {
+            if (isFresh(listKey, profile, maxAgeMs)) return
+            val items = withServer(profile, fetch) ?: return
+            cache.replaceList(profile.value, listKey, items.value, clock())
+        }
+    }
+
+    override suspend fun refreshLibraries(profile: ProfileId, maxAgeMs: Long) {
+        lockFor(LIBRARIES_LOCK).withLock {
+            val stale = LIBRARY_KINDS.filterNot { isFresh(ListKeys.library(it), profile, maxAgeMs) }
+            if (stale.isEmpty()) return
+            val fetched = withServer(profile) { api ->
+                val sections = api.sections()
+                stale.associateWith { kind ->
+                    sections.filter { it.kind == kind }.flatMap { api.sectionItems(it) }
+                }
+            } ?: return
+            fetched.value.forEach { (kind, items) -> cache.replaceList(profile.value, ListKeys.library(kind), items, clock()) }
+        }
+    }
+
+    override suspend fun refreshItem(ratingKey: String, profile: ProfileId, includeOnDeck: Boolean): ItemRefresh {
+        val fetched = withServer(profile) { it.detail(ratingKey, includeOnDeck) } ?: return ItemRefresh.Failed
+        val detail = fetched.value
+        if (detail == null) {
+            cache.removeFromLists(profile.value, ratingKey)
+            return ItemRefresh.NotFound
+        }
+        cache.upsertItem(profile.value, detail.item)
+        return ItemRefresh.Ok(detail)
+    }
+
+    override suspend fun setWatched(item: PlexItem, watched: Boolean, profile: ProfileId): Boolean {
+        withServer(profile) { it.setWatched(item.ratingKey, watched) } ?: return false
+        cache.upsertItem(profile.value, item.withWatched(watched))
+        refreshContinue(profile, 0)
+        return true
+    }
+
+    override suspend fun selectStreams(partId: Long, audio: Long?, subtitle: Long?, profile: ProfileId): Boolean =
+        withServer(profile) { it.selectStreams(partId, audio, subtitle) } != null
+
+    private fun PlexItem.withWatched(watched: Boolean) = copy(
+        viewCount = if (watched) maxOf(viewCount, 1) else 0,
+        viewOffsetMs = 0,
+        lastViewedAt = if (watched) clock() else lastViewedAt,
+        viewedLeafCount = if (kind == PlexKind.SHOW) (if (watched) leafCount else 0) else viewedLeafCount,
+    )
+
+    private suspend fun isFresh(listKey: String, profile: ProfileId, maxAgeMs: Long): Boolean {
+        val fetchedAt = cache.fetchedAt(profile.value, listKey) ?: return false
+        return clock() - fetchedAt < maxAgeMs
+    }
+
+    private fun lockFor(key: String): Mutex = synchronized(locks) { locks.getOrPut(key) { Mutex() } }
+
+    private suspend fun <T> withServer(profile: ProfileId, block: suspend (PlexServerApi) -> T): Fetched<T>? {
+        val current = account.first() ?: return null
+        if (current.secrets == rejected) return null
+        val token = current.tokenFor(profile)
+        try {
+            val start = mutableServerUri.value ?: current.server.preferredUri
+            start?.let { attempt(it, token, block) }?.let { return it }
+            reprobe(current.server.connections, current, token, block)?.let { return it }
+            rediscover(current, token, block)?.let { return it }
+        } catch (e: PlexUnauthorizedException) {
+            rejected = current.secrets
+            mutableStatus.value = PlexStatus.NeedsSignIn
+            Log.d(TAG, redact("Plex rejected the token", current.secrets))
+            return null
+        }
+        mutableStatus.value = PlexStatus.Unreachable
+        return null
+    }
+
+    private suspend fun <T> attempt(uri: String, token: String, block: suspend (PlexServerApi) -> T): Fetched<T>? = try {
+        val result = withContext(io) { block(serverFor(uri, token)) }
+        mutableServerUri.value = uri
+        mutableStatus.value = PlexStatus.Ready
+        Fetched(result)
+    } catch (e: PlexUnauthorizedException) {
+        throw e
+    } catch (e: IOException) {
+        null
+    }
+
+    private suspend fun <T> reprobe(
+        candidates: List<String>,
+        current: PlexAccount,
+        token: String,
+        block: suspend (PlexServerApi) -> T,
+    ): Fetched<T>? {
+        val uri = prober.firstReachable(candidates, current.server.machineId) ?: return null
+        val result = attempt(uri, token, block) ?: return null
+        saveIfChanged(current.server, uri)
+        return result
+    }
+
+    private suspend fun <T> rediscover(current: PlexAccount, token: String, block: suspend (PlexServerApi) -> T): Fetched<T>? {
+        val resources = try {
+            tv.resources(current.secrets.accountToken)
+        } catch (e: PlexUnauthorizedException) {
+            throw e
+        } catch (e: IOException) {
+            return null
+        }
+        val match = ownedServers(resources).firstOrNull { it.clientIdentifier == current.server.machineId } ?: return null
+        val candidates = connectionCandidates(match)
+        val uri = prober.firstReachable(candidates, current.server.machineId) ?: return null
+        val result = attempt(uri, token, block) ?: return null
+        saveServer(match.toServerConfig(uri))
+        return result
+    }
+
+    private suspend fun saveIfChanged(server: PlexServerConfig, uri: String) {
+        if (server.preferredUri != uri) saveServer(server.copy(preferredUri = uri))
+    }
+
+    private companion object {
+        const val LIBRARIES_LOCK = "libraries"
+    }
+}
