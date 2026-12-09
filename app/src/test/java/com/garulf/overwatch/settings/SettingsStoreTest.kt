@@ -1,7 +1,12 @@
 package com.garulf.overwatch.settings
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import com.garulf.overwatch.shelf.AppOrder
+import java.io.IOException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -53,5 +58,28 @@ class SettingsStoreTest {
             SettingsKeys.all.map { it.name }.toSet(),
         )
         assertTrue(SettingsKeys.all.size == 4)
+    }
+
+    @Test
+    fun corruptFileResetsToDefaults() = runBlocking {
+        val file = File(folder.root, "corrupt.preferences_pb").apply { writeBytes(byteArrayOf(1, 2, 3, 99, 100)) }
+        val store = SettingsStore(
+            PreferenceDataStoreFactory.create(corruptionHandler = resetOnCorruption(), produceFile = { file }),
+            TemperatureUnit.FAHRENHEIT,
+        )
+        assertEquals(LauncherSettings(null, TemperatureUnit.FAHRENHEIT, false, AppOrder.A_TO_Z), store.settings.first())
+        store.setLowEffects(true)
+        assertEquals(true, store.settings.first().lowEffects)
+    }
+
+    @Test
+    fun unreadableStoreEmitsDefaults() = runBlocking {
+        val broken = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow { throw IOException("disk") }
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+                throw IOException("disk")
+        }
+        val settings = SettingsStore(broken, TemperatureUnit.CELSIUS).settings.first()
+        assertEquals(LauncherSettings(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z), settings)
     }
 }

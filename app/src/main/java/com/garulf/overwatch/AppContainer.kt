@@ -26,6 +26,7 @@ import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import com.garulf.overwatch.settings.SettingsStore
 import com.garulf.overwatch.settings.defaultUnitFor
+import com.garulf.overwatch.settings.resetOnCorruption
 import com.garulf.overwatch.weather.DataStoreForecastCache
 import com.garulf.overwatch.weather.OpenMeteoClient
 import com.garulf.overwatch.weather.WeatherClient
@@ -39,8 +40,8 @@ import okhttp3.OkHttpClient
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.map
 
-private val Context.settingsDataStore by preferencesDataStore(name = "settings")
-private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache")
+private val Context.settingsDataStore by preferencesDataStore(name = "settings", corruptionHandler = resetOnCorruption())
+private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache", corruptionHandler = resetOnCorruption())
 
 private const val ART_CACHE_BYTES = 32L * 1024 * 1024
 

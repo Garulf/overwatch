@@ -1,13 +1,17 @@
 package com.garulf.overwatch.settings
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.garulf.overwatch.shelf.AppOrder
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 import kotlinx.serialization.json.Json
 
 object SettingsKeys {
@@ -20,11 +24,13 @@ object SettingsKeys {
     val all: List<Preferences.Key<*>> = listOf(LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER)
 }
 
+fun resetOnCorruption() = ReplaceFileCorruptionHandler<Preferences> { emptyPreferences() }
+
 class SettingsStore(
     private val dataStore: DataStore<Preferences>,
     private val defaultUnit: TemperatureUnit,
 ) {
-    val settings: Flow<LauncherSettings> = dataStore.data.map { prefs ->
+    val settings: Flow<LauncherSettings> = dataStore.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }.map { prefs ->
         LauncherSettings(
             location = prefs[SettingsKeys.LOCATION_JSON]?.let(::decodeLocation),
             unit = prefs[SettingsKeys.TEMPERATURE_UNIT]?.let(::decodeUnit) ?: defaultUnit,
