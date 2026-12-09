@@ -26,7 +26,7 @@ class OpenMeteoClient(
             .addQueryParameter("latitude", location.latitude.toString())
             .addQueryParameter("longitude", location.longitude.toString())
             .addQueryParameter("current", "temperature_2m,weather_code,is_day")
-            .addQueryParameter("hourly", "temperature_2m,weather_code,precipitation_probability")
+            .addQueryParameter("hourly", "temperature_2m,weather_code,precipitation_probability,is_day")
             .addQueryParameter("daily", "weather_code,temperature_2m_max,temperature_2m_min")
             .addQueryParameter("temperature_unit", unit.apiValue)
             .addQueryParameter("timezone", "auto")
@@ -71,6 +71,7 @@ private data class PlaceDto(
 
 @Serializable
 private data class ForecastDto(
+    @kotlinx.serialization.SerialName("utc_offset_seconds") val utcOffsetSeconds: Int,
     val current: CurrentDto,
     val hourly: HourlyDto,
     val daily: DailyDto,
@@ -80,12 +81,14 @@ private data class ForecastDto(
         latitude = location.latitude,
         longitude = location.longitude,
         unit = unit,
+        utcOffsetSeconds = utcOffsetSeconds,
         current = CurrentWeather(current.temperature, current.code, current.isDay == 1),
         hourly = hourly.time.indices.mapNotNull {
             HourWeather(
                 time = hourly.time[it],
                 temperature = hourly.temperature.getOrNull(it) ?: return@mapNotNull null,
                 code = hourly.code.getOrNull(it) ?: return@mapNotNull null,
+                isDay = (hourly.isDay.getOrNull(it) ?: 1) == 1,
                 precipitationChance = hourly.precipitation.getOrNull(it),
             )
         },
@@ -113,6 +116,7 @@ private data class HourlyDto(
     @kotlinx.serialization.SerialName("temperature_2m") val temperature: List<Double?>,
     @kotlinx.serialization.SerialName("weather_code") val code: List<Int?>,
     @kotlinx.serialization.SerialName("precipitation_probability") val precipitation: List<Int?> = emptyList(),
+    @kotlinx.serialization.SerialName("is_day") val isDay: List<Int?> = emptyList(),
 )
 
 @Serializable

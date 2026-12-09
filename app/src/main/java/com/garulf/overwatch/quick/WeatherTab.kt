@@ -1,5 +1,6 @@
 package com.garulf.overwatch.quick
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -21,11 +23,10 @@ import com.garulf.overwatch.weather.Forecast
 import com.garulf.overwatch.weather.HourWeather
 import com.garulf.overwatch.weather.WeatherState
 import com.garulf.overwatch.weather.label
+import com.garulf.overwatch.weather.localNow
 import com.garulf.overwatch.weather.nextHours
 import com.garulf.overwatch.weather.weatherKind
 import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -63,10 +64,12 @@ private fun ForecastView(forecast: Forecast, now: Long) {
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        nextHours(forecast, LocalDateTime.now(), HOURS_SHOWN).forEach { HourCell(it) }
+        val localNow = forecast.localNow(now)
+        val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
+        nextHours(forecast, localNow, HOURS_SHOWN).forEach { HourCell(it, is24Hour) }
     }
     Column(Modifier.padding(top = 8.dp)) {
-        upcomingDays(forecast, LocalDate.now()).forEach { DayRow(it) }
+        upcomingDays(forecast, forecast.localNow(now).toLocalDate()).forEach { DayRow(it) }
     }
     Text(
         updatedAgo(forecast.fetchedAt, now),
@@ -76,14 +79,11 @@ private fun ForecastView(forecast: Forecast, now: Long) {
     )
 }
 
-private val hourLabel = DateTimeFormatter.ofPattern("h a", Locale.getDefault())
-private val hourParse = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
-
 @Composable
-private fun HourCell(hour: HourWeather) {
+private fun HourCell(hour: HourWeather, is24Hour: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(LocalDateTime.parse(hour.time, hourParse).format(hourLabel), color = OverwatchColors.Muted, fontSize = 8.sp)
-        WeatherGlyph(weatherKind(hour.code), isDay = true, Modifier.padding(vertical = 2.dp).size(20.dp))
+        Text(hourLabel(hour.time, is24Hour), color = OverwatchColors.Muted, fontSize = 8.sp)
+        WeatherGlyph(weatherKind(hour.code), hour.isDay, Modifier.padding(vertical = 2.dp).size(20.dp))
         Text("${hour.temperature.roundToInt()}°", color = OverwatchColors.Text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
     }
 }

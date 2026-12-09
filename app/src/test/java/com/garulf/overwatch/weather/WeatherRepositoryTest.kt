@@ -80,6 +80,7 @@ class WeatherRepositoryTest {
             latitude = location.latitude,
             longitude = location.longitude,
             unit = unit,
+            utcOffsetSeconds = 0,
             current = CurrentWeather(20.0, 0, true),
             hourly = emptyList(),
             daily = emptyList(),

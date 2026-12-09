@@ -3,6 +3,9 @@ package com.garulf.overwatch.quick
 import com.garulf.overwatch.weather.DayWeather
 import com.garulf.overwatch.weather.Forecast
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private const val MINUTE_MS = 60_000L
 private const val MINUTES_PER_HOUR = 60
@@ -17,4 +20,11 @@ fun updatedAgo(fetchedAt: Long, now: Long): String {
         minutes < MINUTES_PER_HOUR -> "Updated $minutes min ago"
         else -> "Updated ${minutes / MINUTES_PER_HOUR} h ago"
     }
+}
+
+private val hourParse = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
+
+fun hourLabel(time: String, is24Hour: Boolean, locale: Locale = Locale.getDefault()): String {
+    val pattern = if (is24Hour) "HH:mm" else "h a"
+    return LocalDateTime.parse(time, hourParse).format(DateTimeFormatter.ofPattern(pattern, locale))
 }

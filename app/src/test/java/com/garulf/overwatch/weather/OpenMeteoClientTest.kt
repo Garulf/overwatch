@@ -50,7 +50,7 @@ class OpenMeteoClientTest {
             "latitude" to "41.88",
             "longitude" to "-87.63",
             "current" to "temperature_2m,weather_code,is_day",
-            "hourly" to "temperature_2m,weather_code,precipitation_probability",
+            "hourly" to "temperature_2m,weather_code,precipitation_probability,is_day",
             "daily" to "weather_code,temperature_2m_max,temperature_2m_min",
             "temperature_unit" to "celsius",
             "timezone" to "auto",
@@ -68,6 +68,34 @@ class OpenMeteoClientTest {
         assertEquals(6, forecast.daily.size)
         assertEquals(1_000L, forecast.fetchedAt)
         assertEquals("2026-12-08T00:00", forecast.hourly.first().time)
+        assertEquals(-21_600, forecast.utcOffsetSeconds)
+    }
+
+    @Test
+    fun hourlyIsDayFollowsTheFixture() = runTest {
+        enqueue(resource("forecast.json"))
+        val hours = client.forecast(chicago, TemperatureUnit.FAHRENHEIT).hourly
+        assertEquals(false, hours.first { it.time.endsWith("T03:00") }.isDay)
+        assertEquals(true, hours.first { it.time.endsWith("T12:00") }.isDay)
+    }
+
+    @Test
+    fun localNowUsesTheLocationsOffsetNotTheDeviceZone() = runTest {
+        enqueue(resource("forecast.json"))
+        val chicagoForecast = client.forecast(chicago, TemperatureUnit.FAHRENHEIT)
+        val instant = java.time.Instant.parse("2026-12-09T02:35:00Z").toEpochMilli()
+        assertEquals(LocalDateTime.parse("2026-12-08T20:35"), chicagoForecast.localNow(instant))
+        val tokyo = chicagoForecast.copy(utcOffsetSeconds = 9 * 3600)
+        assertEquals(LocalDateTime.parse("2026-12-09T11:35"), tokyo.localNow(instant))
+    }
+
+    @Test
+    fun nextHoursForAFarAwayZoneStartsAtThatZonesHour() = runTest {
+        enqueue(resource("forecast.json"))
+        val forecast = client.forecast(chicago, TemperatureUnit.FAHRENHEIT)
+        val instant = java.time.Instant.parse("2026-12-09T02:35:00Z").toEpochMilli()
+        val hours = nextHours(forecast, forecast.localNow(instant))
+        assertEquals("2026-12-08T20:00", hours.first().time)
     }
 
     @Test

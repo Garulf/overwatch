@@ -2,7 +2,9 @@ package com.garulf.overwatch.weather
 
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.TemperatureUnit
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlinx.serialization.Serializable
 
@@ -12,6 +14,7 @@ data class Forecast(
     val latitude: Double,
     val longitude: Double,
     val unit: TemperatureUnit,
+    val utcOffsetSeconds: Int,
     val current: CurrentWeather,
     val hourly: List<HourWeather>,
     val daily: List<DayWeather>,
@@ -25,6 +28,7 @@ data class HourWeather(
     val time: String,
     val temperature: Double,
     val code: Int,
+    val isDay: Boolean,
     val precipitationChance: Int?,
 )
 
@@ -42,3 +46,6 @@ fun nextHours(forecast: Forecast, nowLocal: LocalDateTime, count: Int = 6): List
         .filter { !LocalDateTime.parse(it.time, hourFormat).isBefore(currentHour) }
         .take(count)
 }
+
+fun Forecast.localNow(nowMillis: Long): LocalDateTime =
+    LocalDateTime.ofInstant(Instant.ofEpochMilli(nowMillis), ZoneOffset.ofTotalSeconds(utcOffsetSeconds))
