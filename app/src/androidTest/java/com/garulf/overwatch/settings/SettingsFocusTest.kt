@@ -24,6 +24,13 @@ import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
+import com.garulf.overwatch.home.MessageBar
+import com.garulf.overwatch.ui.TransientMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import androidx.compose.runtime.getValue
@@ -39,6 +46,7 @@ class SettingsFocusTest {
     val rule = createComposeRule()
 
     private val viewModel = ShellViewModel(flowOf(false))
+    private val transientMessage = TransientMessage(CoroutineScope(Dispatchers.Main))
     private val noActions = SettingsActions(
         setUnit = {},
         setLocation = {},
@@ -112,17 +120,21 @@ class SettingsFocusTest {
             backup = backup,
         )
         rule.setContent {
-            ShellScreen(
-                viewModel = viewModel,
-                home = { Text("home-content", Modifier.focusable()) },
-                apps = { Text("apps-content", Modifier.focusable()) },
-                settings = {
-                    SettingsScreen(settings, hidden, ImageLoader.Builder(context).build(), stateful)
-                },
-                quickAccess = { Text("quick-content", Modifier.focusable()) },
-                search = { Text("search-content", Modifier.focusable()) },
-                power = { Text("power-content", Modifier.focusable()) },
-            )
+            Box {
+                ShellScreen(
+                    viewModel = viewModel,
+                    home = { Text("home-content", Modifier.focusable()) },
+                    apps = { Text("apps-content", Modifier.focusable()) },
+                    settings = {
+                        SettingsScreen(settings, hidden, ImageLoader.Builder(context).build(), stateful)
+                    },
+                    quickAccess = { Text("quick-content", Modifier.focusable()) },
+                    search = { Text("search-content", Modifier.focusable()) },
+                    power = { Text("power-content", Modifier.focusable()) },
+                )
+                val message by transientMessage.text.collectAsState()
+                MessageBar(message, Modifier.align(Alignment.BottomCenter))
+            }
         }
         rule.runOnIdle { viewModel.dispatch(ShellEvent.Choose(MenuItem.SETTINGS)) }
         rule.waitForIdle()
@@ -180,9 +192,16 @@ class SettingsFocusTest {
     }
 
     @Test
-    fun downAfterExportLandsOnImport() {
+    fun downAfterAsyncExportWithMessageBarLandsOnImport() {
         showSettings(
-            BackupActions.Unavailable.copy(folderPath = "/backups", export = { "backup.json" }),
+            BackupActions.Unavailable.copy(
+                folderPath = "/backups",
+                export = {
+                    delay(250)
+                    "backup.json"
+                },
+                showMessage = transientMessage::show,
+            ),
         )
         repeat(4) { press(Key.DirectionDown) }
         rule.onNodeWithText(SettingsCategory.BACKUP.label).assertIsFocused()
