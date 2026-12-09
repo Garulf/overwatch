@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.home.TOP_BAR_HEIGHT
 import com.garulf.overwatch.home.WeatherGlyph
 import com.garulf.overwatch.home.bellIcon
 import com.garulf.overwatch.home.circle
@@ -215,7 +216,7 @@ private fun TabBody(
         modifier = modifier
             .width(PanelWidth - RailWidth)
             .fillMaxHeight()
-            .padding(start = 13.dp, end = 13.dp, top = 16.dp)
+            .padding(start = 13.dp, end = 13.dp, top = TOP_BAR_HEIGHT + 8.dp)
             .focusGroup(),
     ) {
         Text(tab.title(), color = OverwatchColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
