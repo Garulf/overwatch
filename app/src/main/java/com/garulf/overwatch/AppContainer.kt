@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.datastore.preferences.preferencesDataStore
 import coil3.ImageLoader
+import coil3.memory.MemoryCache
 import com.garulf.overwatch.apps.AppArtFetcher
 import com.garulf.overwatch.apps.AppArtKeyer
 import com.garulf.overwatch.apps.AppRepository
@@ -40,6 +41,8 @@ import kotlinx.coroutines.flow.map
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache")
 
+private const val ART_CACHE_BYTES = 32L * 1024 * 1024
+
 class AppContainer(val context: Context) {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -63,6 +66,7 @@ class AppContainer(val context: Context) {
             add(AppArtKeyer())
             add(AppArtFetcher.Factory(context))
         }
+        .memoryCache { MemoryCache.Builder().maxSizeBytes(ART_CACHE_BYTES).build() }
         .build()
 
     val settingsStore = SettingsStore(

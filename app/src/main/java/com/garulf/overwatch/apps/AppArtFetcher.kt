@@ -3,10 +3,14 @@ package com.garulf.overwatch.apps
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import coil3.ImageLoader
 import coil3.Image
 import coil3.asImage
+import coil3.size.Dimension
+import kotlin.math.roundToInt
 import coil3.decode.DataSource
 import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
@@ -15,6 +19,25 @@ import coil3.key.Keyer
 import coil3.request.Options
 
 enum class ArtKind { BANNER, ICON }
+
+data class ArtSize(val width: Int, val height: Int)
+
+private val ICON_CAP = ArtSize(160, 160)
+private val BANNER_CAP = ArtSize(774, 362)
+
+private fun ArtKind.cap() = if (this == ArtKind.ICON) ICON_CAP else BANNER_CAP
+
+fun artRasterSize(kind: ArtKind, intrinsicWidth: Int, intrinsicHeight: Int, requested: ArtSize?): ArtSize {
+    val cap = kind.cap()
+    val boundWidth = minOf(cap.width, requested?.width ?: cap.width)
+    val boundHeight = minOf(cap.height, requested?.height ?: cap.height)
+    if (intrinsicWidth <= 0 || intrinsicHeight <= 0) return ArtSize(boundWidth, boundHeight)
+    val scale = minOf(boundWidth.toFloat() / intrinsicWidth, boundHeight.toFloat() / intrinsicHeight)
+    return ArtSize(
+        (intrinsicWidth * scale).roundToInt().coerceAtLeast(1),
+        (intrinsicHeight * scale).roundToInt().coerceAtLeast(1),
+    )
+}
 
 data class AppArtKey(val packageName: String, val kind: ArtKind, val lastUpdateTime: Long) {
     val cacheKey: String get() = "appart:$kind:$packageName:$lastUpdateTime"
@@ -27,10 +50,25 @@ class AppArtKeyer : Keyer<AppArtKey> {
 class AppArtFetcher(
     private val key: AppArtKey,
     private val context: Context,
+    private val options: Options,
 ) : Fetcher {
     override suspend fun fetch(): FetchResult {
         val drawable = loadDrawable() ?: throw NoSuchElementException("No ${key.kind} for ${key.packageName}")
-        return ImageFetchResult(drawable.asImage(), isSampled = false, dataSource = DataSource.DISK)
+        return ImageFetchResult(rasterize(drawable).asImage(), isSampled = true, dataSource = DataSource.DISK)
+    }
+
+    private fun rasterize(drawable: Drawable): Bitmap {
+        val size = artRasterSize(key.kind, drawable.intrinsicWidth, drawable.intrinsicHeight, requestedSize())
+        val bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, size.width, size.height)
+        drawable.draw(Canvas(bitmap))
+        return bitmap
+    }
+
+    private fun requestedSize(): ArtSize? {
+        val width = (options.size.width as? Dimension.Pixels)?.px
+        val height = (options.size.height as? Dimension.Pixels)?.px
+        return if (width != null && height != null) ArtSize(width, height) else null
     }
 
     private fun loadDrawable(): Drawable? {
@@ -51,6 +89,6 @@ class AppArtFetcher(
 
     class Factory(private val context: Context) : Fetcher.Factory<AppArtKey> {
         override fun create(data: AppArtKey, options: Options, imageLoader: ImageLoader): Fetcher =
-            AppArtFetcher(data, context)
+            AppArtFetcher(data, context, options)
     }
 }
