@@ -5,33 +5,28 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.util.LruCache
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.palette.graphics.Palette
 import coil3.ImageLoader
 import coil3.asDrawable
@@ -42,6 +37,7 @@ import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlin.coroutines.coroutineContext
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -56,8 +52,6 @@ private const val BLUR_RADIUS = 6
 private const val CACHE_ENTRIES = 12
 private const val SETTLE_MS = 120L
 private const val CROSSFADE_MS = 300
-private const val GLOW_FADE_MS = 450
-private const val BACKDROP_BRIGHTNESS = 0.35f
 
 class BackdropArtLoader(
     private val context: Context,
@@ -65,8 +59,6 @@ class BackdropArtLoader(
     private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val cache = LruCache<AppArtKey, BackdropArt>(CACHE_ENTRIES)
-
-    fun cached(app: LaunchableApp): BackdropArt? = cache.get(app.artKey(ArtKind.BANNER))
 
     suspend fun load(app: LaunchableApp): BackdropArt? {
         val key = app.artKey(ArtKind.BANNER)
@@ -85,7 +77,8 @@ class BackdropArtLoader(
         val pixels = IntArray(SAMPLE_WIDTH * SAMPLE_HEIGHT)
         sample.getPixels(pixels, 0, SAMPLE_WIDTH, 0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT)
         val blurred = boxBlur(pixels, SAMPLE_WIDTH, SAMPLE_HEIGHT, radius = BLUR_RADIUS)
-        sample.setPixels(blurred, 0, SAMPLE_WIDTH, 0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT)
+        val baked = bakeBackdrop(blurred, SAMPLE_WIDTH, SAMPLE_HEIGHT, glow.toArgb())
+        sample.setPixels(baked, 0, SAMPLE_WIDTH, 0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT)
         return BackdropArt(sample.asImageBitmap(), glow)
     }
 
@@ -127,11 +120,7 @@ fun rememberBackdropArt(app: LaunchableApp?, loader: BackdropArtLoader, enabled:
             art.value = null
             return@LaunchedEffect
         }
-        loader.cached(app)?.let {
-            art.value = it
-            return@LaunchedEffect
-        }
-        delay(SETTLE_MS)
+        if (art.value != null) delay(SETTLE_MS)
         art.value = loader.load(app)
     }
     return art
@@ -139,66 +128,52 @@ fun rememberBackdropArt(app: LaunchableApp?, loader: BackdropArtLoader, enabled:
 
 @Composable
 fun Backdrop(art: BackdropArt?, lowEffects: Boolean, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().background(OverwatchColors.Slate)) {
-        if (lowEffects) {
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(OverwatchColors.Slate, OverwatchColors.Deep)),
-                ),
-            )
-            return@Box
-        }
-        Crossfade(targetState = art?.image, animationSpec = tween(CROSSFADE_MS), label = "backdrop") { image ->
-            if (image != null) {
-                Image(
-                    bitmap = image,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    colorFilter = dimmed,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to OverwatchColors.Slate.copy(alpha = 0.15f),
-                    0.6f to OverwatchColors.Slate.copy(alpha = 0.5f),
-                    1f to OverwatchColors.Slate,
-                ),
-            ),
-        )
-        ShelfGlow(art?.glow)
+    if (lowEffects) {
+        Spacer(modifier.fillMaxSize().background(lowEffectsWash))
+        return
+    }
+    val layers = rememberFadeLayers(art?.image)
+    Spacer(modifier.fillMaxSize().drawBehind { drawLayers(layers) })
+}
+
+private val lowEffectsWash = Brush.verticalGradient(listOf(OverwatchColors.Slate, OverwatchColors.Deep))
+
+private class FadeLayer(val image: ImageBitmap?) {
+    val alpha = Animatable(0f)
+}
+
+@Composable
+private fun rememberFadeLayers(image: ImageBitmap?): List<FadeLayer> {
+    val layers = remember { mutableStateListOf<FadeLayer>() }
+    LaunchedEffect(image) {
+        if (layers.lastOrNull()?.image === image) return@LaunchedEffect
+        val layer = FadeLayer(image)
+        layers += layer
+        layer.alpha.animateTo(1f, tween(CROSSFADE_MS))
+        layers.retainAll { it === layer }
+    }
+    return layers
+}
+
+private fun DrawScope.drawLayers(layers: List<FadeLayer>) {
+    if (layers.firstOrNull()?.alpha?.value != 1f) drawRect(OverwatchColors.Slate)
+    layers.forEach { layer ->
+        val image = layer.image
+        if (image == null) drawRect(OverwatchColors.Slate, alpha = layer.alpha.value)
+        else drawFilling(image, layer.alpha.value)
     }
 }
 
-private val dimmed = ColorFilter.colorMatrix(
-    ColorMatrix().apply { setToScale(BACKDROP_BRIGHTNESS, BACKDROP_BRIGHTNESS, BACKDROP_BRIGHTNESS, 1f) },
-)
-
-@Composable
-private fun ShelfGlow(color: Color?) {
-    val glow by animateColorAsState(
-        targetValue = color ?: Color.Transparent,
-        animationSpec = tween(GLOW_FADE_MS),
-        label = "glow",
+private fun DrawScope.drawFilling(image: ImageBitmap, alpha: Float) {
+    val scale = maxOf(size.width / image.width, size.height / image.height)
+    val sourceWidth = (size.width / scale).roundToInt().coerceIn(1, image.width)
+    val sourceHeight = (size.height / scale).roundToInt().coerceIn(1, image.height)
+    drawImage(
+        image = image,
+        srcOffset = IntOffset((image.width - sourceWidth) / 2, (image.height - sourceHeight) / 2),
+        srcSize = IntSize(sourceWidth, sourceHeight),
+        dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+        alpha = alpha,
+        filterQuality = FilterQuality.Low,
     )
-    Canvas(
-        Modifier
-            .offset(x = (-150).dp, y = 235.dp)
-            .size(width = 600.dp, height = 100.dp),
-    ) {
-        val radius = size.width / 2
-        scale(scaleX = 1f, scaleY = size.height / size.width) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(glow.copy(alpha = glow.alpha * 0.75f), Color.Transparent),
-                    center = center,
-                    radius = radius,
-                ),
-                radius = radius,
-                center = center,
-            )
-        }
-    }
 }
