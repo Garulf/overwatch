@@ -27,6 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -55,6 +60,7 @@ fun TopBar(
     now: Instant,
     searchFocus: FocusRequester,
     downFocus: FocusRequester,
+    onOpenMenu: () -> Unit,
     onSearch: () -> Unit,
     onNotifications: () -> Unit,
     onWeather: () -> Unit,
@@ -66,7 +72,14 @@ fun TopBar(
         horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val search = down.focusProperties { left = FocusRequester.Cancel }.focusRequester(searchFocus)
+        val search = down
+            .focusProperties { left = FocusRequester.Cancel }
+            .focusRequester(searchFocus)
+            .onPreviewKeyEvent { event ->
+                val opensMenu = event.key == Key.DirectionLeft
+                if (opensMenu && event.type == KeyEventType.KeyDown) onOpenMenu()
+                opensMenu
+            }
         TopBarItem(onClick = onSearch, modifier = search) { Glyph(searchIcon) }
         TopBarItem(onClick = onNotifications, modifier = down) { Glyph(bellIcon) }
         Box(Modifier.widthIn(min = 26.dp), contentAlignment = Alignment.Center) { Glyph(networkIcon(network)) }

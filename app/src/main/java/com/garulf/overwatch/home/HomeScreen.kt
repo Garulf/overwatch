@@ -62,6 +62,8 @@ private val HEADING_Y = 37.dp
 private val SHELF_Y = 69.dp
 private val NOW_LINE_X = 25.dp
 private val NOW_LINE_Y = 259.dp
+private val SCRIM_PAD_X = 6.dp
+private val SCRIM_PAD_Y = 3.dp
 private const val NOW_LINE_FADE_MS = 140
 
 @Composable
@@ -103,7 +105,7 @@ fun HomeScreen(
     var initialFocusDone by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(shelf == null) {
         if (shelf == null || overlayOpenNow) return@LaunchedEffect
-        if (!initialFocusDone || !homeHasFocus) {
+        if (!initialFocusDone) {
             initialFocusDone = true
             shelfFocusRequests++
         }
@@ -165,10 +167,11 @@ fun HomeScreen(
                 entry = selectedEntry,
                 statLine = { viewModel.statLine(it, now) },
                 modifier = Modifier
-                    .offset(x = NOW_LINE_X, y = NOW_LINE_Y)
+                    .offset(x = NOW_LINE_X - SCRIM_PAD_X, y = NOW_LINE_Y - SCRIM_PAD_Y)
                     .drawBehind {
                         drawRoundRect(Color.Black.copy(alpha = 0.35f), cornerRadius = CornerRadius(8.dp.toPx()))
-                    },
+                    }
+                    .padding(horizontal = SCRIM_PAD_X, vertical = SCRIM_PAD_Y),
             )
         }
         TopBar(
@@ -177,6 +180,7 @@ fun HomeScreen(
             now = now,
             searchFocus = searchFocus,
             downFocus = capsuleFocus,
+            onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
             onSearch = { onShellEvent(ShellEvent.OpenSearch) },
             onNotifications = { onShellEvent(ShellEvent.OpenQuickAccess(QuickTab.NOTIFICATIONS)) },
             onWeather = { onShellEvent(ShellEvent.OpenQuickAccess(QuickTab.WEATHER)) },

@@ -68,7 +68,9 @@ class AppsFirstVisitTest {
 
         apps.value = listOf(LaunchableApp("com.example.alpha", "Alpha.Main", "Alpha", isLeanback = true))
         rule.waitForIdle()
+        rule.onNodeWithText("Alpha").assertIsFocused()
         rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
+        rule.onNodeWithText("Alpha").assertIsFocused()
     }
 }

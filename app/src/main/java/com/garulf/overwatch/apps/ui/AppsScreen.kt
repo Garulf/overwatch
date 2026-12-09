@@ -79,9 +79,9 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
         if (menuTarget != null || appList.isNullOrEmpty()) return@LaunchedEffect
         repeat(TILE_FOCUS_ATTEMPTS) {
             withFrameNanos {}
-            if (overlayOpenNow || (tileFocusPlaced && screenHasFocus)) return@LaunchedEffect
-            val attached = runCatching { tileFocus.requestFocus() }.isSuccess
-            if (attached) {
+            if (overlayOpenNow || screenHasFocus && tileFocusPlaced) return@LaunchedEffect
+            val placed = runCatching { tileFocus.requestFocus() }.getOrDefault(false)
+            if (placed) {
                 tileFocusPlaced = true
                 return@LaunchedEffect
             }
