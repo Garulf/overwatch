@@ -115,7 +115,7 @@ class BackdropArtLoader(
     private fun glowColor(bitmap: Bitmap): Color {
         val palette = Palette.from(bitmap).generate()
         val rgb = palette.vibrantSwatch?.rgb ?: palette.dominantSwatch?.rgb ?: return OverwatchColors.Accent
-        return Color(rgb)
+        return clampGlow(Color(rgb))
     }
 }
 
