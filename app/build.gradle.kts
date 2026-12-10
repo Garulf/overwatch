@@ -55,6 +55,10 @@ android {
             it.systemProperty("java.io.tmpdir", jvmTmp.path)
             it.systemProperty("overwatch.repoRoot", rootDir.path)
             it.systemProperty("roborazzi.test.record", "true")
+            it.useJUnit {
+                val screenshots = "com.garulf.overwatch.screenshots.ScreenshotTest"
+                if (providers.gradleProperty("screenshots").isPresent) includeCategories(screenshots) else excludeCategories(screenshots)
+            }
         }
     }
 }

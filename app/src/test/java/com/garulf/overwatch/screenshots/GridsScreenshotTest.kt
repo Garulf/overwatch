@@ -5,14 +5,12 @@ import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.requestFocus
-import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.apps.ui.AppsScreen
@@ -37,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -46,9 +45,9 @@ private const val HOUR = 3_600_000L
 private const val MINUTE = 60_000L
 private val NOW = System.currentTimeMillis()
 private const val OUT_DIR = "build/outputs/roborazzi"
-private val MENU_RAIL = 56.dp
 
 /** Renders Apps, Movies, TV Shows and Settings at 1920x1080 with code-drawn art; writes PNGs only. */
+@Category(ScreenshotTest::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
@@ -153,7 +152,7 @@ class GridsScreenshotTest {
 
     private fun render(content: @androidx.compose.runtime.Composable () -> Unit) {
         leaveTouchMode()
-        compose.setContent { OverwatchTheme { Box(Modifier.fillMaxSize().background(OverwatchColors.Background).padding(start = MENU_RAIL)) { content() } } }
+        compose.setContent { OverwatchTheme { Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) { content() } } }
         settle()
     }
 

@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -42,6 +43,7 @@ private const val OUT_DIR = "build/outputs/roborazzi"
  * Renders Home at the TV's 1920x1080 (960x540 dp at 2 px per dp) with code-drawn art, for
  * comparing against the SteamOS references by eye. Writes PNGs only; it asserts nothing.
  */
+@Category(ScreenshotTest::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")

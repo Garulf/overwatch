@@ -32,6 +32,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.Instant
 import org.junit.Rule
 import org.junit.Test
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -43,6 +44,7 @@ private val NOW = System.currentTimeMillis()
 private const val OUT_DIR = "build/outputs/roborazzi"
 
 /** Renders the Plex details page and show page at 1920x1080 with code-drawn art; writes PNGs only. */
+@Category(ScreenshotTest::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
