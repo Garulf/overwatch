@@ -37,9 +37,6 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
-internal val RowFocusFill = Color(0xFFE4EAEF)
-internal val RowFocusText = Color(0xFF101820)
-
 val SPLIT_BUTTON_HEIGHT = 45.dp
 val SPLIT_MAIN_WIDTH = 200.dp
 private val SEGMENT_CORNER = 2.dp

@@ -33,12 +33,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.modal.RowFocusFill
+import com.garulf.overwatch.ui.modal.RowFocusText
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private val PanelFill = Color(0xFF1F252C)
-private val RowFocusFill = Color(0xFFE4EAEF)
-private val RowFocusText = Color(0xFF101820)
 private val LABEL_WIDTH = 150.dp
 
 const val PROPERTIES_CLOSE_TAG = "properties-close"

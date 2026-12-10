@@ -41,12 +41,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.withFrameNanos
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.split.RowFocusFill
-import com.garulf.overwatch.ui.split.RowFocusText
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 data class ModalRow<T>(val value: T, val label: String, val tag: String? = null, val checked: Boolean = false)
+
+internal val RowFocusFill = Color(0xFFE4EAEF)
+internal val RowFocusText = Color(0xFF101820)
 
 const val CHOICE_MODAL_TAG = "choice-modal"
 
@@ -141,6 +142,8 @@ fun <T> ChoiceModal(
     }
 }
 
+internal fun checkmarkColor(accent: Color, focused: Boolean): Color = if (focused) RowFocusText else accent
+
 @Composable
 private fun ChoiceRow(label: String, tag: String?, checked: Boolean, reserveCheckColumn: Boolean, onClick: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
@@ -159,7 +162,7 @@ private fun ChoiceRow(label: String, tag: String?, checked: Boolean, reserveChec
         if (reserveCheckColumn) {
             Text(
                 if (checked) CHECKMARK else "",
-                color = if (focused) RowFocusText else LocalAccent.current,
+                color = checkmarkColor(LocalAccent.current, focused),
                 fontSize = 11.sp,
                 modifier = Modifier.width(12.dp),
             )

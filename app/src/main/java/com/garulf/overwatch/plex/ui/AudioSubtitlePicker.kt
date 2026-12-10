@@ -35,13 +35,13 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.plex.PlexStream
 import com.garulf.overwatch.plex.StreamKind
+import com.garulf.overwatch.ui.modal.RowFocusFill
+import com.garulf.overwatch.ui.modal.RowFocusText
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private val PanelFill = Color(0xFF1F252C)
 private val PanelBorder = OverwatchColors.Segment
-private val RowFocusFill = Color(0xFFE4EAEF)
-private val RowFocusText = Color(0xFF101820)
 
 const val OFF_SUBTITLE_ID = 0L
 
