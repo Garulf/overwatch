@@ -128,6 +128,7 @@ private fun SharingContent(session: ShareSession, actions: ShareActions, windowM
                     Text(session.code, color = OverwatchColors.AccentLight, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
                 }
                 Text(session.status.label, color = statusColor(session.status), fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+                session.lastResult?.let { Text(it, color = OverwatchColors.Text, fontSize = 12.sp) }
                 Text("Back stops sharing.", color = OverwatchColors.Dim, fontSize = 9.sp)
             }
             if (url != null) QrImage(url)
@@ -151,7 +152,7 @@ internal fun PendingUploadDialogs(session: ShareSession, actions: ShareActions) 
             preview = ready.second,
             onImport = {
                 session.clearUpload()
-                scope.launch { applyUpload(actions, ready.second) }
+                scope.launch { applyUpload(session, actions, ready.second) }
             },
             onCancel = session::clearUpload,
         )
@@ -167,14 +168,14 @@ internal fun PendingUploadDialogs(session: ShareSession, actions: ShareActions) 
             parse = channelsReady.second,
             onAdd = {
                 session.clearChannels()
-                scope.launch { applyChannels(actions, channelsReady.second.seeds) }
+                scope.launch { applyChannels(session, actions, channelsReady.second.seeds) }
             },
             onCancel = session::clearChannels,
         )
     }
 }
 
-private suspend fun applyChannels(actions: ShareActions, seeds: List<ChannelSeed>) {
+private suspend fun applyChannels(session: ShareSession, actions: ShareActions, seeds: List<ChannelSeed>) {
     val message = try {
         channelAddMessage(actions.addChannels(seeds))
     } catch (e: CancellationException) {
@@ -182,10 +183,11 @@ private suspend fun applyChannels(actions: ShareActions, seeds: List<ChannelSeed
     } catch (e: Exception) {
         "Couldn't add those channels"
     }
+    session.report(message)
     actions.showMessage(message)
 }
 
-private suspend fun applyUpload(actions: ShareActions, decoded: DecodeResult) {
+private suspend fun applyUpload(session: ShareSession, actions: ShareActions, decoded: DecodeResult) {
     val message = try {
         when (val result = actions.import(decoded)) {
             is ImportResult.Applied -> "Imported. Undo with ${result.undoFile}"
@@ -197,6 +199,7 @@ private suspend fun applyUpload(actions: ShareActions, decoded: DecodeResult) {
     } catch (e: Exception) {
         "Couldn't import that file"
     }
+    session.report(message)
     actions.showMessage(message)
 }
 

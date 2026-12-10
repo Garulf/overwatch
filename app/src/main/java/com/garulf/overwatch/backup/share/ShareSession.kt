@@ -28,16 +28,20 @@ class ShareSession(
         private set
     var url by mutableStateOf<String?>(null)
         private set
+    var lastResult by mutableStateOf<String?>(null)
+        private set
 
     private val server = BackupShareServer(
         gate = ShareGate(code),
         backupText = backupText,
         fileName = fileName,
         onUpload = { text ->
+            lastResult = null
             uploadedText = text
             status = ShareStatus.UPLOADED
         },
         onChannels = { text ->
+            lastResult = null
             uploadedChannels = text
             status = ShareStatus.CHANNELS_RECEIVED
         },
@@ -56,6 +60,10 @@ class ShareSession(
         server.stop()
         url = null
         status = ShareStatus.STOPPED
+    }
+
+    fun report(message: String) {
+        lastResult = message
     }
 
     fun clearUpload() {
