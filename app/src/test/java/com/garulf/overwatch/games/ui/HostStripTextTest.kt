@@ -86,11 +86,12 @@ class HostStripTextTest {
         fun played(at: String) = tf2.copy(playtime2WeeksMin = 0, lastPlayedAt = java.time.Instant.parse(at).toEpochMilli())
         assertEquals("LAST TWO WEEKS: 3.6 HRS", gameStatLine(tf2, now, zone))
         assertEquals("NOT PLAYED YET", gameStatLine(tf2.copy(playtimeForeverMin = 0, playtime2WeeksMin = 0, lastPlayedAt = null), now, zone))
-        assertEquals("LAST PLAYED TODAY", gameStatLine(played("2026-12-09T01:00:00Z"), now, zone))
+        assertEquals("LAST PLAYED 11 HRS AGO", gameStatLine(played("2026-12-09T01:00:00Z"), now, zone))
         assertEquals("LAST PLAYED YESTERDAY", gameStatLine(played("2026-12-08T09:00:00Z"), now, zone))
         assertEquals("LAST PLAYED 3 DAYS AGO", gameStatLine(played("2026-12-06T09:00:00Z"), now, zone))
-        assertEquals("LAST PLAYED 30 DAYS AGO", gameStatLine(played("2026-11-09T09:00:00Z"), now, zone))
-        assertEquals("LAST PLAYED NOV 8", gameStatLine(played("2026-11-08T09:00:00Z"), now, zone))
+        assertEquals("LAST PLAYED 6 DAYS AGO", gameStatLine(played("2026-12-02T13:00:00Z"), now, zone))
+        assertEquals("LAST PLAYED DEC 2", gameStatLine(played("2026-12-02T11:00:00Z"), now, zone))
+        assertEquals("LAST PLAYED NOV 9", gameStatLine(played("2026-11-09T09:00:00Z"), now, zone))
         assertNull(gameStatLine(null, now, zone))
     }
 

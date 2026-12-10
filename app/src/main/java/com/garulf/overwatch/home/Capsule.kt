@@ -101,7 +101,10 @@ fun MediaCapsule(
     }
 }
 
-/** A game on the shelf or in search. [tag] is set only where the kind needs saying, as in search. */
+/**
+ * A game on the shelf or in search. The wide Steam header carries its own logo, so it gets no title overlay.
+ * [tag] is set only where the kind needs saying, as in search.
+ */
 @Composable
 fun GameCapsule(
     entry: GameEntry,
@@ -124,14 +127,14 @@ fun GameCapsule(
 
 @Composable
 private fun BoxScope.GameHeaderArt(entry: GameEntry, imageLoader: ImageLoader) {
+    val model = remember(entry.steam?.appId) { entry.steam?.let { SteamArt(it.appId, SteamArtKind.HEADER) } }
     AsyncImage(
-        model = entry.steam?.let { SteamArt(it.appId, SteamArtKind.HEADER) },
+        model = model,
         contentDescription = entry.title,
         imageLoader = imageLoader,
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
     )
-    GameHeroTitle(entry.title)
 }
 
 /** Host-only apps have no header: the cached host art sits centred on the card, the title at the foot. */

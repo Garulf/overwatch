@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -69,7 +70,7 @@ class HomeViewModel(
     private val message = TransientMessage(viewModelScope)
 
     private val shelf: Flow<List<ShelfItem>?> =
-        combine(apps, launchStats, appPrefs, continueWatching, games.catch { emit(null) }) { appList, stats, prefs, continueItems, gameList ->
+        combine(apps, launchStats, appPrefs, continueWatching, games.catch { emit(null) }.onStart { emit(null) }) { appList, stats, prefs, continueItems, gameList ->
             appList?.let {
                 val at = now()
                 mixShelf(

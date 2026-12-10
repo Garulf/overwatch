@@ -65,6 +65,7 @@ class HomeViewModelTest {
     private val openedPages = mutableListOf<Page>()
     private var launched = 0
     private val gameList = MutableStateFlow<List<GameEntry>?>(emptyList())
+    private var gamesFlow: kotlinx.coroutines.flow.Flow<List<GameEntry>?> = gameList
     private val steamRefreshes = mutableListOf<Boolean>()
     private var gameLaunchPending = false
 
@@ -83,7 +84,7 @@ class HomeViewModelTest {
         handoffStarted = { handoffPending.also { handoffPending = false } },
         openPage = { openedPages += it },
         now = { 1_000L },
-        games = gameList,
+        games = gamesFlow,
         refreshSteam = { force -> steamRefreshes += force },
         gameStarted = { gameLaunchPending.also { gameLaunchPending = false } },
     )
@@ -288,5 +289,12 @@ class HomeViewModelTest {
     fun gameStatLineUsesTwoWeeks() {
         val entry = GameShelfEntry(steamEntry(620, twoWeeksMin = 216), lastUsedAt = 1)
         assertEquals("LAST TWO WEEKS: 3.6 HRS", viewModel().statLine(entry, Instant.EPOCH))
+    }
+
+    @Test
+    fun silentGamesFlowDoesNotHoldBackShelf() = runTest {
+        gamesFlow = kotlinx.coroutines.flow.flow { kotlinx.coroutines.awaitCancellation() }
+        val vm = subscribed(viewModel())
+        assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
     }
 }
