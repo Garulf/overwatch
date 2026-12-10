@@ -82,6 +82,7 @@ internal fun plexSubtitle(status: PlexStatus, serverName: String?): String = whe
     PlexStatus.Ready -> serverName?.let { "Connected to $it" } ?: "Connected"
     PlexStatus.Unreachable -> "Server unreachable"
     PlexStatus.NeedsSignIn -> "Signed out by Plex. Sign in again."
+    PlexStatus.NotLinked -> ""
 }
 
 internal fun minutesLeft(expiresAt: Long, now: Long): Long =

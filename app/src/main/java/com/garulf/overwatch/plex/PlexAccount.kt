@@ -1,6 +1,8 @@
 package com.garulf.overwatch.plex
 
+import com.garulf.overwatch.profile.PlexUserLink
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.settings.PlexSecrets
 import kotlinx.serialization.Serializable
 
@@ -12,9 +14,30 @@ data class PlexServerConfig(
     val preferredUri: String?,
 )
 
-data class PlexAccount(val server: PlexServerConfig, val secrets: PlexSecrets) {
-    @Suppress("UNUSED_PARAMETER")
-    fun tokenFor(profile: ProfileId): String = secrets.serverToken
+data class PlexAccount(
+    val server: PlexServerConfig,
+    val secrets: PlexSecrets,
+    val links: Map<String, PlexUserLink> = emptyMap(),
+    val profileTokens: Map<String, PlexProfileTokens> = emptyMap(),
+) {
+    private fun storedTokens(profile: ProfileId): PlexProfileTokens? {
+        val link = links[profile.value] ?: return null
+        return profileTokens[profile.value]?.takeIf { it.userUuid == link.uuid }
+    }
 
-    override fun toString(): String = "PlexAccount(server=$server, secrets=$secrets)"
+    fun isLinked(profile: ProfileId): Boolean = profile.value in links || profile.isOwner
+
+    fun userTokenFor(profile: ProfileId): String? =
+        if (links[profile.value]?.admin == false) storedTokens(profile)?.userToken else null
+
+    fun tokenFor(profile: ProfileId): String? {
+        val link = links[profile.value] ?: return if (profile.isOwner) secrets.serverToken else null
+        return if (link.admin) secrets.serverToken else storedTokens(profile)?.serverToken
+    }
+
+    fun usesProfileToken(profile: ProfileId): Boolean =
+        links[profile.value]?.admin == false && storedTokens(profile)?.serverToken != null
+
+    override fun toString(): String =
+        "PlexAccount(server=$server, secrets=$secrets, links=$links, profileTokens=$profileTokens)"
 }

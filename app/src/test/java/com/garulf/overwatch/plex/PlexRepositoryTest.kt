@@ -1,6 +1,8 @@
 package com.garulf.overwatch.plex
 
 import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.profile.PlexUserLink
+import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.PlexSecrets
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -46,10 +48,15 @@ class PlexRepositoryTest {
         val probed = mutableListOf<String>()
         val saved = mutableListOf<PlexServerConfig>()
         val requestedUris = mutableListOf<String>()
+        val tokensUsed = mutableListOf<String>()
+        val rejectedTokens = mutableSetOf<String>()
+        val savedProfileTokens = mutableListOf<Pair<ProfileId, String>>()
 
-        fun server(uri: String) = object : PlexServerApi {
+        fun server(uri: String, token: String = "") = object : PlexServerApi {
             private fun guard() {
                 requestedUris += uri
+                tokensUsed += token
+                if (token in rejectedTokens) throw PlexUnauthorizedException()
                 if (uri !in reachable) throw IOException("unreachable")
                 failure?.let { throw it }
             }
@@ -87,9 +94,10 @@ class PlexRepositoryTest {
         account: kotlinx.coroutines.flow.Flow<PlexAccount?>,
         env: Env,
         cache: InMemoryPlexCache,
-        serverFor: (String, String) -> PlexServerApi = { uri, _ -> env.server(uri) },
+        serverFor: (String, String) -> PlexServerApi = { uri, token -> env.server(uri, token) },
         saveServer: suspend (PlexServerConfig) -> Unit = { env.saved += it },
     ) = PlexRepository(
+        saveProfileServerToken = { id, token -> env.savedProfileTokens += id to token },
         account = account,
         serverFor = serverFor,
         tv = env.tv,
@@ -113,8 +121,9 @@ class PlexRepositoryTest {
         val accountFlow = MutableStateFlow(account)
         val dispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler)
         val repository = PlexRepository(
+            saveProfileServerToken = { id, token -> env.savedProfileTokens += id to token },
             account = accountFlow,
-            serverFor = { uri, _ -> env.server(uri) },
+            serverFor = { uri, token -> env.server(uri, token) },
             tv = env.tv,
             prober = ConnectionProber({ uri -> env.probed += uri; if (uri in env.reachable) machineId else null }),
             cache = cache,
@@ -494,5 +503,80 @@ class PlexRepositoryTest {
     fun unsyncedLibraryIsNull() = runTest {
         val h = harness(signedIn())
         assertNull(h.repository.library(PlexKind.SHOW, profile).current())
+    }
+
+    private val kid = ProfileId("p00000001")
+    private val kidLink = PlexUserLink(1002, "test-uuid-2", "Test Kid", false)
+    private val kidTokens = PlexProfileTokens("test-uuid-2", "test-user-token", "test-server-token-2")
+
+    private fun kidAccount(tokens: PlexProfileTokens? = kidTokens) = PlexAccount(
+        config(), secrets,
+        links = mapOf(kid.value to kidLink),
+        profileTokens = tokens?.let { mapOf(kid.value to it) }.orEmpty(),
+    )
+
+    @Test
+    fun notLinkedProfileGetsNothing() = runTest {
+        val env = Env().apply { reachable += lan }
+        val h = harness(signedIn(), env = env)
+        h.repository.refreshContinue(kid, maxAgeMs = 0)
+        assertEquals(0, env.requestedUris.size)
+        assertEquals(PlexStatus.NotLinked, h.repository.status(kid).first())
+        h.repository.refreshContinue(profile, maxAgeMs = 0)
+        assertEquals(1, env.continueCalls)
+        assertEquals(PlexStatus.Ready, h.repository.status(profile).first())
+    }
+
+    @Test
+    fun rejectedUserTokenFlagsOnlyThatProfile() = runTest {
+        val env = Env().apply { reachable += lan; rejectedTokens += "test-server-token-2" }
+        val h = harness(kidAccount(), env = env)
+        h.repository.refreshContinue(kid, maxAgeMs = 0)
+        assertEquals(PlexStatus.NotLinked, h.repository.status(kid).first())
+        assertEquals(PlexStatus.Ready, h.repository.status.value)
+        assertEquals(PlexStatus.Ready, h.repository.status(profile).first())
+        h.repository.refreshContinue(profile, maxAgeMs = 0)
+        assertEquals(PlexStatus.Ready, h.repository.status.value)
+        assertEquals(1, env.continueCalls)
+        val requests = env.requestedUris.size
+        h.repository.refreshContinue(kid, maxAgeMs = 0)
+        assertEquals(requests, env.requestedUris.size)
+    }
+
+    @Test
+    fun newProfileTokensClearTheRelinkFlag() = runTest {
+        val env = Env().apply { reachable += lan; rejectedTokens += "test-server-token-2" }
+        val h = harness(kidAccount(), env = env)
+        h.repository.refreshContinue(kid, maxAgeMs = 0)
+        h.account.value = kidAccount(kidTokens.copy(serverToken = "test-server-token-3"))
+        runCurrent()
+        assertEquals(PlexStatus.Ready, h.repository.status(kid).first())
+        h.repository.refreshContinue(kid, maxAgeMs = 0)
+        assertEquals(1, env.continueCalls)
+    }
+
+    @Test
+    fun missingServerTokenDerivedFromUserToken() = runTest {
+        val env = Env().apply {
+            reachable += lan
+            resources = listOf(
+                PlexResource(provides = "server", owned = false, accessToken = "test-server-token-2", clientIdentifier = machineId),
+            )
+        }
+        val h = harness(kidAccount(kidTokens.copy(serverToken = null)), env = env)
+        h.repository.refreshContinue(kid, maxAgeMs = 0)
+        h.repository.refreshContinue(kid, maxAgeMs = 0)
+        assertEquals(1, env.resourcesCalls)
+        assertEquals(listOf(kid to "test-server-token-2"), env.savedProfileTokens)
+        assertEquals(listOf("test-server-token-2", "test-server-token-2"), env.tokensUsed)
+        assertEquals(PlexStatus.Ready, h.repository.status(kid).first())
+    }
+
+    @Test
+    fun ownerStillUsesAccount() = runTest {
+        val env = Env().apply { reachable += lan }
+        val h = harness(kidAccount(), env = env)
+        h.repository.refreshContinue(profile, maxAgeMs = 0)
+        assertEquals(listOf("test-server-token"), env.tokensUsed)
     }
 }

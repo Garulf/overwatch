@@ -50,6 +50,15 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun notLinkedState() = runTest {
+        val library = FakePlexLibrary().apply { status.value = PlexStatus.NotLinked }
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        assertNull(viewModel.state.value.items)
+        assertEquals(PlexStatus.NotLinked, viewModel.state.value.status)
+    }
+
+    @Test
     fun unreachableKeepsItems() = runTest {
         val cached = plexItem(ratingKey = "1")
         val library = FakePlexLibrary().apply { libraryItems.value = listOf(cached) }

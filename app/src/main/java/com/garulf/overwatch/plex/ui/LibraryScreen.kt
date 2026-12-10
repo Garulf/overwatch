@@ -70,6 +70,9 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 const val SIGNED_OUT_MOVIES = "Connect Plex to see your movies here."
 const val SIGNED_OUT_SHOWS = "Connect Plex to see your shows here."
 const val SIGN_IN_LABEL = "Sign in to Plex"
+const val OPEN_SETTINGS_LABEL = "Open settings"
+
+fun notLinkedMessage(name: String) = "Plex isn't set up for $name."
 const val UNREACHABLE_NOTE = "Plex server unreachable. Showing what was saved."
 const val NEEDS_SIGN_IN_NOTE = "Plex signed this TV out. Sign in again in Settings."
 
@@ -100,7 +103,11 @@ fun LibraryScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.onOpen() }
     if (state.status == PlexStatus.SignedOut) {
-        SignedOut(kind, onSignIn, onOpenMenu)
+        EmptyState(kind, if (kind == PlexKind.SHOW) SIGNED_OUT_SHOWS else SIGNED_OUT_MOVIES, SIGN_IN_LABEL, onSignIn, onOpenMenu)
+        return
+    }
+    if (state.status == PlexStatus.NotLinked) {
+        EmptyState(kind, notLinkedMessage(viewModel.profileName), OPEN_SETTINGS_LABEL, onSignIn, onOpenMenu)
         return
     }
     Library(kind, state, viewModel::setSort, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
@@ -321,7 +328,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun SignedOut(kind: PlexKind, onSignIn: () -> Unit, onOpenMenu: () -> Unit) {
+private fun EmptyState(kind: PlexKind, message: String, actionLabel: String, onAction: () -> Unit, onOpenMenu: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         withFrameNanos {}
@@ -339,13 +346,13 @@ private fun SignedOut(kind: PlexKind, onSignIn: () -> Unit, onOpenMenu: () -> Un
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = if (kind == PlexKind.SHOW) SIGNED_OUT_SHOWS else SIGNED_OUT_MOVIES,
+            text = message,
             color = OverwatchColors.Muted,
             fontSize = 12.sp,
         )
         var focused by remember { mutableStateOf(false) }
         Text(
-            text = SIGN_IN_LABEL,
+            text = actionLabel,
             color = if (focused) OverwatchColors.Background else OverwatchColors.Text,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
@@ -355,7 +362,7 @@ private fun SignedOut(kind: PlexKind, onSignIn: () -> Unit, onOpenMenu: () -> Un
                 .onFocusChanged { focused = it.isFocused }
                 .onPreviewKeyEvent { consumeLeft(it, onOpenMenu) }
                 .background(if (focused) OverwatchColors.Text else OverwatchColors.Accent, RoundedCornerShape(50))
-                .clickable(interactionSource = null, indication = null, onClick = onSignIn)
+                .clickable(interactionSource = null, indication = null, onClick = onAction)
                 .padding(horizontal = 16.dp, vertical = 7.dp),
         )
     }

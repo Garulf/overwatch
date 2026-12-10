@@ -35,6 +35,7 @@ class LibraryViewModel(
     private val profile: ProfileId,
     private val library: PlexLibrary,
     private val sortDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    val profileName: String = "",
 ) : ViewModel() {
     private val sort = MutableStateFlow(LibrarySort.RECENTLY_ADDED)
     private var refreshJob: Job? = null
@@ -49,7 +50,7 @@ class LibraryViewModel(
         sorted,
         library.continueWatching(profile),
         sort,
-        library.status,
+        library.status(profile),
     ) { sorted, continuing, sort, status ->
         LibraryUiState(sorted.items, continueFor(kind, continuing), sort, status, sorted.total)
     }.stateIn(

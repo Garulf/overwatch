@@ -272,9 +272,15 @@ class AppContainer(val context: Context) {
     )
 
     private val plexAccountSource: Flow<PlexAccount?> by lazy {
-        combine(settingsStore.settings, secretStore.plex) { settings, secrets ->
+        combine(settingsStore.settings, secretStore.plex, settingsStore.profiles, secretStore.plexProfileTokens) { settings, secrets, profiles, tokens ->
             val server = settings.plexServer
-            if (server != null && secrets != null) PlexAccount(server, secrets) else null
+            if (server != null && secrets != null) {
+                PlexAccount(
+                    server, secrets,
+                    links = profiles.mapNotNull { p -> p.plexUser?.let { p.id.value to it } }.toMap(),
+                    profileTokens = tokens,
+                )
+            } else null
         }
     }
 
@@ -321,6 +327,11 @@ class AppContainer(val context: Context) {
             prober = ConnectionProber(lazyServerProbe),
             cache = RoomPlexCache(database.plexDao()),
             saveServer = settingsStore::setPlexServer,
+            saveProfileServerToken = { id, serverToken ->
+                secretStore.updatePlexProfileTokens { all ->
+                    all[id.value]?.let { all + (id.value to it.copy(serverToken = serverToken)) } ?: all
+                }
+            },
             clock = System::currentTimeMillis,
             scope = applicationScope,
             io = Dispatchers.IO,
@@ -604,8 +615,13 @@ class AppContainer(val context: Context) {
         ShowViewModel(ratingKey, profile, plexRepository, playDefaults, plexHandoff)
     }
 
+    private val profileNames: StateFlow<Map<String, String>> by lazy {
+        settingsStore.profiles.map { list -> list.associate { it.id.value to it.name } }
+            .stateIn(applicationScope, SharingStarted.Eagerly, emptyMap())
+    }
+
     fun libraryViewModelFactory(profile: ProfileId, kind: PlexKind) = LibraryViewModel.Factory {
-        LibraryViewModel(kind, profile, plexRepository)
+        LibraryViewModel(kind, profile, plexRepository, profileName = profileNames.value[profile.value].orEmpty())
     }
 
     /** The paired host's uniqueId, else the awake host's: the folder cached host art lives under. */

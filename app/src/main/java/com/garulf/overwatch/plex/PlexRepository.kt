@@ -3,6 +3,7 @@ package com.garulf.overwatch.plex
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.util.Log
+import com.garulf.overwatch.profile.PlexUserLink
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.PlexSecrets
 import java.io.IOException
@@ -12,11 +13,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,6 +31,7 @@ sealed interface PlexStatus {
     data object Ready : PlexStatus
     data object Unreachable : PlexStatus
     data object NeedsSignIn : PlexStatus
+    data object NotLinked : PlexStatus
 }
 
 sealed interface ItemRefresh {
@@ -42,6 +46,7 @@ const val CHILDREN_MAX_AGE_MS = 15 * 60_000L
 
 interface PlexLibrary {
     val status: StateFlow<PlexStatus>
+    fun status(profile: ProfileId): Flow<PlexStatus>
     val serverUri: StateFlow<String?>
     fun continueWatching(profile: ProfileId): Flow<List<PlexItem>>
     fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?>
@@ -68,6 +73,7 @@ class PlexRepository(
     private val prober: ConnectionProber,
     private val cache: PlexCache,
     private val saveServer: suspend (PlexServerConfig) -> Unit,
+    private val saveProfileServerToken: suspend (ProfileId, String) -> Unit,
     private val clock: () -> Long,
     scope: CoroutineScope,
     private val io: CoroutineDispatcher,
@@ -77,6 +83,19 @@ class PlexRepository(
 ) : PlexLibrary {
     private val mutableStatus = MutableStateFlow<PlexStatus>(PlexStatus.Loading)
     override val status: StateFlow<PlexStatus> = mutableStatus
+
+    private val flagged = MutableStateFlow<Set<String>>(emptySet())
+    private val derivedTokens = HashMap<String, Pair<String, String>>()
+    private var linkSnapshot: Pair<Map<String, PlexUserLink>, Map<String, PlexProfileTokens>>? = null
+
+    override fun status(profile: ProfileId): Flow<PlexStatus> =
+        combine(account, mutableStatus, flagged) { current, global, flags ->
+            when {
+                current == null || global == PlexStatus.SignedOut -> global
+                !current.isLinked(profile) || profile.value in flags -> PlexStatus.NotLinked
+                else -> global
+            }
+        }.distinctUntilChanged()
 
     private val mutableServerUri = MutableStateFlow<String?>(null)
     override val serverUri: StateFlow<String?> = mutableServerUri
@@ -102,6 +121,7 @@ class PlexRepository(
 
     private suspend fun onAccount(current: PlexAccount?) {
         tokenSnapshot = current?.secrets?.serverToken
+        clearFlagsWhenTokensChange(current)
         if (current == null) {
             rejected = null
             mutableServerUri.value = null
@@ -123,6 +143,14 @@ class PlexRepository(
                 mutableStatus.value = PlexStatus.Ready
             }
         }
+    }
+
+    private fun clearFlagsWhenTokensChange(current: PlexAccount?) {
+        val snapshot = current?.let { it.links to it.profileTokens }
+        if (snapshot == linkSnapshot) return
+        linkSnapshot = snapshot
+        synchronized(derivedTokens) { derivedTokens.clear() }
+        flagged.value = emptySet()
     }
 
     suspend fun signOut() {
@@ -222,20 +250,58 @@ class PlexRepository(
         block: suspend (PlexServerApi) -> T,
     ): Fetched<T>? {
         val current = account.first() ?: return null
-        if (current.secrets == rejected) return null
-        val token = current.tokenFor(profile)
+        if (!current.isLinked(profile) || profile.value in flagged.value) return null
+        val ownToken = current.tokenFor(profile)
+        val profileScoped = ownToken == null || current.usesProfileToken(profile)
+        if (!profileScoped && current.secrets == rejected) return null
         try {
+            val token = ownToken ?: deriveServerToken(profile, current) ?: return null
             val start = mutableServerUri.value ?: current.server.preferredUri
             start?.let { attempt(it, token, block) }?.let { return it }
             reconnect(start, current, token, bypassCooldown, block)?.let { return it }
         } catch (e: PlexUnauthorizedException) {
+            if (profileScoped) {
+                flagForRelink(profile)
+                Log.d(TAG, "Plex rejected a profile token")
+                return null
+            }
             rejected = current.secrets
             mutableStatus.value = PlexStatus.NeedsSignIn
             Log.d(TAG, redact("Plex rejected the token", current.secrets))
             return null
+        } catch (e: IOException) {
+            mutableStatus.value = PlexStatus.Unreachable
+            return null
         }
         mutableStatus.value = PlexStatus.Unreachable
         return null
+    }
+
+    private fun flagForRelink(profile: ProfileId) {
+        flagged.update { it + profile.value }
+    }
+
+    private suspend fun deriveServerToken(profile: ProfileId, current: PlexAccount): String? {
+        val userToken = current.userTokenFor(profile)
+        if (userToken == null) {
+            flagForRelink(profile)
+            return null
+        }
+        synchronized(derivedTokens) { derivedTokens[profile.value] }
+            ?.takeIf { it.first == userToken }?.let { return it.second }
+        val resources = tv.resources(userToken)
+        val derived = serverAccessToken(resources, current.server.machineId)
+        if (derived == null) {
+            flagForRelink(profile)
+            return null
+        }
+        synchronized(derivedTokens) { derivedTokens[profile.value] = userToken to derived }
+        try {
+            saveProfileServerToken(profile, derived)
+        } catch (e: IOException) {
+            Log.d(TAG, "Could not save the Plex server token")
+        }
+        return derived
     }
 
     private suspend fun <T> reconnect(

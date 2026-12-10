@@ -67,6 +67,7 @@ class ShowFocusTest {
     private class FakeLibrary(val children: MutableStateFlow<Map<String, List<PlexItem>>>, private val show: PlexItem) : PlexLibrary {
         override val status: StateFlow<PlexStatus> = MutableStateFlow(PlexStatus.Ready)
         override val serverUri: StateFlow<String?> = MutableStateFlow(null)
+        override fun status(profile: ProfileId): Flow<PlexStatus> = status
         override fun continueWatching(profile: ProfileId): Flow<List<PlexItem>> = flowOf(emptyList())
         override fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> = flowOf(null)
         override fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?> = children.map { it[ratingKey] }

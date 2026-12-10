@@ -32,6 +32,7 @@ class FakePlexLibrary(vararg cached: PlexItem) : PlexLibrary {
 
     override val status = MutableStateFlow<PlexStatus>(PlexStatus.Ready)
     override val serverUri: StateFlow<String?> = MutableStateFlow(null)
+    override fun status(profile: ProfileId): Flow<PlexStatus> = status
 
     override fun continueWatching(profile: ProfileId): Flow<List<PlexItem>> = continueItems
     override fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> = libraryItems

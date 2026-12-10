@@ -63,6 +63,7 @@ class LibraryFocusTest {
     ) : PlexLibrary {
         override val status: StateFlow<PlexStatus> = MutableStateFlow(initial)
         override val serverUri: StateFlow<String?> = MutableStateFlow(null)
+        override fun status(profile: ProfileId): Flow<PlexStatus> = status
         override fun continueWatching(profile: ProfileId): Flow<List<PlexItem>> = flowOf(continuing)
         override fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> = flowOf(items)
         override fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?> = flowOf(null)
