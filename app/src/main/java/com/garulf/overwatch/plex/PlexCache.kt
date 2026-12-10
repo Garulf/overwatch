@@ -21,6 +21,7 @@ interface PlexCache {
     suspend fun upsertItem(profileId: String, item: PlexItem)
     suspend fun removeFromLists(profileId: String, ratingKey: String)
     suspend fun fetchedAt(profileId: String, listKey: String): Long?
+    suspend fun clearProfile(profileId: String)
     suspend fun clearAll()
 }
 
@@ -42,6 +43,8 @@ class RoomPlexCache(private val dao: PlexDao) : PlexCache {
         dao.removeFromLists(profileId, ratingKey)
 
     override suspend fun fetchedAt(profileId: String, listKey: String): Long? = dao.fetchedAt(profileId, listKey)
+
+    override suspend fun clearProfile(profileId: String) = dao.deleteProfile(profileId)
 
     override suspend fun clearAll() = dao.clearAll()
 }

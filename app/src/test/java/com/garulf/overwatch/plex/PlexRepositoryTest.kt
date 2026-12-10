@@ -5,6 +5,7 @@ import com.garulf.overwatch.profile.PlexUserLink
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.PlexSecrets
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +19,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,6 +51,7 @@ class PlexRepositoryTest {
         var onRequest: () -> Unit = {}
         var resources = listOf<PlexResource>()
         var resourcesFailure: IOException? = null
+        var resourcesGate: CompletableDeferred<Unit>? = null
         val probed = mutableListOf<String>()
         val saved = mutableListOf<PlexServerConfig>()
         val requestedUris = mutableListOf<String>()
@@ -85,6 +88,7 @@ class PlexRepositoryTest {
             override suspend fun resources(accountToken: String): List<PlexResource> {
                 resourcesCalls++
                 resourcesTokens += accountToken
+                resourcesGate?.await()
                 resourcesFailure?.let { throw it }
                 return resources
             }
@@ -105,7 +109,7 @@ class PlexRepositoryTest {
         serverFor: (String, String) -> PlexServerApi = { uri, token -> env.server(uri, token) },
         saveServer: suspend (PlexServerConfig) -> Unit = { env.saved += it },
     ) = PlexRepository(
-        saveProfileServerToken = { id, token -> env.savedProfileTokens += id to token },
+        saveProfileServerToken = { id, _, token -> env.savedProfileTokens += id to token },
         account = account,
         serverFor = serverFor,
         tv = env.tv,
@@ -129,7 +133,7 @@ class PlexRepositoryTest {
         val accountFlow = MutableStateFlow(account)
         val dispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler)
         val repository = PlexRepository(
-            saveProfileServerToken = { id, token -> env.savedProfileTokens += id to token },
+            saveProfileServerToken = { id, _, token -> env.savedProfileTokens += id to token },
             account = accountFlow,
             serverFor = { uri, token -> env.server(uri, token) },
             tv = env.tv,
@@ -556,11 +560,122 @@ class PlexRepositoryTest {
     }
 
     @Test
-    fun sessionsRejectionMarksAccountNeedsSignIn() = runTest {
+    fun sessionsRejectionDoesNotSignTheTvOut() = runTest {
         val env = Env().apply { reachable += lan; rejectedTokens += "test-server-token" }
         val h = harness(signedIn(), env = env)
         assertNull(h.repository.sessions())
+        assertEquals(PlexStatus.Ready, h.repository.status.value)
+        assertEquals(PlexStatus.Ready, h.repository.status(profile).first())
+    }
+
+    @Test
+    fun sessionsRejectionKeepsLibrariesWorking() = runTest {
+        val env = Env().apply { reachable += lan }
+        val h = harness(signedIn(), env = env)
+        env.rejectedTokens += "test-server-token"
+        assertNull(h.repository.sessions())
+        env.rejectedTokens.clear()
+        h.repository.refreshContinue(profile, maxAgeMs = 0)
+        assertEquals(1, env.continueCalls)
+        assertEquals(PlexStatus.Ready, h.repository.status.value)
+    }
+
+    @Test
+    fun otherAccountCallsStillMarkNeedsSignIn() = runTest {
+        val env = Env().apply { reachable += lan; rejectedTokens += "test-server-token" }
+        val h = harness(signedIn(), env = env)
+        h.repository.refreshContinue(profile, maxAgeMs = 0)
         assertEquals(PlexStatus.NeedsSignIn, h.repository.status.value)
+    }
+
+    private val otherLink = PlexUserLink(1003, "test-uuid-5", "Test Other", false)
+    private val otherTokens = PlexProfileTokens("test-uuid-5", "test-user-token-5", "test-server-token-5")
+
+    private fun relinkedKid() = PlexAccount(
+        config(), secrets,
+        links = mapOf(kid.value to otherLink),
+        profileTokens = mapOf(kid.value to otherTokens),
+    )
+
+    private fun seededCache() = InMemoryPlexCache().apply {
+        kotlinx.coroutines.runBlocking {
+            replaceList(kid.value, ListKeys.CONTINUE, listOf(plexItem("1")), now)
+            replaceList(kid.value, ListKeys.library(PlexKind.MOVIE), listOf(plexItem("1")), now)
+            replaceList(profile.value, ListKeys.CONTINUE, listOf(plexItem("7")), now)
+        }
+    }
+
+    private suspend fun Harness.kidRows() = repository.continueWatching(kid).first().map { it.ratingKey }
+
+    @Test
+    fun relinkingClearsTheProfilesCachedRows() = runTest {
+        val env = Env().apply { reachable += lan; failure = IOException("down") }
+        val h = harness(kidAccount(), cache = seededCache(), env = env)
+        assertEquals(listOf("1"), h.kidRows())
+        h.account.value = relinkedKid()
+        runCurrent()
+        assertEquals(emptyList<String>(), h.kidRows())
+        assertNull(h.repository.library(PlexKind.MOVIE, kid).first())
+        assertEquals(listOf("7"), h.repository.continueWatching(profile).first().map { it.ratingKey })
+    }
+
+    @Test
+    fun unlinkingClearsTheProfilesCachedRows() = runTest {
+        val env = Env().apply { reachable += lan }
+        val h = harness(kidAccount(), cache = seededCache(), env = env)
+        h.account.value = signedIn()
+        runCurrent()
+        assertEquals(emptyList<String>(), h.kidRows())
+        assertNull(h.repository.library(PlexKind.MOVIE, kid).first())
+        assertEquals(0, env.continueCalls)
+    }
+
+    @Test
+    fun relinkRefetchesEvenInsideTheMaxAge() = runTest {
+        val env = Env().apply { reachable += lan; continueItems = listOf(plexItem("2")) }
+        val h = harness(kidAccount(), cache = seededCache(), env = env)
+        h.account.value = relinkedKid()
+        runCurrent()
+        assertEquals(listOf("2"), h.kidRows())
+        assertEquals(listOf("test-server-token-5"), env.tokensUsed.distinct())
+    }
+
+    @Test
+    fun refreshedTokensAndRenamesKeepTheCache() = runTest {
+        val env = Env().apply { reachable += lan }
+        val h = harness(kidAccount(), cache = seededCache(), env = env)
+        h.account.value = PlexAccount(
+            config(), secrets,
+            links = mapOf(kid.value to kidLink.copy(title = "Renamed")),
+            profileTokens = mapOf(kid.value to kidTokens.copy(serverToken = "test-server-token-6")),
+        )
+        runCurrent()
+        assertEquals(listOf("1"), h.kidRows())
+        assertEquals(0, env.continueCalls)
+    }
+
+    @Test
+    fun firstAccountEmissionKeepsTheCache() = runTest {
+        val h = harness(kidAccount(), cache = seededCache())
+        assertEquals(listOf("1"), h.kidRows())
+    }
+
+    @Test
+    fun derivationFinishingAfterARelinkDoesNotSaveTheOldUsersToken() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val env = Env().apply { reachable += lan; resources = homeUserResources(); resourcesGate = gate }
+        val h = harness(kidAccount(kidTokens.copy(serverToken = null)), env = env)
+        val refresh = launch { h.repository.refreshContinue(kid, maxAgeMs = 0) }
+        runCurrent()
+        assertEquals(listOf("test-user-token"), env.resourcesTokens)
+        h.account.value = relinkedKid()
+        runCurrent()
+        gate.complete(Unit)
+        refresh.join()
+        runCurrent()
+        assertTrue(env.savedProfileTokens.isEmpty())
+        assertFalse("test-server-token-2" in env.tokensUsed)
+        assertEquals(PlexStatus.Ready, h.repository.status(kid).first())
     }
 
     @Test

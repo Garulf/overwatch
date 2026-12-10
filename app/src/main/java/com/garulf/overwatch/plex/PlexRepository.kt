@@ -73,9 +73,9 @@ class PlexRepository(
     private val prober: ConnectionProber,
     private val cache: PlexCache,
     private val saveServer: suspend (PlexServerConfig) -> Unit,
-    private val saveProfileServerToken: suspend (ProfileId, String) -> Unit,
+    private val saveProfileServerToken: suspend (ProfileId, userToken: String, serverToken: String) -> Unit,
     private val clock: () -> Long,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
     private val loadMachineId: suspend () -> String? = { null },
     private val saveMachineId: suspend (String) -> Unit = {},
@@ -87,6 +87,7 @@ class PlexRepository(
     private val flagged = MutableStateFlow<Set<String>>(emptySet())
     private val derivedTokens = HashMap<String, Pair<String, String>>()
     private var linkSnapshot: Pair<Map<String, PlexUserLink>, Map<String, PlexProfileTokens>>? = null
+    private var knownLinks: Map<String, PlexUserLink>? = null
 
     override fun status(profile: ProfileId): Flow<PlexStatus> =
         combine(account, mutableStatus, flagged) { current, global, flags ->
@@ -122,6 +123,7 @@ class PlexRepository(
     private suspend fun onAccount(current: PlexAccount?) {
         tokenSnapshot = current?.secrets?.serverToken
         clearFlagsWhenTokensChange(current)
+        clearProfilesWhoseLinkChanged(current)
         if (current == null) {
             rejected = null
             mutableServerUri.value = null
@@ -153,6 +155,20 @@ class PlexRepository(
         flagged.value = emptySet()
     }
 
+    private suspend fun clearProfilesWhoseLinkChanged(current: PlexAccount?) {
+        val links = current?.links ?: return
+        val previous = knownLinks
+        knownLinks = links
+        if (previous == null) return
+        val changed = (previous.keys + links.keys).filter { previous[it].identity() != links[it].identity() }
+        changed.forEach { id ->
+            cache.clearProfile(id)
+            if (current.isLinked(ProfileId(id))) scope.launch { refreshContinue(ProfileId(id), 0) }
+        }
+    }
+
+    private fun PlexUserLink?.identity() = this?.let { it.uuid to it.admin }
+
     suspend fun signOut() {
         cache.clearAll()
     }
@@ -176,9 +192,13 @@ class PlexRepository(
 
     suspend fun sessions(): List<PlexSession>? {
         val current = account.first() ?: return null
-        return withServerToken(current, profileScoped = false, bypassCooldown = false, block = { it.sessions() }) {
-            current.secrets.serverToken
-        }?.value
+        return withServerToken(
+            current,
+            profileScoped = false,
+            bypassCooldown = false,
+            block = { it.sessions() },
+            rejectionSignsOut = false,
+        ) { current.secrets.serverToken }?.value
     }
 
     override suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long) {
@@ -275,6 +295,7 @@ class PlexRepository(
         bypassCooldown: Boolean,
         block: suspend (PlexServerApi) -> T,
         recover: suspend () -> Fetched<T>? = { null },
+        rejectionSignsOut: Boolean = true,
         tokenSource: suspend () -> String?,
     ): Fetched<T>? {
         if (!profileScoped && current.secrets == rejected) return null
@@ -286,6 +307,7 @@ class PlexRepository(
             }
         } catch (e: PlexUnauthorizedException) {
             if (profileScoped) return recover()
+            if (!rejectionSignsOut) return null
             rejected = current.secrets
             mutableStatus.value = PlexStatus.NeedsSignIn
             Log.d(TAG, redact("Plex rejected the token", current.secrets))
@@ -349,15 +371,21 @@ class PlexRepository(
         }
         synchronized(derivedTokens) { derivedTokens[profile.value] }
             ?.takeIf { it.first == userToken }?.let { return it.second }
-        return refetchServerToken(profile, current).also { if (it == null) flagForRelink(profile) }
+        val derived = refetchServerToken(profile, current)
+        if (derived == null && stillUses(profile, userToken)) flagForRelink(profile)
+        return derived
     }
+
+    private suspend fun stillUses(profile: ProfileId, userToken: String): Boolean =
+        account.first()?.userTokenFor(profile) == userToken
 
     private suspend fun refetchServerToken(profile: ProfileId, current: PlexAccount): String? {
         val userToken = current.userTokenFor(profile) ?: return null
         val derived = serverAccessToken(tv.resources(userToken), current.server.machineId) ?: return null
+        if (!stillUses(profile, userToken)) return null
         synchronized(derivedTokens) { derivedTokens[profile.value] = userToken to derived }
         try {
-            saveProfileServerToken(profile, derived)
+            saveProfileServerToken(profile, userToken, derived)
         } catch (e: IOException) {
             Log.d(TAG, "Could not save the Plex server token")
         }

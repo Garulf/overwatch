@@ -61,6 +61,16 @@ class InMemoryPlexCache : PlexCache {
 
     override suspend fun fetchedAt(profileId: String, listKey: String): Long? = state.value.fetched[profileId to listKey]
 
+    override suspend fun clearProfile(profileId: String) {
+        state.update { s ->
+            s.copy(
+                lists = s.lists.filterKeys { it.first != profileId },
+                items = s.items.filterKeys { it.first != profileId },
+                fetched = s.fetched.filterKeys { it.first != profileId },
+            )
+        }
+    }
+
     override suspend fun clearAll() {
         clearCount++
         state.value = State()

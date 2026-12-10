@@ -71,6 +71,7 @@ import com.garulf.overwatch.household.ui.HouseholdViewModel
 import com.garulf.overwatch.plex.ConnectionProber
 import com.garulf.overwatch.plex.HttpServerProbe
 import com.garulf.overwatch.plex.clearPlexForEveryProfile
+import com.garulf.overwatch.plex.withDerivedServerToken
 import com.garulf.overwatch.plex.PlexAccount
 import com.garulf.overwatch.plex.PlexArtGate
 import com.garulf.overwatch.plex.ServerProbe
@@ -395,10 +396,8 @@ class AppContainer(val context: Context) {
             prober = ConnectionProber(lazyServerProbe),
             cache = RoomPlexCache(database.plexDao()),
             saveServer = settingsStore::setPlexServer,
-            saveProfileServerToken = { id, serverToken ->
-                secretStore.updatePlexProfileTokens { all ->
-                    all[id.value]?.let { all + (id.value to it.copy(serverToken = serverToken)) } ?: all
-                }
+            saveProfileServerToken = { id, userToken, serverToken ->
+                secretStore.updatePlexProfileTokens { all -> withDerivedServerToken(all, id.value, userToken, serverToken) }
             },
             clock = System::currentTimeMillis,
             scope = applicationScope,
