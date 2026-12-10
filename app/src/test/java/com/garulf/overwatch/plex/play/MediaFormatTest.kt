@@ -44,16 +44,6 @@ class MediaFormatTest {
     }
 
     @Test
-    fun resolutions() {
-        assertEquals("4K", formatResolution("4k"))
-        assertEquals("1080p", formatResolution("1080"))
-        assertEquals("720p", formatResolution("720"))
-        assertEquals("SD", formatResolution("sd"))
-        assertEquals("480", formatResolution("480"))
-        assertNull(formatResolution(null))
-    }
-
-    @Test
     fun statDuration() {
         assertEquals("2 h 4 min", formatStatDuration(124 * 60_000L))
         assertEquals("2 h", formatStatDuration(120 * 60_000L))

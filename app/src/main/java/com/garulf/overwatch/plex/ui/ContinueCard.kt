@@ -46,7 +46,7 @@ fun continueLabel(item: PlexItem): String =
     if (item.kind == PlexKind.EPISODE) "S${item.parentIndex ?: 0} · E${item.index ?: 0}" else "FILM"
 
 fun continueFoot(item: PlexItem): String? =
-    formatTimeLeft(item)?.takeIf { item.viewOffsetMs > 0 }?.let { "LEFT ${it.lowercase()}" }
+    formatTimeLeft(item)?.takeIf { item.viewOffsetMs > 0 }?.let { "$it LEFT" }
 
 @Composable
 fun ContinueCard(

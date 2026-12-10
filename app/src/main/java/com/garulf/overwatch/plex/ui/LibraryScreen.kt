@@ -4,7 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -60,6 +59,7 @@ import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexStatus
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.ui.FilterPill
+import com.garulf.overwatch.ui.GridMetrics
 import com.garulf.overwatch.ui.gridMetrics
 import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -72,11 +72,9 @@ const val UNREACHABLE_NOTE = "Plex server unreachable. Showing what was saved."
 const val NEEDS_SIGN_IN_NOTE = "Plex signed this TV out. Sign in again in Settings."
 
 private const val FOCUS_ATTEMPTS = 20
-private val POSTER_GRID_WIDTH = 891.dp
 private val POSTER_TARGET_WIDTH = 120.dp
 private val SCREEN_EDGE = 27.dp
 private val OUTLINE_ROOM = 6.dp
-private val POSTER_GRID = gridMetrics(POSTER_GRID_WIDTH, POSTER_TARGET_WIDTH, POSTER_ASPECT)
 
 fun noteFor(status: PlexStatus, hasCache: Boolean): String? = when {
     status == PlexStatus.Unreachable && hasCache -> UNREACHABLE_NOTE
@@ -149,36 +147,40 @@ private fun Library(
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .onFocusChanged { screenHasFocus = it.hasFocus }
-            .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
-            .focusGroup(),
-    ) {
-        Header(
-            kind = kind,
-            total = state.total,
-            sort = state.sort,
-            onSort = onSort,
-            onOpenMenu = { keepPlace(); onOpenMenu() },
-            focused = focusedItem,
-            note = noteFor(state.status, hasCache = items.isNotEmpty()),
-        )
-        LibraryGrid(
-            items = items,
-            continueItems = state.continueItems,
-            target = target,
-            gridState = gridState,
-            restoreFocus = restoreFocus,
-            imageLoader = imageLoader,
-            onOpenMenu = { keepPlace(); onOpenMenu() },
-            onOpenPage = { id, page -> restorePoint.id = id; onOpenPage(page) },
-            onFocused = { id, item ->
-                lastFocusedId = id
-                focusedItem.value = item
-            },
-        )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val grid = remember(maxWidth) { gridMetrics(maxWidth - SCREEN_EDGE * 2, POSTER_TARGET_WIDTH, POSTER_ASPECT) }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .onFocusChanged { screenHasFocus = it.hasFocus }
+                .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
+                .focusGroup(),
+        ) {
+            Header(
+                kind = kind,
+                total = state.total,
+                sort = state.sort,
+                onSort = onSort,
+                onOpenMenu = { keepPlace(); onOpenMenu() },
+                focused = focusedItem,
+                note = noteFor(state.status, hasCache = items.isNotEmpty()),
+            )
+            LibraryGrid(
+                items = items,
+                continueItems = state.continueItems,
+                target = target,
+                gridState = gridState,
+                restoreFocus = restoreFocus,
+                imageLoader = imageLoader,
+                onOpenMenu = { keepPlace(); onOpenMenu() },
+                onOpenPage = { id, page -> restorePoint.id = id; onOpenPage(page) },
+                onFocused = { id, item ->
+                    lastFocusedId = id
+                    focusedItem.value = item
+                },
+                grid = grid,
+            )
+        }
     }
 }
 
@@ -224,7 +226,7 @@ private fun Header(
             }
         }
         note?.let { Text(text = it, color = OverwatchColors.Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 2.dp)) }
-        FocusedInfo(focused, Modifier.fillMaxWidth().height(14.dp).padding(top = 3.dp))
+        FocusedInfo(focused, Modifier.fillMaxWidth().height(16.dp).padding(top = 3.dp))
     }
 }
 
@@ -271,15 +273,16 @@ private fun LibraryGrid(
     onOpenMenu: () -> Unit,
     onOpenPage: (String, Page) -> Unit,
     onFocused: (String, PlexItem) -> Unit,
+    grid: GridMetrics,
 ) {
     fun attach(id: String) = if (id == target) Modifier.focusRequester(restoreFocus) else Modifier
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(POSTER_GRID.columns),
+        columns = GridCells.Fixed(grid.columns),
         contentPadding = PaddingValues(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 8.dp, bottom = 32.dp),
-        horizontalArrangement = Arrangement.spacedBy(POSTER_GRID.horizontalGap),
-        verticalArrangement = Arrangement.spacedBy(POSTER_GRID.verticalGap),
-        modifier = Modifier.width(POSTER_GRID_WIDTH + 54.dp),
+        horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
+        verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         if (continueItems.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "continue") {
@@ -287,7 +290,7 @@ private fun LibraryGrid(
                     SectionLabel("Continue watching")
                     LazyRow(
                         modifier = Modifier.offset(x = -OUTLINE_ROOM),
-                        horizontalArrangement = Arrangement.spacedBy(POSTER_GRID.horizontalGap),
+                        horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
                         contentPadding = PaddingValues(horizontal = OUTLINE_ROOM, vertical = OUTLINE_ROOM),
                     ) {
                         rowItemsIndexed(continueItems, key = { _, item -> continueId(item) }) { index, item ->
@@ -309,11 +312,11 @@ private fun LibraryGrid(
             val id = posterId(item)
             PosterCard(
                 item = item,
-                width = POSTER_GRID.itemWidth,
+                width = grid.itemWidth,
                 imageLoader = imageLoader,
                 onClick = { onOpenPage(id, pageFor(item)) },
                 onFocused = { onFocused(id, item) },
-                modifier = attach(id).onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { isFirstColumn(index, POSTER_GRID.columns) }) },
+                modifier = attach(id).onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { isFirstColumn(index, grid.columns) }) },
             )
         }
     }

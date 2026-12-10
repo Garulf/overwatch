@@ -33,7 +33,7 @@ class SplitPlayButtonInDetailsBarTest {
         how = "in the Plex app",
         default = PlayOption.RESUME,
         rows = listOf(
-            PlayRow.Pick(PlayOption.RESUME, "Resume", "18 MIN left"),
+            PlayRow.Pick(PlayOption.RESUME, "Resume", "18 MIN LEFT"),
             PlayRow.Pick(PlayOption.FROM_START, "Play from beginning", null),
             PlayRow.Pick(PlayOption.PLEX_APP, "Play in Plex app", null),
             PlayRow.Divider,

@@ -36,7 +36,7 @@ fun isNewEpisode(episode: PlexItem, now: Long): Boolean {
 fun episodeNumber(episode: PlexItem): String = episode.index?.let { "E$it" }.orEmpty()
 
 fun episodeLength(episode: PlexItem): String {
-    val length = formatRuntime(episode.durationMs)?.lowercase() ?: return ""
-    val left = formatTimeLeft(episode)?.lowercase()?.takeIf { episode.viewOffsetMs > 0 }
-    return if (left == null) length else "$length · $left left"
+    val length = formatRuntime(episode.durationMs) ?: return ""
+    val left = formatTimeLeft(episode)?.takeIf { episode.viewOffsetMs > 0 }
+    return if (left == null) length else "$length · $left LEFT"
 }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -37,7 +38,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,7 +66,6 @@ private val TILE_STYLE = BannerArtStyle(iconSize = 36.dp, labelSize = 11.sp, pad
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: Boolean, onOpenMenu: () -> Unit) {
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val order by viewModel.order.collectAsStateWithLifecycle()
     val pinned by viewModel.pinned.collectAsStateWithLifecycle()
@@ -94,7 +93,7 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
         }
     }
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .onFocusChanged { screenHasFocus = it.hasFocus }
@@ -116,7 +115,7 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
         )
         if (appList != null) {
             val selected = focusedIndex.coerceIn(0, (appList.size - 1).coerceAtLeast(0))
-            val grid = remember(screenWidthDp) { gridMetrics(screenWidthDp.dp - SCREEN_EDGE * 2, TILE_TARGET_WIDTH, TILE_ASPECT) }
+            val grid = remember(maxWidth) { gridMetrics(maxWidth - SCREEN_EDGE * 2, TILE_TARGET_WIDTH, TILE_ASPECT) }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(grid.columns),
                 contentPadding = PaddingValues(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 12.dp, bottom = 32.dp),

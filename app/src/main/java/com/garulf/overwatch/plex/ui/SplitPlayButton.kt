@@ -60,7 +60,7 @@ private val PlayGreen = OverwatchColors.Green
 private val ResumeBlue = OverwatchColors.Accent
 private val MenuFill = Color(0xFF1F252C)
 private val MenuBorder = OverwatchColors.Segment
-private val MenuDivider = OverwatchColors.Segment
+private val MenuDivider = OverwatchColors.Pill
 private val RowFocusFill = Color(0xFFE4EAEF)
 private val RowFocusText = Color(0xFF101820)
 

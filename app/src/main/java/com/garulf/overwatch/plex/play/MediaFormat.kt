@@ -54,10 +54,3 @@ fun formatLastWatched(lastViewedAtMs: Long?, now: Instant, zone: ZoneId): String
         else -> date.format(monthDayYear)
     }
 }
-
-fun formatResolution(raw: String?): String? = when (val value = raw?.lowercase()) {
-    null, "" -> null
-    "4k" -> "4K"
-    "1080", "720" -> "${value}p"
-    else -> value.uppercase()
-}
