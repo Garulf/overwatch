@@ -89,4 +89,9 @@ class YouTubeFeedClientTest {
         assertEquals(302, e.code)
         assertEquals(1, server.requestCount)
     }
+
+    @Test
+    fun clientHasACallDeadline() {
+        assertEquals(20_000, youtubeHttpClient().callTimeoutMillis)
+    }
 }
