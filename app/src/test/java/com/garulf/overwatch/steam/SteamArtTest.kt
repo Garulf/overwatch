@@ -8,6 +8,7 @@ import coil3.request.ErrorResult
 import coil3.request.ImageResult
 import coil3.size.Size
 import com.garulf.overwatch.apps.ArtSize
+import com.garulf.overwatch.ui.art.DecodeSizeInterceptor
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -91,7 +92,7 @@ class SteamArtTest {
     fun interceptorSetsSizeFromKind() {
         SteamArtKind.entries.filter { it.decode != null }.forEach { kind ->
             val chain = RecordingChain(SteamArt(440, kind))
-            runBlocking { SteamArtDecodeSize().intercept(chain) }
+            runBlocking { DecodeSizeInterceptor().intercept(chain) }
             assertEquals(Size(kind.decode!!.width, kind.decode.height), chain.sizeAtProceed)
         }
     }
@@ -100,7 +101,7 @@ class SteamArtTest {
     fun interceptorLeavesLogoAndOtherModelsAlone() {
         listOf(SteamArt(440, SteamArtKind.LOGO), "https://example.test/a.png").forEach { data ->
             val chain = RecordingChain(data)
-            runBlocking { SteamArtDecodeSize().intercept(chain) }
+            runBlocking { DecodeSizeInterceptor().intercept(chain) }
             assertSame(chain.originalSize, chain.sizeAtProceed)
         }
     }

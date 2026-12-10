@@ -46,9 +46,11 @@ import com.garulf.overwatch.gamestream.UdpDatagramSender
 import com.garulf.overwatch.gamestream.WakeOnLan
 import com.garulf.overwatch.gamestream.newClientIdentity
 import com.garulf.overwatch.home.BackdropArtLoader
-import com.garulf.overwatch.steam.SteamArtDecodeSize
 import com.garulf.overwatch.steam.SteamArtFetcher
 import com.garulf.overwatch.steam.SteamArtKeyer
+import com.garulf.overwatch.ui.art.DecodeSizeInterceptor
+import com.garulf.overwatch.youtube.YouTubeThumbFetcher
+import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.networkStatus
 import com.garulf.overwatch.plex.ConnectionProber
@@ -164,11 +166,13 @@ class AppContainer(val context: Context) {
             add(AppArtFetcher.Factory(context))
             add(PlexArtGate({ plexRepository }, { deviceIdentity.plexClientId() }))
             add(PlexArtMapper { plexRepository.serverUri.value })
-            add(SteamArtDecodeSize())
+            add(DecodeSizeInterceptor())
             add(SteamArtKeyer())
             add(SteamArtFetcher.Factory({ steamRepository }))
             add(HostAppArtKeyer())
             add(HostAppArtFetcher.Factory { hostId, appId -> gameHost.appArt(hostId, appId) })
+            add(YouTubeThumbKeyer())
+            add(YouTubeThumbFetcher.Factory())
             add(OkHttpNetworkFetcherFactory(callFactory = { imageHttp }))
         }
         .memoryCache { MemoryCache.Builder().maxSizeBytes(ART_CACHE_BYTES).build() }
