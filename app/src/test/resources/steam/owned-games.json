@@ -1,0 +1,6 @@
+{"response":{"game_count":4,"games":[
+{"appid":440,"name":"Team Fortress 2","playtime_forever":5000,"playtime_2weeks":216,"rtime_last_played":1765000000},
+{"appid":620,"name":"Portal 2","playtime_forever":0,"rtime_last_played":0},
+{"appid":3768760,"name":"Café Ünïcode™","playtime_forever":35,"rtime_last_played":1764000000},
+{"appid":99999,"playtime_forever":12,"rtime_last_played":0}
+]}}

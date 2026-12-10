@@ -1,0 +1,4 @@
+{"response":{"store_items":[
+{"appid":440,"assets":{"asset_url_format":"steam/apps/440/${FILENAME}?t=1","library_capsule":"library_600x900.jpg","header":"header.jpg"}},
+{"appid":3768760,"assets":{"asset_url_format":"steam/apps/3768760/${FILENAME}","library_capsule":"1159a696d257cbeb3f4479be3466cfba2ae938a0/library_600x900.jpg","library_hero":"136e92ac58ef98f53885421391c0f1c08c899cdf/library_hero.jpg"}}
+]}}
