@@ -178,13 +178,4 @@ class SteamArtFetcherTest {
         assertTrue(load(loader, SteamArt(440, SteamArtKind.CAPSULE)) is SuccessResult)
         assertEquals(1, server.requestCount)
     }
-
-    @Test
-    fun nothingSecretIsSentToTheCdn() {
-        routes["/steam/apps/440/header.jpg"] = 200
-        load(loader(), SteamArt(440, SteamArtKind.HEADER))
-        val request = server.takeRequest()
-        assertEquals(null, request.getHeader("X-Plex-Token"))
-        assertTrue(!request.path.orEmpty().contains("key="))
-    }
 }

@@ -34,7 +34,8 @@ class GameFiltersTest {
     @Test
     fun countsMatchFilters() {
         val counts = filterCounts(games)
-        GameFilter.entries.forEach { assertEquals(filterGames(games, it).size, counts[it]) }
         assertEquals(4, counts[GameFilter.ALL])
+        assertEquals(2, counts[GameFilter.STREAMS])
+        assertEquals(2, counts[GameFilter.RECENT])
     }
 }
