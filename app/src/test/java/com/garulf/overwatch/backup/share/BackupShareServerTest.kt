@@ -15,6 +15,7 @@ import org.junit.Test
 class BackupShareServerTest {
     private val code = "424242"
     private var uploads = mutableListOf<String>()
+    private var channels = mutableListOf<String>()
     private var downloads = 0
     private val client = OkHttpClient()
     private lateinit var server: BackupShareServer
@@ -27,6 +28,7 @@ class BackupShareServerTest {
             backupText = { """{"schemaVersion":1}""" },
             fileName = { "overwatch-backup-test.json" },
             onUpload = { uploads += it },
+            onChannels = { channels += it },
             onDownload = { downloads++ },
         )
         port = server.start()
@@ -39,8 +41,8 @@ class BackupShareServerTest {
 
     private fun get(path: String) = client.newCall(Request.Builder().url(url(path)).build()).execute()
 
-    private fun post(body: String, withCode: String? = code) = client.newCall(
-        Request.Builder().url(url("/backup"))
+    private fun post(body: String, withCode: String? = code, path: String = "/backup") = client.newCall(
+        Request.Builder().url(url(path))
             .apply { if (withCode != null) header("X-Overwatch-Code", withCode) }
             .post(body.toRequestBody("application/json".toMediaType()))
             .build(),
@@ -135,8 +137,7 @@ class BackupShareServerTest {
         assertTrue(script.trimStart().startsWith("(function"))
     }
 
-    @Test
-    fun pageScriptReportsStatusUnderNode() {
+    private fun runUnderNode(steps: String): String {
         val node = listOf("/usr/local/bin/node", "/usr/bin/node").firstOrNull { java.io.File(it).canExecute() }
         org.junit.Assume.assumeTrue("node not installed", node != null)
         val script = SHARE_PAGE_HTML.substringAfter("<script>").substringBefore("</script>")
@@ -149,22 +150,83 @@ class BackupShareServerTest {
                 const els = {};
                 const el = id => els[id] || (els[id] = { id, value: '', textContent: '', className: '', files: [], handlers: {},
                   addEventListener(t, f) { this.handlers[t] = f; } });
-                const sandbox = { document: { getElementById: el }, fetch: () => Promise.resolve({ ok: true, text: () => Promise.resolve('Check the TV') }) };
+                const calls = [];
+                const sandbox = { document: { getElementById: el }, fetch: (url, opts) => { calls.push([url, opts]); return Promise.resolve({ ok: true, text: () => Promise.resolve('Check the TV') }); } };
                 vm.createContext(sandbox);
                 vm.runInContext(fs.readFileSync(process.argv[2], 'utf8'), sandbox);
                 if ('status' in sandbox) { console.log('GLOBAL_STATUS'); process.exit(1); }
-                el('upload').handlers.click();
-                if (el('status').textContent !== 'Choose a file first.') { console.log('NO_MESSAGE'); process.exit(1); }
-                el('file').files = [{}];
-                el('upload').handlers.click();
-                setTimeout(() => { console.log(el('status').textContent); }, 20);
-                """.trimIndent(),
+                """.trimIndent() + "\n" + steps,
             )
         }
         val process = ProcessBuilder(node, harness.path, scriptFile.path).redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader().readText().trim()
         process.waitFor()
         dir.deleteRecursively()
+        return output
+    }
+
+    @Test
+    fun pageScriptReportsStatusUnderNode() {
+        val output = runUnderNode(
+            """
+            el('upload').handlers.click();
+            if (el('status').textContent !== 'Choose a file first.') { console.log('NO_MESSAGE'); process.exit(1); }
+            el('file').files = [{}];
+            el('upload').handlers.click();
+            setTimeout(() => { console.log(el('status').textContent); }, 20);
+            """.trimIndent(),
+        )
         assertEquals("Check the TV", output)
+    }
+
+    @Test
+    fun channelsScriptReportsUnderNode() {
+        val output = runUnderNode(
+            """
+            el('addChannels').handlers.click();
+            console.log(el('status').textContent);
+            el('code').value = '424242';
+            el('channels').value = 'UC0000000000000000000001';
+            el('addChannels').handlers.click();
+            setTimeout(() => {
+              console.log(el('status').textContent);
+              console.log(calls[0][0] + ' ' + calls[0][1].method + ' ' + calls[0][1].headers['X-Overwatch-Code'] + ' ' + calls[0][1].body);
+            }, 20);
+            """.trimIndent(),
+        )
+        assertEquals(
+            "Paste channels or choose a file first.\nCheck the TV\n/channels POST 424242 UC0000000000000000000001",
+            output,
+        )
+    }
+
+    @Test
+    fun channelsGoToConfirmation() {
+        post("UC0000000000000000000001", path = "/channels").use {
+            assertEquals(202, it.code)
+            assertEquals("Check the TV to add the channels.", it.body.string())
+        }
+        assertEquals(listOf("UC0000000000000000000001"), channels)
+        assertTrue(uploads.isEmpty())
+    }
+
+    @Test
+    fun channelsNeedCode() {
+        post("UC0000000000000000000001", withCode = "000000", path = "/channels").use { assertEquals(403, it.code) }
+        post("UC0000000000000000000001", withCode = null, path = "/channels").use { assertEquals(403, it.code) }
+        assertTrue(channels.isEmpty())
+    }
+
+    @Test
+    fun channelsOverLimitRefused() {
+        post("x".repeat(1_048_576 + 1), path = "/channels").use { assertEquals(413, it.code) }
+        assertTrue(channels.isEmpty())
+    }
+
+    @Test
+    fun pageHasChannelsForm() {
+        val page = get("/").use { it.body.string() }
+        assertTrue(page.contains("id=\"channels\""))
+        assertTrue(page.contains("fetch('/channels'"))
     }
 }

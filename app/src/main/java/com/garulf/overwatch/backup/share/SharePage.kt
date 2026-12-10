@@ -13,8 +13,9 @@ val SHARE_PAGE_HTML = """
   h1 { color: #FFFFFF; font-size: 22px; }
   h2 { color: #FFFFFF; font-size: 16px; margin-top: 28px; }
   p { color: #8B97A3; line-height: 1.4; }
-  input, button { font-size: 16px; padding: 10px 14px; border-radius: 6px; border: 0; box-sizing: border-box; }
-  input[type=text], input[type=file] { width: 100%; background: #172636; color: #FFFFFF; }
+  input, button, textarea { font-size: 16px; padding: 10px 14px; border-radius: 6px; border: 0; box-sizing: border-box; }
+  input[type=text], input[type=file], textarea { width: 100%; background: #172636; color: #FFFFFF; }
+  textarea { display: block; font-family: inherit; }
   button { background: #1A9FFF; color: #FFFFFF; font-weight: bold; margin-top: 10px; }
   #status { margin-top: 20px; color: #7DCB5C; min-height: 1.4em; }
   #status.error { color: #FFFFFF; }
@@ -38,6 +39,12 @@ val SHARE_PAGE_HTML = """
   <input id="file" type="file" accept=".json,application/json">
   <button id="upload" type="button">Upload backup</button>
 
+  <h2>YouTube channels</h2>
+  <p>Paste channel IDs or youtube.com/channel/ links, one per line, or choose subscriptions.csv from a Google Takeout export of your YouTube data.</p>
+  <textarea id="channels" rows="6"></textarea>
+  <input id="channelsFile" type="file" accept=".csv,.txt,text/csv,text/plain">
+  <button id="addChannels" type="button">Add channels</button>
+
   <div id="status" role="status"></div>
 </main>
 <script>
@@ -52,6 +59,14 @@ val SHARE_PAGE_HTML = """
     var file = document.getElementById('file').files[0];
     if (!file) { say('Choose a file first.', true); return; }
     fetch('/backup', { method: 'POST', headers: { 'X-Overwatch-Code': codeInput.value }, body: file })
+      .then(function (r) { return r.text().then(function (t) { say(t, !r.ok); }); })
+      .catch(function () { say('Could not reach the TV.', true); });
+  });
+  document.getElementById('addChannels').addEventListener('click', function () {
+    var file = document.getElementById('channelsFile').files[0];
+    var text = document.getElementById('channels').value;
+    if (!file && !text.trim()) { say('Paste channels or choose a file first.', true); return; }
+    fetch('/channels', { method: 'POST', headers: { 'X-Overwatch-Code': codeInput.value }, body: file || text })
       .then(function (r) { return r.text().then(function (t) { say(t, !r.ok); }); })
       .catch(function () { say('Could not reach the TV.', true); });
   });

@@ -9,6 +9,7 @@ enum class ShareStatus(val label: String) {
     WAITING("Waiting"),
     DOWNLOADED("Backup downloaded"),
     UPLOADED("Upload received"),
+    CHANNELS_RECEIVED("Channels received"),
     STOPPED("Sharing stopped"),
 }
 
@@ -23,6 +24,8 @@ class ShareSession(
         private set
     var uploadedText by mutableStateOf<String?>(null)
         private set
+    var uploadedChannels by mutableStateOf<String?>(null)
+        private set
     var url by mutableStateOf<String?>(null)
         private set
 
@@ -33,6 +36,10 @@ class ShareSession(
         onUpload = { text ->
             uploadedText = text
             status = ShareStatus.UPLOADED
+        },
+        onChannels = { text ->
+            uploadedChannels = text
+            status = ShareStatus.CHANNELS_RECEIVED
         },
         onDownload = { status = ShareStatus.DOWNLOADED },
     )
@@ -53,5 +60,9 @@ class ShareSession(
 
     fun clearUpload() {
         uploadedText = null
+    }
+
+    fun clearChannels() {
+        uploadedChannels = null
     }
 }

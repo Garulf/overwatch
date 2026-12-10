@@ -110,6 +110,9 @@ internal fun YouTubeIntegration(actions: YouTubeActions) {
     var error by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<ChannelInfo?>(null) }
     var refocusAdd by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    var refocusPhone by remember { mutableStateOf(false) }
+    val phoneRow = remember { FocusRequester() }
     val addRow = remember { FocusRequester() }
 
     LaunchedEffect(refocusAdd) {
@@ -117,6 +120,12 @@ internal fun YouTubeIntegration(actions: YouTubeActions) {
         withFrameNanos {}
         addRow.requestFocusIfAttached()
         refocusAdd = false
+    }
+    LaunchedEffect(refocusPhone) {
+        if (!refocusPhone) return@LaunchedEffect
+        withFrameNanos {}
+        phoneRow.requestFocusIfAttached()
+        refocusPhone = false
     }
     val close = {
         entering = false
@@ -156,6 +165,21 @@ internal fun YouTubeIntegration(actions: YouTubeActions) {
                 }
             },
             onClose = close,
+        )
+    }
+    SettingRow(
+        title = "Add channels from your phone",
+        modifier = Modifier.focusRequester(phoneRow),
+        onClick = { sharing = true },
+    )
+    if (sharing) {
+        ShareOverNetworkScreen(
+            actions = actions.share,
+            includeSecrets = false,
+            onClose = {
+                sharing = false
+                refocusPhone = true
+            },
         )
     }
     SettingRow(title = "Refresh now", onClick = actions.refresh)

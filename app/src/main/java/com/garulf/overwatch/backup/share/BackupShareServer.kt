@@ -29,6 +29,7 @@ class BackupShareServer(
     private val backupText: suspend () -> String,
     private val fileName: () -> String,
     private val onUpload: (String) -> Unit,
+    private val onChannels: (String) -> Unit = {},
     private val onDownload: () -> Unit = {},
     private val maxUploadBytes: Int = 1_048_576,
     private val maxWorkers: Int = 4,
@@ -141,7 +142,10 @@ class BackupShareServer(
             Reply(Response(200, SHARE_PAGE_HTML, "text/html; charset=utf-8"), 0)
         request.method == "GET" && request.path == "/backup" ->
             Reply(download(request.query["code"].orEmpty()), 0)
-        request.method == "POST" && request.path == "/backup" -> upload(request, input)
+        request.method == "POST" && request.path == "/backup" ->
+            receive(request, input, onUpload, "Check the TV to finish the import.")
+        request.method == "POST" && request.path == "/channels" ->
+            receive(request, input, onChannels, "Check the TV to add the channels.")
         else -> Reply(Response(404, "Not found"), 0)
     }
 
@@ -157,7 +161,7 @@ class BackupShareServer(
         )
     }
 
-    private fun upload(request: Request, input: InputStream): Reply {
+    private fun receive(request: Request, input: InputStream, sink: (String) -> Unit, accepted: String): Reply {
         val declared = request.headers["content-length"]
         val length = declared?.toLongOrNull()
         val unread = length?.takeIf { it > 0 } ?: 0L
@@ -173,8 +177,8 @@ class BackupShareServer(
                 if (stopped) {
                     Reply(Response(503, "Sharing stopped."), 0)
                 } else {
-                    onUpload(body)
-                    Reply(Response(202, "Check the TV to finish the import."), 0)
+                    sink(body)
+                    Reply(Response(202, accepted), 0)
                 }
             }
         }

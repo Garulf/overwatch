@@ -228,6 +228,15 @@ class MainActivity : ComponentActivity() {
         val hiddenApps by remember { hiddenAppsFlow() }.collectAsStateWithLifecycle(emptyList())
         val current = settings ?: return
         val actions = remember(onOpenMenu) {
+            val share = ShareActions(
+                lanIp = { lanIpv4(this@MainActivity) },
+                exportText = container.backupManager::exportText,
+                fileName = container.backupManager::exportFileName,
+                preview = container.backupManager::preview,
+                import = container.backupManager::importDecoded,
+                showMessage = settingsMessage::show,
+                addChannels = { container.youtubeRepository.addChannels(DEFAULT_PROFILE, it) },
+            )
             SettingsActions(
                 setUnit = { unit -> lifecycleScope.launch { container.settingsStore.setUnit(unit) } },
                 setLocation = { place -> lifecycleScope.launch { container.settingsStore.setLocation(place) } },
@@ -270,6 +279,7 @@ class MainActivity : ComponentActivity() {
                     removeChannel = container::removeYouTubeChannel,
                     refresh = container::refreshYouTubeNow,
                     youtubeInstalled = { container.packageCheck.installed(YOUTUBE_TV_PACKAGE) },
+                    share = share,
                 ),
                 backup = BackupActions(
                     folderPath = container.backupManager.folderPath,
@@ -278,14 +288,7 @@ class MainActivity : ComponentActivity() {
                     preview = container.backupManager::previewFile,
                     import = container.backupManager::importFile,
                     showMessage = settingsMessage::show,
-                    share = ShareActions(
-                        lanIp = { lanIpv4(this@MainActivity) },
-                        exportText = container.backupManager::exportText,
-                        fileName = container.backupManager::exportFileName,
-                        preview = container.backupManager::preview,
-                        import = container.backupManager::importDecoded,
-                        showMessage = settingsMessage::show,
-                    ),
+                    share = share,
                 ),
             )
         }

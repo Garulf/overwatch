@@ -41,11 +41,17 @@ import com.garulf.overwatch.backup.share.newShareCode
 import com.garulf.overwatch.backup.share.qrBitmap
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.youtube.AddResult
+import com.garulf.overwatch.youtube.ChannelParse
+import com.garulf.overwatch.youtube.ChannelSeed
+import com.garulf.overwatch.youtube.parseChannelList
 import java.security.SecureRandom
 import kotlin.random.asKotlinRandom
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 const val NO_NETWORK_MESSAGE = "Connect the TV to your network to share."
 const val SHARE_WINDOW_MS = 10 * 60 * 1000L
@@ -58,6 +64,7 @@ data class ShareActions(
     val preview: suspend (String) -> DecodeResult,
     val import: suspend (DecodeResult) -> ImportResult,
     val showMessage: (String) -> Unit,
+    val addChannels: suspend (List<ChannelSeed>) -> AddResult = { AddResult(0, 0, 0) },
 ) {
     companion object {
         val Unavailable = ShareActions(
@@ -143,6 +150,33 @@ private fun SharingContent(session: ShareSession, actions: ShareActions, windowM
             onCancel = session::clearUpload,
         )
     }
+
+    val uploadedChannels = session.uploadedChannels
+    val parsed by produceState<Pair<String, ChannelParse>?>(null, uploadedChannels) {
+        value = uploadedChannels?.let { text -> text to withContext(Dispatchers.Default) { parseChannelList(text) } }
+    }
+    val channelsReady = parsed?.takeIf { it.first == uploadedChannels }
+    if (uploaded == null && uploadedChannels != null && channelsReady != null) {
+        ChannelImportDialog(
+            parse = channelsReady.second,
+            onAdd = {
+                session.clearChannels()
+                scope.launch { applyChannels(actions, channelsReady.second.seeds) }
+            },
+            onCancel = session::clearChannels,
+        )
+    }
+}
+
+private suspend fun applyChannels(actions: ShareActions, seeds: List<ChannelSeed>) {
+    val message = try {
+        channelAddMessage(actions.addChannels(seeds))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        "Couldn't add those channels"
+    }
+    actions.showMessage(message)
 }
 
 private suspend fun applyUpload(actions: ShareActions, decoded: DecodeResult) {
