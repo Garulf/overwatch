@@ -83,6 +83,27 @@ class SplitModalsTest {
     }
 
     @Test
+    fun modalReopenedInTheSameFrameAsAPickStillTakesTheNextPick() {
+        compose.setContent {
+            val modals = rememberSplitModalState()
+            Box {
+                SplitButton(ui(), onPlay = {}, modals = modals)
+                SplitModals(ui(), "Play from", "Team Fortress 2", modals, onPick = {
+                    picks += it
+                    if (picks.size == 1) modals.open(SplitModal.CHOICES)
+                }, onAction = {})
+            }
+        }
+        compose.waitForIdle()
+        openWithKeys(SPLIT_CHEVRON_TAG)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        assertEquals(listOf("moonlight", "moonlight"), picks)
+    }
+
+    @Test
     fun chevronOpensPlayFrom() {
         render()
         compose.onNodeWithTag(SPLIT_CHEVRON_TAG).performClick()

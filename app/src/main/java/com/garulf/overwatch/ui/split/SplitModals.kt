@@ -17,6 +17,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,11 +54,14 @@ private const val GEAR_TEETH = 8
 class SplitModalState {
     var open by mutableStateOf<SplitModal?>(null)
         private set
+    var openings by mutableIntStateOf(0)
+        private set
     val chevronFocus = FocusRequester()
     val gearFocus = FocusRequester()
 
     fun open(modal: SplitModal) {
         open = modal
+        openings++
     }
 
     fun reset() {
@@ -146,6 +151,18 @@ fun <P, A> SplitModals(
     DisposableEffect(modals) { onDispose(modals::reset) }
     LaunchedEffect(pickerOpen) { if (pickerOpen) modals.reset() }
     if (pickerOpen) return
+    key(modals.openings) { ModalFor(ui, choicesTitle, itemTitle, modals, onPick, onAction) }
+}
+
+@Composable
+private fun <P, A> ModalFor(
+    ui: SplitButtonUi<P, A>,
+    choicesTitle: String,
+    itemTitle: String,
+    modals: SplitModalState,
+    onPick: (P) -> Unit,
+    onAction: (A) -> Unit,
+) {
     when (modals.open) {
         SplitModal.CHOICES -> ChoiceModal(
             title = choicesTitle,
