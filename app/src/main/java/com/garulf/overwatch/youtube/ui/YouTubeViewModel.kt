@@ -38,6 +38,7 @@ const val YOUTUBE_EXPLAINER =
     "YouTube doesn't share recommendations or watch history with other apps, so this page shows new uploads from your channels."
 const val YOUTUBE_LOADING = "Getting new uploads..."
 const val YOUTUBE_UNREACHABLE = "Couldn't reach YouTube."
+const val YOUTUBE_OPEN_FAILED_MESSAGE = "Couldn't open this video."
 const val YOUTUBE_NO_UPLOADS = "No uploads from your channels yet."
 
 data class VideoCardUi(val video: YouTubeVideo, val dateLabel: String)
@@ -113,7 +114,7 @@ class YouTubeViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Could not start a video: ${e.javaClass.simpleName}")
-                message.show(YOUTUBE_NOT_INSTALLED_MESSAGE)
+                message.show(YOUTUBE_OPEN_FAILED_MESSAGE)
             }
         }
     }
@@ -148,6 +149,6 @@ fun youtubeNote(status: YouTubeStatus, hasCache: Boolean): String? = when {
 fun youtubeEmptyText(state: YouTubeUiState): String? = when {
     state.status == YouTubeStatus.NotSetUp -> null
     state.cards == null -> if (state.status == YouTubeStatus.Loading) YOUTUBE_LOADING else YOUTUBE_UNREACHABLE
-    state.cards.isEmpty() -> YOUTUBE_NO_UPLOADS
+    state.cards.isEmpty() -> YOUTUBE_NO_UPLOADS.takeIf { (state.counts[VideoFilter.ALL] ?: 0) == 0 }
     else -> null
 }

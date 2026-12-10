@@ -9,6 +9,7 @@ import coil3.decode.DecodeResult
 import coil3.decode.Decoder
 import coil3.disk.DiskCache
 import coil3.fetch.SourceFetchResult
+import coil3.network.HttpException
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
@@ -118,7 +119,11 @@ class YouTubeThumbFetcherTest {
 
     @Test
     fun allMissingFails() {
-        assertTrue(load(loader(), wide) is ErrorResult)
+        val result = load(loader(), wide)
+        assertTrue(result is ErrorResult)
+        val error = (result as ErrorResult).throwable
+        assertTrue(error is HttpException)
+        assertEquals(404, (error as HttpException).response.code)
         assertEquals(2, requested.size)
     }
 

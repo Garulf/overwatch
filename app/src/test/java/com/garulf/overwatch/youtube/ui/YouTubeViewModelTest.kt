@@ -87,9 +87,11 @@ class YouTubeViewModelTest {
         library: FakeYouTube,
         start: VideoStart = VideoStart.APP,
         plays: MutableList<String> = mutableListOf(),
+        clock: () -> Instant = { now },
+        startFailure: Exception? = null,
     ): YouTubeViewModel {
-        val launcher = VideoLauncher({ url -> plays += url; start }, { _, _, _ -> }, { now })
-        val viewModel = YouTubeViewModel(profile, library, launcher, { now }, { ZoneOffset.UTC }, Dispatchers.Unconfined)
+        val launcher = VideoLauncher({ url -> startFailure?.let { throw it }; plays += url; start }, { _, _, _ -> }, { now })
+        val viewModel = YouTubeViewModel(profile, library, launcher, clock, { ZoneOffset.UTC }, Dispatchers.Unconfined)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         created += viewModel
         return viewModel
@@ -134,6 +136,31 @@ class YouTubeViewModelTest {
         assertEquals("No uploads from your channels yet.", youtubeEmptyText(vm.state.value))
         library.videoList.value = listOf(today)
         assertNull(youtubeEmptyText(vm.state.value))
+    }
+
+    @Test
+    fun filteredEmptyWithSavedUploadsShowsNoMessage() = runTest {
+        val vm = viewModel(FakeYouTube(listOf(older)))
+        vm.setFilter(VideoFilter.WEEK)
+        assertEquals(emptyList<VideoCardUi>(), vm.state.value.cards)
+        assertNull(youtubeEmptyText(vm.state.value))
+    }
+
+    @Test
+    fun resumeRecomputesDateLabels() = runTest {
+        var clock = now
+        val vm = viewModel(FakeYouTube(listOf(today)), clock = { clock })
+        assertEquals("Today", vm.state.value.cards?.single()?.dateLabel)
+        clock = now.plusSeconds(24 * 3600)
+        vm.onResume()
+        assertEquals("Yesterday", vm.state.value.cards?.single()?.dateLabel)
+    }
+
+    @Test
+    fun unexpectedLaunchFailureSaysCouldntOpen() = runTest {
+        val vm = viewModel(FakeYouTube(listOf(today)), startFailure = IllegalStateException("boom"))
+        vm.play(today)
+        assertEquals("Couldn't open this video.", vm.state.value.message)
     }
 
     @Test

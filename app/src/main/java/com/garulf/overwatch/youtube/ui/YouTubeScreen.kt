@@ -107,8 +107,9 @@ private fun Uploads(
     LaunchedEffect(hasTarget) {
         repeat(FOCUS_ATTEMPTS) {
             withFrameNanos {}
+            if (overlayOpenNow || screenHasFocus) return@LaunchedEffect
             val landed = if (hasTarget) restoreFocus.requestFocusIfAttached() else pillFocus.requestFocusIfAttached()
-            if (overlayOpenNow || screenHasFocus || landed) return@LaunchedEffect
+            if (landed) return@LaunchedEffect
         }
     }
 

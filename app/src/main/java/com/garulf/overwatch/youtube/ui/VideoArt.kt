@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +46,7 @@ fun VideoThumb(
             model = YouTubeThumb(videoId, kind),
             contentDescription = contentDescription,
             imageLoader = imageLoader,
+            placeholder = ColorPainter(OverwatchColors.Card),
             onError = { failed = true },
             contentScale = ContentScale.Crop,
             modifier = modifier,

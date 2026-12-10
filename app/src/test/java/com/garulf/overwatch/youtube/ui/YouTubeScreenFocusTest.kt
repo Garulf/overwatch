@@ -87,15 +87,20 @@ class YouTubeScreenFocusTest {
     @Test
     fun upFromTheFirstRowReturnsToPills() {
         render(FakeYouTube(videos))
-        compose.onNodeWithTag(videoTag("v0000000002")).requestFocus()
+        compose.runOnUiThread { viewModel.setFilter(VideoFilter.WEEK) }
+        compose.waitForIdle()
+        compose.onNodeWithTag(videoTag("v0000000001")).requestFocus()
         press(Key.DirectionUp)
-        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).assertIsFocused()
+        compose.onNodeWithTag(pillTag(VideoFilter.WEEK)).assertIsFocused()
     }
 
     @Test
     fun leftOnFirstColumnOpensMenu() {
         render(FakeYouTube(videos))
         compose.onNodeWithTag(videoTag("v0000000001")).requestFocus()
+        press(Key.DirectionLeft)
+        assertEquals(1, menuOpens)
+        compose.onNodeWithTag(videoTag("v0000000002")).requestFocus()
         press(Key.DirectionLeft)
         assertEquals(1, menuOpens)
     }
@@ -111,6 +116,8 @@ class YouTubeScreenFocusTest {
     @Test
     fun emptyGridKeepsFocusOnThePills() {
         render(FakeYouTube(emptyList(), YouTubeStatus.Ready(0)))
+        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).assertIsFocused()
+        press(Key.DirectionDown)
         compose.onNodeWithTag(pillTag(VideoFilter.ALL)).assertIsFocused()
     }
 

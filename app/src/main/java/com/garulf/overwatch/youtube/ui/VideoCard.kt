@@ -63,7 +63,7 @@ fun VideoCard(
             color = OverwatchColors.Muted,
             fontSize = 9.sp,
             maxLines = 1,
-            modifier = Modifier.padding(bottom = 3.dp),
+            modifier = Modifier.padding(bottom = 6.dp),
         )
         VideoThumb(
             videoId = video.videoId,
