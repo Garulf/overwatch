@@ -45,10 +45,11 @@ fun ShellScreen(
     library: @Composable (kind: PlexKind, overlayOpen: Boolean) -> Unit = { _, _ -> },
     games: @Composable (overlayOpen: Boolean) -> Unit = {},
     youtube: @Composable (overlayOpen: Boolean) -> Unit = {},
+    pickerOpen: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val menuOpen = state.overlay == Overlay.Menu
-    val overlayOpen = state.overlay != null
+    val overlayOpen = state.overlay != null || pickerOpen
     val contentFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
     val stateHolder = rememberSaveableStateHolder()

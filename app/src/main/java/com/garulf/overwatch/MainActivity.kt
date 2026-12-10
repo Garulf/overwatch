@@ -76,6 +76,12 @@ import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
 import com.garulf.overwatch.settings.ui.MoonlightActions
 import com.garulf.overwatch.settings.ui.SteamActions
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.garulf.overwatch.profile.ui.AfterPick
+import com.garulf.overwatch.profile.ui.PickerState
+import com.garulf.overwatch.profile.ui.PickerViewModel
+import com.garulf.overwatch.profile.ui.ProfilePicker
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -87,6 +93,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private val profileStores: ProfileStores by viewModels()
+
+    private val pickerViewModel: PickerViewModel by viewModels { container.pickerViewModelFactory(::switchTo) }
+
+    /** Set when the picker finishes with ADD_PERSON; Settings > Profiles reads it to start adding a person. */
+    internal var pendingAddPerson by mutableStateOf(false)
 
     private val settingsMessage by lazy { TransientMessage(lifecycleScope) }
 
@@ -112,6 +123,19 @@ class MainActivity : ComponentActivity() {
         )
         // ShellScreen paints the whole window; the theme background would be one more full-screen fill per frame.
         window.setBackgroundDrawable(null)
+        lifecycleScope.launch {
+            pickerViewModel.afterPick.collect { after ->
+                if (after == AfterPick.ADD_PERSON) {
+                    pendingAddPerson = true
+                    openSettingsCategory(SettingsCategory.PROFILES)
+                }
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                container.screenWatch.screenOn.collect { pickerViewModel.checkWake() }
+            }
+        }
         setContent {
             OverwatchTheme {
                 val active by container.profileSession.active.collectAsStateWithLifecycle()
@@ -122,12 +146,26 @@ class MainActivity : ComponentActivity() {
                     ProfileChangeEffect(profile, ::onProfileChanged)
                     val profiles by container.settingsStore.profiles.collectAsStateWithLifecycle(listOf(OWNER_SEED))
                     val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
+                    val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
+                    val pickerProfiles by pickerViewModel.profiles.collectAsStateWithLifecycle()
                     CompositionLocalProvider(LocalAccent provides person.accent.color) {
                         key(profile.value) {
                             CompositionLocalProvider(LocalViewModelStoreOwner provides profileStores.owner(profile)) {
                                 DisposableEffect(profile) { onDispose { profileStores.release(profile) } }
-                                ProfileContent(profile, person)
+                                ProfileContent(profile, person, pickerOpen = pickerState !is PickerState.Hidden)
                             }
+                        }
+                        if (pickerState !is PickerState.Hidden) {
+                            ProfilePicker(
+                                state = pickerState,
+                                profiles = pickerProfiles,
+                                active = profile,
+                                onPick = pickerViewModel::pick,
+                                onAdd = pickerViewModel::addPerson,
+                                onDigit = pickerViewModel::digit,
+                                onDelete = pickerViewModel::deleteDigit,
+                                onBack = pickerViewModel::back,
+                            )
                         }
                     }
                 }
@@ -135,9 +173,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    fun switchProfile(id: ProfileId) {
+    private suspend fun switchTo(id: ProfileId) {
         viewModel.dispatch(ShellEvent.ProfileSwitched)
-        lifecycleScope.launch { container.profileRepository.switchTo(id) }
+        container.profileRepository.switchTo(id)
+        val name = pickerViewModel.profiles.value.firstOrNull { it.id == id }?.name ?: return
+        settingsMessage.show("Switched to $name. Apps like YouTube and Plex stay signed in as before.")
+    }
+
+    override fun onStart() {
+        super.onStart()
+        pickerViewModel.checkWake()
     }
 
     private fun onProfileChanged() {
@@ -152,7 +197,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ProfileContent(profile: ProfileId, person: Profile) {
+    private fun ProfileContent(profile: ProfileId, person: Profile, pickerOpen: Boolean) {
         val shell = viewModel
         val openPage = remember(shell) { { page: Page -> shell.dispatch(ShellEvent.OpenPage(page)) } }
         val message by settingsMessage.text.collectAsStateWithLifecycle()
@@ -170,8 +215,11 @@ class MainActivity : ComponentActivity() {
                         overlayOpen = overlayOpen,
                         onShellEvent = shell::dispatch,
                         profile = person,
-                        onOpenProfiles = {},
-                        onShelfReady = ::onShelfReady,
+                        onOpenProfiles = { pickerViewModel.open() },
+                        onShelfReady = {
+                            onShelfReady()
+                            pickerViewModel.homeReady()
+                        },
                     )
                 },
                 apps = { overlayOpen ->
@@ -236,6 +284,7 @@ class MainActivity : ComponentActivity() {
                         onAddChannels = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
                     )
                 },
+                pickerOpen = pickerOpen,
             )
             MessageBar(message, Modifier.align(Alignment.BottomCenter))
         }
@@ -373,8 +422,16 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {
-        KeyEvent.KEYCODE_MENU -> true.also { viewModel.dispatch(ShellEvent.OpenMenu) }
-        KeyEvent.KEYCODE_SEARCH -> true.also { viewModel.dispatch(ShellEvent.OpenSearch) }
+        KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SEARCH -> true.also {
+            shellEventFor(keyCode, pickerViewModel.state.value !is PickerState.Hidden)?.let(viewModel::dispatch)
+        }
         else -> super.onKeyDown(keyCode, event)
     }
+}
+
+internal fun shellEventFor(keyCode: Int, pickerVisible: Boolean): ShellEvent? = when {
+    pickerVisible -> null
+    keyCode == KeyEvent.KEYCODE_MENU -> ShellEvent.OpenMenu
+    keyCode == KeyEvent.KEYCODE_SEARCH -> ShellEvent.OpenSearch
+    else -> null
 }

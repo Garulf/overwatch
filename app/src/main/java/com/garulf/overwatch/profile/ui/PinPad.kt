@@ -1,0 +1,146 @@
+package com.garulf.overwatch.profile.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.FOCUS_OUTLINE_COLOR
+import com.garulf.overwatch.ui.FOCUS_OUTLINE_WIDTH
+import com.garulf.overwatch.ui.requestFocusIfAttached
+
+private const val PIN_LENGTH = 4
+private val dotSize = 7.dp
+private val keyShape = RoundedCornerShape(3.dp)
+private val keyWidth = 40.dp
+private val keyHeight = 32.dp
+private val messageColor = Color(0xFFFF8A80)
+private val messageSlot = 14.dp
+
+private val digitKeys = mapOf(
+    Key.Zero to 0, Key.One to 1, Key.Two to 2, Key.Three to 3, Key.Four to 4,
+    Key.Five to 5, Key.Six to 6, Key.Seven to 7, Key.Eight to 8, Key.Nine to 9,
+)
+
+private sealed interface PadKey {
+    data class Digit(val value: Int) : PadKey
+    data object Delete : PadKey
+    data object Blank : PadKey
+}
+
+private val padRows = listOf(
+    listOf(PadKey.Digit(1), PadKey.Digit(2), PadKey.Digit(3)),
+    listOf(PadKey.Digit(4), PadKey.Digit(5), PadKey.Digit(6)),
+    listOf(PadKey.Digit(7), PadKey.Digit(8), PadKey.Digit(9)),
+    listOf(PadKey.Delete, PadKey.Digit(0), PadKey.Blank),
+)
+
+@Composable
+fun PinPad(
+    title: String,
+    filled: Int,
+    message: String?,
+    enabled: Boolean,
+    onDigit: (Int) -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val firstKey = remember { FocusRequester() }
+    LaunchedEffect(Unit) { firstKey.requestFocusIfAttached() }
+    Column(
+        modifier = modifier.onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            val digit = digitKeys[event.key]
+            when {
+                digit != null -> true.also { if (enabled) onDigit(digit) }
+                event.key == Key.Backspace -> true.also { if (enabled) onDelete() }
+                else -> false
+            }
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(PIN_LENGTH) { index -> Dot(filled > index) }
+        }
+        Box(Modifier.height(messageSlot), contentAlignment = Alignment.Center) {
+            if (message != null) Text(message, color = messageColor, fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(4.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            padRows.forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    row.forEach { padKey ->
+                        when (padKey) {
+                            is PadKey.Digit -> PadButton(
+                                label = padKey.value.toString(),
+                                tag = "pin:${padKey.value}",
+                                modifier = if (padKey.value == 1) Modifier.focusRequester(firstKey) else Modifier,
+                            ) { if (enabled) onDigit(padKey.value) }
+                            PadKey.Delete -> PadButton("Delete", "pin:delete", Modifier) { if (enabled) onDelete() }
+                            PadKey.Blank -> Spacer(Modifier.size(keyWidth, keyHeight))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Dot(filled: Boolean) {
+    val shape = CircleShape
+    Box(
+        Modifier
+            .size(dotSize)
+            .border(1.dp, Color.White, shape)
+            .background(if (filled) Color.White else Color.Transparent, shape),
+    )
+}
+
+@Composable
+private fun PadButton(label: String, tag: String, modifier: Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier = modifier
+            .size(keyWidth, keyHeight)
+            .testTag(tag)
+            .onFocusChanged { focused = it.isFocused }
+            .background(Color.White.copy(alpha = if (focused) 0.22f else 0.09f), keyShape)
+            .border(FOCUS_OUTLINE_WIDTH, if (focused) FOCUS_OUTLINE_COLOR else Color.Transparent, keyShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = Color.White, fontSize = if (label.length > 1) 9.sp else 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
