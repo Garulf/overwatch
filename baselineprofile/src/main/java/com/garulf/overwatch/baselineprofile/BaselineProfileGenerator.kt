@@ -20,6 +20,9 @@ class BaselineProfileGenerator {
         waitForHomeShelf()
         scrollShelf()
         openAndCloseSideMenu()
+        browseMovies()
+        browseTvShows()
+        openGames()
         openApps()
         openSettings()
     }
