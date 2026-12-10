@@ -52,3 +52,15 @@ data class PlexDetail(
 )
 
 data class PlexSection(val key: String, val kind: PlexKind, val title: String)
+
+data class PlexSession(
+    val userId: Long?,
+    val title: String,
+    val season: Int?,
+    val episode: Int?,
+    val viewOffsetMs: Long?,
+    val durationMs: Long?,
+    val player: String?,
+    val paused: Boolean,
+    val artPath: String?,
+)

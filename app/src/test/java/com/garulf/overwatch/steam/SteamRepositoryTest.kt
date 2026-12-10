@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -43,6 +44,15 @@ class SteamRepositoryTest {
         var recentCalls = 0
         val assetCalls = mutableListOf<List<Int>>()
         var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        var presenceResult = listOf<SteamPresence>()
+        var presenceFailure: Exception? = null
+        val presenceQueries = mutableListOf<List<String>>()
+
+        override suspend fun summaries(key: SteamApiKey, steamIds: List<String>): List<SteamPresence> {
+            presenceQueries += steamIds
+            presenceFailure?.let { throw it }
+            return presenceResult
+        }
 
         override suspend fun ownedGames(key: SteamApiKey, steamId: String): OwnedGames {
             ownedCalls++
@@ -95,6 +105,42 @@ class SteamRepositoryTest {
     }
 
     private val second = ProfileId("p00000001")
+
+    @Test
+    fun presenceFailureKeepsKey() = runTest {
+        val api = FakeApi().apply { presenceFailure = SteamApiException.Unauthorized() }
+        val h = harness(api = api)
+        assertNull(h.repository.presence(listOf(steamId)))
+        assertEquals(1, api.presenceQueries.size)
+        assertNotEquals(SteamStatus.KeyRejected, h.repository.status(profile).first())
+        api.presenceFailure = null
+        h.repository.refresh(profile)
+        assertEquals(SteamStatus.Ready, h.repository.status(profile).first())
+    }
+
+    @Test
+    fun presenceIsKeyedBySteamId() = runTest {
+        val api = FakeApi().apply { presenceResult = listOf(SteamPresence(steamId, "Game", 440), SteamPresence(otherId, null, null)) }
+        val h = harness(api = api)
+        assertEquals(
+            mapOf(steamId to SteamPresence(steamId, "Game", 440), otherId to SteamPresence(otherId, null, null)),
+            h.repository.presence(listOf(steamId, otherId)),
+        )
+    }
+
+    @Test
+    fun presenceWithoutKeyIsNullAndAsksNothing() = runTest {
+        val api = FakeApi()
+        val h = harness(key = null, api = api)
+        assertNull(h.repository.presence(listOf(steamId)))
+        assertEquals(0, api.presenceQueries.size)
+    }
+
+    @Test
+    fun presenceTransportFailureIsNull() = runTest {
+        val api = FakeApi().apply { presenceFailure = IOException("down") }
+        assertNull(harness(api = api).repository.presence(listOf(steamId)))
+    }
 
     @Test
     fun statusIsPerProfile() = runTest {

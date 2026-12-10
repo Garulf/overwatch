@@ -53,6 +53,8 @@ class InMemorySteamDao : SteamDao {
         state.value.sync.keys.firstOrNull { it.first == profileId && it.second.startsWith(STEAM_OWNED_PREFIX) }
             ?.second?.removePrefix(STEAM_OWNED_PREFIX)
 
+    override suspend fun gameName(profileId: String, appId: Int): String? = state.value.games[profileId to appId]?.name
+
     override fun observeAssets(appId: Int): Flow<SteamAssetsEntity?> = state.map { it.assets[appId] }
 
     override suspend fun assets(appId: Int): SteamAssetsEntity? = state.value.assets[appId]

@@ -1,0 +1,4 @@
+{"MediaContainer":{"size":2,"Metadata":[
+{"ratingKey":"501","type":"episode","title":"Test Episode","grandparentTitle":"Test Show","parentIndex":1,"index":2,"viewOffset":600000,"duration":1800000,"grandparentArt":"/library/metadata/77/art/1","User":{"id":"1002","title":"Test Kid"},"Player":{"title":"Test TV","state":"playing"}},
+{"ratingKey":"502","type":"movie","title":"Test Movie","viewOffset":300000,"duration":7200000,"User":{"id":"1001","title":"Test Owner"},"Player":{"title":"Living Room","state":"paused"}}
+]}}

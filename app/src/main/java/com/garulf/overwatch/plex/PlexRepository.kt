@@ -174,6 +174,13 @@ class PlexRepository(
     private fun observeList(listKey: String, profile: ProfileId): Flow<List<PlexItem>?> =
         signedIn.flatMapLatest { if (it) cache.observeList(profile.value, listKey) else flowOf(null) }
 
+    suspend fun sessions(): List<PlexSession>? {
+        val current = account.first() ?: return null
+        return withServerToken(current, profileScoped = false, bypassCooldown = false, block = { it.sessions() }) {
+            current.secrets.serverToken
+        }?.value
+    }
+
     override suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long) {
         refreshList(ListKeys.CONTINUE, profile, maxAgeMs) { it.continueWatching() }
     }
@@ -253,15 +260,32 @@ class PlexRepository(
         if (!current.isLinked(profile) || profile.value in flagged.value) return null
         val ownToken = current.tokenFor(profile)
         val profileScoped = ownToken == null || current.usesProfileToken(profile)
+        return withServerToken(
+            current,
+            profileScoped,
+            bypassCooldown,
+            block,
+            recover = { recoverProfile(profile, current, ownToken, bypassCooldown, block) },
+        ) { ownToken ?: deriveServerToken(profile, current) }
+    }
+
+    private suspend fun <T> withServerToken(
+        current: PlexAccount,
+        profileScoped: Boolean,
+        bypassCooldown: Boolean,
+        block: suspend (PlexServerApi) -> T,
+        recover: suspend () -> Fetched<T>? = { null },
+        tokenSource: suspend () -> String?,
+    ): Fetched<T>? {
         if (!profileScoped && current.secrets == rejected) return null
         try {
-            val token = ownToken ?: deriveServerToken(profile, current) ?: return null
+            val token = tokenSource() ?: return null
             connect(current, token, bypassCooldown, block)?.let {
                 if (!profileScoped) mutableStatus.value = PlexStatus.Ready
                 return it
             }
         } catch (e: PlexUnauthorizedException) {
-            if (profileScoped) return recoverProfile(profile, current, ownToken, bypassCooldown, block)
+            if (profileScoped) return recover()
             rejected = current.secrets
             mutableStatus.value = PlexStatus.NeedsSignIn
             Log.d(TAG, redact("Plex rejected the token", current.secrets))

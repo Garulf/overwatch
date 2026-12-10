@@ -17,6 +17,7 @@ interface PlexServerApi {
     suspend fun children(ratingKey: String): List<PlexItem>
     suspend fun detail(ratingKey: String, includeOnDeck: Boolean = false): PlexDetail?
     suspend fun continueWatching(): List<PlexItem>
+    suspend fun sessions(): List<PlexSession>
     suspend fun setWatched(ratingKey: String, watched: Boolean)
     suspend fun selectStreams(partId: Long, audioStreamId: Long?, subtitleStreamId: Long?)
 }
@@ -66,6 +67,9 @@ class PlexServerClient(
         val body = fetchOrNull("hubs/continueWatching/items") ?: fetch("library/onDeck")
         return parsing { parsePlexItems(body) }
     }
+
+    override suspend fun sessions(): List<PlexSession> =
+        parsing { parseSessions(fetch("status/sessions")) }
 
     override suspend fun setWatched(ratingKey: String, watched: Boolean) {
         val path = if (watched) ":/scrobble" else ":/unscrobble"

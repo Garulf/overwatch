@@ -20,6 +20,7 @@ interface SteamWebApi {
     suspend fun ownedGames(key: SteamApiKey, steamId: String): OwnedGames
     suspend fun recentlyPlayed(key: SteamApiKey, steamId: String): List<SteamGame>
     suspend fun assets(appIds: List<Int>): List<SteamAssets>
+    suspend fun summaries(key: SteamApiKey, steamIds: List<String>): List<SteamPresence>
 }
 
 private const val ITEMS_PER_REQUEST = 50
@@ -59,6 +60,16 @@ class SteamWebClient(
             .addQueryParameter("format", "json")
             .build()
         return get(url, GamesEnvelope.serializer()).response.games.orEmpty().map { it.toGame() }
+    }
+
+    override suspend fun summaries(key: SteamApiKey, steamIds: List<String>): List<SteamPresence> {
+        val url = base.newBuilder()
+            .addPathSegments("ISteamUser/GetPlayerSummaries/v2/")
+            .addQueryParameter("key", key.value)
+            .addQueryParameter("steamids", steamIds.joinToString(","))
+            .addQueryParameter("format", "json")
+            .build()
+        return get(url, SummariesEnvelope.serializer()).response.players.map { it.toPresence() }
     }
 
     override suspend fun assets(appIds: List<Int>): List<SteamAssets> =

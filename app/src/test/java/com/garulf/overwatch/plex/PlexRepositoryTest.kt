@@ -55,6 +55,7 @@ class PlexRepositoryTest {
         val tokensUsed = mutableListOf<String>()
         val rejectedTokens = mutableSetOf<String>()
         val savedProfileTokens = mutableListOf<Pair<ProfileId, String>>()
+        var sessions = listOf<PlexSession>()
 
         fun server(uri: String, token: String = "") = object : PlexServerApi {
             private fun guard() {
@@ -71,6 +72,7 @@ class PlexRepositoryTest {
             override suspend fun children(ratingKey: String): List<PlexItem> { guard(); return emptyList() }
             override suspend fun detail(ratingKey: String, includeOnDeck: Boolean): PlexDetail? { guard(); return details[ratingKey] }
             override suspend fun continueWatching(): List<PlexItem> { guard(); continueCalls++; return continueItems }
+            override suspend fun sessions(): List<PlexSession> { guard(); return sessions }
             override suspend fun setWatched(ratingKey: String, watched: Boolean) { guard(); setWatchedCalls++ }
             override suspend fun selectStreams(partId: Long, audioStreamId: Long?, subtitleStreamId: Long?) { guard() }
         }
@@ -520,6 +522,42 @@ class PlexRepositoryTest {
         links = mapOf(kid.value to kidLink),
         profileTokens = tokens?.let { mapOf(kid.value to it) }.orEmpty(),
     )
+
+    private val session = PlexSession(1002, "Test Show", 1, 2, 600_000, 1_800_000, "Test TV", false, null)
+    private val ownerLink = PlexUserLink(1001, "test-uuid-1", "Test Owner", true)
+
+    @Test
+    fun sessionsUseAccountServerToken() = runTest {
+        val env = Env().apply { reachable += lan; sessions = listOf(session) }
+        val account = PlexAccount(config(), secrets, links = mapOf(profile.value to ownerLink, kid.value to kidLink), profileTokens = mapOf(kid.value to kidTokens))
+        val h = harness(account, env = env)
+        assertEquals(listOf(session), h.repository.sessions())
+        assertEquals(listOf("test-server-token"), env.tokensUsed.distinct())
+        assertEquals(PlexStatus.Ready, h.repository.status.value)
+    }
+
+    @Test
+    fun sessionsNullWhenSignedOut() = runTest {
+        val h = harness(null)
+        assertNull(h.repository.sessions())
+        assertEquals(0, h.env.requestedUris.size)
+    }
+
+    @Test
+    fun sessionsFailureIsNullAndAccountUnreachable() = runTest {
+        val env = Env().apply { reachable += lan; failure = IOException("down") }
+        val h = harness(signedIn(), env = env)
+        assertNull(h.repository.sessions())
+        assertEquals(PlexStatus.Unreachable, h.repository.status.value)
+    }
+
+    @Test
+    fun sessionsRejectionMarksAccountNeedsSignIn() = runTest {
+        val env = Env().apply { reachable += lan; rejectedTokens += "test-server-token" }
+        val h = harness(signedIn(), env = env)
+        assertNull(h.repository.sessions())
+        assertEquals(PlexStatus.NeedsSignIn, h.repository.status.value)
+    }
 
     @Test
     fun notLinkedProfileGetsNothing() = runTest {

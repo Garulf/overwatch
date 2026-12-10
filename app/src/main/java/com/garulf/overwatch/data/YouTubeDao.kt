@@ -25,6 +25,9 @@ interface YouTubeDao {
     )
     fun observeVideos(channelIds: List<String>): Flow<List<YouTubeVideoRow>>
 
+    @Query("SELECT title FROM YouTubeVideoEntity WHERE videoId = :videoId LIMIT 1")
+    suspend fun videoTitle(videoId: String): String?
+
     @Query("SELECT * FROM YouTubeChannelEntity WHERE channelId IN (:channelIds)")
     fun observeChannels(channelIds: List<String>): Flow<List<YouTubeChannelEntity>>
 

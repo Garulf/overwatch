@@ -27,6 +27,9 @@ interface LaunchDao {
     @Query("DELETE FROM LaunchStat WHERE profileId = :profileId")
     suspend fun deleteProfile(profileId: String)
 
+    @Query("SELECT * FROM LaunchStat WHERE profileId = :profileId ORDER BY lastLaunchedAt DESC LIMIT 1")
+    suspend fun latest(profileId: String): LaunchStat?
+
     @Query("SELECT * FROM LaunchStat WHERE profileId = :profileId")
     fun observe(profileId: String): Flow<List<LaunchStat>>
 }

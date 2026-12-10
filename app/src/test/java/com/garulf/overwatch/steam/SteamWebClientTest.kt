@@ -77,7 +77,7 @@ class SteamWebClientTest {
     }
 
     @Test
-    fun keyOnlyInPlayerServiceQuery() = runTest {
+    fun keyOnlyInPlayerServiceAndSummariesQueries() = runTest {
         enqueue(fixture("store-items.json"))
         client.assets(listOf(440))
         val request = server.takeRequest()
@@ -87,6 +87,32 @@ class SteamWebClientTest {
         owned()
         val player = server.takeRequest()
         assertTrue(player.headers.names().none { player.getHeader(it)!!.contains(key.value) })
+        enqueue(fixture("summaries.json"))
+        client.summaries(key, listOf(steamId))
+        val summaries = server.takeRequest()
+        assertEquals("/ISteamUser/GetPlayerSummaries/v2/", summaries.requestUrl?.encodedPath)
+        assertEquals(key.value, summaries.requestUrl?.queryParameter("key"))
+        assertTrue(summaries.headers.names().none { summaries.getHeader(it)!!.contains(key.value) })
+    }
+
+    @Test
+    fun summariesParsed() = runTest {
+        enqueue(fixture("summaries.json"))
+        val ids = listOf("76561198000000001", "76561198000000002")
+        val result = client.summaries(key, ids)
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("/ISteamUser/GetPlayerSummaries/v2/", url.encodedPath)
+        assertEquals(
+            mapOf("key" to key.value, "steamids" to ids.joinToString(","), "format" to "json"),
+            url.queryParameterNames.associateWith { url.queryParameter(it) },
+        )
+        assertEquals(
+            listOf(
+                SteamPresence("76561198000000001", "Team Fortress 2", 440),
+                SteamPresence("76561198000000002", null, null),
+            ),
+            result,
+        )
     }
 
     @Test

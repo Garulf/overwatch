@@ -30,6 +30,25 @@ internal data class GameDto(
 }
 
 @Serializable
+internal data class SummariesEnvelope(val response: SummariesResponse = SummariesResponse())
+
+@Serializable
+internal data class SummariesResponse(val players: List<PlayerDto> = emptyList())
+
+@Serializable
+internal data class PlayerDto(
+    val steamid: String,
+    val gameextrainfo: String? = null,
+    val gameid: String? = null,
+) {
+    fun toPresence() = SteamPresence(
+        steamId = steamid,
+        game = gameextrainfo?.takeIf { it.isNotBlank() },
+        appId = gameid?.toIntOrNull(),
+    )
+}
+
+@Serializable
 internal data class StoreItemsEnvelope(val response: StoreItemsResponse = StoreItemsResponse())
 
 @Serializable
@@ -46,3 +65,5 @@ internal data class AssetsDto(
     @SerialName("library_hero") val libraryHero: String? = null,
     @SerialName("library_logo") val libraryLogo: String? = null,
 )
+
+data class SteamPresence(val steamId: String, val game: String?, val appId: Int?)

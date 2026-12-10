@@ -8,6 +8,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexKind
 import kotlinx.coroutines.flow.Flow
 
 data class PlexRow(
@@ -17,6 +18,8 @@ data class PlexRow(
     val lastViewedAt: Long?,
     val viewedLeafCount: Int?,
 )
+
+data class PlexTitleRow(val title: String, val grandparentTitle: String?, val kind: PlexKind)
 
 private const val ROW_COLUMNS =
     "i.*, w.viewOffsetMs AS viewOffsetMs, w.viewCount AS viewCount, " +
@@ -40,6 +43,9 @@ interface PlexDao {
             "WHERE i.ratingKey = :ratingKey",
     )
     fun observeRow(profileId: String, ratingKey: String): Flow<PlexRow?>
+
+    @Query("SELECT title, grandparentTitle, kind FROM PlexItemEntity WHERE ratingKey = :ratingKey")
+    suspend fun titleOf(ratingKey: String): PlexTitleRow?
 
     @Query("SELECT fetchedAt FROM PlexSync WHERE profileId = :profileId AND listKey = :listKey")
     suspend fun fetchedAt(profileId: String, listKey: String): Long?

@@ -30,6 +30,9 @@ interface SteamDao {
     )
     suspend fun storedSteamId(profileId: String): String?
 
+    @Query("SELECT name FROM SteamGameEntity WHERE profileId = :profileId AND appId = :appId")
+    suspend fun gameName(profileId: String, appId: Int): String?
+
     @Query("SELECT * FROM SteamAssetsEntity WHERE appId = :appId")
     fun observeAssets(appId: Int): Flow<SteamAssetsEntity?>
 

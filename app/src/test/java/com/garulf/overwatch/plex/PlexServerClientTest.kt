@@ -65,6 +65,21 @@ class PlexServerClientTest {
     private fun path(request: RecordedRequest) = request.requestUrl!!.encodedPath
 
     @Test
+    fun sessionsParsed() = runTest {
+        route = { ok(fixture("sessions.json")) }
+        val sessions = client.sessions()
+        assertEquals(
+            listOf(
+                PlexSession(1002, "Test Show", 1, 2, 600_000, 1_800_000, "Test TV", false, "/library/metadata/77/art/1"),
+                PlexSession(1001, "Test Movie", null, null, 300_000, 7_200_000, "Living Room", true, null),
+            ),
+            sessions,
+        )
+        assertEquals("/status/sessions", path(recorded.single()))
+        assertEquals(token, recorded.single().getHeader("X-Plex-Token"))
+    }
+
+    @Test
     fun tokenOnlyInHeader() = runTest {
         route = { request ->
             when (path(request)) {

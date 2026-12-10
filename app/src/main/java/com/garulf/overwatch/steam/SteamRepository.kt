@@ -40,6 +40,7 @@ const val STEAM_MAX_AGE_MS = 15 * 60_000L
 private const val ASSET_MAX_AGE_MS = 30 * 86_400_000L
 private const val EMPTY_ASSET_RETRY_MS = 86_400_000L
 private const val ASSET_BATCH = 50
+private const val PRESENCE_BATCH = 100
 private const val TAG = "SteamRepository"
 
 interface SteamLibrary {
@@ -130,6 +131,19 @@ class SteamRepository(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.d(TAG, redactSteam("Could not load assets: ${e.message}", key.first()))
+            null
+        }
+    }
+
+    suspend fun presence(steamIds: List<String>): Map<String, SteamPresence>? {
+        val apiKey = key.first() ?: return null
+        return try {
+            steamIds.distinct().chunked(PRESENCE_BATCH).flatMap { batch ->
+                withContext(io) { api.summaries(apiKey, batch) }
+            }.associateBy { it.steamId }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.d(TAG, redactSteam("Could not load presence: ${e.message}", apiKey))
             null
         }
     }

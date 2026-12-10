@@ -62,7 +62,15 @@ internal class ItemDto(
     @SerialName("Image") val images: List<ImageDto> = emptyList(),
     @SerialName("Media") val media: List<MediaDto> = emptyList(),
     @SerialName("OnDeck") val onDeck: OnDeckDto? = null,
+    @SerialName("User") val user: SessionUserDto? = null,
+    @SerialName("Player") val player: SessionPlayerDto? = null,
 )
+
+@Serializable
+internal class SessionUserDto(val id: JsonPrimitive? = null)
+
+@Serializable
+internal class SessionPlayerDto(val title: String? = null, val state: String? = null)
 
 @Serializable
 internal class ImageDto(val type: String? = null, val url: String? = null)
@@ -126,6 +134,25 @@ internal fun parseContainer(body: String): Container = plexJson.decodeFromString
 
 internal fun Container.items(): List<PlexItem> =
     (metadata + hubs.flatMap { it.metadata }).mapNotNull { it.toItem() }
+
+internal fun parseSessions(body: String): List<PlexSession> =
+    parseContainer(body).metadata.mapNotNull { it.toSession() }
+
+private fun ItemDto.toSession(): PlexSession? {
+    val kind = kindOf(type)?.takeIf { it == PlexKind.MOVIE || it == PlexKind.EPISODE } ?: return null
+    val episode = kind == PlexKind.EPISODE
+    return PlexSession(
+        userId = user?.id?.content?.toLongOrNull(),
+        title = if (episode) grandparentTitle ?: title else title,
+        season = parentIndex.takeIf { episode },
+        episode = index.takeIf { episode },
+        viewOffsetMs = viewOffset,
+        durationMs = duration,
+        player = player?.title,
+        paused = player?.state == "paused",
+        artPath = if (episode) grandparentArt else art,
+    )
+}
 
 internal fun parsePlexItems(body: String): List<PlexItem> = parseContainer(body).items()
 

@@ -37,6 +37,8 @@ class InMemoryYouTubeDao : YouTubeDao {
                 .map { YouTubeVideoRow(it.videoId, it.channelId, it.title, it.publishedAt, s.channels[it.channelId]?.title) }
         }
 
+    override suspend fun videoTitle(videoId: String): String? = state.value.videos[videoId]?.title
+
     override fun observeChannels(channelIds: List<String>): Flow<List<YouTubeChannelEntity>> =
         state.map { s -> s.channels.values.filter { it.channelId in channelIds } }
 

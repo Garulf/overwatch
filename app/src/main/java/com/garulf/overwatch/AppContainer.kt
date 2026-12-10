@@ -2,6 +2,7 @@ package com.garulf.overwatch
 
 import android.util.Log
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.datastore.preferences.core.edit
@@ -54,6 +55,10 @@ import com.garulf.overwatch.youtube.YouTubeThumbFetcher
 import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.networkStatus
+import com.garulf.overwatch.household.HouseholdRepository
+import com.garulf.overwatch.household.LastLaunch
+import com.garulf.overwatch.household.LaunchTitles
+import com.garulf.overwatch.household.launchTitle
 import com.garulf.overwatch.plex.ConnectionProber
 import com.garulf.overwatch.plex.HttpServerProbe
 import com.garulf.overwatch.plex.clearPlexForEveryProfile
@@ -66,6 +71,7 @@ import com.garulf.overwatch.plex.plexApiDefaults
 import com.garulf.overwatch.plex.plexImageClient
 import com.garulf.overwatch.plex.PlexHeaders
 import com.garulf.overwatch.plex.PlexHomeLinker
+import com.garulf.overwatch.plex.HomeUsersResult
 import com.garulf.overwatch.plex.PlexRefreshWorker
 import com.garulf.overwatch.plex.PlexRepository
 import com.garulf.overwatch.plex.PlexServerClient
@@ -141,6 +147,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -394,6 +401,43 @@ class AppContainer(val context: Context) {
             dao = database.steamDao(),
             clock = System::currentTimeMillis,
             scope = applicationScope,
+            io = Dispatchers.IO,
+        )
+    }
+
+    val launchTitles by lazy {
+        val plexDao = database.plexDao()
+        val steamDao = database.steamDao()
+        val youtubeDao = database.youtubeDao()
+        LaunchTitles(
+            appLabel = ::installedAppLabel,
+            plexTitle = { plexDao.titleOf(it)?.launchTitle() },
+            steamName = { id, appId -> steamDao.gameName(id.value, appId) },
+            videoTitle = youtubeDao::videoTitle,
+        )
+    }
+
+    private fun installedAppLabel(packageName: String): String? = try {
+        context.packageManager.getApplicationInfo(packageName, 0).loadLabel(context.packageManager).toString()
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    }
+
+    val householdRepository by lazy {
+        HouseholdRepository(
+            profiles = settingsStore.profiles,
+            active = profileSession.active.filterNotNull(),
+            steamIds = settingsStore.settings.map { it.steamIds }.distinctUntilChanged(),
+            plexSessions = plexRepository::sessions,
+            plexConfigured = plexAccountSource.map { it != null }.distinctUntilChanged(),
+            adminUserId = {
+                (plexHomeLinker.users() as? HomeUsersResult.Ok)?.users?.firstOrNull { it.admin }?.id
+            },
+            presence = steamRepository::presence,
+            steamConfigured = secretStore.steamApiKey.map { it != null }.distinctUntilChanged(),
+            lastLaunch = { id ->
+                database.launchDao().latest(id.value)?.let { LastLaunch(launchTitles.of(id, it.itemKey), it.lastLaunchedAt) }
+            },
             io = Dispatchers.IO,
         )
     }

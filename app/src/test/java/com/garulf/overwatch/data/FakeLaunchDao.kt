@@ -27,6 +27,9 @@ class FakeLaunchDao(initial: List<LaunchStat> = emptyList()) : LaunchDao {
         rows.value = rows.value.filter { it.profileId != profileId }
     }
 
+    override suspend fun latest(profileId: String): LaunchStat? =
+        rows.value.filter { it.profileId == profileId }.maxByOrNull { it.lastLaunchedAt }
+
     override fun observe(profileId: String): Flow<List<LaunchStat>> =
         rows.map { list -> list.filter { it.profileId == profileId } }
 }
