@@ -48,8 +48,8 @@ import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.GameFilter
-import com.garulf.overwatch.plex.ui.RestorePoint
-import com.garulf.overwatch.plex.ui.consumeLeft
+import com.garulf.overwatch.ui.RestorePoint
+import com.garulf.overwatch.ui.consumeLeft
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.ui.FilterPill
 import com.garulf.overwatch.ui.gridMetrics

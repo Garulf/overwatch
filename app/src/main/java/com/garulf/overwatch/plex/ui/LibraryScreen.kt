@@ -60,6 +60,8 @@ import com.garulf.overwatch.plex.PlexStatus
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.ui.FilterPill
 import com.garulf.overwatch.ui.GridMetrics
+import com.garulf.overwatch.ui.RestorePoint
+import com.garulf.overwatch.ui.consumeLeft
 import com.garulf.overwatch.ui.gridMetrics
 import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -102,15 +104,6 @@ fun LibraryScreen(
         return
     }
     Library(kind, state, viewModel::setSort, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
-}
-
-internal class RestorePoint(var id: String?) {
-    companion object {
-        val Saver = androidx.compose.runtime.saveable.Saver<RestorePoint, String>(
-            save = { it.id ?: "" },
-            restore = { RestorePoint(it.ifEmpty { null }) },
-        )
-    }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -254,12 +247,6 @@ private fun FocusedInfo(focused: State<PlexItem?>, modifier: Modifier) {
             modifier = Modifier.padding(start = 8.dp),
         )
     }
-}
-
-internal fun consumeLeft(event: KeyEvent, onLeft: (() -> Unit)?): Boolean {
-    if (onLeft == null || event.key != Key.DirectionLeft) return false
-    if (event.type == KeyEventType.KeyDown) onLeft()
-    return true
 }
 
 @Composable
