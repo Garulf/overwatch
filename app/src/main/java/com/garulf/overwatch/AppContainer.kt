@@ -86,6 +86,10 @@ import com.garulf.overwatch.steam.SteamRepository
 import com.garulf.overwatch.steam.SteamWebClient
 import com.garulf.overwatch.youtube.ChannelFeed
 import com.garulf.overwatch.youtube.ChannelId
+import com.garulf.overwatch.youtube.ChannelSeed
+import com.garulf.overwatch.settings.ui.ChannelEntryCheck
+import com.garulf.overwatch.settings.ui.addResultMessage
+import com.garulf.overwatch.settings.ui.checkChannelEntry
 import com.garulf.overwatch.youtube.YouTubeFeedApi
 import com.garulf.overwatch.youtube.YouTubeFeedClient
 import com.garulf.overwatch.youtube.youtubeHttpClient
@@ -444,6 +448,33 @@ class AppContainer(val context: Context) {
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.w("AppContainer", "Could not remove the Steam key (${e::class.java.simpleName})")
+            }
+        }
+    }
+
+    suspend fun addYouTubeChannel(text: String): String? =
+        when (val check = checkChannelEntry(text)) {
+            is ChannelEntryCheck.Invalid -> check.message
+            is ChannelEntryCheck.Valid -> addResultMessage(
+                youtubeRepository.addChannels(DEFAULT_PROFILE, listOf(ChannelSeed(check.id, null))),
+            )
+        }
+
+    fun removeYouTubeChannel(id: ChannelId) {
+        launchYouTubeAction("remove the YouTube channel") { youtubeRepository.removeChannel(DEFAULT_PROFILE, id) }
+    }
+
+    fun refreshYouTubeNow() {
+        launchYouTubeAction("refresh YouTube") { youtubeRepository.refresh(DEFAULT_PROFILE, 0) }
+    }
+
+    private fun launchYouTubeAction(what: String, action: suspend () -> Unit) {
+        applicationScope.launch {
+            try {
+                action()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w("AppContainer", "Could not $what (${e::class.java.simpleName})")
             }
         }
     }

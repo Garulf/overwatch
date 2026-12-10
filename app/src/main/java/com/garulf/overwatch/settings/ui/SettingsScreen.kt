@@ -70,6 +70,7 @@ data class SettingsActions(
     val plex: PlexActions = PlexActions.Unavailable,
     val steam: SteamActions = SteamActions.Unavailable,
     val moonlight: MoonlightActions = MoonlightActions.Unavailable,
+    val youtube: YouTubeActions = YouTubeActions.Unavailable,
 )
 
 @Composable
@@ -254,7 +255,7 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
     SectionHeader("Services")
     SteamIntegration(actions.steam)
     PlexIntegration(actions.plex)
-    ComingSoonRow("YouTube")
+    YouTubeIntegration(actions.youtube)
     MoonlightIntegration(actions.moonlight)
 }
 
@@ -280,9 +281,6 @@ internal fun SectionHeader(text: String) {
         modifier = Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp),
     )
 }
-
-@Composable
-internal fun ComingSoonRow(title: String) = InfoRow(title, value = "Coming soon")
 
 @Composable
 internal fun InfoRow(title: String, subtitle: String? = null, value: String? = null) {

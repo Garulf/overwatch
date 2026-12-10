@@ -1,13 +1,6 @@
 package com.garulf.overwatch.settings.ui
 
 import android.util.Log
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -19,14 +12,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.garulf.overwatch.steam.SteamApiKey
 import com.garulf.overwatch.steam.SteamStatus
 import com.garulf.overwatch.steam.parseSteamApiKey
 import com.garulf.overwatch.steam.parseSteamId
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -184,33 +174,14 @@ internal fun SteamIntegration(actions: SteamActions) {
     InfoRow(KEY_HELP)
     if (keySet) SettingRow(title = "Remove key", onClick = { confirmingRemove = true })
     if (confirmingRemove) {
-        RemoveKeyConfirm(
+        ConfirmDialog(
+            prompt = REMOVE_KEY_PROMPT,
+            confirmLabel = "Remove",
             onConfirm = {
                 confirmingRemove = false
                 actions.clearKey()
             },
             onCancel = { confirmingRemove = false },
         )
-    }
-}
-
-@Composable
-private fun RemoveKeyConfirm(onConfirm: () -> Unit, onCancel: () -> Unit) {
-    Dialog(onDismissRequest = onCancel) {
-        val first = remember { FocusRequester() }
-        LaunchedEffect(Unit) { first.requestFocusIfAttached() }
-        Column(
-            modifier = Modifier
-                .width(300.dp)
-                .background(OverwatchColors.QuickAccessPanel, RoundedCornerShape(8.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            DialogText(REMOVE_KEY_PROMPT)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DialogButton("Remove", onConfirm, Modifier.focusRequester(first))
-                DialogButton("Cancel", onCancel)
-            }
-        }
     }
 }

@@ -60,6 +60,8 @@ import com.garulf.overwatch.settings.ui.HiddenApp
 import com.garulf.overwatch.backup.share.lanIpv4
 import com.garulf.overwatch.settings.ui.SettingsActions
 import com.garulf.overwatch.settings.ui.ShareActions
+import com.garulf.overwatch.settings.ui.YouTubeActions
+import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 import com.garulf.overwatch.settings.ui.SettingsScreen
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.settings.ui.PlexActions
@@ -260,6 +262,14 @@ class MainActivity : ComponentActivity() {
                     start = container.pairingFlow::start,
                     cancel = container.pairingFlow::cancel,
                     forget = { container.pairingFlow.forget() },
+                ),
+                youtube = YouTubeActions(
+                    status = container.youtubeRepository.status,
+                    channels = container.youtubeRepository.channels(DEFAULT_PROFILE),
+                    addChannel = container::addYouTubeChannel,
+                    removeChannel = container::removeYouTubeChannel,
+                    refresh = container::refreshYouTubeNow,
+                    youtubeInstalled = { container.packageCheck.installed(YOUTUBE_TV_PACKAGE) },
                 ),
                 backup = BackupActions(
                     folderPath = container.backupManager.folderPath,
