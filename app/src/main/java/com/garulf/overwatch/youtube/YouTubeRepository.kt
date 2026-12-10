@@ -89,15 +89,22 @@ class YouTubeRepository(
         }
     }
 
-    private fun onLists(lists: Map<String, List<String>>) {
-        val empty = lists.values.all { it.isEmpty() }
+    private suspend fun onLists(lists: Map<String, List<String>>) {
+        val ids = lists.values.flatten().distinct()
+        val unattempted = ids.isNotEmpty() && withContext(io) { hasUnattempted(ids) }
         mutableStatus.update { state ->
             when {
-                empty -> YouTubeStatus.NotSetUp
+                ids.isEmpty() -> YouTubeStatus.NotSetUp
                 state is YouTubeStatus.NotSetUp -> YouTubeStatus.Loading
+                unattempted && state !is YouTubeStatus.Loading -> YouTubeStatus.Loading
                 else -> state
             }
         }
+    }
+
+    private suspend fun hasUnattempted(ids: List<String>): Boolean {
+        val attempted = dao.channels(ids).filter { it.lastAttemptAt != null }.mapTo(HashSet()) { it.channelId }
+        return ids.any { it !in attempted }
     }
 
     private fun idsOf(profile: ProfileId): Flow<List<String>> =
@@ -112,7 +119,7 @@ class YouTubeRepository(
                     if (rows.none { it.lastSuccessAt != null }) null else videos.map { it.toVideo() }
                 }
             }
-        }.flowOn(io)
+        }.distinctUntilChanged().flowOn(io)
 
     override fun channels(profile: ProfileId): Flow<List<ChannelInfo>> =
         idsOf(profile).flatMapLatest { ids ->
@@ -124,7 +131,7 @@ class YouTubeRepository(
                     ids.map { id -> byId[id].toInfo(id) }
                 }
             }
-        }.flowOn(io)
+        }.distinctUntilChanged().flowOn(io)
 
     override suspend fun refresh(profile: ProfileId, maxAgeMs: Long) {
         refreshLock.withLock {
@@ -208,6 +215,7 @@ class YouTubeRepository(
     override suspend fun removeChannel(profile: ProfileId, id: ChannelId) {
         updateChannels(profile) { it - id.value }
         prune()
+        mutableStatus.value = derivedStatus(channels.first()[profile.value].orEmpty())
     }
 }
 
