@@ -14,7 +14,6 @@ import okhttp3.tls.decodeCertificatePem
 import java.io.IOException
 import java.security.SecureRandom
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.net.Socket
 import java.security.Principal
@@ -46,11 +45,13 @@ interface GameStreamApi {
 }
 
 class GameStreamClient(
-    private val http: OkHttpClient,
+    httpClient: () -> OkHttpClient,
     private val store: PairingStore,
     private val newUuid: () -> String = { UUID.randomUUID().toString() },
 ) : GameStreamApi {
-    private val pinnedClients = ConcurrentHashMap<String, OkHttpClient>()
+    private val lazyHttp = lazy(httpClient)
+    @Volatile
+    private var pinned: PinnedClient? = null
 
     override suspend fun serverInfo(host: GameHostConfig, pairing: Pairing?): ServerInfo =
         parseBody(clientFor(pairing), request(host, pairing, "serverinfo"), ::parseServerInfo)
@@ -100,21 +101,26 @@ class GameStreamClient(
         return Request.Builder().url(url).build()
     }
 
+    private suspend fun http(): OkHttpClient =
+        if (lazyHttp.isInitialized()) lazyHttp.value else withContext(Dispatchers.IO) { lazyHttp.value }
+
     private suspend fun clientFor(pairing: Pairing?, readSeconds: Long? = null): OkHttpClient {
-        val base = if (pairing == null) http else pinnedClient(pairing)
+        val base = if (pairing == null) http() else pinnedClient(pairing)
         return if (readSeconds == null) base else base.newBuilder().readTimeout(readSeconds, TimeUnit.SECONDS).build()
     }
 
+    private class PinnedClient(val identity: ClientIdentity, val serverCertPem: String, val client: OkHttpClient)
+
     private suspend fun pinnedClient(pairing: Pairing): OkHttpClient {
         val identity = store.identity()
-        val cacheKey = identity.certificatePem() + pairing.serverCertPem
-        pinnedClients[cacheKey]?.let { return it }
-        return withContext(Dispatchers.Default) {
-            pinnedClients.getOrPut(cacheKey) { buildPinnedClient(identity, pairing) }
-        }
+        pinned?.takeIf { it.identity === identity && it.serverCertPem == pairing.serverCertPem }?.let { return it.client }
+        val base = http()
+        val client = withContext(Dispatchers.Default) { buildPinnedClient(base, identity, pairing) }
+        pinned = PinnedClient(identity, pairing.serverCertPem, client)
+        return client
     }
 
-    private fun buildPinnedClient(identity: ClientIdentity, pairing: Pairing): OkHttpClient {
+    private fun buildPinnedClient(http: OkHttpClient, identity: ClientIdentity, pairing: Pairing): OkHttpClient {
         val pinned = pairing.serverCertPem.decodeCertificatePem()
         val keys = fixedAliasKeyManager(identity.held())
         val trust = PinnedCertTrustManager(pinned)

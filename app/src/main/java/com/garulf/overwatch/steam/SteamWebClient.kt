@@ -26,10 +26,11 @@ private const val ITEMS_PER_REQUEST = 50
 private const val FILENAME_TOKEN = "\${FILENAME}"
 
 class SteamWebClient(
-    private val http: OkHttpClient,
+    httpClient: () -> OkHttpClient,
     private val base: HttpUrl = "https://api.steampowered.com/".toHttpUrl(),
     private val cdnBase: String = STEAM_CDN_BASE,
 ) : SteamWebApi {
+    private val http by lazy(httpClient)
     private val json = Json {
         ignoreUnknownKeys = true
         explicitNulls = false

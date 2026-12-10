@@ -17,7 +17,9 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +45,18 @@ class PairingStoreTest {
         assertArrayEquals(first.certificate.encoded, second.certificate.encoded)
         assertArrayEquals(sharedIdentity.certificate.encoded, second.certificate.encoded)
         assertArrayEquals(sharedIdentity.privateKey.encoded, second.privateKey.encoded)
+    }
+
+    @Test
+    fun identityIsDecodedOnceUntilThePairingChanges() = runBlocking {
+        val store = store()
+        val first = store.identity()
+        assertSame(first, store.identity())
+        store.savePairing(Pairing("11111111-2222-3333-4444-555555555555", serverPem))
+        val afterPairing = store.identity()
+        assertNotSame(first, afterPairing)
+        assertArrayEquals(first.certificate.encoded, afterPairing.certificate.encoded)
+        assertSame(afterPairing, store.identity())
     }
 
     @Test

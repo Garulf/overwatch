@@ -159,7 +159,7 @@ class GameStreamPairingTest {
                 }
             }.apply { isDaemon = true; start() }
             val store = PairingStore(dataStore(folder.root, "pairing"), { identity })
-            val client = GameStreamClient(OkHttpClient.Builder().connectTimeout(2, TimeUnit.SECONDS).build(), store)
+            val client = GameStreamClient({ OkHttpClient.Builder().connectTimeout(2, TimeUnit.SECONDS).build() }, store)
             val target = GameHostConfig("localhost", "testhost", httpPort = silent.localPort)
             val api = object : GameStreamApi by client {
                 override suspend fun serverInfo(host: GameHostConfig, pairing: Pairing?) = FakePairingHost().serverInfo(host, pairing)

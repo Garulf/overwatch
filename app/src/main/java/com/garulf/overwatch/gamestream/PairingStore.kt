@@ -40,6 +40,9 @@ class PairingStore(
     private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val identityLock = Mutex()
+
+    @Volatile
+    private var cachedIdentity: ClientIdentity? = null
     private val random = SecureRandom()
 
     val pairing: Flow<Pairing?> = dataStore.data
@@ -50,8 +53,12 @@ class PairingStore(
             if (host != null && cert != null) Pairing(host, cert) else null
         }
 
-    suspend fun identity(): ClientIdentity = identityLock.withLock {
-        stored()?.let { return it }
+    suspend fun identity(): ClientIdentity = cachedIdentity ?: identityLock.withLock {
+        cachedIdentity?.let { return it }
+        stored()?.let {
+            cachedIdentity = it
+            return it
+        }
         val fresh = withContext(worker) { create() }
         dataStore.edit { prefs ->
             prefs[PairingKeys.CLIENT_CERT_PEM] = fresh.certificatePem()
@@ -59,6 +66,7 @@ class PairingStore(
             prefs.remove(PairingKeys.HOST_UNIQUE_ID)
             prefs.remove(PairingKeys.SERVER_CERT_PEM)
         }
+        cachedIdentity = fresh
         fresh
     }
 
@@ -90,6 +98,7 @@ class PairingStore(
     }
 
     suspend fun savePairing(p: Pairing) {
+        cachedIdentity = null
         dataStore.edit { prefs ->
             prefs[PairingKeys.HOST_UNIQUE_ID] = p.hostUniqueId
             prefs[PairingKeys.SERVER_CERT_PEM] = p.serverCertPem
@@ -97,6 +106,7 @@ class PairingStore(
     }
 
     suspend fun clearPairing() {
+        cachedIdentity = null
         dataStore.edit { prefs ->
             prefs.remove(PairingKeys.HOST_UNIQUE_ID)
             prefs.remove(PairingKeys.SERVER_CERT_PEM)

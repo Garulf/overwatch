@@ -281,7 +281,7 @@ class AppContainer(val context: Context) {
             .build()
     }
 
-    private val steamApi by lazy { SteamWebClient(steamHttp) }
+    private val steamApi by lazy { SteamWebClient(httpClient = { steamHttp }) }
 
     val steamRepository by lazy {
         SteamRepository(
@@ -306,7 +306,7 @@ class AppContainer(val context: Context) {
         PairingStore(context.gameStreamPairingDataStore, create = { newClientIdentity(System.currentTimeMillis()) })
     }
 
-    val gameStreamApi: GameStreamApi by lazy { GameStreamClient(gameStreamHttp, pairingStore) }
+    val gameStreamApi: GameStreamApi by lazy { GameStreamClient(httpClient = { gameStreamHttp }, store = pairingStore) }
 
     val gameHost: GameHost by lazy {
         GameHostRepository(

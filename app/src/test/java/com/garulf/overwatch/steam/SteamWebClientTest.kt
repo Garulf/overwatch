@@ -27,7 +27,7 @@ class SteamWebClientTest {
     @Before
     fun setUp() {
         server.start()
-        client = SteamWebClient(OkHttpClient(), base = server.url("/"), cdnBase = server.url("/cdn/").toString())
+        client = SteamWebClient({ OkHttpClient() }, base = server.url("/"), cdnBase = server.url("/cdn/").toString())
     }
 
     @After
@@ -39,6 +39,16 @@ class SteamWebClientTest {
         server.enqueue(MockResponse().setResponseCode(code).setBody(body))
 
     private suspend fun owned() = run { enqueue(fixture("owned-games.json")); client.ownedGames(key, steamId) }
+
+    @Test
+    fun theHttpClientIsBuiltOnFirstUseNotOnConstruction() = runTest {
+        var built = 0
+        client = SteamWebClient({ built++; OkHttpClient() }, base = server.url("/"), cdnBase = server.url("/cdn/").toString())
+        assertEquals(0, built)
+        owned()
+        owned()
+        assertEquals(1, built)
+    }
 
     @Test
     fun ownedGamesQueryPinned() = runTest {

@@ -46,7 +46,18 @@ class GameStreamClientTest {
 
     private val pairingStore by lazy { PairingStore(dataStore(folder.root, "pairing"), { identity }) }
 
-    private fun client(uuid: String = "uuid-1") = GameStreamClient(http, pairingStore, newUuid = { uuid })
+    private fun client(uuid: String = "uuid-1") = GameStreamClient({ http }, pairingStore, newUuid = { uuid })
+
+    @Test
+    fun theHttpClientIsBuiltOnFirstUseNotOnConstruction() = runBlocking {
+        var built = 0
+        val client = GameStreamClient({ built++; http }, pairingStore)
+        assertEquals(0, built)
+        repeat(2) { server.enqueue(MockResponse().setBody(fixture("serverinfo-free.xml"))) }
+        client.serverInfo(host())
+        client.serverInfo(host())
+        assertEquals(1, built)
+    }
 
     private fun host(httpPort: Int = server.port, httpsPort: Int = server.port) =
         GameHostConfig("localhost", "testhost", httpPort = httpPort, httpsPort = httpsPort)
