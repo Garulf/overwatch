@@ -10,6 +10,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.garulf.overwatch.OverwatchApp
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.LauncherSettings
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 
@@ -17,8 +19,7 @@ class SteamRefreshWorker(context: Context, params: WorkerParameters) : Coroutine
     override suspend fun doWork(): Result {
         val container = (applicationContext as OverwatchApp).container
         val settings = container.settingsStore.settings.first()
-        val withSteamId = settings.profiles.filter { it.id.value in settings.steamIds }.map { it.id }
-        return if (refreshSteamProfiles(container.steamRepository, withSteamId)) Result.retry() else Result.success()
+        return if (refreshSteamProfiles(container.steamRepository, steamProfilesToRefresh(settings))) Result.retry() else Result.success()
     }
 
     companion object {
@@ -34,3 +35,6 @@ class SteamRefreshWorker(context: Context, params: WorkerParameters) : Coroutine
         }
     }
 }
+
+internal fun steamProfilesToRefresh(settings: LauncherSettings): List<ProfileId> =
+    settings.profiles.filter { it.id.value in settings.steamIds }.map { it.id }

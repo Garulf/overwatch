@@ -1,6 +1,9 @@
 package com.garulf.overwatch.steam
 
+import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.LauncherSettings
+import com.garulf.overwatch.settings.TemperatureUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -48,5 +51,18 @@ class SteamWorkerTest {
         val retry = refreshSteamProfiles(steam, listOf(owner, first, second))
         assertEquals(listOf(owner to 0L), steam.refreshed)
         assertTrue(retry)
+    }
+
+    @Test
+    fun onlyProfilesWithSteamIdAreRefreshed() {
+        val withoutId = OWNER_SEED.copy(id = first, name = "Kid")
+        val settings = LauncherSettings(
+            location = null,
+            unit = TemperatureUnit.CELSIUS,
+            lowEffects = false,
+            steamIds = mapOf(owner.value to "76561190000000001"),
+            profiles = listOf(OWNER_SEED, withoutId),
+        )
+        assertEquals(listOf(owner), steamProfilesToRefresh(settings))
     }
 }
