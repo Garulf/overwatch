@@ -135,8 +135,16 @@ internal fun parseContainer(body: String): Container = plexJson.decodeFromString
 internal fun Container.items(): List<PlexItem> =
     (metadata + hubs.flatMap { it.metadata }).mapNotNull { it.toItem() }
 
+@Serializable
+internal class SessionsResponse(@SerialName("MediaContainer") val container: SessionsContainer = SessionsContainer())
+
+@Serializable
+internal class SessionsContainer(@SerialName("Metadata") val metadata: List<JsonElement> = emptyList())
+
 internal fun parseSessions(body: String): List<PlexSession> =
-    parseContainer(body).metadata.mapNotNull { it.toSession() }
+    plexJson.decodeFromString<SessionsResponse>(body).container.metadata.mapNotNull { element ->
+        runCatching { plexJson.decodeFromJsonElement<ItemDto>(element) }.getOrNull()?.toSession()
+    }
 
 private fun ItemDto.toSession(): PlexSession? {
     val kind = kindOf(type)?.takeIf { it == PlexKind.MOVIE || it == PlexKind.EPISODE } ?: return null

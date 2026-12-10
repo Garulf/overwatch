@@ -80,6 +80,19 @@ class PlexServerClientTest {
     }
 
     @Test
+    fun oneUnparseableSessionDoesNotDropTheOthers() = runTest {
+        route = {
+            ok(
+                """{"MediaContainer":{"Metadata":[
+                {"type":"movie","title":"No Key","Player":{"state":"playing"}},
+                {"ratingKey":"502","type":"movie","title":"Test Movie","viewOffset":300000,"duration":7200000,"User":{"id":"1001"},"Player":{"title":"Living Room","state":"playing"}}
+                ]}}""",
+            )
+        }
+        assertEquals(listOf("Test Movie"), client.sessions().map { it.title })
+    }
+
+    @Test
     fun tokenOnlyInHeader() = runTest {
         route = { request ->
             when (path(request)) {
