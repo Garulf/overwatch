@@ -24,6 +24,10 @@ class FakePlayDefaultDao(initial: List<PlayDefaultEntity> = emptyList()) : PlayD
         rows.value = rows.value.filterNot { it.profileId == profileId && it.itemKey.startsWith("plex:") }
     }
 
+    override suspend fun clearPlexAll() {
+        rows.value = rows.value.filterNot { it.itemKey.startsWith("plex:") }
+    }
+
     override suspend fun insertAll(entities: List<PlayDefaultEntity>) {
         rows.value = rows.value + entities
     }

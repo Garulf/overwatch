@@ -25,6 +25,9 @@ interface PlayDefaultDao {
     @Query("DELETE FROM PlayDefaultEntity WHERE profileId = :profileId AND itemKey LIKE 'plex:%'")
     suspend fun clearPlex(profileId: String)
 
+    @Query("DELETE FROM PlayDefaultEntity WHERE itemKey LIKE 'plex:%'")
+    suspend fun clearPlexAll()
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(entities: List<PlayDefaultEntity>)
 

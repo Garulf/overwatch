@@ -56,6 +56,7 @@ import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.networkStatus
 import com.garulf.overwatch.plex.ConnectionProber
 import com.garulf.overwatch.plex.HttpServerProbe
+import com.garulf.overwatch.plex.clearPlexForEveryProfile
 import com.garulf.overwatch.plex.PlexAccount
 import com.garulf.overwatch.plex.PlexArtGate
 import com.garulf.overwatch.plex.ServerProbe
@@ -81,7 +82,10 @@ import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.play.currentMachineId
 import com.garulf.overwatch.plex.play.RoomPlayDefaultStore
 import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.profile.PinGate
+import com.garulf.overwatch.profile.PinHasher
 import com.garulf.overwatch.profile.ProfileEraser
+import com.garulf.overwatch.profile.ProfileRepository
 import com.garulf.overwatch.profile.ProfileSession
 import com.garulf.overwatch.profile.RoomProfileEraser
 import com.garulf.overwatch.shell.Page
@@ -123,6 +127,7 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.random.Random
 import okio.Path.Companion.toOkioPath
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.SupervisorJob
@@ -210,6 +215,23 @@ class AppContainer(val context: Context) {
 
     val profileSession = ProfileSession(context.profileSessionDataStore, settingsStore.profiles, applicationScope)
 
+    val pinHasher = PinHasher()
+
+    val pinGate = PinGate(
+        hasher = pinHasher,
+        session = profileSession,
+        pinHashOf = { id -> settingsStore.profiles.first().firstOrNull { it.id == id }?.pinHash },
+        savePinHash = { id, hash ->
+            settingsStore.updateProfiles { list -> list.map { if (it.id == id) it.copy(pinHash = hash) else it } }
+        },
+        clock = System::currentTimeMillis,
+        compute = Dispatchers.Default,
+    )
+
+    val profileRepository by lazy {
+        ProfileRepository(settingsStore, profileSession, profileEraser, pinHasher, Random.Default, Dispatchers.Default)
+    }
+
     val deviceIdentity = DeviceIdentity(context.deviceIdentityDataStore)
 
     private val deviceName = { Build.MODEL ?: "tv" }
@@ -292,10 +314,7 @@ class AppContainer(val context: Context) {
             io = Dispatchers.IO,
             loadMachineId = { context.plexStateDataStore.data.first()[PLEX_MACHINE_ID] },
             saveMachineId = { id -> context.plexStateDataStore.edit { it[PLEX_MACHINE_ID] = id } },
-            onServerChanged = {
-                database.playDefaultDao().clearPlex(OWNER_PROFILE.value)
-                database.launchDao().clearPlexStats(OWNER_PROFILE.value)
-            },
+            onServerChanged = { clearPlexForEveryProfile(database.playDefaultDao(), database.launchDao(), secretStore) },
         )
     }
 
