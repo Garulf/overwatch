@@ -3,10 +3,16 @@ package com.garulf.overwatch.settings
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import com.garulf.overwatch.shelf.AppOrder
 import androidx.datastore.preferences.core.emptyPreferences
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.plex.PlexServerConfig
+import com.garulf.overwatch.profile.AccentColor
+import com.garulf.overwatch.profile.AvatarArt
+import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.PickerRule
+import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import java.io.IOException
 import kotlinx.coroutines.async
@@ -31,10 +37,11 @@ class SettingsStoreTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private fun store() = SettingsStore(
-        PreferenceDataStoreFactory.create(produceFile = { File(folder.root, "s.preferences_pb") }),
-        TemperatureUnit.FAHRENHEIT,
-    )
+    private val profilesDataStore by lazy {
+        PreferenceDataStoreFactory.create(produceFile = { File(folder.root, "s.preferences_pb") })
+    }
+
+    private fun store() = SettingsStore(profilesDataStore, TemperatureUnit.FAHRENHEIT)
 
     @Test
     fun defaultsApplyWhenEmpty() = runBlocking {
@@ -43,6 +50,56 @@ class SettingsStoreTest {
         assertEquals(TemperatureUnit.FAHRENHEIT, settings.unit)
         assertEquals(false, settings.lowEffects)
         assertEquals(AppOrder.A_TO_Z, settings.appsOrder)
+    }
+
+    private val kid = Profile(ProfileId("p00000001"), "Test Kid", AvatarArt.SUN, AccentColor.GREEN, pinHash = null, plexUser = null)
+
+    private suspend fun rawProfilesJson() = profilesDataStore.data.first()[SettingsKeys.PROFILES_JSON]
+
+    @Test
+    fun profilesSeedOwnerWhenAbsent() = runBlocking {
+        val store = store()
+        assertEquals(listOf(OWNER_SEED), store.profiles.first())
+        assertEquals(listOf(OWNER_SEED), store.settings.first().profiles)
+        assertNull(rawProfilesJson())
+    }
+
+    @Test
+    fun updateProfilesRoundTrips() = runBlocking {
+        val store = store()
+        store.updateProfiles { it + kid }
+        assertEquals(listOf(OWNER_SEED, kid), store.profiles.first())
+        store.updateProfiles { listOf(kid) }
+        assertEquals(listOf(OWNER_SEED, kid), store.profiles.first())
+    }
+
+    @Test
+    fun undecodableProfilesFallBackToOwner() = runBlocking {
+        val store = store()
+        store.updateProfiles { it + kid }
+        profilesDataStore.edit { it[SettingsKeys.PROFILES_JSON] = "not json" }
+        assertEquals(listOf(OWNER_SEED), store.profiles.first())
+    }
+
+    @Test
+    fun pickerRuleDefaultAndSet() = runBlocking {
+        val store = store()
+        assertEquals(PickerRule.AFTER_30_MIN, store.settings.first().pickerRule)
+        store.setPickerRule(PickerRule.ON_DEMAND)
+        assertEquals(PickerRule.ON_DEMAND, store.settings.first().pickerRule)
+    }
+
+    @Test
+    fun forgetProfileDropsItsMaps() = runBlocking {
+        val store = store()
+        store.setSteamId(ProfileId("owner"), "76561198000000001")
+        store.setSteamId(kid.id, "76561198000000002")
+        store.updateYouTubeChannels(ProfileId("owner")) { listOf("UC0000000000000000000001") }
+        store.updateYouTubeChannels(kid.id) { listOf("UC0000000000000000000002") }
+        store.forgetProfile(kid.id)
+        val settings = store.settings.first()
+        assertEquals(mapOf("owner" to "76561198000000001"), settings.steamIds)
+        assertEquals(mapOf("owner" to listOf("UC0000000000000000000001")), settings.youtubeChannels)
     }
 
     @Test
@@ -165,11 +222,11 @@ class SettingsStoreTest {
     fun everyKeyIsListed() {
         assertEquals(
             setOf("location_json", "temperature_unit", "low_effects", "apps_order", "plex_server_json",
-                "steam_ids_json", "game_host_json", "youtube_channels_json",
+                "steam_ids_json", "game_host_json", "youtube_channels_json", "profiles_json", "picker_rule",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertTrue(SettingsKeys.all.size == 8)
+        assertTrue(SettingsKeys.all.size == 10)
     }
 
     @Test

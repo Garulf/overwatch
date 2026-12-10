@@ -5,11 +5,15 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.garulf.overwatch.plex.PlexProfileTokens
 import com.garulf.overwatch.steam.SteamApiKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 
 object SecretKeys {
     val PLEX_ACCOUNT_TOKEN = stringPreferencesKey("plex_account_token")
@@ -17,8 +21,12 @@ object SecretKeys {
 
     val STEAM_API_KEY = stringPreferencesKey("steam_api_key")
 
-    val all: List<Preferences.Key<*>> = listOf(PLEX_ACCOUNT_TOKEN, PLEX_SERVER_TOKEN, STEAM_API_KEY)
+    val PLEX_PROFILE_TOKENS_JSON = stringPreferencesKey("plex_profile_tokens_json")
+
+    val all: List<Preferences.Key<*>> = listOf(PLEX_ACCOUNT_TOKEN, PLEX_SERVER_TOKEN, STEAM_API_KEY, PLEX_PROFILE_TOKENS_JSON)
 }
+
+private val profileTokensSerializer = MapSerializer(String.serializer(), PlexProfileTokens.serializer())
 
 data class PlexSecrets(val accountToken: String, val serverToken: String) {
     override fun toString(): String = "PlexSecrets(accountToken=***, serverToken=***)"
@@ -54,4 +62,24 @@ class SecretStore(private val dataStore: DataStore<Preferences>) {
             if (key == null) prefs.remove(SecretKeys.STEAM_API_KEY) else prefs[SecretKeys.STEAM_API_KEY] = key.value
         }
     }
+
+    val plexProfileTokens: Flow<Map<String, PlexProfileTokens>> = dataStore.data
+        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .map { prefs -> readProfileTokens(prefs) }
+
+    suspend fun updatePlexProfileTokens(transform: (Map<String, PlexProfileTokens>) -> Map<String, PlexProfileTokens>) {
+        dataStore.edit { prefs ->
+            val updated = transform(readProfileTokens(prefs))
+            if (updated.isEmpty()) {
+                prefs.remove(SecretKeys.PLEX_PROFILE_TOKENS_JSON)
+            } else {
+                prefs[SecretKeys.PLEX_PROFILE_TOKENS_JSON] = Json.encodeToString(profileTokensSerializer, updated)
+            }
+        }
+    }
+
+    private fun readProfileTokens(prefs: Preferences): Map<String, PlexProfileTokens> =
+        prefs[SecretKeys.PLEX_PROFILE_TOKENS_JSON]
+            ?.let { runCatching { Json.decodeFromString(profileTokensSerializer, it) }.getOrNull() }
+            .orEmpty()
 }

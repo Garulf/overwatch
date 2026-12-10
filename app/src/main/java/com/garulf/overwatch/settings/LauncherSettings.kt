@@ -2,6 +2,9 @@ package com.garulf.overwatch.settings
 
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.plex.PlexServerConfig
+import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.PickerRule
+import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.shelf.AppOrder
 import java.util.Locale
 import kotlinx.serialization.Serializable
@@ -34,6 +37,8 @@ data class LauncherSettings(
     val steamIds: Map<String, String> = emptyMap(),
     val gameHost: GameHostConfig? = null,
     val youtubeChannels: Map<String, List<String>> = emptyMap(),
+    val profiles: List<Profile> = listOf(OWNER_SEED),
+    val pickerRule: PickerRule = PickerRule.AFTER_30_MIN,
 )
 
 fun GeoLocation.displayLabel(): String =

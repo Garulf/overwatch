@@ -3,6 +3,7 @@ package com.garulf.overwatch
 import android.util.Log
 import android.content.Context
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -80,6 +81,9 @@ import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.play.currentMachineId
 import com.garulf.overwatch.plex.play.RoomPlayDefaultStore
 import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.profile.ProfileEraser
+import com.garulf.overwatch.profile.ProfileSession
+import com.garulf.overwatch.profile.RoomProfileEraser
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamRefreshWorker
 import com.garulf.overwatch.steam.SteamRepository
@@ -137,6 +141,7 @@ private val Context.secretsDataStore by preferencesDataStore(name = "secrets", c
 private val Context.deviceIdentityDataStore by preferencesDataStore(name = "device_identity", corruptionHandler = resetOnCorruption())
 private val Context.plexStateDataStore by preferencesDataStore(name = "plex_state", corruptionHandler = resetOnCorruption())
 private val Context.gameStreamPairingDataStore by preferencesDataStore(name = "gamestream_pairing", corruptionHandler = resetOnCorruption())
+private val Context.profileSessionDataStore by preferencesDataStore(name = "profile_session", corruptionHandler = resetOnCorruption())
 private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache", corruptionHandler = resetOnCorruption())
 
 private val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
@@ -202,6 +207,8 @@ class AppContainer(val context: Context) {
     )
 
     val secretStore = SecretStore(context.secretsDataStore)
+
+    val profileSession = ProfileSession(context.profileSessionDataStore, settingsStore.profiles, applicationScope)
 
     val deviceIdentity = DeviceIdentity(context.deviceIdentityDataStore)
 
@@ -330,6 +337,21 @@ class AppContainer(val context: Context) {
             clock = System::currentTimeMillis,
             scope = applicationScope,
             io = Dispatchers.IO,
+        )
+    }
+
+    val profileEraser: ProfileEraser by lazy {
+        RoomProfileEraser(
+            transaction = { block -> database.withTransaction { block() } },
+            appPrefs = database.appPrefDao(),
+            launches = database.launchDao(),
+            playDefaults = database.playDefaultDao(),
+            plex = database.plexDao(),
+            steam = database.steamDao(),
+            settings = settingsStore,
+            secrets = secretStore,
+            session = profileSession,
+            pruneYouTube = youtubeRepository::pruneUnlisted,
         )
     }
 

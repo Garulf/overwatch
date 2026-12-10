@@ -2,6 +2,7 @@ package com.garulf.overwatch.settings
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
+import com.garulf.overwatch.plex.PlexProfileTokens
 import com.garulf.overwatch.steam.SteamApiKey
 import java.io.File
 import kotlinx.coroutines.flow.first
@@ -67,5 +68,23 @@ class SecretStoreTest {
     fun partialSecretsReadAsNull() = runBlocking {
         dataStore.edit { it[SecretKeys.PLEX_ACCOUNT_TOKEN] = "test-account-token" }
         assertNull(SecretStore(dataStore).plex.first())
+    }
+
+    @Test
+    fun profileTokensRoundTrip() = runBlocking {
+        val store = SecretStore(dataStore)
+        assertEquals(emptyMap<String, PlexProfileTokens>(), store.plexProfileTokens.first())
+        val tokens = PlexProfileTokens("test-uuid-2", "test-user-token", "test-server-token-2")
+        store.updatePlexProfileTokens { it + ("p00000001" to tokens) }
+        assertEquals(mapOf("p00000001" to tokens), store.plexProfileTokens.first())
+        store.updatePlexProfileTokens { it - "p00000001" }
+        assertEquals(emptyMap<String, PlexProfileTokens>(), store.plexProfileTokens.first())
+        assertNull(dataStore.data.first()[SecretKeys.PLEX_PROFILE_TOKENS_JSON])
+    }
+
+    @Test
+    fun profileTokensToStringRedacted() {
+        val text = PlexProfileTokens("test-uuid-2", "test-user-token", "test-server-token-2").toString()
+        assertEquals("PlexProfileTokens(userUuid=test-uuid-2, userToken=***, serverToken=***)", text)
     }
 }

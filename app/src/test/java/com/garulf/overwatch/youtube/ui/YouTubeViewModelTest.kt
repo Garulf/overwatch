@@ -56,6 +56,7 @@ internal class FakeYouTube(
     }
     override suspend fun addChannels(profile: ProfileId, seeds: List<ChannelSeed>): AddResult = error("unused")
     override suspend fun removeChannel(profile: ProfileId, id: ChannelId) = error("unused")
+    override suspend fun pruneUnlisted() = error("unused")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

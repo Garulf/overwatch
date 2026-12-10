@@ -1,0 +1,99 @@
+package com.garulf.overwatch.profile
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.garulf.overwatch.data.AppPrefDao
+import com.garulf.overwatch.data.LaunchDao
+import com.garulf.overwatch.data.PlayDefaultDao
+import com.garulf.overwatch.data.PlexDao
+import com.garulf.overwatch.data.SteamDao
+import com.garulf.overwatch.plex.PlexProfileTokens
+import com.garulf.overwatch.settings.SecretStore
+import com.garulf.overwatch.settings.SettingsStore
+import com.garulf.overwatch.settings.TemperatureUnit
+import java.io.File
+import java.lang.reflect.Proxy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ProfileEraserTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val kid = ProfileId("p00000001")
+    private val calls = mutableListOf<String>()
+
+    @After
+    fun tearDown() = scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+
+    private inline fun <reified T : Any> recorder(name: String): T =
+        Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, args ->
+            calls += "$name.${method.name}(${args.orEmpty().filterIsInstance<String>().joinToString()})"
+            Unit
+        } as T
+
+    private fun dataStore(name: String) =
+        PreferenceDataStoreFactory.create(produceFile = { File(folder.root, "$name.preferences_pb") })
+
+    private val settings = SettingsStore(dataStore("settings"), TemperatureUnit.CELSIUS)
+    private val secrets = SecretStore(dataStore("secrets"))
+    private val session = ProfileSession(dataStore("session"), settings.profiles, scope)
+
+    private fun eraser() = RoomProfileEraser(
+        transaction = { block -> calls += "transaction.begin"; block(); calls += "transaction.end" },
+        appPrefs = recorder<AppPrefDao>("appPrefs"),
+        launches = recorder<LaunchDao>("launches"),
+        playDefaults = recorder<PlayDefaultDao>("playDefaults"),
+        plex = recorder<PlexDao>("plex"),
+        steam = recorder<SteamDao>("steam"),
+        settings = settings,
+        secrets = secrets,
+        session = session,
+        pruneYouTube = { calls += "youtube.prune" },
+    )
+
+    @Test
+    fun eraseClearsEveryStore() = runBlocking {
+        settings.setSteamId(kid, "76561198000000001")
+        settings.updateYouTubeChannels(kid) { listOf("UC0000000000000000000001") }
+        secrets.updatePlexProfileTokens { mapOf(kid.value to PlexProfileTokens("test-uuid-2", "test-user-token")) }
+        session.setFailures(kid, PinFailures(5, 1_000))
+
+        eraser().erase(kid)
+
+        assertEquals(
+            listOf(
+                "transaction.begin",
+                "appPrefs.deleteProfile(p00000001)",
+                "launches.deleteProfile(p00000001)",
+                "playDefaults.deleteProfile(p00000001)",
+                "plex.deleteProfile(p00000001)",
+                "steam.clearProfile(p00000001)",
+                "transaction.end",
+                "youtube.prune",
+            ),
+            calls,
+        )
+        assertTrue(settings.settings.first().steamIds.isEmpty())
+        assertTrue(settings.settings.first().youtubeChannels.isEmpty())
+        assertTrue(secrets.plexProfileTokens.first().isEmpty())
+        assertNull(session.failures(kid))
+    }
+
+    @Test
+    fun ownerNeverErased() {
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { eraser().erase(OWNER_PROFILE) } }
+        assertTrue(calls.isEmpty())
+    }
+}

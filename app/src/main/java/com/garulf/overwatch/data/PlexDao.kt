@@ -70,6 +70,22 @@ interface PlexDao {
         clearItems()
     }
 
+    @Transaction
+    suspend fun deleteProfile(profileId: String) {
+        deleteProfileEntries(profileId)
+        deleteProfileSync(profileId)
+        deleteProfileWatches(profileId)
+    }
+
+    @Query("DELETE FROM PlexListEntry WHERE profileId = :profileId")
+    suspend fun deleteProfileEntries(profileId: String)
+
+    @Query("DELETE FROM PlexSync WHERE profileId = :profileId")
+    suspend fun deleteProfileSync(profileId: String)
+
+    @Query("DELETE FROM PlexWatchEntity WHERE profileId = :profileId")
+    suspend fun deleteProfileWatches(profileId: String)
+
     @Upsert
     suspend fun upsertItems(items: List<PlexItemEntity>)
 

@@ -10,11 +10,19 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.plex.PlexServerConfig
+import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.PickerRule
+import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.profile.StoredProfile
+import com.garulf.overwatch.profile.normalizeProfiles
+import com.garulf.overwatch.profile.toProfile
+import com.garulf.overwatch.profile.toStored
 import com.garulf.overwatch.shelf.AppOrder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import kotlinx.serialization.builtins.ListSerializer
@@ -36,13 +44,17 @@ object SettingsKeys {
 
     val YOUTUBE_CHANNELS_JSON = stringPreferencesKey("youtube_channels_json")
 
+    val PROFILES_JSON = stringPreferencesKey("profiles_json")
+    val PICKER_RULE = stringPreferencesKey("picker_rule")
+
     val all: List<Preferences.Key<*>> = listOf(
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, STEAM_IDS_JSON, GAME_HOST_JSON,
-        YOUTUBE_CHANNELS_JSON,
+        YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE,
     )
 }
 
 private val steamIdsSerializer = MapSerializer(String.serializer(), String.serializer())
+private val profilesSerializer = ListSerializer(StoredProfile.serializer())
 private val youtubeChannelsSerializer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
 
 fun resetOnCorruption() = ReplaceFileCorruptionHandler<Preferences> { emptyPreferences() }
@@ -67,8 +79,40 @@ class SettingsStore(
             steamIds = prefs[SettingsKeys.STEAM_IDS_JSON]?.let(::decodeSteamIds).orEmpty(),
             gameHost = prefs[SettingsKeys.GAME_HOST_JSON]?.let(::decodeGameHost),
             youtubeChannels = prefs[SettingsKeys.YOUTUBE_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty(),
+            profiles = readProfiles(prefs),
+            pickerRule = prefs[SettingsKeys.PICKER_RULE]?.let(::decodePickerRule) ?: PickerRule.AFTER_30_MIN,
         )
     }
+
+    val profiles: Flow<List<Profile>> = settings.map { it.profiles }.distinctUntilChanged()
+
+    suspend fun updateProfiles(transform: (List<Profile>) -> List<Profile>) {
+        dataStore.edit { prefs ->
+            val updated = normalizeProfiles(transform(readProfiles(prefs)))
+            prefs[SettingsKeys.PROFILES_JSON] = Json.encodeToString(profilesSerializer, updated.map { it.toStored() })
+        }
+    }
+
+    suspend fun setPickerRule(rule: PickerRule) {
+        dataStore.edit { it[SettingsKeys.PICKER_RULE] = rule.name }
+    }
+
+    suspend fun forgetProfile(id: ProfileId) {
+        dataStore.edit { prefs ->
+            prefs.writeSteamIds(prefs[SettingsKeys.STEAM_IDS_JSON]?.let(::decodeSteamIds).orEmpty() - id.value)
+            prefs.writeYouTubeChannels(prefs[SettingsKeys.YOUTUBE_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty() - id.value)
+        }
+    }
+
+    private fun readProfiles(prefs: Preferences): List<Profile> {
+        val stored = prefs[SettingsKeys.PROFILES_JSON]?.let(::decodeProfiles) ?: return listOf(OWNER_SEED)
+        return normalizeProfiles(stored.mapNotNull { it.toProfile() })
+    }
+
+    private fun decodeProfiles(json: String): List<StoredProfile>? =
+        runCatching { Json.decodeFromString(profilesSerializer, json) }.getOrNull()
+
+    private fun decodePickerRule(name: String): PickerRule? = PickerRule.entries.firstOrNull { it.name == name }
 
     suspend fun setLocation(location: GeoLocation?) {
         dataStore.edit { prefs ->

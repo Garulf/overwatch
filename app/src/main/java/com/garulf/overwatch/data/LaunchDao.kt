@@ -24,6 +24,9 @@ interface LaunchDao {
     @Query("DELETE FROM LaunchStat WHERE profileId = :profileId AND itemKey LIKE 'plex:%'")
     suspend fun clearPlexStats(profileId: String)
 
+    @Query("DELETE FROM LaunchStat WHERE profileId = :profileId")
+    suspend fun deleteProfile(profileId: String)
+
     @Query("SELECT * FROM LaunchStat WHERE profileId = :profileId")
     fun observe(profileId: String): Flow<List<LaunchStat>>
 }

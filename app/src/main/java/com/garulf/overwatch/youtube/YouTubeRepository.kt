@@ -58,6 +58,7 @@ interface YouTubeLibrary {
     suspend fun refresh(profile: ProfileId, maxAgeMs: Long = YOUTUBE_MAX_AGE_MS)
     suspend fun addChannels(profile: ProfileId, seeds: List<ChannelSeed>): AddResult
     suspend fun removeChannel(profile: ProfileId, id: ChannelId)
+    suspend fun pruneUnlisted()
 }
 
 private const val TAG = "YouTubeRepository"
@@ -216,6 +217,10 @@ class YouTubeRepository(
         updateChannels(profile) { it - id.value }
         prune()
         mutableStatus.value = derivedStatus(channels.first()[profile.value].orEmpty())
+    }
+
+    override suspend fun pruneUnlisted() {
+        refreshLock.withLock { withContext(io) { prune() } }
     }
 }
 
