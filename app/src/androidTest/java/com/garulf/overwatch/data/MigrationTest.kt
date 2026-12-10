@@ -26,6 +26,33 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migrate2To3KeepsPlexAndLaunchStats() {
+        helper.createDatabase(DB_NAME, 2).apply {
+            execSQL("INSERT INTO LaunchStat (profileId, itemKey, lastLaunchedAt, launchCount) VALUES ('owner', 'plex:7', 100, 2)")
+            execSQL("INSERT INTO PlexSync (profileId, listKey, fetchedAt) VALUES ('owner', 'continue', 50)")
+            execSQL("INSERT INTO PlayDefaultEntity (profileId, itemKey, option) VALUES ('owner', 'plex:7', 'RESUME')")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(DB_NAME, 3, true)
+        migrated.query("SELECT launchCount FROM LaunchStat WHERE itemKey = 'plex:7'").use {
+            it.moveToFirst()
+            assertEquals(2, it.getInt(0))
+        }
+        migrated.query("SELECT fetchedAt FROM PlexSync WHERE listKey = 'continue'").use {
+            it.moveToFirst()
+            assertEquals(50L, it.getLong(0))
+        }
+        migrated.query("SELECT COUNT(*) FROM PlayDefaultEntity").use {
+            it.moveToFirst()
+            assertEquals(1, it.getInt(0))
+        }
+        migrated.query("SELECT COUNT(*) FROM GameSync").use {
+            it.moveToFirst()
+            assertEquals(0, it.getInt(0))
+        }
+    }
+
     private companion object {
         const val DB_NAME = "migration-test"
     }

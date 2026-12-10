@@ -52,6 +52,9 @@ import com.garulf.overwatch.plex.play.currentMachineId
 import com.garulf.overwatch.plex.play.RoomPlayDefaultStore
 import com.garulf.overwatch.profile.DEFAULT_PROFILE
 import com.garulf.overwatch.shell.Page
+import com.garulf.overwatch.steam.SteamRefreshWorker
+import com.garulf.overwatch.steam.SteamRepository
+import com.garulf.overwatch.steam.SteamWebClient
 import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
@@ -70,6 +73,7 @@ import com.garulf.overwatch.weather.WeatherRepository
 import android.os.Build
 import java.io.File
 import java.time.Instant
+import java.util.concurrent.TimeUnit
 import java.time.ZoneId
 import java.util.Locale
 import okio.Path.Companion.toOkioPath
@@ -79,6 +83,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -236,6 +241,27 @@ class AppContainer(val context: Context) {
         )
     }
 
+    private val steamHttp by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val steamApi by lazy { SteamWebClient(steamHttp) }
+
+    val steamRepository by lazy {
+        SteamRepository(
+            key = secretStore.steamApiKey,
+            steamIds = settingsStore.settings.map { it.steamIds }.distinctUntilChanged(),
+            api = steamApi,
+            dao = database.steamDao(),
+            clock = System::currentTimeMillis,
+            scope = applicationScope,
+            io = Dispatchers.IO,
+        )
+    }
+
     val plexHandoff by lazy {
         PlexHandoff(
             starter = AndroidUriStarter(context),
@@ -274,6 +300,7 @@ class AppContainer(val context: Context) {
             appRepository.watchPackages(context)
             WeatherRefreshWorker.enqueue(context)
             PlexRefreshWorker.enqueue(context)
+            SteamRefreshWorker.enqueue(context)
         }
     }
 

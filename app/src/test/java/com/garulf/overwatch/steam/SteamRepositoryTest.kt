@@ -1,0 +1,296 @@
+package com.garulf.overwatch.steam
+
+import com.garulf.overwatch.data.SteamAssetsEntity
+import com.garulf.overwatch.data.SteamGameEntity
+import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import java.io.IOException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SteamRepositoryTest {
+    private val key = SteamApiKey("00000000000000000000000000000000")
+    private val otherKey = SteamApiKey("11111111111111111111111111111111")
+    private val steamId = "76561198000000001"
+    private val otherId = "76561198000000002"
+    private val now = 100L * DAY_MS
+    private val profile = DEFAULT_PROFILE
+
+    private fun game(appId: Int, recent: Int = 0) =
+        SteamGame(appId, "Game $appId", playtimeForeverMin = 60, playtime2WeeksMin = recent, lastPlayedAt = null)
+
+    private fun entity(appId: Int, steamProfile: String = profile.value) =
+        SteamGameEntity(steamProfile, appId, "Game $appId", 60, 0, null)
+
+    private class FakeApi : SteamWebApi {
+        var owned = OwnedGames(emptyList(), visible = true)
+        var recent = emptyList<SteamGame>()
+        var failure: IOException? = null
+        var assetsFailure: IOException? = null
+        var ownedCalls = 0
+        var recentCalls = 0
+        val assetCalls = mutableListOf<List<Int>>()
+        var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+        override suspend fun ownedGames(key: SteamApiKey, steamId: String): OwnedGames {
+            ownedCalls++
+            gate?.await()
+            failure?.let { throw it }
+            return owned
+        }
+
+        override suspend fun recentlyPlayed(key: SteamApiKey, steamId: String): List<SteamGame> {
+            recentCalls++
+            failure?.let { throw it }
+            return recent
+        }
+
+        override suspend fun assets(appIds: List<Int>): List<SteamAssets> {
+            assetCalls += appIds
+            assetsFailure?.let { throw it }
+            return appIds.map { SteamAssets(it, "c$it", "h$it", "r$it", "l$it") }
+        }
+    }
+
+    private class Harness(
+        val api: FakeApi,
+        val dao: InMemorySteamDao,
+        val key: MutableStateFlow<SteamApiKey?>,
+        val ids: MutableStateFlow<Map<String, String>>,
+        val repository: SteamRepository,
+    )
+
+    private fun TestScope.harness(
+        key: SteamApiKey? = this@SteamRepositoryTest.key,
+        ids: Map<String, String> = mapOf(profile.value to steamId),
+        dao: InMemorySteamDao = InMemorySteamDao(),
+        api: FakeApi = FakeApi(),
+    ): Harness {
+        val keyFlow = MutableStateFlow(key)
+        val idFlow = MutableStateFlow(ids)
+        val repository = SteamRepository(
+            key = keyFlow,
+            steamIds = idFlow,
+            api = api,
+            dao = dao,
+            clock = { now },
+            scope = backgroundScope,
+            io = StandardTestDispatcher(testScheduler),
+        )
+        runCurrent()
+        return Harness(api, dao, keyFlow, idFlow, repository)
+    }
+
+    @Test
+    fun constructionAndObservingDoNotFetch() = runTest {
+        val h = harness()
+        backgroundScope.launch { h.repository.games(profile).collect {} }
+        backgroundScope.launch { h.repository.assets(440).collect {} }
+        runCurrent()
+        assertEquals(0, h.api.ownedCalls + h.api.recentCalls + h.api.assetCalls.size)
+    }
+
+    @Test
+    fun neverSyncedGamesAreNull() = runTest {
+        val h = harness()
+        assertNull(h.repository.games(profile).first())
+    }
+
+    @Test
+    fun notSetUpWithoutKeyOrId() = runTest {
+        val noKey = harness(key = null)
+        noKey.repository.refresh(profile)
+        assertEquals(SteamStatus.NotSetUp, noKey.repository.status.value)
+        val noId = harness(ids = emptyMap())
+        noId.repository.refresh(profile)
+        assertEquals(SteamStatus.NotSetUp, noId.repository.status.value)
+        assertEquals(0, noKey.api.ownedCalls + noId.api.ownedCalls)
+    }
+
+    @Test
+    fun refreshStoresMergedGames() = runTest {
+        val api = FakeApi().apply {
+            owned = OwnedGames(listOf(game(1), game(2)), visible = true)
+            recent = listOf(game(2, recent = 90), game(3, recent = 30))
+        }
+        val h = harness(api = api)
+        h.repository.refresh(profile)
+        val games = checkNotNull(h.repository.games(profile).first())
+        assertEquals(listOf(1, 2, 3), games.map { it.appId })
+        assertEquals(90, games.single { it.appId == 2 }.playtime2WeeksMin)
+        assertEquals(SteamStatus.Ready, h.repository.status.value)
+    }
+
+    @Test
+    fun freshSkipsFetch() = runTest {
+        val dao = InMemorySteamDao().apply { seedGames(profile.value, steamId, listOf(entity(1)), now - 60_000) }
+        val h = harness(dao = dao)
+        h.repository.refresh(profile)
+        assertEquals(0, h.api.ownedCalls)
+    }
+
+    @Test
+    fun staleRefetches() = runTest {
+        val dao = InMemorySteamDao().apply { seedGames(profile.value, steamId, listOf(entity(1)), now - STEAM_MAX_AGE_MS - 1) }
+        val api = FakeApi().apply { owned = OwnedGames(listOf(game(7)), visible = true) }
+        val h = harness(dao = dao, api = api)
+        h.repository.refresh(profile)
+        assertEquals(1, api.ownedCalls)
+        assertEquals(listOf(7), dao.gamesOf(profile.value).map { it.appId })
+    }
+
+    @Test
+    fun zeroMaxAgeAlwaysRefetches() = runTest {
+        val dao = InMemorySteamDao().apply { seedGames(profile.value, steamId, listOf(entity(1)), now) }
+        val h = harness(dao = dao)
+        h.repository.refresh(profile, 0)
+        assertEquals(1, h.api.ownedCalls)
+    }
+
+    @Test
+    fun keyRejectedKeepsCacheAndStopsRetrying() = runTest {
+        val dao = InMemorySteamDao().apply { seedGames(profile.value, steamId, listOf(entity(1)), 0) }
+        val api = FakeApi().apply { failure = SteamApiException.Unauthorized() }
+        val h = harness(dao = dao, api = api)
+        h.repository.refresh(profile)
+        assertEquals(SteamStatus.KeyRejected, h.repository.status.value)
+        assertEquals(1, dao.gamesOf(profile.value).size)
+        h.repository.refresh(profile)
+        assertEquals(1, api.ownedCalls)
+        h.key.value = otherKey
+        runCurrent()
+        h.repository.refresh(profile)
+        assertEquals(2, api.ownedCalls)
+    }
+
+    @Test
+    fun privateProfileKeepsCache() = runTest {
+        val dao = InMemorySteamDao().apply { seedGames(profile.value, steamId, listOf(entity(1)), 0) }
+        val api = FakeApi().apply { owned = OwnedGames(emptyList(), visible = false) }
+        val h = harness(dao = dao, api = api)
+        h.repository.refresh(profile)
+        assertEquals(SteamStatus.Private, h.repository.status.value)
+        assertEquals(listOf(1), dao.gamesOf(profile.value).map { it.appId })
+    }
+
+    @Test
+    fun unreachableKeepsCache() = runTest {
+        val dao = InMemorySteamDao().apply { seedGames(profile.value, steamId, listOf(entity(1)), 0) }
+        val api = FakeApi().apply { failure = IOException("offline") }
+        val h = harness(dao = dao, api = api)
+        h.repository.refresh(profile)
+        assertEquals(SteamStatus.Unreachable, h.repository.status.value)
+        assertEquals(listOf(1), dao.gamesOf(profile.value).map { it.appId })
+    }
+
+    @Test
+    fun steamIdChangeClearsProfile() = runTest {
+        val dao = InMemorySteamDao().apply { seedGames(profile.value, steamId, listOf(entity(1)), now) }
+        val h = harness(dao = dao)
+        assertEquals(0, dao.clearCount)
+        h.ids.value = mapOf(profile.value to otherId)
+        runCurrent()
+        assertEquals(1, dao.clearCount)
+        assertEquals(emptyList<SteamGameEntity>(), dao.gamesOf(profile.value))
+    }
+
+    @Test
+    fun steamIdChangedWhileStoppedClears() = runTest {
+        val dao = InMemorySteamDao().apply { seedGames(profile.value, otherId, listOf(entity(1)), now) }
+        harness(dao = dao)
+        assertEquals(1, dao.clearCount)
+        assertEquals(emptyList<SteamGameEntity>(), dao.gamesOf(profile.value))
+    }
+
+    @Test
+    fun sameSteamIdAfterRestartKeepsCache() = runTest {
+        val dao = InMemorySteamDao().apply { seedGames(profile.value, steamId, listOf(entity(1)), now) }
+        harness(dao = dao)
+        assertEquals(0, dao.clearCount)
+        assertEquals(1, dao.gamesOf(profile.value).size)
+    }
+
+    @Test
+    fun differentIdNeverCountsAsFresh() = runTest {
+        val dao = InMemorySteamDao().apply { seedGames(profile.value, otherId, listOf(entity(1)), now) }
+        val h = harness(dao = dao)
+        h.repository.refresh(profile)
+        assertEquals(1, h.api.ownedCalls)
+    }
+
+    @Test
+    fun concurrentRefreshesFetchOnce() = runTest {
+        val api = FakeApi().apply {
+            owned = OwnedGames(listOf(game(1)), visible = true)
+            gate = kotlinx.coroutines.CompletableDeferred()
+        }
+        val h = harness(api = api)
+        val first = backgroundScope.launch { h.repository.refresh(profile) }
+        val second = backgroundScope.launch { h.repository.refresh(profile) }
+        runCurrent()
+        api.gate!!.complete(Unit)
+        runCurrent()
+        first.join()
+        second.join()
+        assertEquals(1, api.ownedCalls)
+    }
+
+    @Test
+    fun assetsFetchedInBatchesOfFifty() = runTest {
+        val api = FakeApi().apply { owned = OwnedGames((1..120).map { game(it) }, visible = true) }
+        val h = harness(api = api)
+        h.repository.refresh(profile)
+        runCurrent()
+        assertEquals(listOf(50, 50, 20), api.assetCalls.map { it.size })
+        assertNotNull(h.dao.assets(1))
+    }
+
+    @Test
+    fun freshAssetsSkipped() = runTest {
+        val dao = InMemorySteamDao().apply {
+            seedAssets(SteamAssetsEntity(1, "c", "h", "r", "l", fetchedAt = now - 29 * DAY_MS))
+            seedAssets(SteamAssetsEntity(2, "c", "h", "r", "l", fetchedAt = now - 31 * DAY_MS))
+        }
+        val api = FakeApi().apply { owned = OwnedGames(listOf(game(1), game(2), game(3)), visible = true) }
+        val h = harness(dao = dao, api = api)
+        h.repository.refresh(profile)
+        runCurrent()
+        assertEquals(listOf(listOf(2, 3)), api.assetCalls)
+    }
+
+    @Test
+    fun assetFailuresAreIgnored() = runTest {
+        val api = FakeApi().apply {
+            owned = OwnedGames(listOf(game(1)), visible = true)
+            assetsFailure = IOException("cdn down")
+        }
+        val h = harness(api = api)
+        h.repository.refresh(profile)
+        runCurrent()
+        assertEquals(SteamStatus.Ready, h.repository.status.value)
+    }
+
+    @Test
+    fun assetsNowUsesCacheThenApi() = runTest {
+        val dao = InMemorySteamDao().apply { seedAssets(SteamAssetsEntity(440, "c", "h", "r", "l", now)) }
+        val h = harness(dao = dao)
+        assertEquals("c", h.repository.assetsNow(440)?.capsule)
+        assertEquals(0, h.api.assetCalls.size)
+        assertEquals("c620", h.repository.assetsNow(620)?.capsule)
+        assertEquals(listOf(listOf(620)), h.api.assetCalls)
+        h.repository.assetsNow(620)
+        assertEquals(1, h.api.assetCalls.size)
+    }
+}
+
+private const val DAY_MS = 86_400_000L
