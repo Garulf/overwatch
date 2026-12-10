@@ -1,5 +1,7 @@
 package com.garulf.overwatch.profile
 
+import android.util.Log
+import com.garulf.overwatch.BuildConfig
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -55,12 +57,19 @@ class PinGate(
         if (now < lockEnd) return PinCheck.Locked(lockEnd)
 
         val stored = pinHashOf(profile) ?: return PinCheck.Ok
-        if (withContext(compute) { hasher.verify(pin, stored) }) {
+        if (withContext(compute) { timedVerify(pin, stored) }) {
             session.setFailures(profile, null)
             if (hasher.needsRehash(stored)) savePinHash(profile, withContext(compute) { hasher.hash(pin) })
             return PinCheck.Ok
         }
         return recordFailure(profile, failures.count + 1)
+    }
+
+    private fun timedVerify(pin: String, stored: String): Boolean {
+        val start = System.nanoTime()
+        val matches = hasher.verify(pin, stored)
+        if (BuildConfig.DEBUG) Log.d("PinGate", "PIN check took ${(System.nanoTime() - start) / 1_000_000} ms")
+        return matches
     }
 
     private suspend fun recordFailure(profile: ProfileId, count: Int): PinCheck {
