@@ -21,6 +21,12 @@ import com.garulf.overwatch.backup.BackupFolder
 import com.garulf.overwatch.backup.BackupManager
 import com.garulf.overwatch.backup.BackupService
 import com.garulf.overwatch.data.OverwatchDatabase
+import com.garulf.overwatch.games.play.AndroidGameIntentStarter
+import com.garulf.overwatch.games.play.AndroidPackageCheck
+import com.garulf.overwatch.games.play.GameDefaultStore
+import com.garulf.overwatch.games.play.GameLauncher
+import com.garulf.overwatch.games.play.PackageCheck
+import com.garulf.overwatch.games.play.RoomGameDefaultStore
 import com.garulf.overwatch.gamestream.GameHost
 import com.garulf.overwatch.gamestream.HostAppArtFetcher
 import com.garulf.overwatch.gamestream.HostAppArtKeyer
@@ -306,6 +312,19 @@ class AppContainer(val context: Context) {
             clock = System::currentTimeMillis,
             scope = applicationScope,
             io = Dispatchers.IO,
+        )
+    }
+
+    val gameDefaults: GameDefaultStore by lazy { RoomGameDefaultStore(database.playDefaultDao()) }
+
+    val packageCheck: PackageCheck by lazy { AndroidPackageCheck(context) }
+
+    val gameLauncher by lazy {
+        GameLauncher(
+            host = gameHost,
+            starter = AndroidGameIntentStarter(context),
+            recorder = database.launchDao()::recordLaunch,
+            clock = Instant::now,
         )
     }
 

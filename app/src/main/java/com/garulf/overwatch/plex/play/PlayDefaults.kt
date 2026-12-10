@@ -2,11 +2,11 @@ package com.garulf.overwatch.plex.play
 
 import com.garulf.overwatch.data.PlayDefaultDao
 import com.garulf.overwatch.data.PlayDefaultEntity
+import com.garulf.overwatch.data.RoomEnumDefaultStore
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.itemKey
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
 interface PlayDefaultStore {
@@ -30,14 +30,12 @@ fun PlayDefaultEntity.toEntry(): PlayDefaultEntry = PlayDefaultEntry(itemKey, op
 
 fun PlayDefaultEntry.toEntity(profileId: String) = PlayDefaultEntity(profileId, itemKey, option)
 
-private fun parsePlayOption(name: String): PlayOption? = PlayOption.entries.firstOrNull { it.name == name }
-
 class RoomPlayDefaultStore(private val dao: PlayDefaultDao) : PlayDefaultStore {
-    override fun observe(profileId: String, itemKey: String): Flow<PlayOption?> =
-        dao.observe(profileId, itemKey).map { it?.let(::parsePlayOption) }
+    private val options = RoomEnumDefaultStore(dao, PlayOption.entries)
 
-    override suspend fun set(profileId: String, itemKey: String, option: PlayOption) =
-        dao.upsert(PlayDefaultEntity(profileId, itemKey, option.name))
+    override fun observe(profileId: String, itemKey: String): Flow<PlayOption?> = options.observe(profileId, itemKey)
+
+    override suspend fun set(profileId: String, itemKey: String, option: PlayOption) = options.set(profileId, itemKey, option)
 
     suspend fun clearPlex(profileId: String) = dao.clearPlex(profileId)
 

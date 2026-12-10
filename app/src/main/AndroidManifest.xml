@@ -33,6 +33,8 @@
             <action android:name="android.settings.SOUND_SETTINGS" />
         </intent>
         <package android:name="com.plexapp.android" />
+        <package android:name="com.limelight" />
+        <package android:name="com.valvesoftware.steamlink" />
     </queries>
 
     <application
