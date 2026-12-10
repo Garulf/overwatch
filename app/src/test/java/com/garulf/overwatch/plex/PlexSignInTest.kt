@@ -41,6 +41,8 @@ class PlexSignInTest {
             return PlexPin(id, "ABCD", token, now() + lifetimeMs)
         }
 
+        override suspend fun homeUsers(accountToken: String): List<PlexHomeUser> = error("unused")
+        override suspend fun switchUser(accountToken: String, uuid: String, pin: String?): String = error("unused")
         override suspend fun resources(accountToken: String): List<PlexResource> {
             resourcesFailure?.let { throw it }
             return resources

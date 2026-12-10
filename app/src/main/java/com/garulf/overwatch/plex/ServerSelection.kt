@@ -29,3 +29,6 @@ fun isPrivateAddress(address: String): Boolean {
 
 fun PlexResource.toServerConfig(preferredUri: String?): PlexServerConfig =
     PlexServerConfig(clientIdentifier, name, connectionCandidates(this), preferredUri)
+
+fun serverAccessToken(resources: List<PlexResource>, machineId: String): String? =
+    resources.firstOrNull { it.clientIdentifier == machineId && "server" in it.provides.split(',') }?.accessToken

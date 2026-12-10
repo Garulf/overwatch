@@ -1,0 +1,10 @@
+[
+  {
+    "name": "Test Server",
+    "clientIdentifier": "0123456789abcdef0123456789abcdef01234567",
+    "provides": "server",
+    "owned": false,
+    "accessToken": "test-server-token-2",
+    "connections": []
+  }
+]

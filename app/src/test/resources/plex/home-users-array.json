@@ -1,0 +1,4 @@
+[
+{"id":1001,"uuid":"test-uuid-1","title":"Test Owner","admin":true,"restricted":false,"protected":false},
+{"id":1002,"uuid":"test-uuid-2","title":"Test Kid","admin":false,"restricted":true,"protected":true}
+]

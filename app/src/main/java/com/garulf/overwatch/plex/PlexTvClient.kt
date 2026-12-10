@@ -9,6 +9,9 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -18,6 +21,8 @@ interface PlexTvApi {
     suspend fun createPin(): PlexPin
     suspend fun pollPin(id: Long): PlexPin
     suspend fun resources(accountToken: String): List<PlexResource>
+    suspend fun homeUsers(accountToken: String): List<PlexHomeUser>
+    suspend fun switchUser(accountToken: String, uuid: String, pin: String?): String
 }
 
 /** Defers building the client (and its OkHttp stack) until the first Plex.tv call. */
@@ -27,6 +32,9 @@ class LazyPlexTv(create: () -> PlexTvApi) : PlexTvApi {
     override suspend fun createPin() = delegate.createPin()
     override suspend fun pollPin(id: Long) = delegate.pollPin(id)
     override suspend fun resources(accountToken: String) = delegate.resources(accountToken)
+    override suspend fun homeUsers(accountToken: String) = delegate.homeUsers(accountToken)
+    override suspend fun switchUser(accountToken: String, uuid: String, pin: String?) =
+        delegate.switchUser(accountToken, uuid, pin)
 }
 
 private const val DEFAULT_PIN_LIFETIME_MS = 15 * 60 * 1000L
@@ -58,6 +66,44 @@ class PlexTvClient(
             .addQueryParameter("includeIPv6", "0")
             .build()
         return send(headers().applyTo(Request.Builder().url(url), accountToken), ListSerializer(PlexResource.serializer()))
+    }
+
+    override suspend fun homeUsers(accountToken: String): List<PlexHomeUser> {
+        val url = base.newBuilder().addPathSegments("api/v2/home/users").build()
+        val body = send(headers().applyTo(Request.Builder().url(url), accountToken), JsonElement.serializer())
+        val users = if (body is JsonObject) body["users"] ?: JsonArray(emptyList()) else body
+        return try {
+            json.decodeFromJsonElement(ListSerializer(PlexHomeUser.serializer()), users)
+        } catch (e: SerializationException) {
+            throw IOException("plex.tv sent an unreadable response")
+        }
+    }
+
+    override suspend fun switchUser(accountToken: String, uuid: String, pin: String?): String {
+        val url = base.newBuilder()
+            .addPathSegments("api/v2/home/users")
+            .addPathSegment(uuid)
+            .addPathSegment("switch")
+            .apply { if (pin != null) addQueryParameter("pin", pin) }
+            .build()
+        val request = headers().applyTo(Request.Builder().url(url).post(EMPTY_BODY), accountToken)
+        return withContext(Dispatchers.IO) {
+            val built = request.build()
+            Log.d("PlexTv", "${built.method} ${built.url.encodedPath}")
+            http.newCall(built).execute().use { response ->
+                when {
+                    pin != null && (response.code == 401 || response.code == 403) -> throw PlexPinRejectedException()
+                    response.code == 401 -> throw PlexUnauthorizedException()
+                    !response.isSuccessful -> throw IOException("plex.tv returned ${response.code}")
+                }
+                try {
+                    val dto = json.decodeFromString(SwitchDto.serializer(), response.body.string())
+                    dto.authToken ?: dto.authenticationToken ?: throw IOException("plex.tv sent no user token")
+                } catch (e: SerializationException) {
+                    throw IOException("plex.tv sent an unreadable response")
+                }
+            }
+        }
     }
 
     private suspend fun <T> send(builder: Request.Builder, serializer: KSerializer<T>): T =

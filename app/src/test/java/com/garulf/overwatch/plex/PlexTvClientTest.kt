@@ -149,4 +149,72 @@ class PlexTvClientTest {
         assertNotNull(resource.accessToken)
         assertFalse(resource.toString().contains("test-server-token"))
     }
+
+    @Test
+    fun homeUsersParsesObjectAndArray() = runTest {
+        enqueue(fixture("home-users.json"))
+        val fromObject = client.homeUsers("test-account-token")
+        enqueue(fixture("home-users-array.json"))
+        val fromArray = client.homeUsers("test-account-token")
+        assertEquals(fromObject, fromArray)
+        assertEquals(listOf(1001L, 1002L), fromObject.map { it.id })
+        assertTrue(fromObject[0].admin)
+        assertTrue(fromObject[1].protected)
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        assertEquals("/api/v2/home/users", request.requestUrl?.encodedPath)
+        assertEquals("test-account-token", request.getHeader("X-Plex-Token"))
+    }
+
+    @Test
+    fun switchSendsPinAndReadsToken() = runTest {
+        enqueue(fixture("switch.json"))
+        assertEquals("test-user-token", client.switchUser("test-account-token", "test-uuid-2", "1234"))
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/api/v2/home/users/test-uuid-2/switch", request.requestUrl?.encodedPath)
+        assertEquals("1234", request.requestUrl?.queryParameter("pin"))
+        assertEquals("test-account-token", request.getHeader("X-Plex-Token"))
+        assertFalse(request.requestUrl.toString().contains("test-account-token"))
+    }
+
+    @Test
+    fun switchWithoutPinOmitsParam() = runTest {
+        enqueue(fixture("switch.json"))
+        client.switchUser("test-account-token", "test-uuid-1", null)
+        assertNull(server.takeRequest().requestUrl?.queryParameter("pin"))
+    }
+
+    @Test
+    fun switchAcceptsAuthenticationToken() = runTest {
+        enqueue("""{"authenticationToken":"test-user-token"}""")
+        assertEquals("test-user-token", client.switchUser("test-account-token", "test-uuid-1", null))
+    }
+
+    @Test
+    fun switchWrongPin() = runTest {
+        for (code in listOf(401, 403)) {
+            enqueue("", code = code)
+            assertThrows(PlexPinRejectedException::class.java) {
+                kotlinx.coroutines.runBlocking { client.switchUser("test-account-token", "test-uuid-2", "0000") }
+            }
+        }
+    }
+
+    @Test
+    fun switchWithoutPinUnauthorized() = runTest {
+        enqueue("", code = 401)
+        assertThrows(PlexUnauthorizedException::class.java) {
+            kotlinx.coroutines.runBlocking { client.switchUser("test-account-token", "test-uuid-1", null) }
+        }
+    }
+
+    @Test
+    fun switchServerErrorIsIOException() = runTest {
+        enqueue("", code = 500)
+        val error = assertThrows(IOException::class.java) {
+            kotlinx.coroutines.runBlocking { client.switchUser("test-account-token", "test-uuid-1", null) }
+        }
+        assertFalse(error is PlexPinRejectedException || error is PlexUnauthorizedException)
+    }
 }

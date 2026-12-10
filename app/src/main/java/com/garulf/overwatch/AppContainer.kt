@@ -65,6 +65,7 @@ import com.garulf.overwatch.plex.PlexArtMapper
 import com.garulf.overwatch.plex.plexApiDefaults
 import com.garulf.overwatch.plex.plexImageClient
 import com.garulf.overwatch.plex.PlexHeaders
+import com.garulf.overwatch.plex.PlexHomeLinker
 import com.garulf.overwatch.plex.PlexRefreshWorker
 import com.garulf.overwatch.plex.PlexRepository
 import com.garulf.overwatch.plex.PlexServerClient
@@ -295,6 +296,17 @@ class AppContainer(val context: Context) {
     }
 
     val plexTv by lazy { PlexTvClient(plexHttp, plexHeaders, clock = System::currentTimeMillis) }
+
+    val plexHomeLinker by lazy {
+        PlexHomeLinker(
+            account = plexAccountSource,
+            tv = LazyPlexTv { plexTv },
+            saveTokens = { id, tokens ->
+                secretStore.updatePlexProfileTokens { if (tokens == null) it - id.value else it + (id.value to tokens) }
+            },
+            saveLink = profileRepository::linkPlexUser,
+        )
+    }
 
     private val lazyServerProbe = object : ServerProbe {
         private val probe by lazy { HttpServerProbe(plexHttp, plexHeaders) }

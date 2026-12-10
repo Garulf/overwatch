@@ -43,3 +43,18 @@ internal data class PinDto(
     override fun toString(): String =
         "PinDto(id=$id, code=$code, authToken=${if (authToken == null) "null" else "***"})"
 }
+
+@Serializable
+data class PlexHomeUser(
+    val id: Long,
+    val uuid: String,
+    val title: String,
+    val admin: Boolean = false,
+    val restricted: Boolean = false,
+    val protected: Boolean = false,
+)
+
+@Serializable
+internal data class SwitchDto(val authToken: String? = null, val authenticationToken: String? = null) {
+    override fun toString(): String = "SwitchDto(***)"
+}

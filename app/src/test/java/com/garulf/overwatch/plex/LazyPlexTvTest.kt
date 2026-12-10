@@ -13,6 +13,8 @@ class LazyPlexTvTest {
             object : PlexTvApi {
                 override suspend fun createPin() = error("unused")
                 override suspend fun pollPin(id: Long) = error("unused")
+                override suspend fun homeUsers(accountToken: String): List<PlexHomeUser> = error("unused")
+                override suspend fun switchUser(accountToken: String, uuid: String, pin: String?): String = error("unused")
                 override suspend fun resources(accountToken: String) = emptyList<PlexResource>()
             }
         }

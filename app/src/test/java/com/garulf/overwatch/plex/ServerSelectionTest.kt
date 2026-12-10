@@ -73,4 +73,14 @@ class ServerSelectionTest {
         assertEquals(connectionCandidates(resource), config.connections)
         assertEquals("http://192.168.1.10:32400", config.preferredUri)
     }
+
+    @Test
+    fun serverAccessTokenIgnoresOwned() {
+        val homeUser: List<PlexResource> = json.decodeFromString(
+            ListSerializer(PlexResource.serializer()),
+            checkNotNull(javaClass.getResource("/plex/resources-home-user.json")).readText(),
+        )
+        assertEquals("test-server-token-2", serverAccessToken(homeUser, machineId))
+        assertEquals(null, serverAccessToken(homeUser, "other-machine"))
+    }
 }
