@@ -193,6 +193,17 @@ class GameViewModel(
     fun onResume() {
         installed.value = readInstalled()
         host.startPolling(this)
+        if (host.state.value is HostState.Awake) viewModelScope.launch { refreshHostApps() }
+    }
+
+    private suspend fun refreshHostApps() {
+        try {
+            host.refreshApps()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not refresh the host apps: ${e.javaClass.simpleName}")
+        }
     }
 
     fun onPause() {
@@ -216,7 +227,8 @@ class GameViewModel(
     }
 
     private fun startLaunch(entry: GameEntry, option: GameOption) {
-        val needsWake = option == GameOption.MOONLIGHT && host.state.value !is HostState.Awake
+        val state = host.state.value
+        val needsWake = option == GameOption.MOONLIGHT && state !is HostState.Awake && state != HostState.Checking
         runGuarded(isWaking = needsWake) { show(launcher.launch(entry, option, profile)) }
     }
 

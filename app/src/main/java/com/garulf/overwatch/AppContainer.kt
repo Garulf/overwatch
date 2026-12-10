@@ -355,6 +355,7 @@ class AppContainer(val context: Context) {
             host = gameHost,
             starter = AndroidGameIntentStarter(context),
             recorder = database.launchDao()::recordLaunch,
+            findGame = { key, profile -> gameLibrary.game(key, profile).first() },
             clock = Instant::now,
         )
     }

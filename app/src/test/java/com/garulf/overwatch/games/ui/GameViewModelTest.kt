@@ -70,7 +70,14 @@ class GameViewModelTest {
         steam: FakeSteam = FakeSteam(listOf(tf2)),
         key: String = "steam:440",
     ): GameViewModel {
-        val launcher = GameLauncher(host, starter, recorder = { _, _, _ -> recordGate?.await() }, clock = { Instant.EPOCH })
+        val library = GameLibrary(steam, host)
+        val launcher = GameLauncher(
+            host,
+            starter,
+            recorder = { _, _, _ -> recordGate?.await() },
+            findGame = { key, owner -> library.game(key, owner).first() },
+            clock = { Instant.EPOCH },
+        )
         val packages = com.garulf.overwatch.games.play.PackageCheck {
             when (it) {
                 "com.limelight" -> moonlight
@@ -78,7 +85,7 @@ class GameViewModelTest {
                 else -> false
             }
         }
-        val viewModel = GameViewModel(key, profile, GameLibrary(steam, host), host, defaults, launcher, packages)
+        val viewModel = GameViewModel(key, profile, library, host, defaults, launcher, packages)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         created += viewModel
         return viewModel
@@ -277,6 +284,33 @@ class GameViewModelTest {
         viewModel.onResume()
         viewModel.onPause()
         assertEquals(listOf("start", "stop"), host.pollers)
+    }
+
+    @Test
+    fun resumeRefreshesTheHostAppsWhenAwake() = runTest {
+        val host = FakeHost(awake)
+        viewModel(host).onResume()
+        assertEquals(1, host.appRefreshes)
+    }
+
+    @Test
+    fun resumeLeavesTheHostAloneWhenAsleep() = runTest {
+        val host = FakeHost(HostState.Asleep)
+        viewModel(host).onResume()
+        assertEquals(0, host.appRefreshes)
+    }
+
+    @Test
+    fun wakeLaunchesTheAppFromTheRefreshedList() = runTest {
+        val host = FakeHost(HostState.Asleep, initialApps = listOf(tf2App)).apply { wakeGate = CompletableDeferred() }
+        val viewModel = viewModel(host)
+        viewModel.await { it.model != null }
+        viewModel.play()
+        viewModel.await { it.waking }
+        host.appList.value = listOf(tf2App.copy(appId = "70"))
+        host.wakeGate?.complete(Unit)
+        viewModel.await { !it.waking }
+        assertEquals("70", (starter.started.single() as LaunchIntent.MoonlightApp).appId)
     }
 
     @Test

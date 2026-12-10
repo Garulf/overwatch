@@ -100,6 +100,8 @@ class GameHostRepository(
     }
 
     private val refreshLock = Mutex()
+    private val artLock = Mutex()
+    private var artGeneration = 0
     private val pollers = mutableSetOf<Any>()
     private var pollJob: Job? = null
     private var wakeWatch: Job? = null
@@ -182,34 +184,53 @@ class GameHostRepository(
     private fun publish(result: HostState) {
         val previous = mutableState.getAndUpdate { if (result is HostState.Asleep && it is HostState.Waking) it else result }
         val becamePaired = result is HostState.Awake && result.paired && !(previous is HostState.Awake && previous.paired)
-        if (becamePaired) scope.launch { refreshApps(0) }
+        if (!becamePaired) return
+        val maxAgeMs = if (previous == HostState.Checking) HOST_APPS_MAX_AGE_MS else 0
+        scope.launch { refreshApps(maxAgeMs) }
     }
 
     override suspend fun refreshApps(maxAgeMs: Long) {
         logFailures("Could not refresh the host apps") {
-            val host = source.first() ?: return@logFailures
-            refreshLock.withLock {
-                val paired = pairing.first() ?: return@withLock
-                val fetched = dao.fetchedAt(paired.hostUniqueId, HOST_APPS_KEY)
-                if (fetched != null && clock() - fetched < maxAgeMs) return@withLock
-                val listed = api.appList(host, paired)
-                val rows = listed.mapIndexed { index, app ->
-                    HostAppEntity(paired.hostUniqueId, app.appId, app.title, app.hdr, index)
-                }
-                dao.replace(paired.hostUniqueId, rows, clock())
-                syncArt(host, paired, listed)
-            }
+            refreshList(maxAgeMs)?.let { syncArt(it) }
         }
     }
 
-    private suspend fun syncArt(host: GameHostConfig, paired: Pairing, listed: List<HostApp>) {
-        val dir = artFolder(paired.hostUniqueId) ?: return
-        val wanted = listed.mapNotNull { app -> app.appId.takeIf(SAFE_NAME::matches)?.let { "$it.png" } }.toSet()
-        withContext(io) { dir.listFiles()?.filter { it.name !in wanted }?.forEach { it.delete() } }
-        wanted.forEach { file ->
-            val appId = file.removeSuffix(".png")
+    private class ListedApps(
+        val host: GameHostConfig,
+        val pairing: Pairing,
+        val apps: List<HostApp>,
+        val unchanged: Set<String>,
+        val generation: Int,
+    )
+
+    private suspend fun refreshList(maxAgeMs: Long): ListedApps? {
+        val host = source.first() ?: return null
+        return refreshLock.withLock {
+            val paired = pairing.first() ?: return@withLock null
+            val fetched = dao.fetchedAt(paired.hostUniqueId, HOST_APPS_KEY)
+            if (fetched != null && clock() - fetched < maxAgeMs) return@withLock null
+            val listed = api.appList(host, paired)
+            val previous = dao.observe(paired.hostUniqueId).first().associate { it.appId to it.title }
+            val rows = listed.mapIndexed { index, app ->
+                HostAppEntity(paired.hostUniqueId, app.appId, app.title, app.hdr, index)
+            }
+            dao.replace(paired.hostUniqueId, rows, clock())
+            val unchanged = listed.filter { previous[it.appId] == it.title }.mapTo(HashSet()) { it.appId }
+            ListedApps(host, paired, listed, unchanged, artGeneration)
+        }
+    }
+
+    private suspend fun syncArt(listed: ListedApps) = artLock.withLock {
+        if (listed.generation != artGeneration) return@withLock
+        val dir = artFolder(listed.pairing.hostUniqueId) ?: return@withLock
+        val wanted = listed.apps.mapNotNull { app -> app.appId.takeIf(SAFE_NAME::matches) }.toSet()
+        val present = withContext(io) {
+            dir.listFiles()?.filter { it.name.removeSuffix(".png") !in wanted }?.forEach { it.delete() }
+            dir.list()?.toSet().orEmpty()
+        }
+        wanted.filterNot { it in listed.unchanged && "$it.png" in present }.forEach { appId ->
             try {
-                storeArt(dir, file, api.appAsset(host, paired, appId))
+                storeArt(dir, "$appId.png", api.appAsset(listed.host, listed.pairing, appId))
             } catch (e: IOException) {
                 Log.d(TAG, "Could not download art for $appId: ${e.message}")
             }
@@ -249,9 +270,12 @@ class GameHostRepository(
         val ids = setOfNotNull(pairing.first()?.hostUniqueId, source.first()?.uniqueId)
         logFailures("Could not forget the host apps") {
             refreshLock.withLock {
-                ids.forEach { id ->
-                    dao.clear(id)
-                    artFolder(id)?.let { folder -> withContext(io) { folder.deleteRecursively() } }
+                artLock.withLock {
+                    artGeneration++
+                    ids.forEach { id ->
+                        dao.clear(id)
+                        artFolder(id)?.let { folder -> withContext(io) { folder.deleteRecursively() } }
+                    }
                 }
             }
         }
@@ -264,7 +288,8 @@ class GameHostRepository(
         synchronized(pollers) {
             wakeWatch?.cancel()
             wakeWatch = scope.launch {
-                if (!watchUntilAwake(host, WAKE_TIMEOUT_MS, WAKE_POLL_MS)) mutableState.update { if (it == HostState.Waking) HostState.Asleep else it }
+                val awake = watchUntilAwake(host, WAKE_TIMEOUT_MS, WAKE_POLL_MS)
+                if (awake != null) publish(awake) else mutableState.update { if (it == HostState.Waking) HostState.Asleep else it }
             }
         }
         return true
@@ -275,28 +300,37 @@ class GameHostRepository(
         val before = mutableState.value
         if (!sendWake(host)) return false
         mutableState.value = HostState.Waking
-        try {
-            val woke = watchUntilAwake(host, timeoutMs, pollMs)
-            if (!woke) mutableState.value = HostState.Asleep
-            return woke
+        val awake = try {
+            watchUntilAwake(host, timeoutMs, pollMs)
         } catch (e: CancellationException) {
             mutableState.value = before
             throw e
         }
+        if (awake == null) {
+            mutableState.value = HostState.Asleep
+            return false
+        }
+        mutableState.value = awake
+        if (awake.paired) refreshListNowArtLater()
+        return true
     }
 
-    private suspend fun watchUntilAwake(host: GameHostConfig, timeoutMs: Long, pollMs: Long): Boolean =
+    private suspend fun refreshListNowArtLater() {
+        logFailures("Could not refresh the host apps after waking") {
+            val listed = refreshList(0) ?: return@logFailures
+            scope.launch { logFailures("Could not refresh the host art") { syncArt(listed) } }
+        }
+    }
+
+    private suspend fun watchUntilAwake(host: GameHostConfig, timeoutMs: Long, pollMs: Long): HostState.Awake? =
         withTimeoutOrNull(timeoutMs) {
-            while (true) {
-                val result = probe(host)
-                if (result is HostState.Awake) {
-                    publish(result)
-                    return@withTimeoutOrNull true
-                }
+            var result = probe(host)
+            while (result !is HostState.Awake) {
                 delay(pollMs)
+                result = probe(host)
             }
-            false
-        } == true
+            result
+        }
 
     private suspend fun sendWake(host: GameHostConfig?): Boolean {
         val mac = host?.mac ?: return false
@@ -321,6 +355,7 @@ class GameHostRepository(
             if (pollers.isEmpty()) {
                 pollJob?.cancel()
                 pollJob = null
+                mutableState.update { if (it is HostState.Awake || it == HostState.Asleep) HostState.Checking else it }
             }
         }
     }

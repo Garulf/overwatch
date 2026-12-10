@@ -49,7 +49,7 @@ class GamesScreenFocusTest {
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
         val steam = FakeSteam(listOf(tf2, portalGame))
-        val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, clock = { Instant.EPOCH })
+        val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.EPOCH })
         viewModel = GamesViewModel(ProfileId("owner"), GameLibrary(steam, host), steam, host, launcher)
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent {

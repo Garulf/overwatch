@@ -22,6 +22,7 @@ class GameLauncher(
     private val host: GameHost,
     private val starter: GameIntentStarter,
     private val recorder: LaunchRecorder,
+    private val findGame: suspend (key: String, profile: ProfileId) -> GameEntry?,
     private val clock: () -> Instant,
 ) {
     @Volatile
@@ -41,13 +42,19 @@ class GameLauncher(
     fun openMoonlight(): Boolean = start(LaunchIntent.MoonlightHome)
 
     private suspend fun launchMoonlight(entry: GameEntry, profile: ProfileId): GameLaunch {
-        val app = entry.targetApp ?: return GameLaunch.NoTarget
+        if (entry.targetApp == null) return GameLaunch.NoTarget
+        if (host.state.value == HostState.Checking) host.check()
         if (host.state.value.isUnpaired()) return GameLaunch.NoTarget
-        if (host.state.value !is HostState.Awake) wake()?.let { return it }
+        var current = entry
+        if (host.state.value !is HostState.Awake) {
+            wake()?.let { return it }
+            current = findGame(entry.key, profile) ?: return GameLaunch.NoTarget
+        }
+        val app = current.targetApp ?: return GameLaunch.NoTarget
         val awake = host.state.value as? HostState.Awake
         if (awake == null || !awake.paired) return GameLaunch.NoTarget
         val intent = LaunchIntent.MoonlightApp(awake.info.uniqueId, awake.info.hostname, app.appId, app.title)
-        return started(entry, profile, start(intent), GameLaunch.MoonlightMissing)
+        return started(current, profile, start(intent), GameLaunch.MoonlightMissing)
     }
 
     private suspend fun wake(): GameLaunch? = when {

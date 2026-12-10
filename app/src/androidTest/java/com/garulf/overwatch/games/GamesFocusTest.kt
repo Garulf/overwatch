@@ -100,7 +100,7 @@ class GamesFocusTest {
     private fun viewModel(owned: List<SteamGame>?, status: SteamStatus = SteamStatus.Ready): GamesViewModel {
         if (owned == null) host = FakeHost(listed = null)
         val starter = GameIntentStarter { _: LaunchIntent -> false }
-        val launcher = GameLauncher(host, starter, recorder = { _, _, _ -> }, clock = { Instant.EPOCH })
+        val launcher = GameLauncher(host, starter, recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.EPOCH })
         val steam = FakeSteam(owned, status)
         return GamesViewModel(ProfileId("owner"), GameLibrary(steam, host), steam, host, launcher)
     }

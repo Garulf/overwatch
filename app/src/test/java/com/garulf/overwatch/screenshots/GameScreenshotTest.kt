@@ -102,7 +102,7 @@ class GameScreenshotTest {
     private fun render(host: FakeHost, moonlight: Boolean = true, steamLink: Boolean = true) {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, clock = { Instant.ofEpochMilli(NOW) })
+        val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.ofEpochMilli(NOW) })
         val packages = PackageCheck { if (it == "com.limelight") moonlight else steamLink }
         val viewModel = GameViewModel(
             "steam:$APP_ID", ProfileId("owner"), GameLibrary(FakeSteam(listOf(game)), host), host, FakeDefaults(), launcher, packages,

@@ -52,7 +52,7 @@ class GamePageBackTest {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
-        val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, clock = { Instant.EPOCH })
+        val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.EPOCH })
         viewModel = GameViewModel(
             "steam:440", ProfileId("owner"), GameLibrary(FakeSteam(listOf(tf2)), host), host, FakeDefaults(), launcher, PackageCheck { true },
         )

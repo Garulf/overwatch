@@ -557,6 +557,79 @@ class GameHostRepositoryTest {
     }
 
     @Test
+    fun lastPollerLeavingForgetsTheAnswer() = runTest {
+        val s = setup()
+        s.awake()
+        val screen = Any()
+        s.repo.startPolling(screen)
+        runCurrent()
+        assertTrue(s.repo.state.value is HostState.Awake)
+        s.repo.stopPolling(screen)
+        assertEquals(HostState.Checking, s.repo.state.value)
+    }
+
+    @Test
+    fun notSetUpSurvivesTheLastPollerLeaving() = runTest {
+        val s = setup(config = null)
+        val screen = Any()
+        s.repo.startPolling(screen)
+        runCurrent()
+        s.repo.stopPolling(screen)
+        assertEquals(HostState.NotSetUp, s.repo.state.value)
+    }
+
+    @Test
+    fun reopeningAScreenRefreshesAStaleAppList() = runTest {
+        val s = setup(paired = true)
+        s.awake()
+        s.api.apps = listOf(HostApp("1", "Desktop", false))
+        val screen = Any()
+        s.repo.startPolling(screen)
+        runCurrent()
+        assertEquals(1, s.api.appListCalls)
+        s.repo.stopPolling(screen)
+        advanceTimeBy(HOST_APPS_MAX_AGE_MS / 2)
+        s.repo.startPolling(screen)
+        runCurrent()
+        assertEquals(1, s.api.appListCalls)
+        s.repo.stopPolling(screen)
+        advanceTimeBy(HOST_APPS_MAX_AGE_MS)
+        s.repo.startPolling(screen)
+        runCurrent()
+        assertEquals(2, s.api.appListCalls)
+        s.repo.stopPolling(screen)
+    }
+
+    @Test
+    fun wakeAndWaitReturnsOnceTheListIsSavedWithoutWaitingForArt() = runTest {
+        val s = setup(paired = true)
+        var answers = 0
+        s.api.onInfo = { if (++answers < 2) throw IOException("asleep") else info() }
+        s.api.apps = listOf(HostApp("1", "Desktop", false))
+        s.api.art = { delay(10_000); "art".toByteArray() }
+        assertTrue(s.repo.wakeAndWait())
+        assertEquals(listOf("Desktop"), s.repo.apps.first()?.map { it.title })
+        assertEquals(1, s.api.appListCalls)
+        assertFalse(File(artDir, "$hostId/1.png").exists())
+        advanceTimeBy(10_001)
+        assertTrue(File(artDir, "$hostId/1.png").exists())
+        assertEquals(1, s.api.appListCalls)
+    }
+
+    @Test
+    fun refreshKeepsArtItAlreadyHasForUnchangedApps() = runTest {
+        val s = setup(paired = true)
+        s.api.apps = listOf(HostApp("1", "Desktop", false), HostApp("2", "Steam", false))
+        s.repo.refreshApps()
+        runCurrent()
+        assertEquals(listOf("1", "2"), s.api.assetCalls)
+        s.api.apps = listOf(HostApp("1", "Desktop", false), HostApp("2", "Steam Big Picture", false), HostApp("3", "Doom", false))
+        s.repo.refreshApps(0)
+        runCurrent()
+        assertEquals(listOf("1", "2", "2", "3"), s.api.assetCalls)
+    }
+
+    @Test
     fun homeNeverPolls() = runTest {
         val s = setup(paired = true)
         s.api.apps = listOf(HostApp("1", "Desktop", false))

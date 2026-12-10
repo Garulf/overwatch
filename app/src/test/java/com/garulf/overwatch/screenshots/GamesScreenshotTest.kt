@@ -108,7 +108,7 @@ class GamesScreenshotTest {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val steam = FakeSteam(owned, status)
-        val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, clock = { Instant.ofEpochMilli(NOW) })
+        val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.ofEpochMilli(NOW) })
         val viewModel = GamesViewModel(
             ProfileId("owner"), GameLibrary(steam, host), steam, host, launcher, workDispatcher = Dispatchers.Unconfined,
         )

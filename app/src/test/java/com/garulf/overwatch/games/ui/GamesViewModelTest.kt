@@ -54,7 +54,7 @@ class GamesViewModelTest {
         steam: FakeSteam = FakeSteam(listOf(tf2, portal)),
         pairedHostId: Flow<String?> = flowOf(null),
     ): GamesViewModel {
-        val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, clock = { Instant.EPOCH })
+        val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.EPOCH })
         val viewModel = GamesViewModel(profile, GameLibrary(steam, host), steam, host, launcher, pairedHostId, workDispatcher = Dispatchers.Unconfined)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         created += viewModel
