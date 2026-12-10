@@ -19,6 +19,9 @@ class ShareSession(
     backupText: suspend () -> String,
     fileName: () -> String,
     private val port: Int = 0,
+    private val advertiser: ShareAdvertiser = ShareAdvertiser.None,
+    private val serviceName: String = "",
+    private val deviceId: String = "",
 ) {
     var status by mutableStateOf(ShareStatus.WAITING)
         private set
@@ -50,13 +53,16 @@ class ShareSession(
 
     fun start(): Boolean =
         try {
-            url = "http://$ip:${server.start(port)}/"
+            val bound = server.start(port)
+            url = "http://$ip:$bound/"
+            advertiser.advertise(serviceName, bound, deviceId)
             true
         } catch (_: IOException) {
             false
         }
 
     fun stop() {
+        advertiser.stop()
         server.stop()
         url = null
         status = ShareStatus.STOPPED

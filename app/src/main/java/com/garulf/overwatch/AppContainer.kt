@@ -24,6 +24,14 @@ import kotlinx.coroutines.Dispatchers
 import com.garulf.overwatch.backup.BackupFolder
 import com.garulf.overwatch.backup.BackupManager
 import com.garulf.overwatch.backup.BackupService
+import com.garulf.overwatch.backup.CopyFromTv
+import com.garulf.overwatch.backup.copyFromTvClient
+import com.garulf.overwatch.backup.share.NsdShareAdvertiser
+import com.garulf.overwatch.backup.share.NsdTvFinder
+import com.garulf.overwatch.backup.share.ShareAdvertiser
+import com.garulf.overwatch.backup.share.TvFinder
+import com.garulf.overwatch.backup.share.DeviceIdentity as ShareDeviceIdentity
+import java.security.SecureRandom
 import com.garulf.overwatch.data.OverwatchDatabase
 import com.garulf.overwatch.games.play.AndroidGameIntentStarter
 import com.garulf.overwatch.games.GameLibrary
@@ -279,7 +287,19 @@ class AppContainer(val context: Context) {
 
     val deviceIdentity = DeviceIdentity(context.deviceIdentityDataStore)
 
-    private val deviceName = { Build.MODEL ?: "tv" }
+    val deviceName: () -> String = {
+        Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
+            ?: Build.MODEL?.takeIf { it.isNotBlank() }
+            ?: "tv"
+    }
+
+    val shareIdentity by lazy { ShareDeviceIdentity(File(context.noBackupFilesDir, "device_id"), SecureRandom()) }
+
+    val shareAdvertiser: ShareAdvertiser by lazy { NsdShareAdvertiser(context) }
+
+    val tvFinder: TvFinder by lazy { NsdTvFinder(context) }
+
+    val copyFromTv by lazy { CopyFromTv(http = ::copyFromTvClient) }
 
     val backupManager by lazy {
         BackupManager(

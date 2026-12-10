@@ -29,6 +29,7 @@ data class BackupActions(
     val import: suspend (name: String) -> ImportResult,
     val showMessage: (String) -> Unit,
     val share: ShareActions = ShareActions.Unavailable,
+    val copy: CopyFromTvActions = CopyFromTvActions.Unavailable,
 ) {
     companion object {
         val Unavailable = BackupActions(
@@ -48,6 +49,9 @@ private class PendingImport(val name: String, val preview: DecodeResult)
 internal fun BackupPane(actions: BackupActions) {
     var sharing by remember { mutableStateOf(false) }
     var refocusShare by remember { mutableStateOf(false) }
+    var copying by remember { mutableStateOf(false) }
+    var refocusCopy by remember { mutableStateOf(false) }
+    val copyRow = remember { FocusRequester() }
     val shareRow = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     var includeSecrets by remember { mutableStateOf(false) }
@@ -68,6 +72,12 @@ internal fun BackupPane(actions: BackupActions) {
         withFrameNanos {}
         shareRow.requestFocusIfAttached()
         refocusShare = false
+    }
+    LaunchedEffect(refocusCopy) {
+        if (!refocusCopy) return@LaunchedEffect
+        withFrameNanos {}
+        copyRow.requestFocusIfAttached()
+        refocusCopy = false
     }
     LaunchedEffect(refocusImport) {
         if (!refocusImport) return@LaunchedEffect
@@ -125,6 +135,21 @@ internal fun BackupPane(actions: BackupActions) {
         onClick = { sharing = true },
         modifier = Modifier.focusRequester(shareRow),
     )
+    SettingRow(
+        title = "Copy from another TV",
+        subtitle = "Open Share over network on the other TV first.",
+        onClick = { copying = !copying },
+        modifier = Modifier.focusRequester(copyRow),
+    )
+    if (copying) {
+        CopyFromTvPanel(
+            actions = actions.copy,
+            onClose = {
+                copying = false
+                refocusCopy = true
+            },
+        )
+    }
     if (sharing) {
         ShareOverNetworkScreen(
             actions = actions.share,

@@ -66,7 +66,9 @@ import com.garulf.overwatch.ui.TransientMessage
 import com.garulf.overwatch.settings.ui.BackupActions
 import com.garulf.overwatch.settings.ui.HiddenApp
 import com.garulf.overwatch.backup.share.lanIpv4
+import com.garulf.overwatch.backup.share.shareServiceName
 import com.garulf.overwatch.settings.ui.SettingsActions
+import com.garulf.overwatch.settings.ui.CopyFromTvActions
 import com.garulf.overwatch.settings.ui.ShareActions
 import com.garulf.overwatch.settings.ui.YouTubeActions
 import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
@@ -353,6 +355,9 @@ class MainActivity : ComponentActivity() {
                 import = container.backupManager::importDecoded,
                 showMessage = settingsMessage::show,
                 addChannels = { container.youtubeRepository.addChannels(profile, it) },
+                advertiser = container.shareAdvertiser,
+                serviceName = shareServiceName(container.deviceName()),
+                deviceId = container.shareIdentity.id(),
             )
             SettingsActions(
                 setUnit = { unit -> lifecycleScope.launch { container.settingsStore.setUnit(unit) } },
@@ -407,6 +412,13 @@ class MainActivity : ComponentActivity() {
                     import = container.backupManager::importFile,
                     showMessage = settingsMessage::show,
                     share = share,
+                    copy = CopyFromTvActions(
+                        findTvs = { container.tvFinder.find(container.shareIdentity.id()) },
+                        download = container.copyFromTv::download,
+                        preview = container.backupManager::preview,
+                        import = container.backupManager::importDecoded,
+                        showMessage = settingsMessage::show,
+                    ),
                 ),
             )
         }

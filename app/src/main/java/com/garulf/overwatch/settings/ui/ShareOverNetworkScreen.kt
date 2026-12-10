@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.tv.material3.Text
 import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
+import com.garulf.overwatch.backup.share.ShareAdvertiser
 import com.garulf.overwatch.backup.share.ShareSession
 import com.garulf.overwatch.backup.share.ShareStatus
 import com.garulf.overwatch.backup.share.newShareCode
@@ -65,6 +66,9 @@ data class ShareActions(
     val import: suspend (DecodeResult) -> ImportResult,
     val showMessage: (String) -> Unit,
     val addChannels: suspend (List<ChannelSeed>) -> AddResult = { AddResult(0, 0, 0) },
+    val advertiser: ShareAdvertiser = ShareAdvertiser.None,
+    val serviceName: String = "",
+    val deviceId: String = "",
     val parseChannels: suspend (String) -> ChannelParse = { text -> withContext(Dispatchers.Default) { parseChannelList(text) } },
 ) {
     companion object {
@@ -90,7 +94,10 @@ fun ShareOverNetworkScreen(
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val ip = remember { actions.lanIp() }
         val session = remember(ip) {
-            ip?.let { ShareSession(code, it, { actions.exportText(includeSecrets) }, actions.fileName) }
+            ip?.let { ShareSession(
+                code, it, { actions.exportText(includeSecrets) }, actions.fileName,
+                advertiser = actions.advertiser, serviceName = actions.serviceName, deviceId = actions.deviceId,
+            ) }
         }
         if (session == null) {
             ShareLayout { Text(NO_NETWORK_MESSAGE, color = OverwatchColors.Text, fontSize = 16.sp) }
