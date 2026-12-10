@@ -32,6 +32,7 @@ import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.play.episodeNumbers
 import com.garulf.overwatch.plex.play.formatTimeLeft
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -43,7 +44,7 @@ private const val FOCUSED_SCALE = 1.03f
 fun continueTag(ratingKey: String) = "continue-$ratingKey"
 
 fun continueLabel(item: PlexItem): String =
-    if (item.kind == PlexKind.EPISODE) "S${item.parentIndex ?: 0} · E${item.index ?: 0}" else "FILM"
+    if (item.kind == PlexKind.EPISODE) episodeNumbers(item).joinToString(" · ").ifEmpty { "EPISODE" } else "FILM"
 
 fun continueFoot(item: PlexItem): String? =
     formatTimeLeft(item)?.takeIf { item.viewOffsetMs > 0 }?.let { "$it LEFT" }

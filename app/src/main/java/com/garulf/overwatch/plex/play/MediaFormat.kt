@@ -1,6 +1,7 @@
 package com.garulf.overwatch.plex.play
 
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexKind
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -10,6 +11,16 @@ private const val MINUTE_MS = 60_000L
 
 fun formatTimeLeft(item: PlexItem): String? =
     item.durationMs?.let { formatRuntime(it - item.viewOffsetMs) }
+
+fun formatRemaining(item: PlexItem): String? =
+    if (item.viewOffsetMs > 0) formatTimeLeft(item)?.let { "$it LEFT" } else formatRuntime(item.durationMs)
+
+fun episodeNumbers(item: PlexItem): List<String> =
+    if (item.kind == PlexKind.EPISODE) {
+        listOfNotNull(item.parentIndex?.let { "S$it" }, item.index?.let { "E$it" })
+    } else {
+        emptyList()
+    }
 
 fun formatRuntime(durationMs: Long?): String? {
     if (durationMs == null || durationMs <= 0) return null

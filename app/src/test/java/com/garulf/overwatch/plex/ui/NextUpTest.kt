@@ -35,6 +35,20 @@ class NextUpTest {
     }
 
     @Test
+    fun nextUpStatShowsTimeLeftOnlyWhenStarted() {
+        assertEquals("S1 E2 · 46 MIN", nextUpStat(second))
+        assertEquals("S1 E2 · 26 MIN LEFT", nextUpStat(second.copy(viewOffsetMs = 20 * 60_000L)))
+    }
+
+    @Test
+    fun continueLabelDropsMissingNumbers() {
+        assertEquals("S1 · E2", continueLabel(second))
+        assertEquals("E2", continueLabel(second.copy(parentIndex = null)))
+        assertEquals("S1", continueLabel(second.copy(index = null)))
+        assertEquals("EPISODE", continueLabel(second.copy(parentIndex = null, index = null)))
+    }
+
+    @Test
     fun emptyGivesNull() {
         assertNull(nextUp("5", null, emptyList(), emptyList()))
     }

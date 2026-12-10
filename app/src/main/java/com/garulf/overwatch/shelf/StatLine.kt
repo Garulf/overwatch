@@ -1,9 +1,8 @@
 package com.garulf.overwatch.shelf
 
 import com.garulf.overwatch.plex.PlexItem
-import com.garulf.overwatch.plex.PlexKind
-import com.garulf.overwatch.plex.play.formatRuntime
-import com.garulf.overwatch.plex.play.formatTimeLeft
+import com.garulf.overwatch.plex.play.episodeNumbers
+import com.garulf.overwatch.plex.play.formatRemaining
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -28,12 +27,5 @@ fun formatLastOpened(lastLaunchedAt: Instant?, now: Instant, zone: ZoneId): Stri
 }
 
 fun formatMediaStat(item: PlexItem, tag: String? = null): String {
-    val started = item.viewOffsetMs > 0
-    val length = if (started) formatTimeLeft(item)?.let { "$it LEFT" } else formatRuntime(item.durationMs)
-    val numbers = if (item.kind == PlexKind.EPISODE) {
-        listOfNotNull(item.parentIndex?.let { "S$it" }, item.index?.let { "E$it" })
-    } else {
-        emptyList()
-    }
-    return (numbers + listOfNotNull(tag?.let { "NEW" }, length)).joinToString(" · ")
+    return (episodeNumbers(item) + listOfNotNull(tag?.let { "NEW" }, formatRemaining(item))).joinToString(" · ")
 }

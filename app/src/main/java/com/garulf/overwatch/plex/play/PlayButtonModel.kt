@@ -41,7 +41,7 @@ fun playButtonModel(
         label = verb + suffix,
         how = fromStart + "in the Plex app",
         default = default,
-        rows = picks + PlayRow.Divider + actions(item, detail),
+        rows = picks + PlayRow.Divider + actions(item, detail, suffix),
         resuming = resuming,
     )
 }
@@ -58,12 +58,12 @@ private fun picks(item: PlexItem, started: Boolean, caps: LinkCapabilities, suff
         PlayRow.Pick(PlayOption.PLEX_APP, "Play in Plex app", null),
     )
 
-private fun actions(item: PlexItem, detail: PlexDetail?): List<PlayRow.Action> = listOfNotNull(
+private fun actions(item: PlexItem, detail: PlexDetail?, suffix: String): List<PlayRow.Action> = listOfNotNull(
     detail?.let(::audioAndSubtitles),
     if (item.viewCount > 0) {
-        PlayRow.Action(PlayAction.MARK_UNWATCHED, "Mark as unwatched")
+        PlayRow.Action(PlayAction.MARK_UNWATCHED, "Mark$suffix as unwatched")
     } else {
-        PlayRow.Action(PlayAction.MARK_WATCHED, "Mark as watched")
+        PlayRow.Action(PlayAction.MARK_WATCHED, "Mark$suffix as watched")
     },
 )
 

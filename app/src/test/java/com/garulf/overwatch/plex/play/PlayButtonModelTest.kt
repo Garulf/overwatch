@@ -101,6 +101,14 @@ class PlayButtonModelTest {
     }
 
     @Test
+    fun markLabelNamesTheEpisode() {
+        val label = { suffix: String -> actions(playButtonModel(plexItem(), null, null, NO_CAPS, suffix)).single().label }
+        assertEquals("Mark S1 E2 as watched", label(" S1 E2"))
+        assertEquals("Mark S1 as watched", label(" S1"))
+        assertEquals("Mark as watched", label(""))
+    }
+
+    @Test
     fun dividerSeparatesPicksFromActions() {
         val rows = playButtonModel(plexItem(), null, null, NO_CAPS).rows
         assertEquals(PlayRow.Divider, rows[rows.indexOfFirst { it is PlayRow.Action } - 1])

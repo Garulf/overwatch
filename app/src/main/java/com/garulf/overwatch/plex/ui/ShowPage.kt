@@ -40,8 +40,7 @@ import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.plex.PlexItem
-import com.garulf.overwatch.plex.play.formatRuntime
-import com.garulf.overwatch.plex.play.formatTimeLeft
+import com.garulf.overwatch.plex.play.formatRemaining
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.ui.FilterPill
@@ -164,9 +163,8 @@ private fun Bar(state: ShowUiState, viewModel: ShowViewModel, playFocus: FocusRe
     }
 }
 
-private fun nextUpStat(next: PlexItem): String {
-    val remaining = if (next.viewOffsetMs > 0) formatTimeLeft(next) else formatRuntime(next.durationMs)
-    return listOfNotNull(episodeSuffix(next).trim().ifEmpty { null }, remaining).joinToString(" · ")
+fun nextUpStat(next: PlexItem): String {
+    return (listOf(episodeSuffix(next).trim()).filter { it.isNotEmpty() } + listOfNotNull(formatRemaining(next))).joinToString(" · ")
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
