@@ -35,7 +35,6 @@ import coil3.request.SuccessResult
 import com.garulf.overwatch.apps.AppArtKey
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
-import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
@@ -55,8 +54,8 @@ data class AppBackdrop(val app: LaunchableApp) : BackdropSource {
     override val key: Any get() = app.artKey(ArtKind.BANNER)
 }
 
-data class ImageBackdrop(val art: PlexArt) : BackdropSource {
-    override val key: Any get() = art
+data class ImageBackdrop(val model: Any) : BackdropSource {
+    override val key: Any get() = model
 }
 
 private const val SAMPLE_WIDTH = 160
@@ -84,7 +83,7 @@ class BackdropArtLoader(
     private suspend fun render(source: BackdropSource): BackdropArt? {
         val drawable = when (source) {
             is AppBackdrop -> drawable(source.app.artKey(ArtKind.BANNER)) ?: drawable(source.app.artKey(ArtKind.ICON))
-            is ImageBackdrop -> drawable(source.art)
+            is ImageBackdrop -> drawable(source.model)
         } ?: return null
         val sample = drawCentreCropped(drawable)
         coroutineContext.ensureActive()

@@ -30,7 +30,7 @@ import com.garulf.overwatch.data.PlayDefaultEntity
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.plex.play.PlexHandoff
-import com.garulf.overwatch.plex.ui.SPLIT_MAIN_TAG
+import com.garulf.overwatch.ui.split.SPLIT_MAIN_TAG
 import com.garulf.overwatch.plex.ui.ShowPage
 import com.garulf.overwatch.plex.ui.ShowViewModel
 import com.garulf.overwatch.plex.ui.episodeTag

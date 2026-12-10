@@ -15,8 +15,8 @@ import com.garulf.overwatch.plex.play.PlayButtonModel
 import com.garulf.overwatch.plex.play.PlayAction
 import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.plex.play.PlayRow
-import com.garulf.overwatch.plex.ui.SPLIT_CHEVRON_TAG
-import com.garulf.overwatch.plex.ui.SPLIT_MAIN_TAG
+import com.garulf.overwatch.ui.split.SPLIT_CHEVRON_TAG
+import com.garulf.overwatch.ui.split.SPLIT_MAIN_TAG
 import com.garulf.overwatch.plex.ui.SplitPlayButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

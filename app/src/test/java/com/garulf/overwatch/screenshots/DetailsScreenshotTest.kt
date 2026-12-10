@@ -23,7 +23,7 @@ import com.garulf.overwatch.plex.ui.DetailsPage
 import com.garulf.overwatch.plex.ui.DetailsViewModel
 import com.garulf.overwatch.plex.ui.FakePlayDefaults
 import com.garulf.overwatch.plex.ui.FakePlexLibrary
-import com.garulf.overwatch.plex.ui.SPLIT_MAIN_TAG
+import com.garulf.overwatch.ui.split.SPLIT_MAIN_TAG
 import com.garulf.overwatch.plex.ui.ShowPage
 import com.garulf.overwatch.plex.ui.ShowViewModel
 import com.garulf.overwatch.profile.ProfileId
