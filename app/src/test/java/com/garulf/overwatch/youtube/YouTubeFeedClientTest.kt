@@ -2,7 +2,6 @@ package com.garulf.overwatch.youtube
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
-import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -21,7 +20,7 @@ class YouTubeFeedClientTest {
     @Before
     fun setUp() {
         server.start()
-        client = YouTubeFeedClient(OkHttpClient(), server.url("/"))
+        client = YouTubeFeedClient(youtubeHttpClient(), server.url("/"))
     }
 
     @After
@@ -80,5 +79,14 @@ class YouTubeFeedClientTest {
     fun htmlBodyIsUnreadable() = runTest {
         enqueue("<html><body>Before you continue</body></html>")
         assertThrows(YouTubeFeedException.Unreadable::class.java) { runBlocking { client.uploads(ch1) } }
+    }
+
+    @Test
+    fun redirectIsNotFollowedAndFailsTheChannel() = runTest {
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", server.url("/elsewhere").toString()))
+        enqueue(resource("uploads-ch1.xml"))
+        val e = assertThrows(YouTubeFeedException.Http::class.java) { runBlocking { client.uploads(ch1) } }
+        assertEquals(302, e.code)
+        assertEquals(1, server.requestCount)
     }
 }

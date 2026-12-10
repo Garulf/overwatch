@@ -86,6 +86,7 @@ import com.garulf.overwatch.youtube.ChannelFeed
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.YouTubeFeedApi
 import com.garulf.overwatch.youtube.YouTubeFeedClient
+import com.garulf.overwatch.youtube.youtubeHttpClient
 import com.garulf.overwatch.youtube.YouTubeRefreshWorker
 import com.garulf.overwatch.youtube.YouTubeRepository
 import com.garulf.overwatch.search.SearchViewModel
@@ -301,12 +302,7 @@ class AppContainer(val context: Context) {
         )
     }
 
-    private val youtubeHttp by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .build()
-    }
+    private val youtubeHttp by lazy { youtubeHttpClient() }
 
     private val youtubeFeeds = object : YouTubeFeedApi {
         private val delegate by lazy { YouTubeFeedClient(youtubeHttp) }

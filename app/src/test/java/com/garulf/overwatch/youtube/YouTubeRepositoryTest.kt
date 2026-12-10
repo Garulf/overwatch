@@ -5,7 +5,10 @@ import com.garulf.overwatch.data.YouTubeVideoEntity
 import com.garulf.overwatch.profile.DEFAULT_PROFILE
 import com.garulf.overwatch.profile.ProfileId
 import java.io.IOException
+import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +48,7 @@ class YouTubeRepositoryTest {
         var gate: CompletableDeferred<Unit>? = null
         var inFlight = 0
         var maxInFlight = 0
+        var dispatcher: ContinuationInterceptor? = null
 
         fun callsFor(id: String) = calls[id] ?: 0
 
@@ -52,6 +56,7 @@ class YouTubeRepositoryTest {
 
         override suspend fun uploads(channel: ChannelId): ChannelFeed {
             calls[channel.value] = callsFor(channel.value) + 1
+            dispatcher = currentCoroutineContext()[ContinuationInterceptor]
             inFlight++
             maxInFlight = maxOf(maxInFlight, inFlight)
             try {
@@ -78,6 +83,7 @@ class YouTubeRepositoryTest {
         initial: Map<String, List<String>> = mapOf(profile.value to listOf(c1, c2)),
         dao: InMemoryYouTubeDao = InMemoryYouTubeDao(),
         api: FakeApi = FakeApi(),
+        io: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
     ): Harness {
         var now = start
         val lists = MutableStateFlow(initial)
@@ -93,7 +99,7 @@ class YouTubeRepositoryTest {
             dao = dao,
             clock = { now },
             scope = backgroundScope,
-            io = StandardTestDispatcher(testScheduler),
+            io = io,
         )
         runCurrent()
         return Harness(api, dao, lists, repository, { now }, { now = it })
@@ -403,5 +409,42 @@ class YouTubeRepositoryTest {
             ),
             seen.last(),
         )
+    }
+
+    @Test
+    fun refreshRunsOnTheIoDispatcher() = runTest {
+        val io = StandardTestDispatcher(testScheduler)
+        val h = harness(io = io)
+        h.repository.refresh(profile)
+        assertEquals(io, h.api.dispatcher)
+    }
+
+    @Test
+    fun removingTheLastChannelMidRefreshEndsNotSetUp() = runTest {
+        val h = harness(initial = mapOf(profile.value to listOf(c1)))
+        val gate = CompletableDeferred<Unit>()
+        h.api.gate = gate
+        val refresh = launch { h.repository.refresh(profile) }
+        runCurrent()
+        h.lists.value = emptyMap()
+        runCurrent()
+        gate.complete(Unit)
+        refresh.join()
+        assertEquals(YouTubeStatus.NotSetUp, h.repository.status.value)
+    }
+
+    @Test
+    fun removingAChannelMidRefreshWhileTheRestFailEndsUnreachable() = runTest {
+        val h = harness()
+        h.api.failing += listOf(c1, c2)
+        val gate = CompletableDeferred<Unit>()
+        h.api.gate = gate
+        val refresh = launch { h.repository.refresh(profile) }
+        runCurrent()
+        h.lists.value = mapOf(profile.value to listOf(c1))
+        runCurrent()
+        gate.complete(Unit)
+        refresh.join()
+        assertEquals(YouTubeStatus.Unreachable, h.repository.status.value)
     }
 }

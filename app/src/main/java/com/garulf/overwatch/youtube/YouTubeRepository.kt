@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -127,20 +128,24 @@ class YouTubeRepository(
 
     override suspend fun refresh(profile: ProfileId, maxAgeMs: Long) {
         refreshLock.withLock {
-            val ids = channels.first()[profile.value].orEmpty()
-            if (ids.isEmpty()) {
-                mutableStatus.value = YouTubeStatus.NotSetUp
-                prune()
-                return
-            }
-            val now = clock()
-            val known = dao.channels(ids).associateBy { it.channelId }
-            val stale = ids.filter { id -> known[id]?.lastAttemptAt.let { it == null || now - it >= maxAgeMs } }
-            val gate = Semaphore(parallelism)
-            coroutineScope { stale.map { id -> async { gate.withPermit { fetch(id) } } }.awaitAll() }
-            prune()
-            mutableStatus.value = derivedStatus(ids)
+            withContext(io) { refreshLocked(profile, maxAgeMs) }
         }
+    }
+
+    private suspend fun refreshLocked(profile: ProfileId, maxAgeMs: Long) {
+        val ids = channels.first()[profile.value].orEmpty()
+        if (ids.isEmpty()) {
+            mutableStatus.value = YouTubeStatus.NotSetUp
+            prune()
+            return
+        }
+        val now = clock()
+        val known = dao.channels(ids).associateBy { it.channelId }
+        val stale = ids.filter { id -> known[id]?.lastAttemptAt.let { it == null || now - it >= maxAgeMs } }
+        val gate = Semaphore(parallelism)
+        coroutineScope { stale.map { id -> async { gate.withPermit { fetch(id) } } }.awaitAll() }
+        prune()
+        mutableStatus.value = derivedStatus(channels.first()[profile.value].orEmpty())
     }
 
     private suspend fun fetch(id: String) {
@@ -155,6 +160,7 @@ class YouTubeRepository(
     }
 
     private suspend fun derivedStatus(ids: List<String>): YouTubeStatus {
+        if (ids.isEmpty()) return YouTubeStatus.NotSetUp
         val failing = dao.channels(ids).count { it.failing }
         return if (failing == ids.size) YouTubeStatus.Unreachable else YouTubeStatus.Ready(failing)
     }

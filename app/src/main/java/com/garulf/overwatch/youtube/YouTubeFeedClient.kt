@@ -6,10 +6,19 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
 const val YOUTUBE_FEED_BASE = "https://www.youtube.com/"
 
 private const val NOT_FOUND = 404
+
+fun youtubeHttpClient(): OkHttpClient =
+    OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
 interface YouTubeFeedApi {
     suspend fun uploads(channel: ChannelId): ChannelFeed
