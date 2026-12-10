@@ -25,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 private const val OUT_DIR = "build/outputs/roborazzi"
 private const val FIXTURE_HASH = "pbkdf2-sha256\$10000\$AQIDBAUGBwgJCgsMDQ4PEA\$s+XxWKzEMmVhQgG/QA8ewfWpR5xshANaHnOTCi8IigY"
 
-/** Renders the Who's playing? picker and its PIN pad at 1920x1080; writes PNGs only. */
+/** Renders the Who's watching? picker and its PIN pad at 1920x1080; writes PNGs only. */
 @Category(ScreenshotTest::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

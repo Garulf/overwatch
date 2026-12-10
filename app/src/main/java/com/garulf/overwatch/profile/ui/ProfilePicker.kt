@@ -98,7 +98,7 @@ fun ProfilePicker(
             Modifier.fillMaxWidth().padding(top = if (entering == null) TITLE_TOP else TITLE_TOP_WITH_PAD),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Who's playing?", color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            Text("Who's watching?", color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
             Text("Select a profile or add someone new", color = subtitleColor, fontSize = 12.5.sp)
             Spacer(Modifier.height(23.dp))
