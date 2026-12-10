@@ -119,6 +119,8 @@ private fun Games(
     val openMenu = { keepPlace(); onOpenMenu() }
     val wakeShown = showsWakePill(state.host, state.canWake)
 
+    LaunchedEffect(state.filter) { focusedGame.value = null }
+
     LaunchedEffect(hasTarget) {
         if (!hasTarget) return@LaunchedEffect
         repeat(FOCUS_ATTEMPTS) {
@@ -139,7 +141,11 @@ private fun Games(
             Header(
                 state = state,
                 onFilter = viewModel::setFilter,
-                onWake = viewModel::wakePc,
+                onWake = {
+                    // The pill unmounts once the host reads Waking, so hand focus to the grid first.
+                    gridEntry.requestFocusIfAttached()
+                    viewModel.wakePc()
+                },
                 onOpenMenu = openMenu,
                 focused = focusedGame,
                 now = now,
