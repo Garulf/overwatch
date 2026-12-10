@@ -1,0 +1,146 @@
+package com.garulf.overwatch.ui.modal
+
+import android.app.Application
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class ChoiceModalTest {
+    @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    private val chosen = mutableListOf<String>()
+    private var dismissed = 0
+    private val seenByParent = mutableListOf<Int>()
+
+    private fun render(checkedSecond: Boolean = true) {
+        compose.setContent {
+            Box(
+                Modifier.onKeyEvent {
+                    if (it.type == KeyEventType.KeyDown) seenByParent += it.nativeKeyCode()
+                    false
+                },
+            ) {
+                Box(Modifier.size(10.dp).focusable().testTag("outside"))
+                ChoiceModal(
+                    title = "Play from",
+                    groups = listOf(
+                        listOf(
+                            ModalRow("steamlink", "Steam Link"),
+                            ModalRow("moonlight", "Moonlight", tag = "12 MIN LEFT", checked = checkedSecond),
+                        ),
+                    ),
+                    onChoose = { chosen += it },
+                    onDismiss = { dismissed++ },
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun androidx.compose.ui.input.key.KeyEvent.nativeKeyCode() = this.nativeKeyEvent.keyCode
+
+    private fun press(key: Key) {
+        compose.onRoot().performKeyInput { pressKey(key) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun titleAndCancelShown() {
+        render()
+        compose.onNodeWithText("Play from").assertExists()
+        compose.onNodeWithText("Cancel").assertExists()
+    }
+
+    @Test
+    fun focusStartsOnCheckedRow() {
+        render()
+        compose.onNodeWithText("Moonlight").assertIsFocused()
+    }
+
+    @Test
+    fun focusStartsOnFirstRowWhenNoneChecked() {
+        render(checkedSecond = false)
+        compose.onNodeWithText("Steam Link").assertIsFocused()
+    }
+
+    @Test
+    fun chooseCallsOnChooseOnce() {
+        render()
+        compose.onNodeWithText("Steam Link").performClick()
+        compose.onNodeWithText("Steam Link").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("steamlink"), chosen)
+    }
+
+    @Test
+    fun cancelDismisses() {
+        render()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        assertEquals(1, dismissed)
+        assertTrue(chosen.isEmpty())
+    }
+
+    @Test
+    fun backDismisses() {
+        render()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun focusStaysInside() {
+        render()
+        press(Key.DirectionUp)
+        compose.onNodeWithText("Steam Link").assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithText("Steam Link").assertIsFocused()
+        compose.onNodeWithTag("outside").assertIsNotFocused()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        compose.onNodeWithText("Cancel").assertIsFocused()
+        press(Key.DirectionDown)
+        compose.onNodeWithText("Cancel").assertIsFocused()
+        compose.onNodeWithTag("outside").assertIsNotFocused()
+    }
+
+    @Test
+    fun menuAndSearchConsumed() {
+        render()
+        press(Key.Menu)
+        press(Key.Search)
+        assertTrue("parent saw $seenByParent", seenByParent.none { it == AndroidKeyEvent.KEYCODE_MENU || it == AndroidKeyEvent.KEYCODE_SEARCH })
+        press(Key.DirectionUp)
+        assertTrue(seenByParent.any { it == AndroidKeyEvent.KEYCODE_DPAD_UP })
+    }
+}

@@ -1,0 +1,159 @@
+package com.garulf.overwatch.ui.modal
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.withFrameNanos
+import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.split.RowFocusFill
+import com.garulf.overwatch.ui.split.RowFocusText
+import com.garulf.overwatch.ui.theme.LocalAccent
+import com.garulf.overwatch.ui.theme.OverwatchColors
+
+data class ModalRow<T>(val value: T, val label: String, val tag: String? = null, val checked: Boolean = false)
+
+const val CHOICE_MODAL_TAG = "choice-modal"
+
+private val ScrimColor = Color.Black.copy(alpha = 0.6f)
+private val RowFill = Color(0xFF23262E)
+private val ModalWidth = 208.dp
+private val RowHeight = 34.dp
+private val GroupGap = 2.dp
+private val TitleGap = 10.dp
+private const val CANCEL_LABEL = "Cancel"
+private const val CHECKMARK = "\u2713"
+
+private sealed interface Choice<out T> {
+    data class Value<T>(val value: T) : Choice<T>
+    data object Dismiss : Choice<Nothing>
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun <T> ChoiceModal(
+    title: String,
+    groups: List<List<ModalRow<T>>>,
+    onChoose: (T) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var settled by remember { mutableStateOf(false) }
+    val settle: (Choice<T>) -> Unit = { choice ->
+        if (!settled) {
+            settled = true
+            when (choice) {
+                is Choice.Value -> onChoose(choice.value)
+                Choice.Dismiss -> onDismiss()
+            }
+        }
+    }
+    BackHandler { settle(Choice.Dismiss) }
+
+    val shown = groups.filter { it.isNotEmpty() }.map { group -> group.map { Choice.Value(it.value) to it } }
+    val cancelGroup = listOf<Pair<Choice<T>, ModalRow<T>?>>(Choice.Dismiss to null)
+    val all: List<List<Pair<Choice<T>, ModalRow<T>?>>> = shown + listOf(cancelGroup)
+    val rows = all.flatten()
+    val initialIndex = rows.indexOfFirst { it.second?.checked == true }.coerceAtLeast(0)
+    val requesters = remember(rows.size) { List(rows.size) { FocusRequester() } }
+    LaunchedEffect(Unit) {
+        withFrameNanos {}
+        requesters[initialIndex].requestFocusIfAttached()
+    }
+
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(ScrimColor)
+            .onPreviewKeyEvent { it.key == Key.Menu || it.key == Key.Search }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .width(ModalWidth)
+                .testTag(CHOICE_MODAL_TAG)
+                .focusProperties { exit = { FocusRequester.Cancel } }
+                .focusGroup(),
+        ) {
+            Text(title, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = TitleGap))
+            var index = 0
+            all.forEachIndexed { groupIndex, group ->
+                if (groupIndex > 0) Spacer(Modifier.height(GroupGap))
+                group.forEach { (choice, row) ->
+                    ChoiceRow(
+                        label = row?.label ?: CANCEL_LABEL,
+                        tag = row?.tag,
+                        checked = row?.checked == true,
+                        onClick = { settle(choice) },
+                        modifier = Modifier.focusRequester(requesters[index]),
+                    )
+                    index++
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceRow(label: String, tag: String?, checked: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val textColor = if (focused) RowFocusText else Color.White
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(RowHeight)
+            .onFocusChanged { focused = it.isFocused }
+            .background(if (focused) RowFocusFill else RowFill)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(start = 12.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            if (checked) CHECKMARK else "",
+            color = if (focused) RowFocusText else LocalAccent.current,
+            fontSize = 11.sp,
+            modifier = Modifier.width(12.dp),
+        )
+        Text(label, color = textColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (tag != null) {
+            Text(tag, color = if (focused) RowFocusText else OverwatchColors.Muted, fontSize = 9.sp, maxLines = 1, modifier = Modifier.wrapContentWidth())
+        }
+    }
+}

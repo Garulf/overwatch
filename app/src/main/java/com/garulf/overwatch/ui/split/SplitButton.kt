@@ -52,11 +52,11 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
-private val MenuFill = Color(0xFF1F252C)
+internal val MenuFill = Color(0xFF1F252C)
 private val MenuBorder = OverwatchColors.Segment
 private val MenuDivider = OverwatchColors.Pill
-private val RowFocusFill = Color(0xFFE4EAEF)
-private val RowFocusText = Color(0xFF101820)
+internal val RowFocusFill = Color(0xFFE4EAEF)
+internal val RowFocusText = Color(0xFF101820)
 
 val SPLIT_BUTTON_HEIGHT = 45.dp
 val SPLIT_MAIN_WIDTH = 200.dp
