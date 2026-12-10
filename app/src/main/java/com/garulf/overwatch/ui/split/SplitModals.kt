@@ -1,0 +1,137 @@
+package com.garulf.overwatch.ui.split
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.garulf.overwatch.ui.focusOutline
+import com.garulf.overwatch.ui.modal.ChoiceModal
+import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.OverwatchColors
+import kotlin.math.cos
+import kotlin.math.sin
+
+enum class SplitModal { CHOICES, ACTIONS }
+
+const val SPLIT_GEAR_TAG = "split-gear"
+
+private const val GEAR_TEETH = 8
+
+@Stable
+class SplitModalState {
+    var open by mutableStateOf<SplitModal?>(null)
+        private set
+    val chevronFocus = FocusRequester()
+    val gearFocus = FocusRequester()
+
+    fun open(modal: SplitModal) {
+        open = modal
+    }
+
+    fun close() {
+        val opener = when (open) {
+            SplitModal.CHOICES -> chevronFocus
+            SplitModal.ACTIONS -> gearFocus
+            null -> return
+        }
+        open = null
+        opener.requestFocusIfAttached()
+    }
+}
+
+@Composable
+fun rememberSplitModalState(): SplitModalState = remember { SplitModalState() }
+
+@Composable
+fun GearButton(modals: SplitModalState, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier
+            .width(SPLIT_BUTTON_HEIGHT)
+            .fillMaxHeight()
+            .zIndex(if (focused) 1f else 0f)
+            .focusRequester(modals.gearFocus)
+            .onFocusChanged { focused = it.isFocused }
+            .focusOutline(focused)
+            .background(OverwatchColors.Segment, RoundedCornerShape(2.dp))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { modals.open(SplitModal.ACTIONS) }
+            .semantics { contentDescription = "Options" }
+            .testTag(SPLIT_GEAR_TAG),
+        contentAlignment = Alignment.Center,
+    ) {
+        GearGlyph(Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun GearGlyph(modifier: Modifier) {
+    Canvas(modifier) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val stroke = size.width / 9f
+        val body = size.width * 0.31f
+        drawCircle(Color.White, radius = body, center = center, style = Stroke(stroke))
+        repeat(GEAR_TEETH) { tooth ->
+            val angle = Math.PI * 2 * tooth / GEAR_TEETH
+            val dir = Offset(cos(angle).toFloat(), sin(angle).toFloat())
+            drawLine(Color.White, center + dir * (body + stroke / 2f), center + dir * (size.width / 2f - stroke / 2f), stroke * 1.2f, StrokeCap.Butt)
+        }
+    }
+}
+
+@Composable
+fun <P, A> SplitModals(
+    ui: SplitButtonUi<P, A>,
+    choicesTitle: String,
+    itemTitle: String,
+    modals: SplitModalState,
+    onPick: (P) -> Unit,
+    onAction: (A) -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    // The modal's focus group refuses to release focus, so it is cleared by force before the opener asks for it.
+    val closeModal = {
+        focusManager.clearFocus(force = true)
+        modals.close()
+    }
+    when (modals.open) {
+        SplitModal.CHOICES -> ChoiceModal(
+            title = choicesTitle,
+            groups = listOf(ui.pickRows()),
+            onChoose = { closeModal(); onPick(it) },
+            onDismiss = closeModal,
+        )
+        SplitModal.ACTIONS -> ChoiceModal(
+            title = itemTitle,
+            groups = ui.actionGroups(),
+            onChoose = { closeModal(); onAction(it) },
+            onDismiss = closeModal,
+        )
+        null -> Unit
+    }
+}

@@ -2,6 +2,7 @@ package com.garulf.overwatch.ui.split
 
 import android.app.Application
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -17,7 +18,7 @@ private fun ui(enabled: Boolean) = SplitButtonUi<String, String>(
     label = "Waking testhost...",
     tone = SplitTone.NEUTRAL,
     default = "a",
-    rows = listOf(SplitRow.Pick("a", "Stream via Moonlight"), SplitRow.Divider, SplitRow.Action("props", "Properties")),
+    rows = listOf(SplitRow.Pick("a", "Stream via Moonlight"), SplitRow.Divider, SplitRow.Action("props", "Properties...")),
     enabled = enabled,
 )
 
@@ -33,7 +34,12 @@ class SplitButtonDisabledTest {
 
     private fun render(enabled: Boolean) = compose.setContent {
         BackHandler { parentBacks++ }
-        SplitButton(ui(enabled), onPlay = { plays++ }, onPick = { picks += it }, onAction = { actions += it })
+        val modals = rememberSplitModalState()
+        val ui = ui(enabled)
+        Box {
+            SplitButton(ui, onPlay = { plays++ }, modals = modals)
+            SplitModals(ui, "Play from", "Item", modals, onPick = { picks += it }, onAction = { actions += it })
+        }
     }
 
     @Test
@@ -51,23 +57,23 @@ class SplitButtonDisabledTest {
     }
 
     @Test
-    fun disabledChevronStillOpensTheMenuAndRowsStillFire() {
+    fun disabledChevronStillOpensTheModalAndPicksStillFire() {
         render(enabled = false)
         compose.onNodeWithTag(SPLIT_CHEVRON_TAG).performClick()
-        compose.onNodeWithText("Stream via Moonlight").assertExists()
+        compose.onNodeWithText("Play from").assertExists()
         compose.onNodeWithText("Stream via Moonlight").performClick()
         assertEquals(listOf("a"), picks)
         compose.onNodeWithText("Stream via Moonlight").assertDoesNotExist()
     }
 
     @Test
-    fun backClosesTheOpenMenuBeforeAParentHandler() {
+    fun backClosesTheOpenModalBeforeAParentHandler() {
         render(enabled = true)
         compose.onNodeWithTag(SPLIT_CHEVRON_TAG).performClick()
-        compose.onNodeWithText("Properties").assertExists()
+        compose.onNodeWithText("Play from").assertExists()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
-        compose.onNodeWithText("Properties").assertDoesNotExist()
+        compose.onNodeWithText("Play from").assertDoesNotExist()
         assertEquals(0, parentBacks)
     }
 }

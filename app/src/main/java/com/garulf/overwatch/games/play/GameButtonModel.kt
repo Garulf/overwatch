@@ -8,6 +8,8 @@ import com.garulf.overwatch.ui.split.SplitButtonUi
 import com.garulf.overwatch.ui.split.SplitRow
 import com.garulf.overwatch.ui.split.SplitTone
 
+const val GAME_CHOICES_TITLE = "Play from"
+
 enum class GameOption { MOONLIGHT, STEAM_LINK }
 
 enum class GameAction { WAKE_PC, OPEN_MOONLIGHT, PROPERTIES }
@@ -47,7 +49,8 @@ private fun rows(picks: List<GameOption>, ctx: GameContext): List<SplitRow<GameO
     if (picks.isNotEmpty()) add(SplitRow.Divider)
     if (ctx.canWake && ctx.host !is HostState.Awake) add(SplitRow.Action(GameAction.WAKE_PC, "Wake PC only"))
     if (ctx.moonlightInstalled) add(SplitRow.Action(GameAction.OPEN_MOONLIGHT, "Open Moonlight"))
-    add(SplitRow.Action(GameAction.PROPERTIES, "Properties"))
+    if (isNotEmpty() && last() !is SplitRow.Divider) add(SplitRow.Divider)
+    add(SplitRow.Action(GameAction.PROPERTIES, "Properties..."))
 }
 
 private fun moonlightModel(entry: GameEntry, ctx: GameContext, rows: List<SplitRow<GameOption, GameAction>>): GameButtonModel {

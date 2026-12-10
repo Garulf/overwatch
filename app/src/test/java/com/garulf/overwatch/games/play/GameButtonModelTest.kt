@@ -176,10 +176,18 @@ class GameButtonModelTest {
                 SplitRow.Divider,
                 SplitRow.Action(GameAction.WAKE_PC, "Wake PC only"),
                 SplitRow.Action(GameAction.OPEN_MOONLIGHT, "Open Moonlight"),
-                SplitRow.Action(GameAction.PROPERTIES, "Properties"),
+                SplitRow.Divider,
+                SplitRow.Action(GameAction.PROPERTIES, "Properties..."),
             ),
             rows,
         )
+    }
+
+    @Test
+    fun propertiesAloneWhenNoOtherActions() {
+        val rows = gameButtonModel(perGame(), ctx(moonlight = false, steamLink = true), null, false).ui.rows
+        assertEquals(listOf<SplitRow<GameOption, GameAction>>(SplitRow.Divider, SplitRow.Action(GameAction.PROPERTIES, "Properties...")), rows.takeLast(2))
+        assertFalse(rows.zipWithNext().any { (a, b) -> a == SplitRow.Divider && b == SplitRow.Divider })
     }
 
     @Test

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,7 +38,13 @@ import com.garulf.overwatch.ui.PageHero
 import com.garulf.overwatch.ui.StatColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.split.SPLIT_BUTTON_HEIGHT
+import com.garulf.overwatch.games.play.GAME_CHOICES_TITLE
+import com.garulf.overwatch.ui.split.GearButton
 import com.garulf.overwatch.ui.split.SplitButton
+import com.garulf.overwatch.ui.split.SplitModalState
+import com.garulf.overwatch.ui.split.SplitModals
+import com.garulf.overwatch.ui.split.actionGroups
+import com.garulf.overwatch.ui.split.rememberSplitModalState
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import java.time.Instant
 import java.time.ZoneId
@@ -57,8 +64,9 @@ fun GamePage(viewModel: GameViewModel, imageLoader: ImageLoader, now: () -> Inst
     val state by viewModel.state.collectAsStateWithLifecycle()
     val playFocus = remember { FocusRequester() }
     val entry = state.entry
+    val modals = rememberSplitModalState()
 
-    // Registered before the split button's own handler, so an open dropdown takes Back first.
+    // Registered before the modal's own handler, so an open modal takes Back first.
     BackHandler(enabled = state.showProperties || state.waking) {
         if (state.showProperties) viewModel.closeProperties() else viewModel.cancelWake()
     }
@@ -76,7 +84,7 @@ fun GamePage(viewModel: GameViewModel, imageLoader: ImageLoader, now: () -> Inst
             Column(Modifier.fillMaxSize()) {
                 PageHero(art = art.hero, logo = art.logo, title = entry.title, kicker = null, imageLoader = imageLoader)
                 Column(Modifier.fillMaxSize().background(PageBackground)) {
-                    Bar(state, entry, viewModel, playFocus, now)
+                    Bar(state, entry, viewModel, playFocus, modals, now)
                 }
             }
         }
@@ -89,11 +97,17 @@ fun GamePage(viewModel: GameViewModel, imageLoader: ImageLoader, now: () -> Inst
             val rows = remember(entry) { propertyRows(entry) }
             PropertiesPanel(rows, onClose = viewModel::closeProperties, modifier = Modifier.zIndex(2f))
         }
+        val model = state.model
+        if (entry != null && model != null) {
+            Box(Modifier.zIndex(3f)) {
+                SplitModals(model.ui, GAME_CHOICES_TITLE, entry.title, modals, onPick = viewModel::pick, onAction = viewModel::runAction)
+            }
+        }
     }
 }
 
 @Composable
-private fun Bar(state: GameUiState, entry: GameEntry, viewModel: GameViewModel, playFocus: FocusRequester, now: () -> Instant) {
+private fun Bar(state: GameUiState, entry: GameEntry, viewModel: GameViewModel, playFocus: FocusRequester, modals: SplitModalState, now: () -> Instant) {
     val model = state.model
     Row(
         Modifier
@@ -107,8 +121,7 @@ private fun Bar(state: GameUiState, entry: GameEntry, viewModel: GameViewModel, 
                 SplitButton(
                     ui = model.ui,
                     onPlay = viewModel::play,
-                    onPick = viewModel::pick,
-                    onAction = viewModel::runAction,
+                    modals = modals,
                     modifier = Modifier.focusRequester(playFocus),
                 )
                 Text(model.how, color = OverwatchColors.Muted, fontSize = 8.sp, modifier = Modifier.padding(top = 4.dp))
@@ -123,6 +136,10 @@ private fun Bar(state: GameUiState, entry: GameEntry, viewModel: GameViewModel, 
             StatColumn("LAST PLAYED", lastPlayedStat(game, now(), ZoneId.systemDefault()))
             StatColumn("PLAY TIME", game?.playtimeForeverMin?.let(::formatPlayTime))
             StatColumn("GAMING PC", gamingPcStat(state.host))
+        }
+        if (model != null && model.ui.actionGroups().isNotEmpty()) {
+            Spacer(Modifier.weight(1f))
+            GearButton(modals, Modifier.height(SPLIT_BUTTON_HEIGHT))
         }
     }
 }

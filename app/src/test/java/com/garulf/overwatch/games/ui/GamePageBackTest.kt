@@ -22,7 +22,8 @@ import com.garulf.overwatch.games.play.GameLauncher
 import com.garulf.overwatch.games.play.PackageCheck
 import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.profile.ProfileId
-import com.garulf.overwatch.ui.split.SPLIT_CHEVRON_TAG
+import com.garulf.overwatch.ui.modal.CHOICE_MODAL_TAG
+import com.garulf.overwatch.ui.split.SPLIT_GEAR_TAG
 import com.garulf.overwatch.ui.split.SPLIT_MAIN_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import java.time.Instant
@@ -125,11 +126,7 @@ class GamePageBackTest {
     fun choosingPropertiesTrapsFocusInThePanel() {
         render(FakeHost(awake))
         compose.onNodeWithTag(SPLIT_MAIN_TAG).requestFocus()
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        compose.waitForIdle()
-        compose.onNodeWithText("Properties").performClick()
-        compose.waitForIdle()
+        openProperties()
         assertTrue(viewModel.state.value.showProperties)
         compose.onNodeWithTag(PROPERTIES_CLOSE_TAG).assertIsFocused()
         listOf(Key.DirectionUp, Key.DirectionLeft, Key.DirectionRight, Key.DirectionDown).forEach { key ->
@@ -137,6 +134,37 @@ class GamePageBackTest {
             compose.waitForIdle()
             compose.onNodeWithTag(PROPERTIES_CLOSE_TAG).assertIsFocused()
         }
+    }
+
+    private fun openProperties() {
+        compose.onNodeWithTag(SPLIT_GEAR_TAG).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Properties...").performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun backClosesModalNotWake() {
+        val host = FakeHost(HostState.Asleep)
+        render(host)
+        startWaking(host)
+        compose.onNodeWithTag(SPLIT_GEAR_TAG).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertExists()
+        back()
+        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+        assertTrue(viewModel.state.value.waking)
+        assertEquals(0, pops)
+    }
+
+    @Test
+    fun propertiesFromGearClosesModalFirst() {
+        render(FakeHost(awake))
+        openProperties()
+        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(PROPERTIES_CLOSE_TAG).assertIsFocused()
+        back()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
     }
 
     @Test

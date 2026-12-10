@@ -160,7 +160,7 @@ class GameViewModel(
         startLaunch(entry, option)
     }
 
-    /** A dropdown pick saves the default and plays, except while the button is disabled: then it only saves. */
+    /** A pick from the Play from modal saves the default and plays, except while the button is disabled: then it only saves. */
     fun pick(option: GameOption) {
         val current = state.value
         val entry = current.entry ?: return

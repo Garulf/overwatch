@@ -28,6 +28,7 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
 import com.garulf.overwatch.steam.SteamGame
+import com.garulf.overwatch.ui.split.SPLIT_GEAR_TAG
 import com.garulf.overwatch.ui.split.SPLIT_MAIN_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -91,12 +92,21 @@ class GameScreenshotTest {
     }
 
     @Test
-    fun dropdownOpen() {
+    fun playFromOpen() {
         render(FakeHost(awake))
         focusMain()
         press(Key.DirectionRight)
         press(Key.DirectionCenter)
-        capture("game-dropdown-open")
+        capture("game-play-from")
+    }
+
+    @Test
+    fun optionsOpen() {
+        render(FakeHost(HostState.Asleep))
+        compose.onNodeWithTag(SPLIT_GEAR_TAG).requestFocus()
+        settle()
+        press(Key.DirectionCenter)
+        capture("game-options")
     }
 
     private fun render(host: FakeHost, moonlight: Boolean = true, steamLink: Boolean = true) {

@@ -11,8 +11,12 @@ import com.garulf.overwatch.plex.play.PlayRow
 import com.garulf.overwatch.ui.split.SplitButton
 import com.garulf.overwatch.ui.split.SplitButtonUi
 import com.garulf.overwatch.ui.split.SplitRow
+import com.garulf.overwatch.ui.split.SplitModals
 import com.garulf.overwatch.ui.split.SplitTone
+import com.garulf.overwatch.ui.split.rememberSplitModalState
 import com.garulf.overwatch.ui.split.toneColor
+
+private const val PLEX_CHOICES_TITLE = "How to watch"
 
 fun primaryButtonColor(resuming: Boolean): Color = toneColor(if (resuming) SplitTone.RESUME else SplitTone.PLAY)
 
@@ -38,5 +42,7 @@ fun SplitPlayButton(
     modifier: Modifier = Modifier,
 ) {
     val ui = remember(model) { model.toSplitUi() }
-    SplitButton(ui, onPlay, onPick, onAction, modifier)
+    val modals = rememberSplitModalState()
+    SplitButton(ui, onPlay, modals, modifier)
+    SplitModals(ui, PLEX_CHOICES_TITLE, "", modals, onPick, onAction)
 }

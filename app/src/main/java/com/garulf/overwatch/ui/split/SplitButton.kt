@@ -1,19 +1,12 @@
 package com.garulf.overwatch.ui.split
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,53 +19,35 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.zIndex
 import com.garulf.overwatch.ui.focusOutline
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
-internal val MenuFill = Color(0xFF1F252C)
-private val MenuBorder = OverwatchColors.Segment
-private val MenuDivider = OverwatchColors.Pill
 internal val RowFocusFill = Color(0xFFE4EAEF)
 internal val RowFocusText = Color(0xFF101820)
 
 val SPLIT_BUTTON_HEIGHT = 45.dp
 val SPLIT_MAIN_WIDTH = 200.dp
 private val SEGMENT_CORNER = 2.dp
-private val DROPDOWN_GAP = 4.dp
 
 fun toneColor(tone: SplitTone): Color = when (tone) {
     SplitTone.PLAY -> OverwatchColors.Green
     SplitTone.RESUME -> OverwatchColors.Accent
     SplitTone.NEUTRAL -> OverwatchColors.Segment
-}
-
-/** Lays the child out at its own size, anywhere, while taking no room in its parent. */
-private fun Modifier.outOfFlow(): Modifier = layout { measurable, _ ->
-    val placeable = measurable.measure(Constraints())
-    layout(0, 0) { placeable.place(0, 0) }
 }
 
 const val SPLIT_MAIN_TAG = "split-main"
@@ -82,32 +57,12 @@ const val SPLIT_CHEVRON_TAG = "split-chevron"
 fun <P, A> SplitButton(
     ui: SplitButtonUi<P, A>,
     onPlay: () -> Unit,
-    onPick: (P) -> Unit,
-    onAction: (A) -> Unit,
+    modals: SplitModalState,
     modifier: Modifier = Modifier,
 ) {
-    var open by remember { mutableStateOf(false) }
-    val chevronFocus = remember { FocusRequester() }
-    val close = {
-        open = false
-        chevronFocus.requestFocusIfAttached()
-        Unit
-    }
-    BackHandler(enabled = open) { close() }
-
-    Box(modifier) {
-        Row(Modifier.height(SPLIT_BUTTON_HEIGHT).focusGroup()) {
-            MainSegment(ui.label, toneColor(ui.tone), if (ui.enabled) onPlay else ({}))
-            ChevronSegment(chevronFocus) { open = true }
-        }
-        if (open) {
-            DropdownMenu(
-                ui = ui,
-                onPick = { close(); onPick(it) },
-                onAction = { close(); onAction(it) },
-                modifier = Modifier.offset(x = SPLIT_MAIN_WIDTH, y = SPLIT_BUTTON_HEIGHT + DROPDOWN_GAP).outOfFlow(),
-            )
-        }
+    Row(modifier.height(SPLIT_BUTTON_HEIGHT).focusGroup()) {
+        MainSegment(ui.label, toneColor(ui.tone), if (ui.enabled) onPlay else ({}))
+        ChevronSegment(modals.chevronFocus) { modals.open(SplitModal.CHOICES) }
     }
 }
 
@@ -171,66 +126,6 @@ private fun ChevronSegment(focusRequester: FocusRequester, onOpen: () -> Unit) {
                 lineTo(size.width - stroke / 2f, stroke / 2f)
             }
             drawPath(chevron, Color.White, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
-    }
-}
-
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-private fun <P, A> DropdownMenu(
-    ui: SplitButtonUi<P, A>,
-    onPick: (P) -> Unit,
-    onAction: (A) -> Unit,
-    modifier: Modifier,
-) {
-    val firstRow = remember { FocusRequester() }
-    LaunchedEffect(Unit) { firstRow.requestFocusIfAttached() }
-    val firstIndex = ui.rows.indexOfFirst { it !is SplitRow.Divider }
-    Column(
-        modifier
-            .width(345.dp)
-            .background(MenuFill)
-            .border(1.dp, MenuBorder)
-            .padding(vertical = 4.dp)
-            .focusProperties { exit = { FocusRequester.Cancel } }
-            .focusGroup(),
-    ) {
-        ui.rows.forEachIndexed { index, row ->
-            val rowModifier = if (index == firstIndex) Modifier.focusRequester(firstRow) else Modifier
-            when (row) {
-                SplitRow.Divider -> Box(Modifier.fillMaxWidth().padding(vertical = 3.dp).height(1.dp).background(MenuDivider))
-                is SplitRow.Pick -> MenuRow(
-                    label = row.label,
-                    tag = row.tag,
-                    checked = row.option == ui.default,
-                    onClick = { onPick(row.option) },
-                    modifier = rowModifier,
-                )
-                is SplitRow.Action -> MenuRow(row.label, row.tag, checked = false, onClick = { onAction(row.action) }, modifier = rowModifier)
-            }
-        }
-    }
-}
-
-@Composable
-private fun MenuRow(label: String, tag: String?, checked: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    val textColor = if (focused) RowFocusText else OverwatchColors.Soft
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 19.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .background(if (focused) RowFocusFill else Color.Transparent)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(if (checked) "✓" else "", color = textColor, fontSize = 11.sp, modifier = Modifier.width(12.dp))
-        Text(label, color = textColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (tag != null) {
-            Text(tag, color = if (focused) RowFocusText else OverwatchColors.Muted, fontSize = 9.sp, maxLines = 1, modifier = Modifier.wrapContentWidth())
         }
     }
 }
