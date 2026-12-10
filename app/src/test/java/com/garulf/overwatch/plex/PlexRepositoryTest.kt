@@ -15,6 +15,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -43,6 +45,8 @@ class PlexRepositoryTest {
         var sectionCalls = 0
         var setWatchedCalls = 0
         var resourcesCalls = 0
+        val resourcesTokens = mutableListOf<String>()
+        var onRequest: () -> Unit = {}
         var resources = listOf<PlexResource>()
         var resourcesFailure: IOException? = null
         val probed = mutableListOf<String>()
@@ -54,6 +58,7 @@ class PlexRepositoryTest {
 
         fun server(uri: String, token: String = "") = object : PlexServerApi {
             private fun guard() {
+                onRequest()
                 requestedUris += uri
                 tokensUsed += token
                 if (token in rejectedTokens) throw PlexUnauthorizedException()
@@ -77,6 +82,7 @@ class PlexRepositoryTest {
             override suspend fun switchUser(accountToken: String, uuid: String, pin: String?): String = error("unused")
             override suspend fun resources(accountToken: String): List<PlexResource> {
                 resourcesCalls++
+                resourcesTokens += accountToken
                 resourcesFailure?.let { throw it }
                 return resources
             }
@@ -555,20 +561,94 @@ class PlexRepositoryTest {
         assertEquals(1, env.continueCalls)
     }
 
+    private fun homeUserResources(): List<PlexResource> = Json { ignoreUnknownKeys = true }.decodeFromString(
+        ListSerializer(PlexResource.serializer()),
+        checkNotNull(javaClass.getResource("/plex/resources-home-user.json")).readText(),
+    )
+
     @Test
     fun missingServerTokenDerivedFromUserToken() = runTest {
         val env = Env().apply {
             reachable += lan
-            resources = listOf(
-                PlexResource(provides = "server", owned = false, accessToken = "test-server-token-2", clientIdentifier = machineId),
-            )
+            resources = homeUserResources()
         }
         val h = harness(kidAccount(kidTokens.copy(serverToken = null)), env = env)
         h.repository.refreshContinue(kid, maxAgeMs = 0)
         h.repository.refreshContinue(kid, maxAgeMs = 0)
-        assertEquals(1, env.resourcesCalls)
+        assertEquals(listOf("test-user-token"), env.resourcesTokens)
         assertEquals(listOf(kid to "test-server-token-2"), env.savedProfileTokens)
         assertEquals(listOf("test-server-token-2", "test-server-token-2"), env.tokensUsed)
+        assertEquals(PlexStatus.Ready, h.repository.status(kid).first())
+    }
+
+    private suspend fun Harness.rejectAccountToken() {
+        env.rejectedTokens += secrets.serverToken
+        repository.refreshContinue(profile, maxAgeMs = 0)
+        assertEquals(PlexStatus.NeedsSignIn, repository.status.value)
+    }
+
+    @Test
+    fun profileSuccessKeepsAccountNeedsSignIn() = runTest {
+        val env = Env().apply { reachable += lan }
+        val h = harness(kidAccount(), env = env)
+        h.rejectAccountToken()
+        h.repository.refreshContinue(kid, maxAgeMs = 0)
+        assertEquals(1, env.continueCalls)
+        assertEquals(PlexStatus.NeedsSignIn, h.repository.status.value)
+        assertEquals(PlexStatus.NeedsSignIn, h.repository.status(profile).first())
+    }
+
+    @Test
+    fun profileFailureKeepsAccountNeedsSignIn() = runTest {
+        val env = Env().apply { reachable += lan }
+        val h = harness(kidAccount(), env = env)
+        h.rejectAccountToken()
+        env.failure = IOException("down")
+        h.repository.refreshContinue(kid, maxAgeMs = 0)
+        assertEquals(PlexStatus.NeedsSignIn, h.repository.status.value)
+    }
+
+    @Test
+    fun profileFailureLeavesReadyAccountStatus() = runTest {
+        val env = Env().apply { reachable += lan; failure = IOException("down") }
+        val h = harness(kidAccount(), env = env)
+        h.repository.refreshContinue(kid, maxAgeMs = 0)
+        assertEquals(PlexStatus.Ready, h.repository.status.value)
+    }
+
+    @Test
+    fun accountFailureStillSetsUnreachable() = runTest {
+        val env = Env().apply { reachable += lan; failure = IOException("down") }
+        val h = harness(kidAccount(), env = env)
+        h.repository.refreshContinue(profile, maxAgeMs = 0)
+        assertEquals(PlexStatus.Unreachable, h.repository.status.value)
+    }
+
+    @Test
+    fun rejectionAfterTokensChangedDoesNotFlagTheProfile() = runTest {
+        val env = Env().apply { reachable += lan; rejectedTokens += "test-server-token-2" }
+        val h = harness(kidAccount(), env = env)
+        env.onRequest = {
+            env.onRequest = {}
+            h.account.value = kidAccount(kidTokens.copy(serverToken = "test-server-token-3"))
+        }
+        h.repository.refreshContinue(kid, maxAgeMs = 0)
+        runCurrent()
+        assertEquals(PlexStatus.Ready, h.repository.status(kid).first())
+    }
+
+    @Test
+    fun rejectedStoredTokenIsRederivedFromUserToken() = runTest {
+        val env = Env().apply {
+            reachable += lan
+            rejectedTokens += "test-server-token-2"
+            resources = homeUserResources().map { it.copy(accessToken = "test-server-token-4") }
+        }
+        val h = harness(kidAccount(), env = env)
+        h.repository.refreshContinue(kid, maxAgeMs = 0)
+        assertEquals(listOf("test-user-token"), env.resourcesTokens)
+        assertEquals(listOf(kid to "test-server-token-4"), env.savedProfileTokens)
+        assertEquals(1, env.continueCalls)
         assertEquals(PlexStatus.Ready, h.repository.status(kid).first())
     }
 

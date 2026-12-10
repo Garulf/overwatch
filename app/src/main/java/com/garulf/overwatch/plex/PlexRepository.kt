@@ -256,24 +256,60 @@ class PlexRepository(
         if (!profileScoped && current.secrets == rejected) return null
         try {
             val token = ownToken ?: deriveServerToken(profile, current) ?: return null
-            val start = mutableServerUri.value ?: current.server.preferredUri
-            start?.let { attempt(it, token, block) }?.let { return it }
-            reconnect(start, current, token, bypassCooldown, block)?.let { return it }
-        } catch (e: PlexUnauthorizedException) {
-            if (profileScoped) {
-                flagForRelink(profile)
-                Log.d(TAG, "Plex rejected a profile token")
-                return null
+            connect(current, token, bypassCooldown, block)?.let {
+                if (!profileScoped) mutableStatus.value = PlexStatus.Ready
+                return it
             }
+        } catch (e: PlexUnauthorizedException) {
+            if (profileScoped) return recoverProfile(profile, current, ownToken, bypassCooldown, block)
             rejected = current.secrets
             mutableStatus.value = PlexStatus.NeedsSignIn
             Log.d(TAG, redact("Plex rejected the token", current.secrets))
             return null
         } catch (e: IOException) {
-            mutableStatus.value = PlexStatus.Unreachable
+            if (!profileScoped) mutableStatus.value = PlexStatus.Unreachable
             return null
         }
-        mutableStatus.value = PlexStatus.Unreachable
+        if (!profileScoped) mutableStatus.value = PlexStatus.Unreachable
+        return null
+    }
+
+    private suspend fun <T> connect(
+        current: PlexAccount,
+        token: String,
+        bypassCooldown: Boolean,
+        block: suspend (PlexServerApi) -> T,
+    ): Fetched<T>? {
+        val start = mutableServerUri.value ?: current.server.preferredUri
+        start?.let { attempt(it, token, block) }?.let { return it }
+        return reconnect(start, current, token, bypassCooldown, block)
+    }
+
+    private suspend fun <T> recoverProfile(
+        profile: ProfileId,
+        current: PlexAccount,
+        rejectedToken: String?,
+        bypassCooldown: Boolean,
+        block: suspend (PlexServerApi) -> T,
+    ): Fetched<T>? {
+        val fresh = if (rejectedToken == null) null else try {
+            refetchServerToken(profile, current)?.takeIf { it != rejectedToken }
+        } catch (e: PlexUnauthorizedException) {
+            null
+        } catch (e: IOException) {
+            null
+        }
+        if (fresh != null) {
+            try {
+                connect(current, fresh, bypassCooldown, block)?.let { return it }
+            } catch (e: PlexUnauthorizedException) {
+                Log.d(TAG, "Plex rejected the re-derived profile token")
+            } catch (e: IOException) {
+                return null
+            }
+        }
+        if (current.links to current.profileTokens == linkSnapshot) flagForRelink(profile)
+        Log.d(TAG, "Plex rejected a profile token")
         return null
     }
 
@@ -289,12 +325,12 @@ class PlexRepository(
         }
         synchronized(derivedTokens) { derivedTokens[profile.value] }
             ?.takeIf { it.first == userToken }?.let { return it.second }
-        val resources = tv.resources(userToken)
-        val derived = serverAccessToken(resources, current.server.machineId)
-        if (derived == null) {
-            flagForRelink(profile)
-            return null
-        }
+        return refetchServerToken(profile, current).also { if (it == null) flagForRelink(profile) }
+    }
+
+    private suspend fun refetchServerToken(profile: ProfileId, current: PlexAccount): String? {
+        val userToken = current.userTokenFor(profile) ?: return null
+        val derived = serverAccessToken(tv.resources(userToken), current.server.machineId) ?: return null
         synchronized(derivedTokens) { derivedTokens[profile.value] = userToken to derived }
         try {
             saveProfileServerToken(profile, derived)
@@ -322,7 +358,6 @@ class PlexRepository(
     private suspend fun <T> attempt(uri: String, token: String, block: suspend (PlexServerApi) -> T): Fetched<T>? = try {
         val result = withContext(io) { block(serverFor(uri, token)) }
         mutableServerUri.value = uri
-        mutableStatus.value = PlexStatus.Ready
         Fetched(result)
     } catch (e: PlexUnauthorizedException) {
         throw e
