@@ -5,6 +5,7 @@ import android.view.View
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -133,9 +134,29 @@ class YouTubeScreenFocusTest {
     fun firstOpenWaitsForTheListingAndLandsOnTheNewestVideo() {
         val library = FakeYouTube(null, YouTubeStatus.Loading)
         render(library)
+        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).assertIsFocused()
         library.videoList.value = videos
         library.status.value = YouTubeStatus.Ready(0)
         compose.waitForIdle()
         compose.onNodeWithTag(videoTag("v0000000001")).assertIsFocused()
+    }
+
+    @Test
+    fun firstOpenWhileLoadingFocusesThePill() {
+        render(FakeYouTube(null, YouTubeStatus.Loading))
+        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).assertIsFocused()
+    }
+
+    @Test
+    fun userWhoMovedKeepsFocusWhenCardsArrive() {
+        val library = FakeYouTube(null, YouTubeStatus.Loading)
+        render(library)
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(pillTag(VideoFilter.WEEK)).assertIsFocused()
+        library.videoList.value = videos
+        library.status.value = YouTubeStatus.Ready(0)
+        compose.waitForIdle()
+        compose.onNodeWithTag(pillTag(VideoFilter.WEEK)).assertIsFocused()
+        compose.onNodeWithTag(videoTag("v0000000001")).assertIsNotFocused()
     }
 }

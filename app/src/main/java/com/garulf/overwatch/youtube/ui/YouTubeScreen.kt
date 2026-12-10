@@ -33,7 +33,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -100,6 +102,7 @@ private fun Uploads(
     val gridEntry = remember { FocusRequester() }
     val overlayOpenNow by rememberUpdatedState(overlayOpen)
     var screenHasFocus by remember { mutableStateOf(false) }
+    var userMoved by remember { mutableStateOf(false) }
     val keys = remember(cards) { cards.mapTo(HashSet()) { it.video.itemKey } }
     val target = remember(cards, keys) { restorePoint.id?.takeIf { it in keys } ?: cards.firstOrNull()?.video?.itemKey }
     val hasTarget = target != null
@@ -107,11 +110,14 @@ private fun Uploads(
 
     val listingLoaded = state.cards != null || state.status != YouTubeStatus.Loading
     LaunchedEffect(hasTarget, listingLoaded) {
-        if (!listingLoaded) return@LaunchedEffect
         repeat(FOCUS_ATTEMPTS) {
             withFrameNanos {}
-            if (overlayOpenNow || screenHasFocus) return@LaunchedEffect
-            val landed = if (hasTarget) restoreFocus.requestFocusIfAttached() else pillFocus.requestFocusIfAttached()
+            if (overlayOpenNow || userMoved) return@LaunchedEffect
+            val landed = if (listingLoaded && hasTarget) {
+                restoreFocus.requestFocusIfAttached()
+            } else {
+                screenHasFocus || pillFocus.requestFocusIfAttached()
+            }
             if (landed) return@LaunchedEffect
         }
     }
@@ -121,6 +127,7 @@ private fun Uploads(
         Column(
             Modifier
                 .fillMaxSize()
+                .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) userMoved = true; false }
                 .onFocusChanged { screenHasFocus = it.hasFocus }
                 .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
                 .focusGroup(),
