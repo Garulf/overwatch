@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -108,6 +111,26 @@ private fun GearGlyph(modifier: Modifier) {
             drawLine(Color.White, center + dir * (body + stroke / 2f), center + dir * (size.width / 2f - stroke / 2f), stroke * 1.2f, StrokeCap.Butt)
         }
     }
+}
+
+@Composable
+fun <P, A> RowScope.SplitGear(ui: SplitButtonUi<P, A>, modals: SplitModalState) {
+    if (ui.actionGroups().isEmpty()) return
+    Spacer(Modifier.weight(1f))
+    GearButton(modals, Modifier.height(SPLIT_BUTTON_HEIGHT))
+}
+
+@Composable
+fun <P, A> SplitModalLayer(
+    ui: SplitButtonUi<P, A>?,
+    choicesTitle: String,
+    itemTitle: String?,
+    modals: SplitModalState,
+    onPick: (P) -> Unit,
+    onAction: (A) -> Unit,
+) {
+    if (ui == null || itemTitle == null) return
+    Box(Modifier.zIndex(3f)) { SplitModals(ui, choicesTitle, itemTitle, modals, onPick, onAction) }
 }
 
 @Composable

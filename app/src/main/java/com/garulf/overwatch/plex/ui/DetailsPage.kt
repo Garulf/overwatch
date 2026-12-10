@@ -47,13 +47,13 @@ import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import java.time.Instant
 import java.time.ZoneId
-import androidx.compose.foundation.layout.Spacer
-import com.garulf.overwatch.ui.split.GearButton
 import com.garulf.overwatch.ui.split.SplitModalState
-import com.garulf.overwatch.ui.split.SplitModals
+import com.garulf.overwatch.ui.split.SplitButtonUi
+import com.garulf.overwatch.ui.split.SplitGear
+import com.garulf.overwatch.ui.split.SplitModalLayer
+import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.ui.split.rememberSplitModalState
 import com.garulf.overwatch.plex.play.PLEX_CHOICES_TITLE
-import com.garulf.overwatch.ui.split.actionGroups
 
 private val SUMMARY_COLOR = Color(0xFFB8C2CC)
 private val BAR_TOP_PADDING = 14.dp
@@ -74,6 +74,7 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
         }
     }
     val item = state.item
+    val ui = remember(state.model) { state.model?.toSplitUi() }
 
     LaunchedEffect(state.model != null) { if (state.model != null) playFocus.requestFocusIfAttached() }
     var firstResume by remember { mutableStateOf(true) }
@@ -92,7 +93,7 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
                     imageLoader = imageLoader,
                 )
                 Column(Modifier.fillMaxSize().background(PageBackground)) {
-                    Bar(state, viewModel, playFocus, modals, now)
+                    Bar(state, ui, viewModel, playFocus, modals, now)
                     item.summary?.let { Summary(it) }
                 }
             }
@@ -107,19 +108,14 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
         } else {
             MessageBar(state.message, Modifier.align(Alignment.BottomCenter))
         }
-        val model = state.model
-        if (item != null && model != null) {
-            Box(Modifier.zIndex(3f)) {
-                SplitModals(
-                    ui = remember(model) { model.toSplitUi() },
-                    choicesTitle = PLEX_CHOICES_TITLE,
-                    itemTitle = item.title,
-                    modals = modals,
-                    onPick = viewModel::pick,
-                    onAction = { action -> if (action == PlayAction.AUDIO_SUBTITLES) pickingStreams = true else viewModel.runAction(action) },
-                )
-            }
-        }
+        SplitModalLayer(
+            ui = ui,
+            choicesTitle = PLEX_CHOICES_TITLE,
+            itemTitle = item?.title,
+            modals = modals,
+            onPick = viewModel::pick,
+            onAction = { action -> if (action == PlayAction.AUDIO_SUBTITLES) pickingStreams = true else viewModel.runAction(action) },
+        )
         val streams = state.detail?.streams
         if (pickingStreams && streams != null && !pickerOpen) {
             AudioSubtitlePicker(
@@ -151,6 +147,7 @@ private fun kicker(item: PlexItem): String? = when (item.kind) {
 @Composable
 private fun Bar(
     state: DetailsUiState,
+    ui: SplitButtonUi<PlayOption, PlayAction>?,
     viewModel: DetailsViewModel,
     playFocus: FocusRequester,
     modals: SplitModalState,
@@ -188,10 +185,7 @@ private fun Bar(
                 StatColumn("DURATION", formatStatDuration(item.durationMs))
             }
         }
-        if (model != null && model.toSplitUi().actionGroups().isNotEmpty()) {
-            Spacer(Modifier.weight(1f))
-            GearButton(modals, Modifier.height(SPLIT_BUTTON_HEIGHT))
-        }
+        if (ui != null) SplitGear(ui, modals)
     }
 }
 

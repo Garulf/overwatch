@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,11 +39,10 @@ import com.garulf.overwatch.ui.StatColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.split.SPLIT_BUTTON_HEIGHT
 import com.garulf.overwatch.games.play.GAME_CHOICES_TITLE
-import com.garulf.overwatch.ui.split.GearButton
 import com.garulf.overwatch.ui.split.SplitButton
 import com.garulf.overwatch.ui.split.SplitModalState
-import com.garulf.overwatch.ui.split.SplitModals
-import com.garulf.overwatch.ui.split.actionGroups
+import com.garulf.overwatch.ui.split.SplitGear
+import com.garulf.overwatch.ui.split.SplitModalLayer
 import com.garulf.overwatch.ui.split.rememberSplitModalState
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import java.time.Instant
@@ -100,12 +98,7 @@ fun GamePage(viewModel: GameViewModel, imageLoader: ImageLoader, now: () -> Inst
             val rows = remember(entry) { propertyRows(entry) }
             PropertiesPanel(rows, onClose = viewModel::closeProperties, modifier = Modifier.zIndex(2f))
         }
-        val model = state.model
-        if (entry != null && model != null) {
-            Box(Modifier.zIndex(3f)) {
-                SplitModals(model.ui, GAME_CHOICES_TITLE, entry.title, modals, onPick = viewModel::pick, onAction = viewModel::runAction)
-            }
-        }
+        SplitModalLayer(state.model?.ui, GAME_CHOICES_TITLE, entry?.title, modals, onPick = viewModel::pick, onAction = viewModel::runAction)
     }
 }
 
@@ -140,9 +133,6 @@ private fun Bar(state: GameUiState, entry: GameEntry, viewModel: GameViewModel, 
             StatColumn("PLAY TIME", game?.playtimeForeverMin?.let(::formatPlayTime))
             StatColumn("GAMING PC", gamingPcStat(state.host))
         }
-        if (model != null && model.ui.actionGroups().isNotEmpty()) {
-            Spacer(Modifier.weight(1f))
-            GearButton(modals, Modifier.height(SPLIT_BUTTON_HEIGHT))
-        }
+        if (model != null) SplitGear(model.ui, modals)
     }
 }
