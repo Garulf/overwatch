@@ -81,7 +81,7 @@ import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.play.currentMachineId
 import com.garulf.overwatch.plex.play.RoomPlayDefaultStore
-import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.PinGate
 import com.garulf.overwatch.profile.PinHasher
 import com.garulf.overwatch.profile.ProfileEraser
@@ -468,18 +468,18 @@ class AppContainer(val context: Context) {
         )
     }
 
-    fun saveSteamKey(text: String): String? = com.garulf.overwatch.settings.ui.saveSteamKey(
+    fun saveSteamKey(profile: ProfileId, text: String): String? = com.garulf.overwatch.settings.ui.saveSteamKey(
         text = text,
         scope = applicationScope,
         store = { secretStore.setSteamApiKey(it) },
-        refresh = { steamRepository.refresh(OWNER_PROFILE, 0) },
+        refresh = { steamRepository.refresh(profile, 0) },
     )
 
-    fun saveSteamId(text: String): String? = com.garulf.overwatch.settings.ui.saveSteamId(
+    fun saveSteamId(profile: ProfileId, text: String): String? = com.garulf.overwatch.settings.ui.saveSteamId(
         text = text,
         scope = applicationScope,
-        store = { settingsStore.setSteamId(OWNER_PROFILE, it) },
-        refresh = { steamRepository.refresh(OWNER_PROFILE, 0) },
+        store = { settingsStore.setSteamId(profile, it) },
+        refresh = { steamRepository.refresh(profile, 0) },
     )
 
     fun clearSteamKey() {
@@ -493,20 +493,20 @@ class AppContainer(val context: Context) {
         }
     }
 
-    suspend fun addYouTubeChannel(text: String): String? =
+    suspend fun addYouTubeChannel(profile: ProfileId, text: String): String? =
         when (val check = checkChannelEntry(text)) {
             is ChannelEntryCheck.Invalid -> check.message
             is ChannelEntryCheck.Valid -> addResultMessage(
-                youtubeRepository.addChannels(OWNER_PROFILE, listOf(ChannelSeed(check.id, null))),
+                youtubeRepository.addChannels(profile, listOf(ChannelSeed(check.id, null))),
             )
         }
 
-    fun removeYouTubeChannel(id: ChannelId) {
-        launchYouTubeAction("remove the YouTube channel") { youtubeRepository.removeChannel(OWNER_PROFILE, id) }
+    fun removeYouTubeChannel(profile: ProfileId, id: ChannelId) {
+        launchYouTubeAction("remove the YouTube channel") { youtubeRepository.removeChannel(profile, id) }
     }
 
-    fun refreshYouTubeNow() {
-        launchYouTubeAction("refresh YouTube") { youtubeRepository.refresh(OWNER_PROFILE, 0) }
+    fun refreshYouTubeNow(profile: ProfileId) {
+        launchYouTubeAction("refresh YouTube") { youtubeRepository.refresh(profile, 0) }
     }
 
     private fun launchYouTubeAction(what: String, action: suspend () -> Unit) {
@@ -542,27 +542,28 @@ class AppContainer(val context: Context) {
         }
     }
 
-    fun appsViewModelFactory() = AppsViewModel.Factory {
+    fun appsViewModelFactory(profile: ProfileId) = AppsViewModel.Factory {
         val prefDao = database.appPrefDao()
         AppsViewModel(
             apps = appRepository.apps,
-            launchStats = database.launchDao().observe(OWNER_PROFILE.value),
-            appPrefs = prefDao.observe(OWNER_PROFILE.value),
+            launchStats = database.launchDao().observe(profile.value),
+            appPrefs = prefDao.observe(profile.value),
             storedOrder = settingsStore.settings.map { it.appsOrder },
             saveOrder = settingsStore::setAppsOrder,
             savePrefs = prefDao::upsertAll,
-            launchApp = { appLauncher.launch(it, OWNER_PROFILE) },
+            launchApp = { appLauncher.launch(it, profile) },
+            profileId = profile.value,
         )
     }
 
-    fun detailsViewModelFactory(ratingKey: String) = DetailsViewModel.Factory {
-        DetailsViewModel(ratingKey, OWNER_PROFILE, plexRepository, playDefaults, plexHandoff)
+    fun detailsViewModelFactory(profile: ProfileId, ratingKey: String) = DetailsViewModel.Factory {
+        DetailsViewModel(ratingKey, profile, plexRepository, playDefaults, plexHandoff)
     }
 
-    fun gameViewModelFactory(key: String) = GameViewModel.Factory {
+    fun gameViewModelFactory(profile: ProfileId, key: String) = GameViewModel.Factory {
         GameViewModel(
             key = key,
-            profile = OWNER_PROFILE,
+            profile = profile,
             library = gameLibrary,
             host = gameHost,
             defaults = gameDefaults,
@@ -572,9 +573,9 @@ class AppContainer(val context: Context) {
         )
     }
 
-    fun gamesViewModelFactory() = GamesViewModel.Factory {
+    fun gamesViewModelFactory(profile: ProfileId) = GamesViewModel.Factory {
         GamesViewModel(
-            profile = OWNER_PROFILE,
+            profile = profile,
             library = gameLibrary,
             steam = steamRepository,
             host = gameHost,
@@ -583,16 +584,16 @@ class AppContainer(val context: Context) {
         )
     }
 
-    fun youtubeViewModelFactory() = YouTubeViewModel.Factory {
-        YouTubeViewModel(profile = OWNER_PROFILE, library = youtubeRepository, launcher = videoLauncher)
+    fun youtubeViewModelFactory(profile: ProfileId) = YouTubeViewModel.Factory {
+        YouTubeViewModel(profile = profile, library = youtubeRepository, launcher = videoLauncher)
     }
 
-    fun showViewModelFactory(ratingKey: String) = ShowViewModel.Factory {
-        ShowViewModel(ratingKey, OWNER_PROFILE, plexRepository, playDefaults, plexHandoff)
+    fun showViewModelFactory(profile: ProfileId, ratingKey: String) = ShowViewModel.Factory {
+        ShowViewModel(ratingKey, profile, plexRepository, playDefaults, plexHandoff)
     }
 
-    fun libraryViewModelFactory(kind: PlexKind) = LibraryViewModel.Factory {
-        LibraryViewModel(kind, OWNER_PROFILE, plexRepository)
+    fun libraryViewModelFactory(profile: ProfileId, kind: PlexKind) = LibraryViewModel.Factory {
+        LibraryViewModel(kind, profile, plexRepository)
     }
 
     /** The paired host's uniqueId, else the awake host's: the folder cached host art lives under. */
@@ -601,48 +602,48 @@ class AppContainer(val context: Context) {
             pairing?.hostUniqueId ?: (state as? HostState.Awake)?.info?.uniqueId
         }.distinctUntilChanged()
 
-    fun searchViewModelFactory(openPage: (Page) -> Unit) = SearchViewModel.Factory {
+    fun searchViewModelFactory(profile: ProfileId, openPage: (Page) -> Unit) = SearchViewModel.Factory {
         SearchViewModel(
             apps = appRepository.apps,
-            movies = plexRepository.library(PlexKind.MOVIE, OWNER_PROFILE),
-            shows = plexRepository.library(PlexKind.SHOW, OWNER_PROFILE),
-            games = gameLibrary.games(OWNER_PROFILE),
+            movies = plexRepository.library(PlexKind.MOVIE, profile),
+            shows = plexRepository.library(PlexKind.SHOW, profile),
+            games = gameLibrary.games(profile),
             hostId = cachedArtHostId,
-            launchApp = { appLauncher.launch(it, OWNER_PROFILE) },
+            launchApp = { appLauncher.launch(it, profile) },
             openPage = openPage,
-            videos = youtubeRepository.videos(OWNER_PROFILE),
-            playVideo = { videoLauncher.play(it, OWNER_PROFILE) },
+            videos = youtubeRepository.videos(profile),
+            playVideo = { videoLauncher.play(it, profile) },
         )
     }
 
-    fun homeViewModelFactory(openPage: (Page) -> Unit = {}) = HomeViewModel.Factory {
+    fun homeViewModelFactory(profile: ProfileId, openPage: (Page) -> Unit = {}) = HomeViewModel.Factory {
         HomeViewModel(
             apps = appRepository.apps,
-            launchStats = database.launchDao().observe(OWNER_PROFILE.value),
-            appPrefs = database.appPrefDao().observe(OWNER_PROFILE.value),
+            launchStats = database.launchDao().observe(profile.value),
+            appPrefs = database.appPrefDao().observe(profile.value),
             weather = weatherRepository.state,
             lowEffects = settingsStore.settings.map { it.lowEffects },
-            launchApp = { appLauncher.launch(it, OWNER_PROFILE) },
+            launchApp = { appLauncher.launch(it, profile) },
             refreshWeather = { weatherRepository.refreshIfStale() },
             refreshApps = appRepository::refresh,
-            continueWatching = plexRepository.continueWatching(OWNER_PROFILE),
+            continueWatching = plexRepository.continueWatching(profile),
             refreshPlex = { force ->
-                if (force) plexRepository.refreshContinue(OWNER_PROFILE, maxAgeMs = 0)
-                else plexRepository.refreshContinue(OWNER_PROFILE)
-                plexRepository.refreshLibraries(OWNER_PROFILE)
+                if (force) plexRepository.refreshContinue(profile, maxAgeMs = 0)
+                else plexRepository.refreshContinue(profile)
+                plexRepository.refreshLibraries(profile)
             },
             handoffStarted = plexHandoff::consumeStarted,
-            games = gameLibrary.games(OWNER_PROFILE),
+            games = gameLibrary.games(profile),
             refreshSteam = { force ->
-                if (force) steamRepository.refresh(OWNER_PROFILE, maxAgeMs = 0)
-                else steamRepository.refresh(OWNER_PROFILE)
+                if (force) steamRepository.refresh(profile, maxAgeMs = 0)
+                else steamRepository.refresh(profile)
             },
             gameStarted = gameLauncher::consumeStarted,
             hostId = cachedArtHostId,
             openPage = openPage,
-            videos = youtubeRepository.videos(OWNER_PROFILE),
-            refreshYouTube = { youtubeRepository.refresh(OWNER_PROFILE) },
-            playVideo = { videoLauncher.play(it, OWNER_PROFILE) },
+            videos = youtubeRepository.videos(profile),
+            refreshYouTube = { youtubeRepository.refresh(profile) },
+            playVideo = { videoLauncher.play(it, profile) },
         )
     }
 }

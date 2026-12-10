@@ -37,6 +37,7 @@ class AppsScreenFocusTest {
             saveOrder = {},
             savePrefs = { changed -> prefs.value = prefs.value.filter { old -> changed.none { it.packageName == old.packageName } } + changed },
             launchApp = { LaunchResult.Started },
+            profileId = "owner",
         )
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         rule.setContent {

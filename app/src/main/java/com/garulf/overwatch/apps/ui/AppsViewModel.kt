@@ -11,7 +11,6 @@ import com.garulf.overwatch.apps.unpin
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.home.APP_NOT_INSTALLED_MESSAGE
-import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.shelf.sortApps
@@ -34,7 +33,7 @@ class AppsViewModel(
     private val saveOrder: suspend (AppOrder) -> Unit,
     private val savePrefs: suspend (List<AppPref>) -> Unit,
     private val launchApp: suspend (LaunchableApp) -> LaunchResult,
-    private val profileId: String = OWNER_PROFILE.value,
+    private val profileId: String,
 ) : ViewModel() {
     private val transientMessage = TransientMessage(viewModelScope)
 

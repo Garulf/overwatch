@@ -44,7 +44,7 @@ class AppsViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel() = AppsViewModel(
+    private fun viewModel(profileId: String = "owner") = AppsViewModel(
         apps = apps,
         launchStats = stats,
         appPrefs = prefs,
@@ -54,6 +54,7 @@ class AppsViewModelTest {
             prefs.value = prefs.value.filter { old -> changed.none { it.packageName == old.packageName } } + changed
         },
         launchApp = { launchResult },
+        profileId = profileId,
     )
 
     private fun TestScope.subscribed(vm: AppsViewModel) = vm.also {
@@ -87,6 +88,16 @@ class AppsViewModelTest {
         vm.togglePin(moonlight)
         runCurrent()
         assertEquals(emptyList<String>(), vm.pinned.value)
+    }
+
+    @Test
+    fun prefsWrittenForGivenProfile() = runTest {
+        val vm = subscribed(viewModel(profileId = "p00000001"))
+
+        vm.togglePin(moonlight)
+        runCurrent()
+
+        assertEquals(listOf(AppPref("p00000001", moonlight.packageName, pinned = true, hidden = false, pinOrder = 0)), prefs.value)
     }
 
     @Test

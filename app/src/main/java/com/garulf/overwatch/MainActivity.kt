@@ -25,11 +25,8 @@ import com.garulf.overwatch.quick.QuickAccessPanel
 import com.garulf.overwatch.shell.MenuItem
 import kotlinx.coroutines.launch
 import com.garulf.overwatch.apps.ui.AppsScreen
-import com.garulf.overwatch.apps.ui.AppsViewModel
 import com.garulf.overwatch.home.HomeScreen
-import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.search.SearchScreen
-import com.garulf.overwatch.search.SearchViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garulf.overwatch.games.ui.GamePage
 import com.garulf.overwatch.games.ui.GamesScreen
@@ -51,7 +48,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.remember
 import com.garulf.overwatch.apps.setHidden
-import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.shell.ProfileChangeEffect
+import com.garulf.overwatch.shell.ProfileStores
+import com.garulf.overwatch.ui.theme.OverwatchColors
+import androidx.compose.foundation.background
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import com.garulf.overwatch.quick.SETTINGS_UNAVAILABLE_MESSAGE
 import com.garulf.overwatch.quick.launchSettings
 import com.garulf.overwatch.ui.TransientMessage
@@ -79,12 +82,7 @@ class MainActivity : ComponentActivity() {
         ShellViewModel.Factory(container.settingsStore.settings.map { it.lowEffects })
     }
 
-    private val appsViewModel: AppsViewModel by viewModels { container.appsViewModelFactory() }
-
-    private val searchViewModel: SearchViewModel by viewModels {
-        val shell = viewModel
-        container.searchViewModelFactory(openPage = { shell.dispatch(ShellEvent.OpenPage(it)) })
-    }
+    private val profileStores: ProfileStores by viewModels()
 
     private val settingsMessage by lazy { TransientMessage(lifecycleScope) }
 
@@ -98,10 +96,7 @@ class MainActivity : ComponentActivity() {
 
     private val pageStores = PageStores()
 
-    private val homeViewModel: HomeViewModel by viewModels {
-        val shell = viewModel
-        container.homeViewModelFactory(openPage = { shell.dispatch(ShellEvent.OpenPage(it)) })
-    }
+    private var fullyDrawnReported = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -115,105 +110,146 @@ class MainActivity : ComponentActivity() {
         window.setBackgroundDrawable(null)
         setContent {
             OverwatchTheme {
-                val message by settingsMessage.text.collectAsStateWithLifecycle()
-                val shellState by viewModel.state.collectAsStateWithLifecycle()
-                LaunchedEffect(shellState.pages) { pageStores.retain(shellState.pages) }
-                Box(Modifier.fillMaxSize()) {
-                    ShellScreen(
-                        viewModel = viewModel,
-                        home = { overlayOpen ->
-                            HomeScreen(
-                                viewModel = homeViewModel,
-                                network = container.network,
-                                imageLoader = container.imageLoader,
-                                backdropLoader = container.backdropArtLoader,
-                                overlayOpen = overlayOpen,
-                                onShellEvent = viewModel::dispatch,
-                            )
-                        },
-                        apps = { overlayOpen ->
-                            AppsScreen(
-                                viewModel = appsViewModel,
-                                overlayOpen = overlayOpen,
-                                imageLoader = container.imageLoader,
-                                onOpenMenu = { viewModel.dispatch(ShellEvent.OpenMenu) },
-                            )
-                        },
-                        settings = { onOpenMenu -> SettingsHost(onOpenMenu) },
-                        quickAccess = { tab ->
-                            val weather by container.weatherRepository.state.collectAsStateWithLifecycle()
-                            val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
-                            QuickAccessPanel(
-                                onLaunchSettings = ::openSettings,
-                                initialTab = tab,
-                                weather = weather,
-                                lowEffects = lowEffects,
-                                onLowEffects = { enabled -> lifecycleScope.launch { container.settingsStore.setLowEffects(enabled) } },
-                                onOpenSettings = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
-                            )
-                        },
-                        search = { SearchScreen(viewModel = searchViewModel, imageLoader = container.imageLoader) },
-                        power = { PowerMenu(powerController, onClose = { viewModel.dispatch(ShellEvent.Back) }) },
-                        page = { page -> PageHost(page) },
-                        library = { kind, overlayOpen ->
-                            LibraryScreen(
-                                kind = kind,
-                                viewModel = viewModel(
-                                    key = "library:${kind.name}",
-                                    factory = container.libraryViewModelFactory(kind),
-                                ),
-                                imageLoader = container.imageLoader,
-                                overlayOpen = overlayOpen,
-                                onOpenMenu = { viewModel.dispatch(ShellEvent.OpenMenu) },
-                                onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
-                                onSignIn = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
-                            )
-                        },
-                        games = { overlayOpen ->
-                            GamesScreen(
-                                viewModel = viewModel(key = "games", factory = container.gamesViewModelFactory()),
-                                imageLoader = container.imageLoader,
-                                overlayOpen = overlayOpen,
-                                onOpenMenu = { viewModel.dispatch(ShellEvent.OpenMenu) },
-                                onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
-                                onSetUpSteam = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
-                            )
-                        },
-                        youtube = { overlayOpen ->
-                            YouTubeScreen(
-                                viewModel = viewModel(key = "youtube", factory = container.youtubeViewModelFactory()),
-                                imageLoader = container.imageLoader,
-                                overlayOpen = overlayOpen,
-                                onOpenMenu = { viewModel.dispatch(ShellEvent.OpenMenu) },
-                                onAddChannels = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
-                            )
-                        },
-                    )
-                    MessageBar(message, Modifier.align(Alignment.BottomCenter))
+                val active by container.profileSession.active.collectAsStateWithLifecycle()
+                val profile = active
+                if (profile == null) {
+                    Box(Modifier.fillMaxSize().background(OverwatchColors.Background))
+                } else {
+                    ProfileChangeEffect(profile, ::onProfileChanged)
+                    key(profile.value) {
+                        CompositionLocalProvider(LocalViewModelStoreOwner provides profileStores.owner(profile)) {
+                            DisposableEffect(profile) { onDispose { profileStores.release(profile) } }
+                            ProfileContent(profile)
+                        }
+                    }
                 }
             }
         }
     }
 
+    fun switchProfile(id: ProfileId) {
+        viewModel.dispatch(ShellEvent.ProfileSwitched)
+        lifecycleScope.launch { container.profileRepository.switchTo(id) }
+    }
+
+    private fun onProfileChanged() {
+        viewModel.dispatch(ShellEvent.ProfileSwitched)
+        pageStores.retain(emptyList())
+    }
+
+    private fun onShelfReady() {
+        if (fullyDrawnReported) return
+        fullyDrawnReported = true
+        reportFullyDrawn()
+    }
+
     @Composable
-    private fun PageHost(page: Page) {
+    private fun ProfileContent(profile: ProfileId) {
+        val shell = viewModel
+        val openPage = remember(shell) { { page: Page -> shell.dispatch(ShellEvent.OpenPage(page)) } }
+        val message by settingsMessage.text.collectAsStateWithLifecycle()
+        val shellState by shell.state.collectAsStateWithLifecycle()
+        LaunchedEffect(shellState.pages) { pageStores.retain(shellState.pages) }
+        Box(Modifier.fillMaxSize()) {
+            ShellScreen(
+                viewModel = shell,
+                home = { overlayOpen ->
+                    HomeScreen(
+                        viewModel = viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage)),
+                        network = container.network,
+                        imageLoader = container.imageLoader,
+                        backdropLoader = container.backdropArtLoader,
+                        overlayOpen = overlayOpen,
+                        onShellEvent = shell::dispatch,
+                        onShelfReady = ::onShelfReady,
+                    )
+                },
+                apps = { overlayOpen ->
+                    AppsScreen(
+                        viewModel = viewModel(key = "apps", factory = container.appsViewModelFactory(profile)),
+                        overlayOpen = overlayOpen,
+                        imageLoader = container.imageLoader,
+                        onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
+                    )
+                },
+                settings = { onOpenMenu -> SettingsHost(profile, onOpenMenu) },
+                quickAccess = { tab ->
+                    val weather by container.weatherRepository.state.collectAsStateWithLifecycle()
+                    val lowEffects by shell.lowEffects.collectAsStateWithLifecycle()
+                    QuickAccessPanel(
+                        onLaunchSettings = ::openSettings,
+                        initialTab = tab,
+                        weather = weather,
+                        lowEffects = lowEffects,
+                        onLowEffects = { enabled -> lifecycleScope.launch { container.settingsStore.setLowEffects(enabled) } },
+                        onOpenSettings = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
+                    )
+                },
+                search = {
+                    SearchScreen(
+                        viewModel = viewModel(key = "search", factory = container.searchViewModelFactory(profile, openPage)),
+                        imageLoader = container.imageLoader,
+                    )
+                },
+                power = { PowerMenu(powerController, onClose = { shell.dispatch(ShellEvent.Back) }) },
+                page = { page -> PageHost(profile, page) },
+                library = { kind, overlayOpen ->
+                    LibraryScreen(
+                        kind = kind,
+                        viewModel = viewModel(
+                            key = "library:${kind.name}",
+                            factory = container.libraryViewModelFactory(profile, kind),
+                        ),
+                        imageLoader = container.imageLoader,
+                        overlayOpen = overlayOpen,
+                        onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
+                        onOpenPage = openPage,
+                        onSignIn = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
+                    )
+                },
+                games = { overlayOpen ->
+                    GamesScreen(
+                        viewModel = viewModel(key = "games", factory = container.gamesViewModelFactory(profile)),
+                        imageLoader = container.imageLoader,
+                        overlayOpen = overlayOpen,
+                        onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
+                        onOpenPage = openPage,
+                        onSetUpSteam = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
+                    )
+                },
+                youtube = { overlayOpen ->
+                    YouTubeScreen(
+                        viewModel = viewModel(key = "youtube", factory = container.youtubeViewModelFactory(profile)),
+                        imageLoader = container.imageLoader,
+                        overlayOpen = overlayOpen,
+                        onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
+                        onAddChannels = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
+                    )
+                },
+            )
+            MessageBar(message, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+
+    @Composable
+    private fun PageHost(profile: ProfileId, page: Page) {
         when (page) {
             is Page.Details -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
                 DetailsPage(
-                    viewModel = viewModel(factory = container.detailsViewModelFactory(page.ratingKey)),
+                    viewModel = viewModel(factory = container.detailsViewModelFactory(profile, page.ratingKey)),
                     imageLoader = container.imageLoader,
                 )
             }
             is Page.Show -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
                 ShowPage(
-                    viewModel = viewModel(factory = container.showViewModelFactory(page.ratingKey)),
+                    viewModel = viewModel(factory = container.showViewModelFactory(profile, page.ratingKey)),
                     imageLoader = container.imageLoader,
                     onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
                 )
             }
             is Page.Game -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
                 GamePage(
-                    viewModel = viewModel(factory = container.gameViewModelFactory(page.key)),
+                    viewModel = viewModel(factory = container.gameViewModelFactory(profile, page.key)),
                     imageLoader = container.imageLoader,
                 )
             }
@@ -221,13 +257,13 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun SettingsHost(onOpenMenu: () -> Unit) {
+    private fun SettingsHost(profile: ProfileId, onOpenMenu: () -> Unit) {
         val initialCategory = remember { pendingSettingsCategory ?: SettingsCategory.PROFILES }
         LaunchedEffect(Unit) { pendingSettingsCategory = null }
         val settings by container.settingsStore.settings.collectAsStateWithLifecycle(initialValue = null)
-        val hiddenApps by remember { hiddenAppsFlow() }.collectAsStateWithLifecycle(emptyList())
+        val hiddenApps by remember(profile) { hiddenAppsFlow(profile) }.collectAsStateWithLifecycle(emptyList())
         val current = settings ?: return
-        val actions = remember(onOpenMenu) {
+        val actions = remember(profile, onOpenMenu) {
             val share = ShareActions(
                 lanIp = { lanIpv4(this@MainActivity) },
                 exportText = container.backupManager::exportText,
@@ -235,14 +271,14 @@ class MainActivity : ComponentActivity() {
                 preview = container.backupManager::preview,
                 import = container.backupManager::importDecoded,
                 showMessage = settingsMessage::show,
-                addChannels = { container.youtubeRepository.addChannels(OWNER_PROFILE, it) },
+                addChannels = { container.youtubeRepository.addChannels(profile, it) },
             )
             SettingsActions(
                 setUnit = { unit -> lifecycleScope.launch { container.settingsStore.setUnit(unit) } },
                 setLocation = { place -> lifecycleScope.launch { container.settingsStore.setLocation(place) } },
                 setLowEffects = { on -> lifecycleScope.launch { container.settingsStore.setLowEffects(on) } },
                 searchPlaces = container.weatherClient::searchPlaces,
-                unhide = ::unhide,
+                unhide = { entry -> unhide(profile, entry) },
                 launchSettings = ::openSettings,
                 openMenu = onOpenMenu,
                 plex = PlexActions(
@@ -255,11 +291,11 @@ class MainActivity : ComponentActivity() {
                     signOut = container::signOutOfPlex,
                 ),
                 steam = SteamActions(
-                    status = container.steamRepository.status(OWNER_PROFILE),
+                    status = container.steamRepository.status(profile),
                     keySet = container.secretStore.steamApiKey.map { it != null },
-                    steamId = container.settingsStore.settings.map { it.steamIds[OWNER_PROFILE.value] },
-                    saveKey = container::saveSteamKey,
-                    saveSteamId = container::saveSteamId,
+                    steamId = container.settingsStore.settings.map { it.steamIds[profile.value] },
+                    saveKey = { text -> container.saveSteamKey(profile, text) },
+                    saveSteamId = { text -> container.saveSteamId(profile, text) },
                     clearKey = container::clearSteamKey,
                 ),
                 moonlight = MoonlightActions(
@@ -273,11 +309,11 @@ class MainActivity : ComponentActivity() {
                     forget = { container.pairingFlow.forget() },
                 ),
                 youtube = YouTubeActions(
-                    status = container.youtubeRepository.status(OWNER_PROFILE),
-                    channels = container.youtubeRepository.channels(OWNER_PROFILE),
-                    addChannel = container::addYouTubeChannel,
-                    removeChannel = container::removeYouTubeChannel,
-                    refresh = container::refreshYouTubeNow,
+                    status = container.youtubeRepository.status(profile),
+                    channels = container.youtubeRepository.channels(profile),
+                    addChannel = { text -> container.addYouTubeChannel(profile, text) },
+                    removeChannel = { id -> container.removeYouTubeChannel(profile, id) },
+                    refresh = { container.refreshYouTubeNow(profile) },
                     youtubeInstalled = { container.packageCheck.installed(YOUTUBE_TV_PACKAGE) },
                     share = share,
                 ),
@@ -295,8 +331,8 @@ class MainActivity : ComponentActivity() {
         SettingsScreen(current, hiddenApps, container.imageLoader, actions, initialCategory)
     }
 
-    private fun hiddenAppsFlow(): Flow<List<HiddenApp>> = combine(
-        container.database.appPrefDao().observe(OWNER_PROFILE.value),
+    private fun hiddenAppsFlow(profile: ProfileId): Flow<List<HiddenApp>> = combine(
+        container.database.appPrefDao().observe(profile.value),
         container.appRepository.apps,
     ) { prefs, apps ->
         val byPackage = apps.orEmpty().associateBy { it.packageName }
@@ -313,11 +349,11 @@ class MainActivity : ComponentActivity() {
         if (!launchSettings(intent)) settingsMessage.show(SETTINGS_UNAVAILABLE_MESSAGE)
     }
 
-    private fun unhide(entry: HiddenApp) {
+    private fun unhide(profile: ProfileId, entry: HiddenApp) {
         val dao = container.database.appPrefDao()
         lifecycleScope.launch {
-            val prefs = dao.observe(OWNER_PROFILE.value).first()
-            dao.upsertAll(setHidden(prefs, entry.packageName, hidden = false, OWNER_PROFILE.value))
+            val prefs = dao.observe(profile.value).first()
+            dao.upsertAll(setHidden(prefs, entry.packageName, hidden = false, profile.value))
         }
     }
 

@@ -9,14 +9,15 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.garulf.overwatch.OverwatchApp
-import com.garulf.overwatch.profile.OWNER_PROFILE
 import java.util.concurrent.TimeUnit
 
 class PlexRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val repository = (applicationContext as OverwatchApp).container.plexRepository
-        repository.refreshContinue(OWNER_PROFILE, 0)
-        repository.refreshLibraries(OWNER_PROFILE)
+        val container = (applicationContext as OverwatchApp).container
+        val repository = container.plexRepository
+        val profile = container.profileSession.current()
+        repository.refreshContinue(profile, 0)
+        repository.refreshLibraries(profile)
         return if (repository.status.value is PlexStatus.Unreachable) Result.retry() else Result.success()
     }
 

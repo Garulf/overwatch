@@ -78,6 +78,7 @@ fun HomeScreen(
     backdropLoader: BackdropArtLoader,
     overlayOpen: Boolean,
     onShellEvent: (ShellEvent) -> Unit,
+    onShelfReady: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val networkKind by network.collectAsStateWithLifecycle()
@@ -116,6 +117,15 @@ fun HomeScreen(
             selectedKey = null
             zone = FocusZone.SHELF
             shelfFocusRequests++
+        }
+    }
+
+    val currentOnShelfReady by rememberUpdatedState(onShelfReady)
+    var shelfReadyReported by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(shelf != null) {
+        if (shelf != null && !shelfReadyReported) {
+            shelfReadyReported = true
+            currentOnShelfReady()
         }
     }
 

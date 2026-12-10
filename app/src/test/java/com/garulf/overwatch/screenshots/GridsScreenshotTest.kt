@@ -84,6 +84,7 @@ class GridsScreenshotTest {
             saveOrder = { order.value = it },
             savePrefs = {},
             launchApp = { LaunchResult.Started },
+            profileId = "owner",
         )
         render { AppsScreen(viewModel, fakeImageLoader(context(), art), overlayOpen = false, onOpenMenu = {}) }
         focusClickable(2)

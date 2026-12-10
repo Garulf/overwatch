@@ -44,6 +44,7 @@ class AppsFirstVisitTest {
             saveOrder = {},
             savePrefs = {},
             launchApp = { LaunchResult.Started },
+            profileId = "owner",
         )
         val shell = ShellViewModel(flowOf(false))
         val context = InstrumentationRegistry.getInstrumentation().targetContext

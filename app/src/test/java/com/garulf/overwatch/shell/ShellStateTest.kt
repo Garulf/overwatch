@@ -38,6 +38,12 @@ class ShellStateTest {
     }
 
     @Test
+    fun profileSwitchResetsToHome() {
+        val state = ShellState(Section.GAMES, Overlay.Search, listOf(Page.Game("440"), Page.Details("9")))
+        assertEquals(ShellState(), reduce(state, ShellEvent.ProfileSwitched))
+    }
+
+    @Test
     fun openMenuFromAnySection() {
         assertEquals(ShellState(Section.APPS, Overlay.Menu), reduce(ShellState(Section.APPS, null), ShellEvent.OpenMenu))
     }

@@ -43,6 +43,7 @@ sealed interface ShellEvent {
     data class OpenQuickAccess(val tab: QuickTab) : ShellEvent
     data object OpenSearch : ShellEvent
     data class OpenPage(val page: Page) : ShellEvent
+    data object ProfileSwitched : ShellEvent
 }
 
 fun MenuItem.toSection(): Section? = when (this) {
@@ -76,6 +77,7 @@ fun reduce(state: ShellState, event: ShellEvent): ShellState = when (event) {
         if (state.pages.lastOrNull() == event.page) state.copy(overlay = null)
         else state.copy(overlay = null, pages = state.pages + event.page)
     ShellEvent.HomeIntent -> ShellState()
+    ShellEvent.ProfileSwitched -> ShellState()
     ShellEvent.Back -> when {
         state.overlay != null -> state.copy(overlay = null)
         state.pages.isNotEmpty() -> state.copy(pages = state.pages.dropLast(1))
