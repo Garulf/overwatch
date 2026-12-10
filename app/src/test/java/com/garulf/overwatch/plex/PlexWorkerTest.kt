@@ -13,12 +13,18 @@ class PlexWorkerTest {
     private val first = ProfileId("p00000001")
     private val second = ProfileId("p00000002")
 
-    private class RecordingLibrary(private val onContinue: (ProfileId, FakePlexLibrary) -> Unit = { _, _ -> }) {
+    private class RecordingLibrary(
+        private val notLinked: Set<ProfileId> = emptySet(),
+        private val onContinue: (ProfileId, FakePlexLibrary) -> Unit = { _, _ -> },
+    ) {
         val fake = FakePlexLibrary()
         val continued = mutableListOf<ProfileId>()
         val librariesFor = mutableListOf<ProfileId>()
 
         val library = object : PlexLibrary by fake {
+            override fun status(profile: ProfileId) =
+                kotlinx.coroutines.flow.flowOf(if (profile in notLinked) PlexStatus.NotLinked else fake.status.value)
+
             override suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long) {
                 assertEquals(0L, maxAgeMs)
                 continued += profile
@@ -42,10 +48,20 @@ class PlexWorkerTest {
 
     @Test
     fun stopsAfterFirstUnreachable() = runTest {
-        val recording = RecordingLibrary { _, fake -> fake.status.value = PlexStatus.Unreachable }
+        val recording = RecordingLibrary(onContinue = { _, fake -> fake.status.value = PlexStatus.Unreachable })
         val retry = refreshPlexProfiles(recording.library, listOf(owner, first, second), active = owner)
         assertEquals(listOf(owner), recording.continued)
         assertEquals(emptyList<ProfileId>(), recording.librariesFor)
         assertTrue(retry)
+    }
+
+    @Test
+    fun skipsProfilesThatAreNotLinkedSoStaleUnreachableDoesNotStopTheRun() = runTest {
+        val recording = RecordingLibrary(notLinked = setOf(first), onContinue = { _, fake -> fake.status.value = PlexStatus.Ready })
+        recording.fake.status.value = PlexStatus.Unreachable
+        val retry = refreshPlexProfiles(recording.library, listOf(first, second), active = second)
+        assertEquals(listOf(second), recording.continued)
+        assertEquals(listOf(second), recording.librariesFor)
+        assertFalse(retry)
     }
 }

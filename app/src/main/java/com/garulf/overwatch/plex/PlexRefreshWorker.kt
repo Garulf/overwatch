@@ -39,6 +39,7 @@ class PlexRefreshWorker(context: Context, params: WorkerParameters) : CoroutineW
 
 internal suspend fun refreshPlexProfiles(library: PlexLibrary, profiles: List<ProfileId>, active: ProfileId): Boolean {
     for (profile in profiles) {
+        if (library.status(profile).first() == PlexStatus.NotLinked) continue
         library.refreshContinue(profile, 0)
         if (library.status.value is PlexStatus.Unreachable) return true
     }
