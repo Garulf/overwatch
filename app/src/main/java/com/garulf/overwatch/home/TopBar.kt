@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +41,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.profile.ui.AvatarTile
+import com.garulf.overwatch.ui.ART_CORNER
+import com.garulf.overwatch.ui.theme.LocalAccent
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.garulf.overwatch.ui.FOCUS_OUTLINE_COLOR
 import com.garulf.overwatch.ui.FOCUS_OUTLINE_WIDTH
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -55,6 +60,9 @@ val TOP_BAR_HEIGHT = 29.dp
 private const val ITEM_FOCUS_MS = 120
 private const val ITEM_FOCUSED_SCALE = 1.06f
 private val itemShape = RoundedCornerShape(3.dp)
+private val AVATAR_SIZE = 25.dp
+private val AVATAR_FRAME = 2.dp
+private val frameShape = RoundedCornerShape(ART_CORNER + AVATAR_FRAME)
 
 @Composable
 fun TopBar(
@@ -69,6 +77,8 @@ fun TopBar(
     onSearch: () -> Unit,
     onNotifications: () -> Unit,
     onWeather: () -> Unit,
+    profile: Profile?,
+    onProfiles: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val down = Modifier.focusProperties { this.down = downFocus }
@@ -92,7 +102,7 @@ fun TopBar(
         Box(Modifier.widthIn(min = 26.dp), contentAlignment = Alignment.Center) { Glyph(networkIcon(network)) }
         WeatherItem(weather, onWeather, down.focusRequester(weatherFocus))
         Clock(now, Modifier.padding(start = 5.dp, end = 11.dp))
-        Avatar(down)
+        if (profile != null) Avatar(profile, onProfiles, down)
     }
 }
 
@@ -117,13 +127,18 @@ private fun WeatherItem(weather: WeatherState, onClick: () -> Unit, modifier: Mo
 }
 
 @Composable
-private fun Avatar(modifier: Modifier) {
-    FocusableSurface(onClick = {}, shape = CircleShape, modifier = modifier.size(25.dp)) { focused ->
+private fun Avatar(profile: Profile, onClick: () -> Unit, modifier: Modifier) {
+    val accent = LocalAccent.current
+    FocusableSurface(
+        onClick = onClick,
+        shape = frameShape,
+        modifier = modifier.size(AVATAR_SIZE).semantics { contentDescription = "Profile: ${profile.name}" },
+    ) { focused ->
         Box(
-            Modifier.size(25.dp).background(if (focused) Color.White else OverwatchColors.Accent, CircleShape),
+            Modifier.size(AVATAR_SIZE).background(if (focused) Color.White else accent, frameShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text("O", color = if (focused) OverwatchColors.Accent else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            AvatarTile(profile, AVATAR_SIZE - AVATAR_FRAME * 2)
         }
     }
 }

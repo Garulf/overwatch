@@ -37,6 +37,7 @@ import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.episodePath
+import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private val CARD_WIDTH = 190.dp
@@ -94,6 +95,7 @@ fun EpisodeCard(
 
 @Composable
 private fun NewTag(modifier: Modifier) {
+    val accent = LocalAccent.current
     Text(
         text = "NEW",
         color = OverwatchColors.Text,
@@ -101,7 +103,7 @@ private fun NewTag(modifier: Modifier) {
         fontWeight = FontWeight.ExtraBold,
         letterSpacing = 0.1.sp,
         modifier = modifier
-            .background(OverwatchColors.Accent, RoundedCornerShape(2.dp))
+            .background(accent, RoundedCornerShape(2.dp))
             .padding(horizontal = 3.dp, vertical = 2.dp),
     )
 }

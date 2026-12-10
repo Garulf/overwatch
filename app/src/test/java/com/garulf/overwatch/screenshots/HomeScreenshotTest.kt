@@ -20,6 +20,7 @@ import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
@@ -214,6 +215,8 @@ class HomeScreenshotTest {
                     backdropLoader = BackdropArtLoader(context, imageLoader, worker = Dispatchers.Unconfined),
                     overlayOpen = false,
                     onShellEvent = {},
+                    profile = OWNER_SEED,
+                    onOpenProfiles = {},
                 )
             }
         }

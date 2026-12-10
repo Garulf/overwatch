@@ -48,10 +48,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.remember
 import com.garulf.overwatch.apps.setHidden
+import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.shell.ProfileChangeEffect
 import com.garulf.overwatch.shell.ProfileStores
+import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.color
 import androidx.compose.foundation.background
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
@@ -116,10 +120,14 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().background(OverwatchColors.Background))
                 } else {
                     ProfileChangeEffect(profile, ::onProfileChanged)
-                    key(profile.value) {
-                        CompositionLocalProvider(LocalViewModelStoreOwner provides profileStores.owner(profile)) {
-                            DisposableEffect(profile) { onDispose { profileStores.release(profile) } }
-                            ProfileContent(profile)
+                    val profiles by container.settingsStore.profiles.collectAsStateWithLifecycle(listOf(OWNER_SEED))
+                    val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
+                    CompositionLocalProvider(LocalAccent provides person.accent.color) {
+                        key(profile.value) {
+                            CompositionLocalProvider(LocalViewModelStoreOwner provides profileStores.owner(profile)) {
+                                DisposableEffect(profile) { onDispose { profileStores.release(profile) } }
+                                ProfileContent(profile, person)
+                            }
                         }
                     }
                 }
@@ -144,7 +152,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ProfileContent(profile: ProfileId) {
+    private fun ProfileContent(profile: ProfileId, person: Profile) {
         val shell = viewModel
         val openPage = remember(shell) { { page: Page -> shell.dispatch(ShellEvent.OpenPage(page)) } }
         val message by settingsMessage.text.collectAsStateWithLifecycle()
@@ -161,6 +169,8 @@ class MainActivity : ComponentActivity() {
                         backdropLoader = container.backdropArtLoader,
                         overlayOpen = overlayOpen,
                         onShellEvent = shell::dispatch,
+                        profile = person,
+                        onOpenProfiles = {},
                         onShelfReady = ::onShelfReady,
                     )
                 },

@@ -52,6 +52,7 @@ import com.garulf.overwatch.ui.FocusedFill
 import com.garulf.overwatch.ui.SwitchThumb
 import com.garulf.overwatch.ui.focusedRowStyle
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private val SelectedFill = Color(0xFF24313F)
@@ -167,7 +168,7 @@ private fun CategoryItem(
         contentAlignment = Alignment.CenterStart,
     ) {
         if (selected) {
-            Box(Modifier.align(Alignment.CenterStart).size(width = 2.5.dp, height = 16.dp).background(OverwatchColors.Accent))
+            Box(Modifier.align(Alignment.CenterStart).size(width = 2.5.dp, height = 16.dp).background(LocalAccent.current))
         }
         Text(
             category.label,

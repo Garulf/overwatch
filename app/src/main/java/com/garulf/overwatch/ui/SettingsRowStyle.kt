@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 val FocusedFill = Color(0xFF3A4654)
@@ -27,7 +28,7 @@ fun SwitchThumb(on: Boolean) {
     Box(
         modifier = Modifier
             .size(width = 28.dp, height = 15.dp)
-            .background(if (on) OverwatchColors.Accent else OverwatchColors.Deep, CircleShape)
+            .background(if (on) LocalAccent.current else OverwatchColors.Deep, CircleShape)
             .padding(2.dp),
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
     ) {

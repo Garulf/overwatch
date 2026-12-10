@@ -8,12 +8,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalAccent
 
 @Composable
 fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
     if (fraction <= 0f) return
     Box(modifier.fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = 0.55f))) {
-        Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(OverwatchColors.Accent))
+        Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(LocalAccent.current))
     }
 }

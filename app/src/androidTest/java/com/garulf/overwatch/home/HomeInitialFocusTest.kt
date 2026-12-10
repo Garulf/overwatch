@@ -42,6 +42,8 @@ class HomeInitialFocusTest {
                 backdropLoader = BackdropArtLoader(context, imageLoader),
                 overlayOpen = false,
                 onShellEvent = {},
+                profile = null,
+                onOpenProfiles = {},
             )
         }
         rule.waitForIdle()

@@ -83,6 +83,8 @@ class QuickAccessFocusTest {
                 backdropLoader = BackdropArtLoader(context, imageLoader),
                 overlayOpen = overlayOpen,
                 onShellEvent = viewModel::dispatch,
+                profile = null,
+                onOpenProfiles = {},
             )
         }
         rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }

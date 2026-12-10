@@ -57,6 +57,7 @@ import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.ui.FlatCrossfade
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.QuickTab
+import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.flow.StateFlow
@@ -78,6 +79,8 @@ fun HomeScreen(
     backdropLoader: BackdropArtLoader,
     overlayOpen: Boolean,
     onShellEvent: (ShellEvent) -> Unit,
+    profile: Profile?,
+    onOpenProfiles: () -> Unit,
     onShelfReady: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -223,6 +226,8 @@ fun HomeScreen(
                 openFromTopBar(notificationsFocus, ShellEvent.OpenQuickAccess(QuickTab.NOTIFICATIONS))
             },
             onWeather = { openFromTopBar(weatherFocus, ShellEvent.OpenQuickAccess(QuickTab.WEATHER)) },
+            profile = profile,
+            onProfiles = onOpenProfiles,
             modifier = Modifier.onFocusChanged { if (it.hasFocus) zone = FocusZone.TOP_BAR },
         )
         MessageBar(state.message, Modifier.align(Alignment.BottomCenter))

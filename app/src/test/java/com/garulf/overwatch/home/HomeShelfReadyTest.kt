@@ -65,6 +65,8 @@ class HomeShelfReadyTest {
                     backdropLoader = BackdropArtLoader(context, imageLoader, worker = Dispatchers.Unconfined),
                     overlayOpen = false,
                     onShellEvent = {},
+                    profile = null,
+                    onOpenProfiles = {},
                     onShelfReady = onShelfReady,
                 )
             }

@@ -63,6 +63,7 @@ import com.garulf.overwatch.youtube.ui.VideoPortraitArt
 import com.garulf.overwatch.youtube.ui.VideoThumb
 import com.garulf.overwatch.ui.ProgressBar
 import com.garulf.overwatch.ui.ART_CORNER
+import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.focusOutline
 import com.garulf.overwatch.ui.theme.FOCUS_MS
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -241,6 +242,7 @@ private fun BoxScope.MediaHeroArt(item: PlexItem, title: String, imageLoader: Im
 
 @Composable
 private fun NewTag(text: String, modifier: Modifier) {
+    val accent = LocalAccent.current
     Text(
         text = text,
         color = Color.White,
@@ -249,7 +251,7 @@ private fun NewTag(text: String, modifier: Modifier) {
         letterSpacing = 0.1.em,
         maxLines = 1,
         modifier = modifier
-            .background(OverwatchColors.Accent, RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+            .background(accent, RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }

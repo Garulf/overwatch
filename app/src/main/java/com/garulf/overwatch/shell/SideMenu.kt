@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 val SIDE_MENU_WIDTH = 178.dp
@@ -101,7 +102,7 @@ private fun MenuRow(item: MenuItem, selected: Boolean, onClick: () -> Unit, modi
                     .fillMaxHeight()
                     .padding(vertical = 8.dp)
                     .width(3.dp)
-                    .background(OverwatchColors.Accent, RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)),
+                    .background(LocalAccent.current, RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)),
             )
         }
         Text(

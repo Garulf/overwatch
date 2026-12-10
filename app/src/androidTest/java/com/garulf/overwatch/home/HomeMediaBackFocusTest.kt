@@ -71,6 +71,8 @@ class HomeMediaBackFocusTest {
                         backdropLoader = BackdropArtLoader(context, imageLoader),
                         overlayOpen = overlayOpen,
                         onShellEvent = shell::dispatch,
+                        profile = null,
+                        onOpenProfiles = {},
                     )
                 },
                 apps = {},
