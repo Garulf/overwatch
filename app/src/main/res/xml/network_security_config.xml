@@ -5,5 +5,7 @@
         <domain includeSubdomains="true">plex.tv</domain>
         <domain includeSubdomains="true">plex.direct</domain>
         <domain includeSubdomains="true">open-meteo.com</domain>
+        <domain includeSubdomains="true">api.steampowered.com</domain>
+        <domain includeSubdomains="true">steamstatic.com</domain>
     </domain-config>
 </network-security-config>
