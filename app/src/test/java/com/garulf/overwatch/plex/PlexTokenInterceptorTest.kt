@@ -1,6 +1,7 @@
 package com.garulf.overwatch.plex
 
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
@@ -85,5 +86,29 @@ class PlexTokenInterceptorTest {
         val request = Request.Builder().url(server.url("/")).header("X-Plex-Token", "test-server-token").build()
         api.newCall(request).execute().use { assertEquals(302, it.code) }
         assertEquals(0, other.requestCount)
+    }
+
+    @Test
+    fun steamCdnRequestsNeverGetPlexHeaders() {
+        val steam = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/440/header.jpg".toHttpUrl()
+        val seen = mutableListOf<Request>()
+        val chain = java.lang.reflect.Proxy.newProxyInstance(
+            javaClass.classLoader,
+            arrayOf(okhttp3.Interceptor.Chain::class.java),
+        ) { _, method, args ->
+            when (method.name) {
+                "request" -> Request.Builder().url(steam).build()
+                "proceed" -> {
+                    seen += args!![0] as Request
+                    null
+                }
+                else -> error("unexpected ${method.name}")
+            }
+        } as okhttp3.Interceptor.Chain
+        PlexTokenInterceptor({ current }, { extras }).intercept(chain)
+        val forwarded = seen.single()
+        assertNull(forwarded.header("X-Plex-Token"))
+        assertNull(forwarded.header("X-Plex-Client-Identifier"))
+        assertNull(forwarded.header("X-Plex-Product"))
     }
 }
