@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,10 @@ class SplitModalState {
 
     fun open(modal: SplitModal) {
         open = modal
+    }
+
+    fun reset() {
+        open = null
     }
 
     fun close() {
@@ -112,6 +117,7 @@ fun <P, A> SplitModals(
     onPick: (P) -> Unit,
     onAction: (A) -> Unit,
 ) {
+    DisposableEffect(modals) { onDispose(modals::reset) }
     when (modals.open) {
         SplitModal.CHOICES -> ChoiceModal(
             title = choicesTitle,

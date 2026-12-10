@@ -3,6 +3,9 @@ package com.garulf.overwatch.ui.split
 import android.app.Application
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onRoot
@@ -149,5 +152,26 @@ class SplitModalsTest {
         compose.waitForIdle()
         compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertExists()
         assertEquals(1, compose.onAllNodes(isRoot()).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun modalDoesNotReopenWhenItsHostLeavesAndReturns() {
+        var present by mutableStateOf(true)
+        compose.setContent {
+            val modals = rememberSplitModalState()
+            Box {
+                GearButton(modals)
+                if (present) SplitModals(ui(), "Play from", "Team Fortress 2", modals, onPick = {}, onAction = {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(SPLIT_GEAR_TAG).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertExists()
+        present = false
+        compose.waitForIdle()
+        present = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 }
