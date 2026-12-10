@@ -93,7 +93,10 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
                 onClick = { editing = if (editing == profile.id.value) null else profile.id.value },
             )
             if (editing == profile.id.value) {
-                ProfileEditor(profile, unlocked, actions, onRemoved = { editing = null })
+                ProfileEditor(profile, unlocked, actions, onRemoved = {
+                    editing = null
+                    addRefocus.pending = true
+                })
             }
         }
     }
@@ -142,8 +145,6 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
 private fun PickerRule.next() = PickerRule.entries[(ordinal + 1) % PickerRule.entries.size]
 
 private fun AvatarArt.next() = AvatarArt.entries[(ordinal + 1) % AvatarArt.entries.size]
-
-private fun AccentColor.next() = AccentColor.entries[(ordinal + 1) % AccentColor.entries.size]
 
 private enum class AfterCurrentPin { CHANGE, REMOVE }
 

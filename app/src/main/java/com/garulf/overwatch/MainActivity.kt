@@ -83,6 +83,7 @@ import com.garulf.overwatch.profile.ui.AfterPick
 import com.garulf.overwatch.profile.ui.PickerState
 import com.garulf.overwatch.profile.ui.PickerViewModel
 import com.garulf.overwatch.profile.ui.ProfilePicker
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -95,7 +96,7 @@ class MainActivity : ComponentActivity() {
 
     private val profileStores: ProfileStores by viewModels()
 
-    private val pickerViewModel: PickerViewModel by viewModels { container.pickerViewModelFactory(::switchTo) }
+    private val pickerViewModel: PickerViewModel by viewModels { container.pickerViewModelFactory() }
 
     /** Set when the picker finishes with ADD_PERSON; Settings > Profiles reads it to start adding a person. */
     internal var pendingAddPerson by mutableStateOf(false)
@@ -109,6 +110,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private var pendingSettingsCategory by mutableStateOf<SettingsCategory?>(null)
+
+    private var settingsRequests by mutableIntStateOf(0)
 
     private val pageStores = PageStores()
 
@@ -131,6 +134,9 @@ class MainActivity : ComponentActivity() {
                     openSettingsCategory(SettingsCategory.PROFILES)
                 }
             }
+        }
+        lifecycleScope.launch {
+            pickerViewModel.switched.collect(::showSwitched)
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -174,9 +180,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun switchTo(id: ProfileId) {
-        viewModel.dispatch(ShellEvent.ProfileSwitched)
-        container.profileRepository.switchTo(id)
+    private fun showSwitched(id: ProfileId) {
         val name = pickerViewModel.profiles.value.firstOrNull { it.id == id }?.name ?: return
         settingsMessage.show("Switched to $name. Apps like YouTube and Plex stay signed in as before.")
     }
@@ -319,16 +323,18 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun SettingsHost(profile: ProfileId, onOpenMenu: () -> Unit) {
-        val initialCategory = remember { pendingSettingsCategory ?: SettingsCategory.PROFILES }
-        val openAddOnStart = remember { pendingAddPerson }
-        LaunchedEffect(Unit) {
+        val requests = settingsRequests
+        val wakes by pickerViewModel.wakePickerCount.collectAsStateWithLifecycle()
+        val initialCategory = remember(requests) { pendingSettingsCategory ?: SettingsCategory.PROFILES }
+        val openAddOnStart = remember(requests) { pendingAddPerson }
+        LaunchedEffect(requests) {
             pendingSettingsCategory = null
             pendingAddPerson = false
         }
         val settings by container.settingsStore.settings.collectAsStateWithLifecycle(initialValue = null)
         val hiddenApps by remember(profile) { hiddenAppsFlow(profile) }.collectAsStateWithLifecycle(emptyList())
         val current = settings ?: return
-        val actions = remember(profile, onOpenMenu) {
+        val actions = remember(profile, onOpenMenu, openAddOnStart) {
             val share = ShareActions(
                 lanIp = { lanIpv4(this@MainActivity) },
                 exportText = container.backupManager::exportText,
@@ -394,7 +400,9 @@ class MainActivity : ComponentActivity() {
                 ),
             )
         }
-        SettingsScreen(current, hiddenApps, container.imageLoader, actions, initialCategory)
+        key(requests) {
+            SettingsScreen(current, hiddenApps, container.imageLoader, actions, initialCategory, ownerLockGeneration = wakes)
+        }
     }
 
     private fun profilesActions(profile: ProfileId, openAddOnStart: Boolean): ProfilesActions {
@@ -432,6 +440,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openSettingsCategory(category: SettingsCategory) {
         pendingSettingsCategory = category
+        settingsRequests++
         viewModel.dispatch(ShellEvent.Choose(MenuItem.SETTINGS))
     }
 

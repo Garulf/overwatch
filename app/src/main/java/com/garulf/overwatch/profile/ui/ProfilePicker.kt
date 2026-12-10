@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
@@ -136,7 +137,7 @@ private fun initialFocusId(state: PickerState, profiles: List<Profile>, active: 
 
 private fun hintShowsBack(state: PickerState) = when (state) {
     is PickerState.Choosing -> state.dismissible
-    is PickerState.EnteringPin -> true
+    is PickerState.EnteringPin -> state.dismissible
     else -> false
 }
 
@@ -173,6 +174,7 @@ private fun ProfileTile(profile: Profile, selectable: Boolean, requester: FocusR
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

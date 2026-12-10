@@ -1,6 +1,7 @@
 package com.garulf.overwatch.settings.ui
 
 import android.app.Application
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -121,6 +122,74 @@ class OwnerGateTest {
         renderSettings(listOf(OWNER_SEED.copy(pinHash = hash), kid), OWNER_SEED.copy(pinHash = hash))
         compose.onNodeWithText("Wi-Fi").assertExists()
         compose.onNodeWithText("Owner \u00B7 owner, all settings unlocked").assertExists()
+    }
+
+    private fun renderLiveSettings(
+        profiles: kotlinx.coroutines.flow.Flow<List<Profile>>,
+        active: androidx.compose.runtime.State<ProfileId>,
+        lockGeneration: androidx.compose.runtime.State<Int>,
+        initialCategory: SettingsCategory = SettingsCategory.DEVICE,
+    ) {
+        compose.setContent {
+            OverwatchTheme {
+                val actions = SettingsActions(
+                    setUnit = {}, setLocation = {}, setLowEffects = {}, searchPlaces = { emptyList() },
+                    unhide = {}, launchSettings = {}, openMenu = {},
+                    profiles = ProfilesActions.Unavailable.copy(
+                        profiles = profiles,
+                        active = active.value,
+                        checkPin = { _, _ -> PinCheck.Ok },
+                    ),
+                )
+                SettingsScreen(
+                    settings = LauncherSettings(null, TemperatureUnit.CELSIUS, false),
+                    hiddenApps = emptyList(),
+                    imageLoader = ImageLoader.Builder(compose.activity).build(),
+                    actions = actions,
+                    initialCategory = initialCategory,
+                    ownerLockGeneration = lockGeneration.value,
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun unlockWithOwnerPin() {
+        compose.onNodeWithText("Ask the owner to unlock").performClick()
+        compose.waitForIdle()
+        enter(1, 2, 3, 4)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Wi-Fi") == 1 }
+    }
+
+    @Test
+    fun gatedCategoryIsLockedUntilProfilesLoad() {
+        val loaded = kotlinx.coroutines.flow.MutableSharedFlow<List<Profile>>()
+        renderLiveSettings(loaded, mutableStateOf(kid.id), mutableStateOf(0))
+        compose.onNodeWithText("Wi-Fi").assertDoesNotExist()
+        compose.onNodeWithText("Owner \u00B7 owner, all settings unlocked").assertDoesNotExist()
+    }
+
+    @Test
+    fun ownerUnlockResetsWhenTheWakePickerShows() {
+        val wakes = mutableStateOf(0)
+        renderLiveSettings(flowOf(listOf(OWNER_SEED.copy(pinHash = hash), kid)), mutableStateOf(kid.id), wakes)
+        unlockWithOwnerPin()
+        wakes.value++
+        compose.waitForIdle()
+        compose.onNodeWithText("Wi-Fi").assertDoesNotExist()
+        compose.onNodeWithText("Ask the owner to unlock").assertExists()
+    }
+
+    @Test
+    fun ownerUnlockResetsWhenTheActiveProfileChanges() {
+        val other = kid.copy(id = ProfileId("p00000003"), name = "Test Person")
+        val active = mutableStateOf(kid.id)
+        renderLiveSettings(flowOf(listOf(OWNER_SEED.copy(pinHash = hash), kid, other)), active, mutableStateOf(0))
+        unlockWithOwnerPin()
+        active.value = other.id
+        compose.waitForIdle()
+        compose.onNodeWithText("Wi-Fi").assertDoesNotExist()
+        compose.onNodeWithText("Ask the owner to unlock").assertExists()
     }
 
     @Test

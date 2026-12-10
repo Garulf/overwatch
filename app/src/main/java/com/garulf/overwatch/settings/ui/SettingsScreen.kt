@@ -89,16 +89,18 @@ fun SettingsScreen(
     imageLoader: ImageLoader,
     actions: SettingsActions,
     initialCategory: SettingsCategory = SettingsCategory.PROFILES,
+    ownerLockGeneration: Int = 0,
 ) {
     var selected by remember { mutableStateOf(initialCategory) }
     val rowsFocus = remember { FocusRequester() }
-    val profiles by actions.profiles.profiles.collectAsState(listOf(OWNER_SEED))
+    val loadedProfiles by actions.profiles.profiles.collectAsState(initial = null as List<Profile>?)
+    val profiles = loadedProfiles.orEmpty()
     val activeId = actions.profiles.active
     val active = profiles.firstOrNull { it.id == activeId } ?: OWNER_SEED
     val owner = profiles.firstOrNull { it.id.isOwner } ?: OWNER_SEED
-    var ownerUnlocked by remember { mutableStateOf(false) }
+    var ownerUnlocked by remember(activeId, ownerLockGeneration) { mutableStateOf(false) }
     var refocusRows by remember { mutableStateOf(false) }
-    val unlocked = ownerUnlocked || active.id.isOwner || !owner.hasPin
+    val unlocked = loadedProfiles != null && (ownerUnlocked || active.id.isOwner || !owner.hasPin)
     LaunchedEffect(refocusRows) {
         if (!refocusRows) return@LaunchedEffect
         withFrameNanos {}
@@ -108,7 +110,7 @@ fun SettingsScreen(
 
     Column(Modifier.fillMaxSize().padding(start = 20.dp, top = 24.dp)) {
         Text("Settings", color = OverwatchColors.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text(settingsHeader(active, owner.hasPin), color = OverwatchColors.Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(if (loadedProfiles == null) "" else settingsHeader(active, owner.hasPin), color = OverwatchColors.Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
         Row(Modifier.fillMaxSize().padding(top = 14.dp)) {
             CategoryColumn(
                 selected = selected,
@@ -126,7 +128,9 @@ fun SettingsScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(start = 24.dp, end = 48.dp, bottom = 60.dp),
             ) {
-                if (selected.gated && !unlocked) {
+                if (loadedProfiles == null && selected.gated) {
+                    Unit
+                } else if (selected.gated && !unlocked) {
                     OwnerGatePane(
                         ownerName = owner.name,
                         check = { pin -> actions.profiles.checkPin(owner.id, pin) },
@@ -248,7 +252,7 @@ private fun AppearancePane(settings: LauncherSettings, actions: SettingsActions,
     )
 }
 
-private fun AccentColor.next() = AccentColor.entries[(ordinal + 1) % AccentColor.entries.size]
+internal fun AccentColor.next() = AccentColor.entries[(ordinal + 1) % AccentColor.entries.size]
 
 @Composable
 private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsActions, active: Profile) {

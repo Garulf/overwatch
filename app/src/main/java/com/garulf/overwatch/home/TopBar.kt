@@ -80,6 +80,7 @@ fun TopBar(
     profile: Profile?,
     onProfiles: () -> Unit,
     modifier: Modifier = Modifier,
+    profileFocus: FocusRequester = remember { FocusRequester() },
 ) {
     val down = Modifier.focusProperties { this.down = downFocus }
     Row(
@@ -102,7 +103,7 @@ fun TopBar(
         Box(Modifier.widthIn(min = 26.dp), contentAlignment = Alignment.Center) { Glyph(networkIcon(network)) }
         WeatherItem(weather, onWeather, down.focusRequester(weatherFocus))
         Clock(now, Modifier.padding(start = 5.dp, end = 11.dp))
-        if (profile != null) Avatar(profile, onProfiles, down)
+        if (profile != null) Avatar(profile, onProfiles, down.focusRequester(profileFocus))
     }
 }
 

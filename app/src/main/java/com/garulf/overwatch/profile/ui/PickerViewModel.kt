@@ -57,12 +57,19 @@ class PickerViewModel(
     private val mutableAfterPick = MutableSharedFlow<AfterPick>(extraBufferCapacity = 1)
     val afterPick: SharedFlow<AfterPick> = mutableAfterPick
 
+    private val mutableSwitched = MutableSharedFlow<ProfileId>(extraBufferCapacity = 1)
+    val switched: SharedFlow<ProfileId> = mutableSwitched
+
+    private val mutableWakePickerCount = MutableStateFlow(0)
+    val wakePickerCount: StateFlow<Int> = mutableWakePickerCount
+
     private val buffer = StringBuilder()
+    private var lockedProfile: ProfileId? = null
     private var lockedUntil = 0L
     private var ready = CompletableDeferred<Unit>()
 
     fun open(dismissible: Boolean = true, focus: ProfileId? = null) {
-        if (mutableState.value is PickerState.Switching) return
+        if (mutableState.value != PickerState.Hidden) return
         buffer.clear()
         mutableState.value = PickerState.Choosing(dismissible, focus)
     }
@@ -85,7 +92,7 @@ class PickerViewModel(
 
     fun digit(d: Int) {
         val entering = mutableState.value as? PickerState.EnteringPin ?: return
-        if (entering.busy || d !in 0..9 || clock() < lockedUntil || buffer.length >= PIN_LENGTH) return
+        if (entering.busy || d !in 0..9 || isLocked(entering.profile.id) || buffer.length >= PIN_LENGTH) return
         buffer.append(d)
         mutableState.value = entering.copy(digits = buffer.length, message = null, busy = buffer.length == PIN_LENGTH)
         if (buffer.length == PIN_LENGTH) check(entering.profile, buffer.toString())
@@ -115,14 +122,22 @@ class PickerViewModel(
     }
 
     fun checkWake() {
-        if (mutableState.value != PickerState.Hidden) return
         viewModelScope.launch {
-            if (wake() && mutableState.value == PickerState.Hidden) open(dismissible = false, focus = active.value)
+            if (wake()) showWakePicker()
         }
     }
 
+    private fun showWakePicker() {
+        buffer.clear()
+        mutableState.value = PickerState.Choosing(dismissible = false, focus = active.value)
+        mutableWakePickerCount.value++
+    }
+
+    private fun isLocked(profile: ProfileId) = lockedProfile == profile && clock() < lockedUntil
+
     private fun start(profile: Profile, then: AfterPick, dismissible: Boolean) {
         buffer.clear()
+        if (lockedProfile != profile.id) lockedUntil = 0L
         if (profile.hasPin) {
             mutableState.value = PickerState.EnteringPin(profile, 0, null, false, dismissible, then)
         } else {
@@ -139,6 +154,7 @@ class PickerViewModel(
                 PinCheck.Ok -> proceed(profile.id, entering.then)
                 PinCheck.Wrong -> mutableState.value = entering.copy(digits = 0, message = "Wrong PIN.", busy = false)
                 is PinCheck.Locked -> {
+                    lockedProfile = profile.id
                     lockedUntil = result.untilMs
                     mutableState.value = entering.copy(digits = 0, message = lockMessage(result.untilMs, clock()), busy = false)
                 }
@@ -156,11 +172,12 @@ class PickerViewModel(
         viewModelScope.launch {
             try {
                 switchTo(target)
+                mutableSwitched.tryEmit(target)
                 withTimeoutOrNull(readyTimeoutMs) { ready.await() }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
             }
-            finish(then)
+            if (mutableState.value is PickerState.Switching) finish(then)
         }
     }
 

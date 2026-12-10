@@ -95,6 +95,7 @@ fun HomeScreen(
     val capsuleFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
     val notificationsFocus = remember { FocusRequester() }
+    val profileFocus = remember { FocusRequester() }
     val weatherFocus = remember { FocusRequester() }
     var overlayOpener by remember { mutableStateOf<FocusRequester?>(null) }
     val openFromTopBar = { opener: FocusRequester, event: ShellEvent ->
@@ -227,7 +228,11 @@ fun HomeScreen(
             },
             onWeather = { openFromTopBar(weatherFocus, ShellEvent.OpenQuickAccess(QuickTab.WEATHER)) },
             profile = profile,
-            onProfiles = onOpenProfiles,
+            profileFocus = profileFocus,
+            onProfiles = {
+                overlayOpener = profileFocus
+                onOpenProfiles()
+            },
             modifier = Modifier.onFocusChanged { if (it.hasFocus) zone = FocusZone.TOP_BAR },
         )
         MessageBar(state.message, Modifier.align(Alignment.BottomCenter))

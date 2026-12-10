@@ -241,12 +241,12 @@ class AppContainer(val context: Context) {
         show
     }
 
-    fun pickerViewModelFactory(switchTo: suspend (ProfileId) -> Unit) = PickerViewModel.Factory {
+    fun pickerViewModelFactory() = PickerViewModel.Factory {
         PickerViewModel(
             profiles = settingsStore.profiles,
             active = profileSession.active,
             pins = pinGate,
-            switchTo = switchTo,
+            switchTo = profileRepository::switchTo,
             wake = ::checkWake,
             clock = System::currentTimeMillis,
         )
