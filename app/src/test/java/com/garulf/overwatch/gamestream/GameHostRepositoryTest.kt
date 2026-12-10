@@ -5,10 +5,13 @@ import com.garulf.overwatch.data.HostAppEntity
 import java.io.File
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -48,8 +51,9 @@ class GameHostRepositoryTest {
         var onInfo: (Pairing?) -> ServerInfo = { throw IOException("down") }
         var apps: List<HostApp> = emptyList()
         var appsFailure: IOException? = null
-        var art: (String) -> ByteArray = { "art-$it".toByteArray() }
+        var art: suspend (String) -> ByteArray = { "art-$it".toByteArray() }
         var infoGate: CompletableDeferred<Unit>? = null
+        var infoDelayMs = 0L
         val infoPairings = mutableListOf<Pairing?>()
         var appListCalls = 0
         val assetCalls = mutableListOf<String>()
@@ -58,6 +62,7 @@ class GameHostRepositoryTest {
         override suspend fun serverInfo(host: GameHostConfig, pairing: Pairing?): ServerInfo {
             infoPairings += pairing
             infoGate?.await()
+            if (infoDelayMs > 0) delay(infoDelayMs)
             return onInfo(pairing)
         }
 
@@ -214,10 +219,76 @@ class GameHostRepositoryTest {
     @Test
     fun tlsFailureFallsBackToHttpUnpaired() = runTest {
         val s = setup(paired = true)
-        s.api.onInfo = { if (it != null) throw SSLHandshakeException("bad cert") else info() }
+        s.api.onInfo = { if (it != null) throw SSLHandshakeException("bad cert").apply { initCause(CertificateException("pin")) } else info() }
         val state = s.repo.check() as HostState.Awake
         assertFalse(state.paired)
         assertEquals(listOf<Pairing?>(pairing, null), s.api.infoPairings)
+    }
+
+    @Test
+    fun serverInfo401FallsBackToHttpUnpaired() = runTest {
+        val s = setup(paired = true)
+        s.api.onInfo = { if (it != null) throw GameStreamStatusException(401) else info() }
+        val state = s.repo.check() as HostState.Awake
+        assertFalse(state.paired)
+        assertEquals(listOf<Pairing?>(pairing, null), s.api.infoPairings)
+        runCurrent()
+        assertEquals(0, s.api.appListCalls)
+    }
+
+    @Test
+    fun transientSslErrorIsNotUnpaired() = runTest {
+        val s = setup(paired = true)
+        s.api.onInfo = { throw SSLException("Connection reset") }
+        assertEquals(HostState.Asleep, s.repo.check())
+        assertEquals(listOf<Pairing?>(pairing), s.api.infoPairings)
+    }
+
+    @Test
+    fun otherStatusErrorsAreNotUnpaired() = runTest {
+        val s = setup(paired = true)
+        s.api.onInfo = { throw GameStreamStatusException(500) }
+        assertEquals(HostState.Asleep, s.repo.check())
+        assertEquals(listOf<Pairing?>(pairing), s.api.infoPairings)
+    }
+
+    @Test
+    fun httpFallbackLearnsOnlyNameAndMac() = runTest {
+        val s = setup(config = base, paired = true)
+        s.api.onInfo = { if (it != null) throw GameStreamStatusException(401) else info(uniqueId = "other-host").copy(httpsPort = 1234) }
+        s.repo.check()
+        assertEquals(base.copy(name = "testhost", mac = mac), s.config.value)
+    }
+
+    @Test
+    fun wakeTimeoutCountsProbeTimeToo() = runTest {
+        val s = setup()
+        s.api.infoDelayMs = 2_000
+        assertFalse(s.repo.wakeAndWait())
+        assertEquals(120_000L, testScheduler.currentTime)
+        assertEquals(HostState.Asleep, s.repo.state.value)
+    }
+
+    @Test
+    fun canWakeRejectsMalformedMac() = runTest {
+        val s = setup(config = base.copy(mac = "not-a-mac"))
+        assertFalse(s.repo.canWake.value)
+    }
+
+    @Test
+    fun forgetAppsWaitsForRefreshInFlight() = runTest {
+        val s = setup(paired = true)
+        s.api.apps = listOf(HostApp("1", "Desktop", false))
+        s.api.art = { delay(1_000); "art".toByteArray() }
+        val refresh = launch { s.repo.refreshApps() }
+        runCurrent()
+        val forget = launch { s.repo.forgetApps() }
+        advanceTimeBy(500)
+        assertFalse(forget.isCompleted)
+        refresh.join()
+        forget.join()
+        assertEquals(emptyList<HostAppEntity>(), s.dao.observe(hostId).first())
+        assertFalse(File(artDir, hostId).exists())
     }
 
     @Test

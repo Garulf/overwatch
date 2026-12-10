@@ -21,8 +21,10 @@ private val MAC_PLAIN = Regex("^[0-9a-fA-F]{12}$")
 private val MAC_COLONS = Regex("^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$")
 private val MAC_DASHES = Regex("^([0-9a-fA-F]{2}-){5}[0-9a-fA-F]{2}$")
 
+fun isValidMac(mac: String) = MAC_PLAIN.matches(mac) || MAC_COLONS.matches(mac) || MAC_DASHES.matches(mac)
+
 fun magicPacket(mac: String): ByteArray {
-    require(MAC_PLAIN.matches(mac) || MAC_COLONS.matches(mac) || MAC_DASHES.matches(mac)) { "Not a MAC address" }
+    require(isValidMac(mac)) { "Not a MAC address" }
     val digits = mac.filter { it != ':' && it != '-' }
     val macBytes = ByteArray(MAC_BYTES) { digits.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
     val header = ByteArray(MAC_BYTES) { 0xFF.toByte() }

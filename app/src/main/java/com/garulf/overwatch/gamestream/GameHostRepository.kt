@@ -24,13 +24,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
+import java.security.cert.CertificateException
 import javax.net.ssl.SSLException
+import javax.net.ssl.SSLPeerUnverifiedException
 
 const val HOST_APPS_MAX_AGE_MS = 10 * 60_000L
 
 private const val TAG = "GameHostRepository"
+private const val STATUS_UNAUTHORIZED = 401
 private const val WAKE_TIMEOUT_MS = 120_000L
 private const val WAKE_POLL_MS = 3_000L
 private val SAFE_NAME = Regex("^[0-9A-Za-z_-]{1,64}$")
@@ -86,7 +90,7 @@ class GameHostRepository(
     override val state: StateFlow<HostState> = mutableState
 
     override val canWake: StateFlow<Boolean> = config
-        .map { it != null && it.address.isNotBlank() && !it.mac.isNullOrBlank() }
+        .map { it != null && it.address.isNotBlank() && it.mac?.let(::isValidMac) == true }
         .stateIn(scope, SharingStarted.Eagerly, false)
 
     override val apps: Flow<List<HostApp>?> = pairing.flatMapLatest { p ->
@@ -131,7 +135,7 @@ class GameHostRepository(
         val paired = pairing.first()
         return try {
             val (info, secure) = readServerInfo(host, paired)
-            learn(host, info)
+            learn(host, info, httpOnly = !secure && paired != null)
             HostState.Awake(info, paired = secure && paired?.hostUniqueId == info.uniqueId)
         } catch (e: CancellationException) {
             throw e
@@ -145,16 +149,23 @@ class GameHostRepository(
         if (paired == null) return api.serverInfo(host, null) to false
         return try {
             api.serverInfo(host, paired) to true
-        } catch (_: SSLException) {
+        } catch (e: SSLException) {
+            if (!e.rejectsPinnedCertificate()) throw e
+            api.serverInfo(host, null) to false
+        } catch (e: GameStreamStatusException) {
+            if (e.code != STATUS_UNAUTHORIZED) throw e
             api.serverInfo(host, null) to false
         }
     }
 
-    private suspend fun learn(host: GameHostConfig, info: ServerInfo) {
+    private fun SSLException.rejectsPinnedCertificate() =
+        this is SSLPeerUnverifiedException || generateSequence<Throwable>(this) { it.cause }.any { it is CertificateException }
+
+    private suspend fun learn(host: GameHostConfig, info: ServerInfo, httpOnly: Boolean) {
         val learned = host.copy(
             name = info.hostname.ifBlank { null } ?: host.name,
-            uniqueId = info.uniqueId.ifBlank { null } ?: host.uniqueId,
-            httpsPort = info.httpsPort,
+            uniqueId = if (httpOnly) host.uniqueId else info.uniqueId.ifBlank { null } ?: host.uniqueId,
+            httpsPort = if (httpOnly) host.httpsPort else info.httpsPort,
             mac = info.mac ?: host.mac,
         )
         if (learned == host) return
@@ -235,9 +246,11 @@ class GameHostRepository(
     override suspend fun forgetApps() {
         val ids = setOfNotNull(pairing.first()?.hostUniqueId, source.first()?.uniqueId)
         logFailures("Could not forget the host apps") {
-            ids.forEach { id ->
-                dao.clear(id)
-                artFolder(id)?.let { folder -> withContext(io) { folder.deleteRecursively() } }
+            refreshLock.withLock {
+                ids.forEach { id ->
+                    dao.clear(id)
+                    artFolder(id)?.let { folder -> withContext(io) { folder.deleteRecursively() } }
+                }
             }
         }
     }
@@ -250,18 +263,19 @@ class GameHostRepository(
         if (!sendWake(host)) return false
         mutableState.value = HostState.Waking
         try {
-            var waited = 0L
-            while (waited < timeoutMs) {
-                val result = probe(host)
-                if (result is HostState.Awake) {
-                    publish(result)
-                    return true
+            val woke = withTimeoutOrNull(timeoutMs) {
+                while (true) {
+                    val result = probe(host)
+                    if (result is HostState.Awake) {
+                        publish(result)
+                        return@withTimeoutOrNull true
+                    }
+                    delay(pollMs)
                 }
-                delay(pollMs)
-                waited += pollMs
+                false
             }
-            mutableState.value = HostState.Asleep
-            return false
+            if (woke != true) mutableState.value = HostState.Asleep
+            return woke == true
         } catch (e: CancellationException) {
             mutableState.value = before
             throw e
