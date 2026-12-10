@@ -71,7 +71,9 @@ fun parsePair(xml: String): PairResponse {
 
 private fun parseRoot(xml: String): Element {
     val root = try {
-        newBuilderFactory().newDocumentBuilder().parse(InputSource(StringReader(xml))).documentElement
+        val document = newBuilderFactory().newDocumentBuilder().parse(InputSource(StringReader(xml)))
+        if (document.doctype != null) throw GameStreamParseException(IllegalStateException("doctype not allowed"))
+        document.documentElement
     } catch (e: SAXException) {
         throw GameStreamParseException(e)
     } catch (e: ParserConfigurationException) {
@@ -83,6 +85,7 @@ private fun parseRoot(xml: String): Element {
 }
 
 private fun newBuilderFactory(): DocumentBuilderFactory = DocumentBuilderFactory.newInstance().apply {
+    isExpandEntityReferences = false
     try {
         setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
     } catch (_: ParserConfigurationException) {

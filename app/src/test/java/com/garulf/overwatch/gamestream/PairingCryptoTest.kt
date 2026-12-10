@@ -80,4 +80,12 @@ class PairingCryptoTest {
         assertArrayEquals(bytes, "00017fff8010".hexToBytes())
         assertArrayEquals(bytes, "00017FFF8010".hexToBytes())
     }
+
+    @Test
+    fun hexToBytesRejectsNonHexCharacters() {
+        listOf("zz", "0g", "+1", "-1", " 1").forEach { bad ->
+            org.junit.Assert.assertThrows(bad, IllegalArgumentException::class.java) { bad.hexToBytes() }
+        }
+        assertArrayEquals(byteArrayOf(0xAB.toByte()), "aB".hexToBytes())
+    }
 }

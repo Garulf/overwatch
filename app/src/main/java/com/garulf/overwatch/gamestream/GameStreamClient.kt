@@ -9,14 +9,19 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
 import okhttp3.tls.decodeCertificatePem
 import java.io.IOException
 import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.net.Socket
+import java.security.Principal
+import java.security.PrivateKey
+import java.security.cert.X509Certificate
 import javax.net.ssl.SSLContext
+import javax.net.ssl.X509KeyManager
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -57,7 +62,10 @@ class GameStreamClient(
         val request = request(
             host, pairing, "appasset", "appid" to appId, "AssetType" to ASSET_TYPE_BOX_ART, "AssetIdx" to "0",
         )
-        return execute(clientFor(pairing, LIST_READ_SECONDS), request) { it.bytes() }
+        return execute(clientFor(pairing, LIST_READ_SECONDS), request) { response ->
+            if (!response.isSuccessful) throw IOException("appasset answered HTTP ${response.code}")
+            response.body.bytes().also { if (!it.isImage()) throw IOException("appasset body is not an image") }
+        }
     }
 
     override suspend fun pair(
@@ -98,16 +106,17 @@ class GameStreamClient(
     }
 
     private suspend fun pinnedClient(pairing: Pairing): OkHttpClient {
-        pinnedClients[pairing.serverCertPem]?.let { return it }
         val identity = store.identity()
+        val cacheKey = identity.certificatePem() + pairing.serverCertPem
+        pinnedClients[cacheKey]?.let { return it }
         return withContext(Dispatchers.Default) {
-            pinnedClients.getOrPut(pairing.serverCertPem) { buildPinnedClient(identity, pairing) }
+            pinnedClients.getOrPut(cacheKey) { buildPinnedClient(identity, pairing) }
         }
     }
 
     private fun buildPinnedClient(identity: ClientIdentity, pairing: Pairing): OkHttpClient {
         val pinned = pairing.serverCertPem.decodeCertificatePem()
-        val keys = HandshakeCertificates.Builder().heldCertificate(identity.held()).build().keyManager
+        val keys = fixedAliasKeyManager(identity.held())
         val trust = PinnedCertTrustManager(pinned)
         val context = SSLContext.getInstance("TLS").apply { init(arrayOf(keys), arrayOf(trust), SecureRandom()) }
         return http.newBuilder()
@@ -119,14 +128,12 @@ class GameStreamClient(
     }
 
     private suspend fun <T> parseBody(client: OkHttpClient, request: Request, parse: (String) -> T): T =
-        execute(client, request) { parse(it.string()) }
+        execute(client, request) { parse(it.body.string()) }
 
-    private suspend fun <T> execute(client: OkHttpClient, request: Request, read: (okhttp3.ResponseBody) -> T): T {
+    private suspend fun <T> execute(client: OkHttpClient, request: Request, read: (Response) -> T): T {
         val response = client.newCall(request).await()
         return withContext(Dispatchers.IO) {
-            response.use {
-                read(it.body)
-            }
+            response.use { read(it) }
         }
     }
 }
@@ -142,4 +149,27 @@ private suspend fun Call.await(): Response = suspendCancellableCoroutine { conti
             continuation.resume(response) { _, value, _ -> value.close() }
         }
     })
+}
+
+private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
+private val JPEG_SIGNATURE = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
+
+private fun ByteArray.isImage() = startsWith(PNG_SIGNATURE) || startsWith(JPEG_SIGNATURE)
+
+private fun ByteArray.startsWith(prefix: ByteArray) = size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
+
+private const val IDENTITY_ALIAS = "overwatch"
+
+fun fixedAliasKeyManager(identity: HeldCertificate): X509KeyManager = object : X509KeyManager {
+    override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?) = arrayOf(IDENTITY_ALIAS)
+
+    override fun chooseClientAlias(keyType: Array<out String>?, issuers: Array<out Principal>?, socket: Socket?) = IDENTITY_ALIAS
+
+    override fun getServerAliases(keyType: String?, issuers: Array<out Principal>?): Array<String>? = null
+
+    override fun chooseServerAlias(keyType: String?, issuers: Array<out Principal>?, socket: Socket?): String? = null
+
+    override fun getCertificateChain(alias: String?): Array<X509Certificate> = arrayOf(identity.certificate)
+
+    override fun getPrivateKey(alias: String?): PrivateKey = identity.keyPair.private
 }

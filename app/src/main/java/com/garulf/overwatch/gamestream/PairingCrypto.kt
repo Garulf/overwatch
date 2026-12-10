@@ -54,7 +54,9 @@ fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it.toInt() and 
 
 fun String.hexToBytes(): ByteArray {
     require(length % 2 == 0) { "odd-length hex" }
-    return ByteArray(length / 2) { (Character.digit(this[it * 2], HEX_RADIX).shl(NIBBLE_BITS) or Character.digit(this[it * 2 + 1], HEX_RADIX)).toByte() }
+    val digits = map { Character.digit(it, HEX_RADIX) }
+    require(digits.none { it < 0 }) { "non-hex character" }
+    return ByteArray(length / 2) { (digits[it * 2].shl(NIBBLE_BITS) or digits[it * 2 + 1]).toByte() }
 }
 
 /** The signature value of the certificate itself, which the pairing hash mixes in. Java exposes no accessor for it. */

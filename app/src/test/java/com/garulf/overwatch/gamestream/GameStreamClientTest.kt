@@ -8,8 +8,8 @@ import javax.net.ssl.SSLException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -101,6 +101,49 @@ class GameStreamClientTest {
         assertNull(server.takeRequest(300, TimeUnit.MILLISECONDS))
     }
 
+    private val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3)
+
+    private suspend fun appAssetFrom(response: MockResponse): ByteArray {
+        val serverCert = HeldCertificate.Builder().commonName("testhost").build()
+        startTls(serverCert)
+        server.enqueue(response)
+        return client().appAsset(host(), Pairing("11111111-2222-3333-4444-555555555555", serverCert.certificatePem()), "1")
+    }
+
+    @Test
+    fun appAssetReturnsPngBytes() = runBlocking {
+        val bytes = appAssetFrom(MockResponse().setBody(okio.Buffer().write(pngBytes)))
+        assertTrue(bytes contentEquals pngBytes)
+    }
+
+    @Test
+    fun appAsset404IsAnIOException() = runBlocking {
+        try {
+            appAssetFrom(MockResponse().setResponseCode(404).setBody("<html>not found</html>"))
+            fail("expected IOException")
+        } catch (_: IOException) {
+        }
+    }
+
+    @Test
+    fun appAssetWithoutImageSignatureIsAnIOException() = runBlocking {
+        try {
+            appAssetFrom(MockResponse().setBody("<root status_code=\"404\"/>"))
+            fail("expected IOException")
+        } catch (_: IOException) {
+        }
+    }
+
+    @Test
+    fun keyManagerOffersTheIdentityWhateverTheServerAsksFor() {
+        val manager = fixedAliasKeyManager(identity.held())
+        val stranger = javax.security.auth.x500.X500Principal("CN=somebody else")
+        val alias = manager.chooseClientAlias(arrayOf("RSA"), arrayOf(stranger), null)
+        assertNotNull(alias)
+        assertEquals(identity.certificate, manager.getCertificateChain(alias).single())
+        assertNotNull(manager.getPrivateKey(alias))
+    }
+
     @Test
     fun hostnameMismatchAcceptedWhenPinned() = runBlocking {
         val serverCert = HeldCertificate.Builder().commonName("testhost").build()
@@ -143,12 +186,14 @@ class GameStreamClientTest {
     fun cancelAbortsPendingPair() = runBlocking {
         ServerSocket(0).use { silent ->
             val closed = java.util.concurrent.CountDownLatch(1)
+            val accepted = java.util.concurrent.CountDownLatch(1)
             val reader = Thread {
                 silent.accept().use { socket ->
                     val input = socket.getInputStream()
                     val buffer = ByteArray(4096)
                     var seen = ""
                     while (!seen.contains("\r\n\r\n")) seen += String(buffer, 0, input.read(buffer))
+                    accepted.countDown()
                     while (input.read(buffer) != -1) Unit
                     closed.countDown()
                 }
@@ -156,7 +201,7 @@ class GameStreamClientTest {
             val call = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
                 client().pair(host(httpPort = silent.localPort), listOf("phrase" to "getservercert"), waitForPin = true)
             }
-            delay(100)
+            assertTrue(withContext(Dispatchers.IO) { accepted.await(2, TimeUnit.SECONDS) })
             val started = System.nanoTime()
             call.cancel()
             withTimeout(1000) { call.join() }
