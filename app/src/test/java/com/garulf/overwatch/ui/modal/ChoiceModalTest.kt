@@ -36,6 +36,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -255,15 +256,24 @@ class ChoiceModalTest {
     }
 
     @Test
-    fun checkmarkIsTheAccentOnAFocusedRowWhenItIsDark() {
-        assertEquals(AccentColor.BLUE.color, checkmarkColor(AccentColor.BLUE.color, focused = true))
+    fun focusedCheckmarkReachesThreeToOneOnTheFocusedRowForEveryAccent() {
+        AccentColor.entries.forEach { accent ->
+            val check = checkmarkColor(accent.color, focused = true)
+            assertTrue("${accent.name} ${contrast(check, RowFocusFill)}", contrast(check, RowFocusFill) >= 3f)
+        }
     }
 
     @Test
-    fun checkmarkIsDarkenedOnAFocusedRowWhenTheAccentIsLight() {
-        val yellow = AccentColor.YELLOW.color
-        assertTrue(yellow.luminance() > 0.4f)
-        val dark = Color(0xFF101820)
-        assertEquals(lerp(yellow, dark, 0.35f), checkmarkColor(yellow, focused = true))
+    fun focusedCheckmarkStaysCloseToTheAccent() {
+        AccentColor.entries.forEach { accent ->
+            val check = checkmarkColor(accent.color, focused = true)
+            val shift = maxOf(abs(check.red - accent.color.red), abs(check.green - accent.color.green), abs(check.blue - accent.color.blue))
+            assertTrue("${accent.name} shifted $shift", shift <= 0.4f)
+        }
+    }
+
+    private fun contrast(a: Color, b: Color): Float {
+        val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending()
+        return (hi + 0.05f) / (lo + 0.05f)
     }
 }

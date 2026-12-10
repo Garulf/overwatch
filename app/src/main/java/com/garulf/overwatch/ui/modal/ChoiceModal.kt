@@ -62,8 +62,8 @@ private val GroupGap = 2.dp
 private val TitleGap = 10.dp
 private const val CANCEL_LABEL = "Cancel"
 private const val TITLE_MAX_LINES = 2
-private const val LIGHT_ACCENT_LUMINANCE = 0.4f
-private const val CHECK_DARKENING = 0.35f
+private const val MIN_CHECK_CONTRAST = 3f
+private const val DARKEN_STEPS = 20
 private const val CHECKMARK = "\u2713"
 
 private sealed interface Choice<out T> {
@@ -152,10 +152,17 @@ fun <T> ChoiceModal(
     }
 }
 
-internal fun checkmarkColor(accent: Color, focused: Boolean): Color = when {
-    !focused -> accent
-    accent.luminance() > LIGHT_ACCENT_LUMINANCE -> lerp(accent, RowFocusText, CHECK_DARKENING)
-    else -> accent
+internal fun checkmarkColor(accent: Color, focused: Boolean): Color {
+    if (!focused) return accent
+    return (0..DARKEN_STEPS).asSequence()
+        .map { step -> lerp(accent, RowFocusText, step.toFloat() / DARKEN_STEPS) }
+        .first { contrast(it, RowFocusFill) >= MIN_CHECK_CONTRAST }
+}
+
+private fun contrast(a: Color, b: Color): Float {
+    val lighter = maxOf(a.luminance(), b.luminance())
+    val darker = minOf(a.luminance(), b.luminance())
+    return (lighter + 0.05f) / (darker + 0.05f)
 }
 
 @Composable
