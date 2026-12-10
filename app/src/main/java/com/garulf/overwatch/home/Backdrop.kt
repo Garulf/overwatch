@@ -32,6 +32,7 @@ import coil3.ImageLoader
 import coil3.asDrawable
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import coil3.request.allowHardware
 import com.garulf.overwatch.apps.AppArtKey
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
@@ -99,8 +100,7 @@ class BackdropArtLoader(
     }
 
     private suspend fun drawable(key: Any): Drawable? {
-        val request = ImageRequest.Builder(context).data(key).build()
-        val result = imageLoader.execute(request) as? SuccessResult ?: return null
+        val result = imageLoader.execute(backdropRequest(context, key)) as? SuccessResult ?: return null
         val shared = result.image.asDrawable(context.resources)
         return shared.constantState?.newDrawable(context.resources)?.mutate() ?: shared
     }
@@ -127,6 +127,10 @@ class BackdropArtLoader(
         return clampGlow(Color(rgb))
     }
 }
+
+/** The art is drawn into a software Canvas to sample it, which cannot draw hardware bitmaps. */
+internal fun backdropRequest(context: Context, key: Any): ImageRequest =
+    ImageRequest.Builder(context).data(key).allowHardware(false).build()
 
 @Composable
 fun rememberBackdropArt(source: BackdropSource?, loader: BackdropArtLoader, enabled: Boolean): State<BackdropArt?> {
