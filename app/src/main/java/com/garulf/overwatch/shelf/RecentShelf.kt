@@ -3,6 +3,7 @@ package com.garulf.overwatch.shelf
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
+import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.itemKey
@@ -20,6 +21,10 @@ data class ShelfEntry(val app: LaunchableApp, val lastLaunchedAt: Long?, val pin
 
 data class MediaShelfEntry(val item: PlexItem, override val lastUsedAt: Long, val tag: String?) : ShelfItem {
     override val itemKey: String = item.itemKey
+}
+
+data class GameShelfEntry(val entry: GameEntry, override val lastUsedAt: Long) : ShelfItem {
+    override val itemKey: String = entry.key
 }
 
 const val NEW_EPISODE_TAG = "NEW EPISODE"
@@ -63,17 +68,32 @@ fun mediaShelfEntries(continueItems: List<PlexItem>, stats: List<LaunchStat>, no
     }
 }
 
+private const val GAME_WINDOW_MS = 90L * 24 * 60 * 60 * 1000
+private const val GAME_LIMIT = 10
+
+fun gameShelfEntries(games: List<GameEntry>, stats: List<LaunchStat>, now: Long, limit: Int = GAME_LIMIT): List<GameShelfEntry> {
+    val launchedAt = stats.associate { it.itemKey to it.lastLaunchedAt }
+    return games
+        .mapNotNull { game ->
+            listOfNotNull(game.steam?.lastPlayedAt, launchedAt[game.key]).maxOrNull()
+                ?.takeIf { now - it <= GAME_WINDOW_MS }
+                ?.let { GameShelfEntry(game, it) }
+        }
+        .sortedWith(compareByDescending<GameShelfEntry> { it.lastUsedAt }.thenBy { it.itemKey })
+        .take(limit)
+}
+
 private val mostRecentFirst = compareByDescending<ShelfItem> { it.lastUsedAt }
-    .thenBy { it !is MediaShelfEntry }
+    .thenBy { it is ShelfEntry }
     .thenBy { it.itemKey }
 
 /** [shelf] is [buildRecentShelf] output: pinned apps, launched apps by recency, unlaunched apps. */
-fun mixShelf(apps: List<ShelfEntry>, media: List<MediaShelfEntry>, limit: Int = 20): List<ShelfItem> {
+fun mixShelf(apps: List<ShelfEntry>, others: List<ShelfItem>, limit: Int = 20): List<ShelfItem> {
     val pinned = apps.takeWhile { it.pinned }
     val rest = apps.drop(pinned.size)
     val launched = rest.takeWhile { it.lastLaunchedAt != null }
     val unlaunched = rest.drop(launched.size)
-    return (pinned + (launched + media).sortedWith(mostRecentFirst) + unlaunched).take(limit)
+    return (pinned + (launched + others).sortedWith(mostRecentFirst) + unlaunched).take(limit)
 }
 
 fun sortApps(

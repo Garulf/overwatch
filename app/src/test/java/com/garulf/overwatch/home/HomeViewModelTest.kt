@@ -3,6 +3,9 @@ package com.garulf.overwatch.home
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
+import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.steamEntry
+import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.plex.PlexItem
@@ -61,6 +64,9 @@ class HomeViewModelTest {
     private val continueItems = MutableSharedFlow<List<PlexItem>>(replay = 1)
     private val openedPages = mutableListOf<Page>()
     private var launched = 0
+    private val gameList = MutableStateFlow<List<GameEntry>?>(emptyList())
+    private val steamRefreshes = mutableListOf<Boolean>()
+    private var gameLaunchPending = false
 
     private fun viewModel() = HomeViewModel(
         apps = apps,
@@ -77,6 +83,9 @@ class HomeViewModelTest {
         handoffStarted = { handoffPending.also { handoffPending = false } },
         openPage = { openedPages += it },
         now = { 1_000L },
+        games = gameList,
+        refreshSteam = { force -> steamRefreshes += force },
+        gameStarted = { gameLaunchPending.also { gameLaunchPending = false } },
     )
 
     private fun TestScope.subscribed(vm: HomeViewModel, withContinue: Boolean = true) = vm.also {
@@ -161,6 +170,7 @@ class HomeViewModelTest {
         when (it) {
             is ShelfEntry -> it.app.label
             is MediaShelfEntry -> "m" + it.item.ratingKey
+            is GameShelfEntry -> "g" + it.entry.key.substringAfter(':')
         }
     }
 
@@ -229,5 +239,54 @@ class HomeViewModelTest {
     fun mediaStatLineShowsRemainingTime() {
         val item = plexItem("9", viewOffsetMs = 40 * 60_000L).copy(durationMs = 112 * 60_000L)
         assertEquals("1 HR 12 MIN LEFT", viewModel().statLine(MediaShelfEntry(item, 1, null), Instant.EPOCH))
+    }
+
+    @Test
+    fun shelfIncludesGames() = runTest {
+        gameList.value = listOf(steamEntry(620, name = "Portal 2", lastPlayedAt = 5_000))
+        val vm = subscribed(viewModel())
+        assertEquals(listOf("g620", "Plex", "Termux"), labelsOf(vm))
+    }
+
+    @Test
+    fun nullGamesDoNotBlockShelf() = runTest {
+        gameList.value = null
+        val vm = subscribed(viewModel())
+        assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+    }
+
+    @Test
+    fun openGamePushesGamePage() = runTest {
+        val vm = subscribed(viewModel())
+        var started = 0
+        vm.open(GameShelfEntry(steamEntry(620), lastUsedAt = 1)) { started++ }
+        runCurrent()
+        assertEquals(listOf<Page>(Page.Game("steam:620")), openedPages)
+        assertEquals(0, launched)
+        assertEquals(0, started)
+    }
+
+    @Test
+    fun resumeRefreshesSteamFifteenMinutes() = runTest {
+        viewModel().onResume()
+        runCurrent()
+        assertEquals(listOf(false), steamRefreshes)
+    }
+
+    @Test
+    fun resumeAfterLaunchForcesRefresh() = runTest {
+        gameLaunchPending = true
+        val vm = viewModel()
+        vm.onResume()
+        runCurrent()
+        vm.onResume()
+        runCurrent()
+        assertEquals(listOf(true, false), steamRefreshes)
+    }
+
+    @Test
+    fun gameStatLineUsesTwoWeeks() {
+        val entry = GameShelfEntry(steamEntry(620, twoWeeksMin = 216), lastUsedAt = 1)
+        assertEquals("LAST TWO WEEKS: 3.6 HRS", viewModel().statLine(entry, Instant.EPOCH))
     }
 }

@@ -46,7 +46,9 @@ import coil3.ImageLoader
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.widePath
+import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.shelf.MediaShelfEntry
+import com.garulf.overwatch.games.ui.gameBackdrop
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.ui.FlatCrossfade
@@ -99,7 +101,8 @@ fun HomeScreen(
         shelf?.let { resolveSelectedIndex(it, selectedKey, selectedIndex) } ?: selectedIndex
     }
     val selectedEntry = shelf?.getOrNull(currentIndex)
-    val backdropSource = remember(selectedEntry) { selectedEntry?.let(::backdropSourceOf) }
+    val hostId by viewModel.hostId.collectAsStateWithLifecycle()
+    val backdropSource = remember(selectedEntry, hostId) { selectedEntry?.let { backdropSourceOf(it, hostId.orEmpty()) } }
     val art by rememberBackdropArt(backdropSource, backdropLoader, enabled = !state.lowEffects)
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -176,6 +179,7 @@ fun HomeScreen(
                 upFocus = searchFocus,
                 tint = art?.takeIf { it.key == backdropSource?.key }?.glow ?: OverwatchColors.Pill,
                 imageLoader = imageLoader,
+                hostId = hostId,
                 onLaunch = { entry ->
                     viewModel.open(entry) { returnToFirst = true }
                 },
@@ -221,9 +225,10 @@ internal fun resolveSelectedIndex(shelf: List<ShelfItem>, key: String?, fallback
 internal fun selectionRemoved(shelf: List<ShelfItem>, key: String?): Boolean =
     key != null && shelf.none { it.itemKey == key }
 
-private fun backdropSourceOf(item: ShelfItem): BackdropSource? = when (item) {
+private fun backdropSourceOf(item: ShelfItem, hostId: String): BackdropSource? = when (item) {
     is ShelfEntry -> AppBackdrop(item.app)
     is MediaShelfEntry -> widePath(item.item)?.let { ImageBackdrop(PlexArt(it, PlexArtSizes.WIDE)) }
+    is GameShelfEntry -> gameBackdrop(item.entry, hostId)
 }
 
 private val headingStyle = TextStyle(
@@ -235,6 +240,7 @@ private val headingStyle = TextStyle(
 private fun nowTitle(item: ShelfItem): String = when (item) {
     is ShelfEntry -> item.app.label
     is MediaShelfEntry -> mediaTitle(item.item)
+    is GameShelfEntry -> item.entry.title
 }
 
 /** The title and stat line under the selected capsule, left-aligned at [x] on screen. */

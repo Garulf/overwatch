@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.home.AppCapsule
+import com.garulf.overwatch.home.GameCapsule
 import com.garulf.overwatch.home.CapsuleStyle
 import com.garulf.overwatch.home.HomeShelf
 import com.garulf.overwatch.home.MediaCapsule
@@ -56,6 +57,7 @@ import com.garulf.overwatch.ui.requestFocusIfAttached
 
 private const val PLACEHOLDER = "Search apps and Plex"
 private const val NO_MATCH = "No matches"
+private const val GAME_LABEL = "GAME"
 
 private fun kindLabel(item: PlexItem) = if (item.kind == PlexKind.SHOW) "SHOW" else "MOVIE"
 
@@ -64,6 +66,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val hostId by viewModel.hostId.collectAsStateWithLifecycle()
     val fieldFocus = remember { FocusRequester() }
     val resultsFocus = remember { FocusRequester() }
     var focusedIndex by remember { mutableStateOf(-1) }
@@ -115,6 +118,15 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                                 imageLoader = imageLoader,
                                 onClick = { viewModel.open(result) },
                                 modifier = track,
+                            )
+                            is SearchResult.Game -> GameCapsule(
+                                entry = result.entry,
+                                hostId = hostId.orEmpty(),
+                                style = style,
+                                imageLoader = imageLoader,
+                                onClick = { viewModel.open(result) },
+                                modifier = track,
+                                tag = GAME_LABEL,
                             )
                         }
                     }

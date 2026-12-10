@@ -3,6 +3,9 @@ package com.garulf.overwatch.shelf
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
+import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.hostOnlyEntry
+import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.plexItem
@@ -111,15 +114,19 @@ class RecentShelfTest {
         media: List<PlexItem>,
         prefs: List<AppPref> = emptyList(),
         limit: Int = 20,
+        games: List<GameEntry> = emptyList(),
     ): List<String> {
         val shelf = buildRecentShelf(all, stats, prefs, limit = Int.MAX_VALUE)
-        return mixShelf(shelf, mediaShelfEntries(media, stats, now), limit).map {
+        return mixShelf(shelf, mediaShelfEntries(media, stats, now) + gameShelfEntries(games, stats, now), limit).map {
             when (it) {
                 is ShelfEntry -> it.app.label
                 is MediaShelfEntry -> "m" + it.item.ratingKey
+                is GameShelfEntry -> "g" + it.entry.key.substringAfter(':')
             }
         }
     }
+
+    private fun gameStat(key: String, at: Long) = LaunchStat(profile, key, at, 1)
 
     @Test
     fun mediaJoinsByLastUse() {
@@ -208,5 +215,70 @@ class RecentShelfTest {
         assertEquals("NEW EPISODE", tag(6))
         assertEquals(null, tag(8))
         assertEquals(null, tag(6, offset = 60_000))
+    }
+
+    @Test
+    fun gamesJoinByLastPlayed() {
+        val result = mix(listOf(stat(a, 100)), listOf(media("1", viewedAt = 150)), games = listOf(steamEntry(620, lastPlayedAt = now - 10)))
+        assertEquals(listOf("g620", "m1", "A"), result.take(3))
+    }
+
+    @Test
+    fun localLaunchBeatsSteamTime() {
+        val entries = gameShelfEntries(listOf(steamEntry(620, lastPlayedAt = now - 5 * day)), listOf(gameStat("steam:620", now - day)), now)
+        assertEquals(now - day, entries.single().lastUsedAt)
+    }
+
+    @Test
+    fun steamTimeBeatsOlderLaunch() {
+        val entries = gameShelfEntries(listOf(steamEntry(620, lastPlayedAt = now - 10)), listOf(gameStat("steam:620", now - 99)), now)
+        assertEquals(now - 10, entries.single().lastUsedAt)
+    }
+
+    @Test
+    fun oldGamesLeftOut() {
+        val fresh = steamEntry(1, lastPlayedAt = now - 90 * day)
+        val stale = steamEntry(2, lastPlayedAt = now - 91 * day)
+        val staleLaunch = steamEntry(3, lastPlayedAt = null)
+        val entries = gameShelfEntries(listOf(fresh, stale, staleLaunch), listOf(gameStat("steam:3", now - 91 * day)), now)
+        assertEquals(listOf("steam:1"), entries.map { it.itemKey })
+    }
+
+    @Test
+    fun neverPlayedGamesLeftOut() {
+        assertTrue(gameShelfEntries(listOf(steamEntry(5)), emptyList(), now).isEmpty())
+    }
+
+    @Test
+    fun atMostTenGames() {
+        val games = (1..15).map { steamEntry(it, lastPlayedAt = now - it * 1000L) }
+        val entries = gameShelfEntries(games, emptyList(), now)
+        assertEquals(10, entries.size)
+        assertEquals("steam:1", entries.first().itemKey)
+        assertEquals("steam:10", entries.last().itemKey)
+    }
+
+    @Test
+    fun hostOnlyNeedsLaunch() {
+        val host = hostOnlyEntry("Desktop")
+        assertTrue(gameShelfEntries(listOf(host), emptyList(), now).isEmpty())
+        assertEquals(1, gameShelfEntries(listOf(host), listOf(gameStat(host.key, now - day)), now).size)
+        assertTrue(gameShelfEntries(listOf(host), listOf(gameStat(host.key, now - 91 * day)), now).isEmpty())
+    }
+
+    @Test
+    fun pinnedAppsStayFirstWithGames() {
+        val result = mix(emptyList(), emptyList(), listOf(pref(d, pinned = true)), games = listOf(steamEntry(620, lastPlayedAt = now)))
+        assertEquals(listOf("D", "g620"), result.take(2))
+    }
+
+    @Test
+    fun tiesPutNonAppsFirst() {
+        val result = mix(
+            listOf(stat(a, now - day)),
+            listOf(media("2", viewedAt = now - day)),
+            games = listOf(steamEntry(620, lastPlayedAt = now - day)),
+        )
+        assertEquals(listOf("m2", "g620", "A"), result.take(3))
     }
 }

@@ -1,6 +1,7 @@
 package com.garulf.overwatch.search
 
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.play.plexItem
 import org.junit.Assert.assertEquals
@@ -83,5 +84,35 @@ class SearchIndexTest {
         )
         assertEquals(2, hits.map { it.key }.toSet().size)
         assertEquals(setOf("app:42", "plex:42"), hits.map { it.key }.toSet())
+    }
+
+    @Test
+    fun gamesRanked() {
+        val hits = rankAll(
+            "po",
+            listOf(app("Podcasts")),
+            listOf(plexItem(ratingKey = "1", kind = PlexKind.MOVIE, title = "Poltergeist")),
+            listOf(steamEntry(620, name = "Portal 2")),
+        )
+        assertEquals(listOf("Podcasts", "Poltergeist", "Portal 2"), hits.map { it.title })
+        assertEquals(listOf(SearchKind.APP, SearchKind.MOVIE, SearchKind.GAME), hits.map { it.kind })
+        assertEquals("steam:620", hits.last().key)
+    }
+
+    @Test
+    fun gameDiacritics() {
+        val hits = rankAll("cafe", emptyList(), emptyList(), listOf(steamEntry(7, name = "Café Ünïcode")))
+        assertEquals(listOf("Café Ünïcode"), hits.map { it.title })
+    }
+
+    @Test
+    fun sameTitleOrdersGameLast() {
+        val hits = rankAll(
+            "dune",
+            listOf(app("Dune")),
+            listOf(plexItem(ratingKey = "1", kind = PlexKind.SHOW, title = "Dune")),
+            listOf(steamEntry(9, name = "Dune")),
+        )
+        assertEquals(listOf(SearchKind.APP, SearchKind.SHOW, SearchKind.GAME), hits.map { it.kind })
     }
 }

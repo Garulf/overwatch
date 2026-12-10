@@ -36,6 +36,7 @@ import com.garulf.overwatch.gamestream.GameHost
 import com.garulf.overwatch.gamestream.HostAppArtFetcher
 import com.garulf.overwatch.gamestream.HostAppArtKeyer
 import com.garulf.overwatch.gamestream.GameHostRepository
+import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.gamestream.GameStreamPairing
 import com.garulf.overwatch.gamestream.PairingFlow
 import com.garulf.overwatch.gamestream.GameStreamApi
@@ -474,11 +475,19 @@ class AppContainer(val context: Context) {
         LibraryViewModel(kind, DEFAULT_PROFILE, plexRepository)
     }
 
+    /** The paired host's uniqueId, else the awake host's: the folder cached host art lives under. */
+    private val cachedArtHostId: Flow<String?>
+        get() = combine(pairingStore.pairing, gameHost.state) { pairing, state ->
+            pairing?.hostUniqueId ?: (state as? HostState.Awake)?.info?.uniqueId
+        }.distinctUntilChanged()
+
     fun searchViewModelFactory(openPage: (Page) -> Unit) = SearchViewModel.Factory {
         SearchViewModel(
             apps = appRepository.apps,
             movies = plexRepository.library(PlexKind.MOVIE, DEFAULT_PROFILE),
             shows = plexRepository.library(PlexKind.SHOW, DEFAULT_PROFILE),
+            games = gameLibrary.games(DEFAULT_PROFILE),
+            hostId = cachedArtHostId,
             launchApp = { appLauncher.launch(it, DEFAULT_PROFILE) },
             openPage = openPage,
         )
@@ -501,6 +510,13 @@ class AppContainer(val context: Context) {
                 plexRepository.refreshLibraries(DEFAULT_PROFILE)
             },
             handoffStarted = plexHandoff::consumeStarted,
+            games = gameLibrary.games(DEFAULT_PROFILE),
+            refreshSteam = { force ->
+                if (force) steamRepository.refresh(DEFAULT_PROFILE, maxAgeMs = 0)
+                else steamRepository.refresh(DEFAULT_PROFILE)
+            },
+            gameStarted = gameLauncher::consumeStarted,
+            hostId = cachedArtHostId,
             openPage = openPage,
         )
     }

@@ -1,5 +1,7 @@
 package com.garulf.overwatch.shelf
 
+import com.garulf.overwatch.games.steamEntry
+import com.garulf.overwatch.games.hostOnlyEntry
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -40,4 +42,21 @@ class StatLineTest {
         assertEquals("S3 · 46 MIN", formatMediaStat(episode(number = null)))
         assertEquals("46 MIN", formatMediaStat(episode(season = null, number = null)))
     }
+
+    @Test fun twoWeeksStat() = assertEquals(
+        "LAST TWO WEEKS: 3.6 HRS",
+        formatGameStat(steamEntry(620, twoWeeksMin = 216), 1L, now, zone),
+    )
+
+    @Test fun lastPlayedStat() = assertEquals(
+        "LAST PLAYED 3 DAYS AGO",
+        formatGameStat(steamEntry(620), now.minus(Duration.ofDays(3)).toEpochMilli(), now, zone),
+    )
+
+    @Test fun neverPlayedStat() = assertEquals("NOT PLAYED YET", formatGameStat(steamEntry(620), null, now, zone))
+
+    @Test fun hostOnlyGameUsesLaunchTime() = assertEquals(
+        "LAST PLAYED YESTERDAY",
+        formatGameStat(hostOnlyEntry("Desktop"), now.minus(Duration.ofHours(20)).toEpochMilli(), now, zone),
+    )
 }

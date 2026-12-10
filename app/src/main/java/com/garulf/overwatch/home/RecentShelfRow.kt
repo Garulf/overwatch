@@ -32,6 +32,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.IntOffset
 import coil3.ImageLoader
+import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
@@ -51,6 +52,7 @@ fun RecentShelfRow(
     upFocus: FocusRequester,
     tint: Color,
     imageLoader: ImageLoader,
+    hostId: String?,
     onLaunch: (ShelfItem) -> Unit,
     onOpenMenu: () -> Unit,
     onOpenApps: () -> Unit,
@@ -106,6 +108,14 @@ fun RecentShelfRow(
                     )
                     is MediaShelfEntry -> MediaCapsule(
                         entry = entry,
+                        style = style,
+                        imageLoader = imageLoader,
+                        onClick = { onLaunch(entry) },
+                        modifier = capsuleModifier,
+                    )
+                    is GameShelfEntry -> GameCapsule(
+                        entry = entry.entry,
+                        hostId = hostId.orEmpty(),
                         style = style,
                         imageLoader = imageLoader,
                         onClick = { onLaunch(entry) },

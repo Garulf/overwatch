@@ -1,6 +1,8 @@
 package com.garulf.overwatch.search
 
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.play.plexItem
 import com.garulf.overwatch.shell.Overlay
@@ -45,11 +47,13 @@ class SearchViewModelTest {
     private fun TestScope.viewModel(
         movies: List<PlexItem>? = listOf(movie),
         shows: List<PlexItem>? = listOf(show),
+        games: List<GameEntry>? = emptyList(),
     ): SearchViewModel {
         val viewModel = SearchViewModel(
             apps = MutableStateFlow(listOf(maps)),
             movies = MutableStateFlow(movies),
             shows = MutableStateFlow(shows),
+            games = MutableStateFlow(games),
             launchApp = { error("not launched") },
             openPage = { opened += it },
             rankDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -96,5 +100,22 @@ class SearchViewModelTest {
             listOf<SearchResult>(SearchResult.Media(show), SearchResult.App(maps), SearchResult.Media(movie)),
             viewModel.results.value,
         )
+    }
+
+    @Test
+    fun openingGamePushesGamePage() = runTest {
+        val viewModel = viewModel(games = listOf(steamEntry(620, name = "Portal 2")))
+        viewModel.setQuery("portal")
+        advanceUntilIdle()
+        viewModel.open(viewModel.results.value.single() as SearchResult.Game)
+        assertEquals(listOf<Page>(Page.Game("steam:620")), opened)
+    }
+
+    @Test
+    fun missingGamesDoNotHideOtherResults() = runTest {
+        val viewModel = viewModel(games = null)
+        viewModel.setQuery("mad")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.results.value.size)
     }
 }

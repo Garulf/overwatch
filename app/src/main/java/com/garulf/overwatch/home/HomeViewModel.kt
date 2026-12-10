@@ -6,9 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
+import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.shell.Page
+import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
@@ -16,15 +18,20 @@ import com.garulf.overwatch.shelf.formatMediaStat
 import com.garulf.overwatch.shelf.mediaShelfEntries
 import com.garulf.overwatch.shelf.mixShelf
 import com.garulf.overwatch.shelf.buildRecentShelf
+import com.garulf.overwatch.shelf.formatGameStat
 import com.garulf.overwatch.shelf.formatLastOpened
+import com.garulf.overwatch.shelf.gameShelfEntries
 import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
 import com.garulf.overwatch.ui.TransientMessage
 import com.garulf.overwatch.weather.WeatherState
 import java.time.Instant
 import java.time.ZoneId
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -54,18 +61,27 @@ class HomeViewModel(
     private val handoffStarted: () -> Boolean = { false },
     private val openPage: (Page) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
+    games: Flow<List<GameEntry>?> = flowOf(emptyList()),
+    private val refreshSteam: suspend (force: Boolean) -> Unit = {},
+    private val gameStarted: () -> Boolean = { false },
+    hostId: Flow<String?> = flowOf(null),
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
 
     private val shelf: Flow<List<ShelfItem>?> =
-        combine(apps, launchStats, appPrefs, continueWatching) { appList, stats, prefs, continueItems ->
+        combine(apps, launchStats, appPrefs, continueWatching, games.catch { emit(null) }) { appList, stats, prefs, continueItems, gameList ->
             appList?.let {
+                val at = now()
                 mixShelf(
                     buildRecentShelf(it, stats, prefs, limit = Int.MAX_VALUE),
-                    mediaShelfEntries(continueItems, stats, now()),
+                    mediaShelfEntries(continueItems, stats, at) + gameShelfEntries(gameList.orEmpty(), stats, at),
                 )
             }
         }
+
+    /** The paired host's id, for reading cached host art. Reading it never contacts the PC. */
+    val hostId: StateFlow<String?> = hostId
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), null)
 
     val state: StateFlow<HomeUiState> =
         combine(shelf, weather, lowEffects, message.text, ::HomeUiState)
@@ -79,6 +95,7 @@ class HomeViewModel(
         when (item) {
             is ShelfEntry -> launch(item, onStarted)
             is MediaShelfEntry -> openPage(Page.Details(item.item.ratingKey))
+            is GameShelfEntry -> openPage(Page.Game(item.entry.key))
         }
     }
 
@@ -96,11 +113,21 @@ class HomeViewModel(
         viewModelScope.launch { refreshWeather() }
         val force = handoffStarted()
         viewModelScope.launch { refreshPlex(force) }
+        val steamForce = gameStarted()
+        viewModelScope.launch {
+            try {
+                refreshSteam(steamForce)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w("HomeViewModel", "Steam refresh failed (${e::class.java.simpleName})")
+            }
+        }
     }
 
     fun statLine(item: ShelfItem, now: Instant): String = when (item) {
         is ShelfEntry -> formatLastOpened(item.lastLaunchedAt?.let(Instant::ofEpochMilli), now, zone())
         is MediaShelfEntry -> formatMediaStat(item.item, item.tag)
+        is GameShelfEntry -> formatGameStat(item.entry, item.lastUsedAt, now, zone())
     }
 
     class Factory(private val create: () -> HomeViewModel) : ViewModelProvider.Factory {

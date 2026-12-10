@@ -58,7 +58,7 @@ fun gameStatLine(game: SteamGame?, now: Instant, zone: ZoneId): String? = when {
     else -> NOT_PLAYED_YET
 }
 
-private const val NOT_PLAYED_YET = "NOT PLAYED YET"
+internal const val NOT_PLAYED_YET = "NOT PLAYED YET"
 
 private const val RELATIVE_DAYS_LIMIT = 30L
 

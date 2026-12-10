@@ -43,12 +43,18 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.ui.GameCapsuleArt
+import com.garulf.overwatch.games.ui.GameCardColor
+import com.garulf.overwatch.gamestream.HostAppArt
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.posterPath
 import com.garulf.overwatch.plex.ui.progressOf
+import com.garulf.overwatch.steam.SteamArt
+import com.garulf.overwatch.steam.SteamArtKind
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.ui.ProgressBar
@@ -93,6 +99,69 @@ fun MediaCapsule(
         ProgressBar(progressOf(item), Modifier.align(Alignment.BottomStart))
         entry.tag?.let { NewTag(it, Modifier.align(Alignment.TopCenter)) }
     }
+}
+
+/** A game on the shelf or in search. [tag] is set only where the kind needs saying, as in search. */
+@Composable
+fun GameCapsule(
+    entry: GameEntry,
+    hostId: String,
+    style: CapsuleStyle,
+    imageLoader: ImageLoader,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tag: String? = null,
+) {
+    CapsuleFrame(style, onClick, modifier) {
+        when {
+            !style.hero -> GameCapsuleArt(entry, imageLoader, Modifier.fillMaxSize(), hostId)
+            entry.steam != null -> GameHeaderArt(entry, imageLoader)
+            else -> GameHostHeroArt(entry, hostId, imageLoader)
+        }
+        tag?.let { NewTag(it, Modifier.align(Alignment.TopCenter)) }
+    }
+}
+
+@Composable
+private fun BoxScope.GameHeaderArt(entry: GameEntry, imageLoader: ImageLoader) {
+    AsyncImage(
+        model = entry.steam?.let { SteamArt(it.appId, SteamArtKind.HEADER) },
+        contentDescription = entry.title,
+        imageLoader = imageLoader,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize(),
+    )
+    GameHeroTitle(entry.title)
+}
+
+/** Host-only apps have no header: the cached host art sits centred on the card, the title at the foot. */
+@Composable
+private fun BoxScope.GameHostHeroArt(entry: GameEntry, hostId: String, imageLoader: ImageLoader) {
+    Box(Modifier.fillMaxSize().background(GameCardColor))
+    entry.hostApp?.let {
+        AsyncImage(
+            model = HostAppArt(hostId, it.appId),
+            contentDescription = entry.title,
+            imageLoader = imageLoader,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 60.dp),
+        )
+    }
+    GameHeroTitle(entry.title)
+}
+
+@Composable
+private fun BoxScope.GameHeroTitle(title: String) {
+    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(72.dp).background(titleShade))
+    Text(
+        text = title,
+        color = OverwatchColors.Text,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.ExtraBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+    )
 }
 
 fun mediaTitle(item: PlexItem): String = if (item.kind == PlexKind.EPISODE) item.grandparentTitle ?: item.title else item.title

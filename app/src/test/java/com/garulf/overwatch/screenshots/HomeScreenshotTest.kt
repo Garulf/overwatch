@@ -13,6 +13,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.data.LaunchStat
+import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.home.BackdropArtLoader
 import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.home.HomeViewModel
@@ -21,6 +23,8 @@ import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.steam.SteamArt
+import com.garulf.overwatch.steam.SteamArtKind
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.weather.WeatherState
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -68,7 +72,17 @@ class HomeScreenshotTest {
         LaunchStat("owner", "app:pkg.perch", NOW - 30 * HOUR, 3),
     )
 
+    private val portal = steamEntry(620, "Portal 2", lastPlayedAt = NOW - HOUR / 6, twoWeeksMin = 216)
+    private val hades = steamEntry(1145360, "Hades", lastPlayedAt = NOW - 2 * HOUR)
+    private val games = listOf(portal, hades)
+
     private val art = FakeArtBook(
+        steam = mapOf(
+            SteamArt(620, SteamArtKind.HEADER) to FakeArt(0xFF2B6E9E.toInt(), "PORTAL 2"),
+            SteamArt(620, SteamArtKind.CAPSULE) to FakeArt(0xFF2B6E9E.toInt(), "PORTAL 2"),
+            SteamArt(1145360, SteamArtKind.HEADER) to FakeArt(0xFF8E2C2C.toInt(), "HADES"),
+            SteamArt(1145360, SteamArtKind.CAPSULE) to FakeArt(0xFF8E2C2C.toInt(), "HADES"),
+        ),
         banners = mapOf(
             "pkg.crossy" to FakeArt(0xFF4FB8D8.toInt(), "CROSSY ROAD"),
             "pkg.netflix" to FakeArt(0xFF141414.toInt(), "NETFLIX"),
@@ -104,6 +118,20 @@ class HomeScreenshotTest {
     }
 
     @Test
+    fun gameHeroFocused() {
+        renderHome(games = games)
+        focusShelfItem(0)
+        capture("home-game-hero-focused")
+    }
+
+    @Test
+    fun gamePortraitFocused() {
+        renderHome(games = games)
+        focusShelfItem(1)
+        capture("home-game-second-focused")
+    }
+
+    @Test
     fun secondItemFocused() {
         renderHome()
         focusShelfItem(1)
@@ -135,7 +163,7 @@ class HomeScreenshotTest {
         }
     }
 
-    private fun renderHome(continueItems: List<PlexItem> = listOf(movie, episode, secondMovie)) {
+    private fun renderHome(continueItems: List<PlexItem> = listOf(movie, episode, secondMovie), games: List<GameEntry> = emptyList()) {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val imageLoader = fakeImageLoader(context, art)
@@ -148,6 +176,7 @@ class HomeScreenshotTest {
             launchApp = { LaunchResult.Started },
             refreshWeather = {},
             continueWatching = flowOf(continueItems),
+            games = flowOf(games),
             now = { NOW },
         )
         compose.setContent {

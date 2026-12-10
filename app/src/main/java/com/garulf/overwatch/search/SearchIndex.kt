@@ -1,12 +1,13 @@
 package com.garulf.overwatch.search
 
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.itemKey
 import java.text.Normalizer
 
-enum class SearchKind { APP, MOVIE, SHOW }
+enum class SearchKind { APP, MOVIE, SHOW, GAME }
 
 data class SearchHit(val key: String, val title: String, val kind: SearchKind)
 
@@ -39,13 +40,19 @@ private fun searchKindOf(item: PlexItem): SearchKind? = when (item.kind) {
     else -> null
 }
 
-fun rankAll(query: String, apps: List<LaunchableApp>, plex: List<PlexItem>): List<SearchHit> {
+fun rankAll(
+    query: String,
+    apps: List<LaunchableApp>,
+    plex: List<PlexItem>,
+    games: List<GameEntry> = emptyList(),
+): List<SearchHit> {
     val needle = normalize(query)
     if (needle.isEmpty()) return emptyList()
     val candidates = apps.map { Candidate(it.label, SearchHit(appHitKey(it), it.label, SearchKind.APP)) } +
         plex.mapNotNull { item ->
             searchKindOf(item)?.let { Candidate(item.title, SearchHit(item.itemKey, item.title, it)) }
-        }
+        } +
+        games.map { Candidate(it.title, SearchHit(it.key, it.title, SearchKind.GAME)) }
     return candidates
         .mapNotNull { candidate ->
             val title = normalize(candidate.title)

@@ -35,7 +35,7 @@ import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
-private val GameCardColor = Color(0xFF2D3B48)
+internal val GameCardColor = Color(0xFF2D3B48)
 private const val HEADER_ASPECT = 774f / 362f
 
 fun GameEntry.capsuleModel(hostId: String): Any? = when {
