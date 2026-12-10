@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root status_code="200">
+<App>
+<IsHdrSupported>0</IsHdrSupported>
+<AppTitle>Steam</AppTitle>
+<ID>1</ID>
+</App>
+<App>
+<IsHdrSupported>1</IsHdrSupported>
+<AppTitle>Portal 2</AppTitle>
+<ID>2</ID>
+</App>
+<App>
+<IsHdrSupported>0</IsHdrSupported>
+<AppTitle>Desktop</AppTitle>
+<ID>3</ID>
+</App>
+<App>
+<IsHdrSupported>1</IsHdrSupported>
+<AppTitle>Café Ünïcode</AppTitle>
+<ID>4</ID>
+</App>
+</root>

@@ -21,6 +21,10 @@ import com.garulf.overwatch.backup.BackupFolder
 import com.garulf.overwatch.backup.BackupManager
 import com.garulf.overwatch.backup.BackupService
 import com.garulf.overwatch.data.OverwatchDatabase
+import com.garulf.overwatch.gamestream.GameStreamApi
+import com.garulf.overwatch.gamestream.GameStreamClient
+import com.garulf.overwatch.gamestream.PairingStore
+import com.garulf.overwatch.gamestream.newClientIdentity
 import com.garulf.overwatch.home.BackdropArtLoader
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.networkStatus
@@ -93,6 +97,7 @@ private val Context.settingsDataStore by preferencesDataStore(name = "settings",
 private val Context.secretsDataStore by preferencesDataStore(name = "secrets", corruptionHandler = resetOnCorruption())
 private val Context.deviceIdentityDataStore by preferencesDataStore(name = "device_identity", corruptionHandler = resetOnCorruption())
 private val Context.plexStateDataStore by preferencesDataStore(name = "plex_state", corruptionHandler = resetOnCorruption())
+private val Context.gameStreamPairingDataStore by preferencesDataStore(name = "gamestream_pairing", corruptionHandler = resetOnCorruption())
 private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache", corruptionHandler = resetOnCorruption())
 
 private val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
@@ -261,6 +266,19 @@ class AppContainer(val context: Context) {
             io = Dispatchers.IO,
         )
     }
+
+    private val gameStreamHttp by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(2, TimeUnit.SECONDS)
+            .readTimeout(2, TimeUnit.SECONDS)
+            .build()
+    }
+
+    val pairingStore by lazy {
+        PairingStore(context.gameStreamPairingDataStore, create = { newClientIdentity(System.currentTimeMillis()) })
+    }
+
+    val gameStreamApi: GameStreamApi by lazy { GameStreamClient(gameStreamHttp, pairingStore) }
 
     val plexHandoff by lazy {
         PlexHandoff(
