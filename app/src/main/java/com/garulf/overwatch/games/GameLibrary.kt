@@ -6,9 +6,11 @@ import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.steam.SteamGame
 import com.garulf.overwatch.steam.SteamLibrary
+import com.garulf.overwatch.steam.SteamStatus
 import com.garulf.overwatch.steam.itemKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -41,6 +43,8 @@ private fun targetFor(app: HostApp?, bigPicture: HostApp?): StreamTarget = when 
 }
 
 class GameLibrary(private val steam: SteamLibrary, private val host: GameHost) {
+    val steamStatus: StateFlow<SteamStatus> get() = steam.status
+
     fun games(profile: ProfileId): Flow<List<GameEntry>?> =
         combine(steam.games(profile), host.apps, host.state.map { it is HostState.Awake && !it.paired }.distinctUntilChanged()) { owned, apps, unpaired ->
             val usableApps = apps.takeUnless { unpaired }

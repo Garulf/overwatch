@@ -17,6 +17,8 @@ import coil3.request.Options
 import com.garulf.overwatch.apps.AppArtKey
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.plex.PlexArt
+import com.garulf.overwatch.steam.SteamArt
+import com.garulf.overwatch.steam.SteamArtKind
 import kotlinx.coroutines.Dispatchers
 
 /** Art drawn in code: a solid block with a darker band and a caption, so renders need no network. */
@@ -26,6 +28,7 @@ class FakeArtBook(
     val banners: Map<String, FakeArt> = emptyMap(),
     val icons: Map<String, FakeArt> = emptyMap(),
     val plex: Map<String, FakeArt> = emptyMap(),
+    val steam: Map<SteamArt, FakeArt> = emptyMap(),
 )
 
 fun fakeImageLoader(context: Context, book: FakeArtBook): ImageLoader =
@@ -34,6 +37,7 @@ fun fakeImageLoader(context: Context, book: FakeArtBook): ImageLoader =
         .components {
             add(AppArtFetcherFactory(book), AppArtKey::class)
             add(PlexArtFetcherFactory(book), PlexArt::class)
+            add(SteamArtFetcherFactory(book), SteamArt::class)
         }
         .build()
 
@@ -52,6 +56,14 @@ private class PlexArtFetcherFactory(private val book: FakeArtBook) : Fetcher.Fac
     override fun create(data: PlexArt, options: Options, imageLoader: ImageLoader): Fetcher = Fetcher {
         val art = book.plex[data.path] ?: throw NoSuchElementException("No art for ${data.path}")
         result(draw(art, data.size.width, data.size.height))
+    }
+}
+
+private class SteamArtFetcherFactory(private val book: FakeArtBook) : Fetcher.Factory<SteamArt> {
+    override fun create(data: SteamArt, options: Options, imageLoader: ImageLoader): Fetcher = Fetcher {
+        val art = book.steam[data] ?: throw NoSuchElementException("No art for $data")
+        val (width, height) = if (data.kind == SteamArtKind.LOGO) 600 to 240 else 1280 to 413
+        result(draw(art, width, height))
     }
 }
 

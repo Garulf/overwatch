@@ -2,10 +2,6 @@ package com.garulf.overwatch.plex.play
 
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 private const val MINUTE_MS = 60_000L
 
@@ -49,19 +45,3 @@ fun formatStatDuration(durationMs: Long?): String? {
 }
 
 fun formatStatTimeLeft(item: PlexItem): String? = item.durationMs?.let { formatStatDuration(it - item.viewOffsetMs) }
-
-private val monthDay = DateTimeFormatter.ofPattern("MMM d", Locale.US)
-private val monthDayYear = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
-
-/** Stat-column date: "Today", "Yesterday", "Dec 7", "Dec 7, 2025" or "Never". */
-fun formatLastWatched(lastViewedAtMs: Long?, now: Instant, zone: ZoneId): String {
-    if (lastViewedAtMs == null) return "Never"
-    val date = Instant.ofEpochMilli(lastViewedAtMs).atZone(zone).toLocalDate()
-    val today = now.atZone(zone).toLocalDate()
-    return when {
-        date == today -> "Today"
-        date == today.minusDays(1) -> "Yesterday"
-        date.year == today.year -> date.format(monthDay)
-        else -> date.format(monthDayYear)
-    }
-}

@@ -1,0 +1,282 @@
+package com.garulf.overwatch.games.ui
+
+import com.garulf.overwatch.games.GameLibrary
+import com.garulf.overwatch.games.play.GameAction
+import com.garulf.overwatch.games.play.GameDefaultStore
+import com.garulf.overwatch.games.play.GameIntentStarter
+import com.garulf.overwatch.games.play.GameLauncher
+import com.garulf.overwatch.games.play.GameOption
+import com.garulf.overwatch.games.play.LaunchIntent
+import com.garulf.overwatch.gamestream.GameHost
+import com.garulf.overwatch.gamestream.GameHostConfig
+import com.garulf.overwatch.gamestream.HostApp
+import com.garulf.overwatch.gamestream.HostState
+import com.garulf.overwatch.gamestream.ServerInfo
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.steam.SteamAssets
+import com.garulf.overwatch.steam.SteamGame
+import com.garulf.overwatch.steam.SteamLibrary
+import com.garulf.overwatch.steam.SteamStatus
+import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class GameViewModelTest {
+    private val profile = ProfileId("owner")
+    private val defaults = FakeDefaults()
+    private val starter = RecordingStarter()
+    private var moonlight = true
+    private var steamLink = true
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun TestScope.viewModel(
+        host: FakeHost = FakeHost(awake),
+        steam: FakeSteam = FakeSteam(listOf(tf2)),
+        key: String = "steam:440",
+    ): GameViewModel {
+        val launcher = GameLauncher(host, starter, recorder = { _, _, _ -> }, clock = { Instant.EPOCH })
+        val packages = com.garulf.overwatch.games.play.PackageCheck {
+            when (it) {
+                "com.limelight" -> moonlight
+                "com.valvesoftware.steamlink" -> steamLink
+                else -> false
+            }
+        }
+        val viewModel = GameViewModel(key, profile, GameLibrary(steam, host), host, defaults, launcher, packages)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+        return viewModel
+    }
+
+    private suspend fun GameViewModel.await(condition: (GameUiState) -> Boolean): GameUiState = state.first(condition)
+
+    @Test
+    fun cachedEntryShown() = runTest {
+        val viewModel = viewModel()
+        val state = viewModel.await { it.entry != null }
+        assertEquals("steam:440", state.entry?.key)
+        assertEquals("Play", state.model?.ui?.label)
+        assertEquals("testhost", state.hostName)
+        assertEquals(info.uniqueId, state.hostId)
+        assertFalse(state.notFound)
+        assertNull(state.message)
+    }
+
+    @Test
+    fun notFoundMessage() = runTest {
+        val viewModel = viewModel(key = "steam:999")
+        val state = viewModel.await { it.notFound }
+        assertEquals("This game is no longer in your library.", state.message)
+        assertNull(state.model)
+    }
+
+    @Test
+    fun loadingShowsNoCopy() = runTest {
+        val host = FakeHost(HostState.Checking, initialApps = null)
+        val viewModel = viewModel(host, FakeSteam(null, SteamStatus.Loading))
+        val state = viewModel.state.value
+        assertNull(state.entry)
+        assertFalse(state.notFound)
+        assertNull(state.message)
+    }
+
+    @Test
+    fun notSetUpGetsItsOwnCopy() = runTest {
+        val host = FakeHost(HostState.NotSetUp, initialApps = null, hostConfig = null)
+        val viewModel = viewModel(host, FakeSteam(null, SteamStatus.NotSetUp))
+        val state = viewModel.await { it.message != null }
+        assertEquals(GAME_NOT_SET_UP_MESSAGE, state.message)
+        assertFalse(state.notFound)
+    }
+
+    @Test
+    fun rejectedKeyShowsSteamNote() = runTest {
+        val host = FakeHost(HostState.NotSetUp, initialApps = null, hostConfig = null)
+        val viewModel = viewModel(host, FakeSteam(null, SteamStatus.KeyRejected))
+        assertEquals(
+            "Steam didn't accept the API key. Check it in Settings.",
+            viewModel.await { it.message != null }.message,
+        )
+    }
+
+    @Test
+    fun playStartsLauncher() = runTest {
+        val viewModel = viewModel()
+        viewModel.await { it.model != null }
+        viewModel.play()
+        assertEquals(listOf<LaunchIntent>(LaunchIntent.MoonlightApp(info.uniqueId, "testhost", "7", "Team Fortress 2")), starter.started)
+    }
+
+    @Test
+    fun pickPersistsDefault() = runTest {
+        val viewModel = viewModel()
+        viewModel.await { it.model != null }
+        viewModel.pick(GameOption.STEAM_LINK)
+        assertEquals(GameOption.STEAM_LINK, defaults.stored.value["steam:440"])
+        assertEquals(listOf<LaunchIntent>(LaunchIntent.SteamLink), starter.started)
+        assertEquals("Stream", viewModel.await { it.model?.ui?.label == "Stream" }.model?.ui?.label)
+    }
+
+    @Test
+    fun wakeShowsWakingLabelThenStarts() = runTest {
+        val host = FakeHost(HostState.Asleep).apply { wakeGate = CompletableDeferred() }
+        val viewModel = viewModel(host)
+        assertEquals("Wake & Play", viewModel.await { it.model != null }.model?.ui?.label)
+        viewModel.play()
+        val waking = viewModel.await { it.waking }
+        assertEquals("Waking testhost...", waking.model?.ui?.label)
+        assertTrue(starter.started.isEmpty())
+        host.wakeGate?.complete(Unit)
+        viewModel.await { !it.waking }
+        assertEquals(1, starter.started.size)
+        assertEquals(1, host.wakeCalls)
+    }
+
+    @Test
+    fun backCancelsWake() = runTest {
+        val host = FakeHost(HostState.Asleep).apply { wakeGate = CompletableDeferred() }
+        val viewModel = viewModel(host)
+        viewModel.await { it.model != null }
+        viewModel.play()
+        viewModel.await { it.waking }
+        host.hostState.value = HostState.Asleep
+        viewModel.cancelWake()
+        host.wakeGate?.complete(Unit)
+        val state = viewModel.await { !it.waking }
+        assertEquals("Wake & Play", state.model?.ui?.label)
+        assertTrue(starter.started.isEmpty())
+    }
+
+    @Test
+    fun pickWhileWakingSavesAtMostAndDoesNotLaunch() = runTest {
+        val host = FakeHost(HostState.Asleep).apply { wakeGate = CompletableDeferred() }
+        val viewModel = viewModel(host)
+        viewModel.await { it.model != null }
+        viewModel.play()
+        viewModel.await { it.waking }
+        viewModel.pick(GameOption.STEAM_LINK)
+        assertTrue(starter.started.none { it == LaunchIntent.SteamLink })
+        assertEquals(1, host.wakeCalls)
+        host.wakeGate?.complete(Unit)
+        viewModel.await { !it.waking }
+        assertEquals(1, starter.started.size)
+        assertTrue(starter.started.single() is LaunchIntent.MoonlightApp)
+    }
+
+    @Test
+    fun pickWhileHostIsWakingOnItsOwnDoesNotLaunch() = runTest {
+        val host = FakeHost(HostState.Waking)
+        val viewModel = viewModel(host)
+        assertEquals("Waking testhost...", viewModel.await { it.model != null }.model?.ui?.label)
+        viewModel.pick(GameOption.STEAM_LINK)
+        assertTrue(starter.started.isEmpty())
+    }
+
+    @Test
+    fun moonlightMissingMessage() = runTest {
+        starter.accepts = false
+        val viewModel = viewModel()
+        viewModel.await { it.model != null }
+        viewModel.play()
+        assertEquals("Moonlight isn't installed on this TV.", viewModel.await { it.message != null }.message)
+    }
+
+    @Test
+    fun wakeFailureMessage() = runTest {
+        val host = FakeHost(HostState.Asleep, canWakeNow = false)
+        val viewModel = viewModel(host)
+        viewModel.await { it.model != null }
+        viewModel.play()
+        assertEquals(
+            "Can't wake testhost yet. Pair it once while it's awake.",
+            viewModel.await { it.message != null }.message,
+        )
+    }
+
+    @Test
+    fun unexpectedLaunchFailureBecomesAMessage() = runTest {
+        val host = FakeHost(HostState.Asleep).apply { wakeFailure = IllegalStateException("boom") }
+        val viewModel = viewModel(host)
+        viewModel.await { it.model != null }
+        viewModel.play()
+        val state = viewModel.await { it.message != null }
+        assertEquals(LAUNCH_FAILED_MESSAGE, state.message)
+        assertFalse(state.waking)
+    }
+
+    @Test
+    fun wakePcActionWakesOnly() = runTest {
+        val host = FakeHost(HostState.Asleep)
+        val viewModel = viewModel(host)
+        viewModel.await { it.model != null }
+        viewModel.runAction(GameAction.WAKE_PC)
+        assertEquals(1, host.wakeOnlyCalls)
+        assertTrue(starter.started.isEmpty())
+    }
+
+    @Test
+    fun openMoonlightActionStartsMoonlightHome() = runTest {
+        val viewModel = viewModel()
+        viewModel.await { it.model != null }
+        viewModel.runAction(GameAction.OPEN_MOONLIGHT)
+        assertEquals(listOf<LaunchIntent>(LaunchIntent.MoonlightHome), starter.started)
+    }
+
+    @Test
+    fun propertiesActionShowsPanel() = runTest {
+        val viewModel = viewModel()
+        viewModel.await { it.model != null }
+        viewModel.runAction(GameAction.PROPERTIES)
+        assertTrue(viewModel.await { it.showProperties }.showProperties)
+        viewModel.closeProperties()
+        assertFalse(viewModel.await { !it.showProperties }.showProperties)
+    }
+
+    @Test
+    fun pollingFollowsResumeAndPause() = runTest {
+        val host = FakeHost(awake)
+        val viewModel = viewModel(host)
+        viewModel.onResume()
+        viewModel.onPause()
+        assertEquals(listOf("start", "stop"), host.pollers)
+    }
+
+    @Test
+    fun packagesRecheckedOnResume() = runTest {
+        moonlight = false
+        steamLink = false
+        val viewModel = viewModel()
+        assertEquals("Can't stream", viewModel.await { it.model != null }.model?.ui?.label)
+        moonlight = true
+        viewModel.onResume()
+        assertEquals("Play", viewModel.await { it.model?.ui?.label == "Play" }.model?.ui?.label)
+    }
+}

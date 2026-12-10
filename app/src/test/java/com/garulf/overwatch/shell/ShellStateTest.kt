@@ -81,4 +81,16 @@ class ShellStateTest {
         val state = ShellState(Section.MOVIES, null, listOf(Page.Details("9")))
         assertEquals(state, reduce(state, ShellEvent.OpenPage(Page.Details("9"))))
     }
+
+    @Test
+    fun openGamePagePushes() {
+        val next = reduce(ShellState(Section.GAMES, Overlay.Menu), ShellEvent.OpenPage(Page.Game("steam:440")))
+        assertEquals(ShellState(Section.GAMES, null, listOf(Page.Game("steam:440"))), next)
+    }
+
+    @Test
+    fun backPopsGamePage() {
+        val state = ShellState(Section.GAMES, null, listOf(Page.Game("steam:440")))
+        assertEquals(ShellState(Section.GAMES, null), reduce(state, ShellEvent.Back))
+    }
 }

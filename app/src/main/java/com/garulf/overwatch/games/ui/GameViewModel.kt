@@ -1,0 +1,258 @@
+package com.garulf.overwatch.games.ui
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.GameLibrary
+import com.garulf.overwatch.games.play.GameAction
+import com.garulf.overwatch.games.play.GameButtonModel
+import com.garulf.overwatch.games.play.GameContext
+import com.garulf.overwatch.games.play.GameDefaultStore
+import com.garulf.overwatch.games.play.GameLaunch
+import com.garulf.overwatch.games.play.GameLauncher
+import com.garulf.overwatch.games.play.GameOption
+import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
+import com.garulf.overwatch.games.play.PackageCheck
+import com.garulf.overwatch.games.play.STEAM_LINK_PACKAGE
+import com.garulf.overwatch.games.play.gameButtonModel
+import com.garulf.overwatch.gamestream.GameHost
+import com.garulf.overwatch.gamestream.HostState
+import com.garulf.overwatch.gamestream.displayName
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.steam.SteamStatus
+import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
+import com.garulf.overwatch.ui.TransientMessage
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
+
+const val GAME_GONE_MESSAGE = "This game is no longer in your library."
+const val GAME_NOT_SET_UP_MESSAGE = "Set up Steam or your gaming PC in Settings to see this game."
+const val LAUNCH_FAILED_MESSAGE = "Couldn't start that. Try again."
+private const val STEAM_KEY_REJECTED_MESSAGE = "Steam didn't accept the API key. Check it in Settings."
+private const val STEAM_PRIVATE_MESSAGE = "This Steam profile's game details are private."
+private const val NO_HOST_NAME = "your PC"
+private const val TAG = "GameViewModel"
+
+data class GameUiState(
+    val entry: GameEntry?,
+    val model: GameButtonModel?,
+    val host: HostState,
+    val hostName: String,
+    val hostId: String?,
+    val notFound: Boolean,
+    val waking: Boolean,
+    val message: String?,
+    val showProperties: Boolean,
+)
+
+private sealed interface Lookup {
+    data object Unavailable : Lookup
+    data object Missing : Lookup
+    data class Found(val entry: GameEntry) : Lookup
+}
+
+private data class Installed(val moonlight: Boolean, val steamLink: Boolean)
+
+private data class Core(val lookup: Lookup, val context: GameContext, val hostId: String?)
+
+/** What a page with no entry says. Null while the library is still loading, never from a missing entry alone. */
+fun emptyPageMessage(steam: SteamStatus, host: HostState): String? = when {
+    steam == SteamStatus.Loading || host == HostState.Checking || host == HostState.Waking -> null
+    steam == SteamStatus.KeyRejected -> STEAM_KEY_REJECTED_MESSAGE
+    steam == SteamStatus.Private -> STEAM_PRIVATE_MESSAGE
+    steam == SteamStatus.NotSetUp && host !is HostState.Awake -> GAME_NOT_SET_UP_MESSAGE
+    else -> null
+}
+
+class GameViewModel(
+    private val key: String,
+    private val profile: ProfileId,
+    library: GameLibrary,
+    private val host: GameHost,
+    private val defaults: GameDefaultStore,
+    private val launcher: GameLauncher,
+    private val packages: PackageCheck,
+    pairedHostId: Flow<String?> = flowOf(null),
+) : ViewModel() {
+    private val message = TransientMessage(viewModelScope)
+    private val installed = MutableStateFlow(readInstalled())
+    private val waking = MutableStateFlow(false)
+    private val showProperties = MutableStateFlow(false)
+    private var job: Job? = null
+
+    private val lookup: Flow<Lookup> = library.games(profile).map { list ->
+        when {
+            list == null -> Lookup.Unavailable
+            else -> list.firstOrNull { it.key == key }?.let(Lookup::Found) ?: Lookup.Missing
+        }
+    }
+
+    private val context: Flow<GameContext> = combine(host.state, host.canWake, host.config, installed) { state, canWake, config, apps ->
+        GameContext(
+            hostName = config?.displayName()?.takeIf { it.isNotBlank() } ?: NO_HOST_NAME,
+            hostConfigured = config != null,
+            host = state,
+            canWake = canWake,
+            moonlightInstalled = apps.moonlight,
+            steamLinkInstalled = apps.steamLink,
+        )
+    }
+
+    private val hostId: Flow<String?> = combine(pairedHostId, host.state) { paired, state ->
+        paired ?: (state as? HostState.Awake)?.info?.uniqueId
+    }
+
+    private val core: Flow<Core> = combine(lookup, context, hostId, ::Core)
+
+    private val stored: Flow<GameOption?> = defaults.observe(profile.value, key)
+
+    private val shownMessage: Flow<String?> =
+        combine(lookup, library.steamStatus, host.state, message.text) { found, steam, state, transient ->
+            when (found) {
+                Lookup.Missing -> GAME_GONE_MESSAGE
+                Lookup.Unavailable -> emptyPageMessage(steam, state) ?: transient
+                is Lookup.Found -> transient
+            }
+        }
+
+    val state: StateFlow<GameUiState> =
+        combine(core, stored, waking, shownMessage, showProperties) { core, stored, waking, shown, properties ->
+            val entry = (core.lookup as? Lookup.Found)?.entry
+            GameUiState(
+                entry = entry,
+                model = entry?.let { gameButtonModel(it, core.context, stored, waking) },
+                host = core.context.host,
+                hostName = core.context.hostName,
+                hostId = core.hostId,
+                notFound = core.lookup == Lookup.Missing,
+                waking = waking,
+                message = shown,
+                showProperties = properties,
+            )
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
+            GameUiState(null, null, HostState.Checking, NO_HOST_NAME, null, notFound = false, waking = false, message = null, showProperties = false),
+        )
+
+    fun play() {
+        val current = state.value
+        val entry = current.entry ?: return
+        val ui = current.model?.ui ?: return
+        val option = ui.default?.takeIf { ui.enabled } ?: return
+        startLaunch(entry, option)
+    }
+
+    /** A dropdown pick saves the default and plays, except while the button is disabled: then it only saves. */
+    fun pick(option: GameOption) {
+        val current = state.value
+        val entry = current.entry ?: return
+        val enabled = current.model?.ui?.enabled == true
+        viewModelScope.launch {
+            saveDefault(option)
+            if (enabled) startLaunch(entry, option)
+        }
+    }
+
+    fun runAction(action: GameAction) {
+        when (action) {
+            GameAction.WAKE_PC -> runGuarded(isWaking = true) { if (!launcher.wakeOnly()) showWakeFailed() }
+            GameAction.OPEN_MOONLIGHT -> if (!launcher.openMoonlight()) message.show(MOONLIGHT_MISSING)
+            GameAction.PROPERTIES -> showProperties.value = true
+        }
+    }
+
+    fun cancelWake() {
+        job?.cancel()
+        waking.value = false
+    }
+
+    fun closeProperties() {
+        showProperties.value = false
+    }
+
+    fun onResume() {
+        installed.value = readInstalled()
+        host.startPolling(this)
+    }
+
+    fun onPause() {
+        host.stopPolling(this)
+    }
+
+    override fun onCleared() {
+        host.stopPolling(this)
+    }
+
+    private fun readInstalled() = Installed(packages.installed(MOONLIGHT_PACKAGE), packages.installed(STEAM_LINK_PACKAGE))
+
+    private suspend fun saveDefault(option: GameOption) {
+        try {
+            defaults.set(profile.value, key, option)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not save the default: ${e.javaClass.simpleName}")
+        }
+    }
+
+    private fun startLaunch(entry: GameEntry, option: GameOption) {
+        val needsWake = option == GameOption.MOONLIGHT && host.state.value !is HostState.Awake
+        runGuarded(isWaking = needsWake) { show(launcher.launch(entry, option, profile)) }
+    }
+
+    private fun runGuarded(isWaking: Boolean, block: suspend () -> Unit) {
+        if (job?.isActive == true) return
+        job = viewModelScope.launch {
+            waking.value = isWaking
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Launch failed: ${e.javaClass.simpleName}")
+                message.show(LAUNCH_FAILED_MESSAGE)
+            } finally {
+                waking.value = false
+            }
+        }
+    }
+
+    private fun show(result: GameLaunch) {
+        val text = when (result) {
+            GameLaunch.Started -> null
+            GameLaunch.MoonlightMissing -> MOONLIGHT_MISSING
+            GameLaunch.SteamLinkMissing -> "Steam Link isn't installed on this TV."
+            GameLaunch.NoTarget -> "Install it on ${hostName()} to stream it here."
+            GameLaunch.NoWakeAddress -> "Can't wake ${hostName()} yet. Pair it once while it's awake."
+            GameLaunch.WakeFailed -> wakeFailedText()
+        }
+        text?.let(message::show)
+    }
+
+    private fun showWakeFailed() = message.show(wakeFailedText())
+
+    private fun wakeFailedText() = "${hostName()} didn't wake up. Check that it's on power and Wake-on-LAN is enabled."
+
+    private fun hostName() = host.config.value?.displayName()?.takeIf { it.isNotBlank() } ?: NO_HOST_NAME
+
+    class Factory(private val create: () -> GameViewModel) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = create() as T
+    }
+
+    private companion object {
+        const val MOONLIGHT_MISSING = "Moonlight isn't installed on this TV."
+    }
+}

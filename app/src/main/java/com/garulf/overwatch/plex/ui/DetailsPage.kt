@@ -33,12 +33,12 @@ import coil3.ImageLoader
 import com.garulf.overwatch.ui.PAGE_EDGE
 import com.garulf.overwatch.ui.PageBackground
 import com.garulf.overwatch.ui.StatColumn
+import com.garulf.overwatch.ui.formatStatDate
 import com.garulf.overwatch.ui.split.SPLIT_BUTTON_HEIGHT
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.play.PlayAction
-import com.garulf.overwatch.plex.play.formatLastWatched
 import com.garulf.overwatch.plex.play.formatStatDuration
 import com.garulf.overwatch.plex.play.formatStatTimeLeft
 import com.garulf.overwatch.plex.widePath
@@ -160,7 +160,7 @@ private fun Bar(
             horizontalArrangement = Arrangement.spacedBy(28.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StatColumn("LAST WATCHED", formatLastWatched(item.lastViewedAt, now(), ZoneId.systemDefault()))
+            StatColumn("LAST WATCHED", formatStatDate(item.lastViewedAt, now(), ZoneId.systemDefault()))
             if (item.viewOffsetMs > 0) {
                 StatColumn("TIME LEFT", formatStatTimeLeft(item))
             } else {

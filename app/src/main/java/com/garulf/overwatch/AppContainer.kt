@@ -22,7 +22,9 @@ import com.garulf.overwatch.backup.BackupManager
 import com.garulf.overwatch.backup.BackupService
 import com.garulf.overwatch.data.OverwatchDatabase
 import com.garulf.overwatch.games.play.AndroidGameIntentStarter
+import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.play.AndroidPackageCheck
+import com.garulf.overwatch.games.ui.GameViewModel
 import com.garulf.overwatch.games.play.GameDefaultStore
 import com.garulf.overwatch.games.play.GameLauncher
 import com.garulf.overwatch.games.play.PackageCheck
@@ -315,6 +317,8 @@ class AppContainer(val context: Context) {
         )
     }
 
+    val gameLibrary by lazy { GameLibrary(steamRepository, gameHost) }
+
     val gameDefaults: GameDefaultStore by lazy { RoomGameDefaultStore(database.playDefaultDao()) }
 
     val packageCheck: PackageCheck by lazy { AndroidPackageCheck(context) }
@@ -385,6 +389,19 @@ class AppContainer(val context: Context) {
 
     fun detailsViewModelFactory(ratingKey: String) = DetailsViewModel.Factory {
         DetailsViewModel(ratingKey, DEFAULT_PROFILE, plexRepository, playDefaults, plexHandoff)
+    }
+
+    fun gameViewModelFactory(key: String) = GameViewModel.Factory {
+        GameViewModel(
+            key = key,
+            profile = DEFAULT_PROFILE,
+            library = gameLibrary,
+            host = gameHost,
+            defaults = gameDefaults,
+            launcher = gameLauncher,
+            packages = packageCheck,
+            pairedHostId = pairingStore.pairing.map { it?.hostUniqueId },
+        )
     }
 
     fun showViewModelFactory(ratingKey: String) = ShowViewModel.Factory {

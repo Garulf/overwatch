@@ -1,0 +1,45 @@
+package com.garulf.overwatch.games.ui
+
+import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.gamestream.HostState
+import java.math.BigDecimal
+import java.math.RoundingMode
+
+private const val MINUTES_PER_HOUR = 60
+private val MIN_TWO_WEEKS = BigDecimal("0.1")
+
+private fun hours(minutes: Int): BigDecimal =
+    BigDecimal(minutes).divide(BigDecimal(MINUTES_PER_HOUR), 1, RoundingMode.HALF_UP)
+
+/** Steam's play time as stat-column text: null when never played. */
+fun formatPlayTime(minutes: Int): String? = when {
+    minutes <= 0 -> null
+    minutes == 1 -> "1 minute"
+    minutes < MINUTES_PER_HOUR -> "$minutes minutes"
+    else -> "${hours(minutes).toPlainString()} hours"
+}
+
+/** The shelf and Properties form of the last two weeks, never below 0.1. */
+fun formatTwoWeeks(minutes: Int): String = "${hours(minutes).max(MIN_TWO_WEEKS).toPlainString()} HRS"
+
+private const val NONE = "None"
+
+fun propertyRows(entry: GameEntry): List<Pair<String, String>> = listOf(
+    "Steam App ID" to (entry.steam?.appId?.toString() ?: NONE),
+    "Host app" to (entry.hostApp?.let { "${it.title} (ID ${it.appId})" } ?: NONE),
+    "Total play time" to (entry.steam?.playtimeForeverMin?.let(::formatPlayTime) ?: NONE),
+    "Last two weeks" to (entry.steam?.playtime2WeeksMin?.takeIf { it > 0 }?.let(::formatTwoWeeks) ?: NONE),
+)
+
+/** The GAMING PC stat: null when no host is set up, so the column is left out. */
+fun gamingPcStat(host: HostState): String? = when (host) {
+    HostState.NotSetUp -> null
+    HostState.Checking -> "Checking"
+    HostState.Asleep -> "Asleep"
+    HostState.Waking -> "Waking"
+    is HostState.Awake -> when {
+        !host.paired -> "Not paired"
+        host.info.currentGame != null -> "Streaming"
+        else -> "Awake"
+    }
+}
