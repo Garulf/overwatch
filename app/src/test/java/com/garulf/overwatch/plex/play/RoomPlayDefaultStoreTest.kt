@@ -28,6 +28,10 @@ class RoomPlayDefaultStoreTest {
             rows.value = rows.value.filter { it.profileId != profileId }
         }
 
+        override suspend fun clearAll() {
+            rows.value = emptyList()
+        }
+
         override suspend fun insertAll(entities: List<PlayDefaultEntity>) {
             rows.value = rows.value + entities
         }

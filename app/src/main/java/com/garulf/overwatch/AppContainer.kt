@@ -229,6 +229,10 @@ class AppContainer(val context: Context) {
             io = Dispatchers.IO,
             loadMachineId = { context.plexStateDataStore.data.first()[PLEX_MACHINE_ID] },
             saveMachineId = { id -> context.plexStateDataStore.edit { it[PLEX_MACHINE_ID] = id } },
+            onServerChanged = {
+                database.playDefaultDao().clearAll()
+                database.launchDao().clearPlexStats()
+            },
         )
     }
 

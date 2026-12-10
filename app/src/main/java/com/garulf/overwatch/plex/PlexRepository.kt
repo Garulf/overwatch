@@ -73,6 +73,7 @@ class PlexRepository(
     private val io: CoroutineDispatcher,
     private val loadMachineId: suspend () -> String? = { null },
     private val saveMachineId: suspend (String) -> Unit = {},
+    private val onServerChanged: suspend () -> Unit = {},
 ) : PlexLibrary {
     private val mutableStatus = MutableStateFlow<PlexStatus>(PlexStatus.Loading)
     override val status: StateFlow<PlexStatus> = mutableStatus
@@ -92,6 +93,8 @@ class PlexRepository(
     private val locks = HashMap<String, Mutex>()
     private var rejected: PlexSecrets? = null
     private var knownMachineId: String? = null
+    private val reconnectLock = Mutex()
+    private var reconnectAllowedAt = 0L
 
     init {
         scope.launch { account.collect(::onAccount) }
@@ -107,7 +110,10 @@ class PlexRepository(
         }
         val known = knownMachineId ?: loadMachineId()
         val machineChanged = known != null && known != current.server.machineId
-        if (machineChanged) cache.clearAll()
+        if (machineChanged) {
+            cache.clearAll()
+            onServerChanged()
+        }
         if (machineChanged || mutableServerUri.value == null) mutableServerUri.value = current.server.preferredUri
         if (known != current.server.machineId) saveMachineId(current.server.machineId)
         knownMachineId = current.server.machineId
@@ -156,7 +162,7 @@ class PlexRepository(
     ) {
         lockFor(listKey).withLock {
             if (isFresh(listKey, profile, maxAgeMs)) return
-            val items = withServer(profile, fetch) ?: return
+            val items = withServer(profile, bypassCooldown = maxAgeMs == 0L, block = fetch) ?: return
             cache.replaceList(profile.value, listKey, items.value, clock())
         }
     }
@@ -210,15 +216,18 @@ class PlexRepository(
 
     private fun lockFor(key: String): Mutex = synchronized(locks) { locks.getOrPut(key) { Mutex() } }
 
-    private suspend fun <T> withServer(profile: ProfileId, block: suspend (PlexServerApi) -> T): Fetched<T>? {
+    private suspend fun <T> withServer(
+        profile: ProfileId,
+        bypassCooldown: Boolean = false,
+        block: suspend (PlexServerApi) -> T,
+    ): Fetched<T>? {
         val current = account.first() ?: return null
         if (current.secrets == rejected) return null
         val token = current.tokenFor(profile)
         try {
             val start = mutableServerUri.value ?: current.server.preferredUri
             start?.let { attempt(it, token, block) }?.let { return it }
-            reprobe(current.server.connections, current, token, block)?.let { return it }
-            rediscover(current, token, block)?.let { return it }
+            reconnect(start, current, token, bypassCooldown, block)?.let { return it }
         } catch (e: PlexUnauthorizedException) {
             rejected = current.secrets
             mutableStatus.value = PlexStatus.NeedsSignIn
@@ -227,6 +236,21 @@ class PlexRepository(
         }
         mutableStatus.value = PlexStatus.Unreachable
         return null
+    }
+
+    private suspend fun <T> reconnect(
+        failedUri: String?,
+        current: PlexAccount,
+        token: String,
+        bypassCooldown: Boolean,
+        block: suspend (PlexServerApi) -> T,
+    ): Fetched<T>? = reconnectLock.withLock {
+        mutableServerUri.value?.takeIf { it != failedUri }?.let { attempt(it, token, block) }?.let { return it }
+        if (!bypassCooldown && clock() < reconnectAllowedAt) return null
+        reprobe(current.server.connections, current, token, block)?.let { return it }
+        rediscover(current, token, block)?.let { return it }
+        reconnectAllowedAt = clock() + RECONNECT_COOLDOWN_MS
+        null
     }
 
     private suspend fun <T> attempt(uri: String, token: String, block: suspend (PlexServerApi) -> T): Fetched<T>? = try {
@@ -284,5 +308,6 @@ class PlexRepository(
 
     private companion object {
         const val LIBRARIES_LOCK = "libraries"
+        const val RECONNECT_COOLDOWN_MS = 30_000L
     }
 }

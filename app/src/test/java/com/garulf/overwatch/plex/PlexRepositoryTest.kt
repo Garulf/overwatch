@@ -105,6 +105,8 @@ class PlexRepositoryTest {
         env: Env = Env().apply { reachable += lan },
         persistedMachineId: String? = null,
         onMachineIdSaved: (String) -> Unit = {},
+        clock: () -> Long = { now },
+        onServerChanged: suspend () -> Unit = {},
     ): Harness {
         val accountFlow = MutableStateFlow(account)
         val dispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler)
@@ -115,11 +117,12 @@ class PlexRepositoryTest {
             prober = ConnectionProber({ uri -> env.probed += uri; if (uri in env.reachable) machineId else null }),
             cache = cache,
             saveServer = { env.saved += it },
-            clock = { now },
+            clock = clock,
             scope = backgroundScope,
             io = dispatcher,
             loadMachineId = { persistedMachineId },
             saveMachineId = onMachineIdSaved,
+            onServerChanged = onServerChanged,
         )
         runCurrent()
         return Harness(env, cache, accountFlow, repository)
@@ -208,6 +211,37 @@ class PlexRepositoryTest {
     }
 
     @Test
+    fun unreachableServerIsNotReprobedDuringCooldown() = runTest {
+        var time = now
+        val env = Env()
+        val h = harness(signedIn(), env = env, clock = { time })
+        h.repository.refreshContinue(profile, maxAgeMs = Long.MAX_VALUE)
+        val probesAfterFirst = env.probed.size
+        val resourcesAfterFirst = env.resourcesCalls
+        assertTrue(probesAfterFirst > 0)
+        time += 29_000
+        h.repository.refreshChildren("5", profile, maxAgeMs = 1)
+        assertEquals(probesAfterFirst, env.probed.size)
+        assertEquals(resourcesAfterFirst, env.resourcesCalls)
+        time += 2_000
+        h.repository.refreshChildren("6", profile, maxAgeMs = Long.MAX_VALUE)
+        assertTrue(env.probed.size > probesAfterFirst)
+    }
+
+    @Test
+    fun manualRefreshBypassesCooldown() = runTest {
+        val env = Env()
+        val h = harness(signedIn(), env = env)
+        h.repository.refreshContinue(profile, maxAgeMs = Long.MAX_VALUE)
+        val probesAfterFirst = env.probed.size
+        env.reachable += lan
+        h.repository.refreshContinue(profile, maxAgeMs = 0)
+        assertEquals(1, env.continueCalls)
+        assertEquals(PlexStatus.Ready, h.repository.status.value)
+        assertTrue(env.probed.size >= probesAfterFirst)
+    }
+
+    @Test
     fun reprobesThenRediscovers() = runTest {
         val env = Env().apply {
             reachable += newLan
@@ -277,6 +311,20 @@ class PlexRepositoryTest {
     fun serverChangedWhileProcessWasDeadClearsCache() = runTest {
         val h = harness(signedIn(), persistedMachineId = "ffffffffffffffffffffffffffffffffffffffff")
         assertEquals(1, h.cache.clearCount)
+    }
+
+    @Test
+    fun serverChangeNotifiesOwnerData() = runTest {
+        var notified = 0
+        harness(signedIn(), persistedMachineId = "ffffffffffffffffffffffffffffffffffffffff", onServerChanged = { notified++ })
+        assertEquals(1, notified)
+    }
+
+    @Test
+    fun sameServerDoesNotNotifyOwnerData() = runTest {
+        var notified = 0
+        harness(signedIn(), persistedMachineId = machineId, onServerChanged = { notified++ })
+        assertEquals(0, notified)
     }
 
     @Test

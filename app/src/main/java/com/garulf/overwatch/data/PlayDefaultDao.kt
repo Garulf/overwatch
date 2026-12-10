@@ -22,6 +22,9 @@ interface PlayDefaultDao {
     @Query("DELETE FROM PlayDefaultEntity WHERE profileId = :profileId")
     suspend fun deleteProfile(profileId: String)
 
+    @Query("DELETE FROM PlayDefaultEntity")
+    suspend fun clearAll()
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(entities: List<PlayDefaultEntity>)
 

@@ -21,6 +21,9 @@ interface LaunchDao {
     @Query("INSERT INTO LaunchStat (profileId, itemKey, lastLaunchedAt, launchCount) VALUES (:profileId, :itemKey, :at, 1)")
     suspend fun insert(profileId: String, itemKey: String, at: Long)
 
+    @Query("DELETE FROM LaunchStat WHERE itemKey LIKE 'plex:%'")
+    suspend fun clearPlexStats()
+
     @Query("SELECT * FROM LaunchStat WHERE profileId = :profileId")
     fun observe(profileId: String): Flow<List<LaunchStat>>
 }
