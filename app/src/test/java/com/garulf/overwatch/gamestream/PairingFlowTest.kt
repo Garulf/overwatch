@@ -21,7 +21,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-private class RecordingHost(initial: GameHostConfig?) : GameHost {
+private class RecordingHost(initial: GameHostConfig?, val pairingPresent: suspend () -> Boolean = { false }) : GameHost {
     val events = mutableListOf<String>()
     override val config = MutableStateFlow(initial)
     override val state = MutableStateFlow<HostState>(HostState.NotSetUp)
@@ -33,7 +33,7 @@ private class RecordingHost(initial: GameHostConfig?) : GameHost {
     override suspend fun wakeOnly() = false
     override fun startPolling(owner: Any) = Unit
     override fun stopPolling(owner: Any) = Unit
-    override suspend fun forgetApps() { events += "forgetApps" }
+    override suspend fun forgetApps() { events += "forgetApps(pairingPresent=${pairingPresent()})" }
     override suspend fun appArt(hostId: String, appId: String): ByteArray? = null
 }
 
@@ -57,7 +57,7 @@ class PairingFlowTest {
         initial: GameHostConfig? = configured,
         pin: String = "1234",
     ): Env {
-        val host = RecordingHost(initial)
+        val host = RecordingHost(initial) { store.pairing.first() != null }
         val saved = mutableListOf<GameHostConfig?>()
         lateinit var env: Env
         val flow = PairingFlow(
@@ -65,6 +65,7 @@ class PairingFlowTest {
             store = store,
             host = host,
             updateHost = { transform ->
+                host.events += "updateHost(pairingSaved=${store.pairing.first() != null})"
                 val next = transform(host.config.value)
                 host.config.value = next
                 saved += next
@@ -95,7 +96,7 @@ class PairingFlowTest {
         assertEquals(FakePairingHost.UNIQUE_ID, config.uniqueId)
         assertEquals("00:11:22:33:44:55", config.mac)
         assertEquals(47984, config.httpsPort)
-        assertEquals(listOf("refreshApps(0)"), e.host.events)
+        assertEquals(listOf("updateHost(pairingSaved=true)", "refreshApps(0)"), e.host.events)
     }
 
     @Test
@@ -171,7 +172,17 @@ class PairingFlowTest {
         val e = env(FakePairingHost())
         e.flow.forget().join()
         assertNull(store.pairing.first())
-        assertEquals(listOf("forgetApps"), e.host.events)
+        assertEquals(listOf("forgetApps(pairingPresent=true)"), e.host.events)
+    }
+
+    @Test
+    fun forgetLeavesTheLearnedUniqueIdInTheConfig() = runTest {
+        store.savePairing(oldPairing)
+        val learned = configured.copy(uniqueId = FakePairingHost.UNIQUE_ID, mac = "00:11:22:33:44:55")
+        val e = env(FakePairingHost(), initial = learned)
+        e.flow.forget().join()
+        assertEquals(learned, e.host.config.value)
+        assertTrue(e.saved.isEmpty())
     }
 
     @Test
@@ -182,7 +193,7 @@ class PairingFlowTest {
         e.flow.setAddress(" 192.168.1.30 ")
         assertNull(store.pairing.first())
         assertEquals(GameHostConfig("192.168.1.30"), e.host.config.value)
-        assertEquals(listOf("forgetApps"), e.host.events)
+        assertEquals(listOf("forgetApps(pairingPresent=true)", "updateHost(pairingSaved=false)"), e.host.events)
     }
 
     @Test
@@ -206,7 +217,7 @@ class PairingFlowTest {
     }
 
     @Test
-    fun saveFailureBecomesFailedNotACrash() = runTest {
+    fun configWriteFailureAfterSavingStillShowsPaired() = runTest {
         val host = RecordingHost(configured)
         val flow = PairingFlow(
             pairing = GameStreamPairing(FakePairingHost(), { identity }),
@@ -215,10 +226,11 @@ class PairingFlowTest {
             updateHost = { throw IllegalStateException("disk") },
             scope = this,
             newPin = { "1234" },
-            clock = { testScheduler.currentTime },
+            clock = { 0L },
         )
         flow.start()
-        assertEquals(PairingState.Failed("Pairing with 192.168.1.20 failed."), flow.state.first { it is PairingState.Failed })
+        assertEquals(PairingState.Paired("testhost"), flow.state.first { it is PairingState.Paired || it is PairingState.Failed })
+        assertEquals(FakePairingHost.UNIQUE_ID, store.pairing.first()?.hostUniqueId)
     }
 
     private companion object {
