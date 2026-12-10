@@ -1,5 +1,6 @@
 package com.garulf.overwatch.games.ui
 
+import com.garulf.overwatch.ui.formatTwoWeeks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

@@ -1,5 +1,8 @@
 package com.garulf.overwatch.ui
 
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -18,5 +21,30 @@ fun formatStatDate(epochMs: Long?, now: Instant, zone: ZoneId): String {
         date == today.minusDays(1) -> "Yesterday"
         date.year == today.year -> date.format(monthDay)
         else -> date.format(monthDayYear)
+    }
+}
+
+private const val MINUTES_PER_HOUR = 60
+private val MIN_TWO_WEEKS = BigDecimal("0.1")
+
+fun hoursOf(minutes: Int): BigDecimal =
+    BigDecimal(minutes).divide(BigDecimal(MINUTES_PER_HOUR), 1, RoundingMode.HALF_UP)
+
+/** The shelf and Properties form of the last two weeks, never below 0.1. */
+fun formatTwoWeeks(minutes: Int): String = "${hoursOf(minutes).max(MIN_TWO_WEEKS).toPlainString()} HRS"
+
+const val NOT_PLAYED_YET = "NOT PLAYED YET"
+
+/** The one relative-time text for shelf and Games stat lines: JUST NOW, 5 MIN AGO, YESTERDAY, 3 DAYS AGO, then NOV 28. */
+fun relativeTime(then: Instant, now: Instant, zone: ZoneId): String {
+    val elapsed = Duration.between(then, now)
+    val thenDate = then.atZone(zone).toLocalDate()
+    return when {
+        elapsed.toMinutes() < 1 -> "JUST NOW"
+        elapsed.toMinutes() < 60 -> "${elapsed.toMinutes()} MIN AGO"
+        thenDate == now.atZone(zone).toLocalDate().minusDays(1) -> "YESTERDAY"
+        elapsed.toHours() < 24 -> elapsed.toHours().let { "$it ${if (it == 1L) "HR" else "HRS"} AGO" }
+        elapsed.toDays() < 7 -> "${elapsed.toDays()} DAYS AGO"
+        else -> thenDate.format(monthDay).uppercase(Locale.US)
     }
 }

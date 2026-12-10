@@ -3,29 +3,24 @@ package com.garulf.overwatch.games.ui
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.steam.SteamGame
+import com.garulf.overwatch.ui.NOT_PLAYED_YET
 import com.garulf.overwatch.ui.formatStatDate
+import com.garulf.overwatch.ui.formatTwoWeeks
+import com.garulf.overwatch.ui.hoursOf
+import com.garulf.overwatch.ui.relativeTime
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.math.BigDecimal
 import java.math.RoundingMode
 
-private const val MINUTES_PER_HOUR = 60
-private val MIN_TWO_WEEKS = BigDecimal("0.1")
-
-private fun hours(minutes: Int): BigDecimal =
-    BigDecimal(minutes).divide(BigDecimal(MINUTES_PER_HOUR), 1, RoundingMode.HALF_UP)
-
 /** Steam's play time as stat-column text: null when never played. */
 fun formatPlayTime(minutes: Int): String? = when {
     minutes <= 0 -> null
     minutes == 1 -> "1 minute"
-    minutes < MINUTES_PER_HOUR -> "$minutes minutes"
-    else -> "${hours(minutes).toPlainString()} hours"
+    minutes < 60 -> "$minutes minutes"
+    else -> "${hoursOf(minutes).toPlainString()} hours"
 }
-
-/** The shelf and Properties form of the last two weeks, never below 0.1. */
-fun formatTwoWeeks(minutes: Int): String = "${hours(minutes).max(MIN_TWO_WEEKS).toPlainString()} HRS"
 
 private const val NONE = "None"
 
@@ -57,8 +52,6 @@ fun gameStatLine(game: SteamGame?, now: Instant, zone: ZoneId): String? = when {
     game.playtimeForeverMin > 0 -> null
     else -> NOT_PLAYED_YET
 }
-
-internal const val NOT_PLAYED_YET = "NOT PLAYED YET"
 
 private const val RELATIVE_DAYS_LIMIT = 30L
 
