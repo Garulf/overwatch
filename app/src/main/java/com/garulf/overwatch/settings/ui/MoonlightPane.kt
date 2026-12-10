@@ -1,0 +1,247 @@
+package com.garulf.overwatch.settings.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.tv.material3.Text
+import com.garulf.overwatch.gamestream.GameHostConfig
+import com.garulf.overwatch.gamestream.PairingState
+import com.garulf.overwatch.gamestream.displayName
+import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.OverwatchColors
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
+
+private const val ADDRESS_HINT = "IP address or host name, for example 10.0.0.80"
+private const val NOT_INSTALLED = "Moonlight isn't installed on this TV."
+
+data class MoonlightActions(
+    val config: StateFlow<GameHostConfig?>,
+    val paired: Flow<Boolean>,
+    val pairing: StateFlow<PairingState>,
+    val moonlightInstalled: () -> Boolean,
+    val setAddress: (String) -> Unit,
+    val start: () -> Unit,
+    val cancel: () -> Unit,
+    val forget: () -> Unit,
+) {
+    companion object {
+        val Unavailable = MoonlightActions(
+            config = MutableStateFlow(null),
+            paired = flowOf(false),
+            pairing = MutableStateFlow(PairingState.Idle),
+            moonlightInstalled = { false },
+            setAddress = {},
+            start = {},
+            cancel = {},
+            forget = {},
+        )
+    }
+}
+
+internal fun moonlightSubtitle(config: GameHostConfig?, paired: Boolean): String = when {
+    config == null -> "Not set up"
+    paired -> listOfNotNull(config.name, config.address, "Paired").joinToString(" · ")
+    else -> "${config.address} · Not paired"
+}
+
+internal fun wakeOnLanLine(config: GameHostConfig): String = "Wake-on-LAN: ${config.mac ?: "Not known yet"}"
+
+internal fun pinPrompt(hostName: String) =
+    "Enter this PIN on $hostName, on Moonshine's Clients page or in its pairing notification."
+
+internal fun forgetPrompt(hostName: String) =
+    "Forget the pairing with $hostName on this TV? Also remove Overwatch from Moonshine's Clients page."
+
+private fun PairingState.inProgress() = this is PairingState.Connecting || this is PairingState.ShowPin || this is PairingState.Failed
+
+@Composable
+internal fun MoonlightIntegration(actions: MoonlightActions) {
+    val config by actions.config.collectAsState()
+    val paired by actions.paired.collectAsState(false)
+    val pairing by actions.pairing.collectAsState()
+    var expanded by remember { mutableStateOf(false) }
+    var editingAddress by remember { mutableStateOf(false) }
+    var confirmingForget by remember { mutableStateOf(false) }
+    var refocusPair by remember { mutableStateOf(false) }
+    var refocusAddress by remember { mutableStateOf(false) }
+    val addressRow = remember { FocusRequester() }
+    val pairRow = remember { FocusRequester() }
+    val cancelRow = remember { FocusRequester() }
+    val cancel by rememberUpdatedState(actions.cancel)
+    val panelOpen = pairing.inProgress()
+
+    val closePanel = {
+        refocusPair = true
+        actions.cancel()
+    }
+    val currentClosePanel by rememberUpdatedState(closePanel)
+    BackHandler(enabled = panelOpen, onBack = closePanel)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && panelOpen) currentClosePanel()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            cancel()
+        }
+    }
+    LaunchedEffect(pairing::class) {
+        if (!panelOpen) return@LaunchedEffect
+        withFrameNanos {}
+        cancelRow.requestFocusIfAttached()
+    }
+    LaunchedEffect(refocusPair, paired) {
+        if (!refocusPair) return@LaunchedEffect
+        withFrameNanos {}
+        pairRow.requestFocusIfAttached()
+        refocusPair = false
+    }
+    LaunchedEffect(refocusAddress) {
+        if (!refocusAddress) return@LaunchedEffect
+        withFrameNanos {}
+        addressRow.requestFocusIfAttached()
+        refocusAddress = false
+    }
+
+    SettingRow(
+        title = "Moonlight",
+        subtitle = moonlightSubtitle(config, paired),
+        onClick = {
+            expanded = !expanded
+            if (!expanded) editingAddress = false
+        },
+    )
+    if (!expanded) return
+
+    SettingRow(
+        title = "Gaming PC",
+        value = config?.address ?: "Not set",
+        modifier = Modifier.focusRequester(addressRow),
+        onClick = { editingAddress = true },
+    )
+    if (editingAddress) {
+        val close = {
+            editingAddress = false
+            refocusAddress = true
+        }
+        TextEntryPanel(
+            title = "Gaming PC",
+            initial = config?.address.orEmpty(),
+            hint = ADDRESS_HINT,
+            error = null,
+            onSubmit = { text ->
+                actions.setAddress(text)
+                close()
+            },
+            onClose = close,
+        )
+    }
+
+    val current = config
+    if (current != null) {
+        val hostName = current.displayName()
+        when {
+            panelOpen -> PairingPanel(pairing, actions.start, closePanel, cancelRow)
+            paired -> InfoRow("Paired with $hostName")
+            else -> SettingRow(
+                title = "Pair this TV",
+                modifier = Modifier.focusRequester(pairRow),
+                onClick = actions.start,
+            )
+        }
+        if (paired && !panelOpen) SettingRow(title = "Forget pairing", onClick = { confirmingForget = true })
+        if (confirmingForget) {
+            ForgetConfirm(
+                hostName = hostName,
+                onConfirm = {
+                    confirmingForget = false
+                    refocusPair = true
+                    actions.forget()
+                },
+                onCancel = { confirmingForget = false },
+            )
+        }
+    }
+    val installed = remember(expanded) { actions.moonlightInstalled() }
+    InfoRow(if (installed) "Moonlight: installed" else NOT_INSTALLED)
+    current?.let { InfoRow(wakeOnLanLine(it)) }
+}
+
+@Composable
+private fun PairingPanel(state: PairingState, retry: () -> Unit, onCancel: () -> Unit, cancelRow: FocusRequester) {
+    when (state) {
+        is PairingState.ShowPin -> PinPanel(state)
+        is PairingState.Failed -> {
+            InfoRow(state.message)
+            SettingRow(title = "Try again", onClick = retry)
+        }
+        else -> InfoRow("Connecting...")
+    }
+    SettingRow(title = "Cancel", modifier = Modifier.focusRequester(cancelRow), onClick = onCancel)
+}
+
+@Composable
+private fun PinPanel(state: PairingState.ShowPin) {
+    Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            state.pin,
+            color = OverwatchColors.Text,
+            fontSize = 48.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.2.em,
+        )
+        Text(pinPrompt(state.hostName), color = OverwatchColors.Soft, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun ForgetConfirm(hostName: String, onConfirm: () -> Unit, onCancel: () -> Unit) {
+    Dialog(onDismissRequest = onCancel) {
+        val first = remember { FocusRequester() }
+        LaunchedEffect(Unit) { first.requestFocusIfAttached() }
+        Column(
+            modifier = Modifier
+                .width(300.dp)
+                .background(OverwatchColors.QuickAccessPanel, RoundedCornerShape(8.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            DialogText(forgetPrompt(hostName))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DialogButton("Forget", onConfirm, Modifier.focusRequester(first))
+                DialogButton("Cancel", onCancel)
+            }
+        }
+    }
+}

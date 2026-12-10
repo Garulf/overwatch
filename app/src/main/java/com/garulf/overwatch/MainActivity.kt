@@ -62,6 +62,8 @@ import com.garulf.overwatch.settings.ui.ShareActions
 import com.garulf.overwatch.settings.ui.SettingsScreen
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.settings.ui.PlexActions
+import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
+import com.garulf.overwatch.settings.ui.MoonlightActions
 import com.garulf.overwatch.settings.ui.SteamActions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -238,6 +240,16 @@ class MainActivity : ComponentActivity() {
                     saveKey = container::saveSteamKey,
                     saveSteamId = container::saveSteamId,
                     clearKey = container::clearSteamKey,
+                ),
+                moonlight = MoonlightActions(
+                    config = container.gameHost.config,
+                    paired = container.pairingStore.pairing.map { it != null },
+                    pairing = container.pairingFlow.state,
+                    moonlightInstalled = { container.packageCheck.installed(MOONLIGHT_PACKAGE) },
+                    setAddress = container::setGamingPcAddress,
+                    start = container.pairingFlow::start,
+                    cancel = container.pairingFlow::cancel,
+                    forget = { container.pairingFlow.forget() },
                 ),
                 backup = BackupActions(
                     folderPath = container.backupManager.folderPath,

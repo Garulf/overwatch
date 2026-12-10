@@ -69,6 +69,7 @@ data class SettingsActions(
     val backup: BackupActions = BackupActions.Unavailable,
     val plex: PlexActions = PlexActions.Unavailable,
     val steam: SteamActions = SteamActions.Unavailable,
+    val moonlight: MoonlightActions = MoonlightActions.Unavailable,
 )
 
 @Composable
@@ -254,7 +255,7 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
     SteamIntegration(actions.steam)
     PlexIntegration(actions.plex)
     ComingSoonRow("YouTube")
-    ComingSoonRow("Moonlight")
+    MoonlightIntegration(actions.moonlight)
 }
 
 private fun TemperatureUnit.other() =

@@ -36,6 +36,8 @@ import com.garulf.overwatch.gamestream.GameHost
 import com.garulf.overwatch.gamestream.HostAppArtFetcher
 import com.garulf.overwatch.gamestream.HostAppArtKeyer
 import com.garulf.overwatch.gamestream.GameHostRepository
+import com.garulf.overwatch.gamestream.GameStreamPairing
+import com.garulf.overwatch.gamestream.PairingFlow
 import com.garulf.overwatch.gamestream.GameStreamApi
 import com.garulf.overwatch.gamestream.GameStreamClient
 import com.garulf.overwatch.gamestream.PairingStore
@@ -318,6 +320,27 @@ class AppContainer(val context: Context) {
             scope = applicationScope,
             io = Dispatchers.IO,
         )
+    }
+
+    val pairingFlow by lazy {
+        PairingFlow(
+            pairing = GameStreamPairing(gameStreamApi, pairingStore::identity),
+            store = pairingStore,
+            host = gameHost,
+            updateHost = settingsStore::updateGameHost,
+            scope = applicationScope,
+        )
+    }
+
+    fun setGamingPcAddress(address: String) {
+        applicationScope.launch {
+            try {
+                pairingFlow.setAddress(address)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w("AppContainer", "Could not save the gaming PC address (${e::class.java.simpleName})")
+            }
+        }
     }
 
     val gameLibrary by lazy { GameLibrary(steamRepository, gameHost) }
