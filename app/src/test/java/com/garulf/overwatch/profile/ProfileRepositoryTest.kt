@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,14 +39,19 @@ class ProfileRepositoryTest {
     private fun dataStore(name: String): DataStore<Preferences> =
         PreferenceDataStoreFactory.create(produceFile = { File(folder.root, "$name.preferences_pb") })
 
+    private val sessionStore by lazy { dataStore("session") }
     private val settingsStore by lazy { dataStore("settings") }
     private val settings by lazy { SettingsStore(settingsStore, TemperatureUnit.CELSIUS) }
-    private val session by lazy { ProfileSession(dataStore("session"), settings.profiles, scope) }
+    private val session by lazy { ProfileSession(sessionStore, settings.profiles, scope) }
     private val repository by lazy {
-        ProfileRepository(settings, session, { erased += it }, hasher, Random(1), Dispatchers.Unconfined)
+        ProfileRepository(settings, session, { erased += it; session.forget(it) }, hasher, Random(1), Dispatchers.Unconfined)
     }
 
     private suspend fun profiles() = repository.profiles.first()
+
+    private suspend fun awaitActive(id: ProfileId) = withTimeout(5_000) { session.active.first { it == id } }
+
+    private suspend fun storedActiveId() = sessionStore.data.first()[SessionKeys.ACTIVE_PROFILE_ID]
 
     private suspend fun addDone(name: String) = (repository.add(name) as ProfileChange.Done).profile
 
@@ -136,14 +142,14 @@ class ProfileRepositoryTest {
     fun removeErasesDataAndFallsBackToOwner() = runBlocking {
         val kid = addDone("Test Kid")
         repository.switchTo(kid.id)
-        assertEquals(kid.id, session.current())
+        awaitActive(kid.id)
 
         assertTrue(repository.remove(kid.id))
 
         assertEquals(listOf(kid.id), erased)
         assertEquals(listOf(OWNER_PROFILE), profiles().map { it.id })
-        assertEquals(OWNER_PROFILE, session.current())
-        assertEquals(OWNER_PROFILE, session.active.first { it == OWNER_PROFILE })
+        awaitActive(OWNER_PROFILE)
+        assertEquals(OWNER_PROFILE.value, storedActiveId())
     }
 
     @Test
@@ -151,10 +157,13 @@ class ProfileRepositoryTest {
         val kid = addDone("Test Kid")
         val other = addDone("Test Person")
         repository.switchTo(other.id)
+        awaitActive(other.id)
 
         assertTrue(repository.remove(kid.id))
 
-        assertEquals(other.id, session.current())
+        assertEquals(other.id.value, storedActiveId())
+        awaitActive(other.id)
+        Unit
     }
 
     @Test

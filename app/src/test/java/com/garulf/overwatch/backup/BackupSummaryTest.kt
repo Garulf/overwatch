@@ -124,4 +124,21 @@ class BackupSummaryTest {
         assertEquals(6, summary.profileCount)
         assertEquals(6, summary.people.size)
     }
+
+    @Test
+    fun countsSkipSectionsThatWouldNotImport() {
+        val channel = "UC0000000000000000000001"
+        val apps = listOf(AppPrefEntry("a", pinned = true, hidden = true, pinOrder = 0))
+        val defaults = listOf(PlayDefaultEntry("plex:1", "RESUME"))
+        val dropped = ProfileSection("guest", apps, defaults, steamId = "76561198000000001", youtubeChannels = listOf(channel), name = "Guest")
+        val duplicate = ProfileSection("owner", apps, defaults, steamId = "76561198000000001", youtubeChannels = listOf(channel), name = "Again")
+        val kept = ProfileSection("owner", apps, defaults, steamId = "76561198000000002", youtubeChannels = listOf(channel), name = "Owner")
+        val summary = summarize(fiveWith(listOf(kept, dropped, duplicate)))
+        assertEquals(1, summary.profileCount)
+        assertEquals(1, summary.pinnedCount)
+        assertEquals(1, summary.hiddenCount)
+        assertEquals(1, summary.playDefaultCount)
+        assertEquals(1, summary.steamIdCount)
+        assertEquals(1, summary.youtubeChannelCount)
+    }
 }

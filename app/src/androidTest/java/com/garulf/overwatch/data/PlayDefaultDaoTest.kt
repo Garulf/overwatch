@@ -22,16 +22,21 @@ class PlayDefaultDaoTest {
     fun close() = db.close()
 
     @Test
-    fun clearPlexKeepsNonPlexAndOtherProfiles() = runBlocking {
+    fun clearPlexAllClearsEveryProfileAndKeepsNonPlex() = runBlocking {
         val dao = db.playDefaultDao()
         val survivors = listOf(
             PlayDefaultEntity("owner", "game:12", "RESUME"),
             PlayDefaultEntity("owner", "steam:440", "MOONLIGHT"),
-            PlayDefaultEntity("owner", "hostapp:desktop", "MOONLIGHT"),
-            PlayDefaultEntity("guest", "plex:7", "RESUME"),
+            PlayDefaultEntity("owner", "youtube:abc", "RESUME"),
+            PlayDefaultEntity("guest", "hostapp:desktop", "MOONLIGHT"),
         )
-        dao.insertAll(survivors + PlayDefaultEntity("owner", "plex:7", "FROM_START"))
-        dao.clearPlex("owner")
+        dao.insertAll(
+            survivors + listOf(
+                PlayDefaultEntity("owner", "plex:7", "FROM_START"),
+                PlayDefaultEntity("guest", "plex:7", "RESUME"),
+            ),
+        )
+        dao.clearPlexAll()
         assertEquals(survivors.toSet(), dao.all().toSet())
     }
 }

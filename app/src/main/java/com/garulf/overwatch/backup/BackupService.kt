@@ -6,6 +6,7 @@ import com.garulf.overwatch.plex.play.toEntity
 import com.garulf.overwatch.plex.play.toEntry
 import com.garulf.overwatch.profile.MAX_NAME_LENGTH
 import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerRule
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileEraser
@@ -31,11 +32,13 @@ private val importableId = Regex("^p[0-9a-f]{8}$")
 internal fun importedProfiles(sections: List<ProfileSection>): List<Profile> =
     normalizeProfiles(
         sections.filter { it.id == OWNER_PROFILE.value || importableId.matches(it.id) }.mapNotNull { section ->
-            val name = section.name?.trim()?.take(MAX_NAME_LENGTH)?.ifBlank { null } ?: section.id.take(MAX_NAME_LENGTH)
+            val name = section.name?.trim()?.take(MAX_NAME_LENGTH)?.ifBlank { null } ?: fallbackName(section.id)
             StoredProfile(section.id, name, section.avatar.orEmpty(), section.accent.orEmpty(), section.pinHash, section.plexUser)
                 .toProfile()
         },
     )
+
+private fun fallbackName(id: String) = if (id == OWNER_PROFILE.value) OWNER_SEED.name else id.take(MAX_NAME_LENGTH)
 
 class BackupService(
     private val settings: SettingsStore,
@@ -100,18 +103,21 @@ class BackupService(
             (if (incoming != null) emptyMap() else current.youtubeChannels.filterKeys { it !in replaced }) +
                 sections.associate { it.id to sanitizeChannels(it.youtubeChannels) }.filterValues { it.isNotEmpty() }
         }
-        val pickerRule = if (incoming != null) {
+        val pickerRule = incoming?.let {
             PickerRule.entries.firstOrNull { it.name == backup.launcher.pickerRule } ?: PickerRule.AFTER_30_MIN
-        } else {
-            current.pickerRule
         }
         with(backup.launcher) {
             settings.replaceAll(
                 location, unit, lowEffects, appsOrder, backup.integrations.plex, steamIds, gameHost, youtubeChannels,
-                profiles, pickerRule,
+                incoming, pickerRule,
             )
         }
-        sections.forEach { profile ->
+        val replacedSections = if (incoming != null) {
+            profiles.map { p -> sections.firstOrNull { it.id == p.id.value } ?: ProfileSection(p.id.value, emptyList()) }
+        } else {
+            sections
+        }
+        replacedSections.forEach { profile ->
             appPrefs.replaceProfile(profile.id, profile.apps.map { toPref(profile.id, it) })
             playDefaults.replaceProfile(profile.id, profile.playDefaults.map { it.toEntity(profile.id) })
         }

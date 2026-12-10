@@ -25,21 +25,27 @@ data class BackupSummary(
 )
 
 fun summarize(b: BackupFile): BackupSummary {
-    val apps = b.profiles.flatMap { it.apps }
     val people = if (b.schemaVersion >= 5) importedProfiles(b.profiles) else emptyList()
+    val sections = if (b.schemaVersion >= 5) {
+        val imported = people.map { it.id.value }.toSet()
+        b.profiles.filter { it.id in imported }.distinctBy { it.id }
+    } else {
+        b.profiles
+    }
+    val apps = sections.flatMap { it.apps }
     return BackupSummary(
         device = b.device,
         exportedAt = b.exportedAt,
-        profileCount = if (b.schemaVersion >= 5) people.size else b.profiles.size,
+        profileCount = if (b.schemaVersion >= 5) people.size else sections.size,
         pinnedCount = apps.count { it.pinned },
         hiddenCount = apps.count { it.hidden },
         location = b.launcher.location?.displayLabel(),
         includesSecrets = b.secrets != null,
         plexServer = b.integrations.plex?.name,
-        playDefaultCount = b.profiles.sumOf { it.playDefaults.size },
+        playDefaultCount = sections.sumOf { it.playDefaults.size },
         gameHost = b.integrations.gameHost?.displayName(),
-        steamIdCount = b.profiles.count { it.steamId != null },
-        youtubeChannelCount = b.profiles.sumOf { sanitizeChannels(it.youtubeChannels).size },
+        steamIdCount = sections.count { it.steamId != null },
+        youtubeChannelCount = sections.sumOf { sanitizeChannels(it.youtubeChannels).size },
         people = people.map { it.name },
     )
 }

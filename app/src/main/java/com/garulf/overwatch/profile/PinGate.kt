@@ -1,6 +1,8 @@
 package com.garulf.overwatch.profile
 
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 sealed interface PinCheck {
@@ -40,7 +42,11 @@ class PinGate(
     private val clock: () -> Long,
     private val compute: CoroutineDispatcher,
 ) : PinChecker {
-    override suspend fun check(profile: ProfileId, pin: String): PinCheck {
+    private val lock = Mutex()
+
+    override suspend fun check(profile: ProfileId, pin: String): PinCheck = lock.withLock { checkLocked(profile, pin) }
+
+    private suspend fun checkLocked(profile: ProfileId, pin: String): PinCheck {
         val failures = session.failures(profile) ?: PinFailures(count = 0, lockedUntil = 0)
         val now = clock()
         val lockEnd = minOf(failures.lockedUntil, now + lockoutMs(failures.count))

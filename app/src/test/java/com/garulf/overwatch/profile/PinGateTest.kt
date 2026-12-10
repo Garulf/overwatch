@@ -6,7 +6,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -42,10 +45,14 @@ class PinGateTest {
         scope = scope,
     )
 
-    private fun gate(session: ProfileSession = session(), pinHasher: PinHasher = hasher) = PinGate(
+    private fun gate(
+        session: ProfileSession = session(),
+        pinHasher: PinHasher = hasher,
+        lookupDelayMs: Long = 0,
+    ) = PinGate(
         hasher = pinHasher,
         session = session,
-        pinHashOf = { hashLookups++; storedHash },
+        pinHashOf = { delay(lookupDelayMs); hashLookups++; storedHash },
         savePinHash = { _, hash -> saved += hash },
         clock = { now },
         compute = Dispatchers.Default,
@@ -100,6 +107,16 @@ class PinGateTest {
         assertEquals(PinCheck.Locked(now + 900_000), gate(session).check(kid, "0000"))
         assertEquals(900_000L, lockoutMs(40))
         assertEquals(0L, lockoutMs(4))
+    }
+
+    @Test
+    fun overlappingChecksEachCountAsAFailure() = runBlocking {
+        val session = session()
+        val gate = gate(session, lookupDelayMs = 100)
+
+        List(2) { async { gate.check(kid, "0000") } }.awaitAll()
+
+        assertEquals(2, session.failures(kid)?.count)
     }
 
     @Test

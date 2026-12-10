@@ -31,8 +31,14 @@ class ProfileSessionTest {
     @After
     fun cancelScope() = scope.cancel()
 
+    private val store by lazy {
+        PreferenceDataStoreFactory.create(scope = scope, produceFile = { File(folder.root, "session.preferences_pb") })
+    }
+
+    private suspend fun storedActiveId() = store.data.first()[SessionKeys.ACTIVE_PROFILE_ID]
+
     private fun session() = ProfileSession(
-        dataStore = PreferenceDataStoreFactory.create(scope = scope, produceFile = { File(folder.root, "session.preferences_pb") }),
+        dataStore = store,
         profiles = profiles,
         scope = scope,
     )
@@ -65,6 +71,32 @@ class ProfileSessionTest {
         assertEquals(PinFailures(5, 99), session.failures(kid.id))
         session.forget(kid.id)
         assertNull(session.failures(kid.id))
+    }
+
+    @Test
+    fun forgettingTheActiveProfileStoresTheOwner() = runBlocking {
+        val session = session()
+        session.setActive(kid.id)
+        session.setFailures(kid.id, PinFailures(5, 99))
+        session.awaitActive(kid.id)
+
+        session.forget(kid.id)
+
+        assertEquals(OWNER_PROFILE.value, storedActiveId())
+        assertNull(session.failures(kid.id))
+        session.awaitActive(OWNER_PROFILE)
+        Unit
+    }
+
+    @Test
+    fun forgettingAnotherProfileKeepsTheActiveOne() = runBlocking {
+        val session = session()
+        session.setActive(kid.id)
+        session.awaitActive(kid.id)
+
+        session.forget(ProfileId("p00000002"))
+
+        assertEquals(kid.id.value, storedActiveId())
     }
 
     @Test

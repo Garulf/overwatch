@@ -23,14 +23,16 @@ class LaunchDaoTest {
     fun close() = db.close()
 
     @Test
-    fun clearPlexStatsKeepsOtherRows() = runBlocking {
+    fun clearPlexStatsAllClearsEveryProfileAndKeepsNonPlex() = runBlocking {
         val dao = db.launchDao()
         dao.recordLaunch("owner", "plex:7", 100)
         dao.recordLaunch("owner", "app:pkg.a", 100)
+        dao.recordLaunch("owner", "steam:440", 100)
         dao.recordLaunch("guest", "plex:7", 100)
-        dao.clearPlexStats("owner")
-        assertEquals(listOf("app:pkg.a"), dao.observe("owner").first().map { it.itemKey })
-        assertEquals(listOf("plex:7"), dao.observe("guest").first().map { it.itemKey })
+        dao.recordLaunch("guest", "youtube:abc", 100)
+        dao.clearPlexStatsAll()
+        assertEquals(listOf("app:pkg.a", "steam:440"), dao.observe("owner").first().map { it.itemKey }.sorted())
+        assertEquals(listOf("youtube:abc"), dao.observe("guest").first().map { it.itemKey })
     }
 
     @Test

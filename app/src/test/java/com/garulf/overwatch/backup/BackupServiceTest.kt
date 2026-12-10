@@ -545,11 +545,18 @@ class BackupServiceTest {
     @Test
     fun version5ImportWithoutOwnerSeedsOwner() = runBlocking {
         val store = settingsStore(dataStore(folder.root, "a"))
-        val service = service(store, FakeAppPrefStore())
+        store.setSteamId(ProfileId(owner), steamId)
+        val prefs = FakeAppPrefStore(listOf(AppPref(owner, "old", pinned = true, hidden = false, pinOrder = 0)))
+        val defaults = FakePlayDefaultStore(listOf(PlayDefaultEntity(owner, "plex:1", "RESUME")))
+        val service = service(store, prefs, playDefaults = defaults)
         service.apply(service.snapshot(false).copy(profiles = listOf(section(person, "Test Person"))))
-        val profiles = store.settings.first().profiles
+        val after = store.settings.first()
+        val profiles = after.profiles
         assertEquals(OWNER_SEED, profiles[0])
         assertEquals(listOf(owner, person), profiles.map { it.id.value })
+        assertEquals(emptyMap<String, String>(), after.steamIds)
+        assertEquals(emptyList<AppPref>(), prefs.prefs)
+        assertEquals(emptyList<PlayDefaultEntity>(), defaults.defaults)
     }
 
     @Test
@@ -690,8 +697,10 @@ class BackupServiceTest {
     }
 
     @Test
-    fun importedProfilesNameFallbackUsesIdCutToTwenty() {
+    fun importedProfilesNameFallbackIsOwnerSeedNameOrIdCutToTwenty() {
         assertEquals("p00000001", importedProfiles(listOf(section(person)))[1].name)
+        assertEquals("Owner", importedProfiles(listOf(section(owner)))[0].name)
+        assertEquals("Owner", importedProfiles(listOf(section(owner, "  ")))[0].name)
         assertEquals(listOf(OWNER_SEED), importedProfiles(listOf(section("nope"))))
         assertEquals("X", importedProfiles(listOf(section(person, " X ")))[1].name)
     }

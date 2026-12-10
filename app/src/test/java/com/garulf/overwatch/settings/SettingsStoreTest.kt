@@ -74,6 +74,29 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun updateProfilesThatChangeNothingWriteNothing() = runBlocking {
+        val store = store()
+        store.updateProfiles { it }
+        store.updateProfiles { it.filter { profile -> profile.id == kid.id } }
+        assertNull(rawProfilesJson())
+        store.updateProfiles { it + kid }
+        val written = rawProfilesJson()
+        store.updateProfiles { it }
+        assertEquals(written, rawProfilesJson())
+    }
+
+    @Test
+    fun replaceAllWithoutProfilesOrRuleLeavesThemUnwritten() = runBlocking {
+        val store = store()
+        store.replaceAll(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z, null, emptyMap(), null, emptyMap(), null, null)
+        assertNull(rawProfilesJson())
+        assertNull(profilesDataStore.data.first()[SettingsKeys.PICKER_RULE])
+        store.replaceAll(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z, null, emptyMap(), null, emptyMap(), listOf(OWNER_SEED, kid), PickerRule.ON_DEMAND)
+        assertEquals(listOf(OWNER_SEED, kid), store.profiles.first())
+        assertEquals(PickerRule.ON_DEMAND, store.settings.first().pickerRule)
+    }
+
+    @Test
     fun undecodableProfilesFallBackToOwner() = runBlocking {
         val store = store()
         store.updateProfiles { it + kid }

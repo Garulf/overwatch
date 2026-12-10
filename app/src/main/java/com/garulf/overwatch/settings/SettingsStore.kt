@@ -88,7 +88,9 @@ class SettingsStore(
 
     suspend fun updateProfiles(transform: (List<Profile>) -> List<Profile>) {
         dataStore.edit { prefs ->
-            val updated = normalizeProfiles(transform(readProfiles(prefs)))
+            val current = readProfiles(prefs)
+            val updated = normalizeProfiles(transform(current))
+            if (updated == current) return@edit
             prefs[SettingsKeys.PROFILES_JSON] = Json.encodeToString(profilesSerializer, updated.map { it.toStored() })
         }
     }
@@ -170,8 +172,8 @@ class SettingsStore(
         steamIds: Map<String, String>,
         gameHost: GameHostConfig?,
         youtubeChannels: Map<String, List<String>>,
-        profiles: List<Profile>,
-        pickerRule: PickerRule,
+        profiles: List<Profile>?,
+        pickerRule: PickerRule?,
     ) {
         dataStore.edit { prefs ->
             if (location == null) {
@@ -186,8 +188,10 @@ class SettingsStore(
             prefs.writeSteamIds(steamIds)
             prefs.writeGameHost(gameHost)
             prefs.writeYouTubeChannels(youtubeChannels)
-            prefs[SettingsKeys.PROFILES_JSON] = Json.encodeToString(profilesSerializer, normalizeProfiles(profiles).map { it.toStored() })
-            prefs[SettingsKeys.PICKER_RULE] = pickerRule.name
+            if (profiles != null) {
+                prefs[SettingsKeys.PROFILES_JSON] = Json.encodeToString(profilesSerializer, normalizeProfiles(profiles).map { it.toStored() })
+            }
+            if (pickerRule != null) prefs[SettingsKeys.PICKER_RULE] = pickerRule.name
         }
     }
 

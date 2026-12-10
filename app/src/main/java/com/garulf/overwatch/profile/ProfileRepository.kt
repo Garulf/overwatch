@@ -83,7 +83,6 @@ class ProfileRepository(
         if (id.isOwner) return false
         eraser.erase(id)
         settings.updateProfiles { list -> list.filterNot { it.id == id } }
-        if (session.active.value == id) session.setActive(OWNER_PROFILE)
         return true
     }
 

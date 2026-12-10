@@ -8,6 +8,7 @@ import com.garulf.overwatch.steam.SteamGame
 import com.garulf.overwatch.steam.SteamLibrary
 import com.garulf.overwatch.steam.SteamStatus
 import com.garulf.overwatch.steam.itemKey
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,7 +43,11 @@ private fun targetFor(app: HostApp?, bigPicture: HostApp?): StreamTarget = when 
     else -> StreamTarget.None
 }
 
-class GameLibrary(private val steam: SteamLibrary, private val host: GameHost) {
+class GameLibrary(
+    private val steam: SteamLibrary,
+    private val host: GameHost,
+    private val compute: CoroutineDispatcher = Dispatchers.Default,
+) {
     val steamStatus: StateFlow<SteamStatus> get() = steam.status
 
     fun games(profile: ProfileId): Flow<List<GameEntry>?> =
@@ -50,7 +55,7 @@ class GameLibrary(private val steam: SteamLibrary, private val host: GameHost) {
             val usableApps = apps.takeUnless { unpaired }
             if (owned == null && usableApps == null) null
             else mergeGames(owned.orEmpty(), usableApps.orEmpty())
-        }.flowOn(Dispatchers.Default)
+        }.flowOn(compute)
 
     fun game(key: String, profile: ProfileId): Flow<GameEntry?> =
         games(profile).map { list -> list?.firstOrNull { it.key == key } }

@@ -19,10 +19,6 @@ class FakeLaunchDao(initial: List<LaunchStat> = emptyList()) : LaunchDao {
         rows.value = rows.value + LaunchStat(profileId, itemKey, at, 1)
     }
 
-    override suspend fun clearPlexStats(profileId: String) {
-        rows.value = rows.value.filterNot { it.profileId == profileId && it.itemKey.startsWith("plex:") }
-    }
-
     override suspend fun clearPlexStatsAll() {
         rows.value = rows.value.filterNot { it.itemKey.startsWith("plex:") }
     }

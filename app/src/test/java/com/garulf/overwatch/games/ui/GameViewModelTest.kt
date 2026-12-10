@@ -70,7 +70,7 @@ class GameViewModelTest {
         steam: FakeSteam = FakeSteam(listOf(tf2)),
         key: String = "steam:440",
     ): GameViewModel {
-        val library = GameLibrary(steam, host)
+        val library = GameLibrary(steam, host, Dispatchers.Unconfined)
         val launcher = GameLauncher(
             host,
             starter,

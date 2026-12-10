@@ -1,6 +1,7 @@
 package com.garulf.overwatch.profile
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
@@ -66,18 +67,15 @@ class ProfileSession(
     suspend fun failures(id: ProfileId): PinFailures? = readFailures(preferences.first())[id.value]
 
     suspend fun setFailures(id: ProfileId, value: PinFailures?) {
-        dataStore.edit { prefs ->
-            val updated = readFailures(prefs).toMutableMap()
-            if (value == null) updated.remove(id.value) else updated[id.value] = value
-            if (updated.isEmpty()) {
-                prefs.remove(SessionKeys.PIN_FAILURES_JSON)
-            } else {
-                prefs[SessionKeys.PIN_FAILURES_JSON] = Json.encodeToString(failuresSerializer, updated)
-            }
-        }
+        dataStore.edit { it.writeFailure(id, value) }
     }
 
-    suspend fun forget(id: ProfileId) = setFailures(id, null)
+    suspend fun forget(id: ProfileId) {
+        dataStore.edit { prefs ->
+            prefs.writeFailure(id, null)
+            if (prefs[SessionKeys.ACTIVE_PROFILE_ID] == id.value) prefs[SessionKeys.ACTIVE_PROFILE_ID] = OWNER_PROFILE.value
+        }
+    }
 
     suspend fun markScreenOff(at: Long) {
         dataStore.edit { if (it[SessionKeys.SCREEN_OFF_AT] == null) it[SessionKeys.SCREEN_OFF_AT] = at }
@@ -92,6 +90,16 @@ class ProfileSession(
         dataStore.edit {
             it.remove(SessionKeys.SCREEN_OFF_AT)
             it[SessionKeys.BOOT_COUNT] = bootCount
+        }
+    }
+
+    private fun MutablePreferences.writeFailure(id: ProfileId, value: PinFailures?) {
+        val updated = readFailures(this).toMutableMap()
+        if (value == null) updated.remove(id.value) else updated[id.value] = value
+        if (updated.isEmpty()) {
+            remove(SessionKeys.PIN_FAILURES_JSON)
+        } else {
+            this[SessionKeys.PIN_FAILURES_JSON] = Json.encodeToString(failuresSerializer, updated)
         }
     }
 

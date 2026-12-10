@@ -55,7 +55,7 @@ class GamesViewModelTest {
         pairedHostId: Flow<String?> = flowOf(null),
     ): GamesViewModel {
         val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.EPOCH })
-        val viewModel = GamesViewModel(profile, GameLibrary(steam, host), steam, host, launcher, pairedHostId, workDispatcher = Dispatchers.Unconfined)
+        val viewModel = GamesViewModel(profile, GameLibrary(steam, host, Dispatchers.Unconfined), steam, host, launcher, pairedHostId, workDispatcher = Dispatchers.Unconfined)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         created += viewModel
         return viewModel
@@ -140,6 +140,7 @@ class GamesViewModelTest {
     fun wakeFailureShowsMessage() = runTest {
         val host = FakeHost(HostState.Asleep).apply { wakeOnlyResult = false }
         val viewModel = viewModel(host)
+        viewModel.await { it.games != null }
         viewModel.wakePc()
         assertEquals(
             "testhost didn't wake up. Check that it's on power and Wake-on-LAN is enabled.",

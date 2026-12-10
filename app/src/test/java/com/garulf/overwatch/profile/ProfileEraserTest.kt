@@ -48,7 +48,8 @@ class ProfileEraserTest {
 
     private val settings by lazy { SettingsStore(dataStore("settings"), TemperatureUnit.CELSIUS) }
     private val secrets by lazy { SecretStore(dataStore("secrets")) }
-    private val session by lazy { ProfileSession(dataStore("session"), settings.profiles, scope) }
+    private val sessionStore by lazy { dataStore("session") }
+    private val session by lazy { ProfileSession(sessionStore, settings.profiles, scope) }
 
     private fun eraser() = RoomProfileEraser(
         transaction = { block -> calls += "transaction.begin"; block(); calls += "transaction.end" },
@@ -89,6 +90,15 @@ class ProfileEraserTest {
         assertTrue(settings.settings.first().youtubeChannels.isEmpty())
         assertTrue(secrets.plexProfileTokens.first().isEmpty())
         assertNull(session.failures(kid))
+    }
+
+    @Test
+    fun erasingTheActiveProfileLeavesTheOwnerActive() = runBlocking {
+        session.setActive(kid)
+
+        eraser().erase(kid)
+
+        assertEquals(OWNER_PROFILE.value, sessionStore.data.first()[SessionKeys.ACTIVE_PROFILE_ID])
     }
 
     @Test
