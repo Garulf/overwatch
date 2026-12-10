@@ -1,5 +1,7 @@
 package com.garulf.overwatch.steam
 
+import android.app.Application
+import org.robolectric.annotation.Config
 import coil3.intercept.Interceptor
 import coil3.request.ImageRequest
 import coil3.request.ErrorResult
@@ -16,6 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class SteamArtTest {
     private val fixed = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps"
     private val hashedCapsule = "${STEAM_CDN_BASE}steam/apps/3768760/abc123/library_capsule.jpg?t=1700000000"

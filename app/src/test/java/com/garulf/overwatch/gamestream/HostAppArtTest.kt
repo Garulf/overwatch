@@ -1,5 +1,7 @@
 package com.garulf.overwatch.gamestream
 
+import android.app.Application
+import org.robolectric.annotation.Config
 import android.graphics.Bitmap
 import coil3.ImageLoader
 import coil3.request.ErrorResult
@@ -15,6 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class HostAppArtTest {
     private val art = HostAppArt("11111111-2222-3333-4444-555555555555", "7")
     private var cached: ByteArray? = null

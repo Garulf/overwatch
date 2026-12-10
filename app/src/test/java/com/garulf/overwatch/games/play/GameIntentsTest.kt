@@ -1,5 +1,7 @@
 package com.garulf.overwatch.games.play
 
+import android.app.Application
+import org.robolectric.annotation.Config
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -12,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class GameIntentsTest {
     private class CapturingContext(base: Context, private val failure: RuntimeException? = null) : ContextWrapper(base) {
         val started = mutableListOf<Intent>()

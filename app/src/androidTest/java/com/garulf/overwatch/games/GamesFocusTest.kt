@@ -30,6 +30,7 @@ import com.garulf.overwatch.games.play.LaunchIntent
 import com.garulf.overwatch.games.ui.GamesScreen
 import com.garulf.overwatch.games.ui.GamesViewModel
 import com.garulf.overwatch.games.ui.SET_UP_STEAM_LABEL
+import com.garulf.overwatch.games.ui.WAKE_PC_TAG
 import com.garulf.overwatch.games.ui.gameTag
 import com.garulf.overwatch.gamestream.GameHost
 import com.garulf.overwatch.gamestream.GameHostConfig
@@ -62,15 +63,17 @@ class GamesFocusTest {
         override suspend fun refresh(profile: ProfileId, maxAgeMs: Long) = Unit
     }
 
-    private class FakeHost(listed: List<HostApp>?) : GameHost {
+    private class FakeHost(listed: List<HostApp>?, initial: HostState = HostState.NotSetUp, wakeable: Boolean = false) : GameHost {
+        var wakeCalls = 0
         override val config: StateFlow<GameHostConfig?> = MutableStateFlow(null)
-        override val state: StateFlow<HostState> = MutableStateFlow(HostState.NotSetUp)
+        val hostState = MutableStateFlow(initial)
+        override val state: StateFlow<HostState> = hostState
         override val apps: Flow<List<HostApp>?> = flowOf(listed)
-        override val canWake: StateFlow<Boolean> = MutableStateFlow(false)
+        override val canWake: StateFlow<Boolean> = MutableStateFlow(wakeable)
         override suspend fun check(): HostState = state.value
         override suspend fun refreshApps(maxAgeMs: Long) = Unit
         override suspend fun wakeAndWait(timeoutMs: Long, pollMs: Long) = false
-        override suspend fun wakeOnly() = false
+        override suspend fun wakeOnly() = true.also { wakeCalls++ }
         override fun startPolling(owner: Any) = Unit
         override fun stopPolling(owner: Any) = Unit
         override suspend fun forgetApps() = Unit
@@ -84,8 +87,14 @@ class GamesFocusTest {
     private var openPage by mutableStateOf<Page?>(null)
     private val contentFocus = FocusRequester()
 
+    private var host = FakeHost(listed = emptyList())
+
+    private fun asleepHost() {
+        host = FakeHost(listed = emptyList(), initial = HostState.Asleep, wakeable = true)
+    }
+
     private fun viewModel(owned: List<SteamGame>?, status: SteamStatus = SteamStatus.Ready): GamesViewModel {
-        val host = FakeHost(listed = if (owned == null) null else emptyList())
+        if (owned == null) host = FakeHost(listed = null)
         val starter = GameIntentStarter { _: LaunchIntent -> false }
         val launcher = GameLauncher(host, starter, recorder = { _, _, _ -> }, clock = { Instant.EPOCH })
         val steam = FakeSteam(owned, status)
@@ -179,6 +188,64 @@ class GamesFocusTest {
         rule.onNodeWithText(SET_UP_STEAM_LABEL).assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals(1, setUpTapped)
+    }
+
+    @Test
+    fun upFromFirstCardGoesToTheWakePill() {
+        asleepHost()
+        show(viewModel(games))
+        rule.onNodeWithTag(gameTag("steam:1")).requestFocus()
+        press(Key.DirectionUp)
+        rule.onNodeWithTag(WAKE_PC_TAG).assertIsFocused()
+    }
+
+    @Test
+    fun upFromSecondCardSkipsTheWakePillForTheSelectedFilter() {
+        asleepHost()
+        show(viewModel(games))
+        rule.onNodeWithTag(gameTag("steam:2")).requestFocus()
+        press(Key.DirectionUp)
+        rule.onNodeWithText("ALL GAMES").assertIsFocused()
+    }
+
+    @Test
+    fun downFromWakePillEntersGrid() {
+        asleepHost()
+        show(viewModel(games))
+        rule.onNodeWithTag(WAKE_PC_TAG).requestFocus()
+        press(Key.DirectionDown)
+        rule.onNodeWithTag(gameTag("steam:1")).assertIsFocused()
+    }
+
+    @Test
+    fun upFromWakePillReturnsToThePills() {
+        asleepHost()
+        show(viewModel(games))
+        rule.onNodeWithTag(WAKE_PC_TAG).requestFocus()
+        press(Key.DirectionUp)
+        rule.onNodeWithText("ALL GAMES").assertIsFocused()
+    }
+
+    @Test
+    fun leftOnWakePillOpensMenu() {
+        asleepHost()
+        show(viewModel(games))
+        rule.onNodeWithTag(WAKE_PC_TAG).requestFocus()
+        press(Key.DirectionLeft)
+        assertEquals(1, menuOpened)
+    }
+
+    @Test
+    fun wakingTheHostKeepsFocusOnTheGridWhenThePillGoesAway() {
+        asleepHost()
+        show(viewModel(games))
+        rule.onNodeWithTag(WAKE_PC_TAG).requestFocus()
+        press(Key.DirectionCenter)
+        assertEquals(1, host.wakeCalls)
+        rule.runOnIdle { host.hostState.value = HostState.Waking }
+        rule.waitForIdle()
+        rule.onNodeWithTag(WAKE_PC_TAG).assertDoesNotExist()
+        rule.onNodeWithTag(gameTag("steam:1")).assertIsFocused()
     }
 
     private companion object {

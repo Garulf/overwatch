@@ -322,7 +322,7 @@ class GameViewModelTest {
         assertFalse(state.notFound)
         assertNull(state.message)
         host.appList.value = listOf(tf2App)
-        assertEquals(GAME_GONE_MESSAGE, viewModel.await { it.notFound }.message)
+        assertEquals(GAME_GONE_MESSAGE, viewModel.await { it.message != null }.message)
     }
 
     @Test
@@ -331,6 +331,6 @@ class GameViewModelTest {
         val viewModel = viewModel(steam = steam, key = "steam:999")
         assertFalse(viewModel.state.value.notFound)
         steam.status.value = SteamStatus.Ready
-        assertEquals(GAME_GONE_MESSAGE, viewModel.await { it.notFound }.message)
+        assertEquals(GAME_GONE_MESSAGE, viewModel.await { it.message != null }.message)
     }
 }

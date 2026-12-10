@@ -1,5 +1,7 @@
 package com.garulf.overwatch.steam
 
+import android.app.Application
+import org.robolectric.annotation.Config
 import android.graphics.Bitmap
 import android.graphics.drawable.ColorDrawable
 import coil3.ImageLoader
@@ -39,6 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class SteamArtFetcherTest {
     @get:Rule
     val folder = TemporaryFolder()
