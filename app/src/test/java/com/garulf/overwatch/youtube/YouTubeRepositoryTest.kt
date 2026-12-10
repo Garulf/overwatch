@@ -2,7 +2,7 @@ package com.garulf.overwatch.youtube
 
 import com.garulf.overwatch.data.YouTubeChannelEntity
 import com.garulf.overwatch.data.YouTubeVideoEntity
-import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.ProfileId
 import java.io.IOException
 import kotlin.coroutines.ContinuationInterceptor
@@ -29,7 +29,7 @@ private const val MINUTE = 60_000L
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class YouTubeRepositoryTest {
-    private val profile = DEFAULT_PROFILE
+    private val profile = OWNER_PROFILE
     private val c1 = "UC0000000000000000000001"
     private val c2 = "UC0000000000000000000002"
     private val c3 = "UC0000000000000000000003"

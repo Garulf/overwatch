@@ -51,7 +51,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.remember
 import com.garulf.overwatch.apps.setHidden
-import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.quick.SETTINGS_UNAVAILABLE_MESSAGE
 import com.garulf.overwatch.quick.launchSettings
 import com.garulf.overwatch.ui.TransientMessage
@@ -235,7 +235,7 @@ class MainActivity : ComponentActivity() {
                 preview = container.backupManager::preview,
                 import = container.backupManager::importDecoded,
                 showMessage = settingsMessage::show,
-                addChannels = { container.youtubeRepository.addChannels(DEFAULT_PROFILE, it) },
+                addChannels = { container.youtubeRepository.addChannels(OWNER_PROFILE, it) },
             )
             SettingsActions(
                 setUnit = { unit -> lifecycleScope.launch { container.settingsStore.setUnit(unit) } },
@@ -257,7 +257,7 @@ class MainActivity : ComponentActivity() {
                 steam = SteamActions(
                     status = container.steamRepository.status,
                     keySet = container.secretStore.steamApiKey.map { it != null },
-                    steamId = container.settingsStore.settings.map { it.steamIds[DEFAULT_PROFILE.value] },
+                    steamId = container.settingsStore.settings.map { it.steamIds[OWNER_PROFILE.value] },
                     saveKey = container::saveSteamKey,
                     saveSteamId = container::saveSteamId,
                     clearKey = container::clearSteamKey,
@@ -274,7 +274,7 @@ class MainActivity : ComponentActivity() {
                 ),
                 youtube = YouTubeActions(
                     status = container.youtubeRepository.status,
-                    channels = container.youtubeRepository.channels(DEFAULT_PROFILE),
+                    channels = container.youtubeRepository.channels(OWNER_PROFILE),
                     addChannel = container::addYouTubeChannel,
                     removeChannel = container::removeYouTubeChannel,
                     refresh = container::refreshYouTubeNow,
@@ -296,7 +296,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hiddenAppsFlow(): Flow<List<HiddenApp>> = combine(
-        container.database.appPrefDao().observe(DEFAULT_PROFILE.value),
+        container.database.appPrefDao().observe(OWNER_PROFILE.value),
         container.appRepository.apps,
     ) { prefs, apps ->
         val byPackage = apps.orEmpty().associateBy { it.packageName }
@@ -316,8 +316,8 @@ class MainActivity : ComponentActivity() {
     private fun unhide(entry: HiddenApp) {
         val dao = container.database.appPrefDao()
         lifecycleScope.launch {
-            val prefs = dao.observe(DEFAULT_PROFILE.value).first()
-            dao.upsertAll(setHidden(prefs, entry.packageName, hidden = false, DEFAULT_PROFILE.value))
+            val prefs = dao.observe(OWNER_PROFILE.value).first()
+            dao.upsertAll(setHidden(prefs, entry.packageName, hidden = false, OWNER_PROFILE.value))
         }
     }
 

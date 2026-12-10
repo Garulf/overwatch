@@ -9,13 +9,13 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.garulf.overwatch.OverwatchApp
-import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import java.util.concurrent.TimeUnit
 
 class SteamRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val repository = (applicationContext as OverwatchApp).container.steamRepository
-        repository.refresh(DEFAULT_PROFILE, 0)
+        repository.refresh(OWNER_PROFILE, 0)
         return if (repository.status.value is SteamStatus.Unreachable) Result.retry() else Result.success()
     }
 

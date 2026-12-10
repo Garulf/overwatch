@@ -4,7 +4,7 @@ import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.toEntity
 import com.garulf.overwatch.plex.play.toEntry
-import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.settings.PlexSecrets
 import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SettingsStore
@@ -31,7 +31,7 @@ class BackupService(
         val current = settings.settings.first()
         val byProfile = appPrefs.all().groupBy { it.profileId }
         val defaultsByProfile = playDefaults.all().groupBy { it.profileId }
-        val profileIds = (byProfile.keys + defaultsByProfile.keys + current.steamIds.keys + current.youtubeChannels.keys + DEFAULT_PROFILE.value).sorted()
+        val profileIds = (byProfile.keys + defaultsByProfile.keys + current.steamIds.keys + current.youtubeChannels.keys + OWNER_PROFILE.value).sorted()
         return BackupFile(
             schemaVersion = BACKUP_SCHEMA_VERSION,
             exportedAt = clock().toString(),

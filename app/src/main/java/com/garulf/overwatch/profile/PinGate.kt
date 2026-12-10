@@ -1,0 +1,64 @@
+package com.garulf.overwatch.profile
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+
+sealed interface PinCheck {
+    data object Ok : PinCheck
+    data object Wrong : PinCheck
+    data class Locked(val untilMs: Long) : PinCheck
+}
+
+private const val LOCK_AFTER_FAILURES = 5
+private const val FIRST_LOCK_MS = 30_000L
+private const val MAX_LOCK_MS = 900_000L
+private const val MAX_DOUBLINGS = 5
+
+fun lockoutMs(failures: Int): Long {
+    if (failures < LOCK_AFTER_FAILURES) return 0
+    val doublings = (failures - LOCK_AFTER_FAILURES).coerceAtMost(MAX_DOUBLINGS)
+    return minOf(FIRST_LOCK_MS shl doublings, MAX_LOCK_MS)
+}
+
+fun lockMessage(untilMs: Long, nowMs: Long): String {
+    val remainingMs = (untilMs - nowMs).coerceAtLeast(0)
+    val wait = if (remainingMs < 60_000) "${ceilDiv(remainingMs, 1_000)} s" else "${ceilDiv(remainingMs, 60_000)} min"
+    return "Too many tries. Try again in $wait."
+}
+
+private fun ceilDiv(value: Long, unit: Long) = (value + unit - 1) / unit
+
+fun interface PinChecker {
+    suspend fun check(profile: ProfileId, pin: String): PinCheck
+}
+
+class PinGate(
+    private val hasher: PinHasher,
+    private val session: ProfileSession,
+    private val pinHashOf: suspend (ProfileId) -> String?,
+    private val savePinHash: suspend (ProfileId, String) -> Unit,
+    private val clock: () -> Long,
+    private val compute: CoroutineDispatcher,
+) : PinChecker {
+    override suspend fun check(profile: ProfileId, pin: String): PinCheck {
+        val failures = session.failures(profile) ?: PinFailures(count = 0, lockedUntil = 0)
+        val now = clock()
+        val lockEnd = minOf(failures.lockedUntil, now + lockoutMs(failures.count))
+        if (now < lockEnd) return PinCheck.Locked(lockEnd)
+
+        val stored = pinHashOf(profile) ?: return PinCheck.Ok
+        if (withContext(compute) { hasher.verify(pin, stored) }) {
+            session.setFailures(profile, null)
+            if (hasher.needsRehash(stored)) savePinHash(profile, withContext(compute) { hasher.hash(pin) })
+            return PinCheck.Ok
+        }
+        return recordFailure(profile, failures.count + 1)
+    }
+
+    private suspend fun recordFailure(profile: ProfileId, count: Int): PinCheck {
+        val lockMs = lockoutMs(count)
+        val lockedUntil = clock() + lockMs
+        session.setFailures(profile, PinFailures(count, lockedUntil))
+        return if (lockMs > 0) PinCheck.Locked(lockedUntil) else PinCheck.Wrong
+    }
+}

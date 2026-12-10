@@ -5,7 +5,7 @@ import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.gamestream.HostApp
 import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.gamestream.ServerInfo
-import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.steam.SteamAssets
 import com.garulf.overwatch.steam.SteamGame
@@ -62,21 +62,21 @@ class GameLibraryTest {
     fun nullUntilEitherSourceKnown() = runTest {
         val steam = FakeSteam(null)
         val library = GameLibrary(steam, FakeHost(null))
-        assertNull(library.games(DEFAULT_PROFILE).first())
+        assertNull(library.games(OWNER_PROFILE).first())
         steam.owned.value = listOf(portal)
-        assertEquals(listOf("steam:620"), library.games(DEFAULT_PROFILE).first()?.map { it.key })
+        assertEquals(listOf("steam:620"), library.games(OWNER_PROFILE).first()?.map { it.key })
     }
 
     @Test
     fun hostKnownAloneIsEnough() = runTest {
         val library = GameLibrary(FakeSteam(null), FakeHost(listOf(bigPicture)))
-        assertEquals(listOf("hostapp:steam-big-picture"), library.games(DEFAULT_PROFILE).first()?.map { it.key })
+        assertEquals(listOf("hostapp:steam-big-picture"), library.games(OWNER_PROFILE).first()?.map { it.key })
     }
 
     @Test
     fun steamOnlyWhenHostNeverPaired() = runTest {
         val library = GameLibrary(FakeSteam(listOf(portal)), FakeHost(null))
-        val games = library.games(DEFAULT_PROFILE).first()!!
+        val games = library.games(OWNER_PROFILE).first()!!
         assertEquals(1, games.size)
         assertTrue(games.all { it.target == StreamTarget.None })
     }
@@ -85,19 +85,19 @@ class GameLibraryTest {
     fun recomputesWhenHostAppsChange() = runTest {
         val host = FakeHost(null)
         val library = GameLibrary(FakeSteam(listOf(portal)), host)
-        assertEquals(StreamTarget.None, library.game("steam:620", DEFAULT_PROFILE).first()?.target)
+        assertEquals(StreamTarget.None, library.game("steam:620", OWNER_PROFILE).first()?.target)
         host.appList.value = listOf(bigPicture)
-        assertEquals(StreamTarget.BigPicture(bigPicture), library.game("steam:620", DEFAULT_PROFILE).first()?.target)
-        assertNull(library.game("steam:999", DEFAULT_PROFILE).first())
+        assertEquals(StreamTarget.BigPicture(bigPicture), library.game("steam:620", OWNER_PROFILE).first()?.target)
+        assertNull(library.game("steam:999", OWNER_PROFILE).first())
     }
 
     @Test
     fun unpairedAwakeHostIgnoresCachedApps() = runTest {
         val host = FakeHost(listOf(bigPicture), awake(paired = false))
-        val games = GameLibrary(FakeSteam(listOf(portal)), host).games(DEFAULT_PROFILE).first()!!
+        val games = GameLibrary(FakeSteam(listOf(portal)), host).games(OWNER_PROFILE).first()!!
         assertEquals(listOf("steam:620"), games.map { it.key })
         assertTrue(games.all { it.target == StreamTarget.None })
         host.hostState.value = awake(paired = true)
-        assertEquals(2, GameLibrary(FakeSteam(listOf(portal)), host).games(DEFAULT_PROFILE).first()!!.size)
+        assertEquals(2, GameLibrary(FakeSteam(listOf(portal)), host).games(OWNER_PROFILE).first()!!.size)
     }
 }

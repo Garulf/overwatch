@@ -1,6 +1,6 @@
 package com.garulf.overwatch.plex
 
-import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.settings.PlexSecrets
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -24,7 +24,7 @@ class PlexRepositoryTest {
     private val lan = "http://192.168.1.10:32400"
     private val newLan = "http://192.168.1.20:32400"
     private val now = 10_000_000L
-    private val profile = DEFAULT_PROFILE
+    private val profile = OWNER_PROFILE
     private val secrets = PlexSecrets("test-account-token", "test-server-token")
 
     private fun config(machine: String = machineId) =

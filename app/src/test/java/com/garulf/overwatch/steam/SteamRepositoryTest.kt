@@ -2,7 +2,7 @@ package com.garulf.overwatch.steam
 
 import com.garulf.overwatch.data.SteamAssetsEntity
 import com.garulf.overwatch.data.SteamGameEntity
-import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +24,7 @@ class SteamRepositoryTest {
     private val steamId = "76561198000000001"
     private val otherId = "76561198000000002"
     private val now = 100L * DAY_MS
-    private val profile = DEFAULT_PROFILE
+    private val profile = OWNER_PROFILE
 
     private fun game(appId: Int, recent: Int = 0) =
         SteamGame(appId, "Game $appId", playtimeForeverMin = 60, playtime2WeeksMin = recent, lastPlayedAt = null)

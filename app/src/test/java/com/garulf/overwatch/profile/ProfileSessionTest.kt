@@ -1,0 +1,93 @@
+package com.garulf.overwatch.profile
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.garulf.overwatch.settings.SecretKeys
+import com.garulf.overwatch.settings.SettingsKeys
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ProfileSessionTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val kid = Profile(ProfileId("p00000001"), "Test Kid", AvatarArt.SUN, AccentColor.GREEN, null, null)
+    private val profiles = MutableStateFlow(listOf(OWNER_SEED, kid))
+
+    @After
+    fun cancelScope() = scope.cancel()
+
+    private fun session() = ProfileSession(
+        dataStore = PreferenceDataStoreFactory.create(scope = scope, produceFile = { File(folder.root, "session.preferences_pb") }),
+        profiles = profiles,
+        scope = scope,
+    )
+
+    private suspend fun ProfileSession.awaitActive(id: ProfileId) = withTimeout(5_000) { active.first { it == id } }
+
+    @Test
+    fun activeFallsBackToOwner() = runBlocking {
+        val session = session()
+        assertEquals(OWNER_PROFILE, session.current())
+        session.setActive(kid.id)
+        session.awaitActive(kid.id)
+        assertEquals(kid.id, session.current())
+    }
+
+    @Test
+    fun removedActiveFallsBackToOwner() = runBlocking {
+        val session = session()
+        session.setActive(kid.id)
+        session.awaitActive(kid.id)
+        profiles.value = listOf(OWNER_SEED)
+        session.awaitActive(OWNER_PROFILE)
+        assertEquals(OWNER_PROFILE, session.current())
+    }
+
+    @Test
+    fun failuresRoundTripAndForget() = runBlocking {
+        val session = session()
+        session.setFailures(kid.id, PinFailures(5, 99))
+        assertEquals(PinFailures(5, 99), session.failures(kid.id))
+        session.forget(kid.id)
+        assertNull(session.failures(kid.id))
+    }
+
+    @Test
+    fun screenOffKeepsFirstMark() = runBlocking {
+        val session = session()
+        session.markScreenOff(100)
+        session.markScreenOff(200)
+        assertEquals(100L, session.wakeMarks().screenOffAt)
+    }
+
+    @Test
+    fun clearWakeMarksStoresBoot() = runBlocking {
+        val session = session()
+        session.markScreenOff(100)
+        session.clearWakeMarks(bootCount = 7)
+        assertEquals(WakeMarks(screenOffAt = null, bootCount = 7), session.wakeMarks())
+    }
+
+    @Test
+    fun sessionKeysNotBackedUp() {
+        val session = listOf(SessionKeys.ACTIVE_PROFILE_ID, SessionKeys.SCREEN_OFF_AT, SessionKeys.BOOT_COUNT, SessionKeys.PIN_FAILURES_JSON)
+            .map { it.name }
+        val backedUp = (SettingsKeys.all + SecretKeys.all).map { it.name }
+        session.forEach { assertFalse(it, it in backedUp) }
+    }
+}

@@ -1,6 +1,6 @@
 package com.garulf.overwatch.plex
 
-import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.settings.PlexSecrets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +21,6 @@ class PlexAccountTest {
 
     @Test
     fun tokenForDefaultProfileIsServerToken() {
-        assertEquals("test-server-token", account.tokenFor(DEFAULT_PROFILE))
+        assertEquals("test-server-token", account.tokenFor(OWNER_PROFILE))
     }
 }

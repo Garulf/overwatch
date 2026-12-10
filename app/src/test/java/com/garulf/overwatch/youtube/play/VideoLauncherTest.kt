@@ -1,6 +1,6 @@
 package com.garulf.overwatch.youtube.play
 
-import com.garulf.overwatch.profile.DEFAULT_PROFILE
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.YouTubeVideo
 import java.time.Instant
@@ -25,24 +25,24 @@ class VideoLauncherTest {
 
     @Test
     fun startedRecordsKey() = runTest {
-        assertEquals(VideoLaunch.Started, launcher(VideoStart.APP).play(video, DEFAULT_PROFILE))
-        assertEquals(listOf(Triple(DEFAULT_PROFILE.value, "youtube:v0000000001", 1796864400000)), records)
+        assertEquals(VideoLaunch.Started, launcher(VideoStart.APP).play(video, OWNER_PROFILE))
+        assertEquals(listOf(Triple(OWNER_PROFILE.value, "youtube:v0000000001", 1796864400000)), records)
     }
 
     @Test
     fun otherHandlerCountsAsStarted() = runTest {
-        assertEquals(VideoLaunch.Started, launcher(VideoStart.OTHER_HANDLER).play(video, DEFAULT_PROFILE))
+        assertEquals(VideoLaunch.Started, launcher(VideoStart.OTHER_HANDLER).play(video, OWNER_PROFILE))
         assertEquals(1, records.size)
     }
 
     @Test
     fun noneIsNotInstalledAndRecordsNothing() = runTest {
-        assertEquals(VideoLaunch.NotInstalled, launcher(VideoStart.NONE).play(video, DEFAULT_PROFILE))
+        assertEquals(VideoLaunch.NotInstalled, launcher(VideoStart.NONE).play(video, OWNER_PROFILE))
         assertTrue(records.isEmpty())
     }
 
     @Test
     fun recorderFailureStillStarted() = runTest {
-        assertEquals(VideoLaunch.Started, launcher(VideoStart.APP, fail = true).play(video, DEFAULT_PROFILE))
+        assertEquals(VideoLaunch.Started, launcher(VideoStart.APP, fail = true).play(video, OWNER_PROFILE))
     }
 }
