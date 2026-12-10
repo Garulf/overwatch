@@ -2,10 +2,12 @@ package com.garulf.overwatch.backup.share
 
 import java.io.IOException
 import java.net.Socket
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class BackupShareServerHardeningTest {
@@ -136,10 +138,31 @@ class BackupShareServerHardeningTest {
     @Test
     fun idleConnectionsDoNotBlockLaterRequests() {
         val port = start(maxWorkers = 2, queueSize = 1, deadlineMs = 500)
-        val idle = List(8) { Socket("127.0.0.1", port) }
-        Thread.sleep(1_500)
-        val status = get(port, "/")
+        val idle = List(8) { Socket("127.0.0.1", port).apply { soTimeout = 5_000 } }
+        idle.forEach { assertServerClosed(it) }
         idle.forEach { it.close() }
-        assertEquals("HTTP/1.1 200 OK", status)
+        assertEquals("HTTP/1.1 200 OK", getWhenAnswering(port))
+    }
+
+    private fun assertServerClosed(socket: Socket) {
+        try {
+            socket.getInputStream().read()
+        } catch (_: SocketTimeoutException) {
+            fail("idle connection was not closed by the server deadline")
+        } catch (_: SocketException) {
+        }
+    }
+
+    private fun getWhenAnswering(port: Int): String {
+        val giveUpAt = System.nanoTime() + 5_000_000_000L
+        while (true) {
+            try {
+                val status = get(port, "/")
+                if (status == "HTTP/1.1 200 OK" || System.nanoTime() > giveUpAt) return status
+            } catch (e: IOException) {
+                if (System.nanoTime() > giveUpAt) throw e
+            }
+            Thread.sleep(50)
+        }
     }
 }
