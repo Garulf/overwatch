@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -106,6 +107,18 @@ fun ShowPage(
         }
     }
 
+    val firstSeasonFocus = remember { FocusRequester() }
+    val firstEpisodeFocus = remember { FocusRequester() }
+    var focusWasInSplitRow by remember { mutableStateOf(false) }
+    LaunchedEffect(ui == null) {
+        if (ui != null || !focusWasInSplitRow) return@LaunchedEffect
+        focusWasInSplitRow = false
+        repeat(FOCUS_ATTEMPTS) {
+            withFrameNanos {}
+            if (firstEpisodeFocus.requestFocusIfAttached() || firstSeasonFocus.requestFocusIfAttached()) return@LaunchedEffect
+        }
+    }
+
     val show = state.show
     Box(Modifier.fillMaxSize().background(OverwatchColors.PageTop)) {
         if (show != null) {
@@ -118,12 +131,14 @@ fun ShowPage(
                     imageLoader = imageLoader,
                 )
                 Column(Modifier.fillMaxSize().background(PageBackground)) {
-                    Bar(state, ui, viewModel, playFocus, modals, state.seasons?.let(::countedSeasons) ?: show.childCount)
+                    Bar(state, ui, viewModel, playFocus, modals, state.seasons?.let(::countedSeasons) ?: show.childCount) { focusWasInSplitRow = true }
                     if (!state.notFound) {
-                        Seasons(state, viewModel::selectSeason)
-                        Episodes(state, imageLoader, rowState, restoreKey, restoreFocus, now()) {
-                            restoreKey = it.ratingKey
-                            onOpenPage(Page.Details(it.ratingKey))
+                        Column(Modifier.onFocusChanged { if (it.hasFocus) focusWasInSplitRow = false }) {
+                            Seasons(state, firstSeasonFocus, viewModel::selectSeason)
+                            Episodes(state, imageLoader, rowState, restoreKey, restoreFocus, firstEpisodeFocus, now()) {
+                                restoreKey = it.ratingKey
+                                onOpenPage(Page.Details(it.ratingKey))
+                            }
                         }
                     }
                 }
@@ -151,14 +166,15 @@ fun ShowPage(
 }
 
 @Composable
-private fun Bar(state: ShowUiState, ui: SplitButtonUi<PlayOption, PlayAction>?, viewModel: ShowViewModel, playFocus: FocusRequester, modals: SplitModalState, seasonCount: Int?) {
+private fun Bar(state: ShowUiState, ui: SplitButtonUi<PlayOption, PlayAction>?, viewModel: ShowViewModel, playFocus: FocusRequester, modals: SplitModalState, seasonCount: Int?, onFocusIn: () -> Unit) {
     val model = state.model
     val next = state.nextUp
     Row(
         Modifier
             .zIndex(1f)
             .fillMaxWidth()
-            .padding(start = PAGE_EDGE, end = PAGE_EDGE, top = 14.dp),
+            .padding(start = PAGE_EDGE, end = PAGE_EDGE, top = 14.dp)
+            .onFocusChanged { if (it.hasFocus) onFocusIn() },
         horizontalArrangement = Arrangement.spacedBy(28.dp),
     ) {
         if (model != null) {
@@ -191,7 +207,7 @@ fun nextUpStat(next: PlexItem): String {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Seasons(state: ShowUiState, onSelect: (String) -> Unit) {
+private fun Seasons(state: ShowUiState, firstFocus: FocusRequester, onSelect: (String) -> Unit) {
     val seasons = state.seasons.orEmpty()
     val selectedFocus = remember { FocusRequester() }
     val pillsState = rememberLazyListState()
@@ -212,7 +228,7 @@ private fun Seasons(state: ShowUiState, onSelect: (String) -> Unit) {
         contentPadding = PaddingValues(horizontal = PAGE_EDGE),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
     ) {
-        itemsIndexed(seasons, key = { _, season -> season.ratingKey }) { _, season ->
+        itemsIndexed(seasons, key = { _, season -> season.ratingKey }) { index, season ->
             val selected = season.ratingKey == state.selectedSeason
             FilterPill(
                 label = seasonLabel(season),
@@ -220,7 +236,8 @@ private fun Seasons(state: ShowUiState, onSelect: (String) -> Unit) {
                 onClick = { onSelect(season.ratingKey) },
                 modifier = Modifier
                     .testTag(seasonPillTag(season.ratingKey))
-                    .then(if (selected) Modifier.focusRequester(selectedFocus) else Modifier),
+                    .then(if (selected) Modifier.focusRequester(selectedFocus) else Modifier)
+                    .then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier),
             )
         }
     }
@@ -235,6 +252,7 @@ private fun Episodes(
     rowState: androidx.compose.foundation.lazy.LazyListState,
     restoreKey: String?,
     restoreFocus: FocusRequester,
+    firstFocus: FocusRequester,
     now: Long,
     onOpen: (PlexItem) -> Unit,
 ) {
@@ -245,13 +263,14 @@ private fun Episodes(
         contentPadding = PaddingValues(horizontal = PAGE_EDGE, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        itemsIndexed(episodes, key = { _, episode -> episode.ratingKey }) { _, episode ->
+        itemsIndexed(episodes, key = { _, episode -> episode.ratingKey }) { index, episode ->
             EpisodeCard(
                 episode = episode,
                 imageLoader = imageLoader,
                 isNew = isNewEpisode(episode, now),
                 onClick = { onOpen(episode) },
-                modifier = if (episode.ratingKey == restoreKey) Modifier.focusRequester(restoreFocus) else Modifier,
+                modifier = (if (episode.ratingKey == restoreKey) Modifier.focusRequester(restoreFocus) else Modifier)
+                    .then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier),
             )
         }
     }
