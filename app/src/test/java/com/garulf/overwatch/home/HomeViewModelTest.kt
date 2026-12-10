@@ -19,6 +19,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -291,10 +292,60 @@ class HomeViewModelTest {
         assertEquals("LAST TWO WEEKS: 3.6 HRS", viewModel().statLine(entry, Instant.EPOCH))
     }
 
+    private fun TestScope.shelvesSeen(vm: HomeViewModel): List<List<String>> {
+        val seen = mutableListOf<List<String>>()
+        continueItems.tryEmit(emptyList())
+        backgroundScope.launch(Dispatchers.Main) {
+            vm.state.collect { state -> labelsOf(vm)?.let { if (state.shelf != null) seen += it } }
+        }
+        return seen
+    }
+
+    private val portal get() = steamEntry(620, name = "Portal 2", lastPlayedAt = 5_000)
+
+    @Test
+    fun firstShelfAlreadyHasGamesArrivingShortlyAfterStart() = runTest {
+        gamesFlow = kotlinx.coroutines.flow.flow { delay(100); emit(listOf(portal)) }
+        val seen = shelvesSeen(viewModel())
+        runCurrent()
+        assertEquals(emptyList<List<String>>(), seen)
+
+        advanceTimeBy(150)
+        runCurrent()
+
+        assertEquals(listOf("g620", "Plex", "Termux"), seen.first())
+    }
+
     @Test
     fun silentGamesFlowDoesNotHoldBackShelf() = runTest {
         gamesFlow = kotlinx.coroutines.flow.flow { kotlinx.coroutines.awaitCancellation() }
         val vm = subscribed(viewModel())
+        assertNull(vm.state.value.shelf)
+
+        advanceTimeBy(5_000)
+        runCurrent()
+
         assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+    }
+
+    @Test
+    fun throwingGamesFlowDoesNotHoldBackShelf() = runTest {
+        gamesFlow = kotlinx.coroutines.flow.flow { error("room is gone") }
+        val vm = subscribed(viewModel())
+        assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+    }
+
+    @Test
+    fun gamesArrivingAfterTheWaitStillJoinTheShelf() = runTest {
+        gamesFlow = kotlinx.coroutines.flow.flow { delay(5_000); emit(listOf(portal)) }
+        val vm = subscribed(viewModel())
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        assertEquals(listOf("g620", "Plex", "Termux"), labelsOf(vm))
     }
 }

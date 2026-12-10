@@ -28,13 +28,14 @@ import java.time.Instant
 import java.time.ZoneId
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -44,6 +45,20 @@ data class HomeUiState(
     val lowEffects: Boolean,
     val message: String?,
 )
+
+/** How long the shelf holds for the first games list, so a recent game is in the first shelf and selection does not shift. */
+internal const val GAMES_FIRST_EMISSION_MS = 500L
+
+private fun Flow<List<GameEntry>?>.untilFirstOrTimeout(): Flow<List<GameEntry>?> = channelFlow {
+    val fallback = launch {
+        delay(GAMES_FIRST_EMISSION_MS)
+        send(null)
+    }
+    catch { emit(null) }.collect {
+        fallback.cancel()
+        send(it)
+    }
+}
 
 const val APP_NOT_INSTALLED_MESSAGE = "That app is no longer installed."
 
@@ -70,7 +85,7 @@ class HomeViewModel(
     private val message = TransientMessage(viewModelScope)
 
     private val shelf: Flow<List<ShelfItem>?> =
-        combine(apps, launchStats, appPrefs, continueWatching, games.catch { emit(null) }.onStart { emit(null) }) { appList, stats, prefs, continueItems, gameList ->
+        combine(apps, launchStats, appPrefs, continueWatching, games.untilFirstOrTimeout()) { appList, stats, prefs, continueItems, gameList ->
             appList?.let {
                 val at = now()
                 mixShelf(
