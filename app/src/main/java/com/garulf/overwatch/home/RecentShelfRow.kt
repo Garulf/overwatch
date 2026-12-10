@@ -36,6 +36,7 @@ import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
+import com.garulf.overwatch.shelf.VideoShelfEntry
 import com.garulf.overwatch.ui.theme.FOCUS_MS
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SnapEasing
@@ -120,6 +121,14 @@ fun RecentShelfRow(
                         imageLoader = imageLoader,
                         onClick = { onLaunch(entry) },
                         modifier = capsuleModifier,
+                    )
+                    is VideoShelfEntry -> VideoCapsule(
+                        video = entry.video,
+                        style = style,
+                        imageLoader = imageLoader,
+                        onClick = { onLaunch(entry) },
+                        modifier = capsuleModifier,
+                        tag = entry.tag,
                     )
                 }
             }

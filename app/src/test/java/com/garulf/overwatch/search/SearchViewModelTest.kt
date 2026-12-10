@@ -6,6 +6,9 @@ import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.play.plexItem
 import com.garulf.overwatch.shell.Overlay
+import com.garulf.overwatch.youtube.ChannelId
+import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.play.VideoLaunch
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellState
@@ -22,6 +25,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import com.garulf.overwatch.plex.PlexItem
@@ -36,6 +40,8 @@ class SearchViewModelTest {
     private val show = plexItem(ratingKey = "20", kind = PlexKind.SHOW, title = "Mad Men")
     private val maps = LaunchableApp("pkg.maps", "Main", "Maps", true)
     private val opened = mutableListOf<Page>()
+    private val played = mutableListOf<String>()
+    private val mapVideo = YouTubeVideo("v0000000001", ChannelId("UC0000000000000000000001"), "Test Channel One", "Map Tour", 1L)
 
     @Before
     fun setUp() {
@@ -51,12 +57,16 @@ class SearchViewModelTest {
         movies: List<PlexItem>? = listOf(movie),
         shows: List<PlexItem>? = listOf(show),
         games: Flow<List<GameEntry>?> = MutableStateFlow(emptyList()),
+        videos: Flow<List<YouTubeVideo>?> = MutableStateFlow(emptyList()),
+        videoLaunch: VideoLaunch = VideoLaunch.Started,
     ): SearchViewModel {
         val viewModel = SearchViewModel(
             apps = MutableStateFlow(listOf(maps)),
             movies = MutableStateFlow(movies),
             shows = MutableStateFlow(shows),
             games = games,
+            videos = videos,
+            playVideo = { played += it.videoId; videoLaunch },
             launchApp = { error("not launched") },
             openPage = { opened += it },
             rankDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -133,6 +143,44 @@ class SearchViewModelTest {
     @Test
     fun silentGamesFlowDoesNotHoldBackResults() = runTest {
         val viewModel = viewModel(games = flow { awaitCancellation() })
+        viewModel.setQuery("ma")
+        advanceUntilIdle()
+        assertEquals(3, viewModel.results.value.size)
+    }
+
+    @Test
+    fun openingVideoPlaysIt() = runTest {
+        val viewModel = viewModel(videos = MutableStateFlow(listOf(mapVideo)))
+        viewModel.setQuery("tour")
+        advanceUntilIdle()
+        viewModel.play(viewModel.results.value.single() as SearchResult.Video)
+        advanceUntilIdle()
+        assertEquals(listOf("v0000000001"), played)
+        assertEquals(emptyList<Page>(), opened)
+    }
+
+    @Test
+    fun videoNotInstalledShowsMessage() = runTest {
+        val viewModel = viewModel(videos = MutableStateFlow(listOf(mapVideo)), videoLaunch = VideoLaunch.NotInstalled)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.message.collect {} }
+        viewModel.setQuery("tour")
+        advanceUntilIdle()
+        viewModel.play(viewModel.results.value.single() as SearchResult.Video)
+        runCurrent()
+        assertEquals("YouTube isn't installed on this TV.", viewModel.message.value)
+    }
+
+    @Test
+    fun throwingVideosFlowKeepsOtherResults() = runTest {
+        val viewModel = viewModel(videos = flow { error("room is gone") })
+        viewModel.setQuery("ma")
+        advanceUntilIdle()
+        assertEquals(listOf("plex:20", "app:pkg.maps", "plex:10"), viewModel.results.value.map { it.key })
+    }
+
+    @Test
+    fun silentVideosFlowDoesNotHoldBackResults() = runTest {
+        val viewModel = viewModel(videos = flow { awaitCancellation() })
         viewModel.setQuery("ma")
         advanceUntilIdle()
         assertEquals(3, viewModel.results.value.size)

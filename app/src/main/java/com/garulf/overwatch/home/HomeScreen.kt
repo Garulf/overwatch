@@ -48,6 +48,9 @@ import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.shelf.MediaShelfEntry
+import com.garulf.overwatch.shelf.VideoShelfEntry
+import com.garulf.overwatch.youtube.ThumbKind
+import com.garulf.overwatch.youtube.YouTubeThumb
 import com.garulf.overwatch.games.ui.gameBackdrop
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
@@ -229,6 +232,7 @@ private fun backdropSourceOf(item: ShelfItem, hostId: String): BackdropSource? =
     is ShelfEntry -> AppBackdrop(item.app)
     is MediaShelfEntry -> widePath(item.item)?.let { ImageBackdrop(PlexArt(it, PlexArtSizes.WIDE)) }
     is GameShelfEntry -> gameBackdrop(item.entry, hostId)
+    is VideoShelfEntry -> ImageBackdrop(YouTubeThumb(item.video.videoId, ThumbKind.WIDE))
 }
 
 private val headingStyle = TextStyle(
@@ -241,6 +245,7 @@ private fun nowTitle(item: ShelfItem): String = when (item) {
     is ShelfEntry -> item.app.label
     is MediaShelfEntry -> mediaTitle(item.item)
     is GameShelfEntry -> item.entry.title
+    is VideoShelfEntry -> item.video.title
 }
 
 /** The title and stat line under the selected capsule, left-aligned at [x] on screen. */

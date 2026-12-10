@@ -5,9 +5,11 @@ import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.itemKey
+import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.itemKey
 import java.text.Normalizer
 
-enum class SearchKind { APP, MOVIE, SHOW, GAME }
+enum class SearchKind { APP, MOVIE, SHOW, GAME, VIDEO }
 
 data class SearchHit(val key: String, val title: String, val kind: SearchKind)
 
@@ -45,6 +47,7 @@ fun rankAll(
     apps: List<LaunchableApp>,
     plex: List<PlexItem>,
     games: List<GameEntry> = emptyList(),
+    videos: List<YouTubeVideo> = emptyList(),
 ): List<SearchHit> {
     val needle = normalize(query)
     if (needle.isEmpty()) return emptyList()
@@ -52,7 +55,8 @@ fun rankAll(
         plex.mapNotNull { item ->
             searchKindOf(item)?.let { Candidate(item.title, SearchHit(item.itemKey, item.title, it)) }
         } +
-        games.map { Candidate(it.title, SearchHit(it.key, it.title, SearchKind.GAME)) }
+        games.map { Candidate(it.title, SearchHit(it.key, it.title, SearchKind.GAME)) } +
+        videos.map { Candidate(it.title, SearchHit(it.itemKey, it.title, SearchKind.VIDEO)) }
     return candidates
         .mapNotNull { candidate ->
             val title = normalize(candidate.title)

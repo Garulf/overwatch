@@ -569,6 +569,8 @@ class AppContainer(val context: Context) {
             hostId = cachedArtHostId,
             launchApp = { appLauncher.launch(it, DEFAULT_PROFILE) },
             openPage = openPage,
+            videos = youtubeRepository.videos(DEFAULT_PROFILE),
+            playVideo = { videoLauncher.play(it, DEFAULT_PROFILE) },
         )
     }
 
@@ -597,6 +599,9 @@ class AppContainer(val context: Context) {
             gameStarted = gameLauncher::consumeStarted,
             hostId = cachedArtHostId,
             openPage = openPage,
+            videos = youtubeRepository.videos(DEFAULT_PROFILE),
+            refreshYouTube = { youtubeRepository.refresh(DEFAULT_PROFILE) },
+            playVideo = { videoLauncher.play(it, DEFAULT_PROFILE) },
         )
     }
 }

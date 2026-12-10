@@ -14,7 +14,13 @@ import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
+import com.garulf.overwatch.shelf.VideoShelfEntry
 import com.garulf.overwatch.shelf.formatMediaStat
+import com.garulf.overwatch.shelf.formatVideoStat
+import com.garulf.overwatch.shelf.videoShelfEntries
+import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.play.VideoLaunch
+import com.garulf.overwatch.youtube.play.YOUTUBE_NOT_INSTALLED_MESSAGE
 import com.garulf.overwatch.shelf.mediaShelfEntries
 import com.garulf.overwatch.shelf.mixShelf
 import com.garulf.overwatch.shelf.buildRecentShelf
@@ -46,10 +52,10 @@ data class HomeUiState(
     val message: String?,
 )
 
-/** How long the shelf holds for the first games list, so a recent game is in the first shelf and selection does not shift. */
+/** How long the shelf holds for the first games list and first uploads list, so a recent item is in the first shelf and selection does not shift. */
 internal const val GAMES_FIRST_EMISSION_MS = 500L
 
-private fun Flow<List<GameEntry>?>.untilFirstOrTimeout(): Flow<List<GameEntry>?> = channelFlow {
+private fun <T> Flow<T?>.untilFirstOrTimeout(): Flow<T?> = channelFlow {
     val fallback = launch {
         delay(GAMES_FIRST_EMISSION_MS)
         send(null)
@@ -81,16 +87,27 @@ class HomeViewModel(
     private val refreshSteam: suspend (force: Boolean) -> Unit = {},
     private val gameStarted: () -> Boolean = { false },
     hostId: Flow<String?> = flowOf(null),
+    videos: Flow<List<YouTubeVideo>?> = flowOf(emptyList()),
+    private val refreshYouTube: suspend () -> Unit = {},
+    private val playVideo: suspend (YouTubeVideo) -> VideoLaunch = { VideoLaunch.Started },
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
 
     private val shelf: Flow<List<ShelfItem>?> =
-        combine(apps, launchStats, appPrefs, continueWatching, games.untilFirstOrTimeout()) { appList, stats, prefs, continueItems, gameList ->
+        combine(
+            apps,
+            launchStats,
+            appPrefs,
+            continueWatching,
+            combine(games.untilFirstOrTimeout(), videos.untilFirstOrTimeout(), ::Pair),
+        ) { appList, stats, prefs, continueItems, (gameList, videoList) ->
             appList?.let {
                 val at = now()
                 mixShelf(
                     buildRecentShelf(it, stats, prefs, limit = Int.MAX_VALUE),
-                    mediaShelfEntries(continueItems, stats, at) + gameShelfEntries(gameList.orEmpty(), stats, at),
+                    mediaShelfEntries(continueItems, stats, at) +
+                        gameShelfEntries(gameList.orEmpty(), stats, at) +
+                        videoShelfEntries(videoList.orEmpty(), stats, at),
                 )
             }
         }
@@ -112,6 +129,16 @@ class HomeViewModel(
             is ShelfEntry -> launch(item, onStarted)
             is MediaShelfEntry -> openPage(Page.Details(item.item.ratingKey))
             is GameShelfEntry -> openPage(Page.Game(item.entry.key))
+            is VideoShelfEntry -> play(item.video, onStarted)
+        }
+    }
+
+    private fun play(video: YouTubeVideo, onStarted: () -> Unit) {
+        viewModelScope.launch {
+            when (playVideo(video)) {
+                VideoLaunch.Started -> onStarted()
+                VideoLaunch.NotInstalled -> message.show(YOUTUBE_NOT_INSTALLED_MESSAGE)
+            }
         }
     }
 
@@ -138,12 +165,21 @@ class HomeViewModel(
                 Log.w("HomeViewModel", "Steam refresh failed (${e::class.java.simpleName})")
             }
         }
+        viewModelScope.launch {
+            try {
+                refreshYouTube()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w("HomeViewModel", "YouTube refresh failed (${e::class.java.simpleName})")
+            }
+        }
     }
 
     fun statLine(item: ShelfItem, now: Instant): String = when (item) {
         is ShelfEntry -> formatLastOpened(item.lastLaunchedAt?.let(Instant::ofEpochMilli), now, zone())
         is MediaShelfEntry -> formatMediaStat(item.item, item.tag)
         is GameShelfEntry -> formatGameStat(item.entry, item.lastUsedAt, now, zone())
+        is VideoShelfEntry -> formatVideoStat(item, now, zone())
     }
 
     class Factory(private val create: () -> HomeViewModel) : ViewModelProvider.Factory {

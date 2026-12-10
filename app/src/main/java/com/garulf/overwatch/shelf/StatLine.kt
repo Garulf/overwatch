@@ -9,6 +9,7 @@ import com.garulf.overwatch.ui.formatTwoWeeks
 import com.garulf.overwatch.ui.relativeTime
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 
 fun formatLastOpened(lastLaunchedAt: Instant?, now: Instant, zone: ZoneId): String {
     if (lastLaunchedAt == null) return "NOT OPENED YET"
@@ -26,4 +27,10 @@ fun formatGameStat(entry: GameEntry, lastUsedAt: Long?, now: Instant, zone: Zone
 
 fun formatMediaStat(item: PlexItem, tag: String? = null): String {
     return (episodeNumbers(item) + listOfNotNull(tag?.let { "NEW" }, formatRemaining(item))).joinToString(" · ")
+}
+
+fun formatVideoStat(entry: VideoShelfEntry, now: Instant, zone: ZoneId): String {
+    val published = relativeTime(Instant.ofEpochMilli(entry.video.publishedAt), now, zone)
+    val channel = entry.video.channelTitle?.takeIf { it.isNotBlank() }?.uppercase(Locale.US)
+    return listOfNotNull(entry.tag?.let { NEW_UPLOAD_TAG }, channel, published).joinToString(" · ")
 }

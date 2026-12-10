@@ -9,6 +9,8 @@ import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.plexItem
+import com.garulf.overwatch.youtube.ChannelId
+import com.garulf.overwatch.youtube.YouTubeVideo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -115,13 +117,15 @@ class RecentShelfTest {
         prefs: List<AppPref> = emptyList(),
         limit: Int = 20,
         games: List<GameEntry> = emptyList(),
+        videos: List<YouTubeVideo> = emptyList(),
     ): List<String> {
         val shelf = buildRecentShelf(all, stats, prefs, limit = Int.MAX_VALUE)
-        return mixShelf(shelf, mediaShelfEntries(media, stats, now) + gameShelfEntries(games, stats, now), limit).map {
+        return mixShelf(shelf, mediaShelfEntries(media, stats, now) + gameShelfEntries(games, stats, now) + videoShelfEntries(videos, stats, now), limit).map {
             when (it) {
                 is ShelfEntry -> it.app.label
                 is MediaShelfEntry -> "m" + it.item.ratingKey
                 is GameShelfEntry -> "g" + it.entry.key.substringAfter(':')
+                is VideoShelfEntry -> "v" + it.video.videoId
             }
         }
     }
@@ -280,5 +284,74 @@ class RecentShelfTest {
             games = listOf(steamEntry(620, lastPlayedAt = now - day)),
         )
         assertEquals(listOf("m2", "g620", "A"), result.take(3))
+    }
+
+    private val hour = 60 * 60 * 1000L
+
+    private fun video(id: String, publishedAt: Long, channel: String = "01") =
+        YouTubeVideo(id, ChannelId("UC00000000000000000000$channel"), "Channel $channel", "Title $id", publishedAt)
+
+    private fun videoStat(id: String, at: Long) = LaunchStat(profile, "youtube:$id", at, 1)
+
+    @Test
+    fun videosJoinByLastUse() {
+        val result = mix(listOf(stat(a, now - 300)), listOf(media("1", viewedAt = now - 200)), videos = listOf(video("x", now - 100)))
+        assertEquals(listOf("vx", "m1", "A"), result.take(3))
+    }
+
+    @Test
+    fun oldUploadsLeftOut() {
+        assertTrue(videoShelfEntries(listOf(video("x", now - 4 * day)), emptyList(), now).isEmpty())
+    }
+
+    @Test
+    fun launchedUploadStaysAWeek() {
+        val old = video("x", now - 10 * day)
+        val kept = videoShelfEntries(listOf(old), listOf(videoStat("x", now - 6 * day)), now)
+        assertEquals(now - 6 * day, kept.single().lastUsedAt)
+        assertTrue(videoShelfEntries(listOf(old), listOf(videoStat("x", now - 8 * day)), now).isEmpty())
+    }
+
+    @Test
+    fun atMostFiveVideos() {
+        val videos = (1..8).map { video("v$it", now - it * hour, channel = "0$it") }
+        val entries = videoShelfEntries(videos, emptyList(), now)
+        assertEquals(listOf("v1", "v2", "v3", "v4", "v5"), entries.map { it.video.videoId })
+    }
+
+    @Test
+    fun atMostTwoPerChannel() {
+        val videos = listOf(
+            video("a1", now - 1 * hour), video("a2", now - 2 * hour), video("a3", now - 3 * hour),
+            video("b1", now - 4 * hour, channel = "02"),
+        )
+        assertEquals(listOf("a1", "a2", "b1"), videoShelfEntries(videos, emptyList(), now).map { it.video.videoId })
+    }
+
+    @Test
+    fun newTagUnderADayAndUnlaunched() {
+        val entries = videoShelfEntries(
+            listOf(video("fresh", now - 2 * hour), video("day", now - 25 * hour, channel = "02")),
+            emptyList(),
+            now,
+        )
+        assertEquals(listOf("NEW", null), entries.map { it.tag })
+    }
+
+    @Test
+    fun launchedUploadLosesNewTag() {
+        val entries = videoShelfEntries(listOf(video("x", now - 2 * hour)), listOf(videoStat("x", now - hour)), now)
+        assertEquals(null, entries.single().tag)
+    }
+
+    @Test
+    fun pinnedAppsStayFirstWithVideos() {
+        val result = mix(
+            listOf(stat(c, 50)),
+            emptyList(),
+            prefs = listOf(pref(b, pinned = true, order = 0)),
+            videos = listOf(video("x", now - 10)),
+        )
+        assertEquals(listOf("B", "vx", "C"), result.take(3))
     }
 }

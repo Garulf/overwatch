@@ -57,6 +57,10 @@ import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.shelf.MediaShelfEntry
+import com.garulf.overwatch.youtube.ThumbKind
+import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.ui.VideoPortraitArt
+import com.garulf.overwatch.youtube.ui.VideoThumb
 import com.garulf.overwatch.ui.ProgressBar
 import com.garulf.overwatch.ui.ART_CORNER
 import com.garulf.overwatch.ui.focusOutline
@@ -120,6 +124,26 @@ fun GameCapsule(
             !style.hero -> GameCapsuleArt(entry, imageLoader, Modifier.fillMaxSize(), hostId)
             entry.steam != null -> GameHeaderArt(entry, imageLoader)
             else -> GameHostHeroArt(entry, hostId, imageLoader)
+        }
+        tag?.let { NewTag(it, Modifier.align(Alignment.TopCenter)) }
+    }
+}
+
+/** An upload on the shelf or in search. The wide hero carries no title overlay: the now line under the shelf names it. */
+@Composable
+fun VideoCapsule(
+    video: YouTubeVideo,
+    style: CapsuleStyle,
+    imageLoader: ImageLoader,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tag: String? = null,
+) {
+    CapsuleFrame(style, onClick, modifier) {
+        if (style.hero) {
+            VideoThumb(video.videoId, ThumbKind.WIDE, video.title, imageLoader, Modifier.fillMaxSize())
+        } else {
+            VideoPortraitArt(video, imageLoader)
         }
         tag?.let { NewTag(it, Modifier.align(Alignment.TopCenter)) }
     }

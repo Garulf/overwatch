@@ -7,6 +7,8 @@ import java.time.Instant
 import java.time.ZoneId
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.plexItem
+import com.garulf.overwatch.youtube.ChannelId
+import com.garulf.overwatch.youtube.YouTubeVideo
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -60,4 +62,17 @@ class StatLineTest {
         "LAST PLAYED YESTERDAY",
         formatGameStat(hostOnlyEntry("Desktop"), now.minus(Duration.ofHours(20)).toEpochMilli(), now, zone),
     )
+
+    private fun videoEntry(channel: String? = "Test Channel One", age: Duration = Duration.ofHours(3), tag: String? = null, usedAgo: Duration = age) =
+        VideoShelfEntry(
+            YouTubeVideo("v0000000001", ChannelId("UC0000000000000000000001"), channel, "Title", now.minus(age).toEpochMilli()),
+            lastUsedAt = now.minus(usedAgo).toEpochMilli(),
+            tag = tag,
+        )
+
+    @Test fun videoStat() = assertEquals("TEST CHANNEL ONE · 3 HRS AGO", formatVideoStat(videoEntry(), now, zone))
+    @Test fun videoStatNew() = assertEquals("NEW · TEST CHANNEL ONE · 3 HRS AGO", formatVideoStat(videoEntry(tag = "NEW"), now, zone))
+    @Test fun videoStatWithoutChannel() = assertEquals("NEW · 3 HRS AGO", formatVideoStat(videoEntry(channel = null, tag = "NEW"), now, zone))
+    @Test fun videoStatUsesPublishedTime() =
+        assertEquals("TEST CHANNEL ONE · 2 DAYS AGO", formatVideoStat(videoEntry(age = Duration.ofDays(2), usedAgo = Duration.ofMinutes(5)), now, zone))
 }

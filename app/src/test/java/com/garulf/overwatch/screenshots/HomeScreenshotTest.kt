@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
+import com.garulf.overwatch.youtube.ChannelId
+import com.garulf.overwatch.youtube.YouTubeVideo
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -76,7 +78,15 @@ class HomeScreenshotTest {
     private val hades = steamEntry(1145360, "Hades", lastPlayedAt = NOW - 2 * HOUR)
     private val games = listOf(portal, hades)
 
+    private val keyboardBuild = YouTubeVideo("v0000000001", ChannelId("UC0000000000000000000001"), "Test Channel One", "Building a quiet mechanical keyboard from scratch", NOW - HOUR / 3)
+    private val oldSynth = YouTubeVideo("v0000000002", ChannelId("UC0000000000000000000002"), "Test Channel Two", "Why this old synth still sounds better", NOW - HOUR / 2)
+    private val videos = listOf(keyboardBuild, oldSynth)
+
     private val art = FakeArtBook(
+        youtube = mapOf(
+            "v0000000001" to FakeArt(0xFF3C6E8F.toInt(), "TEST CHANNEL ONE"),
+            "v0000000002" to FakeArt(0xFF8F5A3C.toInt(), "TEST CHANNEL TWO"),
+        ),
         steam = mapOf(
             SteamArt(620, SteamArtKind.HEADER) to FakeArt(0xFF2B6E9E.toInt(), "PORTAL 2"),
             SteamArt(620, SteamArtKind.CAPSULE) to FakeArt(0xFF2B6E9E.toInt(), "PORTAL 2"),
@@ -132,6 +142,20 @@ class HomeScreenshotTest {
     }
 
     @Test
+    fun videoHeroFocused() {
+        renderHome(videos = videos)
+        focusShelfItem(0)
+        capture("home-video-hero-focused")
+    }
+
+    @Test
+    fun videoPortraitFocused() {
+        renderHome(videos = videos)
+        focusShelfItem(1)
+        capture("home-video-second-focused")
+    }
+
+    @Test
     fun secondItemFocused() {
         renderHome()
         focusShelfItem(1)
@@ -163,7 +187,7 @@ class HomeScreenshotTest {
         }
     }
 
-    private fun renderHome(continueItems: List<PlexItem> = listOf(movie, episode, secondMovie), games: List<GameEntry> = emptyList()) {
+    private fun renderHome(continueItems: List<PlexItem> = listOf(movie, episode, secondMovie), games: List<GameEntry> = emptyList(), videos: List<YouTubeVideo> = emptyList()) {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val imageLoader = fakeImageLoader(context, art)
@@ -177,6 +201,7 @@ class HomeScreenshotTest {
             refreshWeather = {},
             continueWatching = flowOf(continueItems),
             games = flowOf(games),
+            videos = flowOf(videos),
             now = { NOW },
         )
         compose.setContent {

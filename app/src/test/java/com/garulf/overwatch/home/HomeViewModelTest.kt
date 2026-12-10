@@ -13,6 +13,10 @@ import com.garulf.overwatch.plex.plexItem
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
+import com.garulf.overwatch.shelf.VideoShelfEntry
+import com.garulf.overwatch.youtube.ChannelId
+import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.play.VideoLaunch
 import com.garulf.overwatch.weather.WeatherState
 import java.time.Duration
 import java.time.Instant
@@ -69,6 +73,12 @@ class HomeViewModelTest {
     private var gamesFlow: kotlinx.coroutines.flow.Flow<List<GameEntry>?> = gameList
     private val steamRefreshes = mutableListOf<Boolean>()
     private var gameLaunchPending = false
+    private val videoList = MutableStateFlow<List<YouTubeVideo>?>(emptyList())
+    private var videosFlow: kotlinx.coroutines.flow.Flow<List<YouTubeVideo>?> = videoList
+    private val youtubeRefreshes = mutableListOf<String>()
+    private var youtubeRefreshFails = false
+    private var videoLaunch: VideoLaunch = VideoLaunch.Started
+    private val played = mutableListOf<String>()
 
     private fun viewModel() = HomeViewModel(
         apps = apps,
@@ -88,6 +98,12 @@ class HomeViewModelTest {
         games = gamesFlow,
         refreshSteam = { force -> steamRefreshes += force },
         gameStarted = { gameLaunchPending.also { gameLaunchPending = false } },
+        videos = videosFlow,
+        refreshYouTube = {
+            youtubeRefreshes += "youtube"
+            if (youtubeRefreshFails) error("feed down")
+        },
+        playVideo = { played += it.videoId; videoLaunch },
     )
 
     private fun TestScope.subscribed(vm: HomeViewModel, withContinue: Boolean = true) = vm.also {
@@ -173,6 +189,7 @@ class HomeViewModelTest {
             is ShelfEntry -> it.app.label
             is MediaShelfEntry -> "m" + it.item.ratingKey
             is GameShelfEntry -> "g" + it.entry.key.substringAfter(':')
+            is VideoShelfEntry -> "v" + it.video.videoId
         }
     }
 
@@ -347,5 +364,134 @@ class HomeViewModelTest {
         runCurrent()
 
         assertEquals(listOf("g620", "Plex", "Termux"), labelsOf(vm))
+    }
+
+    private val upload = YouTubeVideo("v0000000001", ChannelId("UC0000000000000000000001"), "Test Channel One", "First", 900L)
+
+    @Test
+    fun shelfIncludesVideos() = runTest {
+        videoList.value = listOf(upload)
+        val vm = subscribed(viewModel())
+        assertEquals(listOf("vv0000000001", "Plex", "Termux"), labelsOf(vm))
+    }
+
+    @Test
+    fun openVideoPlaysIt() = runTest {
+        val vm = subscribed(viewModel())
+        vm.open(VideoShelfEntry(upload, lastUsedAt = 1, tag = null))
+        runCurrent()
+        assertEquals(listOf("v0000000001"), played)
+        assertEquals(emptyList<Page>(), openedPages)
+        assertEquals(0, launched)
+    }
+
+    @Test
+    fun videoNotInstalledMessage() = runTest {
+        videoLaunch = VideoLaunch.NotInstalled
+        val vm = subscribed(viewModel())
+        var started = 0
+        vm.open(VideoShelfEntry(upload, lastUsedAt = 1, tag = null)) { started++ }
+        runCurrent()
+        assertEquals("YouTube isn't installed on this TV.", vm.state.value.message)
+        assertEquals(0, started)
+    }
+
+    @Test
+    fun videoStartRunsOnStarted() = runTest {
+        val vm = subscribed(viewModel())
+        val entry = VideoShelfEntry(upload, lastUsedAt = 1, tag = null)
+        var started = 0
+
+        videoLaunch = VideoLaunch.NotInstalled
+        vm.open(entry) { started++ }
+        runCurrent()
+        assertEquals(0, started)
+
+        videoLaunch = VideoLaunch.Started
+        vm.open(entry) { started++ }
+        runCurrent()
+        assertEquals(1, started)
+    }
+
+    @Test
+    fun resumeRefreshesYouTube() = runTest {
+        viewModel().onResume()
+        runCurrent()
+        assertEquals(listOf("youtube"), youtubeRefreshes)
+    }
+
+    @Test
+    fun youtubeRefreshFailureIsContained() = runTest {
+        youtubeRefreshFails = true
+        viewModel().onResume()
+        runCurrent()
+        assertEquals(1, plexRefreshes)
+        assertEquals(listOf(false), steamRefreshes)
+        assertEquals(1, youtubeRefreshes.size)
+    }
+
+    @Test
+    fun videoStatLineUsesUploadAge() {
+        val now = Instant.ofEpochMilli(900L).plus(Duration.ofHours(3))
+        val entry = VideoShelfEntry(upload, lastUsedAt = now.toEpochMilli(), tag = null)
+        assertEquals("TEST CHANNEL ONE · 3 HRS AGO", viewModel().statLine(entry, now))
+    }
+
+    @Test
+    fun firstShelfAlreadyHasVideosArrivingShortlyAfterStart() = runTest {
+        videosFlow = kotlinx.coroutines.flow.flow { delay(100); emit(listOf(upload)) }
+        val seen = shelvesSeen(viewModel())
+        runCurrent()
+        assertEquals(emptyList<List<String>>(), seen)
+
+        advanceTimeBy(150)
+        runCurrent()
+
+        assertEquals(listOf("vv0000000001", "Plex", "Termux"), seen.first())
+    }
+
+    @Test
+    fun silentVideosFlowDoesNotHoldBackShelf() = runTest {
+        videosFlow = kotlinx.coroutines.flow.flow { kotlinx.coroutines.awaitCancellation() }
+        val vm = subscribed(viewModel())
+        assertNull(vm.state.value.shelf)
+
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+    }
+
+    @Test
+    fun throwingVideosFlowDoesNotHoldBackShelf() = runTest {
+        videosFlow = kotlinx.coroutines.flow.flow { error("room is gone") }
+        val vm = subscribed(viewModel())
+        assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+    }
+
+    @Test
+    fun videosArrivingAfterTheWaitStillJoinTheShelf() = runTest {
+        videosFlow = kotlinx.coroutines.flow.flow { delay(5_000); emit(listOf(upload)) }
+        val vm = subscribed(viewModel())
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        assertEquals(listOf("vv0000000001", "Plex", "Termux"), labelsOf(vm))
+    }
+
+    @Test
+    fun gamesAndVideosShareOneWait() = runTest {
+        gamesFlow = kotlinx.coroutines.flow.flow { kotlinx.coroutines.awaitCancellation() }
+        videosFlow = kotlinx.coroutines.flow.flow { kotlinx.coroutines.awaitCancellation() }
+        val vm = subscribed(viewModel())
+
+        advanceTimeBy(GAMES_FIRST_EMISSION_MS + 50)
+        runCurrent()
+
+        assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
     }
 }

@@ -4,6 +4,8 @@ import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.play.plexItem
+import com.garulf.overwatch.youtube.ChannelId
+import com.garulf.overwatch.youtube.YouTubeVideo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -114,5 +116,22 @@ class SearchIndexTest {
             listOf(steamEntry(9, name = "Dune")),
         )
         assertEquals(listOf(SearchKind.APP, SearchKind.SHOW, SearchKind.GAME), hits.map { it.kind })
+    }
+
+    private fun video(title: String) =
+        YouTubeVideo("v0000000001", ChannelId("UC0000000000000000000001"), "Test Channel One", title, 1L)
+
+    @Test
+    fun videosRanked() {
+        val hits = rankAll("fi", listOf(app("Files")), emptyList(), videos = listOf(video("First Video")))
+        assertEquals(listOf("Files", "First Video"), hits.map { it.title })
+        assertEquals(listOf(SearchKind.APP, SearchKind.VIDEO), hits.map { it.kind })
+        assertEquals("youtube:v0000000001", hits.last().key)
+    }
+
+    @Test
+    fun videoKindSortsLast() {
+        val hits = rankAll("podcasts", listOf(app("Podcasts")), emptyList(), videos = listOf(video("Podcasts")))
+        assertEquals(listOf(SearchKind.APP, SearchKind.VIDEO), hits.map { it.kind })
     }
 }

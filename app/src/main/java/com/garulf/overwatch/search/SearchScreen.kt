@@ -49,15 +49,17 @@ import com.garulf.overwatch.home.CapsuleStyle
 import com.garulf.overwatch.home.HomeShelf
 import com.garulf.overwatch.home.MediaCapsule
 import com.garulf.overwatch.home.MessageBar
+import com.garulf.overwatch.home.VideoCapsule
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
-private const val PLACEHOLDER = "Search apps, Plex and games"
+private const val PLACEHOLDER = "Search apps, Plex, games and videos"
 private const val NO_MATCH = "No matches"
 private const val GAME_LABEL = "GAME"
+private const val VIDEO_LABEL = "VIDEO"
 
 private fun kindLabel(item: PlexItem) = if (item.kind == PlexKind.SHOW) "SHOW" else "MOVIE"
 
@@ -127,6 +129,14 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                                 onClick = { viewModel.open(result) },
                                 modifier = track,
                                 tag = GAME_LABEL,
+                            )
+                            is SearchResult.Video -> VideoCapsule(
+                                video = result.video,
+                                style = style,
+                                imageLoader = imageLoader,
+                                onClick = { viewModel.play(result) },
+                                modifier = track,
+                                tag = VIDEO_LABEL,
                             )
                         }
                     }

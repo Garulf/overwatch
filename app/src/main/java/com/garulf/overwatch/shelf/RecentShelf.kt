@@ -8,6 +8,8 @@ import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.itemKey
 import com.garulf.overwatch.plex.ui.isNewEpisode
+import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.itemKey
 
 sealed interface ShelfItem {
     val itemKey: String
@@ -25,6 +27,10 @@ data class MediaShelfEntry(val item: PlexItem, override val lastUsedAt: Long, va
 
 data class GameShelfEntry(val entry: GameEntry, override val lastUsedAt: Long) : ShelfItem {
     override val itemKey: String = entry.key
+}
+
+data class VideoShelfEntry(val video: YouTubeVideo, override val lastUsedAt: Long, val tag: String?) : ShelfItem {
+    override val itemKey: String = video.itemKey
 }
 
 const val NEW_EPISODE_TAG = "NEW EPISODE"
@@ -80,6 +86,34 @@ fun gameShelfEntries(games: List<GameEntry>, stats: List<LaunchStat>, now: Long,
                 ?.let { GameShelfEntry(game, it) }
         }
         .sortedWith(compareByDescending<GameShelfEntry> { it.lastUsedAt }.thenBy { it.itemKey })
+        .take(limit)
+}
+
+const val NEW_UPLOAD_TAG = "NEW"
+const val VIDEO_PUBLISHED_WINDOW_MS = 3L * 24 * 60 * 60 * 1000
+const val VIDEO_LAUNCH_WINDOW_MS = 7L * 24 * 60 * 60 * 1000
+const val NEW_UPLOAD_MS = 24L * 60 * 60 * 1000
+
+fun videoShelfEntries(
+    videos: List<YouTubeVideo>,
+    stats: List<LaunchStat>,
+    now: Long,
+    limit: Int = 5,
+    perChannel: Int = 2,
+): List<VideoShelfEntry> {
+    val launchedAt = stats.associate { it.itemKey to it.lastLaunchedAt }
+    val perChannelCount = HashMap<String, Int>()
+    return videos
+        .mapNotNull { video ->
+            val launched = launchedAt[video.itemKey]?.takeIf { now - it <= VIDEO_LAUNCH_WINDOW_MS }
+            val published = video.publishedAt.takeIf { now - it <= VIDEO_PUBLISHED_WINDOW_MS }
+            listOfNotNull(launched, published).maxOrNull()?.let { used ->
+                val isNew = launchedAt[video.itemKey] == null && now - video.publishedAt < NEW_UPLOAD_MS
+                VideoShelfEntry(video, used, NEW_UPLOAD_TAG.takeIf { isNew })
+            }
+        }
+        .sortedWith(compareByDescending<VideoShelfEntry> { it.lastUsedAt }.thenBy { it.itemKey })
+        .filter { perChannelCount.merge(it.video.channelId.value, 1, Int::plus)!! <= perChannel }
         .take(limit)
 }
 
