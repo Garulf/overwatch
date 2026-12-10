@@ -44,6 +44,7 @@ fun ShellScreen(
     page: @Composable (Page) -> Unit = {},
     library: @Composable (kind: PlexKind, overlayOpen: Boolean) -> Unit = { _, _ -> },
     games: @Composable (overlayOpen: Boolean) -> Unit = {},
+    youtube: @Composable (overlayOpen: Boolean) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val menuOpen = state.overlay == Overlay.Menu
@@ -89,7 +90,7 @@ fun ShellScreen(
             val pageKeys = state.pages.mapIndexed { index, page -> "$index:$page" }
             if (topPage == null) {
                 stateHolder.SaveableStateProvider(state.section.name) {
-                    SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library, games)
+                    SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library, games, youtube)
                 }
             } else {
                 stateHolder.SaveableStateProvider(pageKeys.last()) { page(topPage) }
@@ -141,6 +142,7 @@ private fun SectionContent(
     settings: @Composable (onOpenMenu: () -> Unit) -> Unit,
     library: @Composable (kind: PlexKind, overlayOpen: Boolean) -> Unit,
     games: @Composable (overlayOpen: Boolean) -> Unit,
+    youtube: @Composable (overlayOpen: Boolean) -> Unit,
 ) {
     when (section) {
         Section.HOME -> home(overlayOpen)
@@ -149,11 +151,7 @@ private fun SectionContent(
         Section.GAMES -> games(overlayOpen)
         Section.MOVIES -> library(PlexKind.MOVIE, overlayOpen)
         Section.TV_SHOWS -> library(PlexKind.SHOW, overlayOpen)
-        Section.YOUTUBE -> ComingLater(
-            "YouTube",
-            "New uploads from your channels show up here once YouTube is set up.",
-            openMenu,
-        )
+        Section.YOUTUBE -> youtube(overlayOpen)
         Section.HOUSEHOLD -> ComingLater(
             "Household",
             "See what everyone is watching or playing once Plex and Steam are connected.",

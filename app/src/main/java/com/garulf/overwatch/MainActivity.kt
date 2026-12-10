@@ -33,6 +33,7 @@ import com.garulf.overwatch.search.SearchViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garulf.overwatch.games.ui.GamePage
 import com.garulf.overwatch.games.ui.GamesScreen
+import com.garulf.overwatch.youtube.ui.YouTubeScreen
 import com.garulf.overwatch.plex.ui.DetailsPage
 import com.garulf.overwatch.plex.ui.ShowPage
 import com.garulf.overwatch.plex.ui.LibraryScreen
@@ -174,6 +175,15 @@ class MainActivity : ComponentActivity() {
                                 onOpenMenu = { viewModel.dispatch(ShellEvent.OpenMenu) },
                                 onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
                                 onSetUpSteam = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
+                            )
+                        },
+                        youtube = { overlayOpen ->
+                            YouTubeScreen(
+                                viewModel = viewModel(key = "youtube", factory = container.youtubeViewModelFactory()),
+                                imageLoader = container.imageLoader,
+                                overlayOpen = overlayOpen,
+                                onOpenMenu = { viewModel.dispatch(ShellEvent.OpenMenu) },
+                                onAddChannels = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
                             )
                         },
                     )

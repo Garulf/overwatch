@@ -1,0 +1,124 @@
+package com.garulf.overwatch.youtube.ui
+
+import android.app.Application
+import android.view.View
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import coil3.ImageLoader
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.youtube.ChannelId
+import com.garulf.overwatch.youtube.VideoFilter
+import com.garulf.overwatch.youtube.YouTubeStatus
+import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.play.VideoLauncher
+import com.garulf.overwatch.youtube.play.VideoStart
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class YouTubeScreenFocusTest {
+    @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    private val now = Instant.parse("2026-12-09T18:00:00Z")
+    private val channel = ChannelId("UC0000000000000000000001")
+    private val videos = (1..6).map {
+        YouTubeVideo("v000000000$it", channel, "Test Channel One", "Title $it", now.toEpochMilli() - it * 3_600_000L)
+    }
+    private val started = mutableListOf<String>()
+    private var menuOpens = 0
+    private var addChannelTaps = 0
+
+    private lateinit var viewModel: YouTubeViewModel
+
+    @After
+    fun tearDown() {
+        compose.runOnUiThread { viewModel.viewModelScope.cancel() }
+    }
+
+    private fun render(library: FakeYouTube) {
+        val decor = compose.activity.window.decorView
+        val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
+        attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
+        val launcher = VideoLauncher({ url -> started += url; VideoStart.APP }, { _, _, _ -> }, { now })
+        viewModel = YouTubeViewModel(ProfileId("owner"), library, launcher, { now }, { ZoneOffset.UTC }, Dispatchers.Unconfined)
+        val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
+        compose.setContent {
+            OverwatchTheme {
+                YouTubeScreen(viewModel, loader, overlayOpen = false, onOpenMenu = { menuOpens++ }, onAddChannels = { addChannelTaps++ })
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun press(key: Key) {
+        compose.onRoot().performKeyInput { pressKey(key) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun downFromPillsEntersGrid() {
+        render(FakeYouTube(videos))
+        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).requestFocus()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(videoTag("v0000000001")).assertIsFocused()
+    }
+
+    @Test
+    fun upFromTheFirstRowReturnsToPills() {
+        render(FakeYouTube(videos))
+        compose.onNodeWithTag(videoTag("v0000000002")).requestFocus()
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).assertIsFocused()
+    }
+
+    @Test
+    fun leftOnFirstColumnOpensMenu() {
+        render(FakeYouTube(videos))
+        compose.onNodeWithTag(videoTag("v0000000001")).requestFocus()
+        press(Key.DirectionLeft)
+        assertEquals(1, menuOpens)
+    }
+
+    @Test
+    fun okPlaysVideo() {
+        render(FakeYouTube(videos))
+        compose.onNodeWithTag(videoTag("v0000000002")).requestFocus()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("https://www.youtube.com/watch?v=v0000000002"), started)
+    }
+
+    @Test
+    fun emptyGridKeepsFocusOnThePills() {
+        render(FakeYouTube(emptyList(), YouTubeStatus.Ready(0)))
+        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).assertIsFocused()
+    }
+
+    @Test
+    fun addChannelsButtonOpensSettings() {
+        render(FakeYouTube(emptyList(), YouTubeStatus.NotSetUp, channelCount = 0))
+        compose.onNodeWithTag(ADD_CHANNELS_TAG).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(1, addChannelTaps)
+    }
+}

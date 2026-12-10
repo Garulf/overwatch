@@ -93,6 +93,7 @@ import com.garulf.overwatch.youtube.YouTubeRefreshWorker
 import com.garulf.overwatch.youtube.YouTubeRepository
 import com.garulf.overwatch.youtube.play.AndroidVideoStarter
 import com.garulf.overwatch.youtube.play.VideoLauncher
+import com.garulf.overwatch.youtube.ui.YouTubeViewModel
 import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
@@ -508,6 +509,10 @@ class AppContainer(val context: Context) {
             launcher = gameLauncher,
             pairedHostId = pairingStore.pairing.map { it?.hostUniqueId },
         )
+    }
+
+    fun youtubeViewModelFactory() = YouTubeViewModel.Factory {
+        YouTubeViewModel(profile = DEFAULT_PROFILE, library = youtubeRepository, launcher = videoLauncher)
     }
 
     fun showViewModelFactory(ratingKey: String) = ShowViewModel.Factory {

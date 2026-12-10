@@ -19,6 +19,7 @@ import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
+import com.garulf.overwatch.youtube.YouTubeThumb
 import kotlinx.coroutines.Dispatchers
 
 /** Art drawn in code: a solid block with a darker band and a caption, so renders need no network. */
@@ -29,6 +30,7 @@ class FakeArtBook(
     val icons: Map<String, FakeArt> = emptyMap(),
     val plex: Map<String, FakeArt> = emptyMap(),
     val steam: Map<SteamArt, FakeArt> = emptyMap(),
+    val youtube: Map<String, FakeArt> = emptyMap(),
 )
 
 fun fakeImageLoader(context: Context, book: FakeArtBook): ImageLoader =
@@ -38,6 +40,7 @@ fun fakeImageLoader(context: Context, book: FakeArtBook): ImageLoader =
             add(AppArtFetcherFactory(book), AppArtKey::class)
             add(PlexArtFetcherFactory(book), PlexArt::class)
             add(SteamArtFetcherFactory(book), SteamArt::class)
+            add(YouTubeThumbFetcherFactory(book), YouTubeThumb::class)
         }
         .build()
 
@@ -68,6 +71,13 @@ private class SteamArtFetcherFactory(private val book: FakeArtBook) : Fetcher.Fa
             else -> 1280 to 413
         }
         result(draw(art, width, height))
+    }
+}
+
+private class YouTubeThumbFetcherFactory(private val book: FakeArtBook) : Fetcher.Factory<YouTubeThumb> {
+    override fun create(data: YouTubeThumb, options: Options, imageLoader: ImageLoader): Fetcher = Fetcher {
+        val art = book.youtube[data.videoId] ?: throw NoSuchElementException("No art for ${data.videoId}")
+        result(draw(art, data.kind.decode.width, data.kind.decode.height))
     }
 }
 

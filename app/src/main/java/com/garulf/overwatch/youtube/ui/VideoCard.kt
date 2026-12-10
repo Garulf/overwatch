@@ -1,0 +1,96 @@
+package com.garulf.overwatch.youtube.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import coil3.ImageLoader
+import com.garulf.overwatch.ui.focusOutline
+import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.youtube.ThumbKind
+import com.garulf.overwatch.youtube.itemKey
+
+private const val FOCUSED_SCALE = 1.05f
+private const val ART_ASPECT = 16f / 9f
+private val PANEL_HEIGHT = 46.dp
+
+fun videoTag(videoId: String) = "video-$videoId"
+
+@Composable
+fun VideoCard(
+    card: VideoCardUi,
+    width: Dp,
+    imageLoader: ImageLoader,
+    onClick: () -> Unit,
+    onFocused: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val video = card.video
+    var focused by remember { mutableStateOf(false) }
+    Column(
+        modifier
+            .testTag(videoTag(video.videoId))
+            .width(width)
+            .scale(if (focused) FOCUSED_SCALE else 1f)
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .clickable(interactionSource = null, indication = null, onClick = onClick),
+    ) {
+        Text(
+            text = card.dateLabel,
+            color = OverwatchColors.Muted,
+            fontSize = 9.sp,
+            maxLines = 1,
+            modifier = Modifier.padding(bottom = 3.dp),
+        )
+        VideoThumb(
+            videoId = video.videoId,
+            kind = ThumbKind.CARD,
+            contentDescription = video.title,
+            imageLoader = imageLoader,
+            modifier = Modifier.fillMaxWidth().aspectRatio(ART_ASPECT).focusOutline(focused),
+        )
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .height(PANEL_HEIGHT)
+                .background(OverwatchColors.PageTop)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = video.title,
+                color = OverwatchColors.Text,
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            video.channelTitle?.let {
+                Text(text = it, color = OverwatchColors.Muted, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
