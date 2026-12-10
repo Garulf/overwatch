@@ -24,7 +24,12 @@ private val portalApp = HostApp("7", "Portal 2", false)
 private val bigPictureApp = HostApp("1", "Steam Big Picture", false)
 private val info = ServerInfo("testhost", "11111111-2222-3333-4444-555555555555", "7.1", 47984, null, null, true, null, false)
 
-private class FakeHost(initial: HostState, canWakeNow: Boolean = true, private val wakes: Boolean = true) : GameHost {
+private class FakeHost(
+    initial: HostState,
+    canWakeNow: Boolean = true,
+    private val wakes: Boolean = true,
+    private val wakesTo: HostState = HostState.Awake(info, paired = true),
+) : GameHost {
     val hostState = MutableStateFlow(initial)
     var wakeCalls = 0
     override val config: StateFlow<GameHostConfig?> = MutableStateFlow(null)
@@ -35,14 +40,14 @@ private class FakeHost(initial: HostState, canWakeNow: Boolean = true, private v
     override suspend fun refreshApps(maxAgeMs: Long) = Unit
     override suspend fun wakeAndWait(timeoutMs: Long, pollMs: Long): Boolean {
         wakeCalls++
-        if (wakes) hostState.value = HostState.Awake(info, paired = true)
+        if (wakes) hostState.value = wakesTo
         return wakes
     }
     override suspend fun wakeOnly(): Boolean = true.also { wakeCalls++ }
     override fun startPolling(owner: Any) = Unit
     override fun stopPolling(owner: Any) = Unit
     override suspend fun forgetApps() = Unit
-    override suspend fun appArt(appId: String): ByteArray? = null
+    override suspend fun appArt(hostId: String, appId: String): ByteArray? = null
 }
 
 private class RecordingStarter(private val result: Boolean = true) : GameIntentStarter {
@@ -92,6 +97,16 @@ class GameLauncherTest {
         val starter = RecordingStarter()
         val result = launcher(FakeHost(HostState.Asleep, wakes = false), starter).launch(perGame, GameOption.MOONLIGHT, DEFAULT_PROFILE)
         assertEquals(GameLaunch.WakeFailed, result)
+        assertTrue(starter.started.isEmpty())
+        assertTrue(recorded.isEmpty())
+    }
+
+    @Test
+    fun wakeToUnpairedHostNeverLaunches() = runTest {
+        val host = FakeHost(HostState.Asleep, wakesTo = awake(paired = false))
+        val starter = RecordingStarter()
+        assertEquals(GameLaunch.NoTarget, launcher(host, starter).launch(perGame, GameOption.MOONLIGHT, DEFAULT_PROFILE))
+        assertEquals(1, host.wakeCalls)
         assertTrue(starter.started.isEmpty())
         assertTrue(recorded.isEmpty())
     }

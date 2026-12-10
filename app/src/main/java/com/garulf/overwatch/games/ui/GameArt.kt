@@ -38,13 +38,13 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 private val GameCardColor = Color(0xFF2D3B48)
 private const val HEADER_ASPECT = 774f / 362f
 
-fun GameEntry.capsuleModel(hostId: String = ""): Any? = when {
+fun GameEntry.capsuleModel(hostId: String): Any? = when {
     steam != null -> SteamArt(steam.appId, SteamArtKind.CAPSULE)
     hostApp != null -> HostAppArt(hostId, hostApp.appId)
     else -> null
 }
 
-fun gameBackdrop(entry: GameEntry, hostId: String = ""): BackdropSource? = when {
+fun gameBackdrop(entry: GameEntry, hostId: String): BackdropSource? = when {
     entry.steam != null -> ImageBackdrop(SteamArt(entry.steam.appId, SteamArtKind.HEADER))
     entry.hostApp != null -> ImageBackdrop(HostAppArt(hostId, entry.hostApp.appId))
     else -> null
@@ -52,7 +52,7 @@ fun gameBackdrop(entry: GameEntry, hostId: String = ""): BackdropSource? = when 
 
 /** Portrait capsule art. When it is missing, a card shows the header (if Steam has one) with the title under it. */
 @Composable
-fun GameCapsuleArt(entry: GameEntry, imageLoader: ImageLoader, modifier: Modifier = Modifier, hostId: String = "") {
+fun GameCapsuleArt(entry: GameEntry, imageLoader: ImageLoader, modifier: Modifier = Modifier, hostId: String) {
     val model = entry.capsuleModel(hostId)
     var failed by remember(entry.key, hostId) { mutableStateOf(model == null) }
     Box(modifier) {

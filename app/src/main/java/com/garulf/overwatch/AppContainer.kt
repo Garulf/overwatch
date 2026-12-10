@@ -153,7 +153,7 @@ class AppContainer(val context: Context) {
             add(SteamArtKeyer())
             add(SteamArtFetcher.Factory({ steamRepository }))
             add(HostAppArtKeyer())
-            add(HostAppArtFetcher.Factory { appId -> gameHost.appArt(appId) })
+            add(HostAppArtFetcher.Factory { hostId, appId -> gameHost.appArt(hostId, appId) })
             add(OkHttpNetworkFetcherFactory(callFactory = { imageHttp }))
         }
         .memoryCache { MemoryCache.Builder().maxSizeBytes(ART_CACHE_BYTES).build() }

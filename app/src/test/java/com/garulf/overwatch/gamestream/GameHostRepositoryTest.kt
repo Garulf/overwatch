@@ -410,9 +410,11 @@ class GameHostRepositoryTest {
         s.api.apps = listOf(HostApp("1", "Desktop", false))
         s.repo.refreshApps()
         val before = s.api.calls
-        assertEquals("art-1", s.repo.appArt("1")?.decodeToString())
-        assertNull(s.repo.appArt("9"))
-        assertNull(s.repo.appArt("../1"))
+        assertEquals("art-1", s.repo.appArt(hostId, "1")?.decodeToString())
+        assertNull(s.repo.appArt(hostId, "9"))
+        assertNull(s.repo.appArt(hostId, "../1"))
+        assertNull(s.repo.appArt("ffffffff-2222-3333-4444-555555555555", "1"))
+        assertNull(s.repo.appArt("../$hostId", "1"))
         assertEquals(before, s.api.calls)
     }
 
@@ -522,7 +524,7 @@ class GameHostRepositoryTest {
         s.api.apps = listOf(HostApp("1", "Desktop", false))
         val states = launch { s.repo.state.collect { } }
         val apps = launch { s.repo.apps.collect { } }
-        s.repo.appArt("1")
+        s.repo.appArt(hostId, "1")
         advanceTimeBy(120_000)
         assertEquals(0, s.api.calls)
         states.cancel()

@@ -45,7 +45,7 @@ private class FakeHost(initialApps: List<HostApp>?, initialState: HostState = Ho
     override fun startPolling(owner: Any) = Unit
     override fun stopPolling(owner: Any) = Unit
     override suspend fun forgetApps() = Unit
-    override suspend fun appArt(appId: String): ByteArray? = null
+    override suspend fun appArt(hostId: String, appId: String): ByteArray? = null
 }
 
 private fun awake(paired: Boolean) = HostState.Awake(

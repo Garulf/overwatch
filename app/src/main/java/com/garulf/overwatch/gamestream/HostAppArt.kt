@@ -19,10 +19,10 @@ class HostAppArtKeyer : Keyer<HostAppArt> {
 
 class HostAppArtFetcher(
     private val art: HostAppArt,
-    private val cachedArt: suspend (String) -> ByteArray?,
+    private val cachedArt: suspend (hostId: String, appId: String) -> ByteArray?,
 ) : Fetcher {
     override suspend fun fetch(): FetchResult {
-        val bytes = cachedArt(art.appId) ?: throw NoSuchElementException("No cached art for host app ${art.appId}")
+        val bytes = cachedArt(art.hostId, art.appId) ?: throw NoSuchElementException("No cached art for host app ${art.appId}")
         return SourceFetchResult(
             source = ImageSource(Buffer().write(bytes), FileSystem.SYSTEM),
             mimeType = "image/png",
@@ -30,7 +30,7 @@ class HostAppArtFetcher(
         )
     }
 
-    class Factory(private val cachedArt: suspend (String) -> ByteArray?) : Fetcher.Factory<HostAppArt> {
+    class Factory(private val cachedArt: suspend (hostId: String, appId: String) -> ByteArray?) : Fetcher.Factory<HostAppArt> {
         override fun create(data: HostAppArt, options: Options, imageLoader: ImageLoader): Fetcher =
             HostAppArtFetcher(data, cachedArt)
     }

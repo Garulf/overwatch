@@ -30,7 +30,7 @@ class HostAppArtTest {
         val loader = ImageLoader.Builder(RuntimeEnvironment.getApplication())
             .components {
                 add(HostAppArtKeyer())
-                add(HostAppArtFetcher.Factory { appId -> lookups += appId; cached })
+                add(HostAppArtFetcher.Factory { hostId, appId -> lookups += "$hostId:$appId"; cached })
             }
             .memoryCache(null)
             .diskCache(null)
@@ -42,7 +42,7 @@ class HostAppArtTest {
     fun bytesFromCachedFile() {
         cached = png()
         assertTrue(load() is SuccessResult)
-        assertEquals(listOf("7"), lookups)
+        assertEquals(listOf("11111111-2222-3333-4444-555555555555:7"), lookups)
     }
 
     @Test
@@ -55,6 +55,24 @@ class HostAppArtTest {
     fun keyNamesHostAndApp() {
         val key = HostAppArtKeyer().key(art, coil3.request.Options(RuntimeEnvironment.getApplication()))
         assertEquals("host-art:11111111-2222-3333-4444-555555555555:7", key)
+    }
+
+    @Test
+    fun differentHostsGetDifferentKeysAndBytes() {
+        val options = coil3.request.Options(RuntimeEnvironment.getApplication())
+        val other = HostAppArt("66666666-2222-3333-4444-555555555555", "7")
+        assertTrue(HostAppArtKeyer().key(art, options) != HostAppArtKeyer().key(other, options))
+        val loader = ImageLoader.Builder(RuntimeEnvironment.getApplication())
+            .components {
+                add(HostAppArtKeyer())
+                add(HostAppArtFetcher.Factory { hostId, _ -> if (hostId == art.hostId) png() else null })
+            }
+            .memoryCache(null)
+            .diskCache(null)
+            .build()
+        fun run(data: HostAppArt) = runBlocking { loader.execute(ImageRequest.Builder(RuntimeEnvironment.getApplication()).data(data).build()) }
+        assertTrue(run(art) is SuccessResult)
+        assertTrue(run(other) is ErrorResult)
     }
 
     private class SilentlyCountingApi : GameStreamApi {

@@ -67,7 +67,7 @@ interface GameHost {
 
     suspend fun forgetApps()
 
-    suspend fun appArt(appId: String): ByteArray?
+    suspend fun appArt(hostId: String, appId: String): ByteArray?
 }
 
 class GameHostRepository(
@@ -231,9 +231,9 @@ class GameHostRepository(
 
     private fun artFolder(hostId: String): File? = if (SAFE_NAME.matches(hostId)) File(artDir, hostId) else null
 
-    override suspend fun appArt(appId: String): ByteArray? {
-        if (!SAFE_NAME.matches(appId)) return null
-        val folder = artFolder(pairing.first()?.hostUniqueId ?: return null) ?: return null
+    override suspend fun appArt(hostId: String, appId: String): ByteArray? {
+        if (!SAFE_NAME.matches(appId) || pairing.first()?.hostUniqueId != hostId) return null
+        val folder = artFolder(hostId) ?: return null
         return withContext(io) {
             try {
                 File(folder, "$appId.png").takeIf { it.isFile }?.readBytes()
