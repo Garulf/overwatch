@@ -3,8 +3,6 @@ package com.garulf.overwatch.settings.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -13,13 +11,11 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -35,15 +31,15 @@ import com.garulf.overwatch.profile.PickerRule
 import com.garulf.overwatch.profile.PinCheck
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileChange
+import com.garulf.overwatch.profile.WRONG_PIN_MESSAGE
 import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.profile.lockMessage
 import com.garulf.overwatch.profile.ui.AvatarTile
-import com.garulf.overwatch.profile.ui.PinPad
+import com.garulf.overwatch.profile.ui.PinEntry
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.color
 import kotlinx.coroutines.launch
 
-private const val PIN_LENGTH = 4
 private const val NAME_HINT = "Up to 20 letters. Each person needs a different name."
 private const val PICKER_NOTE =
     "A profile changes what this launcher shows: the Recent shelf, pins, hidden apps, Steam ID, Plex user, " +
@@ -198,7 +194,7 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
                         confirmRemovePin = true
                     }
                 }
-                PinCheck.Wrong -> pinMessage = "Wrong PIN."
+                PinCheck.Wrong -> pinMessage = WRONG_PIN_MESSAGE
                 is PinCheck.Locked -> pinMessage = lockMessage(result.untilMs, System.currentTimeMillis())
             }
         }
@@ -442,39 +438,6 @@ private fun PlexUserPanel(profile: Profile, actions: ProfilesActions, onClose: (
             onClick = {
                 actions.unlinkPlex(profile.id)
                 onClose()
-            },
-        )
-    }
-}
-
-@Composable
-private fun PinEntry(title: String, message: String?, enabled: Boolean, onComplete: (String) -> Unit, onClose: () -> Unit) {
-    val typed = remember { StringBuilder() }
-    var filled by remember { mutableIntStateOf(0) }
-    BackHandler(enabled = enabled, onBack = onClose)
-    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-        PinPad(
-            title = title,
-            filled = filled,
-            message = message,
-            enabled = enabled,
-            onDigit = { digit ->
-                if (typed.length < PIN_LENGTH) {
-                    typed.append(digit)
-                    filled = typed.length
-                    if (typed.length == PIN_LENGTH) {
-                        val pin = typed.toString()
-                        typed.setLength(0)
-                        filled = 0
-                        onComplete(pin)
-                    }
-                }
-            },
-            onDelete = {
-                if (typed.isNotEmpty()) {
-                    typed.setLength(typed.length - 1)
-                    filled = typed.length
-                }
             },
         )
     }

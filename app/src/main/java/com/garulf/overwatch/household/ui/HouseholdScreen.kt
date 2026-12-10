@@ -69,7 +69,7 @@ import com.garulf.overwatch.ui.theme.color
 private const val FOCUS_ATTEMPTS = 20
 private const val COLUMNS = 2
 private val SCREEN_EDGE = 27.dp
-private val CARD_WIDTH = 443.dp
+private val CARD_DESIGN_WIDTH = 443.dp
 private val CARD_HEIGHT = 118.dp
 private val AVATAR_SIZE = 94.dp
 private val AVATAR_FRAME = 2.dp
@@ -195,7 +195,7 @@ private fun HouseholdCard(
     Row(
         modifier
             .testTag(householdCardTag(row.profile.id))
-            .width(CARD_WIDTH)
+            .width(CARD_DESIGN_WIDTH)
             .height(CARD_HEIGHT)
             .onFocusChanged {
                 focused = it.isFocused

@@ -105,7 +105,7 @@ class NsdTvFinder(context: Context) : TvFinder {
 
 private fun NsdServiceInfo.toFoundTv(): FoundTv? {
     val address = preferIpv4(addresses()) ?: return null
-    val id = attributes["id"]?.toString(Charsets.UTF_8)
+    val id = attributes[ID_ATTRIBUTE]?.toString(Charsets.UTF_8)
     return FoundTv(serviceName, serviceName.removePrefix("Overwatch "), address.hostAddress ?: return null, port, id)
 }
 
