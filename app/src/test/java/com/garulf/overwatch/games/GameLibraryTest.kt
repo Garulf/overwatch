@@ -49,7 +49,7 @@ private class FakeHost(initialApps: List<HostApp>?, initialState: HostState = Ho
 }
 
 private fun awake(paired: Boolean) = HostState.Awake(
-    ServerInfo("testhost", "u", "7.1", 47984, null, null, paired, null, false),
+    ServerInfo("testhost", "u", "7.1", 47984, null, paired, null),
     paired,
 )
 

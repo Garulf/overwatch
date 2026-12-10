@@ -37,8 +37,6 @@ class RoomPlayDefaultStore(private val dao: PlayDefaultDao) : PlayDefaultStore {
 
     override suspend fun set(profileId: String, itemKey: String, option: PlayOption) = options.set(profileId, itemKey, option)
 
-    suspend fun clearPlex(profileId: String) = dao.clearPlex(profileId)
-
     override suspend fun all(): List<PlayDefaultEntity> = dao.all()
 
     override suspend fun replaceProfile(profileId: String, defaults: List<PlayDefaultEntity>) =

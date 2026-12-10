@@ -101,14 +101,13 @@ class GameViewModelTest {
         assertEquals("Play", state.model?.ui?.label)
         assertEquals("testhost", state.hostName)
         assertEquals(info.uniqueId, state.hostId)
-        assertFalse(state.notFound)
         assertNull(state.message)
     }
 
     @Test
     fun notFoundMessage() = runTest {
         val viewModel = viewModel(key = "steam:999")
-        val state = viewModel.await { it.notFound }
+        val state = viewModel.await { it.message != null }
         assertEquals("This game is no longer in your library.", state.message)
         assertNull(state.model)
     }
@@ -119,7 +118,6 @@ class GameViewModelTest {
         val viewModel = viewModel(host, FakeSteam(null, SteamStatus.Loading))
         val state = viewModel.state.value
         assertNull(state.entry)
-        assertFalse(state.notFound)
         assertNull(state.message)
     }
 
@@ -129,7 +127,6 @@ class GameViewModelTest {
         val viewModel = viewModel(host, FakeSteam(null, SteamStatus.NotSetUp))
         val state = viewModel.await { it.message != null }
         assertEquals(GAME_NOT_SET_UP_MESSAGE, state.message)
-        assertFalse(state.notFound)
     }
 
     @Test
@@ -354,9 +351,7 @@ class GameViewModelTest {
     fun missingHostAppWaitsForTheHostAppList() = runTest {
         val host = FakeHost(awake, initialApps = null)
         val viewModel = viewModel(host, key = "hostapp:doom")
-        val state = viewModel.state.value
-        assertFalse(state.notFound)
-        assertNull(state.message)
+        assertNull(viewModel.state.value.message)
         host.appList.value = listOf(tf2App)
         assertEquals(GAME_GONE_MESSAGE, viewModel.await { it.message != null }.message)
     }
@@ -365,7 +360,7 @@ class GameViewModelTest {
     fun missingSteamGameWaitsForSteamToBeReady() = runTest {
         val steam = FakeSteam(listOf(tf2), SteamStatus.Loading)
         val viewModel = viewModel(steam = steam, key = "steam:999")
-        assertFalse(viewModel.state.value.notFound)
+        assertNull(viewModel.state.value.message)
         steam.status.value = SteamStatus.Ready
         assertEquals(GAME_GONE_MESSAGE, viewModel.await { it.message != null }.message)
     }

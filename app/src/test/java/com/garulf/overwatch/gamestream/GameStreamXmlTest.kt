@@ -19,17 +19,14 @@ class GameStreamXmlTest {
         assertEquals("7.1.431.-1", info.appVersion)
         assertEquals(47984, info.httpsPort)
         assertEquals("00:11:22:33:44:55", info.mac)
-        assertEquals("192.168.1.20", info.localIp)
         assertFalse(info.paired)
         assertNull(info.currentGame)
-        assertFalse(info.busy)
     }
 
     @Test
     fun busyHasCurrentGameAndPaired() {
         val info = parseServerInfo(fixture("serverinfo-busy.xml"))
         assertEquals("2", info.currentGame)
-        assertTrue(info.busy)
         assertTrue(info.paired)
     }
 

@@ -162,7 +162,7 @@ class GameStreamClientTest {
         server.enqueue(MockResponse().setBody(fixture("serverinfo-busy.xml")))
         val pairing = Pairing("11111111-2222-3333-4444-555555555555", serverCert.certificatePem())
         val info = client().serverInfo(host(), pairing)
-        assertTrue(info.busy)
+        assertEquals("2", info.currentGame)
     }
 
     @Test

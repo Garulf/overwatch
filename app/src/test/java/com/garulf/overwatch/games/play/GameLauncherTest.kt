@@ -22,7 +22,7 @@ import org.junit.Test
 
 private val portalApp = HostApp("7", "Portal 2", false)
 private val bigPictureApp = HostApp("1", "Steam Big Picture", false)
-private val info = ServerInfo("testhost", "11111111-2222-3333-4444-555555555555", "7.1", 47984, null, null, true, null, false)
+private val info = ServerInfo("testhost", "11111111-2222-3333-4444-555555555555", "7.1", 47984, null, true, null)
 
 private class FakeHost(
     initial: HostState,

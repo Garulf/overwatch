@@ -97,10 +97,6 @@ class SettingsStore(
         }
     }
 
-    suspend fun setGameHost(config: GameHostConfig?) {
-        dataStore.edit { it.writeGameHost(config) }
-    }
-
     suspend fun updateGameHost(transform: (GameHostConfig?) -> GameHostConfig?) {
         dataStore.edit { prefs ->
             prefs.writeGameHost(transform(prefs[SettingsKeys.GAME_HOST_JSON]?.let(::decodeGameHost)))

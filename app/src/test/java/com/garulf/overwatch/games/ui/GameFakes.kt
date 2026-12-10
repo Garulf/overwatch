@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.map
 internal val tf2 = SteamGame(440, "Team Fortress 2", playtimeForeverMin = 2550, playtime2WeeksMin = 216, lastPlayedAt = 1_000L)
 internal val portalGame = SteamGame(620, "Portal 2", playtimeForeverMin = 60, playtime2WeeksMin = 0, lastPlayedAt = 500L)
 internal val tf2App = HostApp("7", "Team Fortress 2", false)
-internal val info = ServerInfo("testhost", "11111111-2222-3333-4444-555555555555", "7.1", 47984, null, null, true, null, false)
+internal val info = ServerInfo("testhost", "11111111-2222-3333-4444-555555555555", "7.1", 47984, null, true, null)
 internal val awake = HostState.Awake(info, paired = true)
 
 internal class FakeSteam(initial: List<SteamGame>?, initialStatus: SteamStatus = SteamStatus.Ready) : SteamLibrary {

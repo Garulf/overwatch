@@ -45,7 +45,7 @@ class GameHostRepositoryTest {
         uniqueId: String = hostId,
         mac: String? = this.mac,
         currentGame: String? = null,
-    ) = ServerInfo("testhost", uniqueId, "7.1.431.-1", 47984, mac, "192.168.1.20", true, currentGame, false)
+    ) = ServerInfo("testhost", uniqueId, "7.1.431.-1", 47984, mac, true, currentGame)
 
     private class FakeApi : GameStreamApi {
         var onInfo: (Pairing?) -> ServerInfo = { throw IOException("down") }

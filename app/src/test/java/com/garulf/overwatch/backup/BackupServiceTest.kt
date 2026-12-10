@@ -270,7 +270,7 @@ class BackupServiceTest {
     fun version2ImportKeepsSteamIdsAndGameHost() = runBlocking {
         val store = settingsStore(dataStore(folder.root, "a"))
         store.setSteamId(ProfileId(owner), steamId)
-        store.setGameHost(gameHost)
+        store.updateGameHost { gameHost }
         val service = service(store, FakeAppPrefStore())
         val v2 = service.snapshot(false).copy(
             schemaVersion = 2,
@@ -337,12 +337,12 @@ class BackupServiceTest {
     @Test
     fun gameHostRoundTrip() = runBlocking {
         val store = settingsStore(dataStore(folder.root, "a"))
-        store.setGameHost(gameHost)
+        store.updateGameHost { gameHost }
         val service = service(store, FakeAppPrefStore())
         val snapshot = service.snapshot(false)
         assertEquals(gameHost, snapshot.integrations.gameHost)
 
-        store.setGameHost(null)
+        store.updateGameHost { null }
         service.apply(snapshot)
         assertEquals(gameHost, store.settings.first().gameHost)
     }

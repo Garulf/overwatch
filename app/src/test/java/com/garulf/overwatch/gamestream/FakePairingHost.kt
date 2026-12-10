@@ -41,7 +41,7 @@ class FakePairingHost(
         if (!reachable) throw IOException("no route")
         return ServerInfo(
             hostname = "testhost", uniqueId = UNIQUE_ID, appVersion = appVersion, httpsPort = httpsPort,
-            mac = "00:11:22:33:44:55", localIp = "192.168.1.20", paired = false, currentGame = null, busy = false,
+            mac = "00:11:22:33:44:55", paired = false, currentGame = null,
         )
     }
 

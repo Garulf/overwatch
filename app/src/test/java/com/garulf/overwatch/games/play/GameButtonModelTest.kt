@@ -19,7 +19,7 @@ private val bigPictureApp = HostApp("1", "Steam Big Picture", false)
 private val portal = SteamGame(620, "Portal 2", 0, 0, null)
 
 private fun info(currentGame: String? = null) =
-    ServerInfo("testhost", "11111111-2222-3333-4444-555555555555", "7.1", 47984, null, null, true, currentGame, false)
+    ServerInfo("testhost", "11111111-2222-3333-4444-555555555555", "7.1", 47984, null, true, currentGame)
 
 private fun awake(currentGame: String? = null, paired: Boolean = true) = HostState.Awake(info(currentGame), paired)
 

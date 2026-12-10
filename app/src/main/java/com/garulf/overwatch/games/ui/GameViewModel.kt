@@ -55,7 +55,6 @@ data class GameUiState(
     val host: HostState,
     val hostName: String,
     val hostId: String?,
-    val notFound: Boolean,
     val waking: Boolean,
     val message: String?,
     val showProperties: Boolean,
@@ -143,7 +142,6 @@ class GameViewModel(
                 host = core.context.host,
                 hostName = core.context.hostName,
                 hostId = core.hostId,
-                notFound = core.lookup == Lookup.Missing,
                 waking = waking,
                 message = shown,
                 showProperties = properties,
@@ -151,7 +149,7 @@ class GameViewModel(
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
-            GameUiState(null, null, HostState.Checking, NO_HOST_NAME, null, notFound = false, waking = false, message = null, showProperties = false),
+            GameUiState(null, null, HostState.Checking, NO_HOST_NAME, null, waking = false, message = null, showProperties = false),
         )
 
     fun play() {

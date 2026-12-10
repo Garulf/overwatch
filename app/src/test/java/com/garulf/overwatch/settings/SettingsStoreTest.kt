@@ -62,20 +62,20 @@ class SettingsStoreTest {
     fun gameHostRoundTrip() = runBlocking {
         val store = store()
         val host = GameHostConfig("192.168.1.20", "testhost", "11111111-2222-3333-4444-555555555555", "00:11:22:33:44:55")
-        store.setGameHost(host)
+        store.updateGameHost { host }
         assertEquals(host, store.settings.first().gameHost)
-        store.setGameHost(null)
+        store.updateGameHost { null }
         assertNull(store.settings.first().gameHost)
     }
 
     @Test
     fun updateGameHostAppliesTransformOnCurrentValue() = runBlocking {
         val store = store()
-        store.setGameHost(GameHostConfig("192.168.1.20"))
-        store.setGameHost(GameHostConfig("192.168.1.21"))
+        store.updateGameHost { GameHostConfig("192.168.1.20") }
+        store.updateGameHost { GameHostConfig("192.168.1.21") }
         store.updateGameHost { it?.copy(name = "testhost") }
         assertEquals(GameHostConfig("192.168.1.21", "testhost"), store.settings.first().gameHost)
-        store.setGameHost(null)
+        store.updateGameHost { null }
         store.updateGameHost { it?.copy(name = "late") }
         assertNull(store.settings.first().gameHost)
     }

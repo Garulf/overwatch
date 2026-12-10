@@ -13,7 +13,6 @@ private const val DEFAULT_HTTPS_PORT = 47984
 private const val OK = 200
 private const val NO_MAC = "00:00:00:00:00:00"
 private const val NO_GAME = "0"
-private const val BUSY_SUFFIX = "_BUSY"
 
 data class ServerInfo(
     val hostname: String,
@@ -21,10 +20,8 @@ data class ServerInfo(
     val appVersion: String,
     val httpsPort: Int,
     val mac: String?,
-    val localIp: String?,
     val paired: Boolean,
     val currentGame: String?,
-    val busy: Boolean,
 )
 
 val ServerInfo.majorVersion: Int get() = appVersion.substringBefore('.').toIntOrNull() ?: 0
@@ -39,7 +36,6 @@ class GameStreamParseException(cause: Throwable) : IOException("Unreadable GameS
 
 fun parseServerInfo(xml: String): ServerInfo {
     val fields = parseRoot(xml).fields()
-    val state = fields["state"].orEmpty()
     val game = fields["currentgame"]?.takeIf { it.isNotEmpty() && it != NO_GAME }
     return ServerInfo(
         hostname = fields["hostname"].orEmpty(),
@@ -47,10 +43,8 @@ fun parseServerInfo(xml: String): ServerInfo {
         appVersion = fields["appversion"].orEmpty(),
         httpsPort = fields["HttpsPort"]?.toIntOrNull() ?: DEFAULT_HTTPS_PORT,
         mac = fields["mac"]?.takeIf { it.isNotEmpty() && it != NO_MAC },
-        localIp = fields["LocalIP"]?.takeIf { it.isNotEmpty() },
         paired = fields["PairStatus"] == "1",
         currentGame = game,
-        busy = state.endsWith(BUSY_SUFFIX),
     )
 }
 
