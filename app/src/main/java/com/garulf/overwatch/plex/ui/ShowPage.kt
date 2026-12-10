@@ -113,6 +113,7 @@ fun ShowPage(
     LaunchedEffect(ui == null) {
         if (ui != null || !focusWasInSplitRow) return@LaunchedEffect
         focusWasInSplitRow = false
+        if (!state.episodes.isNullOrEmpty()) rowState.scrollToItem(0)
         repeat(FOCUS_ATTEMPTS) {
             withFrameNanos {}
             if (firstEpisodeFocus.requestFocusIfAttached() || firstSeasonFocus.requestFocusIfAttached()) return@LaunchedEffect
