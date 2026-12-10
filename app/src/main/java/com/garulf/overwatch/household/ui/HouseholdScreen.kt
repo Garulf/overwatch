@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,6 +80,10 @@ private val TAG_COLOR = Color(0xFF34475A)
 private val TAG_TEXT = Color(0xFFCFE0EE)
 private val LIVE_COLOR = Color(0xFF7DCB5C)
 
+private class FocusMemory {
+    var key: String? = null
+}
+
 fun householdCardTag(id: ProfileId) = "household-card-${id.value}"
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -92,20 +97,26 @@ fun HouseholdScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val rows = state.rows.orEmpty()
-    var lastFocusedKey by remember { mutableStateOf<String?>(null) }
+    val focusMemory = remember { FocusMemory() }
+    var restoreKey by remember { mutableStateOf<String?>(null) }
     val restoreFocus = remember { FocusRequester() }
+    val emptyFocus = remember { FocusRequester() }
     val overlayOpenNow by rememberUpdatedState(overlayOpen)
     var screenHasFocus by remember { mutableStateOf(false) }
     var userMoved by remember { mutableStateOf(false) }
-    val target = remember(rows, lastFocusedKey) { rows.firstOrNull { it.key == lastFocusedKey }?.key ?: rows.firstOrNull()?.key }
+    val target = remember(rows, restoreKey) { rows.firstOrNull { it.key == restoreKey }?.key ?: rows.firstOrNull()?.key }
     val hasTarget = target != null
 
+    LaunchedEffect(overlayOpen) {
+        if (overlayOpen) restoreKey = focusMemory.key
+    }
+
     LaunchedEffect(hasTarget) {
-        if (!hasTarget) return@LaunchedEffect
+        val requester = if (hasTarget) restoreFocus else emptyFocus
         repeat(FOCUS_ATTEMPTS) {
             withFrameNanos {}
-            if (overlayOpenNow || userMoved || screenHasFocus) return@LaunchedEffect
-            if (restoreFocus.requestFocusIfAttached()) return@LaunchedEffect
+            if (overlayOpenNow || userMoved || (!hasTarget && screenHasFocus)) return@LaunchedEffect
+            if (requester.requestFocusIfAttached()) return@LaunchedEffect
         }
     }
 
@@ -114,10 +125,19 @@ fun HouseholdScreen(
             .fillMaxSize()
             .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) userMoved = true; false }
             .onFocusChanged { screenHasFocus = it.hasFocus }
-            .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
+            .focusRestorer { if (hasTarget) restoreFocus else emptyFocus }
             .focusGroup(),
     ) {
         Header()
+        if (rows.isEmpty()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .focusRequester(emptyFocus)
+                    .onPreviewKeyEvent { consumeLeft(it, onOpenMenu) }
+                    .focusable(),
+            )
+        }
         LazyVerticalGrid(
             columns = GridCells.Fixed(COLUMNS),
             contentPadding = PaddingValues(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 8.dp, bottom = 32.dp),
@@ -129,8 +149,8 @@ fun HouseholdScreen(
                 HouseholdCard(
                     row = row,
                     imageLoader = imageLoader,
-                    onClick = { if (!row.isYou()) onPickProfile(row.profile.id) },
-                    onFocused = { lastFocusedKey = row.key },
+                    onClick = { if (!row.you) onPickProfile(row.profile.id) },
+                    onFocused = { focusMemory.key = row.key },
                     modifier = Modifier
                         .then(if (row.key == target) Modifier.focusRequester(restoreFocus) else Modifier)
                         .onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { isFirstColumn(index, COLUMNS) }) },
@@ -144,8 +164,6 @@ fun HouseholdScreen(
         }
     }
 }
-
-private fun HouseholdRow.isYou() = tag == "YOU"
 
 @Composable
 private fun Header() {

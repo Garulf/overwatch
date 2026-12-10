@@ -124,6 +124,8 @@ class HouseholdFormatTest {
         assertEquals("YOU", row(null, you = true).tag)
         assertEquals("OWNER", row(null, owner = true, profile = owner).tag)
         assertNull(row(null).tag)
+        assertTrue(row(null, you = true).you)
+        assertFalse(row(null, owner = true, profile = owner).you)
         assertEquals("household:p00000001", row(null).key)
     }
 }

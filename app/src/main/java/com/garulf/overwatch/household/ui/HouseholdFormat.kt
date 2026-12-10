@@ -26,6 +26,7 @@ private const val SEPARATOR = " \u00b7 "
 data class HouseholdRow(
     val key: String,
     val profile: Profile,
+    val you: Boolean,
     val tag: String?,
     val status: String,
     val live: Boolean,
@@ -44,7 +45,7 @@ fun householdRow(card: HouseholdCard, owner: Boolean, now: Instant, zone: ZoneId
         owner -> "OWNER"
         else -> null
     }
-    val base = HouseholdRow(householdKey(profile), profile, tag, "NOTHING YET", false, "", null, null, null)
+    val base = HouseholdRow(householdKey(profile), profile, card.you, tag, "NOTHING YET", false, "", null, null, null)
     return when (val activity = card.activity) {
         null -> base
         is HouseholdActivity.Watching -> watching(base, activity.session)

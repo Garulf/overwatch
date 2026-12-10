@@ -5,6 +5,7 @@ import android.view.View
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -13,9 +14,11 @@ import androidx.compose.ui.test.requestFocus
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
+import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -38,11 +41,11 @@ class HouseholdScreenFocusTest {
         compose.runOnUiThread { viewModel.viewModelScope.cancel() }
     }
 
-    private fun render() {
+    private fun render(sources: FakeHouseholdSources = FakeHouseholdSources()) {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
-        viewModel = householdViewModel(FakeHouseholdSources())
+        viewModel = householdViewModel(sources)
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent {
             OverwatchTheme {
@@ -88,5 +91,22 @@ class HouseholdScreenFocusTest {
         compose.onNodeWithTag(householdCardTag(householdKid.id)).requestFocus()
         press(Key.DirectionLeft)
         assertEquals(1, menuOpens)
+    }
+
+    @Test
+    fun leftOpensMenuWhileNothingIsLoaded() {
+        render(FakeHouseholdSources(profiles = MutableStateFlow(emptyList())))
+        press(Key.DirectionLeft)
+        assertEquals(1, menuOpens)
+    }
+
+    @Test
+    fun firstCardTakesFocusWhenCardsArrive() {
+        val profiles = MutableStateFlow(emptyList<Profile>())
+        render(FakeHouseholdSources(profiles = profiles))
+        profiles.value = listOf(householdOwner, householdKid)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(householdCardTag(householdOwner.id)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        compose.onNodeWithTag(householdCardTag(householdOwner.id)).assertIsFocused()
     }
 }
