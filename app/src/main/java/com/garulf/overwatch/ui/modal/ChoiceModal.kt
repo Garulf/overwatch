@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,8 +30,10 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.key
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +62,9 @@ private val RowHeight = 34.dp
 private val GroupGap = 2.dp
 private val TitleGap = 10.dp
 private const val CANCEL_LABEL = "Cancel"
+private const val TITLE_MAX_LINES = 2
+private const val LIGHT_ACCENT_LUMINANCE = 0.4f
+private const val CHECK_DARKENING = 0.35f
 private const val CHECKMARK = "\u2713"
 
 private sealed interface Choice<out T> {
@@ -93,10 +99,14 @@ fun <T> ChoiceModal(
     val rows = all.flatten()
     val reserveCheckColumn = rows.any { it.second?.checked == true }
     val initialIndex = rows.indexOfFirst { it.second?.checked == true }.coerceAtLeast(0)
-    val requesters = remember(rows.size) { List(rows.size) { FocusRequester() } }
-    LaunchedEffect(Unit) {
+    val choices = rows.map { it.first }
+    val initialChoice = choices[initialIndex]
+    val requesters = remember { mutableMapOf<Choice<T>, FocusRequester>() }
+    val focusedChoice = remember { arrayOfNulls<Choice<T>>(1) }
+    LaunchedEffect(choices) {
+        if (focusedChoice[0] in choices) return@LaunchedEffect
         withFrameNanos {}
-        requesters[initialIndex].requestFocusIfAttached()
+        requesters.getOrPut(initialChoice) { FocusRequester() }.requestFocusIfAttached()
     }
 
     Box(
@@ -104,6 +114,7 @@ fun <T> ChoiceModal(
             .fillMaxSize()
             .background(ScrimColor)
             .onPreviewKeyEvent { it.key == Key.Menu || it.key == Key.Search }
+            .focusProperties { canFocus = false }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
         contentAlignment = Alignment.Center,
     ) {
@@ -119,40 +130,56 @@ fun <T> ChoiceModal(
                 color = Color.White,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                maxLines = TITLE_MAX_LINES,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth().padding(bottom = TitleGap),
             )
-            var index = 0
             all.forEachIndexed { groupIndex, group ->
                 if (groupIndex > 0) Spacer(Modifier.fillMaxWidth().height(GroupGap).background(GroupLine))
                 group.forEach { (choice, row) ->
-                    ChoiceRow(
-                        label = row?.label ?: CANCEL_LABEL,
-                        tag = row?.tag,
-                        checked = row?.checked == true,
-                        reserveCheckColumn = reserveCheckColumn && row != null,
-                        onClick = { settle(choice) },
-                        modifier = Modifier.focusRequester(requesters[index]),
-                    )
-                    index++
+                    key(choice) {
+                        ChoiceRow(
+                            label = row?.label ?: CANCEL_LABEL,
+                            tag = row?.tag,
+                            checked = row?.checked == true,
+                            reserveCheckColumn = reserveCheckColumn && row != null,
+                            onClick = { settle(choice) },
+                            onFocused = { focusedChoice[0] = choice },
+                            modifier = Modifier.focusRequester(requesters.getOrPut(choice) { FocusRequester() }),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-internal fun checkmarkColor(accent: Color, focused: Boolean): Color = if (focused) RowFocusText else accent
+internal fun checkmarkColor(accent: Color, focused: Boolean): Color = when {
+    !focused -> accent
+    accent.luminance() > LIGHT_ACCENT_LUMINANCE -> lerp(accent, RowFocusText, CHECK_DARKENING)
+    else -> accent
+}
 
 @Composable
-private fun ChoiceRow(label: String, tag: String?, checked: Boolean, reserveCheckColumn: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun ChoiceRow(
+    label: String,
+    tag: String?,
+    checked: Boolean,
+    reserveCheckColumn: Boolean,
+    onClick: () -> Unit,
+    onFocused: () -> Unit,
+    modifier: Modifier,
+) {
     var focused by remember { mutableStateOf(false) }
     val textColor = if (focused) RowFocusText else Color.White
     Row(
         modifier
             .fillMaxWidth()
             .height(RowHeight)
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
             .background(if (focused) RowFocusFill else RowFill)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(start = 12.dp, end = 8.dp),

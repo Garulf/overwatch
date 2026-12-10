@@ -5,6 +5,17 @@ import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.isFocused
+import com.garulf.overwatch.ui.theme.color
+import com.garulf.overwatch.profile.AccentColor
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -26,6 +37,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -184,5 +196,74 @@ class ChoiceModalTest {
         val column = compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
         val columnCenter = (column.left + column.right) / 2
         assertEquals(columnCenter.value, ((title.left + title.right) / 2).value, 1f)
+    }
+
+    private val wake = ModalRow("wake", "Wake PC only")
+    private val open = ModalRow("open", "Open Moonlight")
+    private val props = ModalRow("props", "Properties...")
+
+    private fun renderChanging(groups: androidx.compose.runtime.MutableState<List<List<ModalRow<String>>>>) {
+        compose.setContent { ChoiceModal("Game", groups.value, onChoose = { chosen += it }, onDismiss = { dismissed++ }) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun focusFollowsItsRowWhenAnEarlierRowDisappears() {
+        val groups = mutableStateOf(listOf(listOf(wake, open), listOf(props)))
+        renderChanging(groups)
+        press(Key.DirectionDown)
+        compose.onNodeWithText("Open Moonlight").assertIsFocused()
+        groups.value = listOf(listOf(open), listOf(props))
+        compose.waitForIdle()
+        compose.onNodeWithText("Open Moonlight").assertIsFocused()
+    }
+
+    @Test
+    fun focusMovesToTheFirstRowWhenItsRowDisappears() {
+        val groups = mutableStateOf(listOf(listOf(wake, open), listOf(props)))
+        renderChanging(groups)
+        compose.onNodeWithText("Wake PC only").assertIsFocused()
+        groups.value = listOf(listOf(open), listOf(props))
+        compose.waitForIdle()
+        compose.onNodeWithText("Open Moonlight").assertIsFocused()
+    }
+
+    @Test
+    fun focusSearchFromNothingNeverLandsOnTheScrim() {
+        lateinit var focusManager: FocusManager
+        compose.setContent {
+            focusManager = LocalFocusManager.current
+            ChoiceModal("Play from", listOf(listOf(ModalRow("a", "Steam Link"), ModalRow("b", "Moonlight"))), onChoose = {}, onDismiss = {})
+        }
+        compose.waitForIdle()
+        compose.runOnUiThread { focusManager.clearFocus(force = true) }
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        val focused = compose.onNode(isFocused(), useUnmergedTree = true).fetchSemanticsNode()
+        val labels = mutableListOf<String>()
+        fun collect(node: androidx.compose.ui.semantics.SemanticsNode) {
+            node.config.getOrNull(SemanticsProperties.Text)?.let { labels += it.map { text -> text.text } }
+            node.children.forEach(::collect)
+        }
+        collect(focused)
+        assertFalse("focus landed on the scrim: $labels", "Steam Link" in labels && "Cancel" in labels)
+    }
+
+    @Test
+    fun checkmarkIsTheAccentOnAnUnfocusedRow() {
+        assertEquals(AccentColor.YELLOW.color, checkmarkColor(AccentColor.YELLOW.color, focused = false))
+    }
+
+    @Test
+    fun checkmarkIsTheAccentOnAFocusedRowWhenItIsDark() {
+        assertEquals(AccentColor.BLUE.color, checkmarkColor(AccentColor.BLUE.color, focused = true))
+    }
+
+    @Test
+    fun checkmarkIsDarkenedOnAFocusedRowWhenTheAccentIsLight() {
+        val yellow = AccentColor.YELLOW.color
+        assertTrue(yellow.luminance() > 0.4f)
+        val dark = Color(0xFF101820)
+        assertEquals(lerp(yellow, dark, 0.35f), checkmarkColor(yellow, focused = true))
     }
 }
