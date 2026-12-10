@@ -12,6 +12,8 @@ import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,6 +30,7 @@ data class LibraryUiState(
     val sort: LibrarySort,
     val status: PlexStatus,
     val total: Int? = null,
+    val profileName: String = "",
 )
 
 class LibraryViewModel(
@@ -35,7 +38,7 @@ class LibraryViewModel(
     private val profile: ProfileId,
     private val library: PlexLibrary,
     private val sortDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    val profileName: String = "",
+    private val profileName: Flow<String> = flowOf(""),
 ) : ViewModel() {
     private val sort = MutableStateFlow(LibrarySort.RECENTLY_ADDED)
     private var refreshJob: Job? = null
@@ -51,8 +54,9 @@ class LibraryViewModel(
         library.continueWatching(profile),
         sort,
         library.status(profile),
-    ) { sorted, continuing, sort, status ->
-        LibraryUiState(sorted.items, continueFor(kind, continuing), sort, status, sorted.total)
+        profileName,
+    ) { sorted, continuing, sort, status, name ->
+        LibraryUiState(sorted.items, continueFor(kind, continuing), sort, status, sorted.total, name)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),

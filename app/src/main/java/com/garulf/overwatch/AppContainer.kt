@@ -615,14 +615,12 @@ class AppContainer(val context: Context) {
         ShowViewModel(ratingKey, profile, plexRepository, playDefaults, plexHandoff)
     }
 
-    private val profileNames: StateFlow<Map<String, String>> by lazy {
-        settingsStore.profiles.map { list -> list.associate { it.id.value to it.name } }
-            .stateIn(applicationScope, SharingStarted.Eagerly, emptyMap())
+    fun libraryViewModelFactory(profile: ProfileId, kind: PlexKind) = LibraryViewModel.Factory {
+        LibraryViewModel(kind, profile, plexRepository, profileName = profileNameOf(profile))
     }
 
-    fun libraryViewModelFactory(profile: ProfileId, kind: PlexKind) = LibraryViewModel.Factory {
-        LibraryViewModel(kind, profile, plexRepository, profileName = profileNames.value[profile.value].orEmpty())
-    }
+    private fun profileNameOf(profile: ProfileId): Flow<String> =
+        settingsStore.profiles.map { list -> list.firstOrNull { it.id == profile }?.name.orEmpty() }.distinctUntilChanged()
 
     /** The paired host's uniqueId, else the awake host's: the folder cached host art lives under. */
     private val cachedArtHostId: Flow<String?>

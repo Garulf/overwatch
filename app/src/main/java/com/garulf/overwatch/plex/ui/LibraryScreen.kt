@@ -107,7 +107,7 @@ fun LibraryScreen(
         return
     }
     if (state.status == PlexStatus.NotLinked) {
-        EmptyState(kind, notLinkedMessage(viewModel.profileName), OPEN_SETTINGS_LABEL, onSignIn, onOpenMenu)
+        EmptyState(kind, notLinkedMessage(state.profileName), OPEN_SETTINGS_LABEL, onSignIn, onOpenMenu)
         return
     }
     Library(kind, state, viewModel::setSort, imageLoader, overlayOpen, onOpenMenu, onOpenPage)

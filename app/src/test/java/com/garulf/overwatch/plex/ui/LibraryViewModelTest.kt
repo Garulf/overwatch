@@ -6,6 +6,10 @@ import com.garulf.overwatch.plex.play.plexItem
 import com.garulf.overwatch.profile.ProfileId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -14,6 +18,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -34,8 +39,12 @@ class LibraryViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun TestScope.viewModel(library: FakePlexLibrary, kind: PlexKind = PlexKind.MOVIE): LibraryViewModel {
-        val viewModel = LibraryViewModel(kind, profile, library, UnconfinedTestDispatcher(testScheduler))
+    private fun TestScope.viewModel(
+        library: FakePlexLibrary,
+        kind: PlexKind = PlexKind.MOVIE,
+        profileName: Flow<String> = flowOf(""),
+    ): LibraryViewModel {
+        val viewModel = LibraryViewModel(kind, profile, library, UnconfinedTestDispatcher(testScheduler), profileName)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         return viewModel
     }
@@ -56,6 +65,25 @@ class LibraryViewModelTest {
         advanceUntilIdle()
         assertNull(viewModel.state.value.items)
         assertEquals(PlexStatus.NotLinked, viewModel.state.value.status)
+    }
+
+    @Test
+    fun notLinkedStateNamesTheProfileFromTheFirstState() = runTest {
+        val library = FakePlexLibrary().apply { status.value = PlexStatus.NotLinked }
+        val viewModel = viewModel(library, profileName = flowOf("Test Kid"))
+        val first = withTimeout(5_000) { viewModel.state.first { it.status == PlexStatus.NotLinked } }
+        assertEquals("Test Kid", first.profileName)
+    }
+
+    @Test
+    fun renamedProfileReachesAnOpenLibrary() = runTest {
+        val library = FakePlexLibrary().apply { status.value = PlexStatus.NotLinked }
+        val name = MutableStateFlow("Test Kid")
+        val viewModel = viewModel(library, profileName = name)
+        withTimeout(5_000) { viewModel.state.first { it.profileName == "Test Kid" } }
+        name.value = "Test Teen"
+        val renamed = withTimeout(5_000) { viewModel.state.first { it.profileName == "Test Teen" } }
+        assertEquals(PlexStatus.NotLinked, renamed.status)
     }
 
     @Test
