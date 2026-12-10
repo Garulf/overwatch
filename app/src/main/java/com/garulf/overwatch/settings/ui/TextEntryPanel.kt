@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -48,6 +49,7 @@ internal fun TextEntryPanel(
     initial: String,
     hint: String?,
     error: String?,
+    secret: Boolean = false,
     onSubmit: (String) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -65,6 +67,7 @@ internal fun TextEntryPanel(
     EntryField(
         text = text,
         onTextChange = { text = it },
+        secret = secret,
         onDone = { focusManager.moveFocus(FocusDirection.Down) },
         modifier = Modifier.focusRequester(fieldFocus),
     )
@@ -74,7 +77,7 @@ internal fun TextEntryPanel(
 }
 
 @Composable
-private fun EntryField(text: String, onTextChange: (String) -> Unit, onDone: () -> Unit, modifier: Modifier) {
+private fun EntryField(text: String, onTextChange: (String) -> Unit, secret: Boolean, onDone: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val done = {
@@ -88,7 +91,11 @@ private fun EntryField(text: String, onTextChange: (String) -> Unit, onDone: () 
         singleLine = true,
         textStyle = TextStyle(color = OverwatchColors.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
         cursorBrush = SolidColor(OverwatchColors.Accent),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardOptions = if (secret) {
+            KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done)
+        } else {
+            KeyboardOptions(imeAction = ImeAction.Done)
+        },
         keyboardActions = KeyboardActions(onDone = { done() }),
         modifier = modifier
             .fillMaxWidth()

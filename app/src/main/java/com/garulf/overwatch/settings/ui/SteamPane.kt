@@ -160,6 +160,7 @@ internal fun SteamIntegration(actions: SteamActions) {
             initial = "",
             hint = null,
             error = error,
+            secret = true,
             onSubmit = { text -> actions.saveKey(text).also { error = it; if (it == null) close() } },
             onClose = close,
         )

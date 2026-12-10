@@ -81,6 +81,8 @@ internal fun pinPrompt(hostName: String) =
 internal fun forgetPrompt(hostName: String) =
     "Forget the pairing with $hostName on this TV? Also remove Overwatch from Moonshine's Clients page."
 
+private enum class FocusTarget { PAIR, FORGET }
+
 private fun PairingState.inProgress() = this is PairingState.Connecting || this is PairingState.ShowPin || this is PairingState.Failed
 
 @Composable
@@ -91,16 +93,19 @@ internal fun MoonlightIntegration(actions: MoonlightActions) {
     var expanded by remember { mutableStateOf(false) }
     var editingAddress by remember { mutableStateOf(false) }
     var confirmingForget by remember { mutableStateOf(false) }
-    var refocusPair by remember { mutableStateOf(false) }
+    var focusTarget by remember { mutableStateOf<FocusTarget?>(null) }
+    var sawPanel by remember { mutableStateOf(false) }
     var refocusAddress by remember { mutableStateOf(false) }
     val addressRow = remember { FocusRequester() }
     val pairRow = remember { FocusRequester() }
+    val forgetRow = remember { FocusRequester() }
     val cancelRow = remember { FocusRequester() }
     val cancel by rememberUpdatedState(actions.cancel)
     val panelOpen = pairing.inProgress()
+    val panelOpenNow by rememberUpdatedState(panelOpen)
 
     val closePanel = {
-        refocusPair = true
+        focusTarget = FocusTarget.PAIR
         actions.cancel()
     }
     val currentClosePanel by rememberUpdatedState(closePanel)
@@ -108,7 +113,7 @@ internal fun MoonlightIntegration(actions: MoonlightActions) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && panelOpen) currentClosePanel()
+            if (event == Lifecycle.Event.ON_STOP && panelOpenNow) currentClosePanel()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
@@ -121,11 +126,18 @@ internal fun MoonlightIntegration(actions: MoonlightActions) {
         withFrameNanos {}
         cancelRow.requestFocusIfAttached()
     }
-    LaunchedEffect(refocusPair, paired) {
-        if (!refocusPair) return@LaunchedEffect
+    LaunchedEffect(paired, panelOpen) {
+        if (panelOpen) sawPanel = true
+        else if (paired && sawPanel) {
+            sawPanel = false
+            focusTarget = FocusTarget.FORGET
+        }
+    }
+    LaunchedEffect(focusTarget, paired, panelOpen) {
+        val target = focusTarget ?: return@LaunchedEffect
         withFrameNanos {}
-        pairRow.requestFocusIfAttached()
-        refocusPair = false
+        val row = if (target == FocusTarget.PAIR) pairRow else forgetRow
+        if (row.requestFocusIfAttached()) focusTarget = null
     }
     LaunchedEffect(refocusAddress) {
         if (!refocusAddress) return@LaunchedEffect
@@ -180,13 +192,19 @@ internal fun MoonlightIntegration(actions: MoonlightActions) {
                 onClick = actions.start,
             )
         }
-        if (paired && !panelOpen) SettingRow(title = "Forget pairing", onClick = { confirmingForget = true })
+        if (paired && !panelOpen) {
+            SettingRow(
+                title = "Forget pairing",
+                modifier = Modifier.focusRequester(forgetRow),
+                onClick = { confirmingForget = true },
+            )
+        }
         if (confirmingForget) {
             ForgetConfirm(
                 hostName = hostName,
                 onConfirm = {
                     confirmingForget = false
-                    refocusPair = true
+                    focusTarget = FocusTarget.PAIR
                     actions.forget()
                 },
                 onCancel = { confirmingForget = false },
