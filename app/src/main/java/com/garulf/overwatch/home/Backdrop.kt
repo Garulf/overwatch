@@ -30,9 +30,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.palette.graphics.Palette
 import coil3.ImageLoader
 import coil3.asDrawable
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
+import coil3.size.Precision
 import com.garulf.overwatch.apps.AppArtKey
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
@@ -128,9 +130,18 @@ class BackdropArtLoader(
     }
 }
 
-/** The art is drawn into a software Canvas to sample it, which cannot draw hardware bitmaps. */
+/**
+ * The art is drawn into a software Canvas to sample it, which cannot draw hardware bitmaps. It is decoded
+ * near the sample size and kept out of Coil's shared memory cache, which the shelf cards use for the same key.
+ */
 internal fun backdropRequest(context: Context, key: Any): ImageRequest =
-    ImageRequest.Builder(context).data(key).allowHardware(false).build()
+    ImageRequest.Builder(context)
+        .data(key)
+        .allowHardware(false)
+        .size(SAMPLE_WIDTH * 2, SAMPLE_HEIGHT * 2)
+        .precision(Precision.INEXACT)
+        .memoryCachePolicy(CachePolicy.DISABLED)
+        .build()
 
 @Composable
 fun rememberBackdropArt(source: BackdropSource?, loader: BackdropArtLoader, enabled: Boolean): State<BackdropArt?> {
