@@ -37,6 +37,8 @@ class BackupShareServer(
 ) {
     private var socket: ServerSocket? = null
 
+    internal val listeningSocket: ServerSocket? get() = socket
+
     @Volatile
     private var stopped = false
     private val open: MutableSet<Socket> = ConcurrentHashMap.newKeySet()

@@ -115,6 +115,14 @@ class BackupShareServerTest {
     }
 
     @Test
+    fun stopClosesTheListeningSocket() {
+        val listening = checkNotNull(server.listeningSocket)
+        assertTrue(!listening.isClosed)
+        server.stop()
+        assertTrue(listening.isClosed)
+    }
+
+    @Test
     fun stoppedServerCannotBeStartedAgain() {
         server.stop()
         assertThrows(IllegalStateException::class.java) { server.start() }
