@@ -68,6 +68,7 @@ data class SettingsActions(
     val openMenu: () -> Unit,
     val backup: BackupActions = BackupActions.Unavailable,
     val plex: PlexActions = PlexActions.Unavailable,
+    val steam: SteamActions = SteamActions.Unavailable,
 )
 
 @Composable
@@ -250,7 +251,7 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
         )
     }
     SectionHeader("Services")
-    ComingSoonRow("Steam")
+    SteamIntegration(actions.steam)
     PlexIntegration(actions.plex)
     ComingSoonRow("YouTube")
     ComingSoonRow("Moonlight")

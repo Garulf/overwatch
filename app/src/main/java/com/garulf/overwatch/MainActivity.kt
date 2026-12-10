@@ -62,6 +62,7 @@ import com.garulf.overwatch.settings.ui.ShareActions
 import com.garulf.overwatch.settings.ui.SettingsScreen
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.settings.ui.PlexActions
+import com.garulf.overwatch.settings.ui.SteamActions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -229,6 +230,14 @@ class MainActivity : ComponentActivity() {
                     cancel = container.plexSignIn::cancel,
                     choose = container.plexSignIn::choose,
                     signOut = container::signOutOfPlex,
+                ),
+                steam = SteamActions(
+                    status = container.steamRepository.status,
+                    keySet = container.secretStore.steamApiKey.map { it != null },
+                    steamId = container.settingsStore.settings.map { it.steamIds[DEFAULT_PROFILE.value] },
+                    saveKey = container::saveSteamKey,
+                    saveSteamId = container::saveSteamId,
+                    clearKey = container::clearSteamKey,
                 ),
                 backup = BackupActions(
                     folderPath = container.backupManager.folderPath,

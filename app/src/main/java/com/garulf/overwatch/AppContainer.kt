@@ -1,5 +1,6 @@
 package com.garulf.overwatch
 
+import android.util.Log
 import android.content.Context
 import androidx.room.Room
 import androidx.datastore.preferences.core.edit
@@ -15,6 +16,7 @@ import com.garulf.overwatch.apps.AppRepository
 import com.garulf.overwatch.apps.JsonAppListCache
 import com.garulf.overwatch.apps.PackageManagerAppSource
 import com.garulf.overwatch.apps.ui.AppsViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import com.garulf.overwatch.backup.BackupFolder
@@ -352,6 +354,31 @@ class AppContainer(val context: Context) {
             clock = System::currentTimeMillis,
             scope = applicationScope,
         )
+    }
+
+    fun saveSteamKey(text: String): String? = com.garulf.overwatch.settings.ui.saveSteamKey(
+        text = text,
+        scope = applicationScope,
+        store = { secretStore.setSteamApiKey(it) },
+        refresh = { steamRepository.refresh(DEFAULT_PROFILE, 0) },
+    )
+
+    fun saveSteamId(text: String): String? = com.garulf.overwatch.settings.ui.saveSteamId(
+        text = text,
+        scope = applicationScope,
+        store = { settingsStore.setSteamId(DEFAULT_PROFILE, it) },
+        refresh = { steamRepository.refresh(DEFAULT_PROFILE, 0) },
+    )
+
+    fun clearSteamKey() {
+        applicationScope.launch {
+            try {
+                secretStore.setSteamApiKey(null)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w("AppContainer", "Could not remove the Steam key (${e::class.java.simpleName})")
+            }
+        }
     }
 
     fun signOutOfPlex() {
