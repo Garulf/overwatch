@@ -50,6 +50,13 @@ import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.ui.FilterPill
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.split.actionGroups
+import com.garulf.overwatch.plex.play.PLEX_CHOICES_TITLE
+import com.garulf.overwatch.ui.split.rememberSplitModalState
+import com.garulf.overwatch.ui.split.SplitModals
+import com.garulf.overwatch.ui.split.SplitModalState
+import com.garulf.overwatch.ui.split.GearButton
+import androidx.compose.foundation.layout.Spacer
 
 private const val FOCUS_ATTEMPTS = 20
 
@@ -66,6 +73,7 @@ fun ShowPage(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
 
     val playFocus = remember { FocusRequester() }
+    val modals = rememberSplitModalState()
     val restoreFocus = remember { FocusRequester() }
     val rowState = rememberLazyListState()
     var restoreKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -108,7 +116,7 @@ fun ShowPage(
                     imageLoader = imageLoader,
                 )
                 Column(Modifier.fillMaxSize().background(PageBackground)) {
-                    Bar(state, viewModel, playFocus, state.seasons?.let(::countedSeasons) ?: show.childCount)
+                    Bar(state, viewModel, playFocus, modals, state.seasons?.let(::countedSeasons) ?: show.childCount)
                     if (!state.notFound) {
                         Seasons(state, viewModel::selectSeason)
                         Episodes(state, imageLoader, rowState, restoreKey, restoreFocus, now()) {
@@ -117,6 +125,19 @@ fun ShowPage(
                         }
                     }
                 }
+            }
+        }
+        val model = state.model
+        if (show != null && model != null) {
+            Box(Modifier.zIndex(3f)) {
+                SplitModals(
+                    ui = remember(model) { model.toSplitUi() },
+                    choicesTitle = PLEX_CHOICES_TITLE,
+                    itemTitle = show.title,
+                    modals = modals,
+                    onPick = viewModel::pick,
+                    onAction = viewModel::runAction,
+                )
             }
         }
         if (show == null && state.message != null || state.model == null && state.message == TITLE_GONE_MESSAGE) {
@@ -133,7 +154,7 @@ fun ShowPage(
 }
 
 @Composable
-private fun Bar(state: ShowUiState, viewModel: ShowViewModel, playFocus: FocusRequester, seasonCount: Int?) {
+private fun Bar(state: ShowUiState, viewModel: ShowViewModel, playFocus: FocusRequester, modals: SplitModalState, seasonCount: Int?) {
     val model = state.model
     val next = state.nextUp
     Row(
@@ -148,8 +169,7 @@ private fun Bar(state: ShowUiState, viewModel: ShowViewModel, playFocus: FocusRe
                 SplitPlayButton(
                     model = model,
                     onPlay = viewModel::play,
-                    onPick = viewModel::pick,
-                    onAction = viewModel::runAction,
+                    modals = modals,
                     modifier = Modifier.focusRequester(playFocus),
                 )
                 Text(model.how, color = OverwatchColors.Muted, fontSize = 8.sp, modifier = Modifier.padding(top = 4.dp))
@@ -163,6 +183,10 @@ private fun Bar(state: ShowUiState, viewModel: ShowViewModel, playFocus: FocusRe
             StatColumn("SEASONS", seasonCount?.takeIf { it > 0 }?.toString())
             StatColumn("EPISODES", state.show?.leafCount?.takeIf { it > 0 }?.toString())
             if (next != null) StatColumn("NEXT UP", nextUpStat(next))
+        }
+        if (model != null && model.toSplitUi().actionGroups().isNotEmpty()) {
+            Spacer(Modifier.weight(1f))
+            GearButton(modals, Modifier.height(SPLIT_BUTTON_HEIGHT))
         }
     }
 }

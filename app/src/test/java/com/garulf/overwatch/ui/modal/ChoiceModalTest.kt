@@ -15,6 +15,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -142,5 +145,44 @@ class ChoiceModalTest {
         assertTrue("parent saw $seenByParent", seenByParent.none { it == AndroidKeyEvent.KEYCODE_MENU || it == AndroidKeyEvent.KEYCODE_SEARCH })
         press(Key.DirectionUp)
         assertTrue(seenByParent.any { it == AndroidKeyEvent.KEYCODE_DPAD_UP })
+    }
+
+    private fun renderGearModal() {
+        compose.setContent {
+            ChoiceModal(
+                title = "Team Fortress 2",
+                groups = listOf(listOf(ModalRow("a", "Wake PC only")), listOf(ModalRow("b", "Properties..."))),
+                onChoose = {},
+                onDismiss = {},
+            )
+        }
+        compose.waitForIdle()
+    }
+
+    private fun bounds(text: String): DpRect = compose.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot().let { DpRect(it.left, it.top, it.right, it.bottom) }
+
+    @Test
+    fun gearModalLabelsAlignWithCancel() {
+        renderGearModal()
+        assertEquals(bounds("Cancel").left, bounds("Wake PC only").left)
+        assertEquals(bounds("Cancel").left, bounds("Properties...").left)
+    }
+
+    @Test
+    fun checkedModalIndentsRowsButNotCancel() {
+        render()
+        val checkColumn = bounds("Moonlight").left - bounds("Cancel").left
+        assertEquals(bounds("Steam Link").left, bounds("Moonlight").left)
+        assertNotEquals(0f, checkColumn.value)
+        assertEquals(18f, checkColumn.value, 0.5f)
+    }
+
+    @Test
+    fun titleIsCenteredOverColumn() {
+        render()
+        val title = bounds("Play from")
+        val column = compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val columnCenter = (column.left + column.right) / 2
+        assertEquals(columnCenter.value, ((title.left + title.right) / 2).value, 1f)
     }
 }

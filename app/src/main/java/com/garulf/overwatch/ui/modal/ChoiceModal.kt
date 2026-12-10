@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +34,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,8 +50,9 @@ data class ModalRow<T>(val value: T, val label: String, val tag: String? = null,
 
 const val CHOICE_MODAL_TAG = "choice-modal"
 
-private val ScrimColor = Color.Black.copy(alpha = 0.6f)
+private val ScrimColor = Color.Black.copy(alpha = 0.75f)
 private val RowFill = Color(0xFF23262E)
+private val GroupLine = Color(0xFF0E1014)
 private val ModalWidth = 208.dp
 private val RowHeight = 34.dp
 private val GroupGap = 2.dp
@@ -89,6 +90,7 @@ fun <T> ChoiceModal(
     val cancelGroup = listOf<Pair<Choice<T>, ModalRow<T>?>>(Choice.Dismiss to null)
     val all: List<List<Pair<Choice<T>, ModalRow<T>?>>> = shown + listOf(cancelGroup)
     val rows = all.flatten()
+    val reserveCheckColumn = rows.any { it.second?.checked == true }
     val initialIndex = rows.indexOfFirst { it.second?.checked == true }.coerceAtLeast(0)
     val requesters = remember(rows.size) { List(rows.size) { FocusRequester() } }
     LaunchedEffect(Unit) {
@@ -111,15 +113,24 @@ fun <T> ChoiceModal(
                 .focusProperties { exit = { FocusRequester.Cancel } }
                 .focusGroup(),
         ) {
-            Text(title, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = TitleGap))
+            Text(
+                title,
+                color = Color.White,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(bottom = TitleGap),
+            )
             var index = 0
             all.forEachIndexed { groupIndex, group ->
-                if (groupIndex > 0) Spacer(Modifier.height(GroupGap))
+                if (groupIndex > 0) Spacer(Modifier.fillMaxWidth().height(GroupGap).background(GroupLine))
                 group.forEach { (choice, row) ->
                     ChoiceRow(
                         label = row?.label ?: CANCEL_LABEL,
                         tag = row?.tag,
                         checked = row?.checked == true,
+                        reserveCheckColumn = reserveCheckColumn && row != null,
                         onClick = { settle(choice) },
                         modifier = Modifier.focusRequester(requesters[index]),
                     )
@@ -131,7 +142,7 @@ fun <T> ChoiceModal(
 }
 
 @Composable
-private fun ChoiceRow(label: String, tag: String?, checked: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun ChoiceRow(label: String, tag: String?, checked: Boolean, reserveCheckColumn: Boolean, onClick: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val textColor = if (focused) RowFocusText else Color.White
     Row(
@@ -145,15 +156,25 @@ private fun ChoiceRow(label: String, tag: String?, checked: Boolean, onClick: ()
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            if (checked) CHECKMARK else "",
-            color = if (focused) RowFocusText else LocalAccent.current,
-            fontSize = 11.sp,
-            modifier = Modifier.width(12.dp),
-        )
-        Text(label, color = textColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (reserveCheckColumn) {
+            Text(
+                if (checked) CHECKMARK else "",
+                color = if (focused) RowFocusText else LocalAccent.current,
+                fontSize = 11.sp,
+                modifier = Modifier.width(12.dp),
+            )
+        }
+        Text(label, color = textColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (tag != null) {
-            Text(tag, color = if (focused) RowFocusText else OverwatchColors.Muted, fontSize = 9.sp, maxLines = 1, modifier = Modifier.wrapContentWidth())
+            Text(
+                tag,
+                color = if (focused) RowFocusText else OverwatchColors.Muted,
+                fontSize = 9.sp,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

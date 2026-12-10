@@ -4,6 +4,8 @@ import com.garulf.overwatch.plex.PlexDetail
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.StreamKind
 
+const val PLEX_CHOICES_TITLE = "How to watch"
+
 enum class PlayOption { RESUME, FROM_START, PLEX_APP }
 
 enum class PlayAction { AUDIO_SUBTITLES, MARK_WATCHED, MARK_UNWATCHED }
@@ -73,5 +75,5 @@ private fun audioAndSubtitles(detail: PlexDetail): PlayRow.Action? {
     if (audio.size <= 1 && subtitles.isEmpty()) return null
     val audioLabel = (audio.firstOrNull { it.selected } ?: audio.firstOrNull())?.label ?: "Default"
     val subtitleLabel = subtitles.firstOrNull { it.selected }?.label ?: "Off"
-    return PlayRow.Action(PlayAction.AUDIO_SUBTITLES, "Audio and subtitles", "$audioLabel · $subtitleLabel")
+    return PlayRow.Action(PlayAction.AUDIO_SUBTITLES, "Audio and subtitles...", "$audioLabel \u00b7 $subtitleLabel")
 }

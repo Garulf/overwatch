@@ -23,6 +23,7 @@ import com.garulf.overwatch.plex.ui.DetailsPage
 import com.garulf.overwatch.plex.ui.DetailsViewModel
 import com.garulf.overwatch.plex.ui.FakePlayDefaults
 import com.garulf.overwatch.plex.ui.FakePlexLibrary
+import com.garulf.overwatch.ui.split.SPLIT_GEAR_TAG
 import com.garulf.overwatch.ui.split.SPLIT_MAIN_TAG
 import com.garulf.overwatch.plex.ui.ShowPage
 import com.garulf.overwatch.plex.ui.ShowViewModel
@@ -109,21 +110,28 @@ class DetailsScreenshotTest {
     }
 
     @Test
-    fun dropdownOpen() {
+    fun howToWatchOpen() {
         renderDetails(movie(started = true), logo = true)
         focus(SPLIT_MAIN_TAG)
         pressRight()
         pressEnter()
-        capture("details-dropdown")
+        capture("details-how-to-watch")
+    }
+
+    @Test
+    fun optionsOpen() {
+        renderDetails(movie(started = true), logo = true)
+        focus(SPLIT_GEAR_TAG)
+        pressEnter()
+        capture("details-options")
     }
 
     @Test
     fun audioSubtitlePicker() {
         renderDetails(movie(started = true), logo = true)
         focus(SPLIT_MAIN_TAG)
-        pressRight()
+        focus(SPLIT_GEAR_TAG)
         pressEnter()
-        repeat(3) { pressDown() }
         pressEnter()
         capture("details-picker")
     }

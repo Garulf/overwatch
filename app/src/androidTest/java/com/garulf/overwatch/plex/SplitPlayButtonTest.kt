@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import com.garulf.overwatch.plex.play.PlayButtonModel
@@ -18,6 +19,13 @@ import com.garulf.overwatch.plex.play.PlayRow
 import com.garulf.overwatch.ui.split.SPLIT_CHEVRON_TAG
 import com.garulf.overwatch.ui.split.SPLIT_MAIN_TAG
 import com.garulf.overwatch.plex.ui.SplitPlayButton
+import com.garulf.overwatch.plex.ui.toSplitUi
+import com.garulf.overwatch.plex.play.PLEX_CHOICES_TITLE
+import com.garulf.overwatch.ui.split.GearButton
+import com.garulf.overwatch.ui.split.SPLIT_GEAR_TAG
+import com.garulf.overwatch.ui.split.SplitModals
+import com.garulf.overwatch.ui.split.rememberSplitModalState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +41,7 @@ class SplitPlayButtonTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val picks = mutableListOf<PlayOption>()
+    private val actions = mutableListOf<PlayAction>()
 
     private val model = PlayButtonModel(
         label = "Resume",
@@ -50,12 +59,19 @@ class SplitPlayButtonTest {
     private fun show() {
         rule.setContent {
             var current by remember { mutableStateOf(model) }
-            SplitPlayButton(
-                current,
-                onPlay = {},
-                onPick = { picks += it; current = current.copy(default = it) },
-                onAction = {},
-            )
+            val modals = rememberSplitModalState()
+            Box {
+                SplitPlayButton(current, onPlay = {}, modals = modals)
+                GearButton(modals)
+                SplitModals(
+                    ui = current.toSplitUi(),
+                    choicesTitle = PLEX_CHOICES_TITLE,
+                    itemTitle = "Arrival",
+                    modals = modals,
+                    onPick = { picks += it; current = current.copy(default = it) },
+                    onAction = { actions += it },
+                )
+            }
         }
     }
 
@@ -64,7 +80,7 @@ class SplitPlayButtonTest {
         rule.waitForIdle()
     }
 
-    private fun openDropdown() {
+    private fun openModal() {
         show()
         rule.onNodeWithTag(SPLIT_MAIN_TAG).requestFocusForTest()
         press(Key.DirectionRight)
@@ -77,18 +93,19 @@ class SplitPlayButtonTest {
     }
 
     @Test
-    fun rightThenOkOpensDropdown() {
+    fun rightThenOkOpensHowToWatch() {
         show()
         rule.onNodeWithTag(SPLIT_MAIN_TAG).requestFocusForTest()
         press(Key.DirectionRight)
         rule.onNodeWithTag(SPLIT_CHEVRON_TAG).assertIsFocused()
         press(Key.DirectionCenter)
+        rule.onNodeWithText("How to watch").assertExists()
         rule.onNodeWithText("Play from beginning").assertExists()
     }
 
     @Test
-    fun backClosesDropdownFirst() {
-        openDropdown()
+    fun backClosesModalFirst() {
+        openModal()
         rule.onNodeWithText("Play from beginning").assertExists()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
@@ -98,22 +115,32 @@ class SplitPlayButtonTest {
 
     @Test
     fun pickMovesCheckAndCloses() {
-        openDropdown()
+        openModal()
         press(Key.DirectionDown)
         press(Key.DirectionCenter)
         assertEquals(listOf(PlayOption.FROM_START), picks)
         rule.onNodeWithText("Play from beginning").assertDoesNotExist()
         press(Key.DirectionCenter)
         rule.onAllNodesWithText("\u2713").assertCountEquals(1)
-        press(Key.DirectionDown)
-        press(Key.DirectionCenter)
-        assertEquals(listOf(PlayOption.FROM_START, PlayOption.FROM_START), picks)
+        rule.onNodeWithText("Play from beginning").assertIsFocused()
     }
 
     @Test
-    fun downFromTheLastRowKeepsFocusInTheDropdown() {
-        openDropdown()
+    fun downFromCancelKeepsFocusInTheModal() {
+        openModal()
         repeat(5) { press(Key.DirectionDown) }
-        rule.onNodeWithText("Mark as watched").assertIsFocused()
+        rule.onNodeWithText("Cancel").assertIsFocused()
+    }
+
+    @Test
+    fun gearOpensActionsAndRunsOne() {
+        show()
+        rule.onNodeWithTag(SPLIT_GEAR_TAG).requestFocusForTest()
+        press(Key.DirectionCenter)
+        rule.onNodeWithText("Arrival").assertExists()
+        rule.onNodeWithText("Mark as watched").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(PlayAction.MARK_WATCHED), actions)
+        rule.onNodeWithTag(SPLIT_GEAR_TAG).assertIsFocused()
     }
 }

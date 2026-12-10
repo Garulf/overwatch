@@ -82,7 +82,7 @@ class PlayButtonModelTest {
             subtitle(3, "English SDH"),
         )
         val row = actions(playButtonModel(item, choices, null, NO_CAPS)).first { it.action == PlayAction.AUDIO_SUBTITLES }
-        assertEquals("Audio and subtitles", row.label)
+        assertEquals("Audio and subtitles...", row.label)
         assertEquals("English 5.1 · Off", row.tag)
 
         val withSubtitle = plexDetail(item, audio(1, "English", selected = true), subtitle(3, "English SDH", selected = true))
