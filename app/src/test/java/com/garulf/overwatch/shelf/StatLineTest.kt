@@ -24,6 +24,7 @@ class StatLineTest {
     @Test fun yesterdayBeatsHours() = assertEquals("LAST OPENED YESTERDAY", ago(Duration.ofHours(20)))
     @Test fun days() = assertEquals("LAST OPENED 3 DAYS AGO", ago(Duration.ofDays(3)))
     @Test fun olderUsesDate() = assertEquals("LAST OPENED NOV 28", ago(Duration.ofDays(10)))
+    @Test fun lastYearAddsTheYear() = assertEquals("LAST OPENED DEC 1, 2025", ago(Duration.ofDays(372)))
 
     private val min = 60_000L
 
