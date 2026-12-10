@@ -28,7 +28,11 @@ private class RecordingHost(initial: GameHostConfig?, val pairingPresent: suspen
     override val apps: Flow<List<HostApp>?> = MutableStateFlow(null)
     override val canWake: StateFlow<Boolean> = MutableStateFlow(false)
     override suspend fun check(): HostState = state.value
-    override suspend fun refreshApps(maxAgeMs: Long) { events += "refreshApps($maxAgeMs)" }
+    var refreshGate: CompletableDeferred<Unit>? = null
+    override suspend fun refreshApps(maxAgeMs: Long) {
+        events += "refreshApps($maxAgeMs)"
+        refreshGate?.await()
+    }
     override suspend fun wakeAndWait(timeoutMs: Long, pollMs: Long) = false
     override suspend fun wakeOnly() = false
     override fun startPolling(owner: Any) = Unit
@@ -97,6 +101,16 @@ class PairingFlowTest {
         assertEquals("00:11:22:33:44:55", config.mac)
         assertEquals(47984, config.httpsPort)
         assertEquals(listOf("updateHost(pairingSaved=true)", "refreshApps(0)"), e.host.events)
+    }
+
+    @Test
+    fun pairedShowsWithoutWaitingForTheAppList() = runTest {
+        val e = env(FakePairingHost())
+        e.host.refreshGate = CompletableDeferred()
+        e.flow.start()
+        assertEquals(PairingState.Paired("testhost"), e.settled())
+        assertEquals(listOf("updateHost(pairingSaved=true)", "refreshApps(0)"), e.host.events)
+        e.host.refreshGate?.complete(Unit)
     }
 
     @Test

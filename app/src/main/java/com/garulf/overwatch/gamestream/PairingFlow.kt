@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -95,7 +96,16 @@ class PairingFlow(
     private suspend fun complete(result: PairResult.Paired) {
         store.savePairing(result.pairing)
         learnHost(result.info)
-        host.refreshApps(0)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { guardedRefresh() }
+    }
+
+    private suspend fun guardedRefresh() {
+        try {
+            host.refreshApps(0)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Could not refresh the host apps after pairing (${e::class.java.simpleName})")
+        }
     }
 
     private suspend fun learnHost(info: ServerInfo) {
