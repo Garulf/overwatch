@@ -25,6 +25,7 @@ import com.garulf.overwatch.games.play.AndroidGameIntentStarter
 import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.play.AndroidPackageCheck
 import com.garulf.overwatch.games.ui.GameViewModel
+import com.garulf.overwatch.games.ui.GamesViewModel
 import com.garulf.overwatch.games.play.GameDefaultStore
 import com.garulf.overwatch.games.play.GameLauncher
 import com.garulf.overwatch.games.play.PackageCheck
@@ -400,6 +401,17 @@ class AppContainer(val context: Context) {
             defaults = gameDefaults,
             launcher = gameLauncher,
             packages = packageCheck,
+            pairedHostId = pairingStore.pairing.map { it?.hostUniqueId },
+        )
+    }
+
+    fun gamesViewModelFactory() = GamesViewModel.Factory {
+        GamesViewModel(
+            profile = DEFAULT_PROFILE,
+            library = gameLibrary,
+            steam = steamRepository,
+            host = gameHost,
+            launcher = gameLauncher,
             pairedHostId = pairingStore.pairing.map { it?.hostUniqueId },
         )
     }

@@ -39,10 +39,12 @@ import kotlin.coroutines.cancellation.CancellationException
 const val GAME_GONE_MESSAGE = "This game is no longer in your library."
 const val GAME_NOT_SET_UP_MESSAGE = "Set up Steam or your gaming PC in Settings to see this game."
 const val LAUNCH_FAILED_MESSAGE = "Couldn't start that. Try again."
-private const val STEAM_KEY_REJECTED_MESSAGE = "Steam didn't accept the API key. Check it in Settings."
-private const val STEAM_PRIVATE_MESSAGE = "This Steam profile's game details are private."
-private const val NO_HOST_NAME = "your PC"
+const val STEAM_KEY_REJECTED_MESSAGE = "Steam didn't accept the API key. Check it in Settings."
+const val STEAM_PRIVATE_MESSAGE = "This Steam profile's game details are private."
+const val NO_HOST_NAME = "your PC"
 private const val TAG = "GameViewModel"
+
+fun wakeFailedMessage(hostName: String) = "$hostName didn't wake up. Check that it's on power and Wake-on-LAN is enabled."
 
 data class GameUiState(
     val entry: GameEntry?,
@@ -243,7 +245,7 @@ class GameViewModel(
 
     private fun showWakeFailed() = message.show(wakeFailedText())
 
-    private fun wakeFailedText() = "${hostName()} didn't wake up. Check that it's on power and Wake-on-LAN is enabled."
+    private fun wakeFailedText() = wakeFailedMessage(hostName())
 
     private fun hostName() = host.config.value?.displayName()?.takeIf { it.isNotBlank() } ?: NO_HOST_NAME
 

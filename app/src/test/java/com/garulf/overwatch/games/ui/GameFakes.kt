@@ -31,7 +31,8 @@ internal class FakeSteam(initial: List<SteamGame>?, initialStatus: SteamStatus =
     override fun games(profile: ProfileId): Flow<List<SteamGame>?> = owned
     override fun assets(appId: Int): Flow<SteamAssets?> = error("unused")
     override suspend fun assetsNow(appId: Int): SteamAssets? = error("unused")
-    override suspend fun refresh(profile: ProfileId, maxAgeMs: Long) = Unit
+    val refreshes = mutableListOf<Long>()
+    override suspend fun refresh(profile: ProfileId, maxAgeMs: Long) { refreshes += maxAgeMs }
 }
 
 internal class FakeHost(
@@ -46,13 +47,15 @@ internal class FakeHost(
     var wakeFailure: Exception? = null
     var wakeCalls = 0
     var wakeOnlyCalls = 0
+    var wakeOnlyResult = true
+    var appRefreshes = 0
     val pollers = mutableListOf<String>()
     override val config: StateFlow<GameHostConfig?> = MutableStateFlow(hostConfig)
     override val state: StateFlow<HostState> get() = hostState
     override val apps: Flow<List<HostApp>?> get() = appList
     override val canWake: StateFlow<Boolean> = MutableStateFlow(canWakeNow)
     override suspend fun check(): HostState = hostState.value
-    override suspend fun refreshApps(maxAgeMs: Long) = Unit
+    override suspend fun refreshApps(maxAgeMs: Long) { appRefreshes++ }
     override suspend fun wakeAndWait(timeoutMs: Long, pollMs: Long): Boolean {
         wakeCalls++
         wakeFailure?.let { throw it }
@@ -61,7 +64,7 @@ internal class FakeHost(
         hostState.value = awake
         return true
     }
-    override suspend fun wakeOnly(): Boolean = true.also { wakeOnlyCalls++ }
+    override suspend fun wakeOnly(): Boolean = wakeOnlyResult.also { wakeOnlyCalls++ }
     override fun startPolling(owner: Any) { pollers += "start" }
     override fun stopPolling(owner: Any) { pollers += "stop" }
     override suspend fun forgetApps() = Unit

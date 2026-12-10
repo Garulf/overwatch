@@ -1,5 +1,6 @@
 package com.garulf.overwatch.games.ui
 
+import androidx.lifecycle.viewModelScope
 import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.play.GameAction
 import com.garulf.overwatch.games.play.GameDefaultStore
@@ -21,6 +22,9 @@ import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +51,7 @@ class GameViewModelTest {
     private val starter = RecordingStarter()
     private var moonlight = true
     private var steamLink = true
+    private val created = mutableListOf<GameViewModel>()
 
     @Before
     fun setUp() {
@@ -55,6 +60,7 @@ class GameViewModelTest {
 
     @After
     fun tearDown() {
+        runBlocking { created.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         Dispatchers.resetMain()
     }
 
@@ -73,6 +79,7 @@ class GameViewModelTest {
         }
         val viewModel = GameViewModel(key, profile, GameLibrary(steam, host), host, defaults, launcher, packages)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+        created += viewModel
         return viewModel
     }
 

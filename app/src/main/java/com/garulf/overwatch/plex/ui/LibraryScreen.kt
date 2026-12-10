@@ -104,7 +104,7 @@ fun LibraryScreen(
     Library(kind, state, viewModel::setSort, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
 }
 
-private class RestorePoint(var id: String?) {
+internal class RestorePoint(var id: String?) {
     companion object {
         val Saver = androidx.compose.runtime.saveable.Saver<RestorePoint, String>(
             save = { it.id ?: "" },
@@ -256,7 +256,7 @@ private fun FocusedInfo(focused: State<PlexItem?>, modifier: Modifier) {
     }
 }
 
-private fun consumeLeft(event: KeyEvent, onLeft: (() -> Unit)?): Boolean {
+internal fun consumeLeft(event: KeyEvent, onLeft: (() -> Unit)?): Boolean {
     if (onLeft == null || event.key != Key.DirectionLeft) return false
     if (event.type == KeyEventType.KeyDown) onLeft()
     return true

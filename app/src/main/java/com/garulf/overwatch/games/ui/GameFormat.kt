@@ -2,6 +2,10 @@ package com.garulf.overwatch.games.ui
 
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.gamestream.HostState
+import com.garulf.overwatch.steam.SteamGame
+import com.garulf.overwatch.ui.formatStatDate
+import java.time.Instant
+import java.time.ZoneId
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -43,3 +47,14 @@ fun gamingPcStat(host: HostState): String? = when (host) {
         else -> "Awake"
     }
 }
+
+/** The line under the focused capsule on the Games screen; null when there is no Steam record to read. */
+fun gameStatLine(game: SteamGame?, now: Instant, zone: ZoneId): String? = when {
+    game == null -> null
+    game.playtime2WeeksMin > 0 -> "LAST TWO WEEKS: ${formatTwoWeeks(game.playtime2WeeksMin)}"
+    game.lastPlayedAt != null -> "LAST PLAYED ${formatStatDate(game.lastPlayedAt, now, zone).uppercase()}"
+    game.playtimeForeverMin > 0 -> null
+    else -> NOT_PLAYED_YET
+}
+
+private const val NOT_PLAYED_YET = "NOT PLAYED YET"

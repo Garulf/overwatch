@@ -43,6 +43,7 @@ fun ShellScreen(
     power: @Composable () -> Unit,
     page: @Composable (Page) -> Unit = {},
     library: @Composable (kind: PlexKind, overlayOpen: Boolean) -> Unit = { _, _ -> },
+    games: @Composable (overlayOpen: Boolean) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val menuOpen = state.overlay == Overlay.Menu
@@ -88,7 +89,7 @@ fun ShellScreen(
             val pageKeys = state.pages.mapIndexed { index, page -> "$index:$page" }
             if (topPage == null) {
                 stateHolder.SaveableStateProvider(state.section.name) {
-                    SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library)
+                    SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library, games)
                 }
             } else {
                 stateHolder.SaveableStateProvider(pageKeys.last()) { page(topPage) }
@@ -139,12 +140,13 @@ private fun SectionContent(
     apps: @Composable (overlayOpen: Boolean) -> Unit,
     settings: @Composable (onOpenMenu: () -> Unit) -> Unit,
     library: @Composable (kind: PlexKind, overlayOpen: Boolean) -> Unit,
+    games: @Composable (overlayOpen: Boolean) -> Unit,
 ) {
     when (section) {
         Section.HOME -> home(overlayOpen)
         Section.APPS -> apps(overlayOpen)
         Section.SETTINGS -> settings(openMenu)
-        Section.GAMES -> ComingLater("Games", "Your Steam games show up here once Steam is connected.", openMenu)
+        Section.GAMES -> games(overlayOpen)
         Section.MOVIES -> library(PlexKind.MOVIE, overlayOpen)
         Section.TV_SHOWS -> library(PlexKind.SHOW, overlayOpen)
         Section.YOUTUBE -> ComingLater(

@@ -62,7 +62,11 @@ private class PlexArtFetcherFactory(private val book: FakeArtBook) : Fetcher.Fac
 private class SteamArtFetcherFactory(private val book: FakeArtBook) : Fetcher.Factory<SteamArt> {
     override fun create(data: SteamArt, options: Options, imageLoader: ImageLoader): Fetcher = Fetcher {
         val art = book.steam[data] ?: throw NoSuchElementException("No art for $data")
-        val (width, height) = if (data.kind == SteamArtKind.LOGO) 600 to 240 else 1280 to 413
+        val (width, height) = when (data.kind) {
+            SteamArtKind.LOGO -> 600 to 240
+            SteamArtKind.CAPSULE -> 240 to 360
+            else -> 1280 to 413
+        }
         result(draw(art, width, height))
     }
 }
