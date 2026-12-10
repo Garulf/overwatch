@@ -51,6 +51,7 @@ import com.garulf.overwatch.plex.posterPath
 import com.garulf.overwatch.plex.ui.progressOf
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.shelf.MediaShelfEntry
+import com.garulf.overwatch.ui.ProgressBar
 import com.garulf.overwatch.ui.ART_CORNER
 import com.garulf.overwatch.ui.focusOutline
 import com.garulf.overwatch.ui.theme.FOCUS_MS
@@ -140,14 +141,6 @@ private fun BoxScope.MediaHeroArt(item: PlexItem, title: String, imageLoader: Im
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
     )
-}
-
-@Composable
-private fun ProgressBar(progress: Float, modifier: Modifier) {
-    if (progress <= 0f) return
-    Box(modifier.fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = 0.55f))) {
-        Box(Modifier.fillMaxWidth(progress).height(3.dp).background(OverwatchColors.Green))
-    }
 }
 
 @Composable

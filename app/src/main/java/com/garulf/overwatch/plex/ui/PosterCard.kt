@@ -35,6 +35,7 @@ import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.posterPath
+import com.garulf.overwatch.ui.ProgressBar
 import com.garulf.overwatch.ui.focusOutline
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
@@ -84,14 +85,6 @@ fun progressOf(item: PlexItem): Float {
     val duration = item.durationMs ?: return 0f
     if (duration <= 0 || item.viewOffsetMs <= 0) return 0f
     return (item.viewOffsetMs.toFloat() / duration).coerceIn(0f, 1f)
-}
-
-@Composable
-internal fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
-    if (fraction <= 0f) return
-    Box(modifier.fillMaxWidth().height(3.dp).background(Color.Black.copy(alpha = 0.55f))) {
-        Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(OverwatchColors.Accent))
-    }
 }
 
 @Composable

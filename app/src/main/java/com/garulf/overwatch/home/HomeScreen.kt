@@ -82,7 +82,6 @@ fun HomeScreen(
     var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var zone by rememberSaveable { mutableStateOf(FocusZone.SHELF) }
     var returnToFirst by rememberSaveable { mutableStateOf(false) }
-    var homeHasFocus by remember { mutableStateOf(false) }
     var shelfFocusRequests by remember { mutableIntStateOf(0) }
     val capsuleFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
@@ -150,7 +149,6 @@ fun HomeScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .onFocusChanged { homeHasFocus = it.hasFocus }
             .focusProperties {
                 onEnter = {
                     val preferred = overlayOpener ?: if (zone == FocusZone.TOP_BAR) searchFocus else capsuleFocus
