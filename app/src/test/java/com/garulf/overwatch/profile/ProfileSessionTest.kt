@@ -117,7 +117,7 @@ class ProfileSessionTest {
 
     @Test
     fun sessionKeysNotBackedUp() {
-        val session = listOf(SessionKeys.ACTIVE_PROFILE_ID, SessionKeys.SCREEN_OFF_AT, SessionKeys.BOOT_COUNT, SessionKeys.PIN_FAILURES_JSON)
+        val session = listOf(SessionKeys.ACTIVE_PROFILE_ID, SessionKeys.SCREEN_OFF_AT, SessionKeys.BOOT_COUNT, SessionKeys.PIN_FAILURES_JSON, SessionKeys.PICKER_OWED)
             .map { it.name }
         val backedUp = (SettingsKeys.all + SecretKeys.all).map { it.name }
         session.forEach { assertFalse(it, it in backedUp) }

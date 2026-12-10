@@ -38,7 +38,7 @@ import com.garulf.overwatch.ui.FOCUS_OUTLINE_COLOR
 import com.garulf.overwatch.ui.FOCUS_OUTLINE_WIDTH
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
-private const val PIN_LENGTH = 4
+const val PIN_LENGTH = 4
 private val dotSize = 7.dp
 private val keyShape = RoundedCornerShape(3.dp)
 private val keyWidth = 40.dp

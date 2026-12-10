@@ -22,6 +22,8 @@ fun lockoutMs(failures: Int): Long {
     return minOf(FIRST_LOCK_MS shl doublings, MAX_LOCK_MS)
 }
 
+const val WRONG_PIN_MESSAGE = "Wrong PIN."
+
 fun lockMessage(untilMs: Long, nowMs: Long): String {
     val remainingMs = (untilMs - nowMs).coerceAtLeast(0)
     val wait = if (remainingMs < 60_000) "${ceilDiv(remainingMs, 1_000)} s" else "${ceilDiv(remainingMs, 60_000)} min"

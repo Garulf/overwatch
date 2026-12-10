@@ -128,9 +128,7 @@ fun SettingsScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(start = 24.dp, end = 48.dp, bottom = 60.dp),
             ) {
-                if (loadedProfiles == null && selected.gated) {
-                    Unit
-                } else if (selected.gated && !unlocked) {
+                val ownerGate: @Composable () -> Unit = {
                     OwnerGatePane(
                         ownerName = owner.name,
                         check = { pin -> actions.profiles.checkPin(owner.id, pin) },
@@ -139,8 +137,14 @@ fun SettingsScreen(
                             refocusRows = true
                         },
                     )
+                }
+                if (loadedProfiles == null && selected.gated) {
+                    Unit
+                } else if (selected.gated && !unlocked) {
+                    ownerGate()
                 } else {
                     CategoryPane(selected, settings, hiddenApps, imageLoader, actions, active, unlocked)
+                    if (selected == SettingsCategory.PROFILES && loadedProfiles != null && !unlocked) ownerGate()
                 }
             }
         }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.garulf.overwatch.profile.PinCheck
 import com.garulf.overwatch.profile.PinChecker
 import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.profile.WRONG_PIN_MESSAGE
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.profile.lockMessage
@@ -37,7 +38,6 @@ sealed interface PickerState {
     data class Switching(val target: ProfileId, val then: AfterPick) : PickerState
 }
 
-private const val PIN_LENGTH = 4
 
 class PickerViewModel(
     profiles: Flow<List<Profile>>,
@@ -45,6 +45,7 @@ class PickerViewModel(
     private val pins: PinChecker,
     private val switchTo: suspend (ProfileId) -> Unit,
     private val wake: suspend () -> Boolean,
+    private val pickCompleted: suspend () -> Unit = {},
     private val clock: () -> Long,
     private val readyTimeoutMs: Long = 800,
 ) : ViewModel() {
@@ -152,7 +153,7 @@ class PickerViewModel(
             val entering = mutableState.value as? PickerState.EnteringPin ?: return@launch
             when (result) {
                 PinCheck.Ok -> proceed(profile.id, entering.then)
-                PinCheck.Wrong -> mutableState.value = entering.copy(digits = 0, message = "Wrong PIN.", busy = false)
+                PinCheck.Wrong -> mutableState.value = entering.copy(digits = 0, message = WRONG_PIN_MESSAGE, busy = false)
                 is PinCheck.Locked -> {
                     lockedProfile = profile.id
                     lockedUntil = result.untilMs
@@ -183,6 +184,7 @@ class PickerViewModel(
 
     private fun finish(then: AfterPick) {
         mutableState.value = PickerState.Hidden
+        viewModelScope.launch { pickCompleted() }
         if (then == AfterPick.ADD_PERSON) mutableAfterPick.tryEmit(then)
     }
 

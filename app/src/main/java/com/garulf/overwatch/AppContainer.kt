@@ -247,15 +247,11 @@ class AppContainer(val context: Context) {
 
     suspend fun checkWake(): Boolean = wakeLock.withLock {
         val boots = bootCount()
-        val show = shouldShowPicker(
-            settingsStore.settings.first().pickerRule,
-            settingsStore.profiles.first().size,
-            profileSession.wakeMarks(),
-            boots,
-            System.currentTimeMillis(),
-        )
-        profileSession.clearWakeMarks(boots)
-        show
+        val rule = settingsStore.settings.first().pickerRule
+        val profileCount = settingsStore.profiles.first().size
+        profileSession.settleWake(boots) { marks ->
+            shouldShowPicker(rule, profileCount, marks, boots, System.currentTimeMillis())
+        }
     }
 
     fun pickerViewModelFactory() = PickerViewModel.Factory {
@@ -265,6 +261,7 @@ class AppContainer(val context: Context) {
             pins = pinGate,
             switchTo = profileRepository::switchTo,
             wake = ::checkWake,
+            pickCompleted = profileSession::pickCompleted,
             clock = System::currentTimeMillis,
         )
     }

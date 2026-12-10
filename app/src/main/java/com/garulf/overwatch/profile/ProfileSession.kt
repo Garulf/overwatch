@@ -3,6 +3,7 @@ package com.garulf.overwatch.profile
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -32,6 +33,7 @@ object SessionKeys {
     val SCREEN_OFF_AT = longPreferencesKey("screen_off_at")
     val BOOT_COUNT = intPreferencesKey("boot_count")
     val PIN_FAILURES_JSON = stringPreferencesKey("pin_failures_json")
+    val PICKER_OWED = booleanPreferencesKey("picker_owed")
 }
 
 @Serializable
@@ -91,6 +93,21 @@ class ProfileSession(
             it.remove(SessionKeys.SCREEN_OFF_AT)
             it[SessionKeys.BOOT_COUNT] = bootCount
         }
+    }
+
+    suspend fun settleWake(bootCount: Int, shouldShow: (WakeMarks) -> Boolean): Boolean {
+        var show = false
+        dataStore.edit {
+            show = it[SessionKeys.PICKER_OWED] == true || shouldShow(WakeMarks(it[SessionKeys.SCREEN_OFF_AT], it[SessionKeys.BOOT_COUNT]))
+            it.remove(SessionKeys.SCREEN_OFF_AT)
+            it[SessionKeys.BOOT_COUNT] = bootCount
+            if (show) it[SessionKeys.PICKER_OWED] = true
+        }
+        return show
+    }
+
+    suspend fun pickCompleted() {
+        dataStore.edit { it.remove(SessionKeys.PICKER_OWED) }
     }
 
     private fun MutablePreferences.writeFailure(id: ProfileId, value: PinFailures?) {

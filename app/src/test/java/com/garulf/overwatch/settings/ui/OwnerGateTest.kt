@@ -3,9 +3,13 @@ package com.garulf.overwatch.settings.ui
 import android.app.Application
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import coil3.ImageLoader
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.AvatarArt
@@ -190,6 +194,53 @@ class OwnerGateTest {
         compose.waitForIdle()
         compose.onNodeWithText("Wi-Fi").assertDoesNotExist()
         compose.onNodeWithText("Ask the owner to unlock").assertExists()
+    }
+
+    @Test
+    fun lockedProfilesPaneOffersTheOwnerUnlock() {
+        renderLiveSettings(
+            flowOf(listOf(OWNER_SEED.copy(pinHash = hash), kid)), mutableStateOf(kid.id), mutableStateOf(0),
+            SettingsCategory.PROFILES,
+        )
+        compose.onNodeWithText("Test Kid").assertExists()
+        compose.onNodeWithText("Add a person").assertDoesNotExist()
+        compose.onNodeWithText("Ask the owner to unlock").assertExists()
+        compose.onNodeWithText("Owner's PIN unlocks these settings until you leave Settings.").assertExists()
+        compose.onNodeWithText("Ask the owner to unlock").performClick()
+        compose.waitForIdle()
+        enter(1, 2, 3, 4)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Add a person") == 1 }
+        compose.onNodeWithText("Ask the owner to unlock").assertDoesNotExist()
+    }
+
+    @Test
+    fun unlockingFromTheProfilesPaneUnlocksTheGatedCategories() {
+        renderLiveSettings(
+            flowOf(listOf(OWNER_SEED.copy(pinHash = hash), kid)), mutableStateOf(kid.id), mutableStateOf(0),
+            SettingsCategory.PROFILES,
+        )
+        compose.onNodeWithText("Ask the owner to unlock").performClick()
+        compose.waitForIdle()
+        enter(1, 2, 3, 4)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Add a person") == 1 }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        compose.waitForIdle()
+        repeat(5) {
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+            compose.waitForIdle()
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Wi-Fi") == 1 }
+        compose.onNodeWithText("Ask the owner to unlock").assertDoesNotExist()
+    }
+
+    @Test
+    fun ownerSeesNoUnlockRowInTheProfilesPane() {
+        renderLiveSettings(
+            flowOf(listOf(OWNER_SEED.copy(pinHash = hash), kid)), mutableStateOf(OWNER_SEED.id), mutableStateOf(0),
+            SettingsCategory.PROFILES,
+        )
+        compose.onNodeWithText("Add a person").assertExists()
+        compose.onNodeWithText("Ask the owner to unlock").assertDoesNotExist()
     }
 
     @Test
