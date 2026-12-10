@@ -118,8 +118,19 @@ private fun Games(
     val keepPlace = { restorePoint.id = lastFocusedKey }
     val openMenu = { keepPlace(); onOpenMenu() }
     val wakeShown = showsWakePill(state.host, state.canWake)
+    val gridEmpty by rememberUpdatedState(games.isEmpty())
+    val focusPastWakePill = { if (gridEmpty || !gridEntry.requestFocusIfAttached()) pillFocus.requestFocusIfAttached() }
+    val wakeShownNow by rememberUpdatedState(wakeShown)
+    var wakeHeldFocus by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.filter) { focusedGame.value = null }
+
+    LaunchedEffect(wakeShown) {
+        if (wakeShown || !wakeHeldFocus) return@LaunchedEffect
+        wakeHeldFocus = false
+        withFrameNanos {}
+        focusPastWakePill()
+    }
 
     LaunchedEffect(hasTarget) {
         if (!hasTarget) return@LaunchedEffect
@@ -142,11 +153,12 @@ private fun Games(
                 state = state,
                 onFilter = viewModel::setFilter,
                 onWake = {
-                    // The pill unmounts once the host reads Waking, so hand focus to the grid first.
-                    gridEntry.requestFocusIfAttached()
+                    // The pill unmounts once the host reads Waking, so move focus off it first.
+                    focusPastWakePill()
                     viewModel.wakePc()
                 },
                 onOpenMenu = openMenu,
+                onWakeFocus = { focused -> if (focused || wakeShownNow) wakeHeldFocus = focused },
                 focused = focusedGame,
                 now = now,
                 pillFocus = pillFocus,
@@ -194,6 +206,7 @@ private fun Header(
     onFilter: (GameFilter) -> Unit,
     onWake: () -> Unit,
     onOpenMenu: () -> Unit,
+    onWakeFocus: (Boolean) -> Unit,
     focused: State<GameEntry?>,
     now: () -> Instant,
     pillFocus: FocusRequester,
@@ -238,6 +251,7 @@ private fun Header(
                         up = pillFocus
                         down = gridEntry
                     }
+                    .onFocusChanged { onWakeFocus(it.isFocused) }
                     .onPreviewKeyEvent { consumeLeft(it, onOpenMenu) },
             )
             FocusedInfo(focused, now, Modifier.weight(1f))

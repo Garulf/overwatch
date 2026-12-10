@@ -7,12 +7,14 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
+import com.garulf.overwatch.games.GameFilter
 import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.play.GameLauncher
 import com.garulf.overwatch.gamestream.HostState
@@ -35,7 +37,7 @@ import org.robolectric.annotation.Config
 class GamesScreenFocusTest {
     @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
-    private val host = FakeHost(HostState.Asleep, canWakeNow = true)
+    private var host = FakeHost(HostState.Asleep, canWakeNow = true)
 
     private lateinit var viewModel: GamesViewModel
 
@@ -75,5 +77,41 @@ class GamesScreenFocusTest {
         assertEquals(HostState.Waking, host.hostState.value)
         compose.onNodeWithTag(WAKE_PC_TAG).assertDoesNotExist()
         compose.onNodeWithTag(gameTag("steam:620")).assertIsFocused()
+    }
+
+    @Test
+    fun wakeFromAnEmptyFilterKeepsFocusOnThePills() {
+        host = FakeHost(HostState.Asleep, canWakeNow = true, initialApps = emptyList())
+        render()
+        compose.runOnUiThread { viewModel.setFilter(GameFilter.STREAMS) }
+        compose.waitForIdle()
+        compose.onNodeWithTag(WAKE_PC_TAG).requestFocus()
+        press(Key.DirectionCenter)
+        assertEquals(HostState.Waking, host.hostState.value)
+        compose.onNodeWithTag(WAKE_PC_TAG).assertDoesNotExist()
+        compose.onNodeWithText(GameFilter.STREAMS.label).assertIsFocused()
+    }
+
+    @Test
+    fun hostWakingOnItsOwnMovesFocusFromThePillToTheGrid() {
+        render()
+        compose.onNodeWithTag(WAKE_PC_TAG).requestFocus()
+        compose.runOnUiThread { host.hostState.value = awake }
+        compose.waitForIdle()
+        compose.onNodeWithTag(WAKE_PC_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(gameTag("steam:620")).assertIsFocused()
+    }
+
+    @Test
+    fun hostWakingOnItsOwnOverAnEmptyFilterMovesFocusToThePills() {
+        host = FakeHost(HostState.Asleep, canWakeNow = true, initialApps = emptyList())
+        render()
+        compose.runOnUiThread { viewModel.setFilter(GameFilter.STREAMS) }
+        compose.waitForIdle()
+        compose.onNodeWithTag(WAKE_PC_TAG).requestFocus()
+        compose.runOnUiThread { host.hostState.value = awake }
+        compose.waitForIdle()
+        compose.onNodeWithTag(WAKE_PC_TAG).assertDoesNotExist()
+        compose.onNodeWithText(GameFilter.STREAMS.label).assertIsFocused()
     }
 }
