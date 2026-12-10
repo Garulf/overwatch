@@ -78,6 +78,7 @@ class HomeViewModelTest {
     private val youtubeRefreshes = mutableListOf<String>()
     private var youtubeRefreshFails = false
     private var videoLaunch: VideoLaunch = VideoLaunch.Started
+    private var videoThrows = false
     private val played = mutableListOf<String>()
 
     private fun viewModel() = HomeViewModel(
@@ -103,7 +104,8 @@ class HomeViewModelTest {
             youtubeRefreshes += "youtube"
             if (youtubeRefreshFails) error("feed down")
         },
-        playVideo = { played += it.videoId; videoLaunch },
+        playVideo = { played += it.videoId; if (videoThrows) error("intent failed"); videoLaunch },
+        computeDispatcher = Dispatchers.Unconfined,
     )
 
     private fun TestScope.subscribed(vm: HomeViewModel, withContinue: Boolean = true) = vm.also {
@@ -331,6 +333,11 @@ class HomeViewModelTest {
         runCurrent()
 
         assertEquals(listOf("g620", "Plex", "Termux"), seen.first())
+
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(listOf("g620", "Plex", "Termux"), seen.last())
     }
 
     @Test
@@ -448,6 +455,11 @@ class HomeViewModelTest {
         runCurrent()
 
         assertEquals(listOf("vv0000000001", "Plex", "Termux"), seen.first())
+
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(listOf("vv0000000001", "Plex", "Termux"), seen.last())
     }
 
     @Test
@@ -489,9 +501,20 @@ class HomeViewModelTest {
         videosFlow = kotlinx.coroutines.flow.flow { kotlinx.coroutines.awaitCancellation() }
         val vm = subscribed(viewModel())
 
-        advanceTimeBy(GAMES_FIRST_EMISSION_MS + 50)
+        advanceTimeBy(FIRST_EMISSION_WAIT_MS + 50)
         runCurrent()
 
         assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+    }
+
+    @Test
+    fun throwingVideoStartShowsOpenFailedMessage() = runTest {
+        videoThrows = true
+        val vm = subscribed(viewModel())
+        var started = 0
+        vm.open(VideoShelfEntry(upload, lastUsedAt = 1, tag = null)) { started++ }
+        runCurrent()
+        assertEquals("Couldn't open this video.", vm.state.value.message)
+        assertEquals(0, started)
     }
 }

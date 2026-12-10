@@ -201,6 +201,21 @@ class BackupShareServerTest {
     }
 
     @Test
+    fun channelsScriptSendsTheFileWhenBothAreGivenUnderNode() {
+        val output = runUnderNode(
+            """
+            el('code').value = '424242';
+            el('channels').value = 'UC0000000000000000000001';
+            const file = { name: 'subscriptions.csv' };
+            el('channelsFile').files = [file];
+            el('addChannels').handlers.click();
+            setTimeout(() => { console.log(calls[0][1].body === file); }, 20);
+            """.trimIndent(),
+        )
+        assertEquals("true", output)
+    }
+
+    @Test
     fun channelsGoToConfirmation() {
         post("UC0000000000000000000001", path = "/channels").use {
             assertEquals(202, it.code)

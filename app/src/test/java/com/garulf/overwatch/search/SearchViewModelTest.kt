@@ -59,6 +59,7 @@ class SearchViewModelTest {
         games: Flow<List<GameEntry>?> = MutableStateFlow(emptyList()),
         videos: Flow<List<YouTubeVideo>?> = MutableStateFlow(emptyList()),
         videoLaunch: VideoLaunch = VideoLaunch.Started,
+        videoThrows: Boolean = false,
     ): SearchViewModel {
         val viewModel = SearchViewModel(
             apps = MutableStateFlow(listOf(maps)),
@@ -66,7 +67,7 @@ class SearchViewModelTest {
             shows = MutableStateFlow(shows),
             games = games,
             videos = videos,
-            playVideo = { played += it.videoId; videoLaunch },
+            playVideo = { played += it.videoId; if (videoThrows) error("intent failed"); videoLaunch },
             launchApp = { error("not launched") },
             openPage = { opened += it },
             rankDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -184,5 +185,16 @@ class SearchViewModelTest {
         viewModel.setQuery("ma")
         advanceUntilIdle()
         assertEquals(3, viewModel.results.value.size)
+    }
+
+    @Test
+    fun throwingVideoStartShowsOpenFailedMessage() = runTest {
+        val viewModel = viewModel(videos = MutableStateFlow(listOf(mapVideo)), videoThrows = true)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.message.collect {} }
+        viewModel.setQuery("tour")
+        advanceUntilIdle()
+        viewModel.play(viewModel.results.value.single() as SearchResult.Video)
+        runCurrent()
+        assertEquals("Couldn't open this video.", viewModel.message.value)
     }
 }

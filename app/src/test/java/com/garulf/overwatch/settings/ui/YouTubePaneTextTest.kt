@@ -51,7 +51,7 @@ class YouTubePaneTextTest {
         assertEquals(ChannelEntryCheck.Invalid(handleCopy), checkChannelEntry("@testname"))
         assertEquals(ChannelEntryCheck.Invalid(handleCopy), checkChannelEntry("https://www.youtube.com/@testname"))
         assertEquals(ChannelEntryCheck.Invalid(invalidCopy), checkChannelEntry("hello"))
-        assertEquals(ChannelEntryCheck.Invalid(invalidCopy), checkChannelEntry("UC00000000000000000000001"))
+        assertEquals(ChannelEntryCheck.Invalid(invalidCopy), checkChannelEntry("UC000000000000000000001"))
     }
 
     @Test
@@ -59,5 +59,19 @@ class YouTubePaneTextTest {
         assertNull(addResultMessage(AddResult(added = 1, alreadyThere = 0, overLimit = 0)))
         assertEquals("That channel is already added.", addResultMessage(AddResult(0, 1, 0)))
         assertEquals("This TV has 200 channels already. Remove one first.", addResultMessage(AddResult(0, 0, 1)))
+    }
+
+    private fun actionsAdding(add: suspend (String) -> String?) = YouTubeActions.Unavailable.copy(addChannel = add)
+
+    @Test
+    fun unexpectedAddFailureSaysSo() = kotlinx.coroutines.test.runTest {
+        val message = addChannelOrLog(actionsAdding { error("disk full") }, id)
+        assertEquals("Couldn't add that channel.", message)
+    }
+
+    @Test
+    fun invalidEntryKeepsItsOwnCopy() = kotlinx.coroutines.test.runTest {
+        val message = addChannelOrLog(actionsAdding { (checkChannelEntry(it) as? ChannelEntryCheck.Invalid)?.message }, "hello")
+        assertEquals(invalidCopy, message)
     }
 }

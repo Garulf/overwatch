@@ -21,6 +21,7 @@ import com.garulf.overwatch.shelf.videoShelfEntries
 import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.play.VideoLaunch
 import com.garulf.overwatch.youtube.play.YOUTUBE_NOT_INSTALLED_MESSAGE
+import com.garulf.overwatch.youtube.ui.YOUTUBE_OPEN_FAILED_MESSAGE
 import com.garulf.overwatch.shelf.mediaShelfEntries
 import com.garulf.overwatch.shelf.mixShelf
 import com.garulf.overwatch.shelf.buildRecentShelf
@@ -34,7 +35,11 @@ import java.time.Instant
 import java.time.ZoneId
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -53,11 +58,11 @@ data class HomeUiState(
 )
 
 /** How long the shelf holds for the first games list and first uploads list, so a recent item is in the first shelf and selection does not shift. */
-internal const val GAMES_FIRST_EMISSION_MS = 500L
+internal const val FIRST_EMISSION_WAIT_MS = 500L
 
 private fun <T> Flow<T?>.untilFirstOrTimeout(): Flow<T?> = channelFlow {
     val fallback = launch {
-        delay(GAMES_FIRST_EMISSION_MS)
+        delay(FIRST_EMISSION_WAIT_MS)
         send(null)
     }
     catch { emit(null) }.collect {
@@ -90,8 +95,28 @@ class HomeViewModel(
     videos: Flow<List<YouTubeVideo>?> = flowOf(emptyList()),
     private val refreshYouTube: suspend () -> Unit = {},
     private val playVideo: suspend (YouTubeVideo) -> VideoLaunch = { VideoLaunch.Started },
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
+
+    private class ShelfInputs(
+        val apps: List<LaunchableApp>?,
+        val stats: List<LaunchStat>,
+        val prefs: List<AppPref>,
+        val continueItems: List<PlexItem>,
+        val games: List<GameEntry>?,
+        val videos: List<YouTubeVideo>?,
+    )
+
+    private fun buildShelf(inputs: ShelfInputs): List<ShelfItem>? = inputs.apps?.let {
+        val at = now()
+        mixShelf(
+            buildRecentShelf(it, inputs.stats, inputs.prefs, limit = Int.MAX_VALUE),
+            mediaShelfEntries(inputs.continueItems, inputs.stats, at) +
+                gameShelfEntries(inputs.games.orEmpty(), inputs.stats, at) +
+                videoShelfEntries(inputs.videos.orEmpty(), inputs.stats, at),
+        )
+    }
 
     private val shelf: Flow<List<ShelfItem>?> =
         combine(
@@ -101,16 +126,8 @@ class HomeViewModel(
             continueWatching,
             combine(games.untilFirstOrTimeout(), videos.untilFirstOrTimeout(), ::Pair),
         ) { appList, stats, prefs, continueItems, (gameList, videoList) ->
-            appList?.let {
-                val at = now()
-                mixShelf(
-                    buildRecentShelf(it, stats, prefs, limit = Int.MAX_VALUE),
-                    mediaShelfEntries(continueItems, stats, at) +
-                        gameShelfEntries(gameList.orEmpty(), stats, at) +
-                        videoShelfEntries(videoList.orEmpty(), stats, at),
-                )
-            }
-        }
+            ShelfInputs(appList, stats, prefs, continueItems, gameList, videoList)
+        }.map { withContext(computeDispatcher) { buildShelf(it) } }
 
     /** The paired host's id, for reading cached host art. Reading it never contacts the PC. */
     val hostId: StateFlow<String?> = hostId
@@ -135,9 +152,15 @@ class HomeViewModel(
 
     private fun play(video: YouTubeVideo, onStarted: () -> Unit) {
         viewModelScope.launch {
-            when (playVideo(video)) {
-                VideoLaunch.Started -> onStarted()
-                VideoLaunch.NotInstalled -> message.show(YOUTUBE_NOT_INSTALLED_MESSAGE)
+            try {
+                when (playVideo(video)) {
+                    VideoLaunch.Started -> onStarted()
+                    VideoLaunch.NotInstalled -> message.show(YOUTUBE_NOT_INSTALLED_MESSAGE)
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w("HomeViewModel", "Could not start a video (${e::class.java.simpleName})")
+                message.show(YOUTUBE_OPEN_FAILED_MESSAGE)
             }
         }
     }

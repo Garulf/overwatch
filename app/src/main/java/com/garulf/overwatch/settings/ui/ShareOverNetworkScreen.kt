@@ -101,7 +101,6 @@ fun ShareOverNetworkScreen(
 
 @Composable
 private fun SharingContent(session: ShareSession, actions: ShareActions, windowMs: Long) {
-    val scope = rememberCoroutineScope()
     var bindFailed by remember(session) { mutableStateOf(false) }
     DisposableEffect(session) {
         bindFailed = !session.start()
@@ -135,6 +134,13 @@ private fun SharingContent(session: ShareSession, actions: ShareActions, windowM
         }
     }
 
+    PendingUploadDialogs(session, actions)
+}
+
+/** One dialog at a time: a pending backup upload holds back the channel list until it is answered. */
+@Composable
+internal fun PendingUploadDialogs(session: ShareSession, actions: ShareActions) {
+    val scope = rememberCoroutineScope()
     val uploaded = session.uploadedText
     val decoded by produceState<Pair<String, DecodeResult>?>(null, uploaded) {
         value = uploaded?.let { text -> text to actions.preview(text) }

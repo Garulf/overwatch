@@ -203,6 +203,7 @@ class HomeScreenshotTest {
             games = flowOf(games),
             videos = flowOf(videos),
             now = { NOW },
+            computeDispatcher = Dispatchers.Unconfined,
         )
         compose.setContent {
             OverwatchTheme {

@@ -68,6 +68,7 @@ fun VideoPortraitArt(video: YouTubeVideo, imageLoader: ImageLoader, modifier: Mo
             text = video.title,
             color = OverwatchColors.Text,
             fontSize = 10.sp,
+            lineHeight = 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = TITLE_MAX_LINES,
             overflow = TextOverflow.Ellipsis,

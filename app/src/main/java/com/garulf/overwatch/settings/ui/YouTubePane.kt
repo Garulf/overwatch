@@ -60,6 +60,7 @@ data class YouTubeActions(
 private const val TAG = "YouTubePane"
 private const val INVALID_ENTRY = "That isn't a channel ID or a youtube.com/channel/ link."
 private const val HANDLE_ENTRY = "Handles like @name can't be looked up on the TV. Use the channel ID instead."
+internal const val ADD_FAILED = "Couldn't add that channel."
 private const val ALREADY_ADDED = "That channel is already added."
 private const val CHANNEL_LIMIT = "This TV has 200 channels already. Remove one first."
 private const val ENTRY_TITLE = "Channel ID or link"
@@ -188,11 +189,12 @@ internal fun YouTubeIntegration(actions: YouTubeActions) {
 
     val now = remember(channels) { Instant.now() }
     val zone = remember { ZoneId.systemDefault() }
-    channels.forEach { info ->
+    val rows = remember(channels, now, zone) { channels.map { it to channelSubtitle(it, now, zone) } }
+    rows.forEach { (info, subtitle) ->
         key(info.id.value) {
             SettingRow(
                 title = info.title ?: info.id.value,
-                subtitle = channelSubtitle(info, now, zone),
+                subtitle = subtitle,
                 onClick = { removing = info },
             )
         }
@@ -211,11 +213,11 @@ internal fun YouTubeIntegration(actions: YouTubeActions) {
     }
 }
 
-private suspend fun addChannelOrLog(actions: YouTubeActions, text: String): String? =
+internal suspend fun addChannelOrLog(actions: YouTubeActions, text: String): String? =
     try {
         actions.addChannel(text)
     } catch (e: Exception) {
         if (e is CancellationException) throw e
         Log.w(TAG, "Could not add the channel (${e::class.java.simpleName})")
-        INVALID_ENTRY
+        ADD_FAILED
     }

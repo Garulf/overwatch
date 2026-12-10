@@ -354,4 +354,12 @@ class RecentShelfTest {
         )
         assertEquals(listOf("B", "vx", "C"), result.take(3))
     }
+
+    @Test
+    fun perChannelCapAppliesBeforeTheLimit() {
+        val videos = (1..4).map { video("a$it", now - it * hour) } +
+            (1..4).map { video("b$it", now - (4 + it) * hour, channel = "0${it + 1}") }
+        val ids = videoShelfEntries(videos, emptyList(), now).map { it.video.videoId }
+        assertEquals(listOf("a1", "a2", "b1", "b2", "b3"), ids)
+    }
 }

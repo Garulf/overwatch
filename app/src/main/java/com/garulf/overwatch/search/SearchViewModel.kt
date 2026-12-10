@@ -15,6 +15,9 @@ import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.itemKey
 import com.garulf.overwatch.youtube.play.VideoLaunch
 import com.garulf.overwatch.youtube.play.YOUTUBE_NOT_INSTALLED_MESSAGE
+import com.garulf.overwatch.youtube.ui.YOUTUBE_OPEN_FAILED_MESSAGE
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
 import com.garulf.overwatch.ui.TransientMessage
 import kotlinx.coroutines.CoroutineDispatcher
@@ -98,7 +101,13 @@ class SearchViewModel(
 
     fun play(result: SearchResult.Video) {
         viewModelScope.launch {
-            if (playVideo(result.video) == VideoLaunch.NotInstalled) transientMessage.show(YOUTUBE_NOT_INSTALLED_MESSAGE)
+            try {
+                if (playVideo(result.video) == VideoLaunch.NotInstalled) transientMessage.show(YOUTUBE_NOT_INSTALLED_MESSAGE)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w("SearchViewModel", "Could not start a video (${e::class.java.simpleName})")
+                transientMessage.show(YOUTUBE_OPEN_FAILED_MESSAGE)
+            }
         }
     }
 
