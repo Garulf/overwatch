@@ -51,6 +51,7 @@ class GameViewModelTest {
     private val starter = RecordingStarter()
     private var moonlight = true
     private var steamLink = true
+    private var recordGate: CompletableDeferred<Unit>? = null
     private val created = mutableListOf<GameViewModel>()
 
     @Before
@@ -69,7 +70,7 @@ class GameViewModelTest {
         steam: FakeSteam = FakeSteam(listOf(tf2)),
         key: String = "steam:440",
     ): GameViewModel {
-        val launcher = GameLauncher(host, starter, recorder = { _, _, _ -> }, clock = { Instant.EPOCH })
+        val launcher = GameLauncher(host, starter, recorder = { _, _, _ -> recordGate?.await() }, clock = { Instant.EPOCH })
         val packages = com.garulf.overwatch.games.play.PackageCheck {
             when (it) {
                 "com.limelight" -> moonlight
@@ -285,5 +286,51 @@ class GameViewModelTest {
         moonlight = true
         viewModel.onResume()
         assertEquals("Play", viewModel.await { it.model?.ui?.label == "Play" }.model?.ui?.label)
+    }
+
+    @Test
+    fun onlyOneLaunchRunsAtATime() = runTest {
+        recordGate = CompletableDeferred()
+        val viewModel = viewModel()
+        viewModel.await { it.model != null }
+        viewModel.play()
+        viewModel.play()
+        viewModel.pick(GameOption.STEAM_LINK)
+        assertEquals(1, starter.started.size)
+        recordGate?.complete(Unit)
+    }
+
+    @Test
+    fun openMoonlightAndWakeActionsWaitForTheRunningJob() = runTest {
+        recordGate = CompletableDeferred()
+        val host = FakeHost(awake)
+        val viewModel = viewModel(host)
+        viewModel.await { it.model != null }
+        viewModel.play()
+        viewModel.runAction(GameAction.OPEN_MOONLIGHT)
+        viewModel.runAction(GameAction.WAKE_PC)
+        assertEquals(1, starter.started.size)
+        assertEquals(0, host.wakeOnlyCalls)
+        recordGate?.complete(Unit)
+    }
+
+    @Test
+    fun missingHostAppWaitsForTheHostAppList() = runTest {
+        val host = FakeHost(awake, initialApps = null)
+        val viewModel = viewModel(host, key = "hostapp:doom")
+        val state = viewModel.state.value
+        assertFalse(state.notFound)
+        assertNull(state.message)
+        host.appList.value = listOf(tf2App)
+        assertEquals(GAME_GONE_MESSAGE, viewModel.await { it.notFound }.message)
+    }
+
+    @Test
+    fun missingSteamGameWaitsForSteamToBeReady() = runTest {
+        val steam = FakeSteam(listOf(tf2), SteamStatus.Loading)
+        val viewModel = viewModel(steam = steam, key = "steam:999")
+        assertFalse(viewModel.state.value.notFound)
+        steam.status.value = SteamStatus.Ready
+        assertEquals(GAME_GONE_MESSAGE, viewModel.await { it.notFound }.message)
     }
 }

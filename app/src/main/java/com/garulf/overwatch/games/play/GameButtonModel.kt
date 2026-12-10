@@ -69,6 +69,7 @@ private fun isRunning(entry: GameEntry, host: HostState): Boolean =
 private fun cantStreamHow(entry: GameEntry, ctx: GameContext): String = when {
     entry.target != StreamTarget.None && !ctx.moonlightInstalled -> "Install Moonlight on this TV to stream it."
     !ctx.hostConfigured -> "Set up your gaming PC in Settings to stream it."
+    ctx.host is HostState.Awake && !ctx.host.paired -> pairHow(ctx.hostName)
     else -> "Install it on ${ctx.hostName} to stream it here."
 }
 
@@ -80,3 +81,5 @@ private fun model(
     how: String,
     enabled: Boolean = true,
 ) = GameButtonModel(SplitButtonUi(label, tone, default, rows, enabled), how)
+
+fun pairHow(hostName: String) = "Pair with $hostName in Settings to stream it."

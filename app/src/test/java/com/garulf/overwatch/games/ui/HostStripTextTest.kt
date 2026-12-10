@@ -83,12 +83,45 @@ class HostStripTextTest {
     fun statLines() {
         val now = java.time.Instant.parse("2026-12-09T12:00:00Z")
         val zone = java.time.ZoneOffset.UTC
+        fun played(at: String) = tf2.copy(playtime2WeeksMin = 0, lastPlayedAt = java.time.Instant.parse(at).toEpochMilli())
         assertEquals("LAST TWO WEEKS: 3.6 HRS", gameStatLine(tf2, now, zone))
         assertEquals("NOT PLAYED YET", gameStatLine(tf2.copy(playtimeForeverMin = 0, playtime2WeeksMin = 0, lastPlayedAt = null), now, zone))
-        val earlier = tf2.copy(playtime2WeeksMin = 0, lastPlayedAt = java.time.Instant.parse("2026-12-01T09:00:00Z").toEpochMilli())
-        assertEquals("LAST PLAYED DEC 1", gameStatLine(earlier, now, zone))
-        val yesterday = tf2.copy(playtime2WeeksMin = 0, lastPlayedAt = java.time.Instant.parse("2026-12-08T09:00:00Z").toEpochMilli())
-        assertEquals("LAST PLAYED YESTERDAY", gameStatLine(yesterday, now, zone))
+        assertEquals("LAST PLAYED TODAY", gameStatLine(played("2026-12-09T01:00:00Z"), now, zone))
+        assertEquals("LAST PLAYED YESTERDAY", gameStatLine(played("2026-12-08T09:00:00Z"), now, zone))
+        assertEquals("LAST PLAYED 3 DAYS AGO", gameStatLine(played("2026-12-06T09:00:00Z"), now, zone))
+        assertEquals("LAST PLAYED 30 DAYS AGO", gameStatLine(played("2026-11-09T09:00:00Z"), now, zone))
+        assertEquals("LAST PLAYED NOV 8", gameStatLine(played("2026-11-08T09:00:00Z"), now, zone))
         assertNull(gameStatLine(null, now, zone))
+    }
+
+    @Test
+    fun gameCountIsSingularForOne() {
+        assertEquals("1 game", gameCountLabel(1))
+        assertEquals("0 games", gameCountLabel(0))
+        assertEquals("24 games", gameCountLabel(24))
+    }
+
+    @Test
+    fun lastPlayedColumnIsHiddenWithoutADate() {
+        val now = java.time.Instant.parse("2026-12-09T12:00:00Z")
+        val zone = java.time.ZoneOffset.UTC
+        assertNull(lastPlayedStat(null, now, zone))
+        assertNull(lastPlayedStat(tf2.copy(lastPlayedAt = null), now, zone))
+        assertEquals("Today", lastPlayedStat(tf2.copy(lastPlayedAt = now.toEpochMilli()), now, zone))
+    }
+
+    @Test
+    fun noteLinesKeepTheSteamNoteAndTheMessage() {
+        assertEquals(
+            listOf("This Steam profile's game details are private.", "msg"),
+            headerNotes(SteamStatus.Private, total = 3, message = "msg"),
+        )
+        assertEquals(listOf("msg"), headerNotes(SteamStatus.Ready, total = null, message = "msg"))
+    }
+
+    @Test
+    fun unreachableNoteDependsOnTheTotalNotTheFilteredList() {
+        assertEquals(listOf("Couldn't reach Steam. Showing what was saved."), headerNotes(SteamStatus.Unreachable, total = 5, message = null))
+        assertEquals(emptyList<String>(), headerNotes(SteamStatus.Unreachable, total = 0, message = null))
     }
 }

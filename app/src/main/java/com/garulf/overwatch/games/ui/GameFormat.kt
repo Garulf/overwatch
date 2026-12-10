@@ -6,6 +6,7 @@ import com.garulf.overwatch.steam.SteamGame
 import com.garulf.overwatch.ui.formatStatDate
 import java.time.Instant
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -52,9 +53,27 @@ fun gamingPcStat(host: HostState): String? = when (host) {
 fun gameStatLine(game: SteamGame?, now: Instant, zone: ZoneId): String? = when {
     game == null -> null
     game.playtime2WeeksMin > 0 -> "LAST TWO WEEKS: ${formatTwoWeeks(game.playtime2WeeksMin)}"
-    game.lastPlayedAt != null -> "LAST PLAYED ${formatStatDate(game.lastPlayedAt, now, zone).uppercase()}"
+    game.lastPlayedAt != null -> "LAST PLAYED ${relativeDay(game.lastPlayedAt, now, zone)}"
     game.playtimeForeverMin > 0 -> null
     else -> NOT_PLAYED_YET
 }
 
 private const val NOT_PLAYED_YET = "NOT PLAYED YET"
+
+private const val RELATIVE_DAYS_LIMIT = 30L
+
+private fun relativeDay(epochMs: Long, now: Instant, zone: ZoneId): String {
+    val days = ChronoUnit.DAYS.between(Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate(), now.atZone(zone).toLocalDate())
+    return when {
+        days <= 0 -> "TODAY"
+        days == 1L -> "YESTERDAY"
+        days <= RELATIVE_DAYS_LIMIT -> "$days DAYS AGO"
+        else -> formatStatDate(epochMs, now, zone).uppercase()
+    }
+}
+
+fun gameCountLabel(count: Int): String = if (count == 1) "1 game" else "$count games"
+
+/** The LAST PLAYED column: null (so the column is left out) when Steam has no date for the game. */
+fun lastPlayedStat(game: SteamGame?, now: Instant, zone: ZoneId): String? =
+    game?.lastPlayedAt?.let { formatStatDate(it, now, zone) }

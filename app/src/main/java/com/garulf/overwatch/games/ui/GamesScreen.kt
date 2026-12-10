@@ -194,12 +194,12 @@ private fun Header(
     wakeFocus: FocusRequester,
     gridEntry: FocusRequester,
 ) {
-    val note = steamNote(state.steam, hasCache = state.games?.isNotEmpty() == true) ?: state.message
+    val notes = headerNotes(state.steam, state.total, state.message)
     Column(Modifier.padding(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 24.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(text = "Games", color = OverwatchColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                state.total?.let { Text(text = "$it games", color = OverwatchColors.Muted, fontSize = 10.sp) }
+                state.total?.let { Text(text = gameCountLabel(it), color = OverwatchColors.Muted, fontSize = 10.sp) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 GameFilter.entries.forEachIndexed { index, option ->
@@ -217,7 +217,7 @@ private fun Header(
                 }
             }
         }
-        note?.let { Text(text = it, color = OverwatchColors.Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 2.dp)) }
+        notes.forEach { Text(text = it, color = OverwatchColors.Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 2.dp)) }
         Row(Modifier.fillMaxWidth().heightIn(min = STRIP_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
             HostStrip(
                 state = state.host,

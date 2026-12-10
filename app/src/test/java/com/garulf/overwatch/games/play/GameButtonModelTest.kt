@@ -110,6 +110,13 @@ class GameButtonModelTest {
     }
 
     @Test
+    fun unpairedAwakeHostAsksToPair() {
+        val unpaired = HostState.Awake(awake().info, paired = false)
+        val model = gameButtonModel(noTarget(), ctx(host = unpaired), null, false)
+        assertEquals("Pair with testhost in Settings to stream it.", model.how)
+    }
+
+    @Test
     fun noHostConfiguredHow() {
         val model = gameButtonModel(noTarget(), ctx(host = HostState.NotSetUp, configured = false), null, false)
         assertEquals("Set up your gaming PC in Settings to stream it.", model.how)

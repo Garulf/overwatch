@@ -17,6 +17,7 @@ import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
 import com.garulf.overwatch.games.play.PackageCheck
 import com.garulf.overwatch.games.play.STEAM_LINK_PACKAGE
 import com.garulf.overwatch.games.play.gameButtonModel
+import com.garulf.overwatch.games.play.pairHow
 import com.garulf.overwatch.gamestream.GameHost
 import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.gamestream.displayName
@@ -35,6 +36,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
+
+private const val HOST_APP_PREFIX = "hostapp:"
 
 const val GAME_GONE_MESSAGE = "This game is no longer in your library."
 const val GAME_NOT_SET_UP_MESSAGE = "Set up Steam or your gaming PC in Settings to see this game."
@@ -93,10 +96,13 @@ class GameViewModel(
     private val showProperties = MutableStateFlow(false)
     private var job: Job? = null
 
-    private val lookup: Flow<Lookup> = library.games(profile).map { list ->
+    private val ownerLoaded: Flow<Boolean> =
+        if (key.startsWith(HOST_APP_PREFIX)) host.apps.map { it != null } else library.steamStatus.map { it == SteamStatus.Ready }
+
+    private val lookup: Flow<Lookup> = combine(library.games(profile), ownerLoaded) { list, loaded ->
         when {
             list == null -> Lookup.Unavailable
-            else -> list.firstOrNull { it.key == key }?.let(Lookup::Found) ?: Lookup.Missing
+            else -> list.firstOrNull { it.key == key }?.let(Lookup::Found) ?: if (loaded) Lookup.Missing else Lookup.Unavailable
         }
     }
 
@@ -170,7 +176,7 @@ class GameViewModel(
     fun runAction(action: GameAction) {
         when (action) {
             GameAction.WAKE_PC -> runGuarded(isWaking = true) { if (!launcher.wakeOnly()) showWakeFailed() }
-            GameAction.OPEN_MOONLIGHT -> if (!launcher.openMoonlight()) message.show(MOONLIGHT_MISSING)
+            GameAction.OPEN_MOONLIGHT -> runGuarded(isWaking = false) { if (!launcher.openMoonlight()) message.show(MOONLIGHT_MISSING) }
             GameAction.PROPERTIES -> showProperties.value = true
         }
     }
@@ -236,11 +242,16 @@ class GameViewModel(
             GameLaunch.Started -> null
             GameLaunch.MoonlightMissing -> MOONLIGHT_MISSING
             GameLaunch.SteamLinkMissing -> "Steam Link isn't installed on this TV."
-            GameLaunch.NoTarget -> "Install it on ${hostName()} to stream it here."
+            GameLaunch.NoTarget -> noTargetText()
             GameLaunch.NoWakeAddress -> "Can't wake ${hostName()} yet. Pair it once while it's awake."
             GameLaunch.WakeFailed -> wakeFailedText()
         }
         text?.let(message::show)
+    }
+
+    private fun noTargetText(): String {
+        val current = host.state.value
+        return if (current is HostState.Awake && !current.paired) pairHow(hostName()) else "Install it on ${hostName()} to stream it here."
     }
 
     private fun showWakeFailed() = message.show(wakeFailedText())

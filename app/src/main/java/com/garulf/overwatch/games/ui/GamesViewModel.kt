@@ -173,3 +173,7 @@ fun steamNote(status: SteamStatus, hasCache: Boolean): String? = when {
 /** The signed-out state: chosen from the statuses, never from a null list alone, so loading never reads as signed out. */
 fun showsSignedOut(games: List<GameEntry>?, steam: SteamStatus, host: HostState): Boolean =
     games == null && steam == SteamStatus.NotSetUp && host != HostState.Checking && host != HostState.Waking && host !is HostState.Awake
+
+/** The lines under the header: the Steam note (judged against the unfiltered total) and any transient message. */
+fun headerNotes(steam: SteamStatus, total: Int?, message: String?): List<String> =
+    listOfNotNull(steamNote(steam, hasCache = (total ?: 0) > 0), message)

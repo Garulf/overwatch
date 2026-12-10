@@ -35,7 +35,6 @@ import com.garulf.overwatch.ui.PAGE_EDGE
 import com.garulf.overwatch.ui.PageBackground
 import com.garulf.overwatch.ui.PageHero
 import com.garulf.overwatch.ui.StatColumn
-import com.garulf.overwatch.ui.formatStatDate
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.split.SPLIT_BUTTON_HEIGHT
 import com.garulf.overwatch.ui.split.SplitButton
@@ -121,7 +120,7 @@ private fun Bar(state: GameUiState, entry: GameEntry, viewModel: GameViewModel, 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val game = entry.steam
-            StatColumn("LAST PLAYED", formatStatDate(game?.lastPlayedAt, now(), ZoneId.systemDefault()))
+            StatColumn("LAST PLAYED", lastPlayedStat(game, now(), ZoneId.systemDefault()))
             StatColumn("PLAY TIME", game?.playtimeForeverMin?.let(::formatPlayTime))
             StatColumn("GAMING PC", gamingPcStat(state.host))
         }
