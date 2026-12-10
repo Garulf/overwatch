@@ -39,9 +39,30 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private const val ADDRESS_HINT = "IP address or host name, for example 10.0.0.80"
 private const val NOT_INSTALLED = "Moonlight isn't installed on this TV."
+private const val INVALID_ADDRESS = "Enter an IP address or host name, with no http:// or port."
+private const val MAX_HOST_NAME = 253
+private val IPV4 = Regex("""^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$""")
+private val HOST_LABEL = Regex("^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+private val NUMERIC_LABEL = Regex("^\\d+$")
+
+/** Null when the text is blank (clears the PC) or an IPv4, IPv6 or host name the GameStream client can address. */
+fun gamingPcAddressError(text: String): String? {
+    val address = text.trim()
+    val valid = address.isEmpty() || IPV4.matches(address) || isIpv6Literal(address) || isHostName(address)
+    return if (valid) null else INVALID_ADDRESS
+}
+
+private fun isIpv6Literal(address: String) =
+    ':' in address && !address.startsWith("[") && "http://[$address]/".toHttpUrlOrNull() != null
+
+private fun isHostName(address: String): Boolean {
+    val labels = address.split('.')
+    return address.length <= MAX_HOST_NAME && labels.all(HOST_LABEL::matches) && !labels.all(NUMERIC_LABEL::matches)
+}
 
 data class MoonlightActions(
     val config: StateFlow<GameHostConfig?>,
@@ -92,6 +113,7 @@ internal fun MoonlightIntegration(actions: MoonlightActions) {
     val pairing by actions.pairing.collectAsState()
     var expanded by remember { mutableStateOf(false) }
     var editingAddress by remember { mutableStateOf(false) }
+    var addressError by remember { mutableStateOf<String?>(null) }
     var confirmingForget by remember { mutableStateOf(false) }
     var focusTarget by remember { mutableStateOf<FocusTarget?>(null) }
     var sawPanel by remember { mutableStateOf(false) }
@@ -171,12 +193,18 @@ internal fun MoonlightIntegration(actions: MoonlightActions) {
             title = "Gaming PC",
             initial = config?.address.orEmpty(),
             hint = ADDRESS_HINT,
-            error = null,
+            error = addressError,
             onSubmit = { text ->
-                actions.setAddress(text)
+                addressError = gamingPcAddressError(text)
+                if (addressError == null) {
+                    actions.setAddress(text)
+                    close()
+                }
+            },
+            onClose = {
+                addressError = null
                 close()
             },
-            onClose = close,
         )
     }
 
