@@ -264,6 +264,7 @@ class MainActivity : ComponentActivity() {
                         onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
                         onOpenPage = openPage,
                         onSignIn = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
+                        onOpenSettings = { openSettingsCategory(SettingsCategory.PROFILES) },
                     )
                 },
                 games = { overlayOpen ->
@@ -319,7 +320,11 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun SettingsHost(profile: ProfileId, onOpenMenu: () -> Unit) {
         val initialCategory = remember { pendingSettingsCategory ?: SettingsCategory.PROFILES }
-        LaunchedEffect(Unit) { pendingSettingsCategory = null }
+        val openAddOnStart = remember { pendingAddPerson }
+        LaunchedEffect(Unit) {
+            pendingSettingsCategory = null
+            pendingAddPerson = false
+        }
         val settings by container.settingsStore.settings.collectAsStateWithLifecycle(initialValue = null)
         val hiddenApps by remember(profile) { hiddenAppsFlow(profile) }.collectAsStateWithLifecycle(emptyList())
         val current = settings ?: return
@@ -377,7 +382,7 @@ class MainActivity : ComponentActivity() {
                     youtubeInstalled = { container.packageCheck.installed(YOUTUBE_TV_PACKAGE) },
                     share = share,
                 ),
-                profiles = profilesActions(profile),
+                profiles = profilesActions(profile, openAddOnStart),
                 backup = BackupActions(
                     folderPath = container.backupManager.folderPath,
                     export = { includeSecrets -> container.backupManager.exportToFolder(includeSecrets).name },
@@ -392,7 +397,7 @@ class MainActivity : ComponentActivity() {
         SettingsScreen(current, hiddenApps, container.imageLoader, actions, initialCategory)
     }
 
-    private fun profilesActions(profile: ProfileId): ProfilesActions {
+    private fun profilesActions(profile: ProfileId, openAddOnStart: Boolean): ProfilesActions {
         val repository = container.profileRepository
         val store = container.settingsStore
         val linker = container.plexHomeLinker
@@ -412,6 +417,7 @@ class MainActivity : ComponentActivity() {
             plexUsers = linker::users,
             linkPlex = linker::link,
             unlinkPlex = { id -> lifecycleScope.launch { linker.unlink(id) } },
+            openAddOnStart = openAddOnStart,
         )
     }
 

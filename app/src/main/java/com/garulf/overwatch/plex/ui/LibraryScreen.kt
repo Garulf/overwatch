@@ -99,6 +99,7 @@ fun LibraryScreen(
     onOpenMenu: () -> Unit,
     onOpenPage: (Page) -> Unit,
     onSignIn: () -> Unit,
+    onOpenSettings: () -> Unit = onSignIn,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.onOpen() }
@@ -107,7 +108,7 @@ fun LibraryScreen(
         return
     }
     if (state.status == PlexStatus.NotLinked) {
-        EmptyState(kind, notLinkedMessage(state.profileName), OPEN_SETTINGS_LABEL, onSignIn, onOpenMenu)
+        EmptyState(kind, notLinkedMessage(state.profileName), OPEN_SETTINGS_LABEL, onOpenSettings, onOpenMenu)
         return
     }
     Library(kind, state, viewModel::setSort, imageLoader, overlayOpen, onOpenMenu, onOpenPage)

@@ -136,7 +136,7 @@ fun SettingsScreen(
                         },
                     )
                 } else {
-                    CategoryPane(selected, settings, hiddenApps, imageLoader, actions, active)
+                    CategoryPane(selected, settings, hiddenApps, imageLoader, actions, active, unlocked)
                 }
             }
         }
@@ -219,12 +219,10 @@ private fun CategoryPane(
     imageLoader: ImageLoader,
     actions: SettingsActions,
     active: Profile,
+    unlocked: Boolean,
 ) {
     when (category) {
-        SettingsCategory.PROFILES -> {
-            SettingRow("Owner", "Full access", onClick = {})
-            InfoRow("More people arrive with profiles.")
-        }
+        SettingsCategory.PROFILES -> ProfilesPane(actions.profiles, unlocked)
         SettingsCategory.HOME_ROWS -> HiddenAppsList(hiddenApps, imageLoader, actions.unhide)
         SettingsCategory.INTEGRATIONS -> IntegrationsPane(settings, actions, active)
         SettingsCategory.APPEARANCE -> AppearancePane(settings, actions, active)
