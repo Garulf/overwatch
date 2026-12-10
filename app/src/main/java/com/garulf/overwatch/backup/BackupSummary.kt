@@ -1,5 +1,6 @@
 package com.garulf.overwatch.backup
 
+import com.garulf.overwatch.youtube.sanitizeChannels
 import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.settings.displayLabel
 import java.time.Instant
@@ -36,7 +37,7 @@ fun summarize(b: BackupFile): BackupSummary {
         playDefaultCount = b.profiles.sumOf { it.playDefaults.size },
         gameHost = b.integrations.gameHost?.displayName(),
         steamIdCount = b.profiles.count { it.steamId != null },
-        youtubeChannelCount = b.profiles.sumOf { it.youtubeChannels.size },
+        youtubeChannelCount = b.profiles.sumOf { sanitizeChannels(it.youtubeChannels).size },
     )
 }
 

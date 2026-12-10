@@ -84,4 +84,15 @@ class BackupSummaryTest {
         )
         assertEquals(3, summarize(backup).youtubeChannelCount)
     }
+
+    @Test
+    fun youtubeChannelsCountWhatWouldImport() {
+        val ids = (1..205).map { "UC" + it.toString().padStart(22, '0') }
+        val backup = BackupFile(
+            4, "2026-01-01T00:00:00Z", "tv",
+            LauncherSection(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z),
+            listOf(ProfileSection("owner", emptyList(), youtubeChannels = ids + ids.first())),
+        )
+        assertEquals(200, summarize(backup).youtubeChannelCount)
+    }
 }
