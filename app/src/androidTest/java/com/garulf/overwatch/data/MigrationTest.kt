@@ -53,6 +53,28 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migrate3To4KeepsSteamAndLaunchStats() {
+        helper.createDatabase(DB_NAME, 3).apply {
+            execSQL("INSERT INTO LaunchStat (profileId, itemKey, lastLaunchedAt, launchCount) VALUES ('owner', 'steam:440', 100, 4)")
+            execSQL("INSERT INTO SteamGameEntity (profileId, appId, name, playtimeForeverMin, playtime2WeeksMin, lastPlayedAt) VALUES ('owner', 440, 'Game', 60, 0, NULL)")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(DB_NAME, 4, true)
+        migrated.query("SELECT launchCount FROM LaunchStat WHERE itemKey = 'steam:440'").use {
+            it.moveToFirst()
+            assertEquals(4, it.getInt(0))
+        }
+        migrated.query("SELECT COUNT(*) FROM SteamGameEntity").use {
+            it.moveToFirst()
+            assertEquals(1, it.getInt(0))
+        }
+        migrated.query("SELECT COUNT(*) FROM YouTubeVideoEntity").use {
+            it.moveToFirst()
+            assertEquals(0, it.getInt(0))
+        }
+    }
+
     private companion object {
         const val DB_NAME = "migration-test"
     }

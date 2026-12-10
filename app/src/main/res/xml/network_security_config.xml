@@ -7,5 +7,7 @@
         <domain includeSubdomains="true">open-meteo.com</domain>
         <domain includeSubdomains="true">api.steampowered.com</domain>
         <domain includeSubdomains="true">steamstatic.com</domain>
+        <domain includeSubdomains="true">youtube.com</domain>
+        <domain includeSubdomains="true">ytimg.com</domain>
     </domain-config>
 </network-security-config>

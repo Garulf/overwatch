@@ -9,10 +9,11 @@ import androidx.room.RoomDatabase
         LaunchStat::class, AppPref::class, PlexItemEntity::class, PlexWatchEntity::class,
         PlexListEntry::class, PlexSync::class, PlayDefaultEntity::class,
         SteamGameEntity::class, SteamAssetsEntity::class, HostAppEntity::class, GameSync::class,
+        YouTubeChannelEntity::class, YouTubeVideoEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class OverwatchDatabase : RoomDatabase() {
     abstract fun launchDao(): LaunchDao
@@ -21,4 +22,5 @@ abstract class OverwatchDatabase : RoomDatabase() {
     abstract fun playDefaultDao(): PlayDefaultDao
     abstract fun steamDao(): SteamDao
     abstract fun hostAppDao(): HostAppDao
+    abstract fun youtubeDao(): YouTubeDao
 }

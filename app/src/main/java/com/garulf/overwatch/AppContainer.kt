@@ -82,6 +82,12 @@ import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamRefreshWorker
 import com.garulf.overwatch.steam.SteamRepository
 import com.garulf.overwatch.steam.SteamWebClient
+import com.garulf.overwatch.youtube.ChannelFeed
+import com.garulf.overwatch.youtube.ChannelId
+import com.garulf.overwatch.youtube.YouTubeFeedApi
+import com.garulf.overwatch.youtube.YouTubeFeedClient
+import com.garulf.overwatch.youtube.YouTubeRefreshWorker
+import com.garulf.overwatch.youtube.YouTubeRepository
 import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
@@ -295,6 +301,31 @@ class AppContainer(val context: Context) {
         )
     }
 
+    private val youtubeHttp by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val youtubeFeeds = object : YouTubeFeedApi {
+        private val delegate by lazy { YouTubeFeedClient(youtubeHttp) }
+
+        override suspend fun uploads(channel: ChannelId): ChannelFeed = delegate.uploads(channel)
+    }
+
+    val youtubeRepository by lazy {
+        YouTubeRepository(
+            channels = settingsStore.settings.map { it.youtubeChannels }.distinctUntilChanged(),
+            updateChannels = settingsStore::updateYouTubeChannels,
+            api = youtubeFeeds,
+            dao = database.youtubeDao(),
+            clock = System::currentTimeMillis,
+            scope = applicationScope,
+            io = Dispatchers.IO,
+        )
+    }
+
     private val gameStreamHttp by lazy {
         OkHttpClient.Builder()
             .connectTimeout(2, TimeUnit.SECONDS)
@@ -424,6 +455,7 @@ class AppContainer(val context: Context) {
             WeatherRefreshWorker.enqueue(context)
             PlexRefreshWorker.enqueue(context)
             SteamRefreshWorker.enqueue(context)
+            YouTubeRefreshWorker.enqueue(context)
         }
     }
 
