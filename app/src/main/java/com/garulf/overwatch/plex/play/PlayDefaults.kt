@@ -17,7 +17,7 @@ interface PlayDefaultStore {
 }
 
 @Serializable
-data class PlayDefaultEntry(val itemKey: String, val option: PlayOption)
+data class PlayDefaultEntry(val itemKey: String, val option: String)
 
 fun defaultKey(item: PlexItem): String =
     if (item.kind == PlexKind.EPISODE && item.grandparentRatingKey != null) {
@@ -26,9 +26,9 @@ fun defaultKey(item: PlexItem): String =
         item.itemKey
     }
 
-fun PlayDefaultEntity.toEntry(): PlayDefaultEntry? = parsePlayOption(option)?.let { PlayDefaultEntry(itemKey, it) }
+fun PlayDefaultEntity.toEntry(): PlayDefaultEntry = PlayDefaultEntry(itemKey, option)
 
-fun PlayDefaultEntry.toEntity(profileId: String) = PlayDefaultEntity(profileId, itemKey, option.name)
+fun PlayDefaultEntry.toEntity(profileId: String) = PlayDefaultEntity(profileId, itemKey, option)
 
 private fun parsePlayOption(name: String): PlayOption? = PlayOption.entries.firstOrNull { it.name == name }
 
@@ -38,6 +38,8 @@ class RoomPlayDefaultStore(private val dao: PlayDefaultDao) : PlayDefaultStore {
 
     override suspend fun set(profileId: String, itemKey: String, option: PlayOption) =
         dao.upsert(PlayDefaultEntity(profileId, itemKey, option.name))
+
+    suspend fun clearPlex(profileId: String) = dao.clearPlex(profileId)
 
     override suspend fun all(): List<PlayDefaultEntity> = dao.all()
 

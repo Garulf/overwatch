@@ -1,8 +1,8 @@
 package com.garulf.overwatch.backup
 
+import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.plex.PlexServerConfig
 import com.garulf.overwatch.plex.play.PlayDefaultEntry
-import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.AppOrder
 import java.time.ZoneId
@@ -32,11 +32,29 @@ class BackupSummaryTest {
             2, "2026-01-01T00:00:00Z", "tv",
             LauncherSection(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z),
             listOf(
-                ProfileSection("owner", emptyList(), listOf(PlayDefaultEntry("plex:7", PlayOption.FROM_START), PlayDefaultEntry("plex:8", PlayOption.RESUME))),
-                ProfileSection("guest", emptyList(), listOf(PlayDefaultEntry("plex:2", PlayOption.PLEX_APP))),
+                ProfileSection("owner", emptyList(), listOf(PlayDefaultEntry("plex:7", "FROM_START"), PlayDefaultEntry("plex:8", "RESUME"))),
+                ProfileSection("guest", emptyList(), listOf(PlayDefaultEntry("plex:2", "PLEX_APP"))),
             ),
         )
         assertEquals(3, summarize(backup).playDefaultCount)
+    }
+
+    @Test
+    fun gameHostAndSteamIds() {
+        val backup = BackupFile(
+            3, "2026-01-01T00:00:00Z", "tv",
+            LauncherSection(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z),
+            listOf(
+                ProfileSection("owner", emptyList(), steamId = "76561198000000001"),
+                ProfileSection("guest", emptyList(), steamId = "76561198000000002"),
+                ProfileSection("kid", emptyList()),
+            ),
+            IntegrationsSection(gameHost = GameHostConfig("192.168.1.20", "testhost")),
+        )
+        assertEquals("testhost", summarize(backup).gameHost)
+        assertEquals(2, summarize(backup).steamIdCount)
+        assertEquals("192.168.1.20", summarize(backup.copy(integrations = IntegrationsSection(gameHost = GameHostConfig("192.168.1.20")))).gameHost)
+        assertNull(summarize(backup.copy(integrations = IntegrationsSection())).gameHost)
     }
 
     @Test

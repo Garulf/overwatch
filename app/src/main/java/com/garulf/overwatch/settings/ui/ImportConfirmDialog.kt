@@ -89,6 +89,8 @@ private fun summaryLines(s: BackupSummary, savedAt: String): List<String> = list
     "${s.pinnedCount} pinned, ${s.hiddenCount} hidden",
     s.location?.let { "Weather: $it" },
     s.plexServer?.let { "Plex server: $it" },
+    s.gameHost?.let { "Gaming PC: $it" },
+    s.steamIdCount.takeIf { it > 0 }?.let { "Steam IDs: $it" },
     s.playDefaultCount.takeIf { it > 0 }?.let { "$it PLAY ${if (it == 1) "default" else "defaults"}" },
     "Sign-ins and keys: ${if (s.includesSecrets) "included" else "not included"}",
 )

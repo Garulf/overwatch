@@ -2,6 +2,7 @@ package com.garulf.overwatch.settings
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
+import com.garulf.overwatch.steam.SteamApiKey
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -34,6 +35,25 @@ class SecretStoreTest {
         store.setPlex(secrets)
         store.setPlex(null)
         assertNull(store.plex.first())
+    }
+
+    @Test
+    fun steamKeyRoundTrip() = runBlocking {
+        val store = SecretStore(dataStore)
+        val key = SteamApiKey("00000000000000000000000000000000")
+        store.setSteamApiKey(key)
+        assertEquals(key, store.steamApiKey.first())
+        store.setSteamApiKey(null)
+        assertNull(store.steamApiKey.first())
+    }
+
+    @Test
+    fun clearingSteamKeyKeepsPlex() = runBlocking {
+        val store = SecretStore(dataStore)
+        store.setPlex(secrets)
+        store.setSteamApiKey(SteamApiKey("00000000000000000000000000000000"))
+        store.setSteamApiKey(null)
+        assertEquals(secrets, store.plex.first())
     }
 
     @Test

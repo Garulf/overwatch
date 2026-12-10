@@ -1,5 +1,5 @@
 {
-    "schemaVersion": 2,
+    "schemaVersion": 3,
     "exportedAt": "2026-01-01T12:00:00Z",
     "device": "ExampleTV",
     "launcher": {
@@ -17,6 +17,7 @@
     "profiles": [
         {
             "id": "owner",
+            "steamId": "STEAMID64_PLACEHOLDER",
             "apps": [
                 {
                     "packageName": "com.example.player",
@@ -41,10 +42,14 @@
                 "https://192-168-1-10.example.plex.direct:32400"
             ],
             "preferredUri": "https://192-168-1-10.example.plex.direct:32400"
+        },
+        "gameHost": {
+            "address": "GAMING_PC_ADDRESS"
         }
     },
     "secrets": {
         "plexAccountToken": "PLEX_ACCOUNT_TOKEN_PLACEHOLDER",
-        "plexServerToken": "PLEX_SERVER_TOKEN_PLACEHOLDER"
+        "plexServerToken": "PLEX_SERVER_TOKEN_PLACEHOLDER",
+        "steamApiKey": "STEAM_API_KEY_PLACEHOLDER"
     }
 }

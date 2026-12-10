@@ -1,5 +1,6 @@
 package com.garulf.overwatch.settings
 
+import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.plex.PlexServerConfig
 import com.garulf.overwatch.shelf.AppOrder
 import java.util.Locale
@@ -30,6 +31,8 @@ data class LauncherSettings(
     val lowEffects: Boolean,
     val appsOrder: AppOrder = AppOrder.A_TO_Z,
     val plexServer: PlexServerConfig? = null,
+    val steamIds: Map<String, String> = emptyMap(),
+    val gameHost: GameHostConfig? = null,
 )
 
 fun GeoLocation.displayLabel(): String =

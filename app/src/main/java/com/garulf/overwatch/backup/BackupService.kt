@@ -8,6 +8,7 @@ import com.garulf.overwatch.profile.DEFAULT_PROFILE
 import com.garulf.overwatch.settings.PlexSecrets
 import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SettingsStore
+import com.garulf.overwatch.steam.parseSteamApiKey
 import java.time.Instant
 import kotlinx.coroutines.flow.first
 
@@ -38,10 +39,11 @@ class BackupService(
                 ProfileSection(
                     id,
                     byProfile[id].orEmpty().sortedBy { it.packageName }.map(::toEntry),
-                    defaultsByProfile[id].orEmpty().mapNotNull { it.toEntry() }.sortedBy { it.itemKey },
+                    defaultsByProfile[id].orEmpty().map { it.toEntry() }.sortedBy { it.itemKey },
+                    current.steamIds[id],
                 )
             },
-            integrations = IntegrationsSection(current.plexServer),
+            integrations = IntegrationsSection(current.plexServer, current.gameHost),
             secrets = if (includeSecrets) secretsSection() else null,
         )
     }
@@ -50,8 +52,15 @@ class BackupService(
         backup.secrets?.let {
             settings.setPlexServer(null)
             secrets.setPlex(it.toPlexSecrets())
+            if (backup.schemaVersion >= 3) secrets.setSteamApiKey(it.steamApiKey?.let(::parseSteamApiKey))
         }
-        with(backup.launcher) { settings.replaceAll(location, unit, lowEffects, appsOrder, backup.integrations.plex) }
+        val keepsGames = backup.schemaVersion < 3
+        val current = if (keepsGames) settings.settings.first() else null
+        val steamIds = current?.steamIds ?: backup.profiles.mapNotNull { p -> p.steamId?.let { p.id to it } }.toMap()
+        val gameHost = if (keepsGames) current?.gameHost else backup.integrations.gameHost
+        with(backup.launcher) {
+            settings.replaceAll(location, unit, lowEffects, appsOrder, backup.integrations.plex, steamIds, gameHost)
+        }
         backup.profiles.forEach { profile ->
             appPrefs.replaceProfile(profile.id, profile.apps.map { toPref(profile.id, it) })
             playDefaults.replaceProfile(profile.id, profile.playDefaults.map { it.toEntity(profile.id) })
@@ -60,7 +69,7 @@ class BackupService(
 
     private suspend fun secretsSection(): SecretsSection {
         val plex = secrets.plex.first()
-        return SecretsSection(plex?.accountToken, plex?.serverToken)
+        return SecretsSection(plex?.accountToken, plex?.serverToken, secrets.steamApiKey.first()?.value)
     }
 
     private fun SecretsSection.toPlexSecrets(): PlexSecrets? {

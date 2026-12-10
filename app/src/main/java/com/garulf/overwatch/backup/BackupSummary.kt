@@ -1,5 +1,6 @@
 package com.garulf.overwatch.backup
 
+import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.settings.displayLabel
 import java.time.Instant
 import java.time.ZoneId
@@ -16,6 +17,8 @@ data class BackupSummary(
     val includesSecrets: Boolean,
     val plexServer: String?,
     val playDefaultCount: Int,
+    val gameHost: String?,
+    val steamIdCount: Int,
 )
 
 fun summarize(b: BackupFile): BackupSummary {
@@ -30,6 +33,8 @@ fun summarize(b: BackupFile): BackupSummary {
         includesSecrets = b.secrets != null,
         plexServer = b.integrations.plex?.name,
         playDefaultCount = b.profiles.sumOf { it.playDefaults.size },
+        gameHost = b.integrations.gameHost?.displayName(),
+        steamIdCount = b.profiles.count { it.steamId != null },
     )
 }
 

@@ -68,8 +68,8 @@ class BackupManagerTest {
 
     @Test
     fun importTooNewChangesNothing() = runBlocking {
-        val tooNew = incoming("youtube").replace("\"schemaVersion\": 1", "\"schemaVersion\": 3")
-        assertEquals(ImportResult.TooNew(3), manager.importText(tooNew))
+        val tooNew = incoming("youtube").replace("\"schemaVersion\": 1", "\"schemaVersion\": ${BACKUP_SCHEMA_VERSION + 1}")
+        assertEquals(ImportResult.TooNew(BACKUP_SCHEMA_VERSION + 1), manager.importText(tooNew))
         assertEquals(listOf("plex"), prefs.prefs.map { it.packageName })
         assertTrue(folder.list().isEmpty())
     }

@@ -5,7 +5,9 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import com.garulf.overwatch.shelf.AppOrder
 import androidx.datastore.preferences.core.emptyPreferences
+import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.plex.PlexServerConfig
+import com.garulf.overwatch.profile.ProfileId
 import java.io.IOException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +43,41 @@ class SettingsStoreTest {
         assertEquals(TemperatureUnit.FAHRENHEIT, settings.unit)
         assertEquals(false, settings.lowEffects)
         assertEquals(AppOrder.A_TO_Z, settings.appsOrder)
+    }
+
+    @Test
+    fun steamIdPerProfile() = runBlocking {
+        val store = store()
+        store.setSteamId(ProfileId("owner"), "76561198000000001")
+        store.setSteamId(ProfileId("guest"), "76561198000000002")
+        assertEquals(
+            mapOf("owner" to "76561198000000001", "guest" to "76561198000000002"),
+            store.settings.first().steamIds,
+        )
+        store.setSteamId(ProfileId("guest"), null)
+        assertEquals(mapOf("owner" to "76561198000000001"), store.settings.first().steamIds)
+    }
+
+    @Test
+    fun gameHostRoundTrip() = runBlocking {
+        val store = store()
+        val host = GameHostConfig("192.168.1.20", "testhost", "11111111-2222-3333-4444-555555555555", "00:11:22:33:44:55")
+        store.setGameHost(host)
+        assertEquals(host, store.settings.first().gameHost)
+        store.setGameHost(null)
+        assertNull(store.settings.first().gameHost)
+    }
+
+    @Test
+    fun updateGameHostAppliesTransformOnCurrentValue() = runBlocking {
+        val store = store()
+        store.setGameHost(GameHostConfig("192.168.1.20"))
+        store.setGameHost(GameHostConfig("192.168.1.21"))
+        store.updateGameHost { it?.copy(name = "testhost") }
+        assertEquals(GameHostConfig("192.168.1.21", "testhost"), store.settings.first().gameHost)
+        store.setGameHost(null)
+        store.updateGameHost { it?.copy(name = "late") }
+        assertNull(store.settings.first().gameHost)
     }
 
     @Test
@@ -94,10 +131,12 @@ class SettingsStoreTest {
     @Test
     fun everyKeyIsListed() {
         assertEquals(
-            setOf("location_json", "temperature_unit", "low_effects", "apps_order", "plex_server_json"),
+            setOf("location_json", "temperature_unit", "low_effects", "apps_order", "plex_server_json",
+                "steam_ids_json", "game_host_json",
+            ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertTrue(SettingsKeys.all.size == 5)
+        assertTrue(SettingsKeys.all.size == 7)
     }
 
     @Test

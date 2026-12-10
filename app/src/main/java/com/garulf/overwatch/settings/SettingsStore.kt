@@ -8,13 +8,17 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.plex.PlexServerConfig
+import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.shelf.AppOrder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.map
 import java.io.IOException
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 object SettingsKeys {
@@ -26,9 +30,15 @@ object SettingsKeys {
 
     val PLEX_SERVER_JSON = stringPreferencesKey("plex_server_json")
 
-    val all: List<Preferences.Key<*>> =
-        listOf(LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON)
+    val STEAM_IDS_JSON = stringPreferencesKey("steam_ids_json")
+    val GAME_HOST_JSON = stringPreferencesKey("game_host_json")
+
+    val all: List<Preferences.Key<*>> = listOf(
+        LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, STEAM_IDS_JSON, GAME_HOST_JSON,
+    )
 }
+
+private val steamIdsSerializer = MapSerializer(String.serializer(), String.serializer())
 
 fun resetOnCorruption() = ReplaceFileCorruptionHandler<Preferences> { emptyPreferences() }
 
@@ -49,6 +59,8 @@ class SettingsStore(
             lowEffects = prefs[SettingsKeys.LOW_EFFECTS] ?: false,
             appsOrder = prefs[SettingsKeys.APPS_ORDER]?.let(::decodeAppOrder) ?: AppOrder.A_TO_Z,
             plexServer = prefs[SettingsKeys.PLEX_SERVER_JSON]?.let(::decodePlexServer),
+            steamIds = prefs[SettingsKeys.STEAM_IDS_JSON]?.let(::decodeSteamIds).orEmpty(),
+            gameHost = prefs[SettingsKeys.GAME_HOST_JSON]?.let(::decodeGameHost),
         )
     }
 
@@ -78,12 +90,31 @@ class SettingsStore(
         dataStore.edit { it.writePlexServer(config) }
     }
 
+    suspend fun setSteamId(profile: ProfileId, steamId: String?) {
+        dataStore.edit { prefs ->
+            val ids = prefs[SettingsKeys.STEAM_IDS_JSON]?.let(::decodeSteamIds).orEmpty()
+            prefs.writeSteamIds(if (steamId == null) ids - profile.value else ids + (profile.value to steamId))
+        }
+    }
+
+    suspend fun setGameHost(config: GameHostConfig?) {
+        dataStore.edit { it.writeGameHost(config) }
+    }
+
+    suspend fun updateGameHost(transform: (GameHostConfig?) -> GameHostConfig?) {
+        dataStore.edit { prefs ->
+            prefs.writeGameHost(transform(prefs[SettingsKeys.GAME_HOST_JSON]?.let(::decodeGameHost)))
+        }
+    }
+
     suspend fun replaceAll(
         location: GeoLocation?,
         unit: TemperatureUnit,
         lowEffects: Boolean,
         appsOrder: AppOrder,
         plexServer: PlexServerConfig?,
+        steamIds: Map<String, String>,
+        gameHost: GameHostConfig?,
     ) {
         dataStore.edit { prefs ->
             if (location == null) {
@@ -95,8 +126,32 @@ class SettingsStore(
             prefs[SettingsKeys.LOW_EFFECTS] = lowEffects
             prefs[SettingsKeys.APPS_ORDER] = appsOrder.name
             prefs.writePlexServer(plexServer)
+            prefs.writeSteamIds(steamIds)
+            prefs.writeGameHost(gameHost)
         }
     }
+
+    private fun MutablePreferences.writeSteamIds(ids: Map<String, String>) {
+        if (ids.isEmpty()) {
+            remove(SettingsKeys.STEAM_IDS_JSON)
+        } else {
+            this[SettingsKeys.STEAM_IDS_JSON] = Json.encodeToString(steamIdsSerializer, ids)
+        }
+    }
+
+    private fun MutablePreferences.writeGameHost(config: GameHostConfig?) {
+        if (config == null) {
+            remove(SettingsKeys.GAME_HOST_JSON)
+        } else {
+            this[SettingsKeys.GAME_HOST_JSON] = Json.encodeToString(GameHostConfig.serializer(), config)
+        }
+    }
+
+    private fun decodeSteamIds(json: String): Map<String, String>? =
+        runCatching { Json.decodeFromString(steamIdsSerializer, json) }.getOrNull()
+
+    private fun decodeGameHost(json: String): GameHostConfig? =
+        runCatching { Json.decodeFromString(GameHostConfig.serializer(), json) }.getOrNull()
 
     private fun MutablePreferences.writePlexServer(config: PlexServerConfig?) {
         if (config == null) {

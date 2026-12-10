@@ -55,8 +55,19 @@ class BackupCodecTest {
     """.trimIndent()
 
     @Test
-    fun newerSchemaRefused() {
-        assertEquals(DecodeResult.TooNew(3), BackupCodec.decode(minimal.format(3, "")))
+    fun version4Refused() {
+        assertEquals(
+            DecodeResult.TooNew(BACKUP_SCHEMA_VERSION + 1),
+            BackupCodec.decode(minimal.format(BACKUP_SCHEMA_VERSION + 1, "")),
+        )
+    }
+
+    @Test
+    fun version2FileImports() {
+        val text = minimal.format(2, ", \"integrations\": {\"plex\": null}")
+        val result = BackupCodec.decode(text) as DecodeResult.Ok
+        assertNull(result.backup.integrations.gameHost)
+        assertNull(result.backup.secrets)
     }
 
     @Test

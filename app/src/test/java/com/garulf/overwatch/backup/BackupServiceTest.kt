@@ -6,7 +6,8 @@ import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.PlayDefaultEntity
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlayDefaultEntry
-import com.garulf.overwatch.plex.play.PlayOption
+import com.garulf.overwatch.gamestream.GameHostConfig
+import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.plex.PlexServerConfig
 import com.garulf.overwatch.settings.PlexSecrets
@@ -15,9 +16,12 @@ import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SettingsKeys
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.AppOrder
+import com.garulf.overwatch.steam.SteamApiKey
 import java.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +38,9 @@ class BackupServiceTest {
 
     private val chicago = GeoLocation("Chicago", "Illinois", "United States", 41.88, -87.63)
     private val owner = "owner"
+    private val steamId = "76561198000000001"
+    private val zeroKey = "00000000000000000000000000000000"
+    private val gameHost = GameHostConfig("192.168.1.20", "testhost", "11111111-2222-3333-4444-555555555555", "00:11:22:33:44:55")
     private val server = PlexServerConfig(
         "0123456789abcdef0123456789abcdef01234567", "Test Server", listOf("http://192.168.1.10:32400"), null,
     )
@@ -88,7 +95,7 @@ class BackupServiceTest {
         val defaults = FakePlayDefaultStore(listOf(PlayDefaultEntity(owner, "plex:7", "FROM_START")))
         val service = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore(), playDefaults = defaults)
         val snapshot = service.snapshot(includeSecrets = false)
-        assertEquals(listOf(PlayDefaultEntry("plex:7", PlayOption.FROM_START)), snapshot.profiles.single { it.id == owner }.playDefaults)
+        assertEquals(listOf(PlayDefaultEntry("plex:7", "FROM_START")), snapshot.profiles.single { it.id == owner }.playDefaults)
         assertTrue(BackupCodec.encode(snapshot).contains("FROM_START"))
 
         defaults.defaults = emptyList()
@@ -102,7 +109,7 @@ class BackupServiceTest {
         val defaults = FakePlayDefaultStore(listOf(PlayDefaultEntity(owner, "plex:7", "FROM_START"), guestDefault))
         val service = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore(), playDefaults = defaults)
         val ownerOnly = service.snapshot(false).copy(
-            profiles = listOf(ProfileSection(owner, emptyList(), listOf(PlayDefaultEntry("plex:9", PlayOption.PLEX_APP)))),
+            profiles = listOf(ProfileSection(owner, emptyList(), listOf(PlayDefaultEntry("plex:9", "PLEX_APP")))),
         )
         service.apply(ownerOnly)
         assertEquals(
@@ -115,7 +122,7 @@ class BackupServiceTest {
     fun snapshotIncludesProfilesThatOnlyHavePlayDefaults() = runBlocking {
         val defaults = FakePlayDefaultStore(listOf(PlayDefaultEntity("guest", "plex:2", "RESUME")))
         val snapshot = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore(), playDefaults = defaults).snapshot(false)
-        assertEquals(listOf(PlayDefaultEntry("plex:2", PlayOption.RESUME)), snapshot.profiles.single { it.id == "guest" }.playDefaults)
+        assertEquals(listOf(PlayDefaultEntry("plex:2", "RESUME")), snapshot.profiles.single { it.id == "guest" }.playDefaults)
     }
 
     @Test
@@ -130,11 +137,14 @@ class BackupServiceTest {
         Pair(SettingsKeys.LOW_EFFECTS, true),
         Pair(SettingsKeys.APPS_ORDER, AppOrder.MOST_USED.name),
         Pair(SettingsKeys.PLEX_SERVER_JSON, Json.encodeToString(PlexServerConfig.serializer(), server)),
+        Pair(SettingsKeys.STEAM_IDS_JSON, Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), mapOf("owner" to steamId))),
+        Pair(SettingsKeys.GAME_HOST_JSON, Json.encodeToString(GameHostConfig.serializer(), gameHost)),
     )
 
     private val secretSamples: Map<Preferences.Key<*>, String> = mapOf(
         Pair(SecretKeys.PLEX_ACCOUNT_TOKEN, "test-account-token"),
         Pair(SecretKeys.PLEX_SERVER_TOKEN, "test-server-token"),
+        Pair(SecretKeys.STEAM_API_KEY, zeroKey),
     )
 
     @Test
@@ -236,6 +246,101 @@ class BackupServiceTest {
         val text = SecretsSection("test-account-token", "test-server-token").toString()
         assertFalse(text.contains("test-account-token"))
         assertFalse(text.contains("test-server-token"))
+    }
+
+    @Test
+    fun steamKeyOnlyWithSwitch() = runBlocking {
+        val secrets = secretStore(dataStore(folder.root, "k"))
+        secrets.setSteamApiKey(SteamApiKey(zeroKey))
+        val service = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore(), secrets)
+        assertFalse(BackupCodec.encode(service.snapshot(false)).contains(zeroKey))
+        assertEquals(zeroKey, service.snapshot(true).secrets?.steamApiKey)
+    }
+
+    @Test
+    fun version2ImportKeepsSteamKey() = runBlocking {
+        val secrets = secretStore(dataStore(folder.root, "k"))
+        secrets.setSteamApiKey(SteamApiKey(zeroKey))
+        val service = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore(), secrets)
+        service.apply(service.snapshot(true).copy(schemaVersion = 2, secrets = SecretsSection("a", "b")))
+        assertEquals(SteamApiKey(zeroKey), secrets.steamApiKey.first())
+    }
+
+    @Test
+    fun version2ImportKeepsSteamIdsAndGameHost() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        store.setSteamId(ProfileId(owner), steamId)
+        store.setGameHost(gameHost)
+        val service = service(store, FakeAppPrefStore())
+        val v2 = service.snapshot(false).copy(
+            schemaVersion = 2,
+            profiles = listOf(ProfileSection(owner, emptyList())),
+            integrations = IntegrationsSection(),
+        )
+        service.apply(v2)
+        assertEquals(mapOf(owner to steamId), store.settings.first().steamIds)
+        assertEquals(gameHost, store.settings.first().gameHost)
+    }
+
+    @Test
+    fun version3EmptySteamKeyClears() = runBlocking {
+        val secrets = secretStore(dataStore(folder.root, "k"))
+        secrets.setSteamApiKey(SteamApiKey(zeroKey))
+        val service = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore(), secrets)
+        service.apply(service.snapshot(false).copy(secrets = SecretsSection()))
+        assertNull(secrets.steamApiKey.first())
+    }
+
+    @Test
+    fun version3InvalidSteamKeyCountsAsNull() = runBlocking {
+        val secrets = secretStore(dataStore(folder.root, "k"))
+        secrets.setSteamApiKey(SteamApiKey(zeroKey))
+        val service = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore(), secrets)
+        service.apply(service.snapshot(false).copy(secrets = SecretsSection(steamApiKey = "not-a-hex-key")))
+        assertNull(secrets.steamApiKey.first())
+    }
+
+    @Test
+    fun steamIdTravelsInProfileSection() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        store.setSteamId(ProfileId(owner), steamId)
+        val service = service(store, FakeAppPrefStore())
+        val snapshot = service.snapshot(false)
+        assertEquals(steamId, snapshot.profiles.single { it.id == owner }.steamId)
+
+        store.setSteamId(ProfileId(owner), null)
+        store.setSteamId(ProfileId("guest"), "76561198000000002")
+        service.apply(snapshot)
+        assertEquals(mapOf(owner to steamId), store.settings.first().steamIds)
+    }
+
+    @Test
+    fun gameHostRoundTrip() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        store.setGameHost(gameHost)
+        val service = service(store, FakeAppPrefStore())
+        val snapshot = service.snapshot(false)
+        assertEquals(gameHost, snapshot.integrations.gameHost)
+
+        store.setGameHost(null)
+        service.apply(snapshot)
+        assertEquals(gameHost, store.settings.first().gameHost)
+    }
+
+    @Test
+    fun gameDefaultsSurvive() = runBlocking {
+        val defaults = FakePlayDefaultStore(
+            listOf(PlayDefaultEntity(owner, "steam:440", "MOONLIGHT"), PlayDefaultEntity(owner, "plex:7", "FROM_START")),
+        )
+        val service = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore(), playDefaults = defaults)
+        val snapshot = service.snapshot(false)
+        val entries = snapshot.profiles.single { it.id == owner }.playDefaults
+        assertEquals(listOf(PlayDefaultEntry("plex:7", "FROM_START"), PlayDefaultEntry("steam:440", "MOONLIGHT")), entries)
+
+        val original = defaults.defaults.toSet()
+        defaults.defaults = emptyList()
+        service.apply(snapshot)
+        assertEquals(original, defaults.defaults.toSet())
     }
 
     @Test

@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.garulf.overwatch.steam.SteamApiKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -14,7 +15,9 @@ object SecretKeys {
     val PLEX_ACCOUNT_TOKEN = stringPreferencesKey("plex_account_token")
     val PLEX_SERVER_TOKEN = stringPreferencesKey("plex_server_token")
 
-    val all: List<Preferences.Key<*>> = listOf(PLEX_ACCOUNT_TOKEN, PLEX_SERVER_TOKEN)
+    val STEAM_API_KEY = stringPreferencesKey("steam_api_key")
+
+    val all: List<Preferences.Key<*>> = listOf(PLEX_ACCOUNT_TOKEN, PLEX_SERVER_TOKEN, STEAM_API_KEY)
 }
 
 data class PlexSecrets(val accountToken: String, val serverToken: String) {
@@ -39,6 +42,16 @@ class SecretStore(private val dataStore: DataStore<Preferences>) {
                 prefs[SecretKeys.PLEX_ACCOUNT_TOKEN] = secrets.accountToken
                 prefs[SecretKeys.PLEX_SERVER_TOKEN] = secrets.serverToken
             }
+        }
+    }
+
+    val steamApiKey: Flow<SteamApiKey?> = dataStore.data
+        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .map { prefs -> prefs[SecretKeys.STEAM_API_KEY]?.let(::SteamApiKey) }
+
+    suspend fun setSteamApiKey(key: SteamApiKey?) {
+        dataStore.edit { prefs ->
+            if (key == null) prefs.remove(SecretKeys.STEAM_API_KEY) else prefs[SecretKeys.STEAM_API_KEY] = key.value
         }
     }
 }
