@@ -178,11 +178,7 @@ internal fun BackupPane(actions: BackupActions) {
 }
 
 private suspend fun reportImport(actions: BackupActions, name: String) {
-    val message = when (val result = actions.import(name)) {
-        is ImportResult.Applied -> "Imported. Undo with ${result.undoFile}"
-        is ImportResult.TooNew -> TOO_NEW_MESSAGE
-        is ImportResult.Invalid -> INVALID_MESSAGE
-    }
+    val message = importResultMessage(actions.import(name))
     actions.showMessage(message)
 }
 

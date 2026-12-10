@@ -3,14 +3,13 @@ package com.garulf.overwatch.backup
 import com.garulf.overwatch.backup.share.FoundTv
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -39,30 +38,44 @@ class CopyFromTv(
 ) {
     suspend fun download(tv: FoundTv, code: String): CopyResult {
         val url = backupUrl(tv, code) ?: return CopyResult.Unreachable
+        val call = http().newCall(Request.Builder().url(url).build())
         return try {
-            http().newCall(Request.Builder().url(url).build()).await().use { read(it) }
+            withContext(io) { executeCancellably(call) }
         } catch (_: IOException) {
             CopyResult.Unreachable
         }
     }
 
-    private suspend fun read(response: Response): CopyResult =
+    private suspend fun executeCancellably(call: Call): CopyResult = coroutineScope {
+        val canceller = launch(Dispatchers.Unconfined) {
+            try {
+                awaitCancellation()
+            } finally {
+                call.cancel()
+            }
+        }
+        try {
+            call.execute().use { read(it) }
+        } finally {
+            canceller.cancel()
+        }
+    }
+
+    private fun read(response: Response): CopyResult =
         when (response.code) {
-            200 -> withContext(io) { readBody(response) }
+            200 -> readBody(response)
             403 -> CopyResult.WrongCode
             423 -> CopyResult.Locked
             else -> CopyResult.Unreachable
         }
 
-    private fun readBody(response: Response): CopyResult =
-        try {
-            val body = response.body
-            val source = body.source()
-            source.request(maxBytes + 1)
-            if (body.contentLength() > maxBytes || source.buffer.size > maxBytes) CopyResult.TooLarge else CopyResult.Ok(source.readUtf8())
-        } catch (_: IOException) {
-            CopyResult.Unreachable
-        }
+    private fun readBody(response: Response): CopyResult {
+        val body = response.body
+        if (body.contentLength() > maxBytes) return CopyResult.TooLarge
+        val source = body.source()
+        source.request(maxBytes + 1)
+        return if (source.buffer.size > maxBytes) CopyResult.TooLarge else CopyResult.Ok(source.readUtf8())
+    }
 
     private fun backupUrl(tv: FoundTv, code: String): HttpUrl? =
         try {
@@ -72,17 +85,3 @@ class CopyFromTv(
             null
         }
 }
-
-private suspend fun Call.await(): Response =
-    suspendCancellableCoroutine { continuation ->
-        continuation.invokeOnCancellation { cancel() }
-        enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                continuation.resumeWithException(e)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                continuation.resume(response)
-            }
-        })
-    }

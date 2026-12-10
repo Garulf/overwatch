@@ -2,7 +2,18 @@ package com.garulf.overwatch.backup
 
 import com.garulf.overwatch.backup.share.FoundTv
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.Call
+import okhttp3.EventListener
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.Assert.assertTrue
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -28,6 +39,8 @@ class CopyFromTvTest {
 
     private fun tv(host: String = server.hostName, port: Int = server.port) =
         FoundTv("Overwatch Test TV", "Test TV", host, port, "0123456789abcdef")
+
+    private fun threadName() = Thread.currentThread().name.substringBefore(" @")
 
     private fun copier(maxBytes: Long = 1_048_576) = CopyFromTv({ copyFromTvClient() }, maxBytes)
 
@@ -77,5 +90,59 @@ class CopyFromTvTest {
         assertEquals(1, server.requestCount)
         assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
         assertNull(server.takeRequest(200, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun declaredLengthOverCapRefusedBeforeReading() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody("x".repeat(10)).setHeader("Content-Length", "1000")
+                .setSocketPolicy(SocketPolicy.DISCONNECT_AT_END),
+        )
+        assertEquals(CopyResult.TooLarge, copier(maxBytes = 100).download(tv(), "123456"))
+    }
+
+    @Test
+    fun wholeCallRunsAndClosesOnTheIoDispatcher() {
+        val ioThreads = Executors.newSingleThreadExecutor { Thread(it, "test-io") }
+        val mainThread = Executors.newSingleThreadExecutor { Thread(it, "test-main") }
+        val seen = CopyOnWriteArrayList<String>()
+        val client = copyFromTvClient().newBuilder()
+            .addInterceptor { chain -> seen += "intercept:" + threadName(); chain.proceed(chain.request()) }
+            .eventListener(object : EventListener() {
+                override fun callEnd(call: Call) {
+                    seen += "end:" + threadName()
+                }
+            })
+            .build()
+        try {
+            server.enqueue(MockResponse().setResponseCode(403).setBody("Wrong code."))
+            val copier = CopyFromTv({ client }, io = ioThreads.asCoroutineDispatcher())
+            val result = runBlocking(mainThread.asCoroutineDispatcher()) { copier.download(tv(), "000000") }
+            assertEquals(CopyResult.WrongCode, result)
+            assertEquals(listOf("intercept:test-io", "end:test-io"), seen.toList())
+        } finally {
+            ioThreads.shutdownNow()
+            mainThread.shutdownNow()
+        }
+    }
+
+    @Test
+    fun cancellingTheCoroutineCancelsTheCall() {
+        val cancelled = CountDownLatch(1)
+        val client = copyFromTvClient().newBuilder()
+            .eventListener(object : EventListener() {
+                override fun canceled(call: Call) {
+                    cancelled.countDown()
+                }
+            })
+            .build()
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        runBlocking {
+            val job = launch(Dispatchers.Default) { CopyFromTv({ client }).download(tv(), "123456") }
+            assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+            job.cancel()
+            assertTrue(cancelled.await(5, TimeUnit.SECONDS))
+            withTimeout(5_000) { job.join() }
+        }
     }
 }

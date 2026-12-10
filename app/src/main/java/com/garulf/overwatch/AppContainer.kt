@@ -287,11 +287,13 @@ class AppContainer(val context: Context) {
 
     val deviceIdentity = DeviceIdentity(context.deviceIdentityDataStore)
 
-    val deviceName: () -> String = {
+    private val cachedDeviceName by lazy {
         Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
             ?: Build.MODEL?.takeIf { it.isNotBlank() }
             ?: "tv"
     }
+
+    val deviceName: () -> String = { cachedDeviceName }
 
     val shareIdentity by lazy { ShareDeviceIdentity(File(context.noBackupFilesDir, "device_id"), SecureRandom()) }
 
@@ -299,7 +301,9 @@ class AppContainer(val context: Context) {
 
     val tvFinder: TvFinder by lazy { NsdTvFinder(context) }
 
-    val copyFromTv by lazy { CopyFromTv(http = ::copyFromTvClient) }
+    private val copyHttpClient by lazy { copyFromTvClient() }
+
+    val copyFromTv by lazy { CopyFromTv(http = { copyHttpClient }) }
 
     val backupManager by lazy {
         BackupManager(

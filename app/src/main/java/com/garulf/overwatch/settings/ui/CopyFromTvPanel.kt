@@ -14,6 +14,7 @@ import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
 import com.garulf.overwatch.backup.share.FoundTv
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -61,6 +62,7 @@ internal fun CopyFromTvPanel(actions: CopyFromTvActions, onClose: () -> Unit, se
     var searching by remember { mutableStateOf(true) }
     var searchRound by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
+    var download by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(searchRound) {
@@ -77,7 +79,7 @@ internal fun CopyFromTvPanel(actions: CopyFromTvActions, onClose: () -> Unit, se
             return
         }
         busy = true
-        scope.launch {
+        download = scope.launch {
             try {
                 step = nextStep(actions, tv, text)
             } finally {
@@ -104,7 +106,10 @@ internal fun CopyFromTvPanel(actions: CopyFromTvActions, onClose: () -> Unit, se
             hint = null,
             error = current.error,
             onSubmit = { text -> submit(current.tv, text) },
-            onClose = { step = CopyStep.Choosing },
+            onClose = {
+                download?.cancel()
+                step = CopyStep.Choosing
+            },
         )
         is CopyStep.Confirming -> ImportConfirmDialog(
             preview = current.decoded,
@@ -132,11 +137,7 @@ private suspend fun nextStep(actions: CopyFromTvActions, tv: FoundTv, code: Stri
 
 private suspend fun importMessage(actions: CopyFromTvActions, decoded: DecodeResult): String =
     try {
-        when (val result = actions.import(decoded)) {
-            is ImportResult.Applied -> "Imported. Undo with ${result.undoFile}"
-            is ImportResult.TooNew -> TOO_NEW_MESSAGE
-            is ImportResult.Invalid -> INVALID_MESSAGE
-        }
+        importResultMessage(actions.import(decoded))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

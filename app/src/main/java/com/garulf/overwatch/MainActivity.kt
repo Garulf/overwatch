@@ -23,7 +23,9 @@ import com.garulf.overwatch.power.PowerController
 import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.QuickAccessPanel
 import com.garulf.overwatch.shell.MenuItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.search.SearchScreen
@@ -44,6 +46,9 @@ import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -70,6 +75,7 @@ import com.garulf.overwatch.backup.share.shareServiceName
 import com.garulf.overwatch.settings.ui.SettingsActions
 import com.garulf.overwatch.settings.ui.CopyFromTvActions
 import com.garulf.overwatch.settings.ui.ShareActions
+import com.garulf.overwatch.settings.ui.ShareIdentity
 import com.garulf.overwatch.settings.ui.YouTubeActions
 import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 import com.garulf.overwatch.settings.ui.SettingsScreen
@@ -356,8 +362,9 @@ class MainActivity : ComponentActivity() {
                 showMessage = settingsMessage::show,
                 addChannels = { container.youtubeRepository.addChannels(profile, it) },
                 advertiser = container.shareAdvertiser,
-                serviceName = shareServiceName(container.deviceName()),
-                deviceId = container.shareIdentity.id(),
+                identity = {
+                    withContext(Dispatchers.IO) { ShareIdentity(shareServiceName(container.deviceName()), container.shareIdentity.id()) }
+                },
             )
             SettingsActions(
                 setUnit = { unit -> lifecycleScope.launch { container.settingsStore.setUnit(unit) } },
@@ -413,7 +420,7 @@ class MainActivity : ComponentActivity() {
                     showMessage = settingsMessage::show,
                     share = share,
                     copy = CopyFromTvActions(
-                        findTvs = { container.tvFinder.find(container.shareIdentity.id()) },
+                        findTvs = { flow { emitAll(container.tvFinder.find(container.shareIdentity.id())) }.flowOn(Dispatchers.IO) },
                         download = container.copyFromTv::download,
                         preview = container.backupManager::preview,
                         import = container.backupManager::importDecoded,

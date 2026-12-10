@@ -12,7 +12,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
+
+private const val RESOLVE_TIMEOUT_MS = 3_000L
 
 data class FoundTv(val serviceName: String, val name: String, val host: String, val port: Int, val deviceId: String?)
 
@@ -59,7 +62,7 @@ class NsdTvFinder(context: Context) : TvFinder {
         launch {
             for (event in events) {
                 tvs = when (event) {
-                    is Discovery.Found -> resolve(event.info)?.let { mergeFound(tvs, it, ownId) } ?: tvs
+                    is Discovery.Found -> withTimeoutOrNull(RESOLVE_TIMEOUT_MS) { resolve(event.info) }?.let { mergeFound(tvs, it, ownId) } ?: tvs
                     is Discovery.Lost -> tvs.filterNot { it.serviceName == event.serviceName }
                 }
                 trySend(tvs)
@@ -83,12 +86,21 @@ class NsdTvFinder(context: Context) : TvFinder {
                     if (continuation.isActive) continuation.resume(info.toFoundTv())
                 }
             }
+            continuation.invokeOnCancellation { stopResolving(listener) }
             try {
                 manager.resolveService(info, listener)
             } catch (_: IllegalArgumentException) {
                 if (continuation.isActive) continuation.resume(null)
             }
         }
+
+    private fun stopResolving(listener: NsdManager.ResolveListener) {
+        if (Build.VERSION.SDK_INT < 34) return
+        try {
+            manager.stopServiceResolution(listener)
+        } catch (_: IllegalArgumentException) {
+        }
+    }
 }
 
 private fun NsdServiceInfo.toFoundTv(): FoundTv? {

@@ -9,7 +9,13 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import com.garulf.overwatch.backup.BackupFile
 import com.garulf.overwatch.backup.CopyResult
+import com.garulf.overwatch.backup.LauncherSection
+import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.shelf.AppOrder
+import kotlinx.coroutines.CompletableDeferred
+import androidx.compose.ui.test.assertCountEquals
 import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
 import com.garulf.overwatch.backup.share.FoundTv
@@ -34,12 +40,24 @@ class CopyFromTvPanelTest {
     private var result: CopyResult = CopyResult.WrongCode
     private var decoded: DecodeResult = DecodeResult.Invalid("unused")
 
-    private fun actions(found: Flow<List<FoundTv>>) = CopyFromTvActions(
+    private val imported = mutableListOf<DecodeResult>()
+    private val messages = mutableListOf<String>()
+
+    private fun actions(
+        found: Flow<List<FoundTv>>,
+        download: suspend (FoundTv, String) -> CopyResult = { tv, code ->
+            downloads += tv.serviceName to code
+            result
+        },
+    ) = CopyFromTvActions(
         findTvs = { found },
-        download = { tv, code -> downloads += tv.serviceName to code; result },
+        download = { tv, code -> download(tv, code) },
         preview = { decoded },
-        import = { ImportResult.Applied("undo.json") },
-        showMessage = {},
+        import = { preview ->
+            imported += preview
+            ImportResult.Applied("undo.json")
+        },
+        showMessage = { messages += it },
     )
 
     private fun render(actions: CopyFromTvActions) {
@@ -92,5 +110,37 @@ class CopyFromTvPanelTest {
         render(actions(flowOf(listOf(den))))
         enterCode("123456")
         waitForText(INVALID_MESSAGE)
+    }
+
+    @Test
+    fun importAppliesThePreviewedBackup() {
+        val backup = BackupFile(
+            2, "2026-01-01T00:00:00Z", "Den",
+            LauncherSection(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z),
+            emptyList(),
+        )
+        result = CopyResult.Ok("{}")
+        decoded = DecodeResult.Ok(backup)
+        render(actions(flowOf(listOf(den))))
+        enterCode("123456")
+        waitForText("Import")
+        compose.onNodeWithText("Import").performClick()
+        compose.waitUntil(5_000) { messages.isNotEmpty() }
+        assertEquals(listOf<DecodeResult>(DecodeResult.Ok(backup)), imported)
+        assertEquals(listOf("Imported. Undo with undo.json"), messages)
+    }
+
+    @Test
+    fun backingOutDuringADownloadDropsItsResult() {
+        val gate = CompletableDeferred<CopyResult>()
+        decoded = DecodeResult.Invalid("not a backup")
+        render(actions(flowOf(listOf(den)), download = { _, _ -> gate.await() }))
+        enterCode("123456")
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        waitForText("Den")
+        gate.complete(CopyResult.Ok("{}"))
+        compose.waitForIdle()
+        compose.onAllNodesWithText(INVALID_MESSAGE).assertCountEquals(0)
+        compose.onNodeWithText("Den").assertExists()
     }
 }

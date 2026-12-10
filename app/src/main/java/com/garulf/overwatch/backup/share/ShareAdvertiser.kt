@@ -6,7 +6,22 @@ import android.net.nsd.NsdServiceInfo
 
 const val SHARE_SERVICE_TYPE = "_overwatch._tcp"
 
-fun shareServiceName(device: String): String = "Overwatch $device".take(63)
+private const val MAX_LABEL_BYTES = 63
+
+fun shareServiceName(device: String): String = truncateUtf8("Overwatch $device", MAX_LABEL_BYTES)
+
+private fun truncateUtf8(text: String, maxBytes: Int): String {
+    var bytes = 0
+    var end = 0
+    while (end < text.length) {
+        val codePoint = text.codePointAt(end)
+        val width = String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8).size
+        if (bytes + width > maxBytes) break
+        bytes += width
+        end += Character.charCount(codePoint)
+    }
+    return text.substring(0, end)
+}
 
 interface ShareAdvertiser {
     fun advertise(name: String, port: Int, deviceId: String)

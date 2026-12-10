@@ -1,6 +1,7 @@
 package com.garulf.overwatch.backup.share
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TvFinderTest {
@@ -41,5 +42,15 @@ class TvFinderTest {
     fun serviceNameTruncated() {
         assertEquals(63, shareServiceName("x".repeat(100)).length)
         assertEquals("Overwatch Test TV", shareServiceName("Test TV"))
+    }
+
+    @Test
+    fun serviceNameTruncatedByUtf8BytesWithoutSplittingCharacters() {
+        val accented = shareServiceName("\u00e9".repeat(100))
+        assertEquals(62, accented.toByteArray(Charsets.UTF_8).size)
+        assertEquals("Overwatch " + "\u00e9".repeat(26), accented)
+        val emoji = shareServiceName("\ud83d\udcfa".repeat(30))
+        assertEquals("Overwatch " + "\ud83d\udcfa".repeat(13), emoji)
+        assertTrue(emoji.toByteArray(Charsets.UTF_8).size <= 63)
     }
 }

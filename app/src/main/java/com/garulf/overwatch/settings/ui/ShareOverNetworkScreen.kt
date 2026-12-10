@@ -58,6 +58,8 @@ const val NO_NETWORK_MESSAGE = "Connect the TV to your network to share."
 const val SHARE_WINDOW_MS = 10 * 60 * 1000L
 private const val QR_SIZE_DP = 180
 
+data class ShareIdentity(val serviceName: String, val deviceId: String)
+
 data class ShareActions(
     val lanIp: () -> String?,
     val exportText: suspend (includeSecrets: Boolean) -> String,
@@ -67,8 +69,7 @@ data class ShareActions(
     val showMessage: (String) -> Unit,
     val addChannels: suspend (List<ChannelSeed>) -> AddResult = { AddResult(0, 0, 0) },
     val advertiser: ShareAdvertiser = ShareAdvertiser.None,
-    val serviceName: String = "",
-    val deviceId: String = "",
+    val identity: suspend () -> ShareIdentity = { ShareIdentity("", "") },
     val parseChannels: suspend (String) -> ChannelParse = { text -> withContext(Dispatchers.Default) { parseChannelList(text) } },
 ) {
     companion object {
@@ -93,16 +94,19 @@ fun ShareOverNetworkScreen(
 ) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val ip = remember { actions.lanIp() }
-        val session = remember(ip) {
-            ip?.let { ShareSession(
-                code, it, { actions.exportText(includeSecrets) }, actions.fileName,
-                advertiser = actions.advertiser, serviceName = actions.serviceName, deviceId = actions.deviceId,
-            ) }
+        val identity by produceState<ShareIdentity?>(null) { value = actions.identity() }
+        val session = remember(ip, identity) {
+            val resolved = identity
+            if (ip == null || resolved == null) null else ShareSession(
+                code, ip, { actions.exportText(includeSecrets) }, actions.fileName,
+                advertiser = actions.advertiser, serviceName = resolved.serviceName, deviceId = resolved.deviceId,
+            )
         }
-        if (session == null) {
+        if (ip == null) {
             ShareLayout { Text(NO_NETWORK_MESSAGE, color = OverwatchColors.Text, fontSize = 16.sp) }
             return@Dialog
         }
+        if (session == null) return@Dialog
         SharingContent(session, actions, windowMs)
     }
 }
@@ -197,11 +201,7 @@ private suspend fun applyChannels(session: ShareSession, actions: ShareActions, 
 
 private suspend fun applyUpload(session: ShareSession, actions: ShareActions, decoded: DecodeResult) {
     val message = try {
-        when (val result = actions.import(decoded)) {
-            is ImportResult.Applied -> "Imported. Undo with ${result.undoFile}"
-            is ImportResult.TooNew -> TOO_NEW_MESSAGE
-            is ImportResult.Invalid -> INVALID_MESSAGE
-        }
+        importResultMessage(actions.import(decoded))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

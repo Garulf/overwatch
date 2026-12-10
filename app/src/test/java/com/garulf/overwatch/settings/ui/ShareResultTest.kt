@@ -12,6 +12,7 @@ import com.garulf.overwatch.youtube.parseChannelList
 import com.garulf.overwatch.youtube.AddResult
 import java.net.HttpURLConnection
 import java.net.URL
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,5 +56,24 @@ class ShareResultTest {
         waitForText("Add 1 YouTube channel to this TV?")
         compose.onNode(hasText("Add")).performClick()
         waitForText("Added 1 channel. 1 already added. 1 left out (200-channel limit).")
+    }
+
+    @Test
+    fun advertisesTheResolvedIdentityOnceItIsKnown() {
+        val advertised = java.util.concurrent.CopyOnWriteArrayList<Triple<String, Int, String>>()
+        val advertiser = object : com.garulf.overwatch.backup.share.ShareAdvertiser {
+            override fun advertise(name: String, port: Int, deviceId: String) {
+                advertised += Triple(name, port, deviceId)
+            }
+            override fun stop() = Unit
+        }
+        val actions = ShareActions.Unavailable.copy(
+            lanIp = { "127.0.0.1" },
+            advertiser = advertiser,
+            identity = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ShareIdentity("Overwatch Test TV", "0123456789abcdef") } },
+        )
+        compose.setContent { OverwatchTheme { ShareOverNetworkScreen(actions, includeSecrets = false, onClose = {}, code = "424242") } }
+        shownUrl()
+        assertEquals(listOf("Overwatch Test TV", "0123456789abcdef"), advertised.single().let { listOf(it.first, it.third) })
     }
 }

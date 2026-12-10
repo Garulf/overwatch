@@ -30,6 +30,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Text
 import com.garulf.overwatch.backup.BackupSummary
 import com.garulf.overwatch.backup.DecodeResult
+import com.garulf.overwatch.backup.ImportResult
 import com.garulf.overwatch.backup.formatSavedAt
 import com.garulf.overwatch.backup.summarize
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -39,6 +40,13 @@ const val IMPORT_WARNING =
     "Importing replaces this TV's settings. Your current settings are saved first so you can undo."
 const val TOO_NEW_MESSAGE = "This backup is from a newer version of Overwatch."
 const val INVALID_MESSAGE = "This file isn't an Overwatch backup."
+
+fun importResultMessage(result: ImportResult): String =
+    when (result) {
+        is ImportResult.Applied -> "Imported. Undo with ${result.undoFile}"
+        is ImportResult.TooNew -> TOO_NEW_MESSAGE
+        is ImportResult.Invalid -> INVALID_MESSAGE
+    }
 
 @Composable
 fun ImportConfirmDialog(preview: DecodeResult, onImport: () -> Unit, onCancel: () -> Unit) {
