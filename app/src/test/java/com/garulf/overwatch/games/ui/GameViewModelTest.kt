@@ -248,6 +248,8 @@ class GameViewModelTest {
         viewModel.runAction(GameAction.WAKE_PC)
         assertEquals(1, host.wakeOnlyCalls)
         assertTrue(starter.started.isEmpty())
+        val after = viewModel.await { !it.waking }
+        assertEquals("Waking testhost...", after.model?.ui?.label)
     }
 
     @Test

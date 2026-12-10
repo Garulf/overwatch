@@ -65,7 +65,11 @@ internal class FakeHost(
         hostState.value = awake
         return true
     }
-    override suspend fun wakeOnly(): Boolean = wakeOnlyResult.also { wakeOnlyCalls++ }
+    override suspend fun wakeOnly(): Boolean {
+        wakeOnlyCalls++
+        if (wakeOnlyResult) hostState.value = HostState.Waking
+        return wakeOnlyResult
+    }
     override fun startPolling(owner: Any) { pollers += "start" }
     override fun stopPolling(owner: Any) { pollers += "stop" }
     override suspend fun forgetApps() = Unit

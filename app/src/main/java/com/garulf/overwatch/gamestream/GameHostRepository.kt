@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -101,6 +102,7 @@ class GameHostRepository(
     private val refreshLock = Mutex()
     private val pollers = mutableSetOf<Any>()
     private var pollJob: Job? = null
+    private var wakeWatch: Job? = null
 
     init {
         scope.launch {
@@ -255,7 +257,18 @@ class GameHostRepository(
         }
     }
 
-    override suspend fun wakeOnly(): Boolean = sendWake(source.first())
+    override suspend fun wakeOnly(): Boolean {
+        val host = source.first() ?: return false
+        if (!sendWake(host)) return false
+        mutableState.value = HostState.Waking
+        synchronized(pollers) {
+            wakeWatch?.cancel()
+            wakeWatch = scope.launch {
+                if (!watchUntilAwake(host, WAKE_TIMEOUT_MS, WAKE_POLL_MS)) mutableState.update { if (it == HostState.Waking) HostState.Asleep else it }
+            }
+        }
+        return true
+    }
 
     override suspend fun wakeAndWait(timeoutMs: Long, pollMs: Long): Boolean {
         val host = source.first() ?: return false
@@ -263,24 +276,27 @@ class GameHostRepository(
         if (!sendWake(host)) return false
         mutableState.value = HostState.Waking
         try {
-            val woke = withTimeoutOrNull(timeoutMs) {
-                while (true) {
-                    val result = probe(host)
-                    if (result is HostState.Awake) {
-                        publish(result)
-                        return@withTimeoutOrNull true
-                    }
-                    delay(pollMs)
-                }
-                false
-            }
-            if (woke != true) mutableState.value = HostState.Asleep
-            return woke == true
+            val woke = watchUntilAwake(host, timeoutMs, pollMs)
+            if (!woke) mutableState.value = HostState.Asleep
+            return woke
         } catch (e: CancellationException) {
             mutableState.value = before
             throw e
         }
     }
+
+    private suspend fun watchUntilAwake(host: GameHostConfig, timeoutMs: Long, pollMs: Long): Boolean =
+        withTimeoutOrNull(timeoutMs) {
+            while (true) {
+                val result = probe(host)
+                if (result is HostState.Awake) {
+                    publish(result)
+                    return@withTimeoutOrNull true
+                }
+                delay(pollMs)
+            }
+            false
+        } == true
 
     private suspend fun sendWake(host: GameHostConfig?): Boolean {
         val mac = host?.mac ?: return false

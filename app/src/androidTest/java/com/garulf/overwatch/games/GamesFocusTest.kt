@@ -73,7 +73,11 @@ class GamesFocusTest {
         override suspend fun check(): HostState = state.value
         override suspend fun refreshApps(maxAgeMs: Long) = Unit
         override suspend fun wakeAndWait(timeoutMs: Long, pollMs: Long) = false
-        override suspend fun wakeOnly() = true.also { wakeCalls++ }
+        override suspend fun wakeOnly(): Boolean {
+            wakeCalls++
+            hostState.value = HostState.Waking
+            return true
+        }
         override fun startPolling(owner: Any) = Unit
         override fun stopPolling(owner: Any) = Unit
         override suspend fun forgetApps() = Unit
@@ -242,8 +246,6 @@ class GamesFocusTest {
         rule.onNodeWithTag(WAKE_PC_TAG).requestFocus()
         press(Key.DirectionCenter)
         assertEquals(1, host.wakeCalls)
-        rule.runOnIdle { host.hostState.value = HostState.Waking }
-        rule.waitForIdle()
         rule.onNodeWithTag(WAKE_PC_TAG).assertDoesNotExist()
         rule.onNodeWithTag(gameTag("steam:1")).assertIsFocused()
     }

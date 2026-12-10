@@ -7,7 +7,6 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -73,10 +72,8 @@ class GamesScreenFocusTest {
         compose.onNodeWithTag(WAKE_PC_TAG).assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals(1, host.wakeOnlyCalls)
-        compose.onNodeWithTag(gameTag("steam:620")).assertIsFocused()
-        host.hostState.value = HostState.Waking
-        compose.waitForIdle()
-        compose.onNodeWithText("WAKE PC").assertDoesNotExist()
+        assertEquals(HostState.Waking, host.hostState.value)
+        compose.onNodeWithTag(WAKE_PC_TAG).assertDoesNotExist()
         compose.onNodeWithTag(gameTag("steam:620")).assertIsFocused()
     }
 }

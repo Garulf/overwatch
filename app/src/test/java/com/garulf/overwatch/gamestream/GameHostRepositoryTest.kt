@@ -492,11 +492,49 @@ class GameHostRepositoryTest {
     }
 
     @Test
-    fun wakeOnlySendsWithoutPolling() = runTest {
+    fun wakeOnlyReturnsOnceSentAndShowsWaking() = runTest {
         val s = setup()
+        s.repo.check()
+        val callsBefore = s.api.calls
         assertTrue(s.repo.wakeOnly())
         assertEquals(15, s.sends.count)
-        assertEquals(0, s.api.calls)
+        assertEquals(callsBefore, s.api.calls)
+        assertEquals(HostState.Waking, s.repo.state.value)
+    }
+
+    @Test
+    fun wakeOnlyWatchesUntilAwake() = runTest {
+        val s = setup()
+        var answers = 0
+        s.api.onInfo = { if (++answers < 3) throw IOException("asleep") else info() }
+        s.repo.wakeOnly()
+        advanceTimeBy(3_001)
+        assertEquals(HostState.Waking, s.repo.state.value)
+        advanceTimeBy(3_000)
+        assertTrue(s.repo.state.value is HostState.Awake)
+    }
+
+    @Test
+    fun wakeOnlyTimesOutBackToAsleep() = runTest {
+        val s = setup()
+        s.repo.check()
+        s.repo.wakeOnly()
+        advanceTimeBy(119_000)
+        assertEquals(HostState.Waking, s.repo.state.value)
+        advanceTimeBy(1_001)
+        assertEquals(HostState.Asleep, s.repo.state.value)
+    }
+
+    @Test
+    fun wakeOnlyKeepsWakingWhenScreensStopPolling() = runTest {
+        val s = setup()
+        val screen = Any()
+        s.repo.startPolling(screen)
+        runCurrent()
+        s.repo.wakeOnly()
+        s.repo.stopPolling(screen)
+        advanceTimeBy(30_000)
+        assertEquals(HostState.Waking, s.repo.state.value)
     }
 
     @Test
