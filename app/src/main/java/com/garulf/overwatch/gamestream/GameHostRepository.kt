@@ -1,0 +1,313 @@
+package com.garulf.overwatch.gamestream
+
+import android.util.Log
+import com.garulf.overwatch.data.HOST_APPS_KEY
+import com.garulf.overwatch.data.HostAppDao
+import com.garulf.overwatch.data.HostAppEntity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import javax.net.ssl.SSLException
+
+const val HOST_APPS_MAX_AGE_MS = 10 * 60_000L
+
+private const val TAG = "GameHostRepository"
+private const val WAKE_TIMEOUT_MS = 120_000L
+private const val WAKE_POLL_MS = 3_000L
+private val SAFE_NAME = Regex("^[0-9A-Za-z_-]{1,64}$")
+
+sealed interface HostState {
+    data object NotSetUp : HostState
+    data object Checking : HostState
+    data object Asleep : HostState
+    data object Waking : HostState
+    data class Awake(val info: ServerInfo, val paired: Boolean) : HostState
+}
+
+interface GameHost {
+    val config: StateFlow<GameHostConfig?>
+    val state: StateFlow<HostState>
+    val apps: Flow<List<HostApp>?>
+    val canWake: StateFlow<Boolean>
+
+    suspend fun check(): HostState
+
+    suspend fun refreshApps(maxAgeMs: Long = HOST_APPS_MAX_AGE_MS)
+
+    suspend fun wakeAndWait(timeoutMs: Long = WAKE_TIMEOUT_MS, pollMs: Long = WAKE_POLL_MS): Boolean
+
+    suspend fun wakeOnly(): Boolean
+
+    fun startPolling(owner: Any)
+
+    fun stopPolling(owner: Any)
+
+    suspend fun forgetApps()
+
+    suspend fun appArt(appId: String): ByteArray?
+}
+
+class GameHostRepository(
+    config: Flow<GameHostConfig?>,
+    private val pairing: Flow<Pairing?>,
+    private val api: GameStreamApi,
+    private val dao: HostAppDao,
+    private val artDir: File,
+    private val wol: WakeOnLan,
+    private val updateHost: suspend ((GameHostConfig?) -> GameHostConfig?) -> Unit,
+    private val clock: () -> Long,
+    private val scope: CoroutineScope,
+    private val io: CoroutineDispatcher,
+    private val pollMs: Long = 10_000,
+) : GameHost {
+    override val config: StateFlow<GameHostConfig?> = config.stateIn(scope, SharingStarted.Eagerly, null)
+
+    private val source = config
+    private val mutableState = MutableStateFlow<HostState>(HostState.NotSetUp)
+    override val state: StateFlow<HostState> = mutableState
+
+    override val canWake: StateFlow<Boolean> = config
+        .map { it != null && it.address.isNotBlank() && !it.mac.isNullOrBlank() }
+        .stateIn(scope, SharingStarted.Eagerly, false)
+
+    override val apps: Flow<List<HostApp>?> = pairing.flatMapLatest { p ->
+        if (p == null) flowOf(null)
+        else dao.observe(p.hostUniqueId).map { rows -> rows.takeIf { it.isNotEmpty() }?.map { HostApp(it.appId, it.title, it.hdr) } }
+    }
+
+    private val refreshLock = Mutex()
+    private val pollers = mutableSetOf<Any>()
+    private var pollJob: Job? = null
+
+    init {
+        scope.launch {
+            logFailures("Could not watch the host settings") {
+                var last: String? = null
+                source.map { it?.address }.distinctUntilChanged().collect { address ->
+                    when {
+                        address == null -> mutableState.value = HostState.NotSetUp
+                        mutableState.value is HostState.NotSetUp || (last != null && last != address) ->
+                            mutableState.value = HostState.Checking
+                    }
+                    last = address
+                }
+            }
+        }
+    }
+
+    override suspend fun check(): HostState {
+        val host = source.first()
+        if (host == null) {
+            mutableState.value = HostState.NotSetUp
+            return HostState.NotSetUp
+        }
+        if (mutableState.value is HostState.NotSetUp) mutableState.value = HostState.Checking
+        val result = probe(host)
+        if (source.first()?.address != host.address) return mutableState.value
+        publish(result)
+        return result
+    }
+
+    private suspend fun probe(host: GameHostConfig): HostState {
+        val paired = pairing.first()
+        return try {
+            val (info, secure) = readServerInfo(host, paired)
+            learn(host, info)
+            HostState.Awake(info, paired = secure && paired?.hostUniqueId == info.uniqueId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e !is IOException) Log.d(TAG, "Host check failed: ${e.message}")
+            HostState.Asleep
+        }
+    }
+
+    private suspend fun readServerInfo(host: GameHostConfig, paired: Pairing?): Pair<ServerInfo, Boolean> {
+        if (paired == null) return api.serverInfo(host, null) to false
+        return try {
+            api.serverInfo(host, paired) to true
+        } catch (_: SSLException) {
+            api.serverInfo(host, null) to false
+        }
+    }
+
+    private suspend fun learn(host: GameHostConfig, info: ServerInfo) {
+        val learned = host.copy(
+            name = info.hostname.ifBlank { null } ?: host.name,
+            uniqueId = info.uniqueId.ifBlank { null } ?: host.uniqueId,
+            httpsPort = info.httpsPort,
+            mac = info.mac ?: host.mac,
+        )
+        if (learned == host) return
+        logFailures("Could not save the host details") {
+            updateHost { current ->
+                if (current?.address != host.address) current
+                else current.copy(name = learned.name, uniqueId = learned.uniqueId, httpsPort = learned.httpsPort, mac = learned.mac)
+            }
+        }
+    }
+
+    private fun publish(result: HostState) {
+        val previous = mutableState.getAndUpdate { if (result is HostState.Asleep && it is HostState.Waking) it else result }
+        val becamePaired = result is HostState.Awake && result.paired && !(previous is HostState.Awake && previous.paired)
+        if (becamePaired) scope.launch { refreshApps(0) }
+    }
+
+    override suspend fun refreshApps(maxAgeMs: Long) {
+        logFailures("Could not refresh the host apps") {
+            val host = source.first() ?: return@logFailures
+            val paired = pairing.first() ?: return@logFailures
+            refreshLock.withLock {
+                val fetched = dao.fetchedAt(paired.hostUniqueId, HOST_APPS_KEY)
+                if (fetched != null && clock() - fetched < maxAgeMs) return@withLock
+                val listed = api.appList(host, paired)
+                val rows = listed.mapIndexed { index, app ->
+                    HostAppEntity(paired.hostUniqueId, app.appId, app.title, app.hdr, index)
+                }
+                dao.replace(paired.hostUniqueId, rows, clock())
+                syncArt(host, paired, listed)
+            }
+        }
+    }
+
+    private suspend fun syncArt(host: GameHostConfig, paired: Pairing, listed: List<HostApp>) {
+        val dir = artFolder(paired.hostUniqueId) ?: return
+        val wanted = listed.mapNotNull { app -> app.appId.takeIf(SAFE_NAME::matches)?.let { "$it.png" } }.toSet()
+        withContext(io) { dir.listFiles()?.filter { it.name !in wanted }?.forEach { it.delete() } }
+        wanted.forEach { file ->
+            val appId = file.removeSuffix(".png")
+            try {
+                storeArt(dir, file, api.appAsset(host, paired, appId))
+            } catch (e: IOException) {
+                Log.d(TAG, "Could not download art for $appId: ${e.message}")
+            }
+        }
+    }
+
+    private suspend fun storeArt(dir: File, name: String, bytes: ByteArray) {
+        if (bytes.isEmpty()) return
+        withContext(io) {
+            dir.mkdirs()
+            val partial = File(dir, "$name.tmp")
+            try {
+                partial.writeBytes(bytes)
+                if (!partial.renameTo(File(dir, name))) partial.delete()
+            } catch (e: IOException) {
+                partial.delete()
+                throw e
+            }
+        }
+    }
+
+    private fun artFolder(hostId: String): File? = if (SAFE_NAME.matches(hostId)) File(artDir, hostId) else null
+
+    override suspend fun appArt(appId: String): ByteArray? {
+        if (!SAFE_NAME.matches(appId)) return null
+        val folder = artFolder(pairing.first()?.hostUniqueId ?: return null) ?: return null
+        return withContext(io) {
+            try {
+                File(folder, "$appId.png").takeIf { it.isFile }?.readBytes()
+            } catch (_: IOException) {
+                null
+            }
+        }
+    }
+
+    override suspend fun forgetApps() {
+        val ids = setOfNotNull(pairing.first()?.hostUniqueId, source.first()?.uniqueId)
+        logFailures("Could not forget the host apps") {
+            ids.forEach { id ->
+                dao.clear(id)
+                artFolder(id)?.let { folder -> withContext(io) { folder.deleteRecursively() } }
+            }
+        }
+    }
+
+    override suspend fun wakeOnly(): Boolean = sendWake(source.first())
+
+    override suspend fun wakeAndWait(timeoutMs: Long, pollMs: Long): Boolean {
+        val host = source.first() ?: return false
+        val before = mutableState.value
+        if (!sendWake(host)) return false
+        mutableState.value = HostState.Waking
+        try {
+            var waited = 0L
+            while (waited < timeoutMs) {
+                val result = probe(host)
+                if (result is HostState.Awake) {
+                    publish(result)
+                    return true
+                }
+                delay(pollMs)
+                waited += pollMs
+            }
+            mutableState.value = HostState.Asleep
+            return false
+        } catch (e: CancellationException) {
+            mutableState.value = before
+            throw e
+        }
+    }
+
+    private suspend fun sendWake(host: GameHostConfig?): Boolean {
+        val mac = host?.mac ?: return false
+        return try {
+            wol.send(mac, host.address)
+            true
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+    }
+
+    override fun startPolling(owner: Any) {
+        synchronized(pollers) {
+            pollers += owner
+            if (pollJob == null) pollJob = scope.launch { pollLoop() }
+        }
+    }
+
+    override fun stopPolling(owner: Any) {
+        synchronized(pollers) {
+            pollers -= owner
+            if (pollers.isEmpty()) {
+                pollJob?.cancel()
+                pollJob = null
+            }
+        }
+    }
+
+    private suspend fun pollLoop() {
+        while (true) {
+            logFailures("Host poll failed") { check() }
+            delay(pollMs)
+        }
+    }
+
+    private suspend fun logFailures(message: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.d(TAG, "$message: ${e.message}")
+        }
+    }
+}

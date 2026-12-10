@@ -21,9 +21,13 @@ import com.garulf.overwatch.backup.BackupFolder
 import com.garulf.overwatch.backup.BackupManager
 import com.garulf.overwatch.backup.BackupService
 import com.garulf.overwatch.data.OverwatchDatabase
+import com.garulf.overwatch.gamestream.GameHost
+import com.garulf.overwatch.gamestream.GameHostRepository
 import com.garulf.overwatch.gamestream.GameStreamApi
 import com.garulf.overwatch.gamestream.GameStreamClient
 import com.garulf.overwatch.gamestream.PairingStore
+import com.garulf.overwatch.gamestream.UdpDatagramSender
+import com.garulf.overwatch.gamestream.WakeOnLan
 import com.garulf.overwatch.gamestream.newClientIdentity
 import com.garulf.overwatch.home.BackdropArtLoader
 import com.garulf.overwatch.home.HomeViewModel
@@ -279,6 +283,21 @@ class AppContainer(val context: Context) {
     }
 
     val gameStreamApi: GameStreamApi by lazy { GameStreamClient(gameStreamHttp, pairingStore) }
+
+    val gameHost: GameHost by lazy {
+        GameHostRepository(
+            config = settingsStore.settings.map { it.gameHost }.distinctUntilChanged(),
+            pairing = pairingStore.pairing,
+            api = gameStreamApi,
+            dao = database.hostAppDao(),
+            artDir = File(context.filesDir, "host_art"),
+            wol = WakeOnLan(UdpDatagramSender()),
+            updateHost = settingsStore::updateGameHost,
+            clock = System::currentTimeMillis,
+            scope = applicationScope,
+            io = Dispatchers.IO,
+        )
+    }
 
     val plexHandoff by lazy {
         PlexHandoff(
