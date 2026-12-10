@@ -47,8 +47,11 @@ class BackupService(
     }
 
     suspend fun apply(backup: BackupFile) {
+        backup.secrets?.let {
+            settings.setPlexServer(null)
+            secrets.setPlex(it.toPlexSecrets())
+        }
         with(backup.launcher) { settings.replaceAll(location, unit, lowEffects, appsOrder, backup.integrations.plex) }
-        backup.secrets?.let { secrets.setPlex(it.toPlexSecrets()) }
         backup.profiles.forEach { profile ->
             appPrefs.replaceProfile(profile.id, profile.apps.map { toPref(profile.id, it) })
             playDefaults.replaceProfile(profile.id, profile.playDefaults.map { it.toEntity(profile.id) })
