@@ -174,6 +174,19 @@ class SteamRepositoryTest {
     }
 
     @Test
+    fun reenteringTheSameKeyAfterRemovalRetries() = runTest {
+        val api = FakeApi().apply { failure = SteamApiException.Unauthorized() }
+        val h = harness(api = api)
+        h.repository.refresh(profile)
+        h.key.value = null
+        runCurrent()
+        h.key.value = key
+        runCurrent()
+        h.repository.refresh(profile)
+        assertEquals(2, api.ownedCalls)
+    }
+
+    @Test
     fun privateProfileKeepsCache() = runTest {
         val dao = InMemorySteamDao().apply { seedGames(profile.value, steamId, listOf(entity(1)), 0) }
         val api = FakeApi().apply { owned = OwnedGames(emptyList(), visible = false) }
@@ -278,6 +291,107 @@ class SteamRepositoryTest {
         h.repository.refresh(profile)
         runCurrent()
         assertEquals(SteamStatus.Ready, h.repository.status.value)
+    }
+
+    @Test
+    fun databaseFailureDuringRefreshIsUnreachable() = runTest {
+        val dao = InMemorySteamDao().apply { failure = android.database.sqlite.SQLiteException("disk full") }
+        val api = FakeApi().apply { owned = OwnedGames(listOf(game(1)), visible = true) }
+        val h = harness(dao = dao, api = api)
+        h.repository.refresh(profile)
+        assertEquals(SteamStatus.Unreachable, h.repository.status.value)
+    }
+
+    @Test
+    fun databaseFailureInAssetJobDoesNotEscape() = runTest {
+        val dao = InMemorySteamDao().apply { assetFailure = IllegalStateException("db closed") }
+        val api = FakeApi().apply { owned = OwnedGames(listOf(game(1)), visible = true) }
+        val h = harness(dao = dao, api = api)
+        h.repository.refresh(profile)
+        runCurrent()
+        assertEquals(SteamStatus.Ready, h.repository.status.value)
+    }
+
+    @Test
+    fun databaseFailureInIdCheckDoesNotEscape() = runTest {
+        val dao = InMemorySteamDao().apply { storedIdFailure = IllegalStateException("db closed") }
+        harness(dao = dao)
+        runCurrent()
+    }
+
+    @Test
+    fun rejectedKeyStaysRejectedWhenSetupIsRestored() = runTest {
+        val api = FakeApi().apply { failure = SteamApiException.Unauthorized() }
+        val h = harness(api = api)
+        h.repository.refresh(profile)
+        h.ids.value = emptyMap()
+        runCurrent()
+        assertEquals(SteamStatus.NotSetUp, h.repository.status.value)
+        h.ids.value = mapOf(profile.value to steamId)
+        runCurrent()
+        h.repository.refresh(profile)
+        assertEquals(SteamStatus.KeyRejected, h.repository.status.value)
+        assertEquals(1, api.ownedCalls)
+    }
+
+    @Test
+    fun setupChangesDoNotClobberErrorStatus() = runTest {
+        val api = FakeApi().apply { failure = IOException("offline") }
+        val h = harness(api = api)
+        h.repository.refresh(profile)
+        h.ids.value = mapOf(profile.value to steamId, "guest" to otherId)
+        runCurrent()
+        assertEquals(SteamStatus.Unreachable, h.repository.status.value)
+    }
+
+    @Test
+    fun freshCacheSkipClearsStaleErrorStatus() = runTest {
+        val dao = InMemorySteamDao().apply { seedGames(profile.value, steamId, listOf(entity(1)), now - 60_000) }
+        val api = FakeApi().apply { failure = IOException("offline") }
+        val h = harness(dao = dao, api = api)
+        h.repository.refresh(profile, 0)
+        assertEquals(SteamStatus.Unreachable, h.repository.status.value)
+        h.repository.refresh(profile)
+        assertEquals(SteamStatus.Ready, h.repository.status.value)
+    }
+
+    @Test
+    fun recentFailureAfterOwnedKeepsCache() = runTest {
+        val dao = InMemorySteamDao().apply { seedGames(profile.value, steamId, listOf(entity(1)), 0) }
+        val api = object : SteamWebApi by FakeApi() {
+            override suspend fun ownedGames(key: SteamApiKey, steamId: String) = OwnedGames(listOf(game(9)), visible = true)
+            override suspend fun recentlyPlayed(key: SteamApiKey, steamId: String): List<SteamGame> = throw IOException("cut")
+        }
+        val repository = SteamRepository(
+            MutableStateFlow(key), MutableStateFlow(mapOf(profile.value to steamId)), api, dao, { now }, backgroundScope,
+            StandardTestDispatcher(testScheduler),
+        )
+        runCurrent()
+        repository.refresh(profile)
+        assertEquals(SteamStatus.Unreachable, repository.status.value)
+        assertEquals(listOf(1), dao.gamesOf(profile.value).map { it.appId })
+    }
+
+    @Test
+    fun rateLimitedIsUnreachable() = runTest {
+        val api = FakeApi().apply { failure = SteamApiException.RateLimited() }
+        val h = harness(api = api)
+        h.repository.refresh(profile)
+        assertEquals(SteamStatus.Unreachable, h.repository.status.value)
+    }
+
+    @Test
+    fun emptyAssetRowsRetryAfterADay() = runTest {
+        val empty = { id: Int, age: Long -> SteamAssetsEntity(id, null, null, null, null, now - age) }
+        val dao = InMemorySteamDao().apply {
+            seedAssets(empty(1, 2 * DAY_MS))
+            seedAssets(empty(2, DAY_MS / 2))
+        }
+        val api = FakeApi().apply { owned = OwnedGames(listOf(game(1), game(2)), visible = true) }
+        val h = harness(dao = dao, api = api)
+        h.repository.refresh(profile)
+        runCurrent()
+        assertEquals(listOf(listOf(1)), api.assetCalls)
     }
 
     @Test

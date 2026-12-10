@@ -36,8 +36,12 @@ interface SteamDao {
     @Query("SELECT * FROM SteamAssetsEntity WHERE appId = :appId")
     suspend fun assets(appId: Int): SteamAssetsEntity?
 
-    @Query("SELECT appId FROM SteamAssetsEntity WHERE appId IN (:appIds) AND fetchedAt >= :since")
-    suspend fun freshAssetIds(appIds: List<Int>, since: Long): List<Int>
+    @Query(
+        "SELECT appId FROM SteamAssetsEntity WHERE appId IN (:appIds) AND " +
+            "fetchedAt >= CASE WHEN capsule IS NULL AND header IS NULL AND hero IS NULL AND logo IS NULL " +
+            "THEN :emptySince ELSE :since END",
+    )
+    suspend fun freshAssetIds(appIds: List<Int>, since: Long, emptySince: Long): List<Int>
 
     @Upsert
     suspend fun upsertAssets(list: List<SteamAssetsEntity>)
@@ -68,8 +72,8 @@ interface SteamDao {
         deleteOwnedSync(profileId)
     }
 
-    suspend fun staleAssetIds(appIds: List<Int>, olderThan: Long): List<Int> {
-        val fresh = appIds.chunked(ID_LOOKUP_CHUNK).flatMapTo(HashSet()) { freshAssetIds(it, olderThan) }
+    suspend fun staleAssetIds(appIds: List<Int>, olderThan: Long, emptyOlderThan: Long = olderThan): List<Int> {
+        val fresh = appIds.chunked(ID_LOOKUP_CHUNK).flatMapTo(HashSet()) { freshAssetIds(it, olderThan, emptyOlderThan) }
         return appIds.filterNot { it in fresh }
     }
 }

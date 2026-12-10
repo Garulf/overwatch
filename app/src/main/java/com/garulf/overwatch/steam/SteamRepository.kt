@@ -9,6 +9,7 @@ import com.garulf.overwatch.data.toGame
 import com.garulf.overwatch.profile.ProfileId
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -37,6 +39,7 @@ sealed interface SteamStatus {
 
 const val STEAM_MAX_AGE_MS = 15 * 60_000L
 private const val ASSET_MAX_AGE_MS = 30 * 86_400_000L
+private const val EMPTY_ASSET_RETRY_MS = 86_400_000L
 private const val ASSET_BATCH = 50
 private const val TAG = "SteamRepository"
 
@@ -69,17 +72,28 @@ class SteamRepository(
     private var rejected: SteamApiKey? = null
 
     init {
-        scope.launch { combine(key, steamIds, ::Pair).collect { (k, ids) -> onSetup(k, ids) } }
-        scope.launch { steamIds.collect { ids -> ids.forEach { (profile, id) -> settle(profile, id) } } }
+        scope.launch {
+            logFailures("Could not watch the Steam settings") {
+                combine(key, steamIds, ::Pair).collect { (k, ids) -> onSetup(k, ids) }
+            }
+        }
+        scope.launch {
+            logFailures("Could not watch the SteamID") {
+                steamIds.collect { ids ->
+                    ids.forEach { (profile, id) -> logFailures("Could not check the SteamID") { settle(profile, id) } }
+                }
+            }
+        }
     }
 
     private fun onSetup(current: SteamApiKey?, ids: Map<String, String>) {
         if (current != rejected) rejected = null
-        val state = mutableStatus.value
-        mutableStatus.value = when {
-            current == null || ids.isEmpty() -> SteamStatus.NotSetUp
-            state is SteamStatus.NotSetUp || (state is SteamStatus.KeyRejected && rejected == null) -> SteamStatus.Loading
-            else -> state
+        mutableStatus.update { state ->
+            when {
+                current == null || ids.isEmpty() -> SteamStatus.NotSetUp
+                state is SteamStatus.NotSetUp || (state is SteamStatus.KeyRejected && rejected == null) -> SteamStatus.Loading
+                else -> state
+            }
         }
     }
 
@@ -112,7 +126,8 @@ class SteamRepository(
         dao.assets(appId)?.let { return it.toAssets() }
         return try {
             storeAssets(listOf(appId)).firstOrNull()
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Log.d(TAG, redactSteam("Could not load assets: ${e.message}", key.first()))
             null
         }
@@ -126,13 +141,22 @@ class SteamRepository(
                 mutableStatus.value = SteamStatus.NotSetUp
                 return
             }
-            clearIfIdChanged(profile.value, steamId)
-            if (apiKey == rejected) return
-            if (isFresh(profile, steamId, maxAgeMs)) {
-                if (mutableStatus.value is SteamStatus.Loading) mutableStatus.value = SteamStatus.Ready
-                return
+            try {
+                clearIfIdChanged(profile.value, steamId)
+                if (apiKey == rejected) {
+                    mutableStatus.value = SteamStatus.KeyRejected
+                    return
+                }
+                if (isFresh(profile, steamId, maxAgeMs)) {
+                    mutableStatus.value = SteamStatus.Ready
+                    return
+                }
+                fetch(profile, apiKey, steamId)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                mutableStatus.value = SteamStatus.Unreachable
+                Log.d(TAG, redactSteam("Steam cache failed: ${e.message}", apiKey))
             }
-            fetch(profile, apiKey, steamId)
         }
     }
 
@@ -160,12 +184,20 @@ class SteamRepository(
 
     private suspend fun fetchStaleAssets(appIds: List<Int>, apiKey: SteamApiKey) {
         assetLock.withLock {
-            try {
-                val stale = dao.staleAssetIds(appIds, clock() - ASSET_MAX_AGE_MS)
+            logFailures("Could not refresh Steam art", apiKey) {
+                val now = clock()
+                val stale = dao.staleAssetIds(appIds, now - ASSET_MAX_AGE_MS, now - EMPTY_ASSET_RETRY_MS)
                 stale.chunked(ASSET_BATCH).forEach { storeAssets(it) }
-            } catch (e: IOException) {
-                Log.d(TAG, redactSteam("Could not refresh Steam art: ${e.message}", apiKey))
             }
+        }
+    }
+
+    private suspend fun logFailures(message: String, apiKey: SteamApiKey? = null, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.d(TAG, redactSteam("$message: ${e.message}", apiKey))
         }
     }
 

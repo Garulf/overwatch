@@ -20,6 +20,9 @@ class InMemorySteamDao : SteamDao {
     private val state = MutableStateFlow(State())
     var clearCount = 0
         private set
+    var failure: RuntimeException? = null
+    var assetFailure: RuntimeException? = null
+    var storedIdFailure: RuntimeException? = null
 
     fun seedGames(profileId: String, steamId: String, games: List<SteamGameEntity>, fetchedAt: Long) {
         state.update { s ->
@@ -41,7 +44,12 @@ class InMemorySteamDao : SteamDao {
 
     override suspend fun fetchedAt(scope: String, listKey: String): Long? = state.value.sync[scope to listKey]
 
-    override suspend fun storedSteamId(profileId: String): String? =
+    override suspend fun storedSteamId(profileId: String): String? {
+        storedIdFailure?.let { throw it }
+        return storedId(profileId)
+    }
+
+    private fun storedId(profileId: String): String? =
         state.value.sync.keys.firstOrNull { it.first == profileId && it.second.startsWith(STEAM_OWNED_PREFIX) }
             ?.second?.removePrefix(STEAM_OWNED_PREFIX)
 
@@ -49,8 +57,14 @@ class InMemorySteamDao : SteamDao {
 
     override suspend fun assets(appId: Int): SteamAssetsEntity? = state.value.assets[appId]
 
-    override suspend fun freshAssetIds(appIds: List<Int>, since: Long): List<Int> =
-        appIds.filter { (state.value.assets[it]?.fetchedAt ?: Long.MIN_VALUE) >= since }
+    override suspend fun freshAssetIds(appIds: List<Int>, since: Long, emptySince: Long): List<Int> {
+        assetFailure?.let { throw it }
+        return appIds.filter {
+            val row = state.value.assets[it] ?: return@filter false
+            val empty = row.capsule == null && row.header == null && row.hero == null && row.logo == null
+            row.fetchedAt >= if (empty) emptySince else since
+        }
+    }
 
     override suspend fun upsertAssets(list: List<SteamAssetsEntity>) {
         state.update { it.copy(assets = it.assets + list.associateBy { a -> a.appId }) }
@@ -61,6 +75,7 @@ class InMemorySteamDao : SteamDao {
     }
 
     override suspend fun insertGames(games: List<SteamGameEntity>) {
+        failure?.let { throw it }
         state.update { it.copy(games = it.games + games.associateBy { g -> g.profileId to g.appId }) }
     }
 
