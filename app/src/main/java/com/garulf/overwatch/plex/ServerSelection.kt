@@ -8,14 +8,24 @@ fun connectionCandidates(resource: PlexResource): List<String> {
     val local = usable.filter { it.local && !it.relay }
     val remote = usable.filter { !it.local && !it.relay }
     val relay = usable.filter { it.relay }
-    return (secureThenPlain(local) + secureThenPlain(remote) + relay.map { it.uri })
+    return (secureThenPlain(local) + secure(remote) + relay.map { it.uri })
         .filter { it.isNotEmpty() }
         .distinct()
 }
 
+private fun secure(connections: List<PlexConnection>): List<String> =
+    connections.map { it.uri }.filter { it.startsWith("https://") }
+
 private fun secureThenPlain(connections: List<PlexConnection>): List<String> =
-    connections.map { it.uri }.filter { it.startsWith("https://") } +
-        connections.map { "http://${it.address}:${it.port}" }
+    secure(connections) +
+        connections.filter { isPrivateAddress(it.address) }.map { "http://${it.address}:${it.port}" }
+
+fun isPrivateAddress(address: String): Boolean {
+    val octets = address.split('.').map { it.toIntOrNull() ?: return false }
+    if (octets.size != 4 || octets.any { it !in 0..255 }) return false
+    val (a, b) = octets
+    return a == 10 || (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 169 && b == 254)
+}
 
 fun PlexResource.toServerConfig(preferredUri: String?): PlexServerConfig =
     PlexServerConfig(clientIdentifier, name, connectionCandidates(this), preferredUri)

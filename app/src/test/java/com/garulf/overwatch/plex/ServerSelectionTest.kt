@@ -26,7 +26,6 @@ class ServerSelectionTest {
                 "https://192-168-1-10.$machineId.plex.direct:32400",
                 "http://192.168.1.10:32400",
                 "https://203-0-113-5.$machineId.plex.direct:32400",
-                "http://203.0.113.5:32400",
                 "https://203-0-113-9.$machineId.plex.direct:8443",
             ),
             connectionCandidates(ownedServers(resources).single()),
@@ -44,6 +43,25 @@ class ServerSelectionTest {
             ),
         )
         assertEquals(listOf("http://192.168.1.10:32400"), connectionCandidates(resource))
+    }
+
+    @Test
+    fun plainHttpOnlyForPrivateAddresses() {
+        val resource = PlexResource(
+            provides = "server",
+            owned = true,
+            connections = listOf(
+                PlexConnection("http", "203.0.113.5", 32400, "http://203.0.113.5:32400", local = true),
+                PlexConnection("http", "169.254.1.2", 32400, "http://169.254.1.2:32400", local = true),
+                PlexConnection("http", "172.20.0.4", 32400, "http://172.20.0.4:32400", local = true),
+                PlexConnection("http", "172.32.0.4", 32400, "http://172.32.0.4:32400", local = true),
+                PlexConnection("http", "10.0.0.2", 32400, "http://10.0.0.2:32400", local = false),
+            ),
+        )
+        assertEquals(
+            listOf("http://169.254.1.2:32400", "http://172.20.0.4:32400"),
+            connectionCandidates(resource),
+        )
     }
 
     @Test
