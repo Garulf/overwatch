@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.garulf.overwatch.ui.LocalProfilePickerOpen
 import com.garulf.overwatch.ui.focusOutline
 import com.garulf.overwatch.ui.modal.ChoiceModal
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -117,7 +119,10 @@ fun <P, A> SplitModals(
     onPick: (P) -> Unit,
     onAction: (A) -> Unit,
 ) {
+    val pickerOpen = LocalProfilePickerOpen.current
     DisposableEffect(modals) { onDispose(modals::reset) }
+    LaunchedEffect(pickerOpen) { if (pickerOpen) modals.reset() }
+    if (pickerOpen) return
     when (modals.open) {
         SplitModal.CHOICES -> ChoiceModal(
             title = choicesTitle,

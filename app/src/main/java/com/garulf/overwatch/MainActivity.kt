@@ -92,6 +92,7 @@ import com.garulf.overwatch.profile.ui.AfterPick
 import com.garulf.overwatch.profile.ui.PickerState
 import com.garulf.overwatch.profile.ui.PickerViewModel
 import com.garulf.overwatch.profile.ui.ProfilePicker
+import com.garulf.overwatch.ui.LocalProfilePickerOpen
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -166,7 +167,10 @@ class MainActivity : ComponentActivity() {
                     val pickerProfiles by pickerViewModel.profiles.collectAsStateWithLifecycle()
                     CompositionLocalProvider(LocalAccent provides person.accent.color) {
                         key(profile.value) {
-                            CompositionLocalProvider(LocalViewModelStoreOwner provides profileStores.owner(profile)) {
+                            CompositionLocalProvider(
+                                LocalViewModelStoreOwner provides profileStores.owner(profile),
+                                LocalProfilePickerOpen provides (pickerState !is PickerState.Hidden),
+                            ) {
                                 DisposableEffect(profile) { onDispose { profileStores.release(profile) } }
                                 ProfileContent(profile, person, pickerOpen = pickerState !is PickerState.Hidden)
                             }

@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.ui.LocalProfilePickerOpen
 import com.garulf.overwatch.ui.PAGE_EDGE
 import com.garulf.overwatch.ui.PageBackground
 import com.garulf.overwatch.ui.StatColumn
@@ -63,6 +64,8 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
     var pickingStreams by remember { mutableStateOf(false) }
     val playFocus = remember { FocusRequester() }
     val modals = rememberSplitModalState()
+    val pickerOpen = LocalProfilePickerOpen.current
+    LaunchedEffect(pickerOpen) { if (pickerOpen) pickingStreams = false }
     var closedPicker by remember { mutableStateOf(false) }
     LaunchedEffect(closedPicker) {
         if (closedPicker) {
@@ -118,7 +121,7 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
             }
         }
         val streams = state.detail?.streams
-        if (pickingStreams && streams != null) {
+        if (pickingStreams && streams != null && !pickerOpen) {
             AudioSubtitlePicker(
                 modifier = Modifier.zIndex(2f),
                 streams = streams,

@@ -32,6 +32,7 @@ import com.garulf.overwatch.gamestream.HostAppArt
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
+import com.garulf.overwatch.ui.LocalProfilePickerOpen
 import com.garulf.overwatch.ui.PAGE_EDGE
 import com.garulf.overwatch.ui.PageBackground
 import com.garulf.overwatch.ui.PageHero
@@ -65,6 +66,8 @@ fun GamePage(viewModel: GameViewModel, imageLoader: ImageLoader, now: () -> Inst
     val playFocus = remember { FocusRequester() }
     val entry = state.entry
     val modals = rememberSplitModalState()
+    val pickerOpen = LocalProfilePickerOpen.current
+    LaunchedEffect(pickerOpen) { if (pickerOpen) viewModel.closeProperties() }
 
     // Registered before the modal's own handler, so an open modal takes Back first.
     BackHandler(enabled = state.showProperties || state.waking) {
@@ -93,7 +96,7 @@ fun GamePage(viewModel: GameViewModel, imageLoader: ImageLoader, now: () -> Inst
         } else {
             MessageBar(state.message, Modifier.align(Alignment.BottomCenter))
         }
-        if (state.showProperties && entry != null) {
+        if (state.showProperties && entry != null && !pickerOpen) {
             val rows = remember(entry) { propertyRows(entry) }
             PropertiesPanel(rows, onClose = viewModel::closeProperties, modifier = Modifier.zIndex(2f))
         }
