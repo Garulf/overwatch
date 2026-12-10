@@ -348,6 +348,15 @@ class BackupServiceTest {
     }
 
     @Test
+    fun version3ImportWithoutAGameHostKeepsThisTvsHost() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        store.updateGameHost { gameHost }
+        val service = service(store, FakeAppPrefStore())
+        service.apply(service.snapshot(false).copy(integrations = IntegrationsSection()))
+        assertEquals(gameHost, store.settings.first().gameHost)
+    }
+
+    @Test
     fun gameDefaultsSurvive() = runBlocking {
         val defaults = FakePlayDefaultStore(
             listOf(PlayDefaultEntity(owner, "steam:440", "MOONLIGHT"), PlayDefaultEntity(owner, "plex:7", "FROM_START")),

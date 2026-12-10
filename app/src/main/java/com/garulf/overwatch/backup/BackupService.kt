@@ -56,9 +56,9 @@ class BackupService(
             if (backup.schemaVersion >= 3) secrets.setSteamApiKey(it.steamApiKey?.let(::parseSteamApiKey))
         }
         val keepsGames = backup.schemaVersion < 3
-        val current = if (keepsGames) settings.settings.first() else null
-        val steamIds = current?.steamIds ?: backup.profiles.mapNotNull { p -> p.steamId?.let(::parseSteamId)?.let { p.id to it } }.toMap()
-        val gameHost = if (keepsGames) current?.gameHost else backup.integrations.gameHost
+        val current = settings.settings.first()
+        val steamIds = if (keepsGames) current.steamIds else backup.profiles.mapNotNull { p -> p.steamId?.let(::parseSteamId)?.let { p.id to it } }.toMap()
+        val gameHost = if (keepsGames) current.gameHost else backup.integrations.gameHost ?: current.gameHost
         with(backup.launcher) {
             settings.replaceAll(location, unit, lowEffects, appsOrder, backup.integrations.plex, steamIds, gameHost)
         }
