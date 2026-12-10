@@ -34,14 +34,15 @@ fun playButtonModel(
     val started = item.viewOffsetMs > 0
     val picks = picks(item, started, caps, suffix)
     val default = picks.firstOrNull { it.option == stored }?.option ?: picks.first().option
-    val verb = if (started && default != PlayOption.FROM_START) "Resume" else "Play"
+    val resuming = started && default != PlayOption.FROM_START
+    val verb = if (resuming) "Resume" else "Play"
     val fromStart = if (default == PlayOption.FROM_START) "from the start " else ""
     return PlayButtonModel(
         label = verb + suffix,
         how = fromStart + "in the Plex app",
         default = default,
         rows = picks + PlayRow.Divider + actions(item, detail),
-        resuming = verb == "Resume",
+        resuming = resuming,
     )
 }
 
@@ -50,7 +51,7 @@ private fun picks(item: PlexItem, started: Boolean, caps: LinkCapabilities, suff
         PlayRow.Pick(
             PlayOption.RESUME,
             (if (started) "Resume" else "Play") + suffix,
-            if (started) formatTimeLeft(item)?.let { "$it left" } else null,
+            if (started) formatTimeLeft(item)?.let { "$it LEFT" } else null,
         ).takeIf { caps.autoplay },
         PlayRow.Pick(PlayOption.FROM_START, "Play from beginning", null)
             .takeIf { started && caps.autoplay && caps.startAt },

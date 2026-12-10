@@ -3,7 +3,6 @@ package com.garulf.overwatch.home
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,24 +19,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -45,7 +41,6 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
-import coil3.compose.rememberAsyncImagePainter
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.plex.PlexArt
@@ -65,19 +60,6 @@ import com.garulf.overwatch.ui.theme.SnapEasing
 private const val FOCUSED_SCALE = 1.02f
 private val artShape = RoundedCornerShape(ART_CORNER)
 private val BANNER_ASPECT = 16f / 9f
-
-private val FOCUS_BORDER = Color.White.copy(alpha = 0.92f)
-
-/** For items whose size never changes: Compose caches the blurred shadow per size. */
-fun Modifier.focusRing(focused: Boolean, shape: Shape = RectangleShape): Modifier =
-    if (!focused) {
-        this
-    } else {
-        this
-            .dropShadow(shape, Shadow(radius = 20.dp, color = Color.Black.copy(alpha = 0.55f), offset = DpOffset(0.dp, 9.dp)))
-            .dropShadow(shape, Shadow(radius = 13.dp, color = Color.White.copy(alpha = 0.2f), spread = 1.5.dp))
-            .border(1.dp, FOCUS_BORDER, shape)
-    }
 
 /** Size and look of one shelf capsule; [tint] colours the hero's banner fallback and the focus glow. */
 data class CapsuleStyle(val width: Dp, val height: Dp, val hero: Boolean, val focused: Boolean, val tint: Color)
@@ -227,17 +209,17 @@ private fun CapsuleFrame(
 /** An app has no portrait art: its banner (or icon) and label sit centred on the card. */
 @Composable
 private fun PortraitAppArt(app: LaunchableApp, imageLoader: ImageLoader) {
-    val icon = rememberAsyncImagePainter(model = app.artKey(ArtKind.ICON), imageLoader = imageLoader)
+    var bannerFailed by remember(app.packageName) { mutableStateOf(false) }
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         AsyncImage(
-            model = app.artKey(ArtKind.BANNER),
+            model = app.artKey(if (bannerFailed) ArtKind.ICON else ArtKind.BANNER),
             contentDescription = null,
             imageLoader = imageLoader,
-            error = icon,
+            onError = { bannerFailed = true },
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxWidth().aspectRatio(BANNER_ASPECT),
         )

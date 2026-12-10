@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +42,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.FOCUS_OUTLINE_COLOR
+import com.garulf.overwatch.ui.FOCUS_OUTLINE_WIDTH
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SnapEasing
 import com.garulf.overwatch.weather.WeatherState
@@ -161,12 +164,15 @@ private fun FocusableSurface(
                 scaleX = scale
                 scaleY = scale
             }
-            .focusRing(focused, shape)
+            .focusBorder(focused, shape)
             .clickable(interactionSource = null, indication = null, onClick = onClick),
     ) {
         content(focused)
     }
 }
+
+private fun Modifier.focusBorder(focused: Boolean, shape: Shape): Modifier =
+    if (focused) border(FOCUS_OUTLINE_WIDTH, FOCUS_OUTLINE_COLOR, shape) else this
 
 @Composable
 private fun Glyph(vector: ImageVector, description: String? = null) {

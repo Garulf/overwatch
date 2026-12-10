@@ -45,7 +45,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-data class BackdropArt(val image: ImageBitmap, val glow: Color)
+data class BackdropArt(val image: ImageBitmap, val glow: Color, val key: Any)
 
 sealed interface BackdropSource {
     val key: Any
@@ -96,7 +96,7 @@ class BackdropArtLoader(
         val baked = bakeBackdrop(blurred, SAMPLE_WIDTH, SAMPLE_HEIGHT)
         sample.setPixels(baked, 0, SAMPLE_WIDTH, 0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT)
         sample.setHasAlpha(false)
-        return BackdropArt(sample.asImageBitmap(), glow)
+        return BackdropArt(sample.asImageBitmap(), glow, source.key)
     }
 
     private suspend fun drawable(key: Any): Drawable? {

@@ -176,7 +176,7 @@ fun HomeScreen(
                 },
                 selectedFocus = capsuleFocus,
                 upFocus = searchFocus,
-                tint = art?.glow ?: OverwatchColors.Pill,
+                tint = art?.takeIf { it.key == backdropSource?.key }?.glow ?: OverwatchColors.Pill,
                 imageLoader = imageLoader,
                 onLaunch = { entry ->
                     viewModel.open(entry) { returnToFirst = true }
