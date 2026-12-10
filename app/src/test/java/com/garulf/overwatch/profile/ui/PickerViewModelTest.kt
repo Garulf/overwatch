@@ -1,0 +1,361 @@
+package com.garulf.overwatch.profile.ui
+
+import com.garulf.overwatch.profile.AccentColor
+import com.garulf.overwatch.profile.AvatarArt
+import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.profile.PinCheck
+import com.garulf.overwatch.profile.PinChecker
+import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.shell.ShellEvent
+import com.garulf.overwatch.shell.ShellState
+import com.garulf.overwatch.shell.reduce
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PickerViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val scope = TestScope(dispatcher)
+
+    private val hash = "pbkdf2-sha256\$10000\$AQIDBAUGBwgJCgsMDQ4PEA\$s+XxWKzEMmVhQgG/QA8ewfWpR5xshANaHnOTCi8IigY"
+    private val owner = profile(OWNER_PROFILE, "Owner", pin = false)
+    private val person = profile(ProfileId("p00000001"), "Test Person", pin = false)
+    private val kid = profile(ProfileId("p00000002"), "Test Kid", pin = true)
+
+    private val profiles = MutableStateFlow(listOf(owner, person, kid))
+    private val active = MutableStateFlow<ProfileId?>(OWNER_PROFILE)
+    private var now = 1_000_000L
+    private var wakeAnswer = false
+
+    private val checks = mutableListOf<Pair<ProfileId, String>>()
+    private var checkResult: suspend () -> PinCheck = { PinCheck.Ok }
+    private val pins = PinChecker { id, pin ->
+        checks += id to pin
+        checkResult()
+    }
+
+    private val switched = mutableListOf<ProfileId>()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun profile(id: ProfileId, name: String, pin: Boolean) =
+        Profile(id, name, AvatarArt.ORBIT, AccentColor.BLUE, if (pin) hash else null, null)
+
+    private fun viewModel(readyTimeoutMs: Long = 800) = PickerViewModel(
+        profiles = profiles,
+        active = active,
+        pins = pins,
+        switchTo = { switched += it },
+        wake = { wakeAnswer },
+        clock = { now },
+        readyTimeoutMs = readyTimeoutMs,
+    ).also { scope.runCurrent() }
+
+    private fun PickerViewModel.settle() = scope.runCurrent()
+
+    private fun PickerViewModel.enter(vararg digits: Int) {
+        digits.forEach { digit(it); settle() }
+    }
+
+    @Test
+    fun pickWithoutPinSwitches() {
+        val vm = viewModel()
+        vm.open()
+        vm.pick(person.id)
+        vm.settle()
+        assertEquals(listOf(person.id), switched)
+        assertEquals(PickerState.Switching(person.id, AfterPick.HOME), vm.state.value)
+        assertTrue(checks.isEmpty())
+    }
+
+    @Test
+    fun pickWithPinAsksPin() {
+        val vm = viewModel()
+        vm.open()
+        vm.pick(kid.id)
+        vm.settle()
+        assertEquals(PickerState.EnteringPin(kid, 0, null, false, true, AfterPick.HOME), vm.state.value)
+        assertTrue(switched.isEmpty())
+    }
+
+    @Test
+    fun fourthDigitChecks() {
+        val vm = viewModel()
+        vm.open()
+        vm.pick(kid.id)
+        vm.enter(1, 2, 3)
+        assertTrue(checks.isEmpty())
+        assertEquals(3, (vm.state.value as PickerState.EnteringPin).digits)
+        vm.enter(4)
+        assertEquals(listOf(kid.id to "1234"), checks)
+        assertEquals(PickerState.Switching(kid.id, AfterPick.HOME), vm.state.value)
+        assertEquals(listOf(kid.id), switched)
+    }
+
+    @Test
+    fun wrongPinShowsMessageAndClears() {
+        checkResult = { PinCheck.Wrong }
+        val vm = viewModel()
+        vm.open()
+        vm.pick(kid.id)
+        vm.enter(0, 0, 0, 0)
+        val state = vm.state.value as PickerState.EnteringPin
+        assertEquals("Wrong PIN.", state.message)
+        assertEquals(0, state.digits)
+        assertFalse(state.busy)
+        assertTrue(switched.isEmpty())
+    }
+
+    @Test
+    fun lockedShowsLockMessage() {
+        checkResult = { PinCheck.Locked(now + 30_000) }
+        val vm = viewModel()
+        vm.open()
+        vm.pick(kid.id)
+        vm.enter(0, 0, 0, 0)
+        val state = vm.state.value as PickerState.EnteringPin
+        assertEquals("Too many tries. Try again in 30 s.", state.message)
+        assertEquals(0, state.digits)
+        vm.enter(1)
+        assertEquals(0, (vm.state.value as PickerState.EnteringPin).digits)
+        now += 30_000
+        vm.enter(1)
+        assertEquals(1, (vm.state.value as PickerState.EnteringPin).digits)
+    }
+
+    @Test
+    fun digitsIgnoredWhileChecking() {
+        val gate = CompletableDeferred<PinCheck>()
+        checkResult = { gate.await() }
+        val vm = viewModel()
+        vm.open()
+        vm.pick(kid.id)
+        vm.enter(1, 2, 3, 4)
+        assertTrue((vm.state.value as PickerState.EnteringPin).busy)
+        vm.enter(5)
+        gate.complete(PinCheck.Wrong)
+        vm.settle()
+        assertEquals(0, (vm.state.value as PickerState.EnteringPin).digits)
+        checkResult = { PinCheck.Wrong }
+        vm.enter(1, 2, 3, 4)
+        assertEquals(listOf("1234", "1234"), checks.map { it.second })
+    }
+
+    @Test
+    fun deleteDigitRemovesTheLastOne() {
+        val vm = viewModel()
+        vm.open()
+        vm.pick(kid.id)
+        vm.enter(1, 2, 3)
+        vm.deleteDigit()
+        vm.settle()
+        assertEquals(2, (vm.state.value as PickerState.EnteringPin).digits)
+        vm.enter(9, 8)
+        assertEquals("1298", checks.single().second)
+    }
+
+    @Test
+    fun digitsNeverInState() {
+        val vm = viewModel()
+        vm.open()
+        vm.pick(kid.id)
+        vm.enter(1, 2, 3)
+        val text = vm.state.value.toString()
+        assertFalse(text, text.contains("123"))
+        assertFalse(text, text.contains("1, 2"))
+    }
+
+    @Test
+    fun pickActiveJustCloses() {
+        active.value = kid.id
+        val vm = viewModel()
+        vm.open()
+        vm.pick(kid.id)
+        vm.settle()
+        assertEquals(PickerState.Hidden, vm.state.value)
+        assertTrue(checks.isEmpty())
+        assertTrue(switched.isEmpty())
+    }
+
+    @Test
+    fun wakeAsksPinEvenForActive() {
+        active.value = kid.id
+        val vm = viewModel()
+        vm.open(dismissible = false, focus = kid.id)
+        vm.pick(kid.id)
+        vm.settle()
+        assertEquals(PickerState.EnteringPin(kid, 0, null, false, false, AfterPick.HOME), vm.state.value)
+    }
+
+    @Test
+    fun pickActiveAfterWakeHidesAtOnce() {
+        active.value = kid.id
+        val vm = viewModel()
+        vm.open(dismissible = false, focus = kid.id)
+        vm.pick(kid.id)
+        vm.enter(1, 2, 3, 4)
+        assertEquals(PickerState.Hidden, vm.state.value)
+        assertTrue(switched.isEmpty())
+    }
+
+    @Test
+    fun backClosesOnlyWhenDismissible() {
+        val vm = viewModel()
+        vm.open(dismissible = false)
+        vm.back()
+        vm.settle()
+        assertEquals(PickerState.Choosing(false, null), vm.state.value)
+        vm.open(dismissible = true)
+        vm.back()
+        vm.settle()
+        assertEquals(PickerState.Hidden, vm.state.value)
+    }
+
+    @Test
+    fun backFromPinReturnsToChoosing() {
+        val vm = viewModel()
+        vm.open(dismissible = false, focus = kid.id)
+        vm.pick(kid.id)
+        vm.enter(1, 2)
+        vm.back()
+        vm.settle()
+        assertEquals(PickerState.Choosing(false, kid.id), vm.state.value)
+        vm.pick(kid.id)
+        vm.enter(5, 6, 7, 8)
+        assertEquals("5678", checks.single().second)
+    }
+
+    @Test
+    fun switchingClosesOnReady() {
+        val vm = viewModel()
+        vm.open()
+        vm.pick(person.id)
+        vm.settle()
+        assertTrue(vm.state.value is PickerState.Switching)
+        vm.homeReady()
+        vm.settle()
+        assertEquals(PickerState.Hidden, vm.state.value)
+    }
+
+    @Test
+    fun switchingClosesAfterTimeout() {
+        val vm = viewModel(readyTimeoutMs = 800)
+        vm.open()
+        vm.pick(person.id)
+        vm.settle()
+        scope.advanceTimeBy(799)
+        scope.runCurrent()
+        assertTrue(vm.state.value is PickerState.Switching)
+        scope.advanceTimeBy(1)
+        scope.runCurrent()
+        assertEquals(PickerState.Hidden, vm.state.value)
+    }
+
+    @Test
+    fun secondPickWhileSwitchingIgnored() {
+        val vm = viewModel()
+        vm.open()
+        vm.pick(person.id)
+        vm.settle()
+        vm.pick(kid.id)
+        vm.settle()
+        assertEquals(listOf(person.id), switched)
+        assertEquals(PickerState.Switching(person.id, AfterPick.HOME), vm.state.value)
+    }
+
+    @Test
+    fun addPersonGoesThroughOwnerThenEmits() {
+        val ownerWithPin = owner.copy(pinHash = hash)
+        profiles.value = listOf(ownerWithPin, person, kid)
+        active.value = person.id
+        val vm = viewModel()
+        val emitted = mutableListOf<AfterPick>()
+        scope.backgroundScope.launch { vm.afterPick.collect { emitted += it } }
+        scope.runCurrent()
+        vm.open()
+        vm.addPerson()
+        vm.settle()
+        assertEquals(PickerState.EnteringPin(ownerWithPin, 0, null, false, true, AfterPick.ADD_PERSON), vm.state.value)
+        vm.enter(1, 2, 3, 4)
+        assertEquals(listOf(OWNER_PROFILE), switched)
+        assertTrue(emitted.isEmpty())
+        vm.homeReady()
+        vm.settle()
+        assertEquals(PickerState.Hidden, vm.state.value)
+        assertEquals(listOf(AfterPick.ADD_PERSON), emitted)
+    }
+
+    @Test
+    fun addPersonAsActiveOwnerEmitsAfterPin() {
+        val ownerWithPin = owner.copy(pinHash = hash)
+        profiles.value = listOf(ownerWithPin, person, kid)
+        val vm = viewModel()
+        val emitted = mutableListOf<AfterPick>()
+        scope.backgroundScope.launch { vm.afterPick.collect { emitted += it } }
+        scope.runCurrent()
+        vm.open()
+        vm.addPerson()
+        vm.enter(1, 2, 3, 4)
+        assertEquals(PickerState.Hidden, vm.state.value)
+        assertTrue(switched.isEmpty())
+        assertEquals(listOf(AfterPick.ADD_PERSON), emitted)
+    }
+
+    @Test
+    fun wakeOpensUndismissible() {
+        wakeAnswer = true
+        val vm = viewModel()
+        vm.checkWake()
+        vm.settle()
+        assertEquals(PickerState.Choosing(false, OWNER_PROFILE), vm.state.value)
+    }
+
+    @Test
+    fun wakeFalseOrVisiblePickerStaysAsIs() {
+        val vm = viewModel()
+        vm.checkWake()
+        vm.settle()
+        assertEquals(PickerState.Hidden, vm.state.value)
+        wakeAnswer = true
+        vm.open(dismissible = true, focus = person.id)
+        vm.checkWake()
+        vm.settle()
+        assertEquals(PickerState.Choosing(true, person.id), vm.state.value)
+    }
+
+    @Test
+    fun homeIntentKeepsWakePicker() {
+        wakeAnswer = true
+        val vm = viewModel()
+        vm.checkWake()
+        vm.settle()
+        val before = vm.state.value
+        reduce(ShellState(), ShellEvent.HomeIntent)
+        vm.settle()
+        assertEquals(before, vm.state.value)
+    }
+}

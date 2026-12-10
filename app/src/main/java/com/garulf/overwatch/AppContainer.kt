@@ -88,6 +88,9 @@ import com.garulf.overwatch.profile.PinHasher
 import com.garulf.overwatch.profile.ProfileEraser
 import com.garulf.overwatch.profile.ProfileRepository
 import com.garulf.overwatch.profile.ProfileSession
+import com.garulf.overwatch.profile.ScreenWatch
+import com.garulf.overwatch.profile.shouldShowPicker
+import com.garulf.overwatch.profile.ui.PickerViewModel
 import com.garulf.overwatch.profile.RoomProfileEraser
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamRefreshWorker
@@ -123,6 +126,7 @@ import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.weather.WeatherRefreshWorker
 import com.garulf.overwatch.weather.WeatherRepository
 import android.os.Build
+import android.provider.Settings
 import java.io.File
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -141,6 +145,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings", corruptionHandler = resetOnCorruption())
 private val Context.secretsDataStore by preferencesDataStore(name = "secrets", corruptionHandler = resetOnCorruption())
@@ -215,6 +221,36 @@ class AppContainer(val context: Context) {
     val secretStore = SecretStore(context.secretsDataStore)
 
     val profileSession = ProfileSession(context.profileSessionDataStore, settingsStore.profiles, applicationScope)
+
+    val screenWatch = ScreenWatch(profileSession::markScreenOff, applicationScope, System::currentTimeMillis)
+
+    private val wakeLock = Mutex()
+
+    fun bootCount(): Int = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
+
+    suspend fun checkWake(): Boolean = wakeLock.withLock {
+        val boots = bootCount()
+        val show = shouldShowPicker(
+            settingsStore.settings.first().pickerRule,
+            settingsStore.profiles.first().size,
+            profileSession.wakeMarks(),
+            boots,
+            System.currentTimeMillis(),
+        )
+        profileSession.clearWakeMarks(boots)
+        show
+    }
+
+    fun pickerViewModelFactory(switchTo: suspend (ProfileId) -> Unit) = PickerViewModel.Factory {
+        PickerViewModel(
+            profiles = settingsStore.profiles,
+            active = profileSession.active,
+            pins = pinGate,
+            switchTo = switchTo,
+            wake = ::checkWake,
+            clock = System::currentTimeMillis,
+        )
+    }
 
     val pinHasher = PinHasher()
 

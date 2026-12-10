@@ -10,6 +10,7 @@ class OverwatchApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.appRepository.refresh()
+        container.screenWatch.register(this)
         container.startBackgroundWork()
     }
 }
