@@ -46,32 +46,26 @@ class PendingUploadDialogsTest {
         connection.disconnect()
     }
 
-    private fun settle() {
-        compose.waitUntil(5_000) { session.uploadedChannels != null || session.uploadedText != null }
-        compose.waitForIdle()
+    private fun waitForText(text: String) {
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
     fun pendingBackupUploadHoldsBackTheChannelDialog() {
-        post("/backup", "{}")
         post("/channels", "UC0000000000000000000001")
-        settle()
-        Thread.sleep(300)
-        compose.waitForIdle()
-        compose.onNodeWithText("This file isn't an Overwatch backup.").assertExists()
+        waitForText("Add 1 YouTube channel to this TV?")
+        post("/backup", "{}")
+        waitForText("This file isn't an Overwatch backup.")
         compose.onNodeWithText("Add 1 YouTube channel to this TV?").assertDoesNotExist()
     }
 
     @Test
     fun channelDialogShowsOnceTheBackupIsAnswered() {
-        post("/backup", "{}")
         post("/channels", "UC0000000000000000000001")
-        settle()
-        Thread.sleep(300)
-        compose.waitForIdle()
+        waitForText("Add 1 YouTube channel to this TV?")
+        post("/backup", "{}")
+        waitForText("This file isn't an Overwatch backup.")
         session.clearUpload()
-        compose.waitUntil(5_000) {
-            compose.onAllNodesWithText("Add 1 YouTube channel to this TV?").fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForText("Add 1 YouTube channel to this TV?")
     }
 }
