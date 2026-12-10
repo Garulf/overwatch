@@ -2,6 +2,8 @@ package com.garulf.overwatch.youtube
 
 const val MAX_CHANNELS = 200
 
+fun channelCountLabel(count: Int): String = if (count == 1) "1 channel" else "$count channels"
+
 @JvmInline
 value class ChannelId(val value: String)
 

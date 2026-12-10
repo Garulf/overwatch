@@ -16,7 +16,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import com.garulf.overwatch.ui.formatStatDate
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.youtube.channelCountLabel
 import com.garulf.overwatch.youtube.looksLikeHandle
+import com.garulf.overwatch.youtube.play.YOUTUBE_NOT_INSTALLED_MESSAGE
 import com.garulf.overwatch.youtube.parseChannelId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -66,7 +68,6 @@ private const val CHANNEL_LIMIT = "This TV has 200 channels already. Remove one 
 private const val ENTRY_TITLE = "Channel ID or link"
 private const val ENTRY_HINT =
     "A channel ID starts with UC and is 24 characters. On a computer, find it on the channel's page: About, Share channel, Copy channel ID."
-private const val NOT_INSTALLED = "YouTube isn't installed on this TV."
 
 internal fun checkChannelEntry(text: String): ChannelEntryCheck {
     val id = parseChannelId(text)
@@ -89,7 +90,7 @@ internal fun youtubeSubtitle(status: YouTubeStatus, channelCount: Int): String =
     YouTubeStatus.Loading -> "Checking YouTube..."
     YouTubeStatus.Unreachable -> "YouTube unreachable"
     is YouTubeStatus.Ready -> {
-        val count = if (channelCount == 1) "1 channel" else "$channelCount channels"
+        val count = channelCountLabel(channelCount)
         if (status.failing > 0) "$count · ${status.failing} couldn't be updated" else count
     }
 }
@@ -185,7 +186,7 @@ internal fun YouTubeIntegration(actions: YouTubeActions) {
     }
     SettingRow(title = "Refresh now", onClick = actions.refresh)
     val installed = remember(expanded) { actions.youtubeInstalled() }
-    InfoRow(if (installed) "YouTube app: installed" else NOT_INSTALLED)
+    InfoRow(if (installed) "YouTube app: installed" else YOUTUBE_NOT_INSTALLED_MESSAGE)
 
     val now = remember(channels) { Instant.now() }
     val zone = remember { ZoneId.systemDefault() }
