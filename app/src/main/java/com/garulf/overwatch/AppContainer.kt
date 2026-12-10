@@ -91,6 +91,8 @@ import com.garulf.overwatch.youtube.YouTubeFeedClient
 import com.garulf.overwatch.youtube.youtubeHttpClient
 import com.garulf.overwatch.youtube.YouTubeRefreshWorker
 import com.garulf.overwatch.youtube.YouTubeRepository
+import com.garulf.overwatch.youtube.play.AndroidVideoStarter
+import com.garulf.overwatch.youtube.play.VideoLauncher
 import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
@@ -387,6 +389,14 @@ class AppContainer(val context: Context) {
             starter = AndroidGameIntentStarter(context),
             recorder = database.launchDao()::recordLaunch,
             findGame = { key, profile -> gameLibrary.game(key, profile).first() },
+            clock = Instant::now,
+        )
+    }
+
+    val videoLauncher by lazy {
+        VideoLauncher(
+            starter = AndroidVideoStarter(context::startActivity),
+            recorder = database.launchDao()::recordLaunch,
             clock = Instant::now,
         )
     }
