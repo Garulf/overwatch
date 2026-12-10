@@ -1,0 +1,267 @@
+package com.garulf.overwatch.household.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.tv.material3.Text
+import coil3.ImageLoader
+import coil3.compose.AsyncImage
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.profile.ui.AvatarTile
+import com.garulf.overwatch.ui.ART_CORNER
+import com.garulf.overwatch.ui.ProgressBar
+import com.garulf.overwatch.ui.consumeLeft
+import com.garulf.overwatch.ui.focusOutline
+import com.garulf.overwatch.ui.isFirstColumn
+import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.LocalAccent
+import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.color
+
+private const val FOCUS_ATTEMPTS = 20
+private const val COLUMNS = 2
+private val SCREEN_EDGE = 27.dp
+private val CARD_WIDTH = 443.dp
+private val CARD_HEIGHT = 118.dp
+private val AVATAR_SIZE = 94.dp
+private val AVATAR_FRAME = 2.dp
+private val ART_WIDTH = 160.dp
+private val ART_HEIGHT = 90.dp
+private val CARD_COLOR = Color(0xFF21303E)
+private val TAG_COLOR = Color(0xFF34475A)
+private val TAG_TEXT = Color(0xFFCFE0EE)
+private val LIVE_COLOR = Color(0xFF7DCB5C)
+
+fun householdCardTag(id: ProfileId) = "household-card-${id.value}"
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun HouseholdScreen(
+    viewModel: HouseholdViewModel,
+    imageLoader: ImageLoader,
+    overlayOpen: Boolean,
+    onOpenMenu: () -> Unit,
+    onPickProfile: (ProfileId) -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val rows = state.rows.orEmpty()
+    var lastFocusedKey by remember { mutableStateOf<String?>(null) }
+    val restoreFocus = remember { FocusRequester() }
+    val overlayOpenNow by rememberUpdatedState(overlayOpen)
+    var screenHasFocus by remember { mutableStateOf(false) }
+    var userMoved by remember { mutableStateOf(false) }
+    val target = remember(rows, lastFocusedKey) { rows.firstOrNull { it.key == lastFocusedKey }?.key ?: rows.firstOrNull()?.key }
+    val hasTarget = target != null
+
+    LaunchedEffect(hasTarget) {
+        if (!hasTarget) return@LaunchedEffect
+        repeat(FOCUS_ATTEMPTS) {
+            withFrameNanos {}
+            if (overlayOpenNow || userMoved || screenHasFocus) return@LaunchedEffect
+            if (restoreFocus.requestFocusIfAttached()) return@LaunchedEffect
+        }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) userMoved = true; false }
+            .onFocusChanged { screenHasFocus = it.hasFocus }
+            .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
+            .focusGroup(),
+    ) {
+        Header()
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(COLUMNS),
+            contentPadding = PaddingValues(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 8.dp, bottom = 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.5.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, _ -> "household" }) { index, row ->
+                HouseholdCard(
+                    row = row,
+                    imageLoader = imageLoader,
+                    onClick = { if (!row.isYou()) onPickProfile(row.profile.id) },
+                    onFocused = { lastFocusedKey = row.key },
+                    modifier = Modifier
+                        .then(if (row.key == target) Modifier.focusRequester(restoreFocus) else Modifier)
+                        .onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { isFirstColumn(index, COLUMNS) }) },
+                )
+            }
+            if (rows.isNotEmpty()) {
+                item(key = "household:notes", span = { GridItemSpan(maxLineSpan) }, contentType = "notes") {
+                    Notes(state.partial, state.alone)
+                }
+            }
+        }
+    }
+}
+
+private fun HouseholdRow.isYou() = tag == "YOU"
+
+@Composable
+private fun Header() {
+    Column(Modifier.padding(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 24.dp, bottom = 8.dp)) {
+        Text(text = HOUSEHOLD_TITLE, color = OverwatchColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(text = HOUSEHOLD_SUBTITLE, color = OverwatchColors.Muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun Notes(partial: Boolean, alone: Boolean) {
+    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(text = HOUSEHOLD_NOTE, color = OverwatchColors.Muted, fontSize = 9.sp)
+        if (partial) Text(text = HOUSEHOLD_PARTIAL, color = OverwatchColors.Muted, fontSize = 9.sp)
+        if (alone) Text(text = HOUSEHOLD_ALONE, color = OverwatchColors.Muted, fontSize = 9.sp)
+    }
+}
+
+@Composable
+private fun HouseholdCard(
+    row: HouseholdRow,
+    imageLoader: ImageLoader,
+    onClick: () -> Unit,
+    onFocused: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val accent = row.profile.accent.color
+    Row(
+        modifier
+            .testTag(householdCardTag(row.profile.id))
+            .width(CARD_WIDTH)
+            .height(CARD_HEIGHT)
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .focusOutline(focused)
+            .background(CARD_COLOR, RoundedCornerShape(ART_CORNER))
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(AVATAR_SIZE).border(AVATAR_FRAME, accent, RoundedCornerShape(ART_CORNER)).padding(AVATAR_FRAME)) {
+            AvatarTile(row.profile, AVATAR_SIZE - AVATAR_FRAME * 2)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            NameRow(row)
+            Status(row)
+            Text(text = row.line, color = OverwatchColors.Text, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            row.sub?.let { Text(text = it, color = OverwatchColors.Muted, fontSize = 9.sp, maxLines = 1) }
+        }
+        row.art?.let { Art(row, imageLoader, accent) }
+    }
+}
+
+@Composable
+private fun NameRow(row: HouseholdRow) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = row.profile.name,
+            color = OverwatchColors.Text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        row.tag?.let {
+            Text(
+                text = it,
+                color = TAG_TEXT,
+                fontSize = 7.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .padding(start = 6.dp)
+                    .background(TAG_COLOR, RoundedCornerShape(ART_CORNER))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Status(row: HouseholdRow) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+        if (row.live) {
+            Box(Modifier.size(4.dp).clip(CircleShape).background(LIVE_COLOR))
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(
+            text = row.status,
+            color = if (row.live) LIVE_COLOR else OverwatchColors.Muted,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun Art(row: HouseholdRow, imageLoader: ImageLoader, accent: Color) {
+    Box(Modifier.size(ART_WIDTH, ART_HEIGHT).background(OverwatchColors.Deep)) {
+        AsyncImage(
+            model = row.art,
+            contentDescription = null,
+            imageLoader = imageLoader,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        row.progress?.let {
+            CompositionLocalProvider(LocalAccent provides accent) {
+                ProgressBar(it, Modifier.align(Alignment.BottomStart))
+            }
+        }
+    }
+}

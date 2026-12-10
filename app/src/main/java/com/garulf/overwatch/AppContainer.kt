@@ -59,6 +59,7 @@ import com.garulf.overwatch.household.HouseholdRepository
 import com.garulf.overwatch.household.LastLaunch
 import com.garulf.overwatch.household.LaunchTitles
 import com.garulf.overwatch.household.launchTitle
+import com.garulf.overwatch.household.ui.HouseholdViewModel
 import com.garulf.overwatch.plex.ConnectionProber
 import com.garulf.overwatch.plex.HttpServerProbe
 import com.garulf.overwatch.plex.clearPlexForEveryProfile
@@ -685,6 +686,10 @@ class AppContainer(val context: Context) {
             launcher = gameLauncher,
             pairedHostId = pairingStore.pairing.map { it?.hostUniqueId },
         )
+    }
+
+    fun householdViewModelFactory(profile: ProfileId) = HouseholdViewModel.Factory {
+        HouseholdViewModel(profile = profile, repository = householdRepository)
     }
 
     fun youtubeViewModelFactory(profile: ProfileId) = YouTubeViewModel.Factory {

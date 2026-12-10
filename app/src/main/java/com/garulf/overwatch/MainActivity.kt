@@ -31,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garulf.overwatch.games.ui.GamePage
 import com.garulf.overwatch.games.ui.GamesScreen
 import com.garulf.overwatch.youtube.ui.YouTubeScreen
+import com.garulf.overwatch.household.ui.HouseholdScreen
 import com.garulf.overwatch.plex.ui.DetailsPage
 import com.garulf.overwatch.plex.ui.ShowPage
 import com.garulf.overwatch.plex.ui.LibraryScreen
@@ -288,6 +289,15 @@ class MainActivity : ComponentActivity() {
                         overlayOpen = overlayOpen,
                         onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
                         onAddChannels = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
+                    )
+                },
+                household = { overlayOpen ->
+                    HouseholdScreen(
+                        viewModel = viewModel(key = "household", factory = container.householdViewModelFactory(profile)),
+                        imageLoader = container.imageLoader,
+                        overlayOpen = overlayOpen,
+                        onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
+                        onPickProfile = { id -> pickerViewModel.open(dismissible = true, focus = id) },
                     )
                 },
                 pickerOpen = pickerOpen,
