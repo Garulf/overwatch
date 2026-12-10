@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -113,24 +112,18 @@ fun <P, A> SplitModals(
     onPick: (P) -> Unit,
     onAction: (A) -> Unit,
 ) {
-    val focusManager = LocalFocusManager.current
-    // The modal's focus group refuses to release focus, so it is cleared by force before the opener asks for it.
-    val closeModal = {
-        focusManager.clearFocus(force = true)
-        modals.close()
-    }
     when (modals.open) {
         SplitModal.CHOICES -> ChoiceModal(
             title = choicesTitle,
             groups = listOf(ui.pickRows()),
-            onChoose = { closeModal(); onPick(it) },
-            onDismiss = closeModal,
+            onChoose = { modals.close(); onPick(it) },
+            onDismiss = modals::close,
         )
         SplitModal.ACTIONS -> ChoiceModal(
             title = itemTitle,
             groups = ui.actionGroups(),
-            onChoose = { closeModal(); onAction(it) },
-            onDismiss = closeModal,
+            onChoose = { modals.close(); onAction(it) },
+            onDismiss = modals::close,
         )
         null -> Unit
     }
