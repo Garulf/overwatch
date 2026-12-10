@@ -128,4 +128,14 @@ class YouTubeScreenFocusTest {
         press(Key.DirectionCenter)
         assertEquals(1, addChannelTaps)
     }
+
+    @Test
+    fun firstOpenWaitsForTheListingAndLandsOnTheNewestVideo() {
+        val library = FakeYouTube(null, YouTubeStatus.Loading)
+        render(library)
+        library.videoList.value = videos
+        library.status.value = YouTubeStatus.Ready(0)
+        compose.waitForIdle()
+        compose.onNodeWithTag(videoTag("v0000000001")).assertIsFocused()
+    }
 }

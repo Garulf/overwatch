@@ -50,6 +50,7 @@ import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.youtube.VideoFilter
+import com.garulf.overwatch.youtube.channelCountLabel
 import com.garulf.overwatch.youtube.YouTubeStatus
 import com.garulf.overwatch.youtube.itemKey
 
@@ -104,7 +105,9 @@ private fun Uploads(
     val hasTarget = target != null
     val openMenu = { restorePoint.id = lastFocusedKey; onOpenMenu() }
 
-    LaunchedEffect(hasTarget) {
+    val listingLoaded = state.cards != null || state.status != YouTubeStatus.Loading
+    LaunchedEffect(hasTarget, listingLoaded) {
+        if (!listingLoaded) return@LaunchedEffect
         repeat(FOCUS_ATTEMPTS) {
             withFrameNanos {}
             if (overlayOpenNow || screenHasFocus) return@LaunchedEffect
@@ -206,8 +209,6 @@ private fun Header(
 }
 
 fun pillTag(filter: VideoFilter) = "youtube-pill-${filter.name}"
-
-fun channelCountLabel(count: Int): String = if (count == 1) "1 channel" else "$count channels"
 
 @Composable
 private fun NotSetUp(onAddChannels: () -> Unit, onOpenMenu: () -> Unit) {
