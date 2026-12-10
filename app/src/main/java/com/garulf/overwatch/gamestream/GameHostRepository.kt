@@ -186,8 +186,8 @@ class GameHostRepository(
     override suspend fun refreshApps(maxAgeMs: Long) {
         logFailures("Could not refresh the host apps") {
             val host = source.first() ?: return@logFailures
-            val paired = pairing.first() ?: return@logFailures
             refreshLock.withLock {
+                val paired = pairing.first() ?: return@withLock
                 val fetched = dao.fetchedAt(paired.hostUniqueId, HOST_APPS_KEY)
                 if (fetched != null && clock() - fetched < maxAgeMs) return@withLock
                 val listed = api.appList(host, paired)

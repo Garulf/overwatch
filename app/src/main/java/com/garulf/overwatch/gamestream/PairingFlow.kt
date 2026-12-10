@@ -1,5 +1,6 @@
 package com.garulf.overwatch.gamestream
 
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +30,7 @@ class PairingFlow(
     private val updateHost: suspend ((GameHostConfig?) -> GameHostConfig?) -> Unit,
     private val scope: CoroutineScope,
     private val newPin: () -> String = ::newPin,
-    private val clock: () -> Long = System::currentTimeMillis,
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val mutableState = MutableStateFlow<PairingState>(PairingState.Idle)
     val state: StateFlow<PairingState> = mutableState.asStateFlow()
@@ -93,15 +94,24 @@ class PairingFlow(
 
     private suspend fun complete(result: PairResult.Paired) {
         store.savePairing(result.pairing)
-        updateHost { current ->
-            current?.copy(
-                name = result.info.hostname.ifEmpty { current.name },
-                uniqueId = result.info.uniqueId,
-                mac = result.info.mac ?: current.mac,
-                httpsPort = result.info.httpsPort,
-            )
-        }
+        learnHost(result.info)
         host.refreshApps(0)
+    }
+
+    private suspend fun learnHost(info: ServerInfo) {
+        try {
+            updateHost { current ->
+                current?.copy(
+                    name = info.hostname.ifEmpty { current.name },
+                    uniqueId = info.uniqueId,
+                    mac = info.mac ?: current.mac,
+                    httpsPort = info.httpsPort,
+                )
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Could not record the paired host (${e::class.java.simpleName})")
+        }
     }
 
     private fun failedCopy(name: String) = "Pairing with $name failed."
