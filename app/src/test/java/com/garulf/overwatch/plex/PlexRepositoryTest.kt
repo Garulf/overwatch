@@ -524,12 +524,16 @@ class PlexRepositoryTest {
     )
 
     private val session = PlexSession(1002, "Test Show", 1, 2, 600_000, 1_800_000, "Test TV", false, null)
-    private val ownerLink = PlexUserLink(1001, "test-uuid-1", "Test Owner", true)
 
     @Test
     fun sessionsUseAccountServerToken() = runTest {
         val env = Env().apply { reachable += lan; sessions = listOf(session) }
-        val account = PlexAccount(config(), secrets, links = mapOf(profile.value to ownerLink, kid.value to kidLink), profileTokens = mapOf(kid.value to kidTokens))
+        val ownerTokens = PlexProfileTokens("test-uuid-3", "test-user-token-3", "test-server-token-3")
+        val account = PlexAccount(
+            config(), secrets,
+            links = mapOf(profile.value to PlexUserLink(1003, "test-uuid-3", "Test Other", false), kid.value to kidLink),
+            profileTokens = mapOf(profile.value to ownerTokens, kid.value to kidTokens),
+        )
         val h = harness(account, env = env)
         assertEquals(listOf(session), h.repository.sessions())
         assertEquals(listOf("test-server-token"), env.tokensUsed.distinct())

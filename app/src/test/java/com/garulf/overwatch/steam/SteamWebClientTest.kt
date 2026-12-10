@@ -6,6 +6,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -53,7 +54,7 @@ class SteamWebClientTest {
     @Test
     fun ownedGamesQueryPinned() = runTest {
         owned()
-        val url = server.takeRequest().requestUrl!!
+        val url = server.takeRequest(5, TimeUnit.SECONDS)!!.requestUrl!!
         assertEquals("/IPlayerService/GetOwnedGames/v1/", url.encodedPath)
         assertEquals(
             mapOf(
@@ -68,7 +69,7 @@ class SteamWebClientTest {
     fun recentQueryPinned() = runTest {
         enqueue(fixture("recent.json"))
         client.recentlyPlayed(key, steamId)
-        val url = server.takeRequest().requestUrl!!
+        val url = server.takeRequest(5, TimeUnit.SECONDS)!!.requestUrl!!
         assertEquals("/IPlayerService/GetRecentlyPlayedGames/v1/", url.encodedPath)
         assertEquals(
             mapOf("key" to key.value, "steamid" to steamId, "count" to "0", "format" to "json"),
@@ -80,16 +81,16 @@ class SteamWebClientTest {
     fun keyOnlyInPlayerServiceAndSummariesQueries() = runTest {
         enqueue(fixture("store-items.json"))
         client.assets(listOf(440))
-        val request = server.takeRequest()
+        val request = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("/IStoreBrowseService/GetItems/v1/", request.requestUrl?.encodedPath)
         assertFalse(request.requestLine.contains(key.value))
         assertNull(request.requestUrl?.queryParameter("key"))
         owned()
-        val player = server.takeRequest()
+        val player = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertTrue(player.headers.names().none { player.getHeader(it)!!.contains(key.value) })
         enqueue(fixture("summaries.json"))
         client.summaries(key, listOf(steamId))
-        val summaries = server.takeRequest()
+        val summaries = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("/ISteamUser/GetPlayerSummaries/v2/", summaries.requestUrl?.encodedPath)
         assertEquals(key.value, summaries.requestUrl?.queryParameter("key"))
         assertTrue(summaries.headers.names().none { summaries.getHeader(it)!!.contains(key.value) })
@@ -100,7 +101,7 @@ class SteamWebClientTest {
         enqueue(fixture("summaries.json"))
         val ids = listOf("76561198000000001", "76561198000000002")
         val result = client.summaries(key, ids)
-        val url = server.takeRequest().requestUrl!!
+        val url = server.takeRequest(5, TimeUnit.SECONDS)!!.requestUrl!!
         assertEquals("/ISteamUser/GetPlayerSummaries/v2/", url.encodedPath)
         assertEquals(
             mapOf("key" to key.value, "steamids" to ids.joinToString(","), "format" to "json"),
@@ -183,7 +184,7 @@ class SteamWebClientTest {
     fun assetsInputJsonPinned() = runTest {
         enqueue(fixture("store-items.json"))
         client.assets(listOf(440, 620))
-        val input = server.takeRequest().requestUrl!!.queryParameter("input_json")!!
+        val input = server.takeRequest(5, TimeUnit.SECONDS)!!.requestUrl!!.queryParameter("input_json")!!
         val expected = buildJsonObject {
             put("ids", buildJsonArray {
                 add(buildJsonObject { put("appid", 440) })

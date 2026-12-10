@@ -55,4 +55,12 @@ class SteamDaoTest {
         assertEquals(20L, dao.fetchedAt("owner", "steam:owned:76561198000000002"))
         assertEquals(listOf(2), dao.observeGames("owner").first().map { it.appId })
     }
+
+    @Test
+    fun gameNameIsPerProfile() = runBlocking {
+        dao.replaceGames("owner", "76561198000000001", listOf(game("owner", 1)), 10)
+        assertEquals("Game 1", dao.gameName("owner", 1))
+        assertNull(dao.gameName("guest", 1))
+        assertNull(dao.gameName("owner", 2))
+    }
 }

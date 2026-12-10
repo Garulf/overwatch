@@ -67,4 +67,13 @@ class PlexDaoTest {
         assertNull(cache.observeList("owner", ListKeys.CONTINUE).first())
         assertNull(cache.observeItem("owner", "a").first())
     }
+
+    @Test
+    fun titleOfReadsTheStoredItem() = runBlocking {
+        cache.replaceList("owner", ListKeys.CONTINUE, listOf(item("a")), 1)
+        val row = db.plexDao().titleOf("a")
+        assertEquals("Title a", row?.title)
+        assertEquals(PlexKind.MOVIE, row?.kind)
+        assertNull(db.plexDao().titleOf("missing"))
+    }
 }

@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -69,5 +70,12 @@ class YouTubeDaoTest {
         assertEquals(listOf("v2"), dao.observeVideos(listOf("a", "b")).first().map { it.videoId })
         dao.pruneExcept(emptyList())
         assertTrue(dao.channels(listOf("a", "b")).isEmpty())
+    }
+
+    @Test
+    fun videoTitleReadsTheStoredVideo() = runBlocking {
+        dao.replaceVideos("a", "A", listOf(video("v1", "a", 10)), 100)
+        assertEquals("Title v1", dao.videoTitle("v1"))
+        assertNull(dao.videoTitle("missing"))
     }
 }

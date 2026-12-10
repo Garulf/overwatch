@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -43,5 +44,15 @@ class LaunchDaoTest {
         val stat = dao.observe("owner").first().single()
         assertEquals(2, stat.launchCount)
         assertEquals(250L, stat.lastLaunchedAt)
+    }
+
+    @Test
+    fun latestIsTheMostRecentLaunchOfThatProfile() = runBlocking {
+        val dao = db.launchDao()
+        dao.recordLaunch("owner", "app:pkg.a", 100)
+        dao.recordLaunch("owner", "plex:7", 300)
+        dao.recordLaunch("guest", "steam:440", 500)
+        assertEquals("plex:7", dao.latest("owner")?.itemKey)
+        assertNull(dao.latest("nobody"))
     }
 }
