@@ -28,7 +28,7 @@ class GameStreamPairingTest {
     private val host = GameHostConfig("192.168.1.20", "testhost")
     private val steps = listOf("getservercert", "clientchallenge", "serverchallengeresp", "clientpairingsecret", "pairchallenge")
 
-    private fun pairing(fake: FakePairingHost) = GameStreamPairing(fake, { identity })
+    private fun pairing(fake: GameStreamApi) = GameStreamPairing(fake, { identity })
 
     private fun pair(fake: FakePairingHost, pin: String = "1234") = runBlocking { pairing(fake).pair(host, pin) }
 
@@ -56,6 +56,26 @@ class GameStreamPairingTest {
         val fake = FakePairingHost(pin = "9999")
         assertEquals(PairResult.WrongPin, pair(fake))
         assertFalse(fake.calls.any { it.step == "clientpairingsecret" })
+    }
+
+    @Test
+    fun wrongClientProofFails() {
+        val fake = FakePairingHost()
+        val tampering = object : GameStreamApi by fake {
+            override suspend fun pair(host: GameHostConfig, params: List<Pair<String, String>>, httpsWith: Pairing?, waitForPin: Boolean) =
+                fake.pair(host, params.map { (name, value) -> name to if (name == "serverchallengeresp") flipFirstByte(value) else value }, httpsWith, waitForPin)
+        }
+        assertEquals(PairResult.Failed("clientpairingsecret"), runBlocking { pairing(tampering).pair(host, "1234") })
+    }
+
+    private fun flipFirstByte(hex: String) = "%02x".format(hex.substring(0, 2).toInt(16) xor 0xFF) + hex.substring(2)
+
+    @Test
+    fun pairChallengeUsesTheHttpsPortFromServerInfo() {
+        val fake = FakePairingHost(httpsPort = 47990)
+        assertTrue(pair(fake) is PairResult.Paired)
+        assertEquals(47990, fake.hostsByStep.getValue("pairchallenge").httpsPort)
+        assertEquals(47984, fake.hostsByStep.getValue("getservercert").httpsPort)
     }
 
     @Test

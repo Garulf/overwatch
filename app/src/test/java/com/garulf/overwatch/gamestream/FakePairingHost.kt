@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import okhttp3.tls.HeldCertificate
 import okhttp3.tls.decodeCertificatePem
 import java.io.IOException
+import java.security.MessageDigest
 import java.security.SecureRandom
 
 class FakePairingHost(
@@ -14,6 +15,7 @@ class FakePairingHost(
     private val reachable: Boolean = true,
     private val emptyPlaincert: Boolean = false,
     private val holdAtPinWait: CompletableDeferred<Unit>? = null,
+    private val httpsPort: Int = 47984,
 ) : GameStreamApi {
     data class Call(val step: String, val https: Boolean, val thread: String)
 
@@ -21,6 +23,7 @@ class FakePairingHost(
     var httpsPairing: Pairing? = null
     var enteredPinWait = CompletableDeferred<Unit>()
     val infoCalls = mutableListOf<String>()
+    val hostsByStep = mutableMapOf<String, GameHostConfig>()
 
     private val sha256 = (appVersion.substringBefore('.').toInt()) >= 7
     private val random = SecureRandom()
@@ -30,13 +33,14 @@ class FakePairingHost(
     private val serverChallenge = ByteArray(16).also { random.nextBytes(it) }
     private val serverSecret = ByteArray(16).also { random.nextBytes(it) }
     private lateinit var clientSignature: ByteArray
+    private lateinit var clientProof: ByteArray
 
     val serverPem: String get() = serverCert.certificatePem()
 
     override suspend fun serverInfo(host: GameHostConfig, pairing: Pairing?): ServerInfo {
         if (!reachable) throw IOException("no route")
         return ServerInfo(
-            hostname = "testhost", uniqueId = UNIQUE_ID, appVersion = appVersion, httpsPort = 47984,
+            hostname = "testhost", uniqueId = UNIQUE_ID, appVersion = appVersion, httpsPort = httpsPort,
             mac = "00:11:22:33:44:55", localIp = "192.168.1.20", paired = false, currentGame = null, busy = false,
         )
     }
@@ -54,6 +58,7 @@ class FakePairingHost(
         val values = params.toMap()
         val step = values["phrase"] ?: params.first().first
         calls += Call(step, httpsWith != null, Thread.currentThread().name)
+        hostsByStep[step] = host
         if (httpsWith != null) httpsPairing = httpsWith
         return when (step) {
             "getservercert" -> getServerCert(values, waitForPin)
@@ -84,7 +89,7 @@ class FakePairingHost(
     }
 
     private fun serverChallengeResponse(encrypted: String): PairResponse {
-        aesEcbDecrypt(key, encrypted.hexToBytes())
+        clientProof = aesEcbDecrypt(key, encrypted.hexToBytes())
         val secret = serverSecret + signSha256(signingCert.keyPair.private, serverSecret)
         return reply(true, "pairingsecret" to secret.toHex())
     }
@@ -93,7 +98,9 @@ class FakePairingHost(
         val bytes = hex.hexToBytes()
         val secret = bytes.copyOfRange(0, 16)
         val signed = verifySha256(clientCertPem.decodeCertificatePem(), secret, bytes.copyOfRange(16, bytes.size))
-        return reply(signed)
+        val expectedProof = pairingHash(sha256, serverChallenge, clientSignature, secret)
+        val proofMatches = MessageDigest.isEqual(clientProof.copyOf(expectedProof.size), expectedProof)
+        return reply(signed && proofMatches)
     }
 
     private fun reply(paired: Boolean, vararg extra: Pair<String, String>) =

@@ -111,7 +111,7 @@ class GameStreamPairing(
 
             onStep(STEP_PAIR_CHALLENGE)
             val pairing = Pairing(info.uniqueId, serverPem)
-            val confirmed = io { api.pair(host, listOf("phrase" to STEP_PAIR_CHALLENGE), httpsWith = pairing) }
+            val confirmed = io { api.pair(host.copy(httpsPort = info.httpsPort), listOf("phrase" to STEP_PAIR_CHALLENGE), httpsWith = pairing) }
             if (!confirmed.paired) throw StepFailed(STEP_PAIR_CHALLENGE)
             return PairResult.Paired(pairing, info)
         }
