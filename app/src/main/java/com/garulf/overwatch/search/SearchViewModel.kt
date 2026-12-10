@@ -21,7 +21,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -53,7 +55,7 @@ class SearchViewModel(
 
     val query: StateFlow<String> = queryText
 
-    val results: StateFlow<List<SearchResult>> = combine(apps, movies, shows, games, queryText) { appList, movieList, showList, gameList, text ->
+    val results: StateFlow<List<SearchResult>> = combine(apps, movies, shows, games.catch { emit(null) }.onStart { emit(null) }, queryText) { appList, movieList, showList, gameList, text ->
         rank(text, appList.orEmpty(), movieList.orEmpty() + showList.orEmpty(), gameList.orEmpty())
     }.flowOn(rankDispatcher)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), emptyList())

@@ -12,7 +12,10 @@ import com.garulf.overwatch.shell.ShellState
 import com.garulf.overwatch.shell.reduce
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -47,13 +50,13 @@ class SearchViewModelTest {
     private fun TestScope.viewModel(
         movies: List<PlexItem>? = listOf(movie),
         shows: List<PlexItem>? = listOf(show),
-        games: List<GameEntry>? = emptyList(),
+        games: Flow<List<GameEntry>?> = MutableStateFlow(emptyList()),
     ): SearchViewModel {
         val viewModel = SearchViewModel(
             apps = MutableStateFlow(listOf(maps)),
             movies = MutableStateFlow(movies),
             shows = MutableStateFlow(shows),
-            games = MutableStateFlow(games),
+            games = games,
             launchApp = { error("not launched") },
             openPage = { opened += it },
             rankDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -104,7 +107,7 @@ class SearchViewModelTest {
 
     @Test
     fun openingGamePushesGamePage() = runTest {
-        val viewModel = viewModel(games = listOf(steamEntry(620, name = "Portal 2")))
+        val viewModel = viewModel(games = MutableStateFlow(listOf(steamEntry(620, name = "Portal 2"))))
         viewModel.setQuery("portal")
         advanceUntilIdle()
         viewModel.open(viewModel.results.value.single() as SearchResult.Game)
@@ -113,9 +116,25 @@ class SearchViewModelTest {
 
     @Test
     fun missingGamesDoNotHideOtherResults() = runTest {
-        val viewModel = viewModel(games = null)
+        val viewModel = viewModel(games = MutableStateFlow(null))
         viewModel.setQuery("mad")
         advanceUntilIdle()
         assertEquals(1, viewModel.results.value.size)
+    }
+
+    @Test
+    fun throwingGamesFlowKeepsAppAndPlexResults() = runTest {
+        val viewModel = viewModel(games = flow { error("room is gone") })
+        viewModel.setQuery("ma")
+        advanceUntilIdle()
+        assertEquals(listOf("plex:20", "app:pkg.maps", "plex:10"), viewModel.results.value.map { it.key })
+    }
+
+    @Test
+    fun silentGamesFlowDoesNotHoldBackResults() = runTest {
+        val viewModel = viewModel(games = flow { awaitCancellation() })
+        viewModel.setQuery("ma")
+        advanceUntilIdle()
+        assertEquals(3, viewModel.results.value.size)
     }
 }

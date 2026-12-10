@@ -55,7 +55,7 @@ import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
-private const val PLACEHOLDER = "Search apps and Plex"
+private const val PLACEHOLDER = "Search apps, Plex and games"
 private const val NO_MATCH = "No matches"
 private const val GAME_LABEL = "GAME"
 
