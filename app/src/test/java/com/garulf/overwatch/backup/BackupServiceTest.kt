@@ -9,8 +9,13 @@ import com.garulf.overwatch.plex.play.PlayDefaultEntry
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.AvatarArt
+import com.garulf.overwatch.plex.PlexProfileTokens
+import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.PickerRule
+import com.garulf.overwatch.profile.PlexUserLink
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.profile.StoredProfile
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.plex.PlexServerConfig
 import com.garulf.overwatch.settings.PlexSecrets
@@ -31,7 +36,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -58,14 +62,26 @@ class BackupServiceTest {
         prefs: AppPrefStore,
         secrets: SecretStore = secretStore(dataStore(folder.root, "unused-secrets")),
         playDefaults: PlayDefaultStore = FakePlayDefaultStore(),
+        eraser: RecordingEraser = RecordingEraser(),
     ) =
-        BackupService(store, secrets, prefs, playDefaults, deviceName = { "Test TV" }, clock = { Instant.parse("2026-12-08T18:05:00Z") })
+        BackupService(store, secrets, prefs, playDefaults, eraser, deviceName = { "Test TV" }, clock = { Instant.parse("2026-12-08T18:05:00Z") })
 
-    private suspend fun seedGuest(store: com.garulf.overwatch.settings.SettingsStore) {
+    private val person = "p00000001"
+    private val otherPerson = "p00000002"
+    private val fixtureHash = "pbkdf2-sha256\$10000\$AQIDBAUGBwgJCgsMDQ4PEA\$s+XxWKzEMmVhQgG/QA8ewfWpR5xshANaHnOTCi8IigY"
+    private val kidLink = PlexUserLink(1002, "test-uuid-2", "Test Kid", false)
+
+    private suspend fun seedPerson(
+        store: com.garulf.overwatch.settings.SettingsStore,
+        id: String = person,
+        name: String = "Test Person",
+    ) {
         store.updateProfiles {
-            it + Profile(ProfileId("guest"), "Guest", AvatarArt.SUN, AccentColor.GREEN, pinHash = null, plexUser = null)
+            it + Profile(ProfileId(id), name, AvatarArt.SUN, AccentColor.ORANGE, pinHash = null, plexUser = null)
         }
     }
+
+    private fun section(id: String, name: String? = null) = ProfileSection(id, emptyList(), name = name)
 
     @Test
     fun roundTripRestoresEverything() = runBlocking {
@@ -133,12 +149,12 @@ class BackupServiceTest {
     }
 
     @Test
-    fun snapshotIncludesProfilesThatOnlyHavePlayDefaults() = runBlocking {
-        val defaults = FakePlayDefaultStore(listOf(PlayDefaultEntity("guest", "plex:2", "RESUME")))
+    fun snapshotIncludesProfilesThatOnlyHavePlayDefaultsForListedProfile() = runBlocking {
+        val defaults = FakePlayDefaultStore(listOf(PlayDefaultEntity(person, "plex:2", "RESUME")))
         val store = settingsStore(dataStore(folder.root, "a"))
-        seedGuest(store)
+        seedPerson(store)
         val snapshot = service(store, FakeAppPrefStore(), playDefaults = defaults).snapshot(false)
-        assertEquals(listOf(PlayDefaultEntry("plex:2", "RESUME")), snapshot.profiles.single { it.id == "guest" }.playDefaults)
+        assertEquals(listOf(PlayDefaultEntry("plex:2", "RESUME")), snapshot.profiles.single { it.id == person }.playDefaults)
     }
 
     @Test
@@ -146,6 +162,11 @@ class BackupServiceTest {
         val json = """{"id":"owner","apps":[]}"""
         assertEquals(emptyList<PlayDefaultEntry>(), Json.decodeFromString(ProfileSection.serializer(), json).playDefaults)
     }
+
+    private val sampleProfiles = listOf(
+        StoredProfile("owner", "Owner", "ORBIT", "BLUE"),
+        StoredProfile(person, "Test Person", "SUN", "ORANGE", fixtureHash, kidLink),
+    )
 
     private val sampleValues: Map<Preferences.Key<*>, Any> = mapOf(
         Pair(SettingsKeys.LOCATION_JSON, Json.encodeToString(GeoLocation.serializer(), chicago)),
@@ -156,12 +177,21 @@ class BackupServiceTest {
         Pair(SettingsKeys.STEAM_IDS_JSON, Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), mapOf("owner" to steamId))),
         Pair(SettingsKeys.GAME_HOST_JSON, Json.encodeToString(GameHostConfig.serializer(), gameHost)),
         Pair(SettingsKeys.YOUTUBE_CHANNELS_JSON, Json.encodeToString(channelsSerializer, mapOf("owner" to listOf(channelOne, channelTwo)))),
+        Pair(SettingsKeys.PROFILES_JSON, Json.encodeToString(ListSerializer(StoredProfile.serializer()), sampleProfiles)),
+        Pair(SettingsKeys.PICKER_RULE, PickerRule.EVERY_WAKE.name),
     )
 
     private val secretSamples: Map<Preferences.Key<*>, String> = mapOf(
         Pair(SecretKeys.PLEX_ACCOUNT_TOKEN, "test-account-token"),
         Pair(SecretKeys.PLEX_SERVER_TOKEN, "test-server-token"),
         Pair(SecretKeys.STEAM_API_KEY, zeroKey),
+        Pair(
+            SecretKeys.PLEX_PROFILE_TOKENS_JSON,
+            Json.encodeToString(
+                MapSerializer(String.serializer(), PlexProfileTokens.serializer()),
+                mapOf(person to PlexProfileTokens("test-uuid-2", "test-user-token", "test-server-token-2")),
+            ),
+        ),
     )
 
     @Test
@@ -173,7 +203,6 @@ class BackupServiceTest {
     }
 
     @Test
-    @Ignore("Task 2b")
     fun everySettingsKeyIsCovered() = runBlocking {
         assertEquals(SettingsKeys.all.toSet(), sampleValues.keys)
         val a = dataStore(folder.root, "a")
@@ -200,13 +229,14 @@ class BackupServiceTest {
     }
 
     @Test
-    @Ignore("Task 2b")
     fun everySecretKeyIsCovered() = runBlocking {
         assertEquals(SecretKeys.all.toSet(), secretSamples.keys)
         val a = dataStore(folder.root, "sa")
         val b = dataStore(folder.root, "sb")
         a.edit { prefs -> secretSamples.forEach { (key, value) -> prefs[key as Preferences.Key<String>] = value } }
-        val snapshot = service(settingsStore(dataStore(folder.root, "x")), FakeAppPrefStore(), secretStore(a)).snapshot(true)
+        val listed = dataStore(folder.root, "x")
+        listed.edit { it[SettingsKeys.PROFILES_JSON] = sampleValues[SettingsKeys.PROFILES_JSON] as String }
+        val snapshot = service(settingsStore(listed), FakeAppPrefStore(), secretStore(a)).snapshot(true)
 
         service(settingsStore(dataStore(folder.root, "y")), FakeAppPrefStore(), secretStore(b)).apply(snapshot)
 
@@ -262,9 +292,12 @@ class BackupServiceTest {
 
     @Test
     fun secretsSectionToStringRedacts() {
-        val text = SecretsSection("test-account-token", "test-server-token").toString()
+        val tokens = mapOf(person to PlexProfileTokens("test-uuid-2", "test-user-token", "test-server-token-2"))
+        val text = SecretsSection("test-account-token", "test-server-token", plexProfileTokens = tokens).toString()
         assertFalse(text.contains("test-account-token"))
         assertFalse(text.contains("test-server-token"))
+        assertFalse(text.contains("test-user-token"))
+        assertTrue(text.contains("plexProfileTokens=***"))
     }
 
     @Test
@@ -334,12 +367,12 @@ class BackupServiceTest {
     }
 
     @Test
-    fun guestOnlySteamIdIsExported() = runBlocking {
+    fun steamIdIsExportedForListedProfile() = runBlocking {
         val store = settingsStore(dataStore(folder.root, "a"))
-        seedGuest(store)
-        store.setSteamId(ProfileId("guest"), "76561198000000002")
+        seedPerson(store)
+        store.setSteamId(ProfileId(person), "76561198000000002")
         val snapshot = service(store, FakeAppPrefStore()).snapshot(false)
-        assertEquals("76561198000000002", snapshot.profiles.single { it.id == "guest" }.steamId)
+        assertEquals("76561198000000002", snapshot.profiles.single { it.id == person }.steamId)
     }
 
     @Test
@@ -377,21 +410,21 @@ class BackupServiceTest {
     }
 
     @Test
-    fun channelsTravelInProfileSection() = runBlocking {
+    fun channelsTravelInProfileSectionForListedProfile() = runBlocking {
         val store = settingsStore(dataStore(folder.root, "a"))
         store.updateYouTubeChannels(ProfileId(owner)) { listOf(channelOne, channelTwo) }
-        seedGuest(store)
-        store.updateYouTubeChannels(ProfileId("guest")) { listOf(channelTwo) }
+        seedPerson(store)
+        store.updateYouTubeChannels(ProfileId(person)) { listOf(channelTwo) }
         val service = service(store, FakeAppPrefStore())
         val snapshot = service.snapshot(false)
         assertEquals(listOf(channelOne, channelTwo), snapshot.profiles.single { it.id == owner }.youtubeChannels)
-        assertEquals(listOf(channelTwo), snapshot.profiles.single { it.id == "guest" }.youtubeChannels)
+        assertEquals(listOf(channelTwo), snapshot.profiles.single { it.id == person }.youtubeChannels)
 
         store.updateYouTubeChannels(ProfileId(owner)) { emptyList() }
-        store.updateYouTubeChannels(ProfileId("guest")) { emptyList() }
+        store.updateYouTubeChannels(ProfileId(person)) { emptyList() }
         service.apply(snapshot)
         assertEquals(
-            mapOf(owner to listOf(channelOne, channelTwo), "guest" to listOf(channelTwo)),
+            mapOf(owner to listOf(channelOne, channelTwo), person to listOf(channelTwo)),
             store.settings.first().youtubeChannels,
         )
     }
@@ -413,10 +446,12 @@ class BackupServiceTest {
     fun version4ImportReplacesChannels() = runBlocking {
         val store = settingsStore(dataStore(folder.root, "a"))
         store.updateYouTubeChannels(ProfileId(owner)) { listOf(channelOne) }
-        store.updateYouTubeChannels(ProfileId("guest")) { listOf(channelOne) }
+        seedPerson(store)
+        store.updateYouTubeChannels(ProfileId(person)) { listOf(channelOne) }
         val service = service(store, FakeAppPrefStore())
         val v4 = service.snapshot(false).copy(
-            profiles = listOf(ProfileSection(owner, emptyList(), youtubeChannels = listOf(channelTwo)), ProfileSection("guest", emptyList())),
+            schemaVersion = 4,
+            profiles = listOf(ProfileSection(owner, emptyList(), youtubeChannels = listOf(channelTwo)), ProfileSection(person, emptyList())),
         )
         service.apply(v4)
         assertEquals(mapOf(owner to listOf(channelTwo)), store.settings.first().youtubeChannels)
@@ -425,18 +460,20 @@ class BackupServiceTest {
     @Test
     fun invalidImportedChannelsDropped() = runBlocking {
         val store = settingsStore(dataStore(folder.root, "a"))
+        seedPerson(store)
         val service = service(store, FakeAppPrefStore())
         val many = (1..205).map { "UC" + it.toString().padStart(22, '0') }
         val bad = service.snapshot(false).copy(
+            schemaVersion = 4,
             profiles = listOf(
                 ProfileSection(owner, emptyList(), youtubeChannels = listOf("nope", channelOne, channelOne, "@handle")),
-                ProfileSection("guest", emptyList(), youtubeChannels = many),
+                ProfileSection(person, emptyList(), youtubeChannels = many),
             ),
         )
         service.apply(bad)
         val saved = store.settings.first().youtubeChannels
         assertEquals(listOf(channelOne), saved[owner])
-        assertEquals(many.take(200), saved["guest"])
+        assertEquals(many.take(200), saved[person])
     }
 
     @Test
@@ -463,6 +500,200 @@ class BackupServiceTest {
         )
         service(settingsStore(dataStore(folder.root, "b")), prefs).apply(backup)
         assertEquals(listOf(AppPref(owner, "not.installed.app", true, false, 0)), prefs.prefs)
+    }
+
+    private suspend fun seedTwoPeople(store: com.garulf.overwatch.settings.SettingsStore) {
+        seedPerson(store)
+        seedPerson(store, otherPerson, "Test Kid")
+    }
+
+    @Test
+    fun profilesTravelWithNamesAvatarsAccentsAndHashes() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        store.updateProfiles { it + Profile(ProfileId(person), "Test Person", AvatarArt.SUN, AccentColor.ORANGE, fixtureHash, kidLink) }
+        store.setPickerRule(PickerRule.ON_DEMAND)
+        val service = service(store, FakeAppPrefStore())
+        val snapshot = service.snapshot(false)
+        val section = snapshot.profiles.single { it.id == person }
+        assertEquals(listOf(owner, person), snapshot.profiles.map { it.id })
+        assertEquals(Triple("Test Person", "SUN", "ORANGE"), Triple(section.name, section.avatar, section.accent))
+        assertEquals(fixtureHash, section.pinHash)
+        assertEquals(kidLink, section.plexUser)
+        assertEquals("ON_DEMAND", snapshot.launcher.pickerRule)
+
+        store.updateProfiles { listOf(OWNER_SEED) }
+        store.setPickerRule(PickerRule.AFTER_30_MIN)
+        service.apply(BackupCodec.decode(BackupCodec.encode(snapshot)).let { (it as DecodeResult.Ok).backup })
+        val restored = store.settings.first()
+        assertEquals(snapshot.profiles.map { it.id }, restored.profiles.map { it.id.value })
+        assertEquals(Profile(ProfileId(person), "Test Person", AvatarArt.SUN, AccentColor.ORANGE, fixtureHash, kidLink), restored.profiles[1])
+        assertEquals(PickerRule.ON_DEMAND, restored.pickerRule)
+    }
+
+    @Test
+    fun version5ImportRemovesMissingProfiles() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        seedTwoPeople(store)
+        val eraser = RecordingEraser()
+        val service = service(store, FakeAppPrefStore(), eraser = eraser)
+        val file = service.snapshot(false).let { it.copy(profiles = it.profiles.filter { s -> s.id != otherPerson }) }
+        service.apply(file)
+        assertEquals(listOf(otherPerson), eraser.erased)
+        assertEquals(listOf(owner, person), store.settings.first().profiles.map { it.id.value })
+    }
+
+    @Test
+    fun version5ImportWithoutOwnerSeedsOwner() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        val service = service(store, FakeAppPrefStore())
+        service.apply(service.snapshot(false).copy(profiles = listOf(section(person, "Test Person"))))
+        val profiles = store.settings.first().profiles
+        assertEquals(OWNER_SEED, profiles[0])
+        assertEquals(listOf(owner, person), profiles.map { it.id.value })
+    }
+
+    @Test
+    fun version5CapsAndDedups() = runBlocking {
+        val ids = (1..8).map { "p0000000$it" }
+        val sections = ids.map { section(it, "Name $it") } + section(ids.first(), "Duplicate")
+        assertEquals(9, sections.size)
+        val store = settingsStore(dataStore(folder.root, "a"))
+        val service = service(store, FakeAppPrefStore())
+        service.apply(service.snapshot(false).copy(profiles = sections))
+        val profiles = store.settings.first().profiles
+        assertEquals(6, profiles.size)
+        assertEquals(listOf(owner) + ids.take(5), profiles.map { it.id.value })
+        assertEquals("Name p00000001", profiles[1].name)
+    }
+
+    @Test
+    fun badProfileIdsDropped() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        val service = service(store, FakeAppPrefStore())
+        val sections = listOf(
+            section("guest", "Guest"),
+            section("P00000001", "Upper"),
+            section("p0000001", "Short"),
+            section(otherPerson, "   "),
+            section("p00000003", "A name that is far too long to keep"),
+        )
+        service.apply(service.snapshot(false).copy(profiles = sections))
+        val profiles = store.settings.first().profiles
+        assertEquals(listOf(owner, otherPerson, "p00000003"), profiles.map { it.id.value })
+        assertEquals(otherPerson, profiles[1].name)
+        assertEquals("A name that is far t", profiles[2].name)
+    }
+
+    @Test
+    fun version4ImportKeepsOtherProfiles() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        seedPerson(store)
+        store.setSteamId(ProfileId(person), "76561198000000002")
+        store.updateYouTubeChannels(ProfileId(person)) { listOf(channelTwo) }
+        store.setSteamId(ProfileId(owner), "76561198000000003")
+        val personPref = AppPref(person, "plex", pinned = true, hidden = false, pinOrder = 1)
+        val personDefault = PlayDefaultEntity(person, "plex:2", "RESUME")
+        val prefs = FakeAppPrefStore(listOf(personPref, AppPref(owner, "old", pinned = true, hidden = false, pinOrder = 0)))
+        val defaults = FakePlayDefaultStore(listOf(personDefault))
+        val eraser = RecordingEraser()
+        val service = service(store, prefs, playDefaults = defaults, eraser = eraser)
+        val v4 = service.snapshot(false).copy(
+            schemaVersion = 4,
+            profiles = listOf(
+                ProfileSection(
+                    owner,
+                    listOf(AppPrefEntry("new", true, false, 0)),
+                    steamId = steamId,
+                    youtubeChannels = listOf(channelOne),
+                ),
+            ),
+        )
+        service.apply(v4)
+        val after = store.settings.first()
+        assertEquals(listOf(owner, person), after.profiles.map { it.id.value })
+        assertEquals(mapOf(owner to steamId, person to "76561198000000002"), after.steamIds)
+        assertEquals(mapOf(owner to listOf(channelOne), person to listOf(channelTwo)), after.youtubeChannels)
+        assertEquals(setOf(AppPref(owner, "new", true, false, 0), personPref), prefs.prefs.toSet())
+        assertEquals(listOf(personDefault), defaults.defaults)
+        assertEquals(emptyList<String>(), eraser.erased)
+    }
+
+    @Test
+    fun version4IgnoresUnknownProfileIds() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        val prefs = FakeAppPrefStore()
+        val service = service(store, prefs)
+        val v4 = service.snapshot(false).copy(
+            schemaVersion = 4,
+            profiles = listOf(
+                ProfileSection(owner, emptyList()),
+                ProfileSection(otherPerson, listOf(AppPrefEntry("x", true, false, 0)), steamId = steamId, youtubeChannels = listOf(channelOne)),
+            ),
+        )
+        service.apply(v4)
+        val after = store.settings.first()
+        assertEquals(listOf(owner), after.profiles.map { it.id.value })
+        assertEquals(emptyMap<String, String>(), after.steamIds)
+        assertEquals(emptyMap<String, List<String>>(), after.youtubeChannels)
+        assertEquals(emptyList<AppPref>(), prefs.prefs)
+    }
+
+    @Test
+    fun orphanRowsNotExported() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        store.setSteamId(ProfileId("ghost"), steamId)
+        store.updateYouTubeChannels(ProfileId("ghost")) { listOf(channelOne) }
+        val prefs = FakeAppPrefStore(listOf(AppPref("ghost", "plex", true, false, 0)))
+        val defaults = FakePlayDefaultStore(listOf(PlayDefaultEntity("ghost", "plex:7", "RESUME")))
+        val snapshot = service(store, prefs, playDefaults = defaults).snapshot(false)
+        assertEquals(listOf(owner), snapshot.profiles.map { it.id })
+        assertEquals(emptyList<AppPrefEntry>(), snapshot.profiles.single().apps)
+        assertFalse(BackupCodec.encode(snapshot).contains("ghost"))
+    }
+
+    @Test
+    fun profileTokensOnlyWithSwitch() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        seedPerson(store)
+        val secrets = secretStore(dataStore(folder.root, "k"))
+        val tokens = PlexProfileTokens("test-uuid-2", "test-user-token", "test-server-token-2")
+        secrets.updatePlexProfileTokens { mapOf(person to tokens, "ghost" to tokens) }
+        val service = service(store, FakeAppPrefStore(), secrets)
+        val without = service.snapshot(false)
+        assertNull(without.secrets)
+        assertFalse(BackupCodec.encode(without).contains("test-user-token"))
+        assertEquals(mapOf(person to tokens), service.snapshot(true).secrets?.plexProfileTokens)
+    }
+
+    @Test
+    fun importWithoutSecretsKeepsProfileTokens() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        seedPerson(store)
+        val secrets = secretStore(dataStore(folder.root, "k"))
+        val tokens = PlexProfileTokens("test-uuid-2", "test-user-token", "test-server-token-2")
+        secrets.updatePlexProfileTokens { mapOf(person to tokens) }
+        val service = service(store, FakeAppPrefStore(), secrets)
+        service.apply(service.snapshot(false))
+        assertEquals(mapOf(person to tokens), secrets.plexProfileTokens.first())
+    }
+
+    @Test
+    fun version4SecretsKeepProfileTokens() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        seedPerson(store)
+        val secrets = secretStore(dataStore(folder.root, "k"))
+        val tokens = PlexProfileTokens("test-uuid-2", "test-user-token", "test-server-token-2")
+        secrets.updatePlexProfileTokens { mapOf(person to tokens) }
+        val service = service(store, FakeAppPrefStore(), secrets)
+        service.apply(service.snapshot(true).copy(schemaVersion = 4, secrets = SecretsSection("a", "b")))
+        assertEquals(mapOf(person to tokens), secrets.plexProfileTokens.first())
+    }
+
+    @Test
+    fun importedProfilesNameFallbackUsesIdCutToTwenty() {
+        assertEquals("p00000001", importedProfiles(listOf(section(person)))[1].name)
+        assertEquals(listOf(OWNER_SEED), importedProfiles(listOf(section("nope"))))
+        assertEquals("X", importedProfiles(listOf(section(person, " X ")))[1].name)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.garulf.overwatch.backup
 
+import com.garulf.overwatch.profile.isPinHash
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
@@ -28,9 +29,15 @@ object BackupCodec {
         when {
             version > BACKUP_SCHEMA_VERSION -> DecodeResult.TooNew(version)
             version < 1 -> DecodeResult.Invalid("bad schemaVersion $version")
-            else -> DecodeResult.Ok(json.decodeFromJsonElement(BackupFile.serializer(), root))
+            else -> {
+                val backup = json.decodeFromJsonElement(BackupFile.serializer(), root)
+                if (backup.hasBadPinHash()) DecodeResult.Invalid("bad PIN hash") else DecodeResult.Ok(backup)
+            }
         }
     } catch (e: Exception) {
         DecodeResult.Invalid(e.message ?: "unreadable")
     }
 }
+
+private fun BackupFile.hasBadPinHash(): Boolean =
+    schemaVersion >= 5 && profiles.any { section -> section.pinHash?.let { !isPinHash(it) } == true }

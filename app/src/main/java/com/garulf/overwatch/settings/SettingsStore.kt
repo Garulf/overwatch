@@ -170,6 +170,8 @@ class SettingsStore(
         steamIds: Map<String, String>,
         gameHost: GameHostConfig?,
         youtubeChannels: Map<String, List<String>>,
+        profiles: List<Profile>,
+        pickerRule: PickerRule,
     ) {
         dataStore.edit { prefs ->
             if (location == null) {
@@ -184,6 +186,8 @@ class SettingsStore(
             prefs.writeSteamIds(steamIds)
             prefs.writeGameHost(gameHost)
             prefs.writeYouTubeChannels(youtubeChannels)
+            prefs[SettingsKeys.PROFILES_JSON] = Json.encodeToString(profilesSerializer, normalizeProfiles(profiles).map { it.toStored() })
+            prefs[SettingsKeys.PICKER_RULE] = pickerRule.name
         }
     }
 

@@ -50,3 +50,11 @@ fun dataStore(dir: File, name: String): DataStore<Preferences> =
 fun secretStore(dataStore: DataStore<Preferences>) = SecretStore(dataStore)
 
 fun settingsStore(dataStore: DataStore<Preferences>) = SettingsStore(dataStore, TemperatureUnit.FAHRENHEIT)
+
+class RecordingEraser : com.garulf.overwatch.profile.ProfileEraser {
+    val erased = mutableListOf<String>()
+
+    override suspend fun erase(id: com.garulf.overwatch.profile.ProfileId) {
+        erased += id.value
+    }
+}

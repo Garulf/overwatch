@@ -1,5 +1,5 @@
 {
-    "schemaVersion": 4,
+    "schemaVersion": 5,
     "exportedAt": "2026-01-01T12:00:00Z",
     "device": "ExampleTV",
     "launcher": {
@@ -17,6 +17,9 @@
     "profiles": [
         {
             "id": "owner",
+            "name": "Owner",
+            "avatar": "ORBIT",
+            "accent": "BLUE",
             "steamId": "STEAMID64_PLACEHOLDER",
             "youtubeChannels": [
                 "CHANNEL_ID_PLACEHOLDER"

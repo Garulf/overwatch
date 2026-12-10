@@ -4,7 +4,14 @@ import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.toEntity
 import com.garulf.overwatch.plex.play.toEntry
+import com.garulf.overwatch.profile.MAX_NAME_LENGTH
 import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.profile.PickerRule
+import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.profile.ProfileEraser
+import com.garulf.overwatch.profile.StoredProfile
+import com.garulf.overwatch.profile.normalizeProfiles
+import com.garulf.overwatch.profile.toProfile
 import com.garulf.overwatch.settings.PlexSecrets
 import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SettingsStore
@@ -19,11 +26,23 @@ interface AppPrefStore {
     suspend fun replaceProfile(profileId: String, prefs: List<AppPref>)
 }
 
+private val importableId = Regex("^p[0-9a-f]{8}$")
+
+internal fun importedProfiles(sections: List<ProfileSection>): List<Profile> =
+    normalizeProfiles(
+        sections.filter { it.id == OWNER_PROFILE.value || importableId.matches(it.id) }.mapNotNull { section ->
+            val name = section.name?.trim()?.take(MAX_NAME_LENGTH)?.ifBlank { null } ?: section.id.take(MAX_NAME_LENGTH)
+            StoredProfile(section.id, name, section.avatar.orEmpty(), section.accent.orEmpty(), section.pinHash, section.plexUser)
+                .toProfile()
+        },
+    )
+
 class BackupService(
     private val settings: SettingsStore,
     private val secrets: SecretStore,
     private val appPrefs: AppPrefStore,
     private val playDefaults: PlayDefaultStore,
+    private val eraser: ProfileEraser,
     private val deviceName: () -> String,
     private val clock: () -> Instant,
 ) {
@@ -31,53 +50,91 @@ class BackupService(
         val current = settings.settings.first()
         val byProfile = appPrefs.all().groupBy { it.profileId }
         val defaultsByProfile = playDefaults.all().groupBy { it.profileId }
-        val profileIds = (byProfile.keys + defaultsByProfile.keys + current.steamIds.keys + current.youtubeChannels.keys + OWNER_PROFILE.value).sorted()
+        val listed = current.profiles.map { it.id.value }.toSet()
         return BackupFile(
             schemaVersion = BACKUP_SCHEMA_VERSION,
             exportedAt = clock().toString(),
             device = deviceName(),
-            launcher = LauncherSection(current.location, current.unit, current.lowEffects, current.appsOrder),
-            profiles = profileIds.map { id ->
+            launcher = LauncherSection(current.location, current.unit, current.lowEffects, current.appsOrder, current.pickerRule.name),
+            profiles = current.profiles.map { profile ->
+                val id = profile.id.value
                 ProfileSection(
                     id,
                     byProfile[id].orEmpty().sortedBy { it.packageName }.map(::toEntry),
                     defaultsByProfile[id].orEmpty().map { it.toEntry() }.sortedBy { it.itemKey },
                     current.steamIds[id],
                     current.youtubeChannels[id].orEmpty(),
+                    profile.name,
+                    profile.avatar.name,
+                    profile.accent.name,
+                    profile.pinHash,
+                    profile.plexUser,
                 )
             },
             integrations = IntegrationsSection(current.plexServer, current.gameHost),
-            secrets = if (includeSecrets) secretsSection() else null,
+            secrets = if (includeSecrets) secretsSection(listed) else null,
         )
     }
 
     suspend fun apply(backup: BackupFile) {
-        backup.secrets?.let {
-            settings.setPlexServer(null)
-            secrets.setPlex(it.toPlexSecrets())
-            if (backup.schemaVersion >= 3) secrets.setSteamApiKey(it.steamApiKey?.let(::parseSteamApiKey))
-        }
-        val keepsGames = backup.schemaVersion < 3
         val current = settings.settings.first()
-        val steamIds = if (keepsGames) current.steamIds else backup.profiles.mapNotNull { p -> p.steamId?.let(::parseSteamId)?.let { p.id to it } }.toMap()
-        val gameHost = if (keepsGames) current.gameHost else backup.integrations.gameHost ?: current.gameHost
+        val incoming = if (backup.schemaVersion >= 5) importedProfiles(backup.profiles) else null
+        val profiles = incoming ?: current.profiles
+        val listedIds = profiles.map { it.id.value }.toSet()
+        val sections = backup.profiles.filter { it.id in listedIds }.distinctBy { it.id }
+        applySecrets(backup, listedIds)
+        if (incoming != null) {
+            current.profiles.filter { it.id.value !in listedIds }.forEach { eraser.erase(it.id) }
+        }
+        val replaced = sections.map { it.id }.toSet()
+        val steamIds = if (backup.schemaVersion < 3) {
+            current.steamIds
+        } else {
+            (if (incoming != null) emptyMap() else current.steamIds.filterKeys { it !in replaced }) +
+                sections.mapNotNull { p -> p.steamId?.let(::parseSteamId)?.let { p.id to it } }
+        }
+        val gameHost = if (backup.schemaVersion < 3) current.gameHost else backup.integrations.gameHost ?: current.gameHost
         val youtubeChannels = if (backup.schemaVersion < 4) {
             current.youtubeChannels
         } else {
-            backup.profiles.associate { it.id to sanitizeChannels(it.youtubeChannels) }.filterValues { it.isNotEmpty() }
+            (if (incoming != null) emptyMap() else current.youtubeChannels.filterKeys { it !in replaced }) +
+                sections.associate { it.id to sanitizeChannels(it.youtubeChannels) }.filterValues { it.isNotEmpty() }
+        }
+        val pickerRule = if (incoming != null) {
+            PickerRule.entries.firstOrNull { it.name == backup.launcher.pickerRule } ?: PickerRule.AFTER_30_MIN
+        } else {
+            current.pickerRule
         }
         with(backup.launcher) {
-            settings.replaceAll(location, unit, lowEffects, appsOrder, backup.integrations.plex, steamIds, gameHost, youtubeChannels)
+            settings.replaceAll(
+                location, unit, lowEffects, appsOrder, backup.integrations.plex, steamIds, gameHost, youtubeChannels,
+                profiles, pickerRule,
+            )
         }
-        backup.profiles.forEach { profile ->
+        sections.forEach { profile ->
             appPrefs.replaceProfile(profile.id, profile.apps.map { toPref(profile.id, it) })
             playDefaults.replaceProfile(profile.id, profile.playDefaults.map { it.toEntity(profile.id) })
         }
     }
 
-    private suspend fun secretsSection(): SecretsSection {
+    private suspend fun applySecrets(backup: BackupFile, listedIds: Set<String>) {
+        val section = backup.secrets ?: return
+        settings.setPlexServer(null)
+        secrets.setPlex(section.toPlexSecrets())
+        if (backup.schemaVersion >= 3) secrets.setSteamApiKey(section.steamApiKey?.let(::parseSteamApiKey))
+        if (backup.schemaVersion >= 5) {
+            secrets.updatePlexProfileTokens { section.plexProfileTokens.filterKeys { it in listedIds } }
+        }
+    }
+
+    private suspend fun secretsSection(listedIds: Set<String>): SecretsSection {
         val plex = secrets.plex.first()
-        return SecretsSection(plex?.accountToken, plex?.serverToken, secrets.steamApiKey.first()?.value)
+        return SecretsSection(
+            plex?.accountToken,
+            plex?.serverToken,
+            secrets.steamApiKey.first()?.value,
+            secrets.plexProfileTokens.first().filterKeys { it in listedIds },
+        )
     }
 
     private fun SecretsSection.toPlexSecrets(): PlexSecrets? {

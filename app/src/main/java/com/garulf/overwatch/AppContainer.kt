@@ -217,7 +217,7 @@ class AppContainer(val context: Context) {
     val backupManager by lazy {
         BackupManager(
             service = BackupService(
-                settingsStore, secretStore, database.appPrefDao(), playDefaults, deviceName, Instant::now,
+                settingsStore, secretStore, database.appPrefDao(), playDefaults, profileEraser, deviceName, Instant::now,
             ),
             folder = BackupFolder(
                 dir = context.getExternalFilesDir("backups") ?: File(context.filesDir, "backups"),

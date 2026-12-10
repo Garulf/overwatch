@@ -21,14 +21,16 @@ data class BackupSummary(
     val gameHost: String?,
     val steamIdCount: Int,
     val youtubeChannelCount: Int,
+    val people: List<String>,
 )
 
 fun summarize(b: BackupFile): BackupSummary {
     val apps = b.profiles.flatMap { it.apps }
+    val people = if (b.schemaVersion >= 5) importedProfiles(b.profiles) else emptyList()
     return BackupSummary(
         device = b.device,
         exportedAt = b.exportedAt,
-        profileCount = b.profiles.size,
+        profileCount = if (b.schemaVersion >= 5) people.size else b.profiles.size,
         pinnedCount = apps.count { it.pinned },
         hiddenCount = apps.count { it.hidden },
         location = b.launcher.location?.displayLabel(),
@@ -38,6 +40,7 @@ fun summarize(b: BackupFile): BackupSummary {
         gameHost = b.integrations.gameHost?.displayName(),
         steamIdCount = b.profiles.count { it.steamId != null },
         youtubeChannelCount = b.profiles.sumOf { sanitizeChannels(it.youtubeChannels).size },
+        people = people.map { it.name },
     )
 }
 

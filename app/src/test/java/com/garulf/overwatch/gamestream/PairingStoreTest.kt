@@ -98,7 +98,7 @@ class PairingStoreTest {
         val secrets = secretStore(dataStore(folder.root, "secrets"))
         secrets.setSteamApiKey(SteamApiKey("00000000000000000000000000000000"))
         val service = BackupService(
-            settings, secrets, FakeAppPrefStore(), FakePlayDefaultStore(),
+            settings, secrets, FakeAppPrefStore(), FakePlayDefaultStore(), com.garulf.overwatch.backup.RecordingEraser(),
             deviceName = { "Test TV" }, clock = { Instant.parse("2026-12-08T18:05:00Z") },
         )
         val encoded = BackupCodec.encode(service.snapshot(includeSecrets = true))

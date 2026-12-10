@@ -95,4 +95,33 @@ class BackupSummaryTest {
         )
         assertEquals(200, summarize(backup).youtubeChannelCount)
     }
+
+    private fun fiveWith(sections: List<ProfileSection>) = BackupFile(
+        5, "2026-01-01T00:00:00Z", "tv",
+        LauncherSection(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z),
+        sections,
+    )
+
+    @Test
+    fun peopleListed() {
+        val backup = fiveWith(
+            listOf(
+                ProfileSection("owner", emptyList(), name = "Owner"),
+                ProfileSection("p00000001", emptyList(), name = "Test Person"),
+            ),
+        )
+        assertEquals(listOf("Owner", "Test Person"), summarize(backup).people)
+        assertEquals(emptyList<String>(), summarize(backup.copy(schemaVersion = 4)).people)
+    }
+
+    @Test
+    fun peopleCountWhatWouldImport() {
+        val sections = (1..7).map { ProfileSection("p0000000$it", emptyList(), name = "Name $it") } +
+            ProfileSection("p00000001", emptyList(), name = "Duplicate") +
+            ProfileSection("guest", emptyList(), name = "Guest")
+        assertEquals(9, sections.size)
+        val summary = summarize(fiveWith(sections))
+        assertEquals(6, summary.profileCount)
+        assertEquals(6, summary.people.size)
+    }
 }

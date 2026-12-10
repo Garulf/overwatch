@@ -57,9 +57,36 @@ class BackupCodecTest {
     @Test
     fun newerSchemaRefused() {
         assertEquals(
-            DecodeResult.TooNew(BACKUP_SCHEMA_VERSION + 1),
-            BackupCodec.decode(minimal.format(BACKUP_SCHEMA_VERSION + 1, "")),
+            DecodeResult.TooNew(6),
+            BackupCodec.decode(minimal.format(6, "")),
         )
+    }
+
+    private val goodHash = "pbkdf2-sha256\$10000\$AQIDBAUGBwgJCgsMDQ4PEA\$s+XxWKzEMmVhQgG/QA8ewfWpR5xshANaHnOTCi8IigY"
+
+    private fun withPinHash(hash: String) =
+        minimal.format(5, "").replace("\"profiles\": []", "\"profiles\": [{\"id\": \"owner\", \"apps\": [], \"pinHash\": \"$hash\"}]")
+
+    @Test
+    fun malformedPinHashRefused() {
+        assertEquals(DecodeResult.Invalid("bad PIN hash"), BackupCodec.decode(withPinHash("1234")))
+        assertTrue(BackupCodec.decode(withPinHash(goodHash)) is DecodeResult.Ok)
+    }
+
+    @Test
+    fun hugeIterationsRefused() {
+        val huge = goodHash.replace("\$10000\$", "\$50000000\$")
+        assertEquals(DecodeResult.Invalid("bad PIN hash"), BackupCodec.decode(withPinHash(huge)))
+    }
+
+    @Test
+    fun version4FileImports() {
+        val text = minimal.format(4, ", \"integrations\": {\"plex\": null}")
+            .replace("\"profiles\": []", "\"profiles\": [{\"id\": \"owner\", \"apps\": []}]")
+        val section = (BackupCodec.decode(text) as DecodeResult.Ok).backup.profiles.single()
+        assertNull(section.name)
+        assertNull(section.pinHash)
+        assertNull(section.plexUser)
     }
 
     @Test

@@ -46,9 +46,9 @@ class ProfileEraserTest {
     private fun dataStore(name: String) =
         PreferenceDataStoreFactory.create(produceFile = { File(folder.root, "$name.preferences_pb") })
 
-    private val settings = SettingsStore(dataStore("settings"), TemperatureUnit.CELSIUS)
-    private val secrets = SecretStore(dataStore("secrets"))
-    private val session = ProfileSession(dataStore("session"), settings.profiles, scope)
+    private val settings by lazy { SettingsStore(dataStore("settings"), TemperatureUnit.CELSIUS) }
+    private val secrets by lazy { SecretStore(dataStore("secrets")) }
+    private val session by lazy { ProfileSession(dataStore("session"), settings.profiles, scope) }
 
     private fun eraser() = RoomProfileEraser(
         transaction = { block -> calls += "transaction.begin"; block(); calls += "transaction.end" },

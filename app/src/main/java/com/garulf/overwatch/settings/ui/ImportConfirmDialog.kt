@@ -86,6 +86,7 @@ internal fun summaryLines(s: BackupSummary, savedAt: String): List<String> = lis
     "From ${s.device}",
     "Saved $savedAt",
     "${s.profileCount} ${if (s.profileCount == 1) "profile" else "profiles"}",
+    s.people.takeIf { it.isNotEmpty() }?.let { "People: ${it.joinToString(", ")}" },
     "${s.pinnedCount} pinned, ${s.hiddenCount} hidden",
     s.location?.let { "Weather: $it" },
     s.plexServer?.let { "Plex server: $it" },
