@@ -21,7 +21,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
@@ -32,7 +31,7 @@ private const val KEY_HELP = "Get a key at steamcommunity.com/dev/apikey"
 private const val REMOVE_KEY_PROMPT = "Remove the Steam key from this TV?"
 
 data class SteamActions(
-    val status: StateFlow<SteamStatus>,
+    val status: Flow<SteamStatus>,
     val keySet: Flow<Boolean>,
     val steamId: Flow<String?>,
     val saveKey: (String) -> String?,
@@ -101,7 +100,7 @@ private enum class Entry { KEY, STEAM_ID }
 
 @Composable
 internal fun SteamIntegration(actions: SteamActions) {
-    val status by actions.status.collectAsState()
+    val status by actions.status.collectAsState(SteamStatus.Loading)
     val keySet by actions.keySet.collectAsState(false)
     val steamId by actions.steamId.collectAsState(null)
     var expanded by remember { mutableStateOf(false) }

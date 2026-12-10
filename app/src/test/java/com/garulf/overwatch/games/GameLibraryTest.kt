@@ -24,11 +24,11 @@ import org.junit.Test
 
 private class FakeSteam(initial: List<SteamGame>?) : SteamLibrary {
     val owned = MutableStateFlow(initial)
-    override val status: StateFlow<SteamStatus> get() = error("unused")
+    override fun status(profile: ProfileId): Flow<SteamStatus> = error("unused")
     override fun games(profile: ProfileId): Flow<List<SteamGame>?> = owned
     override fun assets(appId: Int): Flow<SteamAssets?> = error("unused")
     override suspend fun assetsNow(appId: Int): SteamAssets? = error("unused")
-    override suspend fun refresh(profile: ProfileId, maxAgeMs: Long) = Unit
+    override suspend fun refresh(profile: ProfileId, maxAgeMs: Long): SteamStatus = SteamStatus.Ready
 }
 
 private class FakeHost(initialApps: List<HostApp>?, initialState: HostState = HostState.Asleep) : GameHost {

@@ -96,7 +96,7 @@ class GameViewModel(
     private var job: Job? = null
 
     private val ownerLoaded: Flow<Boolean> =
-        if (key.startsWith(HOST_APP_PREFIX)) host.apps.map { it != null } else library.steamStatus.map { it == SteamStatus.Ready }
+        if (key.startsWith(HOST_APP_PREFIX)) host.apps.map { it != null } else library.steamStatus(profile).map { it == SteamStatus.Ready }
 
     private val lookup: Flow<Lookup> = combine(library.games(profile), ownerLoaded) { list, loaded ->
         when {
@@ -125,7 +125,7 @@ class GameViewModel(
     private val stored: Flow<GameOption?> = defaults.observe(profile.value, key)
 
     private val shownMessage: Flow<String?> =
-        combine(lookup, library.steamStatus, host.state, message.text) { found, steam, state, transient ->
+        combine(lookup, library.steamStatus(profile), host.state, message.text) { found, steam, state, transient ->
             when (found) {
                 Lookup.Missing -> GAME_GONE_MESSAGE
                 Lookup.Unavailable -> emptyPageMessage(steam, state) ?: transient

@@ -92,7 +92,7 @@ class GamesViewModel(
         )
     }
 
-    val state: StateFlow<GamesUiState> = combine(listing, steam.status, hostInfo, message.text) { listing, status, info, text ->
+    val state: StateFlow<GamesUiState> = combine(listing, steam.status(profile), hostInfo, message.text) { listing, status, info, text ->
         GamesUiState(
             games = listing.shown,
             filter = listing.filter,

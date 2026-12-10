@@ -43,17 +43,20 @@ internal class FakeYouTube(
     channelCount: Int = 3,
 ) : YouTubeLibrary {
     val videoList = MutableStateFlow(initial)
-    override val status = MutableStateFlow(initialStatus)
+    val status = MutableStateFlow(initialStatus)
+    override fun status(profile: ProfileId): Flow<YouTubeStatus> = status
     val channelList = MutableStateFlow(List(channelCount) { ChannelInfo(ChannelId("UC000000000000000000000$it"), "Test Channel $it", null, null, false) })
     val refreshes = mutableListOf<Long>()
     var refreshFailure: Exception? = null
 
     override fun videos(profile: ProfileId): Flow<List<YouTubeVideo>?> = videoList
     override fun channels(profile: ProfileId): Flow<List<ChannelInfo>> = channelList
-    override suspend fun refresh(profile: ProfileId, maxAgeMs: Long) {
+    override suspend fun refresh(profile: ProfileId, maxAgeMs: Long): YouTubeStatus {
         refreshes += maxAgeMs
         refreshFailure?.let { throw it }
+        return status.value
     }
+    override suspend fun refreshAll(maxAgeMs: Long): YouTubeStatus = error("unused")
     override suspend fun addChannels(profile: ProfileId, seeds: List<ChannelSeed>): AddResult = error("unused")
     override suspend fun removeChannel(profile: ProfileId, id: ChannelId) = error("unused")
     override suspend fun pruneUnlisted() = error("unused")

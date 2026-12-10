@@ -12,6 +12,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -105,12 +106,82 @@ class YouTubeRepositoryTest {
         return Harness(api, dao, lists, repository, { now }, { now = it })
     }
 
+    private val second = ProfileId("p00000001")
+
+    @Test
+    fun statusIsPerProfile() = runTest {
+        val h = harness(initial = mapOf(profile.value to listOf(c1), second.value to listOf(c2)))
+        h.api.failing += c2
+        h.repository.refreshAll(0)
+        assertEquals(YouTubeStatus.Ready(0), h.repository.status(profile).first())
+        assertEquals(YouTubeStatus.Unreachable, h.repository.status(second).first())
+    }
+
+    @Test
+    fun refreshAllCoversUnion() = runTest {
+        val h = harness(initial = mapOf(profile.value to listOf(c1, c2), second.value to listOf(c2, c3)))
+        h.repository.refreshAll(0)
+        assertEquals(1, h.api.callsFor(c1))
+        assertEquals(1, h.api.callsFor(c2))
+        assertEquals(1, h.api.callsFor(c3))
+    }
+
+    @Test
+    fun sharedChannelCachedOnce() = runTest {
+        val h = harness(initial = mapOf(profile.value to listOf(c1), second.value to listOf(c1)))
+        h.api.feeds[c1] = ChannelFeed(ChannelId(c1), "Test Channel One", listOf(FeedVideo("v0000000001", "One", start)))
+        h.repository.refreshAll(0)
+        assertEquals(1, h.api.callsFor(c1))
+        assertEquals(listOf("v0000000001"), h.repository.videos(profile).first()?.map { it.videoId })
+        assertEquals(listOf("v0000000001"), h.repository.videos(second).first()?.map { it.videoId })
+    }
+
+    @Test
+    fun refreshReturnsStatus() = runTest {
+        val h = harness()
+        assertEquals(YouTubeStatus.Ready(0), h.repository.refresh(profile, 0))
+        h.api.failing += c1
+        assertEquals(YouTubeStatus.Ready(1), h.repository.refresh(profile, 0))
+        h.api.failing += c2
+        assertEquals(YouTubeStatus.Unreachable, h.repository.refresh(profile, 0))
+        assertEquals(YouTubeStatus.Unreachable, h.repository.refreshAll(0))
+    }
+
+    @Test
+    fun youtubeStatusOfCases() {
+        val fine = channelRow(c1, start)
+        val failing = channelRow(c2, start, failing = true)
+        val unattempted = channelRow(c3, null, success = null)
+        assertEquals(YouTubeStatus.NotSetUp, youtubeStatusOf(emptyList(), listOf(fine)))
+        assertEquals(YouTubeStatus.Loading, youtubeStatusOf(listOf(c1), emptyList()))
+        assertEquals(YouTubeStatus.Loading, youtubeStatusOf(listOf(c3), listOf(unattempted)))
+        assertEquals(YouTubeStatus.Unreachable, youtubeStatusOf(listOf(c2), listOf(failing)))
+        assertEquals(YouTubeStatus.Ready(1), youtubeStatusOf(listOf(c1, c2), listOf(fine, failing)))
+        assertEquals(YouTubeStatus.Ready(0), youtubeStatusOf(listOf(c1, c3), listOf(fine, unattempted)))
+    }
+
+    @Test
+    fun statusDoesNotReEmitDuringRefresh() = runTest {
+        val dao = InMemoryYouTubeDao().apply {
+            seedChannel(channelRow(c1, start - 60 * MINUTE))
+            seedChannel(channelRow(c2, start - 60 * MINUTE))
+        }
+        val h = harness(dao = dao)
+        val seen = mutableListOf<YouTubeStatus>()
+        backgroundScope.launch { h.repository.status(profile).collect { seen += it } }
+        runCurrent()
+        assertEquals(listOf<YouTubeStatus>(YouTubeStatus.Ready(0)), seen)
+        h.repository.refresh(profile, 0)
+        runCurrent()
+        assertEquals(listOf<YouTubeStatus>(YouTubeStatus.Ready(0)), seen)
+    }
+
     @Test
     fun constructionAndObservingDoNotFetch() = runTest {
         val h = harness()
         backgroundScope.launch { h.repository.videos(profile).collect {} }
         backgroundScope.launch { h.repository.channels(profile).collect {} }
-        backgroundScope.launch { h.repository.status.collect {} }
+        backgroundScope.launch { h.repository.status(profile).collect {} }
         runCurrent()
         assertEquals(0, h.api.totalCalls)
     }
@@ -118,7 +189,7 @@ class YouTubeRepositoryTest {
     @Test
     fun notSetUpWithoutChannels() = runTest {
         val h = harness(initial = emptyMap())
-        assertEquals(YouTubeStatus.NotSetUp, h.repository.status.value)
+        assertEquals(YouTubeStatus.NotSetUp, h.repository.status(profile).first())
     }
 
     @Test
@@ -126,7 +197,7 @@ class YouTubeRepositoryTest {
         val h = harness(initial = emptyMap())
         h.lists.value = mapOf(profile.value to listOf(c1))
         runCurrent()
-        assertEquals(YouTubeStatus.Loading, h.repository.status.value)
+        assertEquals(YouTubeStatus.Loading, h.repository.status(profile).first())
     }
 
     @Test
@@ -137,7 +208,7 @@ class YouTubeRepositoryTest {
         }
         val h = harness(initial = emptyMap(), dao = dao)
         h.repository.refresh(profile)
-        assertEquals(YouTubeStatus.NotSetUp, h.repository.status.value)
+        assertEquals(YouTubeStatus.NotSetUp, h.repository.status(profile).first())
         assertTrue(dao.storedChannelIds().isEmpty())
         assertTrue(dao.storedVideoIds().isEmpty())
     }
@@ -193,7 +264,7 @@ class YouTubeRepositoryTest {
         val h = harness()
         h.api.failing += listOf(c1, c2)
         h.repository.refresh(profile)
-        assertEquals(YouTubeStatus.Unreachable, h.repository.status.value)
+        assertEquals(YouTubeStatus.Unreachable, h.repository.status(profile).first())
     }
 
     @Test
@@ -201,14 +272,14 @@ class YouTubeRepositoryTest {
         val h = harness()
         h.api.failing += c2
         h.repository.refresh(profile)
-        assertEquals(YouTubeStatus.Ready(1), h.repository.status.value)
+        assertEquals(YouTubeStatus.Ready(1), h.repository.status(profile).first())
     }
 
     @Test
     fun allSucceedIsReadyWithNoFailures() = runTest {
         val h = harness()
         h.repository.refresh(profile)
-        assertEquals(YouTubeStatus.Ready(0), h.repository.status.value)
+        assertEquals(YouTubeStatus.Ready(0), h.repository.status(profile).first())
     }
 
     @Test
@@ -220,7 +291,7 @@ class YouTubeRepositoryTest {
         h.repository.refresh(profile)
         assertEquals(1, h.api.callsFor(c1))
         assertEquals(1, h.api.callsFor(c2))
-        assertEquals(YouTubeStatus.Unreachable, h.repository.status.value)
+        assertEquals(YouTubeStatus.Unreachable, h.repository.status(profile).first())
     }
 
     @Test
@@ -430,7 +501,7 @@ class YouTubeRepositoryTest {
         runCurrent()
         gate.complete(Unit)
         refresh.join()
-        assertEquals(YouTubeStatus.NotSetUp, h.repository.status.value)
+        assertEquals(YouTubeStatus.NotSetUp, h.repository.status(profile).first())
     }
 
     @Test
@@ -445,7 +516,7 @@ class YouTubeRepositoryTest {
         runCurrent()
         gate.complete(Unit)
         refresh.join()
-        assertEquals(YouTubeStatus.Unreachable, h.repository.status.value)
+        assertEquals(YouTubeStatus.Unreachable, h.repository.status(profile).first())
     }
 
     @Test
@@ -483,9 +554,9 @@ class YouTubeRepositoryTest {
         val h = harness()
         h.api.failing += c1
         h.repository.refresh(profile)
-        assertEquals(YouTubeStatus.Ready(1), h.repository.status.value)
+        assertEquals(YouTubeStatus.Ready(1), h.repository.status(profile).first())
         h.repository.removeChannel(profile, ChannelId(c1))
-        assertEquals(YouTubeStatus.Ready(0), h.repository.status.value)
+        assertEquals(YouTubeStatus.Ready(0), h.repository.status(profile).first())
     }
 
     @Test
@@ -494,7 +565,7 @@ class YouTubeRepositoryTest {
         h.repository.refresh(profile)
         h.repository.removeChannel(profile, ChannelId(c1))
         runCurrent()
-        assertEquals(YouTubeStatus.NotSetUp, h.repository.status.value)
+        assertEquals(YouTubeStatus.NotSetUp, h.repository.status(profile).first())
     }
 
     @Test
@@ -502,9 +573,9 @@ class YouTubeRepositoryTest {
         val h = harness()
         h.api.failing += listOf(c1, c2)
         h.repository.refresh(profile)
-        assertEquals(YouTubeStatus.Unreachable, h.repository.status.value)
+        assertEquals(YouTubeStatus.Unreachable, h.repository.status(profile).first())
         h.lists.value = mapOf(profile.value to listOf(c3))
         runCurrent()
-        assertEquals(YouTubeStatus.Loading, h.repository.status.value)
+        assertEquals(YouTubeStatus.Loading, h.repository.status(profile).first())
     }
 }

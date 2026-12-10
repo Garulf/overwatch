@@ -255,7 +255,7 @@ class MainActivity : ComponentActivity() {
                     signOut = container::signOutOfPlex,
                 ),
                 steam = SteamActions(
-                    status = container.steamRepository.status,
+                    status = container.steamRepository.status(OWNER_PROFILE),
                     keySet = container.secretStore.steamApiKey.map { it != null },
                     steamId = container.settingsStore.settings.map { it.steamIds[OWNER_PROFILE.value] },
                     saveKey = container::saveSteamKey,
@@ -273,7 +273,7 @@ class MainActivity : ComponentActivity() {
                     forget = { container.pairingFlow.forget() },
                 ),
                 youtube = YouTubeActions(
-                    status = container.youtubeRepository.status,
+                    status = container.youtubeRepository.status(OWNER_PROFILE),
                     channels = container.youtubeRepository.channels(OWNER_PROFILE),
                     addChannel = container::addYouTubeChannel,
                     removeChannel = container::removeYouTubeChannel,

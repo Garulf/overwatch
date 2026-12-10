@@ -94,14 +94,14 @@ class SteamArtFetcherTest {
         var cached: SteamAssets? = null
         var fresh: SteamAssets? = null
         var assetsNowCalls = 0
-        override val status: StateFlow<SteamStatus> = MutableStateFlow(SteamStatus.NotSetUp)
+        override fun status(profile: ProfileId): Flow<SteamStatus> = MutableStateFlow(SteamStatus.NotSetUp)
         override fun games(profile: ProfileId): Flow<List<SteamGame>?> = flowOf(null)
         override fun assets(appId: Int): Flow<SteamAssets?> = flowOf(cached)
         override suspend fun assetsNow(appId: Int): SteamAssets? {
             assetsNowCalls++
             return fresh
         }
-        override suspend fun refresh(profile: ProfileId, maxAgeMs: Long) = Unit
+        override suspend fun refresh(profile: ProfileId, maxAgeMs: Long): SteamStatus = SteamStatus.NotSetUp
     }
 
     private fun loader(withDisk: Boolean = false): ImageLoader {

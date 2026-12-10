@@ -86,7 +86,7 @@ class YouTubeViewModel(
 
     private val channelCount: Flow<Int> = library.channels(profile).map { it.size }
 
-    val state: StateFlow<YouTubeUiState> = combine(listing, library.status, channelCount, message.text) { listing, status, channels, text ->
+    val state: StateFlow<YouTubeUiState> = combine(listing, library.status(profile), channelCount, message.text) { listing, status, channels, text ->
         YouTubeUiState(
             cards = listing.cards,
             filter = listing.filter,

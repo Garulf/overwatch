@@ -56,11 +56,12 @@ class GamesFocusTest {
     val rule = createComposeRule()
 
     private class FakeSteam(private val owned: List<SteamGame>?, initial: SteamStatus) : SteamLibrary {
-        override val status: StateFlow<SteamStatus> = MutableStateFlow(initial)
+        private val current = MutableStateFlow(initial)
+        override fun status(profile: ProfileId): Flow<SteamStatus> = current
         override fun games(profile: ProfileId): Flow<List<SteamGame>?> = flowOf(owned)
         override fun assets(appId: Int): Flow<SteamAssets?> = flowOf(null)
         override suspend fun assetsNow(appId: Int): SteamAssets? = null
-        override suspend fun refresh(profile: ProfileId, maxAgeMs: Long) = Unit
+        override suspend fun refresh(profile: ProfileId, maxAgeMs: Long): SteamStatus = current.value
     }
 
     private class FakeHost(listed: List<HostApp>?, initial: HostState = HostState.NotSetUp, wakeable: Boolean = false) : GameHost {

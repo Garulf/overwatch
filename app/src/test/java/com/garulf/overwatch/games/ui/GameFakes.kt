@@ -28,12 +28,16 @@ internal val awake = HostState.Awake(info, paired = true)
 
 internal class FakeSteam(initial: List<SteamGame>?, initialStatus: SteamStatus = SteamStatus.Ready) : SteamLibrary {
     val owned = MutableStateFlow(initial)
-    override val status = MutableStateFlow(initialStatus)
+    val status = MutableStateFlow(initialStatus)
+    override fun status(profile: ProfileId): Flow<SteamStatus> = status
     override fun games(profile: ProfileId): Flow<List<SteamGame>?> = owned
     override fun assets(appId: Int): Flow<SteamAssets?> = error("unused")
     override suspend fun assetsNow(appId: Int): SteamAssets? = error("unused")
     val refreshes = mutableListOf<Long>()
-    override suspend fun refresh(profile: ProfileId, maxAgeMs: Long) { refreshes += maxAgeMs }
+    override suspend fun refresh(profile: ProfileId, maxAgeMs: Long): SteamStatus {
+        refreshes += maxAgeMs
+        return status.value
+    }
 }
 
 internal class FakeHost(

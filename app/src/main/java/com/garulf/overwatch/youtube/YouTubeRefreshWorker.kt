@@ -11,7 +11,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.garulf.overwatch.OverwatchApp
-import com.garulf.overwatch.profile.OWNER_PROFILE
 import java.util.concurrent.TimeUnit
 
 internal fun workerMaxAge(attempt: Int): Long = if (attempt == 0) 0 else YOUTUBE_MAX_AGE_MS
@@ -25,8 +24,8 @@ internal fun youtubeRefreshRequest(): PeriodicWorkRequest =
 class YouTubeRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val repository = (applicationContext as OverwatchApp).container.youtubeRepository
-        repository.refresh(OWNER_PROFILE, workerMaxAge(runAttemptCount))
-        return if (repository.status.value is YouTubeStatus.Unreachable) Result.retry() else Result.success()
+        val status = repository.refreshAll(workerMaxAge(runAttemptCount))
+        return if (status is YouTubeStatus.Unreachable) Result.retry() else Result.success()
     }
 
     companion object {

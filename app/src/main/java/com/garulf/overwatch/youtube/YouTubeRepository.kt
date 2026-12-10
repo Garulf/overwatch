@@ -9,8 +9,6 @@ import com.garulf.overwatch.profile.ProfileId
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -23,7 +21,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -52,10 +49,11 @@ data class ChannelInfo(
 data class AddResult(val added: Int, val alreadyThere: Int, val overLimit: Int)
 
 interface YouTubeLibrary {
-    val status: StateFlow<YouTubeStatus>
+    fun status(profile: ProfileId): Flow<YouTubeStatus>
     fun videos(profile: ProfileId): Flow<List<YouTubeVideo>?>
     fun channels(profile: ProfileId): Flow<List<ChannelInfo>>
-    suspend fun refresh(profile: ProfileId, maxAgeMs: Long = YOUTUBE_MAX_AGE_MS)
+    suspend fun refresh(profile: ProfileId, maxAgeMs: Long = YOUTUBE_MAX_AGE_MS): YouTubeStatus
+    suspend fun refreshAll(maxAgeMs: Long): YouTubeStatus
     suspend fun addChannels(profile: ProfileId, seeds: List<ChannelSeed>): AddResult
     suspend fun removeChannel(profile: ProfileId, id: ChannelId)
     suspend fun pruneUnlisted()
@@ -74,39 +72,12 @@ class YouTubeRepository(
     private val io: CoroutineDispatcher,
     private val parallelism: Int = 4,
 ) : YouTubeLibrary {
-    private val mutableStatus = MutableStateFlow<YouTubeStatus>(YouTubeStatus.Loading)
-    override val status: StateFlow<YouTubeStatus> = mutableStatus
-
     private val refreshLock = Mutex()
 
-    init {
-        scope.launch {
-            try {
-                channels.collect { lists -> onLists(lists) }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                Log.d(TAG, "Could not watch the YouTube channels (${e::class.java.simpleName})")
-            }
-        }
-    }
-
-    private suspend fun onLists(lists: Map<String, List<String>>) {
-        val ids = lists.values.flatten().distinct()
-        val unattempted = ids.isNotEmpty() && withContext(io) { hasUnattempted(ids) }
-        mutableStatus.update { state ->
-            when {
-                ids.isEmpty() -> YouTubeStatus.NotSetUp
-                state is YouTubeStatus.NotSetUp -> YouTubeStatus.Loading
-                unattempted && state !is YouTubeStatus.Loading -> YouTubeStatus.Loading
-                else -> state
-            }
-        }
-    }
-
-    private suspend fun hasUnattempted(ids: List<String>): Boolean {
-        val attempted = dao.channels(ids).filter { it.lastAttemptAt != null }.mapTo(HashSet()) { it.channelId }
-        return ids.any { it !in attempted }
-    }
+    override fun status(profile: ProfileId): Flow<YouTubeStatus> =
+        idsOf(profile).flatMapLatest { ids ->
+            if (ids.isEmpty()) flowOf(YouTubeStatus.NotSetUp) else dao.observeChannels(ids).map { youtubeStatusOf(ids, it) }
+        }.distinctUntilChanged().flowOn(io)
 
     private fun idsOf(profile: ProfileId): Flow<List<String>> =
         channels.map { it[profile.value].orEmpty() }.distinctUntilChanged()
@@ -134,16 +105,23 @@ class YouTubeRepository(
             }
         }.distinctUntilChanged().flowOn(io)
 
-    override suspend fun refresh(profile: ProfileId, maxAgeMs: Long) {
-        refreshLock.withLock {
-            withContext(io) { refreshLocked(profile, maxAgeMs) }
-        }
-    }
+    override suspend fun refresh(profile: ProfileId, maxAgeMs: Long): YouTubeStatus =
+        refreshIds(maxAgeMs) { it[profile.value].orEmpty() }
 
-    private suspend fun refreshLocked(profile: ProfileId, maxAgeMs: Long) {
-        val ids = channels.first()[profile.value].orEmpty()
+    override suspend fun refreshAll(maxAgeMs: Long): YouTubeStatus =
+        refreshIds(maxAgeMs) { it.values.flatten().distinct() }
+
+    private suspend fun refreshIds(maxAgeMs: Long, select: (Map<String, List<String>>) -> List<String>): YouTubeStatus =
+        refreshLock.withLock {
+            withContext(io) {
+                refreshLocked(select(channels.first()), maxAgeMs)
+                val ids = select(channels.first())
+                youtubeStatusOf(ids, dao.channels(ids))
+            }
+        }
+
+    private suspend fun refreshLocked(ids: List<String>, maxAgeMs: Long) {
         if (ids.isEmpty()) {
-            mutableStatus.value = YouTubeStatus.NotSetUp
             prune()
             return
         }
@@ -153,7 +131,6 @@ class YouTubeRepository(
         val gate = Semaphore(parallelism)
         coroutineScope { stale.map { id -> async { gate.withPermit { fetch(id) } } }.awaitAll() }
         prune()
-        mutableStatus.value = derivedStatus(channels.first()[profile.value].orEmpty())
     }
 
     private suspend fun fetch(id: String) {
@@ -165,12 +142,6 @@ class YouTubeRepository(
             Log.d(TAG, "Could not update a YouTube channel (${e::class.java.simpleName})")
             dao.markFailed(id, clock())
         }
-    }
-
-    private suspend fun derivedStatus(ids: List<String>): YouTubeStatus {
-        if (ids.isEmpty()) return YouTubeStatus.NotSetUp
-        val failing = dao.channels(ids).count { it.failing }
-        return if (failing == ids.size) YouTubeStatus.Unreachable else YouTubeStatus.Ready(failing)
     }
 
     private suspend fun prune() {
@@ -216,7 +187,6 @@ class YouTubeRepository(
     override suspend fun removeChannel(profile: ProfileId, id: ChannelId) {
         updateChannels(profile) { it - id.value }
         prune()
-        mutableStatus.value = derivedStatus(channels.first()[profile.value].orEmpty())
     }
 
     override suspend fun pruneUnlisted() {
@@ -228,3 +198,11 @@ private fun YouTubeVideoRow.toVideo() = YouTubeVideo(videoId, ChannelId(channelI
 
 private fun YouTubeChannelEntity?.toInfo(id: String) =
     ChannelInfo(ChannelId(id), this?.title, this?.lastAttemptAt, this?.lastSuccessAt, this?.failing ?: false)
+
+internal fun youtubeStatusOf(ids: List<String>, rows: List<YouTubeChannelEntity>): YouTubeStatus {
+    if (ids.isEmpty()) return YouTubeStatus.NotSetUp
+    val listed = rows.filter { it.channelId in ids }
+    if (listed.none { it.lastAttemptAt != null }) return YouTubeStatus.Loading
+    val failing = listed.count { it.failing }
+    return if (failing >= ids.size) YouTubeStatus.Unreachable else YouTubeStatus.Ready(failing)
+}

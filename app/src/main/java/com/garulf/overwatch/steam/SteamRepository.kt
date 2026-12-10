@@ -15,7 +15,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -44,11 +43,11 @@ private const val ASSET_BATCH = 50
 private const val TAG = "SteamRepository"
 
 interface SteamLibrary {
-    val status: StateFlow<SteamStatus>
+    fun status(profile: ProfileId): Flow<SteamStatus>
     fun games(profile: ProfileId): Flow<List<SteamGame>?>
     fun assets(appId: Int): Flow<SteamAssets?>
     suspend fun assetsNow(appId: Int): SteamAssets?
-    suspend fun refresh(profile: ProfileId, maxAgeMs: Long = STEAM_MAX_AGE_MS)
+    suspend fun refresh(profile: ProfileId, maxAgeMs: Long = STEAM_MAX_AGE_MS): SteamStatus
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -61,20 +60,17 @@ class SteamRepository(
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
 ) : SteamLibrary {
-    private val mutableStatus = MutableStateFlow<SteamStatus>(SteamStatus.Loading)
-    override val status: StateFlow<SteamStatus> = mutableStatus
+    private val results = MutableStateFlow<Map<String, SteamStatus>>(emptyMap())
+    private val rejected = MutableStateFlow<SteamApiKey?>(null)
 
     private val locks = HashMap<String, Mutex>()
     private val assetLock = Mutex()
     private val knownIds = ConcurrentHashMap<String, String>()
 
-    @Volatile
-    private var rejected: SteamApiKey? = null
-
     init {
         scope.launch {
-            logFailures("Could not watch the Steam settings") {
-                combine(key, steamIds, ::Pair).collect { (k, ids) -> onSetup(k, ids) }
+            logFailures("Could not watch the Steam key") {
+                key.collect { current -> rejected.update { if (it == current) it else null } }
             }
         }
         scope.launch {
@@ -86,16 +82,18 @@ class SteamRepository(
         }
     }
 
-    private fun onSetup(current: SteamApiKey?, ids: Map<String, String>) {
-        if (current != rejected) rejected = null
-        mutableStatus.update { state ->
+    override fun status(profile: ProfileId): Flow<SteamStatus> =
+        combine(key, steamIds, rejected, results) { current, ids, bad, stored ->
             when {
-                current == null || ids.isEmpty() -> SteamStatus.NotSetUp
-                state is SteamStatus.NotSetUp || (state is SteamStatus.KeyRejected && rejected == null) -> SteamStatus.Loading
-                else -> state
+                current == null || profile.value !in ids -> SteamStatus.NotSetUp
+                current == bad -> SteamStatus.KeyRejected
+                else -> stored[profile.value] ?: SteamStatus.Loading
             }
-        }
-    }
+        }.distinctUntilChanged()
+
+    private fun record(profile: ProfileId, status: SteamStatus) = results.update { it + (profile.value to status) }
+
+    private fun forget(profile: ProfileId) = results.update { it - profile.value }
 
     private suspend fun settle(profileId: String, steamId: String) {
         lockFor(profileId).withLock { clearIfIdChanged(profileId, steamId) }
@@ -103,7 +101,10 @@ class SteamRepository(
 
     private suspend fun clearIfIdChanged(profileId: String, steamId: String) {
         val known = knownIds[profileId] ?: dao.storedSteamId(profileId)
-        if (known != null && known != steamId) dao.clearProfile(profileId)
+        if (known != null && known != steamId) {
+            dao.clearProfile(profileId)
+            results.update { it - profileId }
+        }
         knownIds[profileId] = steamId
     }
 
@@ -133,30 +134,27 @@ class SteamRepository(
         }
     }
 
-    override suspend fun refresh(profile: ProfileId, maxAgeMs: Long) {
-        lockFor(profile.value).withLock {
-            val apiKey = key.first()
-            val steamId = steamIds.first()[profile.value]
-            if (apiKey == null || steamId == null) {
-                mutableStatus.value = SteamStatus.NotSetUp
+    override suspend fun refresh(profile: ProfileId, maxAgeMs: Long): SteamStatus {
+        lockFor(profile.value).withLock { refreshLocked(profile, maxAgeMs) }
+        return status(profile).first()
+    }
+
+    private suspend fun refreshLocked(profile: ProfileId, maxAgeMs: Long) {
+        val apiKey = key.first()
+        val steamId = steamIds.first()[profile.value]
+        if (apiKey == null || steamId == null) return
+        try {
+            clearIfIdChanged(profile.value, steamId)
+            if (apiKey == rejected.value) return
+            if (isFresh(profile, steamId, maxAgeMs)) {
+                record(profile, SteamStatus.Ready)
                 return
             }
-            try {
-                clearIfIdChanged(profile.value, steamId)
-                if (apiKey == rejected) {
-                    mutableStatus.value = SteamStatus.KeyRejected
-                    return
-                }
-                if (isFresh(profile, steamId, maxAgeMs)) {
-                    mutableStatus.value = SteamStatus.Ready
-                    return
-                }
-                fetch(profile, apiKey, steamId)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                mutableStatus.value = SteamStatus.Unreachable
-                Log.d(TAG, redactSteam("Steam cache failed: ${e.message}", apiKey))
-            }
+            fetch(profile, apiKey, steamId)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            record(profile, SteamStatus.Unreachable)
+            Log.d(TAG, redactSteam("Steam cache failed: ${e.message}", apiKey))
         }
     }
 
@@ -164,20 +162,20 @@ class SteamRepository(
         try {
             val owned = withContext(io) { api.ownedGames(apiKey, steamId) }
             if (!owned.visible) {
-                mutableStatus.value = SteamStatus.Private
+                record(profile, SteamStatus.Private)
                 return
             }
             val recent = withContext(io) { api.recentlyPlayed(apiKey, steamId) }
             val games = mergeRecent(owned.games, recent)
             dao.replaceGames(profile.value, steamId, games.map { it.toEntity(profile.value) }, clock())
-            mutableStatus.value = SteamStatus.Ready
+            record(profile, SteamStatus.Ready)
             scope.launch { fetchStaleAssets(games.map { it.appId }, apiKey) }
         } catch (e: SteamApiException.Unauthorized) {
-            rejected = apiKey
-            mutableStatus.value = SteamStatus.KeyRejected
+            rejected.value = apiKey
+            forget(profile)
             Log.d(TAG, redactSteam("Steam rejected the key", apiKey))
         } catch (e: IOException) {
-            mutableStatus.value = SteamStatus.Unreachable
+            record(profile, SteamStatus.Unreachable)
             Log.d(TAG, redactSteam("Could not reach Steam: ${e.message}", apiKey))
         }
     }
@@ -216,4 +214,11 @@ class SteamRepository(
     }
 
     private fun lockFor(profileId: String): Mutex = synchronized(locks) { locks.getOrPut(profileId) { Mutex() } }
+}
+
+internal suspend fun refreshSteamProfiles(library: SteamLibrary, profiles: List<ProfileId>): Boolean {
+    for (profile in profiles) {
+        if (library.refresh(profile, 0) == SteamStatus.Unreachable) return true
+    }
+    return false
 }

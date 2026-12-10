@@ -3,6 +3,7 @@ package com.garulf.overwatch.steam
 import com.garulf.overwatch.data.SteamAssetsEntity
 import com.garulf.overwatch.data.SteamGameEntity
 import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.profile.ProfileId
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +37,7 @@ class SteamRepositoryTest {
         var owned = OwnedGames(emptyList(), visible = true)
         var recent = emptyList<SteamGame>()
         var failure: IOException? = null
+        val privateIds = HashSet<String>()
         var assetsFailure: IOException? = null
         var ownedCalls = 0
         var recentCalls = 0
@@ -46,6 +48,7 @@ class SteamRepositoryTest {
             ownedCalls++
             gate?.await()
             failure?.let { throw it }
+            if (steamId in privateIds) return OwnedGames(emptyList(), visible = false)
             return owned
         }
 
@@ -91,6 +94,44 @@ class SteamRepositoryTest {
         return Harness(api, dao, keyFlow, idFlow, repository)
     }
 
+    private val second = ProfileId("p00000001")
+
+    @Test
+    fun statusIsPerProfile() = runTest {
+        val api = FakeApi().apply { privateIds += otherId }
+        val h = harness(ids = mapOf(profile.value to steamId, second.value to otherId), api = api)
+        h.repository.refresh(profile)
+        h.repository.refresh(second)
+        assertEquals(SteamStatus.Ready, h.repository.status(profile).first())
+        assertEquals(SteamStatus.Private, h.repository.status(second).first())
+    }
+
+    @Test
+    fun keyRejectionReachesEveryProfile() = runTest {
+        val api = FakeApi().apply { failure = SteamApiException.Unauthorized() }
+        val h = harness(ids = mapOf(profile.value to steamId, second.value to otherId), api = api)
+        h.repository.refresh(profile)
+        assertEquals(SteamStatus.KeyRejected, h.repository.status(profile).first())
+        assertEquals(SteamStatus.KeyRejected, h.repository.status(second).first())
+    }
+
+    @Test
+    fun profileWithoutSteamIdIsNotSetUp() = runTest {
+        val h = harness()
+        assertEquals(SteamStatus.Loading, h.repository.status(profile).first())
+        assertEquals(SteamStatus.NotSetUp, h.repository.status(second).first())
+        assertEquals(SteamStatus.NotSetUp, h.repository.refresh(second))
+    }
+
+    @Test
+    fun refreshReturnsItsStatus() = runTest {
+        val api = FakeApi()
+        val h = harness(api = api)
+        assertEquals(SteamStatus.Ready, h.repository.refresh(profile))
+        api.failure = IOException("offline")
+        assertEquals(SteamStatus.Unreachable, h.repository.refresh(profile, 0))
+    }
+
     @Test
     fun constructionAndObservingDoNotFetch() = runTest {
         val h = harness()
@@ -110,10 +151,10 @@ class SteamRepositoryTest {
     fun notSetUpWithoutKeyOrId() = runTest {
         val noKey = harness(key = null)
         noKey.repository.refresh(profile)
-        assertEquals(SteamStatus.NotSetUp, noKey.repository.status.value)
+        assertEquals(SteamStatus.NotSetUp, noKey.repository.status(profile).first())
         val noId = harness(ids = emptyMap())
         noId.repository.refresh(profile)
-        assertEquals(SteamStatus.NotSetUp, noId.repository.status.value)
+        assertEquals(SteamStatus.NotSetUp, noId.repository.status(profile).first())
         assertEquals(0, noKey.api.ownedCalls + noId.api.ownedCalls)
     }
 
@@ -128,7 +169,7 @@ class SteamRepositoryTest {
         val games = checkNotNull(h.repository.games(profile).first())
         assertEquals(listOf(1, 2, 3), games.map { it.appId })
         assertEquals(90, games.single { it.appId == 2 }.playtime2WeeksMin)
-        assertEquals(SteamStatus.Ready, h.repository.status.value)
+        assertEquals(SteamStatus.Ready, h.repository.status(profile).first())
     }
 
     @Test
@@ -163,7 +204,7 @@ class SteamRepositoryTest {
         val api = FakeApi().apply { failure = SteamApiException.Unauthorized() }
         val h = harness(dao = dao, api = api)
         h.repository.refresh(profile)
-        assertEquals(SteamStatus.KeyRejected, h.repository.status.value)
+        assertEquals(SteamStatus.KeyRejected, h.repository.status(profile).first())
         assertEquals(1, dao.gamesOf(profile.value).size)
         h.repository.refresh(profile)
         assertEquals(1, api.ownedCalls)
@@ -192,7 +233,7 @@ class SteamRepositoryTest {
         val api = FakeApi().apply { owned = OwnedGames(emptyList(), visible = false) }
         val h = harness(dao = dao, api = api)
         h.repository.refresh(profile)
-        assertEquals(SteamStatus.Private, h.repository.status.value)
+        assertEquals(SteamStatus.Private, h.repository.status(profile).first())
         assertEquals(listOf(1), dao.gamesOf(profile.value).map { it.appId })
     }
 
@@ -202,7 +243,7 @@ class SteamRepositoryTest {
         val api = FakeApi().apply { failure = IOException("offline") }
         val h = harness(dao = dao, api = api)
         h.repository.refresh(profile)
-        assertEquals(SteamStatus.Unreachable, h.repository.status.value)
+        assertEquals(SteamStatus.Unreachable, h.repository.status(profile).first())
         assertEquals(listOf(1), dao.gamesOf(profile.value).map { it.appId })
     }
 
@@ -290,7 +331,7 @@ class SteamRepositoryTest {
         val h = harness(api = api)
         h.repository.refresh(profile)
         runCurrent()
-        assertEquals(SteamStatus.Ready, h.repository.status.value)
+        assertEquals(SteamStatus.Ready, h.repository.status(profile).first())
     }
 
     @Test
@@ -299,7 +340,7 @@ class SteamRepositoryTest {
         val api = FakeApi().apply { owned = OwnedGames(listOf(game(1)), visible = true) }
         val h = harness(dao = dao, api = api)
         h.repository.refresh(profile)
-        assertEquals(SteamStatus.Unreachable, h.repository.status.value)
+        assertEquals(SteamStatus.Unreachable, h.repository.status(profile).first())
     }
 
     @Test
@@ -309,7 +350,7 @@ class SteamRepositoryTest {
         val h = harness(dao = dao, api = api)
         h.repository.refresh(profile)
         runCurrent()
-        assertEquals(SteamStatus.Ready, h.repository.status.value)
+        assertEquals(SteamStatus.Ready, h.repository.status(profile).first())
     }
 
     @Test
@@ -326,11 +367,11 @@ class SteamRepositoryTest {
         h.repository.refresh(profile)
         h.ids.value = emptyMap()
         runCurrent()
-        assertEquals(SteamStatus.NotSetUp, h.repository.status.value)
+        assertEquals(SteamStatus.NotSetUp, h.repository.status(profile).first())
         h.ids.value = mapOf(profile.value to steamId)
         runCurrent()
         h.repository.refresh(profile)
-        assertEquals(SteamStatus.KeyRejected, h.repository.status.value)
+        assertEquals(SteamStatus.KeyRejected, h.repository.status(profile).first())
         assertEquals(1, api.ownedCalls)
     }
 
@@ -341,7 +382,7 @@ class SteamRepositoryTest {
         h.repository.refresh(profile)
         h.ids.value = mapOf(profile.value to steamId, "guest" to otherId)
         runCurrent()
-        assertEquals(SteamStatus.Unreachable, h.repository.status.value)
+        assertEquals(SteamStatus.Unreachable, h.repository.status(profile).first())
     }
 
     @Test
@@ -350,9 +391,9 @@ class SteamRepositoryTest {
         val api = FakeApi().apply { failure = IOException("offline") }
         val h = harness(dao = dao, api = api)
         h.repository.refresh(profile, 0)
-        assertEquals(SteamStatus.Unreachable, h.repository.status.value)
+        assertEquals(SteamStatus.Unreachable, h.repository.status(profile).first())
         h.repository.refresh(profile)
-        assertEquals(SteamStatus.Ready, h.repository.status.value)
+        assertEquals(SteamStatus.Ready, h.repository.status(profile).first())
     }
 
     @Test
@@ -368,7 +409,7 @@ class SteamRepositoryTest {
         )
         runCurrent()
         repository.refresh(profile)
-        assertEquals(SteamStatus.Unreachable, repository.status.value)
+        assertEquals(SteamStatus.Unreachable, repository.status(profile).first())
         assertEquals(listOf(1), dao.gamesOf(profile.value).map { it.appId })
     }
 
@@ -377,7 +418,7 @@ class SteamRepositoryTest {
         val api = FakeApi().apply { failure = SteamApiException.RateLimited() }
         val h = harness(api = api)
         h.repository.refresh(profile)
-        assertEquals(SteamStatus.Unreachable, h.repository.status.value)
+        assertEquals(SteamStatus.Unreachable, h.repository.status(profile).first())
     }
 
     @Test

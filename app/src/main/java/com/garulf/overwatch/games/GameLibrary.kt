@@ -11,7 +11,6 @@ import com.garulf.overwatch.steam.itemKey
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -48,7 +47,7 @@ class GameLibrary(
     private val host: GameHost,
     private val compute: CoroutineDispatcher = Dispatchers.Default,
 ) {
-    val steamStatus: StateFlow<SteamStatus> get() = steam.status
+    fun steamStatus(profile: ProfileId): Flow<SteamStatus> = steam.status(profile)
 
     fun games(profile: ProfileId): Flow<List<GameEntry>?> =
         combine(steam.games(profile), host.apps, host.state.map { it is HostState.Awake && !it.paired }.distinctUntilChanged()) { owned, apps, unpaired ->

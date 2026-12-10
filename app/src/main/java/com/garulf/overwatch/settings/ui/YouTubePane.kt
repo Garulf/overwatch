@@ -28,7 +28,6 @@ import com.garulf.overwatch.youtube.ChannelInfo
 import com.garulf.overwatch.youtube.YouTubeStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import java.time.Instant
 import java.time.ZoneId
@@ -39,7 +38,7 @@ sealed interface ChannelEntryCheck {
 }
 
 data class YouTubeActions(
-    val status: StateFlow<YouTubeStatus>,
+    val status: Flow<YouTubeStatus>,
     val channels: Flow<List<ChannelInfo>>,
     val addChannel: suspend (String) -> String?,
     val removeChannel: (ChannelId) -> Unit,
@@ -104,7 +103,7 @@ internal fun channelSubtitle(info: ChannelInfo, now: Instant, zone: ZoneId): Str
 
 @Composable
 internal fun YouTubeIntegration(actions: YouTubeActions) {
-    val status by actions.status.collectAsState()
+    val status by actions.status.collectAsState(YouTubeStatus.Loading)
     val channels by actions.channels.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
     var expanded by remember { mutableStateOf(false) }
