@@ -315,6 +315,26 @@ class BackupServiceTest {
     }
 
     @Test
+    fun guestOnlySteamIdIsExported() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        store.setSteamId(ProfileId("guest"), "76561198000000002")
+        val snapshot = service(store, FakeAppPrefStore()).snapshot(false)
+        assertEquals("76561198000000002", snapshot.profiles.single { it.id == "guest" }.steamId)
+    }
+
+    @Test
+    fun importedInvalidSteamIdIsDropped() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        val service = service(store, FakeAppPrefStore())
+        val snapshot = service.snapshot(false)
+        val bad = snapshot.copy(
+            profiles = snapshot.profiles.map { if (it.id == owner) it.copy(steamId = "not-an-id") else it },
+        )
+        service.apply(bad)
+        assertEquals(emptyMap<String, String>(), store.settings.first().steamIds)
+    }
+
+    @Test
     fun gameHostRoundTrip() = runBlocking {
         val store = settingsStore(dataStore(folder.root, "a"))
         store.setGameHost(gameHost)

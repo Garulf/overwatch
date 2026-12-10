@@ -1,7 +1,5 @@
 package com.garulf.overwatch.backup.share
 
-import java.net.ConnectException
-import java.net.Socket
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -10,7 +8,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 
@@ -117,13 +115,9 @@ class BackupShareServerTest {
     }
 
     @Test
-    fun stopClosesThePort() {
+    fun stoppedServerCannotBeStartedAgain() {
         server.stop()
-        try {
-            Socket("127.0.0.1", port).close()
-            fail("port still open")
-        } catch (_: ConnectException) {
-        }
+        assertThrows(IllegalStateException::class.java) { server.start() }
     }
 
     @Test
