@@ -61,7 +61,7 @@ class ProfileEraserTest {
         settings = settings,
         secrets = secrets,
         session = session,
-        pruneYouTube = { calls += "youtube.prune" },
+        pruneYouTube = { calls += "youtube.prune(${settings.settings.first().youtubeChannels.keys})" },
     )
 
     @Test
@@ -82,7 +82,7 @@ class ProfileEraserTest {
                 "plex.deleteProfile(p00000001)",
                 "steam.clearProfile(p00000001)",
                 "transaction.end",
-                "youtube.prune",
+                "youtube.prune([])",
             ),
             calls,
         )
