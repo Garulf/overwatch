@@ -38,14 +38,14 @@ fun looksLikeHandle(text: String): Boolean {
 
 fun ChannelId.uploadsPlaylistId(): String = "UULF" + value.drop(2)
 
-fun sanitizeChannels(ids: List<String>): List<String> =
+internal fun sanitizeChannels(ids: List<String>): List<String> =
     ids.mapNotNull { parseChannelId(it)?.value }.distinct().take(MAX_CHANNELS)
 
 fun parseChannelList(text: String): ChannelParse {
     val seeds = LinkedHashMap<ChannelId, ChannelSeed>()
     var handles = 0
     var unreadable = 0
-    text.removePrefix("﻿").split(Regex("\r?\n")).forEach { raw ->
+    text.removePrefix("\uFEFF").split(Regex("\r?\n")).forEach { raw ->
         val line = raw.trim()
         if (line.isEmpty() || line.startsWith("channel id", ignoreCase = true)) return@forEach
         val seed = seedFromCsv(line) ?: embeddedId.find(line)?.let { ChannelSeed(ChannelId(it.value), null) }

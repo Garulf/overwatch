@@ -71,4 +71,46 @@ class YouTubeFeedTest {
         val xml = "<html><body>Before you continue</body></html>"
         assertThrows(YouTubeFeedException.Unreadable::class.java) { parseFeed(xml, ch1) }
     }
+
+    private fun atom(vararg entries: String) =
+        """<feed xmlns="http://www.w3.org/2005/Atom" xmlns:yt="http://www.youtube.com/xml/schemas/2015">""" +
+            entries.joinToString("") + "</feed>"
+
+    private fun entry(id: String, published: String, title: String = "T") =
+        "<entry><yt:videoId>$id</yt:videoId><title>$title</title><published>$published</published></entry>"
+
+    @Test
+    fun videosSortedNewestFirstWhateverTheFeedOrder() {
+        val xml = atom(
+            entry("v0000000001", "2026-12-01T10:00:00+00:00"),
+            entry("v0000000002", "2026-12-03T10:00:00+00:00"),
+            entry("v0000000003", "2026-12-02T10:00:00+00:00"),
+        )
+        assertEquals(listOf("v0000000002", "v0000000003", "v0000000001"), parseFeed(xml, ch1).videos.map { it.videoId })
+    }
+
+    @Test
+    fun blankTitleBecomesTheVideoId() {
+        val xml = atom(entry("v0000000001", "2026-12-01T10:00:00+00:00", title = "   "))
+        assertEquals("v0000000001", parseFeed(xml, ch1).videos.single().title)
+    }
+
+    @Test
+    fun videoIdOfTheWrongLengthSkipped() {
+        val xml = atom(
+            entry("v000000001", "2026-12-01T10:00:00+00:00"),
+            entry("v00000000012", "2026-12-01T10:00:00+00:00"),
+            entry("v0000000003", "2026-12-01T10:00:00+00:00"),
+        )
+        assertEquals(listOf("v0000000003"), parseFeed(xml, ch1).videos.map { it.videoId })
+    }
+
+    @Test
+    fun unparseablePublishedSkipped() {
+        val xml = atom(
+            entry("v0000000001", "yesterday"),
+            entry("v0000000002", "2026-12-01T10:00:00+00:00"),
+        )
+        assertEquals(listOf("v0000000002"), parseFeed(xml, ch1).videos.map { it.videoId })
+    }
 }

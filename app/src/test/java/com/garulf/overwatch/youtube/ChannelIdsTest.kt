@@ -32,6 +32,7 @@ class ChannelIdsTest {
 
     @Test
     fun wrongLengthRejected() {
+        assertNull(parseChannelId(one.dropLast(1)))
         assertNull(parseChannelId(one + "0"))
         assertNull(parseChannelId(one + "000"))
     }
@@ -73,7 +74,7 @@ class ChannelIdsTest {
 
     @Test
     fun takeoutCsvGivesTitles() {
-        val text = "﻿" + listOf(
+        val text = "\uFEFF" + listOf(
             "Channel Id,Channel Url,Channel Title",
             "$one,http://www.youtube.com/channel/$one,Test Channel One",
             "$two,http://www.youtube.com/channel/$two,Test Channel Two",
@@ -101,5 +102,7 @@ class ChannelIdsTest {
     @Test
     fun sanitizeDropsInvalidAndDuplicatesAndCaps() {
         assertEquals(listOf(one), sanitizeChannels(listOf(one, "nope", one)))
+        val many = (1..MAX_CHANNELS + 1).map { "UC" + it.toString().padStart(22, '0') }
+        assertEquals(MAX_CHANNELS, sanitizeChannels(many).size)
     }
 }
