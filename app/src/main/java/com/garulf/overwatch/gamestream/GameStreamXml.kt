@@ -1,13 +1,10 @@
 package com.garulf.overwatch.gamestream
 
+import com.garulf.overwatch.xml.XmlRejectedException
+import com.garulf.overwatch.xml.parseSafeXml
 import org.w3c.dom.Element
 import org.w3c.dom.Node
-import org.xml.sax.InputSource
-import org.xml.sax.SAXException
 import java.io.IOException
-import java.io.StringReader
-import javax.xml.parsers.DocumentBuilderFactory
-import javax.xml.parsers.ParserConfigurationException
 
 private const val DEFAULT_HTTPS_PORT = 47984
 private const val OK = 200
@@ -65,25 +62,13 @@ fun parsePair(xml: String): PairResponse {
 
 private fun parseRoot(xml: String): Element {
     val root = try {
-        val document = newBuilderFactory().newDocumentBuilder().parse(InputSource(StringReader(xml)))
-        if (document.doctype != null) throw GameStreamParseException(IllegalStateException("doctype not allowed"))
-        document.documentElement
-    } catch (e: SAXException) {
-        throw GameStreamParseException(e)
-    } catch (e: ParserConfigurationException) {
+        parseSafeXml(xml).documentElement
+    } catch (e: XmlRejectedException) {
         throw GameStreamParseException(e)
     }
     val code = root.getAttribute("status_code").toIntOrNull() ?: throw GameStreamParseException(IllegalStateException("no status_code"))
     if (code != OK) throw GameStreamStatusException(code)
     return root
-}
-
-private fun newBuilderFactory(): DocumentBuilderFactory = DocumentBuilderFactory.newInstance().apply {
-    isExpandEntityReferences = false
-    try {
-        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-    } catch (_: ParserConfigurationException) {
-    }
 }
 
 private fun Element.children(name: String): List<Element> =

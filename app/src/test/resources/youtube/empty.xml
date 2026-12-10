@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+  <yt:channelId>UC0000000000000000000001</yt:channelId>
+  <link rel="self" href="http://www.youtube.com/feeds/videos.xml"/>
+  <title>Videos</title>
+  <author>
+    <name>Test Channel One</name>
+    <uri>https://www.youtube.com/channel/UC0000000000000000000001</uri>
+  </author>
+  <published>2020-01-01T00:00:00+00:00</published>
+</feed>
