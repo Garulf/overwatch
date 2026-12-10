@@ -94,7 +94,7 @@ class GameStreamPairing(
 
             onStep(STEP_SERVER_CHALLENGE_RESPONSE)
             val clientSecret = randomBytes(SECRET_BYTES)
-            val proof = pairingHash(sha256, serverChallenge, client.certificate.signatureBytes(), clientSecret)
+            val proof = pairingHash(sha256, serverChallenge, client.certificate.signature, clientSecret)
             val pairingSecret = send(
                 STEP_SERVER_CHALLENGE_RESPONSE, STEP_SERVER_CHALLENGE_RESPONSE to aesEcbEncrypt(key, proof).toHex(),
             ).hex("pairingsecret", STEP_SERVER_CHALLENGE_RESPONSE)
@@ -102,7 +102,7 @@ class GameStreamPairing(
             val serverSecret = pairingSecret.copyOfRange(0, SECRET_BYTES)
             val serverSignature = pairingSecret.copyOfRange(SECRET_BYTES, pairingSecret.size)
             if (!verifySha256(serverCert, serverSecret, serverSignature)) return PairResult.Failed(STEP_SIGNATURE)
-            val expected = pairingHash(sha256, challenge, serverCert.signatureBytes(), serverSecret)
+            val expected = pairingHash(sha256, challenge, serverCert.signature, serverSecret)
             if (!MessageDigest.isEqual(expected, serverResponse)) return PairResult.WrongPin
 
             onStep(STEP_CLIENT_SECRET)

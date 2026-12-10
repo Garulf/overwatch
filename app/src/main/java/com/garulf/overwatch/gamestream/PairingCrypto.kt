@@ -9,8 +9,6 @@ import javax.crypto.spec.SecretKeySpec
 
 private const val BLOCK = 16
 private const val AES_KEY_BYTES = 16
-private const val DER_LONG_FORM = 0x80
-private const val DER_LENGTH_MASK = 0x7F
 private const val BYTE_MASK = 0xFF
 private const val HEX_RADIX = 16
 private const val NIBBLE_BITS = 4
@@ -57,28 +55,4 @@ fun String.hexToBytes(): ByteArray {
     val digits = map { Character.digit(it, HEX_RADIX) }
     require(digits.none { it < 0 }) { "non-hex character" }
     return ByteArray(length / 2) { (digits[it * 2].shl(NIBBLE_BITS) or digits[it * 2 + 1]).toByte() }
-}
-
-/** The signature value of the certificate itself, which the pairing hash mixes in. Java exposes no accessor for it. */
-fun X509Certificate.signatureBytes(): ByteArray {
-    val der = encoded
-    val outer = DerElement.read(der, 0)
-    val signatureElement = generateSequence(outer.contentStart) { DerElement.read(der, it).end }.drop(2).first()
-        .let { DerElement.read(der, it) }
-    val unusedBitsByte = 1
-    return der.copyOfRange(signatureElement.contentStart + unusedBitsByte, signatureElement.end)
-}
-
-private class DerElement(val contentStart: Int, val end: Int) {
-    companion object {
-        fun read(der: ByteArray, offset: Int): DerElement {
-            val first = der[offset + 1].toInt() and BYTE_MASK
-            if (first and DER_LONG_FORM == 0) return DerElement(offset + 2, offset + 2 + first)
-            val lengthBytes = first and DER_LENGTH_MASK
-            var length = 0
-            repeat(lengthBytes) { length = length.shl(8) or (der[offset + 2 + it].toInt() and BYTE_MASK) }
-            val start = offset + 2 + lengthBytes
-            return DerElement(start, start + length)
-        }
-    }
 }

@@ -62,10 +62,10 @@ class PairingCryptoTest {
     }
 
     @Test
-    fun certificateSignatureIsTheTrailingBitString() {
+    fun certificateSignatureSignsTheTbsCertificate() {
         val issuer = HeldCertificate.Builder().rsa2048().build()
         val leaf = HeldCertificate.Builder().rsa2048().signedBy(issuer).build()
-        val signature = leaf.certificate.signatureBytes()
+        val signature = leaf.certificate.signature
         assertEquals(256, signature.size)
         val java = java.security.Signature.getInstance("SHA256withRSA")
         java.initVerify(issuer.certificate.publicKey)

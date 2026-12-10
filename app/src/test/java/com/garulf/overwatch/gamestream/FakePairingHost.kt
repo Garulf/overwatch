@@ -74,7 +74,7 @@ class FakePairingHost(
         check(waitForPin) { "getservercert must wait for the PIN" }
         val salt = values.getValue("salt").hexToBytes()
         clientCertPem = String(values.getValue("clientcert").hexToBytes(), Charsets.UTF_8)
-        clientSignature = clientCertPem.decodeCertificatePem().signatureBytes()
+        clientSignature = clientCertPem.decodeCertificatePem().signature
         key = aesKey(salt, pin, sha256)
         enteredPinWait.complete(Unit)
         holdAtPinWait?.await()
@@ -84,7 +84,7 @@ class FakePairingHost(
 
     private fun clientChallengeStep(encrypted: String): PairResponse {
         clientChallenge = aesEcbDecrypt(key, encrypted.hexToBytes()).copyOf(16)
-        val response = pairingHash(sha256, clientChallenge, serverCert.certificate.signatureBytes(), serverSecret) + serverChallenge
+        val response = pairingHash(sha256, clientChallenge, serverCert.certificate.signature, serverSecret) + serverChallenge
         return reply(true, "challengeresponse" to aesEcbEncrypt(key, response).toHex())
     }
 
