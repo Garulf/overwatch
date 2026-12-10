@@ -1,0 +1,134 @@
+package com.garulf.overwatch.settings.ui
+
+import android.app.Application
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import coil3.ImageLoader
+import com.garulf.overwatch.profile.AccentColor
+import com.garulf.overwatch.profile.AvatarArt
+import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.PinCheck
+import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.profile.isOwner
+import com.garulf.overwatch.settings.LauncherSettings
+import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.ui.theme.OverwatchTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class OwnerGateTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    private val hash = "pbkdf2-sha256\$10000\$AQIDBAUGBwgJCgsMDQ4PEA\$s+XxWKzEMmVhQgG/QA8ewfWpR5xshANaHnOTCi8IigY"
+    private val kid = Profile(ProfileId("p00000002"), "Test Kid", AvatarArt.SUN, AccentColor.ORANGE, null, null)
+    private var unlocked = 0
+    private val tried = mutableListOf<String>()
+
+    private fun renderGate(result: (String) -> PinCheck) {
+        compose.setContent {
+            OverwatchTheme {
+                OwnerGatePane(
+                    ownerName = "Owner",
+                    check = { pin -> tried += pin; result(pin) },
+                    onUnlocked = { unlocked++ },
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun enter(vararg digits: Int) {
+        digits.forEach { compose.onNodeWithTag("pin:$it").performClick() }
+    }
+
+    private fun renderSettings(profiles: List<Profile>, active: Profile) {
+        val actions = SettingsActions(
+            setUnit = {}, setLocation = {}, setLowEffects = {}, searchPlaces = { emptyList() },
+            unhide = {}, launchSettings = {}, openMenu = {},
+            profiles = ProfilesActions.Unavailable.copy(profiles = flowOf(profiles), active = active.id),
+        )
+        compose.setContent {
+            OverwatchTheme {
+                SettingsScreen(
+                    settings = LauncherSettings(null, TemperatureUnit.CELSIUS, false),
+                    hiddenApps = emptyList(),
+                    imageLoader = ImageLoader.Builder(compose.activity).build(),
+                    actions = actions,
+                    initialCategory = SettingsCategory.DEVICE,
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun gatedCategoryAsksOwnerPin() {
+        renderGate { if (it == "1234") PinCheck.Ok else PinCheck.Wrong }
+        compose.onNodeWithText("Ask the owner to unlock").assertExists()
+        compose.onNodeWithText("Owner's PIN unlocks these settings until you leave Settings.").assertExists()
+        compose.onNodeWithText("Ask the owner to unlock").performClick()
+        compose.waitForIdle()
+        enter(0, 0, 0, 0)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Wrong PIN.") == 1 }
+        assertEquals(0, unlocked)
+        enter(1, 2, 3, 4)
+        compose.waitUntil(5_000) { unlocked == 1 }
+        assertEquals(listOf("0000", "1234"), tried)
+    }
+
+    @Test
+    fun lockedMessageShown() {
+        renderGate { PinCheck.Locked(System.currentTimeMillis() + 30_000) }
+        compose.onNodeWithText("Ask the owner to unlock").performClick()
+        compose.waitForIdle()
+        enter(0, 0, 0, 0)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Too many tries. Try again in 30 s.") == 1 }
+        assertEquals(0, unlocked)
+    }
+
+    @Test
+    fun otherProfileSeesGateWhenOwnerHasPin() {
+        renderSettings(listOf(OWNER_SEED.copy(pinHash = hash), kid), kid)
+        compose.onNodeWithText("Ask the owner to unlock").assertExists()
+        compose.onNodeWithText("Wi-Fi").assertDoesNotExist()
+        compose.onNodeWithText("Test Kid \u00B7 some settings need the owner's PIN").assertExists()
+    }
+
+    @Test
+    fun ownerWithoutPinNeverGates() {
+        renderSettings(listOf(OWNER_SEED, kid), kid)
+        compose.onNodeWithText("Wi-Fi").assertExists()
+        compose.onNodeWithText("Ask the owner to unlock").assertDoesNotExist()
+        compose.onNodeWithText("Test Kid").assertExists()
+    }
+
+    @Test
+    fun ownerNeverGated() {
+        renderSettings(listOf(OWNER_SEED.copy(pinHash = hash), kid), OWNER_SEED.copy(pinHash = hash))
+        compose.onNodeWithText("Wi-Fi").assertExists()
+        compose.onNodeWithText("Owner \u00B7 owner, all settings unlocked").assertExists()
+    }
+
+    @Test
+    fun unavailableShowsOwner() = runBlocking {
+        assertEquals(listOf(OWNER_SEED), ProfilesActions.Unavailable.profiles.first())
+        assertTrue(ProfilesActions.Unavailable.active.isOwner)
+    }
+
+    private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTextCount(text: String) =
+        onAllNodes(androidx.compose.ui.test.hasText(text)).fetchSemanticsNodes().size
+}

@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +46,10 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.quick.SettingsIntents
+import com.garulf.overwatch.profile.AccentColor
+import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
@@ -54,6 +60,7 @@ import com.garulf.overwatch.ui.focusedRowStyle
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.color
 
 private val SelectedFill = Color(0xFF24313F)
 private val RowDivider = Color(0xFF26323F)
@@ -72,6 +79,7 @@ data class SettingsActions(
     val steam: SteamActions = SteamActions.Unavailable,
     val moonlight: MoonlightActions = MoonlightActions.Unavailable,
     val youtube: YouTubeActions = YouTubeActions.Unavailable,
+    val profiles: ProfilesActions = ProfilesActions.Unavailable,
 )
 
 @Composable
@@ -84,10 +92,23 @@ fun SettingsScreen(
 ) {
     var selected by remember { mutableStateOf(initialCategory) }
     val rowsFocus = remember { FocusRequester() }
+    val profiles by actions.profiles.profiles.collectAsState(listOf(OWNER_SEED))
+    val activeId = actions.profiles.active
+    val active = profiles.firstOrNull { it.id == activeId } ?: OWNER_SEED
+    val owner = profiles.firstOrNull { it.id.isOwner } ?: OWNER_SEED
+    var ownerUnlocked by remember { mutableStateOf(false) }
+    var refocusRows by remember { mutableStateOf(false) }
+    val unlocked = ownerUnlocked || active.id.isOwner || !owner.hasPin
+    LaunchedEffect(refocusRows) {
+        if (!refocusRows) return@LaunchedEffect
+        withFrameNanos {}
+        rowsFocus.requestFocusIfAttached()
+        refocusRows = false
+    }
 
     Column(Modifier.fillMaxSize().padding(start = 20.dp, top = 24.dp)) {
         Text("Settings", color = OverwatchColors.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text("Owner, all settings unlocked", color = OverwatchColors.Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(settingsHeader(active, owner.hasPin), color = OverwatchColors.Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
         Row(Modifier.fillMaxSize().padding(top = 14.dp)) {
             CategoryColumn(
                 selected = selected,
@@ -105,7 +126,18 @@ fun SettingsScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(start = 24.dp, end = 48.dp, bottom = 60.dp),
             ) {
-                CategoryPane(selected, settings, hiddenApps, imageLoader, actions)
+                if (selected.gated && !unlocked) {
+                    OwnerGatePane(
+                        ownerName = owner.name,
+                        check = { pin -> actions.profiles.checkPin(owner.id, pin) },
+                        onUnlocked = {
+                            ownerUnlocked = true
+                            refocusRows = true
+                        },
+                    )
+                } else {
+                    CategoryPane(selected, settings, hiddenApps, imageLoader, actions, active)
+                }
             }
         }
     }
@@ -186,6 +218,7 @@ private fun CategoryPane(
     hiddenApps: List<HiddenApp>,
     imageLoader: ImageLoader,
     actions: SettingsActions,
+    active: Profile,
 ) {
     when (category) {
         SettingsCategory.PROFILES -> {
@@ -193,14 +226,8 @@ private fun CategoryPane(
             InfoRow("More people arrive with profiles.")
         }
         SettingsCategory.HOME_ROWS -> HiddenAppsList(hiddenApps, imageLoader, actions.unhide)
-        SettingsCategory.INTEGRATIONS -> IntegrationsPane(settings, actions)
-        SettingsCategory.APPEARANCE ->
-            SettingRow(
-                title = "Low effects",
-                subtitle = "Swaps the app art backdrop on Home for a plain gradient, which is smoother on slower hardware",
-                trailing = { SwitchThumb(settings.lowEffects) },
-                onClick = { actions.setLowEffects(!settings.lowEffects) },
-            )
+        SettingsCategory.INTEGRATIONS -> IntegrationsPane(settings, actions, active)
+        SettingsCategory.APPEARANCE -> AppearancePane(settings, actions, active)
         SettingsCategory.BACKUP -> BackupPane(actions.backup)
         SettingsCategory.DEVICE -> DevicePane(actions.launchSettings)
         SettingsCategory.ABOUT -> AboutPane()
@@ -208,7 +235,25 @@ private fun CategoryPane(
 }
 
 @Composable
-private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsActions) {
+private fun AppearancePane(settings: LauncherSettings, actions: SettingsActions, active: Profile) {
+    SettingRow(
+        title = "Low effects",
+        subtitle = "Swaps the app art backdrop on Home for a plain gradient, which is smoother on slower hardware",
+        trailing = { SwitchThumb(settings.lowEffects) },
+        onClick = { actions.setLowEffects(!settings.lowEffects) },
+    )
+    SettingRow(
+        title = "Accent color",
+        value = active.accent.label,
+        trailing = { Box(Modifier.size(12.dp).background(active.accent.color, CircleShape)) },
+        onClick = { actions.profiles.setAccent(active.id, active.accent.next()) },
+    )
+}
+
+private fun AccentColor.next() = AccentColor.entries[(ordinal + 1) % AccentColor.entries.size]
+
+@Composable
+private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsActions, active: Profile) {
     var pickerOpen by remember { mutableStateOf(false) }
     var refocusLocation by remember { mutableStateOf(false) }
     val locationRow = remember { FocusRequester() }
@@ -253,6 +298,7 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
             },
         )
     }
+    InfoRow("Steam ID and YouTube channels below belong to ${active.name}.")
     SectionHeader("Services")
     SteamIntegration(actions.steam)
     PlexIntegration(actions.plex)

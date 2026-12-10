@@ -1,11 +1,11 @@
 package com.garulf.overwatch.settings.ui
 
-enum class SettingsCategory(val label: String) {
+enum class SettingsCategory(val label: String, val gated: Boolean = false) {
     PROFILES("Profiles"),
-    HOME_ROWS("Home rows"),
-    INTEGRATIONS("Integrations"),
+    HOME_ROWS("Home rows", gated = true),
+    INTEGRATIONS("Integrations", gated = true),
     APPEARANCE("Appearance"),
-    BACKUP("Backup"),
-    DEVICE("Device"),
+    BACKUP("Backup", gated = true),
+    DEVICE("Device", gated = true),
     ABOUT("About"),
 }

@@ -72,6 +72,7 @@ import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 import com.garulf.overwatch.settings.ui.SettingsScreen
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.settings.ui.PlexActions
+import com.garulf.overwatch.settings.ui.ProfilesActions
 import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
 import com.garulf.overwatch.settings.ui.MoonlightActions
 import com.garulf.overwatch.settings.ui.SteamActions
@@ -376,6 +377,7 @@ class MainActivity : ComponentActivity() {
                     youtubeInstalled = { container.packageCheck.installed(YOUTUBE_TV_PACKAGE) },
                     share = share,
                 ),
+                profiles = profilesActions(profile),
                 backup = BackupActions(
                     folderPath = container.backupManager.folderPath,
                     export = { includeSecrets -> container.backupManager.exportToFolder(includeSecrets).name },
@@ -388,6 +390,29 @@ class MainActivity : ComponentActivity() {
             )
         }
         SettingsScreen(current, hiddenApps, container.imageLoader, actions, initialCategory)
+    }
+
+    private fun profilesActions(profile: ProfileId): ProfilesActions {
+        val repository = container.profileRepository
+        val store = container.settingsStore
+        val linker = container.plexHomeLinker
+        return ProfilesActions(
+            profiles = store.profiles,
+            active = profile,
+            add = repository::add,
+            rename = repository::rename,
+            setAvatar = { id, art -> lifecycleScope.launch { repository.setAvatar(id, art) } },
+            setAccent = { id, color -> lifecycleScope.launch { repository.setAccent(id, color) } },
+            setPin = repository::setPin,
+            removePin = { id -> lifecycleScope.launch { repository.removePin(id) } },
+            remove = { id -> lifecycleScope.launch { repository.remove(id) } },
+            checkPin = container.pinGate::check,
+            pickerRule = store.settings.map { it.pickerRule },
+            setPickerRule = { rule -> lifecycleScope.launch { store.setPickerRule(rule) } },
+            plexUsers = linker::users,
+            linkPlex = linker::link,
+            unlinkPlex = { id -> lifecycleScope.launch { linker.unlink(id) } },
+        )
     }
 
     private fun hiddenAppsFlow(profile: ProfileId): Flow<List<HiddenApp>> = combine(
