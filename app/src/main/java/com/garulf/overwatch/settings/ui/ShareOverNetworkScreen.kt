@@ -65,6 +65,7 @@ data class ShareActions(
     val import: suspend (DecodeResult) -> ImportResult,
     val showMessage: (String) -> Unit,
     val addChannels: suspend (List<ChannelSeed>) -> AddResult = { AddResult(0, 0, 0) },
+    val parseChannels: suspend (String) -> ChannelParse = { text -> withContext(Dispatchers.Default) { parseChannelList(text) } },
 ) {
     companion object {
         val Unavailable = ShareActions(
@@ -160,7 +161,7 @@ internal fun PendingUploadDialogs(session: ShareSession, actions: ShareActions) 
 
     val uploadedChannels = session.uploadedChannels
     val parsed by produceState<Pair<String, ChannelParse>?>(null, uploadedChannels) {
-        value = uploadedChannels?.let { text -> text to withContext(Dispatchers.Default) { parseChannelList(text) } }
+        value = uploadedChannels?.let { text -> text to actions.parseChannels(text) }
     }
     val channelsReady = parsed?.takeIf { it.first == uploadedChannels }
     if (uploaded == null && uploadedChannels != null && channelsReady != null) {

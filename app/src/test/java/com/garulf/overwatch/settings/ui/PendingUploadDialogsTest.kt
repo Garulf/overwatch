@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.share.ShareSession
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.youtube.parseChannelList
 import java.net.HttpURLConnection
 import java.net.URL
 import org.junit.After
@@ -24,7 +25,10 @@ class PendingUploadDialogsTest {
     val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private val session = ShareSession("424242", "127.0.0.1", { "{}" }, { "backup.json" })
-    private val actions = ShareActions.Unavailable.copy(preview = { DecodeResult.Invalid("not a backup") })
+    private val actions = ShareActions.Unavailable.copy(
+        preview = { DecodeResult.Invalid("not a backup") },
+        parseChannels = { parseChannelList(it) },
+    )
 
     @Before
     fun start() {

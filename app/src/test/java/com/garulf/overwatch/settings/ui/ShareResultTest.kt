@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.youtube.parseChannelList
 import com.garulf.overwatch.youtube.AddResult
 import java.net.HttpURLConnection
 import java.net.URL
@@ -40,6 +41,7 @@ class ShareResultTest {
         val actions = ShareActions.Unavailable.copy(
             lanIp = { "127.0.0.1" },
             addChannels = { AddResult(1, 1, 1) },
+            parseChannels = { parseChannelList(it) },
         )
         compose.setContent { OverwatchTheme { ShareOverNetworkScreen(actions, includeSecrets = false, onClose = {}, code = "424242") } }
         val url = shownUrl()
