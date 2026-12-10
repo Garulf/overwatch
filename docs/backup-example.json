@@ -1,5 +1,5 @@
 {
-    "schemaVersion": 3,
+    "schemaVersion": 4,
     "exportedAt": "2026-01-01T12:00:00Z",
     "device": "ExampleTV",
     "launcher": {
@@ -18,6 +18,9 @@
         {
             "id": "owner",
             "steamId": "STEAMID64_PLACEHOLDER",
+            "youtubeChannels": [
+                "CHANNEL_ID_PLACEHOLDER"
+            ],
             "apps": [
                 {
                     "packageName": "com.example.player",

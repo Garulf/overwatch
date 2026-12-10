@@ -71,4 +71,17 @@ class BackupSummaryTest {
     fun unparseableInstantFallsBackToRawText() {
         assertEquals("yesterday", formatSavedAt("yesterday", zone, false, Locale.US))
     }
+
+    @Test
+    fun youtubeChannelsCounted() {
+        val backup = BackupFile(
+            4, "2026-01-01T00:00:00Z", "tv",
+            LauncherSection(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z),
+            listOf(
+                ProfileSection("owner", emptyList(), youtubeChannels = listOf("UC0000000000000000000001", "UC0000000000000000000002")),
+                ProfileSection("guest", emptyList(), youtubeChannels = listOf("UC0000000000000000000003")),
+            ),
+        )
+        assertEquals(3, summarize(backup).youtubeChannelCount)
+    }
 }

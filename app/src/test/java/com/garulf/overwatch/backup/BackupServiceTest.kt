@@ -20,6 +20,7 @@ import com.garulf.overwatch.steam.SteamApiKey
 import java.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -39,6 +40,9 @@ class BackupServiceTest {
     private val chicago = GeoLocation("Chicago", "Illinois", "United States", 41.88, -87.63)
     private val owner = "owner"
     private val steamId = "76561198000000001"
+    private val channelOne = "UC0000000000000000000001"
+    private val channelTwo = "UC0000000000000000000002"
+    private val channelsSerializer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
     private val zeroKey = "00000000000000000000000000000000"
     private val gameHost = GameHostConfig("192.168.1.20", "testhost", "11111111-2222-3333-4444-555555555555", "00:11:22:33:44:55")
     private val server = PlexServerConfig(
@@ -139,6 +143,7 @@ class BackupServiceTest {
         Pair(SettingsKeys.PLEX_SERVER_JSON, Json.encodeToString(PlexServerConfig.serializer(), server)),
         Pair(SettingsKeys.STEAM_IDS_JSON, Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), mapOf("owner" to steamId))),
         Pair(SettingsKeys.GAME_HOST_JSON, Json.encodeToString(GameHostConfig.serializer(), gameHost)),
+        Pair(SettingsKeys.YOUTUBE_CHANNELS_JSON, Json.encodeToString(channelsSerializer, mapOf("owner" to listOf(channelOne, channelTwo)))),
     )
 
     private val secretSamples: Map<Preferences.Key<*>, String> = mapOf(
@@ -354,6 +359,68 @@ class BackupServiceTest {
         val service = service(store, FakeAppPrefStore())
         service.apply(service.snapshot(false).copy(integrations = IntegrationsSection()))
         assertEquals(gameHost, store.settings.first().gameHost)
+    }
+
+    @Test
+    fun channelsTravelInProfileSection() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        store.updateYouTubeChannels(ProfileId(owner)) { listOf(channelOne, channelTwo) }
+        store.updateYouTubeChannels(ProfileId("guest")) { listOf(channelTwo) }
+        val service = service(store, FakeAppPrefStore())
+        val snapshot = service.snapshot(false)
+        assertEquals(listOf(channelOne, channelTwo), snapshot.profiles.single { it.id == owner }.youtubeChannels)
+        assertEquals(listOf(channelTwo), snapshot.profiles.single { it.id == "guest" }.youtubeChannels)
+
+        store.updateYouTubeChannels(ProfileId(owner)) { emptyList() }
+        store.updateYouTubeChannels(ProfileId("guest")) { emptyList() }
+        service.apply(snapshot)
+        assertEquals(
+            mapOf(owner to listOf(channelOne, channelTwo), "guest" to listOf(channelTwo)),
+            store.settings.first().youtubeChannels,
+        )
+    }
+
+    @Test
+    fun version3ImportKeepsChannels() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        store.updateYouTubeChannels(ProfileId(owner)) { listOf(channelOne) }
+        val service = service(store, FakeAppPrefStore())
+        val v3 = service.snapshot(false).copy(
+            schemaVersion = 3,
+            profiles = listOf(ProfileSection(owner, emptyList())),
+        )
+        service.apply(v3)
+        assertEquals(mapOf(owner to listOf(channelOne)), store.settings.first().youtubeChannels)
+    }
+
+    @Test
+    fun version4ImportReplacesChannels() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        store.updateYouTubeChannels(ProfileId(owner)) { listOf(channelOne) }
+        store.updateYouTubeChannels(ProfileId("guest")) { listOf(channelOne) }
+        val service = service(store, FakeAppPrefStore())
+        val v4 = service.snapshot(false).copy(
+            profiles = listOf(ProfileSection(owner, emptyList(), youtubeChannels = listOf(channelTwo)), ProfileSection("guest", emptyList())),
+        )
+        service.apply(v4)
+        assertEquals(mapOf(owner to listOf(channelTwo)), store.settings.first().youtubeChannels)
+    }
+
+    @Test
+    fun invalidImportedChannelsDropped() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        val service = service(store, FakeAppPrefStore())
+        val many = (1..205).map { "UC" + it.toString().padStart(22, '0') }
+        val bad = service.snapshot(false).copy(
+            profiles = listOf(
+                ProfileSection(owner, emptyList(), youtubeChannels = listOf("nope", channelOne, channelOne, "@handle")),
+                ProfileSection("guest", emptyList(), youtubeChannels = many),
+            ),
+        )
+        service.apply(bad)
+        val saved = store.settings.first().youtubeChannels
+        assertEquals(listOf(channelOne), saved[owner])
+        assertEquals(many.take(200), saved["guest"])
     }
 
     @Test

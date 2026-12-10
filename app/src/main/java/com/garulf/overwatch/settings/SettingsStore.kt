@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.map
 import java.io.IOException
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -33,12 +34,16 @@ object SettingsKeys {
     val STEAM_IDS_JSON = stringPreferencesKey("steam_ids_json")
     val GAME_HOST_JSON = stringPreferencesKey("game_host_json")
 
+    val YOUTUBE_CHANNELS_JSON = stringPreferencesKey("youtube_channels_json")
+
     val all: List<Preferences.Key<*>> = listOf(
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, STEAM_IDS_JSON, GAME_HOST_JSON,
+        YOUTUBE_CHANNELS_JSON,
     )
 }
 
 private val steamIdsSerializer = MapSerializer(String.serializer(), String.serializer())
+private val youtubeChannelsSerializer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
 
 fun resetOnCorruption() = ReplaceFileCorruptionHandler<Preferences> { emptyPreferences() }
 
@@ -61,6 +66,7 @@ class SettingsStore(
             plexServer = prefs[SettingsKeys.PLEX_SERVER_JSON]?.let(::decodePlexServer),
             steamIds = prefs[SettingsKeys.STEAM_IDS_JSON]?.let(::decodeSteamIds).orEmpty(),
             gameHost = prefs[SettingsKeys.GAME_HOST_JSON]?.let(::decodeGameHost),
+            youtubeChannels = prefs[SettingsKeys.YOUTUBE_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty(),
         )
     }
 
@@ -103,6 +109,14 @@ class SettingsStore(
         }
     }
 
+    suspend fun updateYouTubeChannels(profile: ProfileId, transform: (List<String>) -> List<String>) {
+        dataStore.edit { prefs ->
+            val lists = prefs[SettingsKeys.YOUTUBE_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty()
+            val updated = transform(lists[profile.value].orEmpty())
+            prefs.writeYouTubeChannels(if (updated.isEmpty()) lists - profile.value else lists + (profile.value to updated))
+        }
+    }
+
     suspend fun replaceAll(
         location: GeoLocation?,
         unit: TemperatureUnit,
@@ -111,6 +125,7 @@ class SettingsStore(
         plexServer: PlexServerConfig?,
         steamIds: Map<String, String>,
         gameHost: GameHostConfig?,
+        youtubeChannels: Map<String, List<String>>,
     ) {
         dataStore.edit { prefs ->
             if (location == null) {
@@ -124,6 +139,7 @@ class SettingsStore(
             prefs.writePlexServer(plexServer)
             prefs.writeSteamIds(steamIds)
             prefs.writeGameHost(gameHost)
+            prefs.writeYouTubeChannels(youtubeChannels)
         }
     }
 
@@ -134,6 +150,17 @@ class SettingsStore(
             this[SettingsKeys.STEAM_IDS_JSON] = Json.encodeToString(steamIdsSerializer, ids)
         }
     }
+
+    private fun MutablePreferences.writeYouTubeChannels(lists: Map<String, List<String>>) {
+        if (lists.isEmpty()) {
+            remove(SettingsKeys.YOUTUBE_CHANNELS_JSON)
+        } else {
+            this[SettingsKeys.YOUTUBE_CHANNELS_JSON] = Json.encodeToString(youtubeChannelsSerializer, lists)
+        }
+    }
+
+    private fun decodeYouTubeChannels(json: String): Map<String, List<String>>? =
+        runCatching { Json.decodeFromString(youtubeChannelsSerializer, json) }.getOrNull()
 
     private fun MutablePreferences.writeGameHost(config: GameHostConfig?) {
         if (config == null) {

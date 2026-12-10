@@ -10,6 +10,7 @@ import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SettingsStore
 import com.garulf.overwatch.steam.parseSteamApiKey
 import com.garulf.overwatch.steam.parseSteamId
+import com.garulf.overwatch.youtube.sanitizeChannels
 import java.time.Instant
 import kotlinx.coroutines.flow.first
 
@@ -30,7 +31,7 @@ class BackupService(
         val current = settings.settings.first()
         val byProfile = appPrefs.all().groupBy { it.profileId }
         val defaultsByProfile = playDefaults.all().groupBy { it.profileId }
-        val profileIds = (byProfile.keys + defaultsByProfile.keys + current.steamIds.keys + DEFAULT_PROFILE.value).sorted()
+        val profileIds = (byProfile.keys + defaultsByProfile.keys + current.steamIds.keys + current.youtubeChannels.keys + DEFAULT_PROFILE.value).sorted()
         return BackupFile(
             schemaVersion = BACKUP_SCHEMA_VERSION,
             exportedAt = clock().toString(),
@@ -42,6 +43,7 @@ class BackupService(
                     byProfile[id].orEmpty().sortedBy { it.packageName }.map(::toEntry),
                     defaultsByProfile[id].orEmpty().map { it.toEntry() }.sortedBy { it.itemKey },
                     current.steamIds[id],
+                    current.youtubeChannels[id].orEmpty(),
                 )
             },
             integrations = IntegrationsSection(current.plexServer, current.gameHost),
@@ -59,8 +61,13 @@ class BackupService(
         val current = settings.settings.first()
         val steamIds = if (keepsGames) current.steamIds else backup.profiles.mapNotNull { p -> p.steamId?.let(::parseSteamId)?.let { p.id to it } }.toMap()
         val gameHost = if (keepsGames) current.gameHost else backup.integrations.gameHost ?: current.gameHost
+        val youtubeChannels = if (backup.schemaVersion < 4) {
+            current.youtubeChannels
+        } else {
+            backup.profiles.associate { it.id to sanitizeChannels(it.youtubeChannels) }.filterValues { it.isNotEmpty() }
+        }
         with(backup.launcher) {
-            settings.replaceAll(location, unit, lowEffects, appsOrder, backup.integrations.plex, steamIds, gameHost)
+            settings.replaceAll(location, unit, lowEffects, appsOrder, backup.integrations.plex, steamIds, gameHost, youtubeChannels)
         }
         backup.profiles.forEach { profile ->
             appPrefs.replaceProfile(profile.id, profile.apps.map { toPref(profile.id, it) })

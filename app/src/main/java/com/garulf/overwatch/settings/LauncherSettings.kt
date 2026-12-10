@@ -33,6 +33,7 @@ data class LauncherSettings(
     val plexServer: PlexServerConfig? = null,
     val steamIds: Map<String, String> = emptyMap(),
     val gameHost: GameHostConfig? = null,
+    val youtubeChannels: Map<String, List<String>> = emptyMap(),
 )
 
 fun GeoLocation.displayLabel(): String =

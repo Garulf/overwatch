@@ -82,7 +82,7 @@ fun ImportConfirmDialog(preview: DecodeResult, onImport: () -> Unit, onCancel: (
     }
 }
 
-private fun summaryLines(s: BackupSummary, savedAt: String): List<String> = listOfNotNull(
+internal fun summaryLines(s: BackupSummary, savedAt: String): List<String> = listOfNotNull(
     "From ${s.device}",
     "Saved $savedAt",
     "${s.profileCount} ${if (s.profileCount == 1) "profile" else "profiles"}",
@@ -91,6 +91,7 @@ private fun summaryLines(s: BackupSummary, savedAt: String): List<String> = list
     s.plexServer?.let { "Plex server: $it" },
     s.gameHost?.let { "Gaming PC: $it" },
     s.steamIdCount.takeIf { it > 0 }?.let { "Steam IDs: $it" },
+    s.youtubeChannelCount.takeIf { it > 0 }?.let { "YouTube channels: $it" },
     s.playDefaultCount.takeIf { it > 0 }?.let { "$it PLAY ${if (it == 1) "default" else "defaults"}" },
     "Sign-ins and keys: ${if (s.includesSecrets) "included" else "not included"}",
 )

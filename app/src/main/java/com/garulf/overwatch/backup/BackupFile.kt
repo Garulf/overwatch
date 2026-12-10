@@ -8,7 +8,7 @@ import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.AppOrder
 import kotlinx.serialization.Serializable
 
-const val BACKUP_SCHEMA_VERSION = 3
+const val BACKUP_SCHEMA_VERSION = 4
 
 @Serializable
 data class BackupFile(
@@ -35,6 +35,7 @@ data class ProfileSection(
     val apps: List<AppPrefEntry>,
     val playDefaults: List<PlayDefaultEntry> = emptyList(),
     val steamId: String? = null,
+    val youtubeChannels: List<String> = emptyList(),
 )
 
 @Serializable

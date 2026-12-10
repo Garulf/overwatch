@@ -59,6 +59,39 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun youtubeChannelsPerProfile() = runBlocking {
+        val store = store()
+        store.updateYouTubeChannels(ProfileId("owner")) { it + "UC0000000000000000000001" }
+        store.updateYouTubeChannels(ProfileId("guest")) { it + "UC0000000000000000000002" }
+        assertEquals(
+            mapOf("owner" to listOf("UC0000000000000000000001"), "guest" to listOf("UC0000000000000000000002")),
+            store.settings.first().youtubeChannels,
+        )
+    }
+
+    @Test
+    fun updateYouTubeChannelsSeesCurrentList() = runBlocking {
+        val store = store()
+        store.updateYouTubeChannels(ProfileId("owner")) { it + "UC0000000000000000000001" }
+        store.updateYouTubeChannels(ProfileId("owner")) { it + "UC0000000000000000000002" }
+        assertEquals(
+            listOf("UC0000000000000000000001", "UC0000000000000000000002"),
+            store.settings.first().youtubeChannels["owner"],
+        )
+    }
+
+    @Test
+    fun emptyListRemovesProfile() = runBlocking {
+        val store = store()
+        store.updateYouTubeChannels(ProfileId("owner")) { it + "UC0000000000000000000001" }
+        store.updateYouTubeChannels(ProfileId("guest")) { it + "UC0000000000000000000002" }
+        store.updateYouTubeChannels(ProfileId("owner")) { emptyList() }
+        assertEquals(mapOf("guest" to listOf("UC0000000000000000000002")), store.settings.first().youtubeChannels)
+        store.updateYouTubeChannels(ProfileId("guest")) { emptyList() }
+        assertEquals(emptyMap<String, List<String>>(), store.settings.first().youtubeChannels)
+    }
+
+    @Test
     fun gameHostRoundTrip() = runBlocking {
         val store = store()
         val host = GameHostConfig("192.168.1.20", "testhost", "11111111-2222-3333-4444-555555555555", "00:11:22:33:44:55")
@@ -132,11 +165,11 @@ class SettingsStoreTest {
     fun everyKeyIsListed() {
         assertEquals(
             setOf("location_json", "temperature_unit", "low_effects", "apps_order", "plex_server_json",
-                "steam_ids_json", "game_host_json",
+                "steam_ids_json", "game_host_json", "youtube_channels_json",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertTrue(SettingsKeys.all.size == 7)
+        assertTrue(SettingsKeys.all.size == 8)
     }
 
     @Test

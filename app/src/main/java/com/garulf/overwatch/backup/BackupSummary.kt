@@ -19,6 +19,7 @@ data class BackupSummary(
     val playDefaultCount: Int,
     val gameHost: String?,
     val steamIdCount: Int,
+    val youtubeChannelCount: Int,
 )
 
 fun summarize(b: BackupFile): BackupSummary {
@@ -35,6 +36,7 @@ fun summarize(b: BackupFile): BackupSummary {
         playDefaultCount = b.profiles.sumOf { it.playDefaults.size },
         gameHost = b.integrations.gameHost?.displayName(),
         steamIdCount = b.profiles.count { it.steamId != null },
+        youtubeChannelCount = b.profiles.sumOf { it.youtubeChannels.size },
     )
 }
 
