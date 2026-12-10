@@ -28,8 +28,8 @@ class RoomPlayDefaultStoreTest {
             rows.value = rows.value.filter { it.profileId != profileId }
         }
 
-        override suspend fun clearAll() {
-            rows.value = emptyList()
+        override suspend fun clearPlex(profileId: String) {
+            rows.value = rows.value.filterNot { it.profileId == profileId && it.itemKey.startsWith("plex:") }
         }
 
         override suspend fun insertAll(entities: List<PlayDefaultEntity>) {
