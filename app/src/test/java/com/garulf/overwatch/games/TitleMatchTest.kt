@@ -31,6 +31,18 @@ class TitleMatchTest {
     }
 
     @Test
+    fun kanaDakutenSurvivesNormalization() {
+        assertTrue(normalizeTitle("ペルソナ") != normalizeTitle("ヘルソナ"))
+        assertEquals("ペルソナ", normalizeTitle("ペルソナ"))
+    }
+
+    @Test
+    fun emptyTitleKeyedByAppId() {
+        assertEquals("", normalizeTitle("™™"))
+        assertEquals("hostapp:id-5", hostAppKey(HostApp("5", "™™", false)))
+    }
+
+    @Test
     fun hostAppKeySlug() {
         assertEquals("hostapp:cafe-unicode", hostAppKey(HostApp("1", "Café Ünïcode", false)))
     }

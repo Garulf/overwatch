@@ -60,6 +60,17 @@ class GameButtonModelTest {
     }
 
     @Test
+    fun checkingHostReadsPlayNotWakeAndPlay() {
+        assertEquals("Play", gameButtonModel(perGame(), ctx(host = HostState.Checking, canWake = true), null, false).ui.label)
+    }
+
+    @Test
+    fun noPicksMeansNoDivider() {
+        val rows = gameButtonModel(perGame(), ctx(moonlight = false), null, false).ui.rows
+        assertFalse(SplitRow.Divider in rows)
+    }
+
+    @Test
     fun asleepWithoutMacReadsPlay() {
         assertEquals("Play", gameButtonModel(perGame(), ctx(host = HostState.Asleep, canWake = false), null, false).ui.label)
     }

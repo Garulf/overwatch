@@ -73,4 +73,11 @@ class MergeGamesTest {
         assertEquals(listOf("Apple™", "Éclair", "zebra"), entries.map { it.title })
         assertTrue(entries.all { it.target == StreamTarget.None })
     }
+
+    @Test
+    fun emptyTitlesNeitherMatchNorCollapse() {
+        val merged = mergeGames(listOf(steam(1, "™")), listOf(app("5", "™™"), app("6", "®")))
+        assertEquals(setOf("steam:1", "hostapp:id-5", "hostapp:id-6"), merged.map { it.key }.toSet())
+        assertEquals(StreamTarget.None, merged.first { it.key == "steam:1" }.target)
+    }
 }

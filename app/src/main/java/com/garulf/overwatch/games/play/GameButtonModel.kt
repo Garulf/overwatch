@@ -44,7 +44,7 @@ private fun picks(entry: GameEntry, ctx: GameContext): List<GameOption> = buildL
 private fun rows(picks: List<GameOption>, ctx: GameContext): List<SplitRow<GameOption, GameAction>> = buildList {
     if (GameOption.MOONLIGHT in picks) add(SplitRow.Pick(GameOption.MOONLIGHT, "Stream via Moonlight"))
     if (GameOption.STEAM_LINK in picks) add(SplitRow.Pick(GameOption.STEAM_LINK, "Stream via Steam Link"))
-    add(SplitRow.Divider)
+    if (picks.isNotEmpty()) add(SplitRow.Divider)
     if (ctx.canWake && ctx.host !is HostState.Awake) add(SplitRow.Action(GameAction.WAKE_PC, "Wake PC only"))
     if (ctx.moonlightInstalled) add(SplitRow.Action(GameAction.OPEN_MOONLIGHT, "Open Moonlight"))
     add(SplitRow.Action(GameAction.PROPERTIES, "Properties"))
@@ -57,7 +57,7 @@ private fun moonlightModel(entry: GameEntry, ctx: GameContext, rows: List<SplitR
     }
     val (label, tone) = when {
         isRunning(entry, ctx.host) -> "Resume" to SplitTone.RESUME
-        ctx.host !is HostState.Awake && ctx.canWake -> "Wake & Play" to SplitTone.PLAY
+        ctx.host == HostState.Asleep && ctx.canWake -> "Wake & Play" to SplitTone.PLAY
         else -> "Play" to SplitTone.PLAY
     }
     return model(label, tone, GameOption.MOONLIGHT, rows, how)
