@@ -58,20 +58,26 @@ fun <P, A> SplitButton(
     modifier: Modifier = Modifier,
 ) {
     Row(modifier.height(SPLIT_BUTTON_HEIGHT).focusGroup()) {
-        MainSegment(ui.label, toneColor(ui.tone), if (ui.enabled) onPlay else ({}))
-        ChevronSegment(modals.chevronFocus) { modals.open(SplitModal.CHOICES) }
+        val hasChoices = ui.hasChoices()
+        MainSegment(ui.label, toneColor(ui.tone), modals.mainFocus, hasChoices, if (ui.enabled) onPlay else ({}))
+        if (hasChoices) ChevronSegment(modals.chevronFocus) { modals.open(SplitModal.CHOICES) }
     }
 }
 
 @Composable
-private fun MainSegment(label: String, color: Color, onPlay: () -> Unit) {
+private fun MainSegment(label: String, color: Color, focusRequester: FocusRequester, hasChevron: Boolean, onPlay: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(topStart = SEGMENT_CORNER, bottomStart = SEGMENT_CORNER)
+    val shape = if (hasChevron) {
+        RoundedCornerShape(topStart = SEGMENT_CORNER, bottomStart = SEGMENT_CORNER)
+    } else {
+        RoundedCornerShape(SEGMENT_CORNER)
+    }
     Row(
         Modifier
             .width(SPLIT_MAIN_WIDTH)
             .fillMaxHeight()
             .zIndex(if (focused) 1f else 0f)
+            .focusRequester(focusRequester)
             .onFocusChanged { focused = it.isFocused }
             .focusOutline(focused)
             .background(color, shape)

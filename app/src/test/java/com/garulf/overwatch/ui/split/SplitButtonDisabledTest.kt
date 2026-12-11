@@ -18,7 +18,7 @@ private fun ui(enabled: Boolean) = SplitButtonUi<String, String>(
     label = "Waking testhost...",
     tone = SplitTone.NEUTRAL,
     default = "a",
-    rows = listOf(SplitRow.Pick("a", "Stream via Moonlight"), SplitRow.Divider, SplitRow.Action("props", "Properties...")),
+    rows = listOf(SplitRow.Pick("a", "Stream via Moonlight"), SplitRow.Pick("b", "Stream via Steam Link"), SplitRow.Divider, SplitRow.Action("props", "Properties...")),
     enabled = enabled,
 )
 

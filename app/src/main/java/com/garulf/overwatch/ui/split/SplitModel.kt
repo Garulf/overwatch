@@ -21,6 +21,8 @@ data class SplitButtonUi<P, A>(
 fun <P, A> SplitButtonUi<P, A>.pickRows(): List<ModalRow<P>> =
     rows.filterIsInstance<SplitRow.Pick<P>>().map { ModalRow(it.option, it.label, it.tag, checked = it.option == default) }
 
+fun <P, A> SplitButtonUi<P, A>.hasChoices(): Boolean = pickRows().size >= 2
+
 fun <P, A> SplitButtonUi<P, A>.actionGroups(): List<List<ModalRow<A>>> {
     val groups = mutableListOf<MutableList<ModalRow<A>>>(mutableListOf())
     rows.forEach { row ->

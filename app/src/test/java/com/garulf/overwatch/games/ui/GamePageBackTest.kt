@@ -23,6 +23,8 @@ import com.garulf.overwatch.games.play.PackageCheck
 import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.modal.CHOICE_MODAL_TAG
+import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
+import com.garulf.overwatch.ui.split.SPLIT_CHEVRON_TAG
 import com.garulf.overwatch.ui.split.SPLIT_GEAR_TAG
 import com.garulf.overwatch.ui.split.SPLIT_MAIN_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
@@ -49,13 +51,13 @@ class GamePageBackTest {
     private var pops = 0
     private lateinit var viewModel: GameViewModel
 
-    private fun render(host: FakeHost) {
+    private fun render(host: FakeHost, packages: PackageCheck = PackageCheck { true }) {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
         val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.EPOCH })
         viewModel = GameViewModel(
-            "steam:440", ProfileId("owner"), GameLibrary(FakeSteam(listOf(tf2)), host), host, FakeDefaults(), launcher, PackageCheck { true },
+            "steam:440", ProfileId("owner"), GameLibrary(FakeSteam(listOf(tf2)), host), host, FakeDefaults(), launcher, packages,
         )
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent {
@@ -171,5 +173,19 @@ class GamePageBackTest {
     fun steamGameWithADateShowsLastPlayed() {
         render(FakeHost(awake))
         compose.onNodeWithText("LAST PLAYED").assertExists()
+    }
+
+    @Test
+    fun gameWithTwoTargetsShowsTheChevron() {
+        render(FakeHost(awake))
+        compose.onNodeWithTag(SPLIT_CHEVRON_TAG).assertExists()
+    }
+
+    @Test
+    fun gameWithOneTargetHasNoChevron() {
+        render(FakeHost(awake), PackageCheck { it == MOONLIGHT_PACKAGE })
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertExists()
+        compose.onNodeWithTag(SPLIT_CHEVRON_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SPLIT_GEAR_TAG).assertExists()
     }
 }

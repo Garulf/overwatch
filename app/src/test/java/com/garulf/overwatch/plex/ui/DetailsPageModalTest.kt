@@ -17,9 +17,11 @@ import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import com.garulf.overwatch.plex.ItemRefresh
 import com.garulf.overwatch.plex.play.FULL_CAPS
+import com.garulf.overwatch.plex.play.LinkCapabilities
 import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.play.audio
 import com.garulf.overwatch.plex.play.plexDetail
+import com.garulf.overwatch.plex.play.plexItem
 import com.garulf.overwatch.plex.play.startedItem
 import com.garulf.overwatch.plex.play.subtitle
 import com.garulf.overwatch.profile.ProfileId
@@ -43,7 +45,7 @@ import org.robolectric.annotation.Config
 class DetailsPageModalTest {
     @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
-    private val item = startedItem().copy(title = "Arrival")
+    private var item = startedItem().copy(title = "Arrival")
     private val handoff = PlexHandoff(
         starter = { _, _ -> true },
         recorder = { _, _, _ -> },
@@ -58,13 +60,13 @@ class DetailsPageModalTest {
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
     }
 
-    private fun render() {
+    private fun render(caps: LinkCapabilities = FULL_CAPS) {
         val library = FakePlexLibrary(item).apply {
             onRefreshItem = {
                 ItemRefresh.Ok(plexDetail(item, audio(1, "English", selected = true), audio(2, "French"), subtitle(3, "English SDH")))
             }
         }
-        val viewModel = DetailsViewModel(item.ratingKey, ProfileId("owner"), library, FakePlayDefaults(), handoff, FULL_CAPS)
+        val viewModel = DetailsViewModel(item.ratingKey, ProfileId("owner"), library, FakePlayDefaults(), handoff, caps)
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent { OverwatchTheme { DetailsPage(viewModel, loader, now = { Instant.EPOCH }) } }
         repeat(6) {
@@ -83,6 +85,20 @@ class DetailsPageModalTest {
         compose.waitForIdle()
         inModal("How to watch", unmerged = true).assertExists()
         compose.onAllNodesWithText("Resume").onLast().assertIsFocused()
+    }
+
+    @Test
+    fun resumePointKeepsTheChevron() {
+        render()
+        compose.onNodeWithTag(SPLIT_CHEVRON_TAG).assertExists()
+    }
+
+    @Test
+    fun unwatchedMovieHasNoChevronButKeepsTheGear() {
+        item = plexItem(title = "Arrival")
+        render(LinkCapabilities(autoplay = false, startAt = false))
+        compose.onNodeWithTag(SPLIT_CHEVRON_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SPLIT_GEAR_TAG).assertExists()
     }
 
     @Test

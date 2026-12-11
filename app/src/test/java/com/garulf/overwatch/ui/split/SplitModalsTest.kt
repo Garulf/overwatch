@@ -3,6 +3,10 @@ package com.garulf.overwatch.ui.split
 import android.app.Application
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,13 +31,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-private fun ui(picks: Boolean = true) = SplitButtonUi<String, String>(
+private fun ui(picks: Boolean = true, pickCount: Int = 2) = SplitButtonUi<String, String>(
     label = "Play",
     tone = SplitTone.PLAY,
     default = if (picks) "moonlight" else null,
     rows = buildList {
         if (picks) {
-            add(SplitRow.Pick("steamlink", "Stream via Steam Link"))
+            if (pickCount >= 2) add(SplitRow.Pick("steamlink", "Stream via Steam Link"))
             add(SplitRow.Pick("moonlight", "Stream via Moonlight"))
             add(SplitRow.Divider)
         }
@@ -156,14 +160,61 @@ class SplitModalsTest {
         compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
-    @Test
-    fun emptyChoicesShowOnlyCancel() {
-        render(ui(picks = false))
-        compose.onNodeWithTag(SPLIT_CHEVRON_TAG).performClick()
+    private fun renderRow(ui: SplitButtonUi<String, String>) {
+        compose.setContent {
+            val modals = rememberSplitModalState()
+            Box {
+                Row(Modifier.width(400.dp)) {
+                    SplitButton(ui, onPlay = {}, modals = modals)
+                    SplitGear(ui, modals)
+                }
+                SplitModals(ui, "Play from", "Team Fortress 2", modals, onPick = {}, onAction = {})
+            }
+        }
         compose.waitForIdle()
-        compose.onNodeWithText("Play from").assertExists()
-        compose.onNodeWithText("Cancel").assertIsFocused()
-        compose.onNodeWithText("Open Moonlight").assertDoesNotExist()
+    }
+
+    @Test
+    fun chevronHiddenWithOnePick() {
+        renderRow(ui(pickCount = 1))
+        compose.onNodeWithTag(SPLIT_CHEVRON_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).requestFocus()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.waitForIdle()
+        compose.onNodeWithTag(SPLIT_GEAR_TAG).assertIsFocused()
+    }
+
+    @Test
+    fun chevronHiddenWithNoPicks() {
+        renderRow(ui(picks = false))
+        compose.onNodeWithTag(SPLIT_CHEVRON_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertExists()
+    }
+
+    @Test
+    fun chevronShownWithTwoPicks() {
+        renderRow(ui())
+        compose.onNodeWithTag(SPLIT_CHEVRON_TAG).assertExists()
+    }
+
+    @Test
+    fun picksDroppingToOneWhileOpenClosesModalAndFocusesPlay() {
+        var current by mutableStateOf(ui())
+        compose.setContent {
+            val modals = rememberSplitModalState()
+            Box {
+                SplitButton(current, onPlay = {}, modals = modals)
+                SplitModals(current, "Play from", "Team Fortress 2", modals, onPick = {}, onAction = {})
+            }
+        }
+        compose.waitForIdle()
+        openWithKeys(SPLIT_CHEVRON_TAG)
+        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertExists()
+        current = ui(pickCount = 1)
+        compose.waitForIdle()
+        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(SPLIT_CHEVRON_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
     }
 
     @Test

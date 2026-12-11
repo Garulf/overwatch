@@ -57,6 +57,7 @@ class SplitModalState {
     var openings by mutableIntStateOf(0)
         private set
     val chevronFocus = FocusRequester()
+    val mainFocus = FocusRequester()
     val gearFocus = FocusRequester()
 
     fun open(modal: SplitModal) {
@@ -75,7 +76,7 @@ class SplitModalState {
             null -> return
         }
         open = null
-        opener.requestFocusIfAttached()
+        if (!opener.requestFocusIfAttached() && opener === chevronFocus) mainFocus.requestFocusIfAttached()
     }
 }
 
@@ -150,7 +151,9 @@ fun <P, A> SplitModals(
     val pickerOpen = LocalProfilePickerOpen.current
     DisposableEffect(modals) { onDispose(modals::reset) }
     LaunchedEffect(pickerOpen) { if (pickerOpen) modals.reset() }
-    if (pickerOpen) return
+    val choicesGone = modals.open == SplitModal.CHOICES && !ui.hasChoices()
+    LaunchedEffect(choicesGone) { if (choicesGone) modals.close() }
+    if (pickerOpen || choicesGone) return
     key(modals.openings) { ModalFor(ui, choicesTitle, itemTitle, modals, onPick, onAction) }
 }
 
