@@ -195,11 +195,15 @@ private fun householdCard(card: HouseholdCard): BandCard {
             "PLAYING NOW",
             activity.presence.appId?.let { BandArt.Steam(it) } ?: BandArt.Avatar(profile),
         )
-        is HouseholdActivity.LastHere -> Triple(activity.launch.title ?: NOTHING_YET, "LAST HERE", BandArt.Avatar(profile))
+        is HouseholdActivity.LastHere -> lastHereCard(activity.launch.title, profile)
         null -> Triple(NOTHING_YET, "", BandArt.Avatar(profile))
     }
     return BandCard("household:${profile.id.value}", profile.name, title, category, art, BandTarget.Household)
 }
+
+private fun lastHereCard(title: String?, profile: Profile): Triple<String, String, BandArt> =
+    if (title == null) Triple(NOTHING_YET, "", BandArt.Avatar(profile))
+    else Triple(title, "LAST HERE", BandArt.Avatar(profile))
 
 private fun sessionTitle(watching: HouseholdActivity.Watching): String {
     val session = watching.session

@@ -296,13 +296,14 @@ class BandModelTest {
             cards.map { it.title },
         )
         assertEquals(
-            listOf("WATCHING NOW", "PAUSED", "PLAYING NOW", "PLAYING NOW", "LAST HERE", "LAST HERE", ""),
+            listOf("WATCHING NOW", "PAUSED", "PLAYING NOW", "PLAYING NOW", "LAST HERE", "", ""),
             cards.map { it.category },
         )
         assertEquals(BandArt.Plex("/session-art"), cards[0].art)
         assertEquals(BandArt.Steam(400), cards[2].art)
         assertEquals(BandArt.Avatar(profile("d", "Di")), cards[3].art)
         assertEquals(BandArt.Avatar(profile("e", "Ed")), cards[4].art)
+        assertEquals(BandArt.Avatar(profile("f", "Flo")), cards[5].art)
         assertEquals(BandArt.Avatar(profile("g", "Gus")), cards[6].art)
         assertTrue(cards.all { it.target == BandTarget.Household })
     }
