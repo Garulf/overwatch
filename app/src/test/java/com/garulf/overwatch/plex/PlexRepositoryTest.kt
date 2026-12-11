@@ -76,8 +76,8 @@ class PlexRepositoryTest {
 
             override suspend fun sections(): List<PlexSection> { guard(); sectionCalls++; return sections }
             override suspend fun sectionItems(section: PlexSection): List<PlexItem> { guard(); return sectionItems.getValue(section.key) }
-            override suspend fun recentlyAdded(section: PlexSection, size: Int): List<PlexItem> { guard(); recentCalls++; return recentBySection[section.key].orEmpty() }
-            override suspend fun unwatchedMovies(section: PlexSection, size: Int): List<PlexItem> { guard(); unwatchedCalls++; return unwatchedBySection[section.key].orEmpty() }
+            override suspend fun recentlyAdded(section: PlexSection): List<PlexItem> { guard(); recentCalls++; return recentBySection[section.key].orEmpty() }
+            override suspend fun unwatchedMovies(section: PlexSection): List<PlexItem> { guard(); unwatchedCalls++; return unwatchedBySection[section.key].orEmpty() }
             override suspend fun children(ratingKey: String): List<PlexItem> { guard(); return emptyList() }
             override suspend fun detail(ratingKey: String, includeOnDeck: Boolean): PlexDetail? { guard(); return details[ratingKey] }
             override suspend fun continueWatching(): List<PlexItem> { guard(); continueCalls++; return continueItems }
@@ -242,6 +242,27 @@ class PlexRepositoryTest {
         h.repository.refreshRecent(profile, maxAgeMs = 30_000)
         assertEquals(2, h.env.recentCalls)
         assertEquals(1, h.env.unwatchedCalls)
+    }
+
+    @Test
+    fun refreshRecentListsSectionsOnce() = runTest {
+        val h = harness(signedIn(), env = Env().withRecentContent())
+        h.repository.refreshRecent(profile)
+        assertEquals(1, h.env.sectionCalls)
+    }
+
+    @Test
+    fun refreshRecentFetchesOnlyTheStaleList() = runTest {
+        val cache = InMemoryPlexCache().apply {
+            replaceList("owner", ListKeys.RECENT, listOf(plexItem("old")), now - 10_000)
+            replaceList("owner", ListKeys.UNWATCHED, listOf(plexItem("older")), now - 60_000)
+        }
+        val h = harness(signedIn(), cache, Env().withRecentContent())
+        h.repository.refreshRecent(profile, maxAgeMs = 30_000)
+        assertEquals(0, h.env.recentCalls)
+        assertEquals(1, h.env.unwatchedCalls)
+        assertEquals(1, h.env.sectionCalls)
+        assertEquals(listOf("old"), h.repository.recent(profile).first().map { it.ratingKey })
     }
 
     @Test

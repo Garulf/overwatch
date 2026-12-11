@@ -14,8 +14,8 @@ import okhttp3.RequestBody.Companion.EMPTY
 interface PlexServerApi {
     suspend fun sections(): List<PlexSection>
     suspend fun sectionItems(section: PlexSection): List<PlexItem>
-    suspend fun recentlyAdded(section: PlexSection, size: Int = RECENT_PAGE_SIZE): List<PlexItem>
-    suspend fun unwatchedMovies(section: PlexSection, size: Int = RECENT_PAGE_SIZE): List<PlexItem>
+    suspend fun recentlyAdded(section: PlexSection): List<PlexItem>
+    suspend fun unwatchedMovies(section: PlexSection): List<PlexItem>
     suspend fun children(ratingKey: String): List<PlexItem>
     suspend fun detail(ratingKey: String, includeOnDeck: Boolean = false): PlexDetail?
     suspend fun continueWatching(): List<PlexItem>
@@ -24,7 +24,9 @@ interface PlexServerApi {
     suspend fun selectStreams(partId: Long, audioStreamId: Long?, subtitleStreamId: Long?)
 }
 
-const val RECENT_PAGE_SIZE = 40
+internal const val RECENT_EPISODES_PAGE_SIZE = 100
+internal const val RECENT_MOVIES_PAGE_SIZE = 40
+internal const val UNWATCHED_PAGE_SIZE = 60
 private const val LIBRARY_IDENTIFIER = "com.plexapp.plugins.library"
 
 class PlexServerClient(
@@ -57,13 +59,18 @@ class PlexServerClient(
         return collected
     }
 
-    override suspend fun recentlyAdded(section: PlexSection, size: Int): List<PlexItem> {
+    override suspend fun recentlyAdded(section: PlexSection): List<PlexItem> {
         val type = if (section.kind == PlexKind.SHOW) PlexKind.EPISODE else section.kind
+        val size = if (type == PlexKind.EPISODE) RECENT_EPISODES_PAGE_SIZE else RECENT_MOVIES_PAGE_SIZE
         return newestFirst(section, size, mapOf("type" to type.typeNumber.toString()))
     }
 
-    override suspend fun unwatchedMovies(section: PlexSection, size: Int): List<PlexItem> =
-        newestFirst(section, size, mapOf("type" to PlexKind.MOVIE.typeNumber.toString(), "unwatched" to "1"))
+    override suspend fun unwatchedMovies(section: PlexSection): List<PlexItem> =
+        newestFirst(
+            section,
+            UNWATCHED_PAGE_SIZE,
+            mapOf("type" to PlexKind.MOVIE.typeNumber.toString(), "unwatched" to "1"),
+        )
 
     private suspend fun newestFirst(section: PlexSection, size: Int, query: Map<String, String>): List<PlexItem> {
         val body = fetch(

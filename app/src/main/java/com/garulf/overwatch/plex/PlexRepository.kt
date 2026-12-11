@@ -217,11 +217,13 @@ class PlexRepository(
     }
 
     override suspend fun refreshRecent(profile: ProfileId, maxAgeMs: Long) {
+        var sections: List<PlexSection>? = null
+        suspend fun sectionsOf(api: PlexServerApi) = sections ?: api.sections().also { sections = it }
         refreshList(ListKeys.RECENT, profile, maxAgeMs) { api ->
-            api.sections().filter { it.kind in LIBRARY_KINDS }.flatMap { api.recentlyAdded(it) }
+            sectionsOf(api).filter { it.kind in LIBRARY_KINDS }.flatMap { api.recentlyAdded(it) }
         }
         refreshList(ListKeys.UNWATCHED, profile, maxAgeMs) { api ->
-            api.sections().filter { it.kind == PlexKind.MOVIE }.flatMap { api.unwatchedMovies(it) }
+            sectionsOf(api).filter { it.kind == PlexKind.MOVIE }.flatMap { api.unwatchedMovies(it) }
         }
     }
 

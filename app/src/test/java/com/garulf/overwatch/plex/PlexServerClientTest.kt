@@ -151,7 +151,7 @@ class PlexServerClientTest {
         assertEquals("4", request.requestUrl?.queryParameter("type"))
         assertEquals("addedAt:desc", request.requestUrl?.queryParameter("sort"))
         assertEquals("0", request.getHeader("X-Plex-Container-Start"))
-        assertEquals("40", request.getHeader("X-Plex-Container-Size"))
+        assertEquals("100", request.getHeader("X-Plex-Container-Size"))
         assertEquals(listOf("501", "502"), items.map { it.ratingKey })
         assertEquals(listOf(1_700_300_000_000L, 1_700_250_000_000L), items.map { it.addedAt })
         assertEquals(listOf("2", "2"), items.map { it.sectionKey })
@@ -165,6 +165,7 @@ class PlexServerClientTest {
         assertEquals("/library/sections/1/all", path(request))
         assertEquals("1", request.requestUrl?.queryParameter("type"))
         assertEquals("addedAt:desc", request.requestUrl?.queryParameter("sort"))
+        assertEquals("40", request.getHeader("X-Plex-Container-Size"))
         assertEquals(listOf("401", "402"), items.map { it.ratingKey })
     }
 
@@ -178,7 +179,7 @@ class PlexServerClientTest {
         assertEquals("1", request.requestUrl?.queryParameter("unwatched"))
         assertEquals("addedAt:desc", request.requestUrl?.queryParameter("sort"))
         assertEquals("0", request.getHeader("X-Plex-Container-Start"))
-        assertEquals("40", request.getHeader("X-Plex-Container-Size"))
+        assertEquals("60", request.getHeader("X-Plex-Container-Size"))
         assertEquals(listOf("601", "602"), items.map { it.ratingKey })
     }
 
