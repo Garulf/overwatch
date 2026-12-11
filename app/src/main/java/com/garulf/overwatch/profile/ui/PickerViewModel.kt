@@ -143,7 +143,9 @@ class PickerViewModel(
         buffer.clear()
         if (lockedProfile != profile.id) lockedUntil = 0L
         if (profile.hasPin) {
-            mutableState.value = PickerState.EnteringPin(profile, 0, null, false, dismissible, then)
+            val message = if (isLocked(profile.id)) lockMessage(lockedUntil, clock()) else null
+            mutableState.value = PickerState.EnteringPin(profile, 0, message, false, dismissible, then)
+            if (message != null) startLockTicker(profile.id, lockedUntil)
         } else {
             proceed(profile.id, then)
         }
@@ -161,11 +163,15 @@ class PickerViewModel(
                     lockedProfile = profile.id
                     lockedUntil = result.untilMs
                     mutableState.value = entering.copy(digits = 0, message = lockMessage(result.untilMs, clock()), busy = false)
-                    lockTicker?.cancel()
-                    lockTicker = viewModelScope.launch { tickLock(profile.id, result.untilMs) }
+                    startLockTicker(profile.id, result.untilMs)
                 }
             }
         }
+    }
+
+    private fun startLockTicker(profile: ProfileId, untilMs: Long) {
+        lockTicker?.cancel()
+        lockTicker = viewModelScope.launch { tickLock(profile, untilMs) }
     }
 
     private suspend fun tickLock(profile: ProfileId, untilMs: Long) {

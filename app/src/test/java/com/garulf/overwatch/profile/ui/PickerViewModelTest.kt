@@ -38,6 +38,7 @@ class PickerViewModelTest {
     private val profiles = MutableStateFlow(listOf(owner, person, kid))
     private val active = MutableStateFlow<ProfileId?>(OWNER_PROFILE)
     private var now = 1_000_000L
+    private var clockReads = 0
     private var wakeAnswer = false
 
     private val checks = mutableListOf<Pair<ProfileId, String>>()
@@ -68,7 +69,7 @@ class PickerViewModelTest {
         pins = pins,
         switchTo = { switched += it },
         wake = { wakeAnswer },
-        clock = { now },
+        clock = { clockReads++; now },
         readyTimeoutMs = readyTimeoutMs,
     ).also { scope.runCurrent() }
 
@@ -171,8 +172,28 @@ class PickerViewModelTest {
         vm.pick(kid.id)
         vm.enter(0, 0, 0, 0)
         vm.back()
+        val readsAtClose = clockReads
         repeat(31) { tickOneSecond() }
         assertEquals(PickerState.Choosing(true, kid.id), vm.state.value)
+        assertTrue("ticker read the clock after close: ${clockReads - readsAtClose}", clockReads - readsAtClose <= 2)
+    }
+
+    @Test
+    fun reopeningALockedPadShowsTheLockAndCountsDown() {
+        checkResult = { PinCheck.Locked(now + 30_000) }
+        val vm = viewModel()
+        vm.open()
+        vm.pick(kid.id)
+        vm.enter(0, 0, 0, 0)
+        vm.back()
+        repeat(5) { tickOneSecond() }
+        vm.pick(kid.id)
+        fun message() = (vm.state.value as PickerState.EnteringPin).message
+        assertEquals("Too many tries. Try again in 25 s.", message())
+        repeat(3) { tickOneSecond() }
+        assertEquals("Too many tries. Try again in 22 s.", message())
+        repeat(22) { tickOneSecond() }
+        assertEquals(null, message())
     }
 
     private fun tickOneSecond() {
