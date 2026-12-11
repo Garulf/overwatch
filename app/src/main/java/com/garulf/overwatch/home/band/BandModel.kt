@@ -42,6 +42,8 @@ data class BandCard(
     val category: String,
     val art: BandArt,
     val target: BandTarget,
+    val subtitle: String,
+    val summary: String?,
 )
 
 data class HomeBand(val tabs: List<BandTab>, val cards: Map<BandTab, List<BandCard>>, val householdCount: Int)
@@ -64,6 +66,8 @@ private const val GAME_MIN_PLAYTIME_MIN = 300
 private const val GAME_IDLE_MIN_DAYS = 14
 private const val GAME_IDLE_MAX_DAYS = 365
 private const val NOTHING_YET = "Nothing yet"
+private const val MOVIE_SUBTITLE = "Movie"
+private const val SUBTITLE_SEPARATOR = " \u00B7 "
 
 private data class Dated(val at: Long, val card: BandCard, val group: String?)
 
@@ -103,8 +107,13 @@ private fun newPlexCard(item: PlexItem, dateLabel: String): BandCard {
         category = if (episode) "NEW EPISODE" else "NEW TO LIBRARY",
         art = BandArt.Plex(widePath(item)),
         target = BandTarget.Open(plexPage(item)),
+        subtitle = if (episode) item.grandparentTitle.orEmpty() else movieSubtitle(item),
+        summary = item.summary,
     )
 }
+
+private fun movieSubtitle(item: PlexItem): String =
+    item.year?.let { "$MOVIE_SUBTITLE$SUBTITLE_SEPARATOR$it" } ?: MOVIE_SUBTITLE
 
 private fun plexPage(item: PlexItem): Page =
     if (item.kind == PlexKind.EPISODE && item.grandparentRatingKey != null) {
@@ -128,6 +137,8 @@ private fun videoCard(video: YouTubeVideo, dateLabel: String) = BandCard(
     category = "NEW VIDEO",
     art = BandArt.Video(video.videoId),
     target = BandTarget.Play(video),
+    subtitle = video.channelTitle ?: "YouTube",
+    summary = null,
 )
 
 fun recommendedCards(unwatched: List<PlexItem>, games: List<GameEntry>, now: Long, zone: ZoneId): List<BandCard> {
@@ -160,6 +171,8 @@ private fun unwatchedCard(item: PlexItem, dateLabel: String) = BandCard(
     category = "UNWATCHED IN YOUR LIBRARY",
     art = BandArt.Plex(widePath(item)),
     target = BandTarget.Open(Page.Details(item.ratingKey)),
+    subtitle = movieSubtitle(item),
+    summary = item.summary,
 )
 
 private fun gameCard(game: GameEntry, appId: Int, lastPlayedAt: Long, now: Long, zone: ZoneId) = BandCard(
@@ -169,6 +182,8 @@ private fun gameCard(game: GameEntry, appId: Int, lastPlayedAt: Long, now: Long,
     category = "BACK TO IT",
     art = BandArt.Steam(appId),
     target = BandTarget.Open(Page.Game(game.key)),
+    subtitle = "Steam",
+    summary = null,
 )
 
 private fun <T> interleave(first: List<T>, second: List<T>): List<T> = buildList {
@@ -181,29 +196,42 @@ private fun <T> interleave(first: List<T>, second: List<T>): List<T> = buildList
 fun householdCards(state: HouseholdState): List<BandCard> =
     state.cards.filterNot { it.you }.map(::householdCard)
 
+private class HouseholdLine(val title: String, val category: String, val art: BandArt, val subtitle: String)
+
 private fun householdCard(card: HouseholdCard): BandCard {
     val profile = card.profile
-    val activity = card.activity
-    val (title, category, art) = when (activity) {
-        is HouseholdActivity.Watching -> Triple(
-            sessionTitle(activity),
-            if (activity.session.paused) "PAUSED" else "WATCHING NOW",
-            BandArt.Plex(activity.session.artPath),
+    val line = when (val activity = card.activity) {
+        is HouseholdActivity.Watching -> HouseholdLine(
+            title = sessionTitle(activity),
+            category = if (activity.session.paused) "PAUSED" else "WATCHING NOW",
+            art = BandArt.Plex(activity.session.artPath),
+            subtitle = activity.session.player ?: "Plex",
         )
-        is HouseholdActivity.Playing -> Triple(
-            activity.presence.game.orEmpty(),
-            "PLAYING NOW",
-            activity.presence.appId?.let { BandArt.Steam(it) } ?: BandArt.Avatar(profile),
+        is HouseholdActivity.Playing -> HouseholdLine(
+            title = activity.presence.game.orEmpty(),
+            category = "PLAYING NOW",
+            art = activity.presence.appId?.let { BandArt.Steam(it) } ?: BandArt.Avatar(profile),
+            subtitle = "Steam",
         )
-        is HouseholdActivity.LastHere -> lastHereCard(activity.launch.title, profile)
-        null -> Triple(NOTHING_YET, "", BandArt.Avatar(profile))
+        is HouseholdActivity.LastHere -> lastHereLine(activity.launch.title, profile)
+        null -> nothingYet(profile)
     }
-    return BandCard("household:${profile.id.value}", profile.name, title, category, art, BandTarget.Household)
+    return BandCard(
+        key = "household:${profile.id.value}",
+        dateLabel = profile.name,
+        title = line.title,
+        category = line.category,
+        art = line.art,
+        target = BandTarget.Household,
+        subtitle = line.subtitle,
+        summary = null,
+    )
 }
 
-private fun lastHereCard(title: String?, profile: Profile): Triple<String, String, BandArt> =
-    if (title == null) Triple(NOTHING_YET, "", BandArt.Avatar(profile))
-    else Triple(title, "LAST HERE", BandArt.Avatar(profile))
+private fun lastHereLine(title: String?, profile: Profile): HouseholdLine =
+    if (title == null) nothingYet(profile) else HouseholdLine(title, "LAST HERE", BandArt.Avatar(profile), "On this TV")
+
+private fun nothingYet(profile: Profile) = HouseholdLine(NOTHING_YET, "", BandArt.Avatar(profile), "")
 
 private fun sessionTitle(watching: HouseholdActivity.Watching): String {
     val session = watching.session

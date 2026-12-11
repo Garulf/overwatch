@@ -342,4 +342,57 @@ class BandModelTest {
         val noState = homeBand(2, emptyList(), emptyList(), null)
         assertEquals(emptyList<BandCard>(), noState.cards.getValue(BandTab.HOUSEHOLD))
     }
+
+    @Test
+    fun capPerGroupFallsBackToShowTitleWithoutShowKey() {
+        val cards = whatsNewCards(
+            recent = listOf(
+                episode("n1", NOW - 1 * DAY, show = "Show N", showKey = null),
+                episode("n2", NOW - 2 * DAY, show = "Show N", showKey = null),
+                episode("n3", NOW - 3 * DAY, show = "Show N", showKey = null),
+                episode("m1", NOW - 4 * DAY, show = "Show M", showKey = null),
+            ),
+            videos = emptyList(),
+            now = NOW,
+            zone = UTC,
+        )
+        assertEquals(listOf("plex:n1", "plex:n2", "plex:m1"), cards.map { it.key })
+    }
+
+    @Test
+    fun bandCardSubtitlesAndSummaries() {
+        val film = movie("film", NOW - 1 * DAY).copy(year = 2024, summary = "A film.")
+        val undated = movie("undated", NOW - 1 * DAY)
+        val newEpisode = episode("ep", NOW - 1 * DAY, show = "Show A").copy(summary = "An episode.")
+        val named = video("named", NOW - 1 * DAY)
+        val unnamed = video("unnamed", NOW - 1 * DAY, channel = "chan-b").copy(channelTitle = null)
+        val new = whatsNewCards(listOf(film, undated, newEpisode), listOf(named, unnamed), NOW, UTC).associateBy { it.key }
+        assertEquals("Movie \u00B7 2024" to "A film.", new.getValue("plex:film").let { it.subtitle to it.summary })
+        assertEquals("Movie" to null, new.getValue("plex:undated").let { it.subtitle to it.summary })
+        assertEquals("Show A" to "An episode.", new.getValue("plex:ep").let { it.subtitle to it.summary })
+        assertEquals("Channel chan-a" to null, new.getValue("youtube:named").let { it.subtitle to it.summary })
+        assertEquals("YouTube" to null, new.getValue("youtube:unnamed").let { it.subtitle to it.summary })
+
+        val old = movie("old", NOW - 30 * DAY).copy(year = 1999, summary = "Old film.")
+        val game = steam(7, 600, NOW - 30 * DAY)
+        val picks = recommendedCards(listOf(old), listOf(game), NOW, UTC).associateBy { it.key }
+        assertEquals("Movie \u00B7 1999" to "Old film.", picks.getValue("plex:old").let { it.subtitle to it.summary })
+        assertEquals("Steam" to null, picks.getValue("game:steam:7").let { it.subtitle to it.summary })
+
+        val household = householdCards(
+            HouseholdState(
+                cards = listOf(
+                    HouseholdCard(profile("a", "Ann"), false, HouseholdActivity.Watching(session("Show").copy(player = "Den TV"))),
+                    HouseholdCard(profile("b", "Bo"), false, HouseholdActivity.Watching(session("Movie"))),
+                    HouseholdCard(profile("c", "Cy"), false, HouseholdActivity.Playing(SteamPresence("s", "Portal", 400))),
+                    HouseholdCard(profile("d", "Di"), false, HouseholdActivity.LastHere(LastLaunch("Netflix", 1L))),
+                    HouseholdCard(profile("e", "Ed"), false, HouseholdActivity.LastHere(LastLaunch(null, 1L))),
+                    HouseholdCard(profile("f", "Flo"), false, null),
+                ),
+                partial = false,
+            ),
+        )
+        assertEquals(listOf("Den TV", "Plex", "Steam", "On this TV", "", ""), household.map { it.subtitle })
+        assertTrue(household.all { it.summary == null })
+    }
 }
