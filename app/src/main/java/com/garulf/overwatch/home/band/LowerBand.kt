@@ -40,6 +40,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.ui.RecomposeProbe
+import com.garulf.overwatch.ui.TAB_PILL_GAP
+import com.garulf.overwatch.ui.TAB_PILL_HEIGHT
+import com.garulf.overwatch.ui.TabPill
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import kotlinx.coroutines.flow.StateFlow
 
@@ -49,7 +52,6 @@ fun bandPillTag(tab: BandTab) = "band-pill-${tab.name}"
 
 fun bandCardTag(key: String) = "band-card-$key"
 
-private val PILL_GAP = 1.5.dp
 private val CARDS_TOP_GAP = 18.dp
 private val ROW_START = 27.dp
 private val CARD_GAP = 9.dp
@@ -110,7 +112,7 @@ fun LowerBand(
     val selected = state.tabs.firstOrNull { it.name == selectedName } ?: BandTab.WHATS_NEW
     val cards = state.cards[selected].orEmpty()
     if (!state.loaded) {
-        Spacer(modifier.testTag(LOWER_BAND_TAG).fillMaxWidth().height(BAND_PILL_HEIGHT + CARDS_TOP_GAP + BAND_CARD_HEIGHT))
+        Spacer(modifier.testTag(LOWER_BAND_TAG).fillMaxWidth().height(TAB_PILL_HEIGHT + CARDS_TOP_GAP + BAND_CARD_HEIGHT))
         return
     }
     val pillsFocused = remember { mutableStateOf(false) }
@@ -160,10 +162,10 @@ private fun PillRow(
             .fillMaxWidth()
             .onFocusChanged { focused.value = it.hasFocus }
             .focusGroup(),
-        horizontalArrangement = Arrangement.spacedBy(PILL_GAP, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(TAB_PILL_GAP, Alignment.CenterHorizontally),
     ) {
         tabs.forEachIndexed { index, tab ->
-            BandPill(
+            TabPill(
                 label = tab.label,
                 selected = tab == selected,
                 onFocused = { onSelect(tab) },

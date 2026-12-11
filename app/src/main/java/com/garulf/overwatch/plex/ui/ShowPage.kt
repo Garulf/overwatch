@@ -48,7 +48,8 @@ import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.play.formatRemaining
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.shell.Page
-import com.garulf.overwatch.ui.FilterPill
+import com.garulf.overwatch.ui.TAB_PILL_GAP
+import com.garulf.overwatch.ui.TabPill
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.plex.play.PLEX_CHOICES_TITLE
@@ -227,11 +228,11 @@ private fun Seasons(state: ShowUiState, firstFocus: FocusRequester, onSelect: (S
             }
             .focusGroup(),
         contentPadding = PaddingValues(horizontal = PAGE_EDGE),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+        horizontalArrangement = Arrangement.spacedBy(TAB_PILL_GAP, Alignment.CenterHorizontally),
     ) {
         itemsIndexed(seasons, key = { _, season -> season.ratingKey }) { index, season ->
             val selected = season.ratingKey == state.selectedSeason
-            FilterPill(
+            TabPill(
                 label = seasonLabel(season),
                 selected = selected,
                 onClick = { onSelect(season.ratingKey) },

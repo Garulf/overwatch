@@ -31,6 +31,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
+import com.garulf.overwatch.ui.TAB_PILL_COUNT_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -117,7 +118,7 @@ class LowerBandTest {
 
         bandState.value = band(householdCount = 0)
         settle()
-        compose.onNodeWithTag(BAND_COUNT_TAG, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_PILL_COUNT_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

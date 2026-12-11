@@ -1,7 +1,8 @@
-package com.garulf.overwatch.home.band
+package com.garulf.overwatch.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -29,47 +30,49 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import com.garulf.overwatch.ui.RecomposeProbe
 
-const val BAND_COUNT_TAG = "band-pill-count"
+const val TAB_PILL_COUNT_TAG = "tab-pill-count"
 
-val BAND_PILL_HEIGHT = 25.5.dp
-private val PILL_PADDING = 12.dp
-private val COUNT_GAP = 6.dp
-private const val PILL_COLOR_MS = 100
+val TAB_PILL_HEIGHT = 25.5.dp
+val TAB_PILL_GAP = 1.5.dp
+private val TAB_PILL_PADDING = 12.dp
+private val TAB_COUNT_GAP = 6.dp
+private const val TAB_PILL_COLOR_MS = 100
 
-private val PillShape = RoundedCornerShape(50)
-private val UnselectedText = Color(0xFFDCDEDF)
-private val SelectedFill = Color(0x26FFFFFF)
-private val FocusedFill = Color.White
-private val FocusedText = Color(0xFF23262E)
-private val CountText = Color(0xFF8B929A)
-private val FocusShadow = Shadow(radius = 4.5.dp, offset = DpOffset(0.dp, 2.25.dp), color = Color.Black.copy(alpha = 0.32f))
+private val TabPillShape = RoundedCornerShape(50)
+private val TabUnselectedText = Color(0xFFDCDEDF)
+private val TabSelectedFill = Color(0x26FFFFFF)
+private val TabFocusedFill = Color.White
+private val TabFocusedText = Color(0xFF23262E)
+private val TabCountText = Color(0xFF8B929A)
+private val TabFocusShadow = Shadow(radius = 4.5.dp, offset = DpOffset(0.dp, 2.25.dp), color = Color.Black.copy(alpha = 0.32f))
 
-private class PillColors(val fill: Color, val text: Color, val count: Color)
+private class TabPillColors(val fill: Color, val text: Color, val count: Color)
 
-private fun pillColors(selected: Boolean, focused: Boolean): PillColors = when {
-    focused -> PillColors(FocusedFill, FocusedText, FocusedText)
-    selected -> PillColors(SelectedFill, Color.White, CountText)
-    else -> PillColors(Color.Transparent, UnselectedText, CountText)
+private fun tabPillColors(selected: Boolean, focused: Boolean): TabPillColors = when {
+    focused -> TabPillColors(TabFocusedFill, TabFocusedText, TabFocusedText)
+    selected -> TabPillColors(TabSelectedFill, Color.White, TabCountText)
+    else -> TabPillColors(Color.Transparent, TabUnselectedText, TabCountText)
 }
 
 /**
  * A Big Picture tab pill: bare text, a translucent fill when its tab is selected, and solid white
- * with a shadow while focused. [count] follows the label when it is above zero.
+ * with a shadow while focused. [count] follows the label when it is above zero. Home's band selects
+ * a tab on focus ([onFocused]); pills that select on press pass [onClick].
  */
 @Composable
-fun BandPill(
+fun TabPill(
     label: String,
     selected: Boolean,
-    onFocused: () -> Unit,
     modifier: Modifier = Modifier,
+    onFocused: () -> Unit = {},
+    onClick: (() -> Unit)? = null,
     count: Int = 0,
 ) {
     RecomposeProbe("pill")
     var focused by remember { mutableStateOf(false) }
-    val target = pillColors(selected, focused)
-    val spec = tween<Color>(PILL_COLOR_MS)
+    val target = tabPillColors(selected, focused)
+    val spec = tween<Color>(TAB_PILL_COLOR_MS)
     val fill = animateColorAsState(target.fill, spec, label = "pillFill")
     val text by animateColorAsState(target.text, spec, label = "pillText")
     val countColor by animateColorAsState(target.count, spec, label = "pillCount")
@@ -80,15 +83,15 @@ fun BandPill(
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .focusable()
-            .then(if (focused) Modifier.dropShadow(PillShape, FocusShadow) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(interactionSource = null, indication = null, onClick = onClick) else Modifier.focusable())
+            .then(if (focused) Modifier.dropShadow(TabPillShape, TabFocusShadow) else Modifier)
             .drawBehind {
                 val radius = size.height / 2
                 drawRoundRect(fill.value, cornerRadius = CornerRadius(radius, radius))
             }
-            .height(BAND_PILL_HEIGHT)
-            .padding(horizontal = PILL_PADDING),
-        horizontalArrangement = Arrangement.spacedBy(COUNT_GAP),
+            .height(TAB_PILL_HEIGHT)
+            .padding(horizontal = TAB_PILL_PADDING),
+        horizontalArrangement = Arrangement.spacedBy(TAB_COUNT_GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label.uppercase(), color = text, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.375.sp, maxLines = 1)
@@ -100,7 +103,7 @@ fun BandPill(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.375.sp,
                 maxLines = 1,
-                modifier = Modifier.testTag(BAND_COUNT_TAG),
+                modifier = Modifier.testTag(TAB_PILL_COUNT_TAG),
             )
         }
     }
