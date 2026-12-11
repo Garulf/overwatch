@@ -1,18 +1,20 @@
 package com.garulf.overwatch.shell
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,25 +23,49 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.FOOTER_HEIGHT
+import com.garulf.overwatch.ui.MENU_TOP_INSET
+import com.garulf.overwatch.ui.focusFlash
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.SteamFocusEasing
 
-val SIDE_MENU_WIDTH = 178.dp
+val SIDE_MENU_WIDTH = 180.dp
+private val RowHeight = 36.dp
+private val IconSize = 15.dp
+private const val RAISED_SCALE = 1.1f
+private const val SCALE_MS = 320
+private val RaisedOrigin = TransformOrigin(0.12f, 0.5f)
+private val BarWidth = 7.5.dp
+private val BarHeight = 18.dp
+private val BarStart = (-2.25).dp
+private val BarRadius = 4.5.dp
+private val BottomShadow = 7.5.dp
+private val BottomShadowColor = Color.Black.copy(alpha = 0.25f)
 
 @Composable
 fun SideMenu(
@@ -53,92 +79,99 @@ fun SideMenu(
 
     Column(
         modifier = modifier
+            .padding(top = MENU_TOP_INSET, bottom = FOOTER_HEIGHT)
             .width(SIDE_MENU_WIDTH)
             .fillMaxHeight()
-            .background(OverwatchColors.Rail)
+            .background(OverwatchColors.Deep)
+            .clipToBounds()
+            .drawWithContent {
+                drawContent()
+                drawShadowAboveFooter()
+            }
             .onPreviewKeyEvent { event ->
                 val isRight = event.key == Key.DirectionRight
                 if (isRight && event.type == KeyEventType.KeyDown) onClose()
                 isRight
             },
+        verticalArrangement = Arrangement.Center,
     ) {
-        Column(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            MenuItem.entries.forEach { item ->
-                MenuRow(
-                    item = item,
-                    selected = item == current,
-                    onClick = { onChoose(item) },
-                    modifier = Modifier
-                        .then(if (item == current) Modifier.focusRequester(initialFocus) else Modifier)
-                        .then(if (item == MenuItem.entries.first()) Modifier.focusProperties { up = FocusRequester.Cancel } else Modifier)
-                        .then(if (item == MenuItem.entries.last()) Modifier.focusProperties { down = FocusRequester.Cancel } else Modifier),
-                )
-            }
-        }
-        MenuHints()
-    }
-}
-
-@Composable
-private fun MenuRow(item: MenuItem, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    val highlighted = focused
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(34.dp)
-            .background(if (highlighted) OverwatchColors.Card else Color.Transparent)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        if (highlighted) {
-            Box(
-                Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxHeight()
-                    .padding(vertical = 8.dp)
-                    .width(3.dp)
-                    .background(LocalAccent.current, RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)),
+        MenuItem.entries.forEach { item ->
+            MenuRow(
+                item = item,
+                current = item == current,
+                onClick = { onChoose(item) },
+                modifier = Modifier
+                    .then(if (item == current) Modifier.focusRequester(initialFocus) else Modifier)
+                    .then(if (item == MenuItem.entries.first()) Modifier.focusProperties { up = FocusRequester.Cancel } else Modifier)
+                    .then(if (item == MenuItem.entries.last()) Modifier.focusProperties { down = FocusRequester.Cancel } else Modifier),
             )
         }
-        Text(
-            text = item.label,
-            color = if (highlighted || selected) OverwatchColors.Text else OverwatchColors.Soft,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(start = 18.dp),
-        )
     }
 }
 
+private fun DrawScope.drawShadowAboveFooter() {
+    val height = BottomShadow.toPx()
+    drawRect(
+        Brush.verticalGradient(listOf(Color.Transparent, BottomShadowColor), startY = size.height - height, endY = size.height),
+        topLeft = Offset(0f, size.height - height),
+        size = Size(size.width, height),
+    )
+}
+
+internal data class MenuRowLook(
+    val raised: Boolean,
+    val bar: Boolean,
+    val content: Color,
+    val flash: Color,
+    val settle: Color,
+)
+
+private val White = Color.White
+
+internal fun menuRowLook(focused: Boolean, current: Boolean): MenuRowLook = when {
+    focused && current -> MenuRowLook(raised = true, bar = true, White, White.copy(alpha = 0.5f), White.copy(alpha = 0.2f))
+    focused -> MenuRowLook(raised = true, bar = false, White, White.copy(alpha = 0.3f), White.copy(alpha = 0.1f))
+    current -> MenuRowLook(raised = true, bar = true, White, Color.Transparent, Color.Transparent)
+    else -> MenuRowLook(raised = false, bar = false, OverwatchColors.MenuIdle, Color.Transparent, Color.Transparent)
+}
+
 @Composable
-private fun MenuHints() {
+private fun MenuRow(item: MenuItem, current: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val look = menuRowLook(focused, current)
+    val scale by animateFloatAsState(
+        targetValue = if (look.raised) RAISED_SCALE else 1f,
+        animationSpec = tween(SCALE_MS, easing = SteamFocusEasing),
+        label = "menuRowScale",
+    )
     Row(
-        modifier = Modifier.fillMaxWidth().height(28.dp).background(Color.Black).padding(horizontal = 12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(RowHeight)
+            .onFocusChanged { focused = it.isFocused }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = RaisedOrigin
+            }
+            .focusFlash(focused, look.flash, look.settle)
+            .then(if (look.bar) Modifier.currentPageBar() else Modifier)
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .padding(start = 18.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Hint(glyph = "OK", label = "SELECT")
-        Hint(glyph = "BACK", label = null)
+        Image(item.icon, contentDescription = null, modifier = Modifier.size(IconSize), colorFilter = ColorFilter.tint(look.content))
+        Spacer(Modifier.width(12.dp))
+        Text(text = item.label, color = look.content, fontSize = 13.5.sp, maxLines = 1)
     }
 }
 
-@Composable
-private fun Hint(glyph: String, label: String?) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(
-            modifier = Modifier
-                .height(12.dp)
-                .widthIn(min = 12.dp)
-                .background(OverwatchColors.Soft, RoundedCornerShape(6.dp))
-                .padding(horizontal = 3.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(text = glyph, color = Color.Black, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-        }
-        if (label != null) Text(text = label, color = OverwatchColors.Text, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-    }
+private fun Modifier.currentPageBar(): Modifier = drawBehind {
+    val bar = Size(BarWidth.toPx(), BarHeight.toPx())
+    drawRoundRect(
+        color = OverwatchColors.Accent,
+        topLeft = Offset(BarStart.toPx(), (size.height - bar.height) / 2f),
+        size = bar,
+        cornerRadius = CornerRadius(BarRadius.toPx()),
+    )
 }

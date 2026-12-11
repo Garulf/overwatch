@@ -22,4 +22,8 @@ object OverwatchColors {
     val PageTop = Color(0xFF2A3038)
     val Segment = Color(0xFF3D4450)
     val QuickAccessPanel = Color(0xFF1A212B)
+    val MenuIdle = Color(0xFFB8BCBF)
+    val MenuLabel = Color(0xFFDCDEDF)
+    val MenuRaised = Color(0xFF23262E)
+    val MenuIcon = Color(0xFF8B929A)
 }
