@@ -19,6 +19,7 @@ class BaselineProfileGenerator {
         startOverwatch()
         waitForHomeShelf()
         scrollShelf()
+        browseBand()
         openAndCloseSideMenu()
         browseMovies()
         browseTvShows()

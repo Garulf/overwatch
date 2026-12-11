@@ -21,6 +21,7 @@ private const val MENU_ITEMS_ABOVE_SETTINGS = 7
 
 private const val SHELF_STEPS = 15
 private const val GRID_STEPS = 10
+private const val BAND_CARD_STEPS = 6
 private const val EPISODE_STEPS = 10
 private const val SHOW_PAGE_ROWS_ABOVE_EPISODES = 2
 private const val PLAY_BUTTON_HINT = "in the Plex app"
@@ -59,6 +60,17 @@ fun MacrobenchmarkScope.checkStillInFront() {
 fun MacrobenchmarkScope.scrollShelf() {
     press(KeyEvent.KEYCODE_DPAD_RIGHT, times = SHELF_STEPS)
     press(KeyEvent.KEYCODE_DPAD_LEFT, times = SHELF_STEPS)
+}
+
+fun MacrobenchmarkScope.browseBand() {
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    press(KeyEvent.KEYCODE_DPAD_RIGHT)
+    press(KeyEvent.KEYCODE_DPAD_LEFT)
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    press(KeyEvent.KEYCODE_DPAD_RIGHT, times = BAND_CARD_STEPS)
+    press(KeyEvent.KEYCODE_DPAD_LEFT, times = BAND_CARD_STEPS)
+    press(KeyEvent.KEYCODE_DPAD_UP, times = 2)
+    checkStillInFront()
 }
 
 fun MacrobenchmarkScope.openAndCloseSideMenu() {
