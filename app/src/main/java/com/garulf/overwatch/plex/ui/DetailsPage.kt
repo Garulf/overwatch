@@ -1,6 +1,5 @@
 package com.garulf.overwatch.plex.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,8 +26,7 @@ import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.ui.LocalProfilePickerOpen
 import com.garulf.overwatch.ui.PAGE_EDGE
-import com.garulf.overwatch.ui.PageBackground
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.pageBackground
 import com.garulf.overwatch.ui.InfoItem
 import com.garulf.overwatch.ui.formatStatDate
 import com.garulf.overwatch.home.MessageBar
@@ -75,7 +73,7 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
         if (firstResume) firstResume = false else viewModel.refresh()
     }
 
-    Box(Modifier.fillMaxSize().background(OverwatchColors.PageTop)) {
+    Box(Modifier.fillMaxSize().pageBackground()) {
         if (item != null) {
             Column(Modifier.fillMaxSize()) {
                 PlexHero(
@@ -85,7 +83,7 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
                     kicker = kicker(item),
                     imageLoader = imageLoader,
                 )
-                Column(Modifier.fillMaxSize().background(PageBackground)) {
+                Column(Modifier.fillMaxSize()) {
                     Bar(state, ui, viewModel, playFocus, modals, now)
                     item.summary?.let { Summary(it) }
                 }

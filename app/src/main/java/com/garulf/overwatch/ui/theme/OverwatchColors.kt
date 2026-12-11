@@ -20,7 +20,6 @@ object OverwatchColors {
     val Muted = Color(0xFF8B97A3)
     val Dim = Color(0xFF5D6A77)
     val PageTop = Color(0xFF2A3038)
-    val PageBottom = Color(0xFF23282F)
     val Segment = Color(0xFF3D4450)
     val QuickAccessPanel = Color(0xFF1A212B)
 }

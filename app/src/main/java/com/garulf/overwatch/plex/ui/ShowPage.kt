@@ -1,6 +1,5 @@
 package com.garulf.overwatch.plex.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,8 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.ui.PAGE_EDGE
-import com.garulf.overwatch.ui.PageBackground
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.pageBackground
 import com.garulf.overwatch.ui.InfoItem
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.plex.PlexItem
@@ -118,7 +116,7 @@ fun ShowPage(
     }
 
     val show = state.show
-    Box(Modifier.fillMaxSize().background(OverwatchColors.PageTop)) {
+    Box(Modifier.fillMaxSize().pageBackground()) {
         if (show != null) {
             Column(Modifier.fillMaxSize()) {
                 PlexHero(
@@ -128,7 +126,7 @@ fun ShowPage(
                     kicker = null,
                     imageLoader = imageLoader,
                 )
-                Column(Modifier.fillMaxSize().background(PageBackground)) {
+                Column(Modifier.fillMaxSize()) {
                     Bar(state, ui, viewModel, playFocus, modals, state.seasons?.let(::countedSeasons) ?: show.childCount) { focusWasInSplitRow = true }
                     if (!state.notFound) {
                         // Compose re-enters focus by geometry when the split row vanishes; that landing must not cancel the move below.

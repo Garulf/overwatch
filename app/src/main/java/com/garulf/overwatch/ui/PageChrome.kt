@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.runtime.Composable
@@ -15,7 +16,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -27,19 +32,35 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
-const val HERO_FRACTION = 0.45f
+const val HERO_FRACTION = 0.467f
 val PAGE_EDGE = 27.dp
-private val LOGO_START = 32.dp
-private const val HERO_SHADE_START = 0.85f
-private val LOGO_MAX_WIDTH = 300.dp
-private val LOGO_MAX_HEIGHT = 120.dp
+private val TOP_SHADE_HEIGHT = 56.dp
+private val LOGO_START = 19.5.dp
+private val LOGO_BOTTOM = 12.dp
+private val LOGO_MAX_WIDTH = 460.dp
+private val LOGO_MAX_HEIGHT = 114.dp
 private val InfoLabel = Color.White.copy(alpha = 0.7f)
+private val PageCentre = Color(0xFF2C323D)
+private val PageEdge = Color(0xFF151616)
+private val TopShade = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent))
+private const val PAGE_GLOW_X = 0.45f
+private const val PAGE_GLOW_Y = 0.35f
 
-val PageBackground = Brush.verticalGradient(listOf(OverwatchColors.PageTop, OverwatchColors.PageBottom))
+/** Steam's page background: a radial glow at (45%, 35%) reaching the page's width and height, dark at the edges. */
+fun Modifier.pageBackground(): Modifier = drawWithCache {
+    val centre = Offset(size.width * PAGE_GLOW_X, size.height * PAGE_GLOW_Y)
+    val glow = Brush.radialGradient(listOf(PageCentre, PageEdge), center = centre, radius = size.height)
+    val stretch = size.width / size.height
+    val square = Size(size.height, size.height)
+    val squareLeft = Offset(centre.x * (1f - 1f / stretch), 0f)
+    onDrawBehind {
+        scale(scaleX = stretch, scaleY = 1f, pivot = centre) { drawRect(glow, topLeft = squareLeft, size = square) }
+    }
+}
 
 /**
- * The art across the top of a page, shaded only at its bottom edge, with the title
- * logo bottom-left. Without a logo (or when it fails to load) the title is drawn in its place.
+ * The art across the top of a page, with a hard bottom edge, a light shade along its top and
+ * the title logo bottom-left. Without a logo (or when it fails to load) the title is drawn in its place.
  */
 @Composable
 fun PageHero(
@@ -59,12 +80,8 @@ fun PageHero(
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(HERO_SHADE_START to Color.Transparent, 1f to OverwatchColors.PageTop),
-            ),
-        )
-        Column(Modifier.align(Alignment.BottomStart).padding(start = LOGO_START, bottom = 16.dp)) {
+        Box(Modifier.fillMaxWidth().height(TOP_SHADE_HEIGHT).background(TopShade))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = LOGO_START, bottom = LOGO_BOTTOM)) {
             if (logo != null && !logoFailed) {
                 AsyncImage(
                     model = logo,

@@ -1,6 +1,5 @@
 package com.garulf.overwatch.games.ui
 
-import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,8 +24,7 @@ import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
 import com.garulf.overwatch.ui.LocalProfilePickerOpen
-import com.garulf.overwatch.ui.PageBackground
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.pageBackground
 import com.garulf.overwatch.ui.InfoItem
 import com.garulf.overwatch.ui.PageHero
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -67,12 +65,12 @@ fun GamePage(viewModel: GameViewModel, imageLoader: ImageLoader, now: () -> Inst
         if (state.model != null && !state.showProperties) playFocus.requestFocusIfAttached()
     }
 
-    Box(Modifier.fillMaxSize().background(OverwatchColors.PageTop)) {
+    Box(Modifier.fillMaxSize().pageBackground()) {
         if (entry != null) {
             val art = remember(entry.key, state.hostId) { gameArt(entry, state.hostId) }
             Column(Modifier.fillMaxSize()) {
                 PageHero(art = art.hero, logo = art.logo, title = entry.title, kicker = null, imageLoader = imageLoader)
-                Column(Modifier.fillMaxSize().background(PageBackground)) {
+                Column(Modifier.fillMaxSize()) {
                     Bar(state, entry, viewModel, playFocus, modals, now)
                 }
             }
