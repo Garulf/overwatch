@@ -45,6 +45,10 @@ const val LIBRARY_MAX_AGE_MS = 6 * 3_600_000L
 const val CHILDREN_MAX_AGE_MS = 15 * 60_000L
 const val RECENT_MAX_AGE_MS = 15 * 60_000L
 
+/** A handoff to Plex forces a refetch; otherwise the cache is reused for [RECENT_MAX_AGE_MS]. */
+suspend fun PlexLibrary.refreshRecentForHome(profile: ProfileId, force: Boolean) =
+    refreshRecent(profile, if (force) 0 else RECENT_MAX_AGE_MS)
+
 interface PlexLibrary {
     val status: StateFlow<PlexStatus>
     fun status(profile: ProfileId): Flow<PlexStatus>
