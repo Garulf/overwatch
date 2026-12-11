@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -38,21 +37,27 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
-import com.garulf.overwatch.ui.FilterPill
 import com.garulf.overwatch.ui.RestorePoint
 import com.garulf.overwatch.ui.consumeLeft
+import com.garulf.overwatch.ui.LIBRARY_EDGE
+import com.garulf.overwatch.ui.LIBRARY_GRID_BOTTOM
+import com.garulf.overwatch.ui.LIBRARY_GRID_TOP
+import com.garulf.overwatch.ui.LibraryNote
+import com.garulf.overwatch.ui.LibraryTabs
+import com.garulf.overwatch.ui.TabContent
 import com.garulf.overwatch.ui.gridMetrics
+import com.garulf.overwatch.ui.libraryBackground
 import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.youtube.VideoFilter
-import com.garulf.overwatch.youtube.channelCountLabel
 import com.garulf.overwatch.youtube.YouTubeStatus
 import com.garulf.overwatch.youtube.itemKey
 
@@ -61,9 +66,7 @@ const val ADD_CHANNELS_LABEL = "Add channels"
 const val ADD_CHANNELS_TAG = "youtube-add-channels"
 
 private const val FOCUS_ATTEMPTS = 20
-private const val VIDEO_ASPECT = 9f / 16f
-private val CARD_TARGET_WIDTH = 180.dp
-private val SCREEN_EDGE = 27.dp
+private val VIDEO_CARD_WIDTH = 197.dp
 
 @Composable
 fun YouTubeScreen(
@@ -122,96 +125,85 @@ private fun Uploads(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val grid = remember(maxWidth) { gridMetrics(maxWidth - SCREEN_EDGE * 2, CARD_TARGET_WIDTH, VIDEO_ASPECT) }
+    BoxWithConstraints(Modifier.fillMaxSize().libraryBackground()) {
+        val grid = remember(maxWidth) { gridMetrics(maxWidth - LIBRARY_EDGE * 2, VIDEO_CARD_WIDTH) }
         Column(
             Modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) userMoved = true; false }
                 .onFocusChanged { screenHasFocus = it.hasFocus }
-                .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
+                .focusRestorer { if (hasTarget) restoreFocus else pillFocus }
                 .focusGroup(),
         ) {
-            Header(state, viewModel::setFilter, openMenu, pillFocus, gridEntry)
+            LibraryTabs(
+                tabs = VideoFilter.entries,
+                selected = state.filter,
+                label = { it.label },
+                onSelect = viewModel::setFilter,
+                onOpenMenu = openMenu,
+                count = { state.counts[it] ?: 0 },
+                pillModifier = { option ->
+                    Modifier
+                        .testTag(pillTag(option))
+                        .then(if (option == state.filter) Modifier.focusRequester(pillFocus) else Modifier)
+                        .focusProperties { down = gridEntry }
+                },
+            )
+            listOfNotNull(state.note, state.message).forEach { LibraryNote(it) }
             if (cards.isEmpty()) {
                 youtubeEmptyText(state)?.let { EmptyText(it) }
             }
-            LazyVerticalGrid(
-                state = rememberLazyGridState(),
-                columns = GridCells.Fixed(grid.columns),
-                contentPadding = PaddingValues(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 8.dp, bottom = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
-                verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(gridEntry)
-                    .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
-                    .focusGroup(),
-            ) {
-                itemsIndexed(cards, key = { _, card -> card.video.itemKey }, contentType = { _, _ -> "video" }) { index, card ->
-                    val key = card.video.itemKey
-                    VideoCard(
-                        card = card,
-                        width = grid.itemWidth,
-                        imageLoader = imageLoader,
-                        onClick = { restorePoint.id = key; viewModel.play(card.video) },
-                        onFocused = { lastFocusedKey = key },
-                        modifier = Modifier
-                            .then(if (key == target) Modifier.focusRequester(restoreFocus) else Modifier)
-                            .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
-                            .onPreviewKeyEvent { consumeLeft(it, openMenu.takeIf { isFirstColumn(index, grid.columns) }) },
-                    )
+            TabContent(
+                state = UploadsTab(state.filter, cards),
+                key = { it.filter },
+                order = { it.ordinal },
+                modifier = Modifier.fillMaxWidth(),
+            ) { tab ->
+                LazyVerticalGrid(
+                    state = rememberLazyGridState(),
+                    columns = GridCells.Fixed(grid.columns),
+                    contentPadding = PaddingValues(start = LIBRARY_EDGE, end = LIBRARY_EDGE, top = LIBRARY_GRID_TOP, bottom = LIBRARY_GRID_BOTTOM),
+                    horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
+                    verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(gridEntry)
+                        .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
+                        .focusGroup(),
+                ) {
+                    itemsIndexed(tab.cards, key = { _, card -> card.video.itemKey }, contentType = { _, _ -> "video" }) { index, card ->
+                        val key = card.video.itemKey
+                        VideoCard(
+                            card = card,
+                            width = grid.itemWidth,
+                            imageLoader = imageLoader,
+                            onClick = { restorePoint.id = key; viewModel.play(card.video) },
+                            onFocused = { lastFocusedKey = key },
+                            modifier = Modifier
+                                .then(if (key == target) Modifier.focusRequester(restoreFocus) else Modifier)
+                                .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
+                                .onPreviewKeyEvent { consumeLeft(it, openMenu.takeIf { isFirstColumn(index, grid.columns) }) },
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-@Composable
-private fun EmptyText(text: String) {
-    Text(
-        text = text,
-        color = OverwatchColors.Muted,
-        fontSize = 12.sp,
-        modifier = Modifier.padding(start = SCREEN_EDGE, top = 24.dp),
-    )
-}
+private class UploadsTab(val filter: VideoFilter, val cards: List<VideoCardUi>)
 
 @Composable
-private fun Header(
-    state: YouTubeUiState,
-    onFilter: (VideoFilter) -> Unit,
-    onOpenMenu: () -> Unit,
-    pillFocus: FocusRequester,
-    gridEntry: FocusRequester,
-) {
-    Column(Modifier.padding(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 24.dp, bottom = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(text = "YouTube", color = OverwatchColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text(text = channelCountLabel(state.channelCount), color = OverwatchColors.Muted, fontSize = 10.sp)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                VideoFilter.entries.forEachIndexed { index, option ->
-                    val selected = option == state.filter
-                    FilterPill(
-                        label = option.label,
-                        selected = selected,
-                        onClick = { onFilter(option) },
-                        count = state.counts[option],
-                        onLeft = onOpenMenu.takeIf { index == 0 },
-                        modifier = Modifier
-                            .testTag(pillTag(option))
-                            .then(if (selected) Modifier.focusRequester(pillFocus) else Modifier)
-                            .focusProperties { down = gridEntry },
-                    )
-                }
-            }
-        }
-        Text(text = YOUTUBE_EXPLAINER, color = OverwatchColors.Muted, fontSize = 9.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
-        listOfNotNull(state.note, state.message).forEach {
-            Text(text = it, color = OverwatchColors.Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 2.dp))
-        }
+private fun EmptyText(text: String) {
+    Column(Modifier.fillMaxWidth().padding(start = LIBRARY_EDGE, end = LIBRARY_EDGE, top = LIBRARY_GRID_TOP), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text = text, color = OverwatchColors.Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+        Text(
+            text = YOUTUBE_EXPLAINER,
+            color = OverwatchColors.Muted,
+            fontSize = 9.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 6.dp),
+        )
     }
 }
 
@@ -225,7 +217,7 @@ private fun NotSetUp(onAddChannels: () -> Unit, onOpenMenu: () -> Unit) {
         focus.requestFocusIfAttached()
     }
     Column(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().libraryBackground(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {

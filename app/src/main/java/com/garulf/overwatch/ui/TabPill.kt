@@ -80,8 +80,9 @@ fun TabPill(
         modifier = modifier
             .semantics(mergeDescendants = true) { this.selected = selected }
             .onFocusChanged {
+                val gained = it.isFocused && !focused
                 focused = it.isFocused
-                if (it.isFocused) onFocused()
+                if (gained) onFocused()
             }
             .then(if (onClick != null) Modifier.clickable(interactionSource = null, indication = null, onClick = onClick) else Modifier.focusable())
             .then(if (focused) Modifier.dropShadow(TabPillShape, TabFocusShadow) else Modifier)

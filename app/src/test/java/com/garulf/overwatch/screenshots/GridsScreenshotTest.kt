@@ -87,7 +87,7 @@ class GridsScreenshotTest {
             profileId = "owner",
         )
         render { AppsScreen(viewModel, fakeImageLoader(context(), art), overlayOpen = false, onOpenMenu = {}) }
-        focusClickable(2)
+        focusClickable(0)
         capture("grid-apps")
     }
 
@@ -134,7 +134,7 @@ class GridsScreenshotTest {
         render {
             LibraryScreen(kind, viewModel, fakeImageLoader(context(), art), overlayOpen = false, onOpenMenu = {}, onOpenPage = {}, onSignIn = {})
         }
-        focusClickable(if (focusPoster) 3 + 3 else 3)
+        focusClickable(if (focusPoster) 3 else 0)
         capture(name)
     }
 

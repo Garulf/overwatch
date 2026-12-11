@@ -65,11 +65,11 @@ class AppsScreenFocusTest {
         var menuOpened = false
         show(onOpenMenu = { menuOpened = true })
         press(Key.DirectionUp)
-        rule.onNodeWithText("A to Z").assertIsFocused()
+        rule.onNodeWithText("A TO Z").assertIsFocused()
         press(Key.DirectionRight)
-        rule.onNodeWithText("Most used").assertIsFocused()
+        rule.onNodeWithText("MOST USED").assertIsFocused()
         press(Key.DirectionLeft)
-        rule.onNodeWithText("A to Z").assertIsFocused()
+        rule.onNodeWithText("A TO Z").assertIsFocused()
         check(!menuOpened)
     }
 }

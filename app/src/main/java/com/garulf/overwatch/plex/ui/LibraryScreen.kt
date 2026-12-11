@@ -7,16 +7,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -24,7 +21,6 @@ import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,17 +35,10 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
@@ -58,11 +47,19 @@ import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexStatus
 import com.garulf.overwatch.shell.Page
-import com.garulf.overwatch.ui.FilterPill
 import com.garulf.overwatch.ui.GridMetrics
 import com.garulf.overwatch.ui.RestorePoint
 import com.garulf.overwatch.ui.consumeLeft
+import com.garulf.overwatch.ui.LIBRARY_CAPSULE_WIDTH
+import com.garulf.overwatch.ui.LIBRARY_EDGE
+import com.garulf.overwatch.ui.LIBRARY_GRID_BOTTOM
+import com.garulf.overwatch.ui.LIBRARY_GRID_TOP
+import com.garulf.overwatch.ui.LibraryNote
+import com.garulf.overwatch.ui.LibraryTabs
+import com.garulf.overwatch.ui.SectionLabel
+import com.garulf.overwatch.ui.TabContent
 import com.garulf.overwatch.ui.gridMetrics
+import com.garulf.overwatch.ui.libraryBackground
 import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -77,9 +74,8 @@ const val UNREACHABLE_NOTE = "Plex server unreachable. Showing what was saved."
 const val NEEDS_SIGN_IN_NOTE = "Plex signed this TV out. Sign in again in Settings."
 
 private const val FOCUS_ATTEMPTS = 20
-private val POSTER_TARGET_WIDTH = 120.dp
-private val SCREEN_EDGE = 27.dp
-private val OUTLINE_ROOM = 6.dp
+private val OUTLINE_ROOM = 12.dp
+private val SECTION_GAP = 6.dp
 
 fun noteFor(status: PlexStatus, hasCache: Boolean): String? = when {
     status == PlexStatus.Unreachable && hasCache -> UNREACHABLE_NOTE
@@ -111,13 +107,14 @@ fun LibraryScreen(
         EmptyState(kind, notLinkedMessage(state.profileName), OPEN_SETTINGS_LABEL, onOpenSettings, onOpenMenu)
         return
     }
-    Library(kind, state, viewModel::setSort, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
+    Library(state, viewModel::setSort, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
 }
+
+private class SortedLibrary(val sort: LibrarySort, val items: List<PlexItem>, val continueItems: List<PlexItem>)
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Library(
-    kind: PlexKind,
     state: LibraryUiState,
     onSort: (LibrarySort) -> Unit,
     imageLoader: ImageLoader,
@@ -127,10 +124,9 @@ private fun Library(
 ) {
     val items = state.items.orEmpty()
     val restorePoint = rememberSaveable(saver = RestorePoint.Saver) { RestorePoint(null) }
-    val focusedItem = remember { mutableStateOf<PlexItem?>(null) }
     var lastFocusedId by remember { mutableStateOf<String?>(null) }
-    val gridState = rememberLazyGridState()
     val restoreFocus = remember { FocusRequester() }
+    val pillFocus = remember { FocusRequester() }
     val overlayOpenNow by rememberUpdatedState(overlayOpen)
     var screenHasFocus by remember { mutableStateOf(false) }
     val ids = remember(items, state.continueItems) {
@@ -138,7 +134,7 @@ private fun Library(
     }
     val target = remember(ids) { ids.target(restorePoint.id) }
     val hasTarget = target != null
-    val keepPlace = { restorePoint.id = lastFocusedId }
+    val openMenu = { restorePoint.id = lastFocusedId; onOpenMenu() }
 
     LaunchedEffect(hasTarget) {
         if (!hasTarget) return@LaunchedEffect
@@ -148,39 +144,42 @@ private fun Library(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val grid = remember(maxWidth) { gridMetrics(maxWidth - SCREEN_EDGE * 2, POSTER_TARGET_WIDTH, POSTER_ASPECT) }
+    BoxWithConstraints(Modifier.fillMaxSize().libraryBackground()) {
+        val grid = remember(maxWidth) { gridMetrics(maxWidth - LIBRARY_EDGE * 2, LIBRARY_CAPSULE_WIDTH) }
         Column(
             Modifier
                 .fillMaxSize()
                 .onFocusChanged { screenHasFocus = it.hasFocus }
-                .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
+                .focusRestorer { if (hasTarget) restoreFocus else pillFocus }
                 .focusGroup(),
         ) {
-            Header(
-                kind = kind,
-                total = state.total,
-                sort = state.sort,
-                onSort = onSort,
-                onOpenMenu = { keepPlace(); onOpenMenu() },
-                focused = focusedItem,
-                note = noteFor(state.status, hasCache = items.isNotEmpty()),
+            LibraryTabs(
+                tabs = LibrarySort.entries,
+                selected = state.sort,
+                label = { it.label },
+                onSelect = onSort,
+                onOpenMenu = openMenu,
+                count = { if (it.ordinal == 0) state.total ?: 0 else 0 },
+                pillModifier = { if (it == state.sort) Modifier.focusRequester(pillFocus) else Modifier },
             )
-            LibraryGrid(
-                items = items,
-                continueItems = state.continueItems,
-                target = target,
-                gridState = gridState,
-                restoreFocus = restoreFocus,
-                imageLoader = imageLoader,
-                onOpenMenu = { keepPlace(); onOpenMenu() },
-                onOpenPage = { id, page -> restorePoint.id = id; onOpenPage(page) },
-                onFocused = { id, item ->
-                    lastFocusedId = id
-                    focusedItem.value = item
-                },
-                grid = grid,
-            )
+            noteFor(state.status, hasCache = items.isNotEmpty())?.let { LibraryNote(it) }
+            TabContent(
+                state = SortedLibrary(state.sort, items, state.continueItems),
+                key = { it.sort },
+                order = { it.ordinal },
+                modifier = Modifier.fillMaxWidth(),
+            ) { library ->
+                LibraryGrid(
+                    library = library,
+                    target = target,
+                    restoreFocus = restoreFocus,
+                    imageLoader = imageLoader,
+                    onOpenMenu = openMenu,
+                    onOpenPage = { id, page -> restorePoint.id = id; onOpenPage(page) },
+                    onFocused = { id -> lastFocusedId = id },
+                    grid = grid,
+                )
+            }
         }
     }
 }
@@ -196,105 +195,41 @@ private fun posterId(item: PlexItem) = "p:${item.ratingKey}"
 private fun continueId(item: PlexItem) = "c:${item.ratingKey}"
 
 @Composable
-private fun Header(
-    kind: PlexKind,
-    total: Int?,
-    sort: LibrarySort,
-    onSort: (LibrarySort) -> Unit,
-    onOpenMenu: () -> Unit,
-    focused: State<PlexItem?>,
-    note: String?,
-) {
-    Column(Modifier.padding(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 24.dp, bottom = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = if (kind == PlexKind.SHOW) "TV Shows" else "Movies",
-                color = OverwatchColors.Text,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                LibrarySort.entries.forEachIndexed { index, option ->
-                    FilterPill(
-                        label = option.label,
-                        selected = option == sort,
-                        onClick = { onSort(option) },
-                        count = total.takeIf { index == 0 },
-                        onLeft = onOpenMenu.takeIf { index == 0 },
-                    )
-                }
-            }
-        }
-        note?.let { Text(text = it, color = OverwatchColors.Muted, fontSize = 9.sp, modifier = Modifier.padding(top = 2.dp)) }
-        FocusedInfo(focused, Modifier.fillMaxWidth().height(16.dp).padding(top = 3.dp))
-    }
-}
-
-@Composable
-private fun FocusedInfo(focused: State<PlexItem?>, modifier: Modifier) {
-    val item = focused.value
-    Row(modifier, horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
-        if (item == null) return@Row
-        Text(
-            text = item.title,
-            color = OverwatchColors.Text,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        Text(
-            text = posterInfo(item),
-            color = OverwatchColors.Soft.copy(alpha = 0.62f),
-            fontSize = 8.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.1.sp,
-            maxLines = 1,
-            modifier = Modifier.padding(start = 8.dp),
-        )
-    }
-}
-
-@Composable
 private fun LibraryGrid(
-    items: List<PlexItem>,
-    continueItems: List<PlexItem>,
+    library: SortedLibrary,
     target: String?,
-    gridState: LazyGridState,
     restoreFocus: FocusRequester,
     imageLoader: ImageLoader,
     onOpenMenu: () -> Unit,
     onOpenPage: (String, Page) -> Unit,
-    onFocused: (String, PlexItem) -> Unit,
+    onFocused: (String) -> Unit,
     grid: GridMetrics,
 ) {
     fun attach(id: String) = if (id == target) Modifier.focusRequester(restoreFocus) else Modifier
     LazyVerticalGrid(
-        state = gridState,
+        state = rememberLazyGridState(),
         columns = GridCells.Fixed(grid.columns),
-        contentPadding = PaddingValues(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 8.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = LIBRARY_EDGE, end = LIBRARY_EDGE, top = LIBRARY_GRID_TOP, bottom = LIBRARY_GRID_BOTTOM),
         horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
         verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        if (continueItems.isNotEmpty()) {
+        if (library.continueItems.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "continue") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
                     SectionLabel("Continue watching")
                     LazyRow(
                         modifier = Modifier.offset(x = -OUTLINE_ROOM),
                         horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
                         contentPadding = PaddingValues(horizontal = OUTLINE_ROOM, vertical = OUTLINE_ROOM),
                     ) {
-                        rowItemsIndexed(continueItems, key = { _, item -> continueId(item) }) { index, item ->
+                        rowItemsIndexed(library.continueItems, key = { _, item -> continueId(item) }) { index, item ->
                             val id = continueId(item)
                             ContinueCard(
                                 item = item,
                                 imageLoader = imageLoader,
                                 onClick = { onOpenPage(id, Page.Details(item.ratingKey)) },
-                                onFocused = { onFocused(id, item) },
+                                onFocused = { onFocused(id) },
                                 modifier = attach(id).onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { index == 0 }) },
                             )
                         }
@@ -303,29 +238,18 @@ private fun LibraryGrid(
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }, key = "posters-label") { SectionLabel("Library") }
-        itemsIndexed(items, key = { _, item -> posterId(item) }) { index, item ->
+        itemsIndexed(library.items, key = { _, item -> posterId(item) }) { index, item ->
             val id = posterId(item)
             PosterCard(
                 item = item,
                 width = grid.itemWidth,
                 imageLoader = imageLoader,
                 onClick = { onOpenPage(id, pageFor(item)) },
-                onFocused = { onFocused(id, item) },
+                onFocused = { onFocused(id) },
                 modifier = attach(id).onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { isFirstColumn(index, grid.columns) }) },
             )
         }
     }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        color = OverwatchColors.Muted,
-        fontSize = 8.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.14.em,
-    )
 }
 
 @Composable
@@ -336,7 +260,7 @@ private fun EmptyState(kind: PlexKind, message: String, actionLabel: String, onA
         focus.requestFocusIfAttached()
     }
     Column(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().libraryBackground(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {

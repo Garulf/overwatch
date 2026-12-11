@@ -4,26 +4,24 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.floor
 
-const val GRID_H_GAP_RATIO = 0.2f
-const val GRID_V_GAP_RATIO = 0.15f
+val LIBRARY_EDGE = 33.dp
+val LIBRARY_CAPSULE_WIDTH = 129.dp
+val GRID_MIN_COLUMN_GAP = 12.dp
+val GRID_ROW_GAP = 31.5.dp
 
-/** Column count and spacing for a grid whose gaps scale with its items, like Steam's library. */
 data class GridMetrics(val columns: Int, val itemWidth: Dp, val horizontalGap: Dp, val verticalGap: Dp)
 
 /**
- * Fits as many columns as [available] holds at about [targetItemWidth], then stretches the
- * items so the rows span it exactly. [itemAspect] is height over width.
+ * Steam's library grid: items keep [itemWidth], as many columns as fit with at least
+ * [GRID_MIN_COLUMN_GAP] between them, and the spare width is spread across the gaps.
  */
-fun gridMetrics(available: Dp, targetItemWidth: Dp, itemAspect: Float): GridMetrics {
-    val targetGap = targetItemWidth.value * GRID_H_GAP_RATIO
-    val columns = floor((available.value + targetGap) / (targetItemWidth.value + targetGap)).toInt().coerceAtLeast(1)
-    val itemWidth = available.value / (columns + GRID_H_GAP_RATIO * (columns - 1))
-    return GridMetrics(
-        columns = columns,
-        itemWidth = itemWidth.dp,
-        horizontalGap = (itemWidth * GRID_H_GAP_RATIO).dp,
-        verticalGap = (itemWidth * itemAspect * GRID_V_GAP_RATIO).dp,
-    )
+fun gridMetrics(available: Dp, itemWidth: Dp): GridMetrics {
+    val columns = floor((available.value + GRID_MIN_COLUMN_GAP.value) / (itemWidth.value + GRID_MIN_COLUMN_GAP.value))
+        .toInt()
+        .coerceAtLeast(1)
+    val spare = available.value - columns * itemWidth.value
+    val gap = if (columns > 1) spare / (columns - 1) else 0f
+    return GridMetrics(columns, itemWidth, gap.coerceAtLeast(0f).dp, GRID_ROW_GAP)
 }
 
 /** Whether the item at [index] sits in the grid's first column, where Left opens the side menu. */

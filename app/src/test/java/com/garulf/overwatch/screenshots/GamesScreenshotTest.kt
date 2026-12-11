@@ -118,7 +118,7 @@ class GamesScreenshotTest {
                 Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) {
                     GamesScreen(
                         viewModel, fakeImageLoader(context, art), overlayOpen = false,
-                        onOpenMenu = {}, onOpenPage = {}, onSetUpSteam = {}, now = { Instant.ofEpochMilli(NOW) },
+                        onOpenMenu = {}, onOpenPage = {}, onSetUpSteam = {},
                     )
                 }
             }

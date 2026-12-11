@@ -11,11 +11,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.gamestream.HostState
-import com.garulf.overwatch.ui.FilterPill
+import com.garulf.overwatch.ui.TabPill
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 enum class HostDot(val color: Color) {
@@ -50,6 +51,7 @@ fun hostStripText(state: HostState, hostName: String?, titleOf: (String) -> Stri
     return "$name$SEPARATOR$status"
 }
 
+/** The host's compact status at the right end of the Games pill row: a dot, a short line and, while it sleeps, Wake PC. */
 @Composable
 fun HostStrip(
     state: HostState,
@@ -60,15 +62,17 @@ fun HostStrip(
     modifier: Modifier = Modifier,
     wakeModifier: Modifier = Modifier,
 ) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).background(hostDot(state).color, CircleShape))
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).background(hostDot(state).color, CircleShape))
         Text(
             text = hostStripText(state, hostName, titleOf),
             color = OverwatchColors.Muted,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
         )
-        if (showsWakePill(state, canWake)) FilterPill(label = WAKE_PC_LABEL, selected = false, onClick = onWake, modifier = wakeModifier)
+        if (showsWakePill(state, canWake)) TabPill(label = WAKE_PC_LABEL, selected = false, onClick = onWake, modifier = wakeModifier)
     }
 }

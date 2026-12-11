@@ -142,7 +142,7 @@ class GamesFocusTest {
     @Test
     fun downFromPillsEntersGrid() {
         show(viewModel(games))
-        rule.onNodeWithText("STREAMS FROM PC").requestFocus()
+        rule.onNodeWithText("ALL GAMES").requestFocus()
         press(Key.DirectionDown)
         rule.onNodeWithTag(gameTag("steam:1")).assertIsFocused()
     }
@@ -196,12 +196,12 @@ class GamesFocusTest {
     }
 
     @Test
-    fun upFromFirstCardGoesToTheWakePill() {
+    fun upFromFirstCardGoesToTheSelectedFilterWhileThePcSleeps() {
         asleepHost()
         show(viewModel(games))
         rule.onNodeWithTag(gameTag("steam:1")).requestFocus()
         press(Key.DirectionUp)
-        rule.onNodeWithTag(WAKE_PC_TAG).assertIsFocused()
+        rule.onNodeWithText("ALL GAMES").assertIsFocused()
     }
 
     @Test
@@ -223,21 +223,13 @@ class GamesFocusTest {
     }
 
     @Test
-    fun upFromWakePillReturnsToThePills() {
-        asleepHost()
-        show(viewModel(games))
-        rule.onNodeWithTag(WAKE_PC_TAG).requestFocus()
-        press(Key.DirectionUp)
-        rule.onNodeWithText("ALL GAMES").assertIsFocused()
-    }
-
-    @Test
-    fun leftOnWakePillOpensMenu() {
+    fun leftFromWakePillMovesToTheLastFilterPill() {
         asleepHost()
         show(viewModel(games))
         rule.onNodeWithTag(WAKE_PC_TAG).requestFocus()
         press(Key.DirectionLeft)
-        assertEquals(1, menuOpened)
+        rule.onNodeWithText("PLAYED IN LAST TWO WEEKS").assertIsFocused()
+        assertEquals(0, menuOpened)
     }
 
     @Test

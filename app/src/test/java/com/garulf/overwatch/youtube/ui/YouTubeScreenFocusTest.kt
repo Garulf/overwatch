@@ -6,6 +6,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -158,5 +159,16 @@ class YouTubeScreenFocusTest {
         compose.waitForIdle()
         compose.onNodeWithTag(pillTag(VideoFilter.WEEK)).assertIsFocused()
         compose.onNodeWithTag(videoTag("v0000000001")).assertIsNotFocused()
+    }
+
+    @Test
+    fun focusingAPillSelectsItsFilter() {
+        render(FakeYouTube(videos))
+        compose.onNodeWithTag(pillTag(VideoFilter.WEEK)).requestFocus()
+        compose.waitForIdle()
+        assertEquals(VideoFilter.WEEK, viewModel.state.value.filter)
+        compose.onNodeWithTag(pillTag(VideoFilter.WEEK)).assertIsSelected()
+        press(Key.DirectionLeft)
+        assertEquals(VideoFilter.ALL, viewModel.state.value.filter)
     }
 }

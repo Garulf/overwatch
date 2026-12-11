@@ -4,13 +4,11 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -32,34 +30,35 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.home.BannerArt
 import com.garulf.overwatch.home.BannerArtStyle
 import com.garulf.overwatch.home.MessageBar
-import com.garulf.overwatch.ui.FilterPill
-import com.garulf.overwatch.ui.focusOutline
+import com.garulf.overwatch.apps.ArtKind
+import com.garulf.overwatch.ui.LIBRARY_CAPSULE_WIDTH
+import com.garulf.overwatch.ui.LIBRARY_EDGE
+import com.garulf.overwatch.ui.LIBRARY_GRID_BOTTOM
+import com.garulf.overwatch.ui.LIBRARY_GRID_TOP
+import com.garulf.overwatch.ui.LibraryTabs
+import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.TabContent
+import com.garulf.overwatch.ui.art.rememberArtGlow
+import com.garulf.overwatch.ui.capsuleFocus
+import com.garulf.overwatch.ui.consumeLeft
 import com.garulf.overwatch.ui.gridMetrics
+import com.garulf.overwatch.ui.libraryBackground
 import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.apps.canMovePinned
 import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
-private val TILE_TARGET_WIDTH = 120.dp
-private val SCREEN_EDGE = 27.dp
-private const val TILE_ASPECT = 9f / 16f
 private const val TILE_FOCUS_ATTEMPTS = 20
 private val TILE_STYLE = BannerArtStyle(iconSize = 36.dp, labelSize = 11.sp, padding = 10.dp, gap = 8.dp)
 
@@ -74,6 +73,7 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
     var menuTarget by remember { mutableStateOf<LaunchableApp?>(null) }
     var focusedIndex by rememberSaveable { mutableIntStateOf(0) }
     val tileFocus = remember { FocusRequester() }
+    val pillFocus = remember { FocusRequester() }
     var tileFocusPlaced by remember { mutableStateOf(false) }
     var screenHasFocus by remember { mutableStateOf(false) }
     val overlayOpenNow by rememberUpdatedState(overlayOpen)
@@ -96,43 +96,48 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
+            .libraryBackground()
             .onFocusChanged { screenHasFocus = it.hasFocus }
-            .focusRestorer { if (hasTiles) tileFocus else FocusRequester.Default }
+            .focusRestorer { if (hasTiles) tileFocus else pillFocus }
             .focusGroup(),
     ) {
-        Text(
-            text = "Apps",
-            color = OverwatchColors.Text,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 27.dp, top = 28.dp),
-        )
-        OrderToggle(
-            order = order,
-            onChoose = viewModel::setOrder,
-            onOpenMenu = onOpenMenu,
-            modifier = Modifier.align(Alignment.TopEnd).padding(end = 27.dp, top = 24.dp),
-        )
-        if (appList != null) {
-            val selected = focusedIndex.coerceIn(0, (appList.size - 1).coerceAtLeast(0))
-            val grid = remember(maxWidth) { gridMetrics(maxWidth - SCREEN_EDGE * 2, TILE_TARGET_WIDTH, TILE_ASPECT) }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(grid.columns),
-                contentPadding = PaddingValues(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 12.dp, bottom = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
-                verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
-                modifier = Modifier.fillMaxSize().padding(top = 60.dp),
-            ) {
-                itemsIndexed(appList, key = { _, app -> app.packageName }) { index, app ->
-                    AppTile(
-                        app = app,
-                        imageLoader = imageLoader,
-                        onClick = { viewModel.launch(app) },
-                        onLongClick = { menuTarget = app },
-                        onOpenMenu = onOpenMenu.takeIf { isFirstColumn(index, grid.columns) },
-                        onFocused = { focusedIndex = index },
-                        modifier = if (index == selected) Modifier.focusRequester(tileFocus) else Modifier,
-                    )
+        val grid = remember(maxWidth) { gridMetrics(maxWidth - LIBRARY_EDGE * 2, LIBRARY_CAPSULE_WIDTH) }
+        Column(Modifier.fillMaxSize()) {
+            LibraryTabs(
+                tabs = AppOrder.entries,
+                selected = order,
+                label = ::orderLabel,
+                onSelect = viewModel::setOrder,
+                onOpenMenu = onOpenMenu,
+                pillModifier = { if (it == order) Modifier.focusRequester(pillFocus) else Modifier },
+            )
+            if (appList != null) {
+                val selected = focusedIndex.coerceIn(0, (appList.size - 1).coerceAtLeast(0))
+                TabContent(
+                    state = OrderedApps(order, appList),
+                    key = { it.order },
+                    order = { it.ordinal },
+                    modifier = Modifier.fillMaxSize(),
+                ) { tab ->
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(grid.columns),
+                        contentPadding = PaddingValues(start = LIBRARY_EDGE, end = LIBRARY_EDGE, top = LIBRARY_GRID_TOP, bottom = LIBRARY_GRID_BOTTOM),
+                        horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
+                        verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        itemsIndexed(tab.apps, key = { _, app -> app.packageName }) { index, app ->
+                            AppTile(
+                                app = app,
+                                imageLoader = imageLoader,
+                                onClick = { viewModel.launch(app) },
+                                onLongClick = { menuTarget = app },
+                                onOpenMenu = onOpenMenu.takeIf { isFirstColumn(index, grid.columns) },
+                                onFocused = { focusedIndex = index },
+                                modifier = if (index == selected) Modifier.focusRequester(tileFocus) else Modifier,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -166,6 +171,7 @@ private fun AppTile(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val glow = rememberArtGlow(app.artKey(ArtKind.BANNER), imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     BannerArt(
         app = app,
         tint = OverwatchColors.Pill,
@@ -173,25 +179,20 @@ private fun AppTile(
         style = TILE_STYLE,
         modifier = modifier
             .aspectRatio(16f / 9f)
-            .focusOutline(focused, glow = OverwatchColors.Pill)
+            .capsuleFocus(focused, glow)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .onPreviewKeyEvent { event ->
-                val opensMenu = onOpenMenu != null && event.key == Key.DirectionLeft
-                if (opensMenu && event.type == KeyEventType.KeyDown) onOpenMenu()
-                opensMenu
-            }
+            .onPreviewKeyEvent { event -> consumeLeft(event, onOpenMenu) }
             .clip(RectangleShape)
             .combinedClickable(interactionSource = null, indication = null, onClick = onClick, onLongClick = onLongClick),
     )
 }
 
-@Composable
-private fun OrderToggle(order: AppOrder, onChoose: (AppOrder) -> Unit, onOpenMenu: () -> Unit, modifier: Modifier) {
-    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterPill("A to Z", order == AppOrder.A_TO_Z, { onChoose(AppOrder.A_TO_Z) }, onLeft = onOpenMenu)
-        FilterPill("Most used", order == AppOrder.MOST_USED, { onChoose(AppOrder.MOST_USED) })
-    }
+private class OrderedApps(val order: AppOrder, val apps: List<LaunchableApp>)
+
+private fun orderLabel(order: AppOrder): String = when (order) {
+    AppOrder.A_TO_Z -> "A to Z"
+    AppOrder.MOST_USED -> "Most used"
 }
