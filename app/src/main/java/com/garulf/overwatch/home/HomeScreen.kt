@@ -261,7 +261,7 @@ fun HomeScreen(
                     cardFocus = bandCardFocus,
                     upFocus = capsuleFocus,
                     onOpen = { card -> viewModel.open(card.target) },
-                    isActive = { zone == FocusZone.BAND },
+                    isActive = { zone == FocusZone.BAND && !overlayOpenNow },
                     modifier = Modifier
                         .offset(y = BAND_Y)
                         .onFocusChanged { if (it.hasFocus) zone = FocusZone.BAND },
