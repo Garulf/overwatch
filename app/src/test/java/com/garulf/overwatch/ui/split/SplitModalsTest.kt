@@ -218,6 +218,28 @@ class SplitModalsTest {
     }
 
     @Test
+    fun chevronVanishingWhileFocusedMovesFocusToPlay() {
+        var current by mutableStateOf(ui())
+        compose.setContent {
+            val modals = rememberSplitModalState()
+            Box {
+                Row(Modifier.width(400.dp)) {
+                    SplitButton(current, onPlay = {}, modals = modals)
+                    SplitGear(current, modals)
+                }
+                SplitModals(current, "Play from", "Team Fortress 2", modals, onPick = {}, onAction = {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(SPLIT_CHEVRON_TAG).requestFocus()
+        compose.onNodeWithTag(SPLIT_CHEVRON_TAG).assertIsFocused()
+        current = ui(pickCount = 1)
+        compose.waitForIdle()
+        compose.onNodeWithTag(SPLIT_CHEVRON_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
+    }
+
+    @Test
     fun noDialogWindow() {
         render()
         compose.onNodeWithTag(SPLIT_CHEVRON_TAG).performClick()
