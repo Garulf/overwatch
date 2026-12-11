@@ -49,3 +49,18 @@ fun relativeTime(then: Instant, now: Instant, zone: ZoneId): String {
         else -> thenDate.format(if (sameYear) monthDay else monthDayYear).uppercase(Locale.US)
     }
 }
+
+private val weekdayMonthDay = DateTimeFormatter.ofPattern("EEE, MMMM d", Locale.US)
+private val weekdayMonthDayYear = DateTimeFormatter.ofPattern("EEE, MMMM d, yyyy", Locale.US)
+
+/** Band-card date: "Today", "Yesterday", "Tue, December 8", then "Sun, March 2, 2025" outside this year. */
+fun formatBandDate(epochMs: Long, now: Long, zone: ZoneId): String {
+    val date = Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate()
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    return when {
+        date == today -> "Today"
+        date == today.minusDays(1) -> "Yesterday"
+        date.year == today.year -> date.format(weekdayMonthDay)
+        else -> date.format(weekdayMonthDayYear)
+    }
+}
