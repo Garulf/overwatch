@@ -37,6 +37,7 @@ import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.shelf.VideoShelfEntry
+import com.garulf.overwatch.ui.RecomposeProbe
 import com.garulf.overwatch.ui.theme.FOCUS_MS
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SnapEasing
@@ -51,6 +52,7 @@ fun RecentShelfRow(
     onSelect: (Int) -> Unit,
     selectedFocus: FocusRequester,
     upFocus: FocusRequester,
+    downFocus: FocusRequester,
     tint: Color,
     imageLoader: ImageLoader,
     hostId: String?,
@@ -60,6 +62,7 @@ fun RecentShelfRow(
     modifier: Modifier = Modifier,
     layout: ShelfLayout = HomeShelf,
 ) {
+    RecomposeProbe("shelf")
     var focusedKey by remember { mutableStateOf<String?>(null) }
     val scroll by animateDpAsState(
         targetValue = layout.scroll(selectedIndex),
@@ -84,7 +87,7 @@ fun RecentShelfRow(
             EmptyCapsule(
                 style = CapsuleStyle(layout.heroWidth, layout.height, hero = true, focused = focusedKey == EMPTY_CAPSULE_KEY, tint = OverwatchColors.Pill),
                 onClick = onOpenApps,
-                modifier = rememberCapsuleFocus(0, selectedIndex, selectedFocus, upFocus, onFocusIndex, onBlurIndex, onOpenMenu),
+                modifier = rememberCapsuleFocus(0, selectedIndex, selectedFocus, upFocus, downFocus, onFocusIndex, onBlurIndex, onOpenMenu),
             )
         }
         shelf.forEachIndexed { index, entry ->
@@ -97,8 +100,9 @@ fun RecentShelfRow(
                     focused = entry.itemKey == focusedKey,
                     tint = if (index == selectedIndex) tint else OverwatchColors.Pill,
                 )
-                val capsuleModifier =
-                    rememberCapsuleFocus(index, selectedIndex, selectedFocus, upFocus, onFocusIndex, onBlurIndex, onOpenMenu)
+                val capsuleModifier = rememberCapsuleFocus(
+                    index, selectedIndex, selectedFocus, upFocus, downFocus, onFocusIndex, onBlurIndex, onOpenMenu,
+                )
                 when (entry) {
                     is ShelfEntry -> AppCapsule(
                         app = entry.app,
@@ -153,6 +157,7 @@ private fun rememberCapsuleFocus(
     selectedIndex: Int,
     selectedFocus: FocusRequester,
     upFocus: FocusRequester,
+    downFocus: FocusRequester,
     onFocusIndex: (Int) -> Unit,
     onBlurIndex: (Int) -> Unit,
     onOpenMenu: () -> Unit,
@@ -161,10 +166,13 @@ private fun rememberCapsuleFocus(
     val blurIndex by rememberUpdatedState(onBlurIndex)
     val openMenu by rememberUpdatedState(onOpenMenu)
     val isSelected = index == selectedIndex
-    return remember(index, isSelected, selectedFocus, upFocus) {
+    return remember(index, isSelected, selectedFocus, upFocus, downFocus) {
         Modifier
             .then(if (isSelected) Modifier.focusRequester(selectedFocus) else Modifier)
-            .focusProperties { up = upFocus }
+            .focusProperties {
+                up = upFocus
+                down = downFocus
+            }
             .onFocusChanged { state ->
                 if (state.isFocused) focusIndex(index) else blurIndex(index)
             }

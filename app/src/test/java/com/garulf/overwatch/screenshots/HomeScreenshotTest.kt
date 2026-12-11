@@ -20,7 +20,17 @@ import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.household.HouseholdActivity
+import com.garulf.overwatch.household.HouseholdCard
+import com.garulf.overwatch.household.HouseholdState
+import com.garulf.overwatch.household.LastLaunch
+import com.garulf.overwatch.plex.PlexSession
+import com.garulf.overwatch.profile.AccentColor
+import com.garulf.overwatch.profile.AvatarArt
 import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.steam.SteamPresence
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
@@ -31,6 +41,7 @@ import com.garulf.overwatch.weather.WeatherState
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
@@ -83,6 +94,34 @@ class HomeScreenshotTest {
     private val oldSynth = YouTubeVideo("v0000000002", ChannelId("UC0000000000000000000002"), "Test Channel Two", "Why this old synth still sounds better", NOW - HOUR / 2)
     private val videos = listOf(keyboardBuild, oldSynth)
 
+    private val newMovie = media("401", "Arrival of the Quiet Ships", PlexKind.MOVIE).copy(
+        addedAt = NOW - 26 * HOUR,
+        year = 2025,
+        summary = "A linguist is asked to talk to visitors who answer only in shapes. Fake summary for the render.",
+    )
+    private val newEpisode = media("402", "The Long Hallway", PlexKind.EPISODE, show = "Severance").copy(
+        addedAt = NOW - 3 * HOUR,
+        summary = "Mark finds a door that was not there yesterday. Fake summary for the render.",
+    )
+    private val unwatchedMovie = media("403", "Dune", PlexKind.MOVIE).copy(
+        addedAt = NOW - 20 * 24 * HOUR,
+        year = 2021,
+        summary = "A noble family takes over a desert planet. Fake summary for the render.",
+    )
+    private val oldGame = steamEntry(1145360, "Hades", lastPlayedAt = NOW - 30 * 24 * HOUR, foreverMin = 2400)
+    private val ann = Profile(ProfileId("ann"), "Ann", AvatarArt.SUN, AccentColor.ORANGE, pinHash = null, plexUser = null)
+    private val bo = Profile(ProfileId("bo"), "Bo", AvatarArt.AURORA, AccentColor.GREEN, pinHash = null, plexUser = null)
+    private val cy = Profile(ProfileId("cy"), "Cy", AvatarArt.CITY, AccentColor.PINK, pinHash = null, plexUser = null)
+    private val household = HouseholdState(
+        cards = listOf(
+            HouseholdCard(OWNER_SEED, you = true, activity = null),
+            HouseholdCard(ann, false, HouseholdActivity.Watching(PlexSession(2L, "Severance", 2, 4, null, null, "Den TV", false, "/art/202"))),
+            HouseholdCard(bo, false, HouseholdActivity.Playing(SteamPresence("76500000000000001", "Portal 2", 620))),
+            HouseholdCard(cy, false, HouseholdActivity.LastHere(LastLaunch("Netflix", NOW - 5 * HOUR))),
+        ),
+        partial = false,
+    )
+
     private val art = FakeArtBook(
         youtube = mapOf(
             "v0000000001" to FakeArt(0xFF3C6E8F.toInt(), "TEST CHANNEL ONE"),
@@ -111,6 +150,9 @@ class HomeScreenshotTest {
             "/art/101" to FakeArt(0xFF6B5A44.toInt(), "Arrival"),
             "/art/202" to FakeArt(0xFF2F5D50.toInt(), "Severance"),
             "/art/303" to FakeArt(0xFFB58E2A.toInt(), "Dune"),
+            "/art/401" to FakeArt(0xFF3B4A6B.toInt(), "Quiet Ships"),
+            "/art/402" to FakeArt(0xFF2F5D50.toInt(), "Severance"),
+            "/art/403" to FakeArt(0xFFB58E2A.toInt(), "Dune"),
         ),
     )
 
@@ -177,6 +219,61 @@ class HomeScreenshotTest {
         capture("home-fifth-focused")
     }
 
+    @Test
+    fun bandWhatsNew() {
+        renderBand()
+        focusShelfItem(0)
+        capture("home-band-whats-new")
+    }
+
+    @Test
+    fun bandHousehold() {
+        renderBand()
+        focusShelfItem(0)
+        pressKeys(listOf(Key.DirectionDown, Key.DirectionRight))
+        capture("home-band-household")
+    }
+
+    @Test
+    fun bandRecommended() {
+        renderBand()
+        focusShelfItem(0)
+        pressKeys(listOf(Key.DirectionDown, Key.DirectionRight, Key.DirectionRight))
+        capture("home-band-recommended")
+    }
+
+    @Test
+    fun bandEmpty() {
+        renderHome(videos = emptyList())
+        focusShelfItem(0)
+        pressKeys(listOf(Key.DirectionDown))
+        capture("home-band-empty")
+    }
+
+    @Test
+    fun bandFocused() {
+        renderBand()
+        focusShelfItem(0)
+        pressKeys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+        capture("home-band-focused")
+    }
+
+    private fun renderBand() = renderHome(
+        games = listOf(portal, oldGame),
+        videos = videos,
+        recent = listOf(newMovie, newEpisode),
+        unwatched = listOf(unwatchedMovie),
+        household = household,
+    )
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun pressKeys(keys: List<Key>) {
+        keys.forEach {
+            compose.onRoot().performKeyInput { pressKey(it) }
+            settle()
+        }
+    }
+
     /** Focuses the hero, then walks right with the D-pad the way the remote would. */
     @OptIn(ExperimentalTestApi::class)
     private fun focusShelfItem(index: Int) {
@@ -188,7 +285,14 @@ class HomeScreenshotTest {
         }
     }
 
-    private fun renderHome(continueItems: List<PlexItem> = listOf(movie, episode, secondMovie), games: List<GameEntry> = emptyList(), videos: List<YouTubeVideo> = emptyList()) {
+    private fun renderHome(
+        continueItems: List<PlexItem> = listOf(movie, episode, secondMovie),
+        games: List<GameEntry> = emptyList(),
+        videos: List<YouTubeVideo> = emptyList(),
+        recent: List<PlexItem> = emptyList(),
+        unwatched: List<PlexItem> = emptyList(),
+        household: HouseholdState? = null,
+    ) {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val imageLoader = fakeImageLoader(context, art)
@@ -205,6 +309,11 @@ class HomeScreenshotTest {
             videos = flowOf(videos),
             now = { NOW },
             computeDispatcher = Dispatchers.Unconfined,
+            recent = flowOf(recent),
+            unwatched = flowOf(unwatched),
+            household = household?.let { flowOf(it) } ?: emptyFlow(),
+            profileCount = flowOf(if (household == null) 1 else household.cards.size),
+            bandTick = flowOf(Unit),
         )
         compose.setContent {
             OverwatchTheme {

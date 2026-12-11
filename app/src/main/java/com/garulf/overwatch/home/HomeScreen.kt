@@ -1,6 +1,10 @@
 package com.garulf.overwatch.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
@@ -27,14 +31,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -43,6 +50,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.home.band.BandCardFocus
+import com.garulf.overwatch.home.band.LowerBand
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.widePath
@@ -63,13 +72,17 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.flow.StateFlow
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
-private enum class FocusZone { SHELF, TOP_BAR }
+private enum class FocusZone { SHELF, TOP_BAR, BAND }
 
 private val SHELF_X = 27.dp
 private val HEADING_Y = 36.dp
 private val SHELF_Y = 72.dp
 private val NOW_LINE_GAP = 9.dp
 private const val NOW_LINE_FADE_MS = 140
+private val BAND_Y = SHELF_Y + HomeShelf.height + 60.dp
+private val BAND_TOP_WHEN_SLID = TOP_BAR_HEIGHT + 30.dp
+private val BAND_SLIDE = BAND_Y - BAND_TOP_WHEN_SLID
+private const val SLIDE_MS = 250
 
 @Composable
 fun HomeScreen(
@@ -97,6 +110,14 @@ fun HomeScreen(
     val notificationsFocus = remember { FocusRequester() }
     val profileFocus = remember { FocusRequester() }
     val weatherFocus = remember { FocusRequester() }
+    val bandPillFocus = remember { FocusRequester() }
+    val bandCardFocus = remember { BandCardFocus() }
+    val inBand = zone == FocusZone.BAND
+    val slide by animateDpAsState(
+        targetValue = if (inBand) BAND_SLIDE else 0.dp,
+        animationSpec = tween(SLIDE_MS, easing = FastOutSlowInEasing),
+        label = "bandSlide",
+    )
     var overlayOpener by remember { mutableStateOf<FocusRequester?>(null) }
     val openFromTopBar = { opener: FocusRequester, event: ShellEvent ->
         overlayOpener = opener
@@ -166,52 +187,81 @@ fun HomeScreen(
         if (!overlayOpenNow && !capsuleFocus.requestFocusIfAttached()) searchFocus.requestFocusIfAttached()
     }
 
+    BackHandler(enabled = inBand && !overlayOpen) { capsuleFocus.requestFocusIfAttached() }
+
     Box(
         Modifier
             .fillMaxSize()
             .focusProperties {
                 onEnter = {
-                    val preferred = overlayOpener ?: if (zone == FocusZone.TOP_BAR) searchFocus else capsuleFocus
-                    val focused = preferred.requestFocusIfAttached() || searchFocus.requestFocusIfAttached()
-                    if (!focused) cancelFocusChange()
+                    val opener = overlayOpener
+                    val preferred = when {
+                        opener != null -> opener.requestFocusIfAttached()
+                        zone == FocusZone.TOP_BAR -> false
+                        zone == FocusZone.BAND -> bandCardFocus.requestFocus() || bandPillFocus.requestFocusIfAttached()
+                        else -> capsuleFocus.requestFocusIfAttached()
+                    }
+                    if (!preferred && !searchFocus.requestFocusIfAttached()) cancelFocusChange()
                 }
             }
             .focusGroup(),
     ) {
         Backdrop(art, state.lowEffects)
         if (shelf != null) {
-            Text(
-                text = "Recent",
-                style = headingStyle,
-                modifier = Modifier.offset(x = SHELF_X, y = HEADING_Y),
-            )
-            RecentShelfRow(
-                shelf = shelf,
-                selectedIndex = currentIndex,
-                onSelect = {
-                    selectedIndex = it
-                    selectedKey = shelf.getOrNull(it)?.itemKey
-                },
-                selectedFocus = capsuleFocus,
-                upFocus = searchFocus,
-                tint = art?.takeIf { it.key == backdropSource?.key }?.glow ?: OverwatchColors.Pill,
-                imageLoader = imageLoader,
-                hostId = hostId,
-                onLaunch = { entry ->
-                    viewModel.open(entry) { returnToFirst = true }
-                },
-                onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
-                onOpenApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
-                modifier = Modifier
-                    .offset(x = SHELF_X, y = SHELF_Y)
-                    .onFocusChanged { if (it.hasFocus) zone = FocusZone.SHELF }
-                    .focusGroup(),
-            )
-            NowLine(
-                target = selectedEntry?.let { NowLineTarget(it, SHELF_X + HomeShelf.selectedX(currentIndex)) },
-                statLine = { viewModel.statLine(it, now) },
-                modifier = Modifier.offset(y = SHELF_Y + HomeShelf.height + NOW_LINE_GAP),
-            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        clipRect(top = if (slide > 0.dp) TOP_BAR_HEIGHT.toPx() else 0f) { this@drawWithContent.drawContent() }
+                    }
+                    .offset { IntOffset(0, -slide.roundToPx()) },
+            ) {
+                Text(
+                    text = "Recent",
+                    style = headingStyle,
+                    modifier = Modifier.offset(x = SHELF_X, y = HEADING_Y),
+                )
+                RecentShelfRow(
+                    shelf = shelf,
+                    selectedIndex = currentIndex,
+                    onSelect = {
+                        selectedIndex = it
+                        selectedKey = shelf.getOrNull(it)?.itemKey
+                    },
+                    selectedFocus = capsuleFocus,
+                    upFocus = searchFocus,
+                    downFocus = bandPillFocus,
+                    tint = art?.takeIf { it.key == backdropSource?.key }?.glow ?: OverwatchColors.Pill,
+                    imageLoader = imageLoader,
+                    hostId = hostId,
+                    onLaunch = { entry ->
+                        viewModel.open(entry) { returnToFirst = true }
+                    },
+                    onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
+                    onOpenApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
+                    modifier = Modifier
+                        .offset(x = SHELF_X, y = SHELF_Y)
+                        .onFocusChanged { if (it.hasFocus) zone = FocusZone.SHELF }
+                        .focusGroup(),
+                )
+                NowLine(
+                    target = selectedEntry?.let { NowLineTarget(it, SHELF_X + HomeShelf.selectedX(currentIndex)) },
+                    statLine = { viewModel.statLine(it, now) },
+                    modifier = Modifier.offset(y = SHELF_Y + HomeShelf.height + NOW_LINE_GAP),
+                )
+                LowerBand(
+                    band = viewModel.band,
+                    imageLoader = imageLoader,
+                    pillFocus = bandPillFocus,
+                    cardFocus = bandCardFocus,
+                    upFocus = capsuleFocus,
+                    onOpen = { card -> viewModel.open(card.target) },
+                    isActive = { zone == FocusZone.BAND },
+                    modifier = Modifier
+                        .offset(y = BAND_Y)
+                        .onFocusChanged { if (it.hasFocus) zone = FocusZone.BAND },
+                )
+            }
         }
         TopBar(
             weather = state.weather,

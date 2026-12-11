@@ -1,0 +1,360 @@
+package com.garulf.overwatch.home
+
+import android.app.Application
+import android.view.View
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import coil3.ImageLoader
+import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.data.LaunchStat
+import com.garulf.overwatch.games.steamEntry
+import com.garulf.overwatch.home.band.BandTab
+import com.garulf.overwatch.home.band.bandCardTag
+import com.garulf.overwatch.home.band.bandPillTag
+import com.garulf.overwatch.household.HouseholdActivity
+import com.garulf.overwatch.household.HouseholdCard
+import com.garulf.overwatch.household.HouseholdState
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.plexItem
+import com.garulf.overwatch.plex.PlexSession
+import com.garulf.overwatch.profile.AccentColor
+import com.garulf.overwatch.profile.AvatarArt
+import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.shell.Page
+import com.garulf.overwatch.ui.LocalRecomposeProbe
+import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.weather.WeatherState
+import com.garulf.overwatch.youtube.ChannelId
+import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.play.VideoLaunch
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+private val NOW = Instant.parse("2026-12-10T15:00:00Z").toEpochMilli()
+private const val DAY = 24 * 60 * 60_000L
+private val UNSLID_PILL_TOP = 72.dp + 215.dp + 60.dp
+private val SLID_PILL_TOP = TOP_BAR_HEIGHT + 30.dp
+
+private fun profile(id: String, name: String) =
+    Profile(ProfileId(id), name, AvatarArt.ORBIT, AccentColor.BLUE, pinHash = null, plexUser = null)
+
+private fun recentMovie(key: String, addedAt: Long = NOW - DAY) = plexItem(key).copy(addedAt = addedAt)
+
+private fun recentEpisode(key: String, showKey: String) = plexItem(key, kind = PlexKind.EPISODE).copy(
+    addedAt = NOW - 2 * DAY,
+    grandparentRatingKey = showKey,
+    grandparentTitle = "Show $showKey",
+    parentIndex = 1,
+    index = 2,
+)
+
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class HomeBandFocusTest {
+    @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    private val apps = listOf("alpha", "bravo", "charlie", "delta").map {
+        LaunchableApp("pkg.$it", "$it.Main", it.replaceFirstChar(Char::uppercase), isLeanback = true)
+    }
+    private val stats = apps.mapIndexed { index, app -> LaunchStat("owner", "app:${app.packageName}", NOW - (index + 1) * 3_600_000L, 1) }
+    private val video = YouTubeVideo("v0000000001", ChannelId("UC01"), "Channel One", "Video one", NOW - 3_600_000L)
+    private val oldMovie = plexItem("old").copy(addedAt = NOW - 30 * DAY)
+    private val backToIt = steamEntry(70, "Game Seventy", lastPlayedAt = NOW - 30 * DAY, foreverMin = 900)
+    private val household = HouseholdState(
+        cards = listOf(
+            HouseholdCard(profile("me", "Me"), you = true, activity = null),
+            HouseholdCard(
+                profile("ann", "Ann"),
+                you = false,
+                activity = HouseholdActivity.Watching(PlexSession(1L, "Show", null, null, null, null, null, false, null)),
+            ),
+        ),
+        partial = false,
+    )
+
+    private val openedPages = mutableListOf<Page>()
+    private val played = mutableListOf<String>()
+    private var householdOpened = 0
+
+    @Before
+    fun leaveTouchMode() {
+        val decor = compose.activity.window.decorView
+        val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
+        attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
+    }
+
+    @Test
+    fun downFromShelfFocusesSelectedPill() {
+        render()
+        press(Key.DirectionDown)
+        pill(BandTab.WHATS_NEW).assertIsFocused()
+        press(Key.DirectionRight)
+        pill(BandTab.HOUSEHOLD).assertIsFocused()
+        press(Key.DirectionUp)
+        capsule(0).assertIsFocused()
+        press(Key.DirectionDown)
+        pill(BandTab.HOUSEHOLD).assertIsFocused()
+    }
+
+    @Test
+    fun upFromPillFocusesSelectedCapsule() {
+        render()
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        capsule(2).assertIsFocused()
+        press(Key.DirectionDown)
+        press(Key.DirectionUp)
+        capsule(2).assertIsFocused()
+    }
+
+    @Test
+    fun bandFocusSlidesContent() {
+        render()
+        assertEquals(UNSLID_PILL_TOP, pillTop())
+        press(Key.DirectionDown)
+        assertEquals(SLID_PILL_TOP, pillTop())
+        press(Key.DirectionDown)
+        assertEquals(SLID_PILL_TOP, pillTop())
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        capsule(0).assertIsFocused()
+        assertEquals(UNSLID_PILL_TOP, pillTop())
+    }
+
+    @Test
+    fun topBarDoesNotSlide() {
+        render()
+        val before = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().last().boundsInRoot.top
+        press(Key.DirectionDown)
+        val after = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().last().boundsInRoot.top
+        assertEquals(before, after)
+    }
+
+    @Test
+    fun backFromBandReturnsToShelf() {
+        render()
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(bandCardTag("youtube:${video.videoId}")).assertIsFocused()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        capsule(1).assertIsFocused()
+        assertEquals(UNSLID_PILL_TOP, pillTop())
+    }
+
+    @Test
+    fun okOnCardCallsOpen() {
+        render()
+        listOf("plex:m1", "plex:e1", "youtube:${video.videoId}").forEach(::clickCard)
+        pill(BandTab.RECOMMENDED).requestFocus()
+        settle()
+        listOf("plex:old", "game:${backToIt.key}").forEach(::clickCard)
+        pill(BandTab.HOUSEHOLD).requestFocus()
+        settle()
+        clickCard("household:ann")
+
+        assertEquals(listOf(Page.Details("m1"), Page.Show("show-1"), Page.Details("old"), Page.Game(backToIt.key)), openedPages)
+        assertEquals(listOf(video.videoId), played)
+        assertEquals(1, householdOpened)
+    }
+
+    @Test
+    fun focusReturnsToCardAfterPage() {
+        var page by mutableStateOf(false)
+        val content = FocusRequester()
+        val viewModel = viewModel()
+        setHome {
+            val holder = rememberSaveableStateHolder()
+            Box(Modifier.fillMaxSize().focusRequester(content).focusGroup()) {
+                if (page) {
+                    holder.SaveableStateProvider("page") { Box(Modifier.fillMaxSize().focusable()) }
+                } else {
+                    holder.SaveableStateProvider("home") { Home(viewModel) }
+                }
+            }
+            LaunchedEffect(page) { content.requestFocus() }
+        }
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(bandCardTag("plex:m1")).assertIsFocused()
+
+        page = true
+        settle()
+        page = false
+        settle()
+        compose.onNodeWithTag(bandCardTag("plex:m1")).assertIsFocused()
+        assertEquals(SLID_PILL_TOP, pillTop())
+    }
+
+    @Test
+    fun profileSwitchResetsBand() {
+        val models = mapOf(
+            "a" to viewModel(),
+            "b" to viewModel(recent = listOf(recentMovie("b1"))),
+        )
+        var active by mutableStateOf("a")
+        setHome { key(active) { Home(models.getValue(active)) } }
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(bandCardTag("plex:old")).assertIsFocused()
+
+        active = "b"
+        settle()
+        pill(BandTab.WHATS_NEW).assertIsSelected()
+        capsule(0).assertIsFocused()
+        assertEquals(UNSLID_PILL_TOP, pillTop())
+        compose.onNodeWithTag(bandCardTag("plex:old")).assertDoesNotExist()
+        compose.onNodeWithTag(bandCardTag("plex:m1")).assertDoesNotExist()
+        compose.onNodeWithTag(bandCardTag("plex:b1")).assertExists()
+    }
+
+    @Test
+    fun shelfFocusDoesNotRecomposeBand() {
+        val counts = mutableMapOf<String, Int>()
+        val viewModel = viewModel()
+        setHome {
+            CompositionLocalProvider(LocalRecomposeProbe provides { name -> counts.merge(name, 1, Int::plus) }) {
+                Home(viewModel)
+            }
+        }
+        counts.clear()
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        assertTrue("shelf recomposed: $counts", (counts["shelf"] ?: 0) > 0)
+        assertEquals("band recomposed: $counts", 0, (counts["band"] ?: 0) + (counts["pill"] ?: 0) + (counts["card"] ?: 0))
+
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        counts.clear()
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        assertTrue("cards recomposed: $counts", (counts["card"] ?: 0) > 0)
+        assertEquals("shelf recomposed: $counts", 0, counts["shelf"] ?: 0)
+    }
+
+    private fun clickCard(key: String) {
+        compose.onNodeWithTag(bandCardTag(key)).requestFocus()
+        settle()
+        compose.onNodeWithTag(bandCardTag(key)).assertIsFocused()
+        press(Key.DirectionCenter)
+    }
+
+    private fun pill(tab: BandTab): SemanticsNodeInteraction = compose.onNodeWithTag(bandPillTag(tab))
+
+    private fun capsule(index: Int): SemanticsNodeInteraction = compose.onAllNodes(hasClickAction())[index]
+
+    private fun pillTop(): Dp = pill(BandTab.WHATS_NEW).getBoundsInRoot().top
+
+    private fun viewModel(recent: List<PlexItem> = listOf(recentMovie("m1"), recentEpisode("e1", "show-1"))) = HomeViewModel(
+        apps = MutableStateFlow(apps),
+        launchStats = flowOf(stats),
+        appPrefs = flowOf(emptyList()),
+        weather = MutableStateFlow(WeatherState(null, null, TemperatureUnit.CELSIUS)),
+        lowEffects = flowOf(false),
+        launchApp = { LaunchResult.Started },
+        refreshWeather = {},
+        zone = { ZoneOffset.UTC },
+        openPage = { openedPages += it },
+        now = { NOW },
+        games = flowOf(listOf(backToIt)),
+        videos = flowOf(listOf(video)),
+        playVideo = { played += it.videoId; VideoLaunch.Started },
+        computeDispatcher = Dispatchers.Unconfined,
+        recent = flowOf(recent),
+        unwatched = flowOf(listOf(oldMovie)),
+        household = flowOf(household),
+        profileCount = flowOf(2),
+        openHousehold = { householdOpened++ },
+        bandTick = flowOf(Unit),
+    )
+
+    private fun render() {
+        val viewModel = viewModel()
+        setHome { Home(viewModel) }
+    }
+
+    private val imageLoader by lazy { ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build() }
+
+    @androidx.compose.runtime.Composable
+    private fun Home(viewModel: HomeViewModel) {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val backdropLoader = remember { BackdropArtLoader(context, imageLoader, worker = Dispatchers.Unconfined) }
+        HomeScreen(
+            viewModel = viewModel,
+            network = MutableStateFlow(NetworkKind.WIFI),
+            imageLoader = imageLoader,
+            backdropLoader = backdropLoader,
+            overlayOpen = false,
+            onShellEvent = {},
+            profile = null,
+            onOpenProfiles = {},
+        )
+    }
+
+    private fun setHome(content: @androidx.compose.runtime.Composable () -> Unit) {
+        compose.setContent { OverwatchTheme { content() } }
+        settle()
+        capsule(0).assertIsFocused()
+    }
+
+    private fun press(key: Key) {
+        compose.onRoot().performKeyInput { pressKey(key) }
+        settle()
+    }
+
+    private fun settle() {
+        repeat(6) {
+            compose.mainClock.advanceTimeBy(250)
+            compose.waitForIdle()
+        }
+    }
+}
