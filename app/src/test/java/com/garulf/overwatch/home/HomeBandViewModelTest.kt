@@ -3,6 +3,8 @@ package com.garulf.overwatch.home
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
+import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.StreamTarget
 import com.garulf.overwatch.household.HouseholdActivity
 import com.garulf.overwatch.household.HouseholdCard
 import com.garulf.overwatch.household.HouseholdState
@@ -18,6 +20,7 @@ import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shell.Page
+import com.garulf.overwatch.steam.SteamGame
 import com.garulf.overwatch.weather.WeatherState
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.YouTubeVideo
@@ -29,10 +32,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -56,6 +64,11 @@ class HomeBandViewModelTest {
     private val unwatched = MutableStateFlow<List<PlexItem>>(emptyList())
     private val householdState = MutableStateFlow(HouseholdState(emptyList(), partial = false))
     private val profileCount = MutableStateFlow(2)
+    private val games = MutableStateFlow<List<GameEntry>?>(emptyList())
+    private val videos = MutableStateFlow<List<YouTubeVideo>?>(emptyList())
+    private val tick = MutableSharedFlow<Unit>(replay = 1).apply { tryEmit(Unit) }
+    private var clock = NOW
+    private var householdStops = 0
     private val householdCollections = mutableListOf<String>()
     private val recentRefreshes = mutableListOf<Boolean>()
     private val openedPages = mutableListOf<Page>()
@@ -63,9 +76,11 @@ class HomeBandViewModelTest {
     private var householdOpened = 0
     private var handoffPending = false
 
+    private val scheduler = TestCoroutineScheduler()
+
     @Before
     fun setUp() {
-        Dispatchers.setMain(StandardTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher(scheduler))
     }
 
     @After
@@ -76,9 +91,14 @@ class HomeBandViewModelTest {
     private val recordedHousehold: Flow<HouseholdState> = flow {
         householdCollections += "collected"
         emitAll(householdState)
-    }
+    }.onCompletion { householdStops++ }
 
-    private fun viewModel() = HomeViewModel(
+    private fun viewModel(
+        games: Flow<List<GameEntry>?> = this.games,
+        videos: Flow<List<YouTubeVideo>?> = this.videos,
+        recent: Flow<List<PlexItem>> = this.recent,
+        household: Flow<HouseholdState> = recordedHousehold,
+    ) = HomeViewModel(
         apps = apps,
         launchStats = MutableStateFlow<List<LaunchStat>>(emptyList()),
         appPrefs = MutableStateFlow<List<AppPref>>(emptyList()),
@@ -90,15 +110,18 @@ class HomeBandViewModelTest {
         continueWatching = continueItems,
         handoffStarted = { handoffPending.also { handoffPending = false } },
         openPage = { openedPages += it },
-        now = { NOW },
+        now = { clock },
         playVideo = { played += it.videoId; com.garulf.overwatch.youtube.play.VideoLaunch.Started },
-        computeDispatcher = Dispatchers.Unconfined,
+        computeDispatcher = UnconfinedTestDispatcher(scheduler),
+        games = games,
+        videos = videos,
         recent = recent,
         unwatched = unwatched,
-        household = recordedHousehold,
+        household = household,
         profileCount = profileCount,
         refreshRecent = { force -> recentRefreshes += force },
         openHousehold = { householdOpened++ },
+        bandTick = tick,
     )
 
     private fun TestScope.subscribed(vm: HomeViewModel) = vm.also {
@@ -200,15 +223,148 @@ class HomeBandViewModelTest {
     fun bandChangeDoesNotChangeShelfState() = runTest {
         continueItems.tryEmit(emptyList())
         val vm = viewModel()
-        backgroundScope.launch(Dispatchers.Main) { vm.state.collect {} }
+        val shelfStates = mutableListOf<HomeUiState>()
+        backgroundScope.launch(Dispatchers.Main) { vm.state.collect { shelfStates += it } }
         subscribed(vm)
         val before = vm.state.value
+        val emissions = shelfStates.size
 
         recent.value = listOf(added("r1", DAY))
         unwatched.value = listOf(added("u1", 10 * DAY))
+        householdState.value = HouseholdState(listOf(other("sam")), partial = false)
+        profileCount.value = 3
+        clock += DAY
+        tick.tryEmit(Unit)
         runCurrent()
 
         assertTrue(vm.band.value.cards.getValue(BandTab.WHATS_NEW).isNotEmpty())
+        assertTrue(vm.band.value.cards.getValue(BandTab.HOUSEHOLD).isNotEmpty())
         assertSame(before, vm.state.value)
+        assertEquals(emissions, shelfStates.size)
+    }
+
+    @Test
+    fun gamesAndVideosReachTheBand() = runTest {
+        continueItems.tryEmit(emptyList())
+        games.value = listOf(
+            GameEntry("steam:620", "Portal 2", SteamGame(620, "Portal 2", 600, 0, NOW - 20 * DAY), null, StreamTarget.None),
+        )
+        videos.value = listOf(YouTubeVideo("v1", ChannelId("c"), "Channel", "Title", NOW - DAY))
+        val vm = subscribed(viewModel())
+
+        val band = vm.band.value
+        assertEquals(listOf("youtube:v1"), band.cards.getValue(BandTab.WHATS_NEW).map { it.key })
+        assertEquals(listOf("game:steam:620"), band.cards.getValue(BandTab.RECOMMENDED).map { it.key })
+    }
+
+    @Test
+    fun throwingGamesFlowKeepsBand() = runTest {
+        continueItems.tryEmit(emptyList())
+        recent.value = listOf(added("r1", DAY))
+        unwatched.value = listOf(added("u1", 10 * DAY))
+        val vm = subscribed(viewModel(games = flow { error("room is gone") }))
+
+        val band = vm.band.value
+        assertEquals(listOf("plex:r1"), band.cards.getValue(BandTab.WHATS_NEW).map { it.key })
+        assertEquals(listOf("plex:u1"), band.cards.getValue(BandTab.RECOMMENDED).map { it.key })
+    }
+
+    @Test
+    fun throwingVideosFlowKeepsBand() = runTest {
+        continueItems.tryEmit(emptyList())
+        recent.value = listOf(added("r1", DAY))
+        val vm = subscribed(viewModel(videos = flow { error("room is gone") }))
+
+        assertEquals(listOf("plex:r1"), vm.band.value.cards.getValue(BandTab.WHATS_NEW).map { it.key })
+    }
+
+    @Test
+    fun silentGamesFlowKeepsWhatsNew() = runTest {
+        continueItems.tryEmit(emptyList())
+        recent.value = listOf(added("r1", DAY))
+        val vm = subscribed(viewModel(games = flow { awaitCancellation() }))
+
+        advanceTimeBy(FIRST_EMISSION_WAIT_MS + 1)
+        runCurrent()
+
+        assertEquals(listOf("plex:r1"), vm.band.value.cards.getValue(BandTab.WHATS_NEW).map { it.key })
+    }
+
+    @Test
+    fun silentVideosFlowKeepsRecommended() = runTest {
+        continueItems.tryEmit(emptyList())
+        unwatched.value = listOf(added("u1", 10 * DAY))
+        val vm = subscribed(viewModel(videos = flow { awaitCancellation() }))
+
+        advanceTimeBy(FIRST_EMISSION_WAIT_MS + 1)
+        runCurrent()
+
+        assertEquals(listOf("plex:u1"), vm.band.value.cards.getValue(BandTab.RECOMMENDED).map { it.key })
+    }
+
+    @Test
+    fun throwingRecentFlowKeepsBand() = runTest {
+        continueItems.tryEmit(emptyList())
+        unwatched.value = listOf(added("u1", 10 * DAY))
+        val vm = subscribed(viewModel(recent = flow { error("cache is gone") }))
+
+        assertEquals(listOf("plex:u1"), vm.band.value.cards.getValue(BandTab.RECOMMENDED).map { it.key })
+    }
+
+    @Test
+    fun throwingHouseholdKeepsBand() = runTest {
+        continueItems.tryEmit(emptyList())
+        recent.value = listOf(added("r1", DAY))
+        val vm = subscribed(viewModel(household = flow { error("poll failed") }))
+
+        val band = vm.band.value
+        assertEquals(listOf("plex:r1"), band.cards.getValue(BandTab.WHATS_NEW).map { it.key })
+        assertTrue(band.cards.getValue(BandTab.HOUSEHOLD).isEmpty())
+    }
+
+    @Test
+    fun householdKeepsPollingWhenProfilesGoFromTwoToThree() = runTest {
+        continueItems.tryEmit(emptyList())
+        subscribed(viewModel())
+        assertEquals(1, householdCollections.size)
+
+        profileCount.value = 3
+        runCurrent()
+
+        assertEquals(1, householdCollections.size)
+        assertEquals(0, householdStops)
+    }
+
+    @Test
+    fun householdStopsPollingWhenProfilesGoFromTwoToOne() = runTest {
+        continueItems.tryEmit(emptyList())
+        householdState.value = HouseholdState(listOf(other("sam")), partial = false)
+        val vm = subscribed(viewModel())
+        assertEquals(1, householdCollections.size)
+        assertEquals(0, householdStops)
+
+        profileCount.value = 1
+        runCurrent()
+
+        assertEquals(1, householdStops)
+        assertEquals(listOf(BandTab.WHATS_NEW, BandTab.RECOMMENDED), vm.band.value.tabs)
+        assertTrue(vm.band.value.cards.getValue(BandTab.HOUSEHOLD).isEmpty())
+    }
+
+    @Test
+    fun tickRollsDateLabelsOver() = runTest {
+        continueItems.tryEmit(emptyList())
+        recent.value = listOf(added("r1", 1_000L))
+        val vm = subscribed(viewModel())
+        assertEquals("Today", vm.band.value.cards.getValue(BandTab.WHATS_NEW).single().dateLabel)
+
+        clock += 10 * 60 * 60_000L
+        runCurrent()
+        assertEquals("Today", vm.band.value.cards.getValue(BandTab.WHATS_NEW).single().dateLabel)
+
+        tick.tryEmit(Unit)
+        runCurrent()
+
+        assertEquals("Yesterday", vm.band.value.cards.getValue(BandTab.WHATS_NEW).single().dateLabel)
     }
 }

@@ -8,6 +8,7 @@ import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.home.band.BandCard
 import com.garulf.overwatch.home.band.BandTarget
 import com.garulf.overwatch.home.band.EMPTY_BAND
 import com.garulf.overwatch.home.band.HomeBand
@@ -62,6 +63,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -83,6 +85,16 @@ private fun <T> Flow<T?>.untilFirstOrTimeout(): Flow<T?> = channelFlow {
     catch { emit(null) }.collect {
         fallback.cancel()
         send(it)
+    }
+}
+
+/** How often the band re-reads the clock, so day labels and the 7-day and 3-day windows roll over while Home stays open. */
+internal const val BAND_TICK_MS = 5 * 60_000L
+
+private fun periodicTick(periodMs: Long): Flow<Unit> = flow {
+    while (true) {
+        emit(Unit)
+        delay(periodMs)
     }
 }
 
@@ -118,6 +130,7 @@ class HomeViewModel(
     profileCount: Flow<Int> = flowOf(1),
     private val refreshRecent: suspend (force: Boolean) -> Unit = {},
     private val openHousehold: () -> Unit = {},
+    bandTick: Flow<Unit> = periodicTick(BAND_TICK_MS),
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
 
@@ -140,13 +153,19 @@ class HomeViewModel(
         )
     }
 
+    private val sharedGames: Flow<List<GameEntry>?> = games.untilFirstOrTimeout()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), replay = 1)
+
+    private val sharedVideos: Flow<List<YouTubeVideo>?> = videos.untilFirstOrTimeout()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), replay = 1)
+
     private val shelf: Flow<List<ShelfItem>?> =
         combine(
             apps,
             launchStats,
             appPrefs,
             continueWatching,
-            combine(games.untilFirstOrTimeout(), videos.untilFirstOrTimeout(), ::Pair),
+            combine(sharedGames, sharedVideos, ::Pair),
         ) { appList, stats, prefs, continueItems, (gameList, videoList) ->
             ShelfInputs(appList, stats, prefs, continueItems, gameList, videoList)
         }.map { withContext(computeDispatcher) { buildShelf(it) } }
@@ -163,39 +182,39 @@ class HomeViewModel(
                 HomeUiState(shelf = null, weather = weather.value, lowEffects = false, message = null),
             )
 
-    private class BandInputs(
-        val recent: List<PlexItem>,
-        val unwatched: List<PlexItem>,
-        val games: List<GameEntry>,
-        val videos: List<YouTubeVideo>,
-    )
+    private val profileCountChanges: Flow<Int> = profileCount.distinctUntilChanged()
 
     /** Household polls the network, so it waits for the first shelf frame and for a second profile. */
-    private val gatedHousehold: Flow<HouseholdState?> = profileCount.distinctUntilChanged().flatMapLatest { count ->
-        if (count < 2) {
-            flowOf(null)
-        } else {
-            flow {
-                emit(null)
-                state.first { it.shelf != null }
-                emitAll(household)
+    private val gatedHousehold: Flow<HouseholdState?> = profileCountChanges
+        .map { it >= 2 }
+        .distinctUntilChanged()
+        .flatMapLatest { shown ->
+            if (!shown) {
+                flowOf(null)
+            } else {
+                flow {
+                    emit(null)
+                    state.first { it.shelf != null }
+                    emitAll((household as Flow<HouseholdState?>).catch { emit(null) })
+                }
             }
         }
-    }
+
+    private val whatsNew: Flow<List<BandCard>> = combine(
+        recent.catch { emit(emptyList()) },
+        sharedVideos.map { it.orEmpty() },
+        bandTick,
+    ) { recentItems, videoList, _ -> whatsNewCards(recentItems, videoList, now(), zone()) }
+
+    private val recommended: Flow<List<BandCard>> = combine(
+        unwatched.catch { emit(emptyList()) },
+        sharedGames.map { it.orEmpty() },
+        bandTick,
+    ) { unwatchedItems, gameList, _ -> recommendedCards(unwatchedItems, gameList, now(), zone()) }
 
     val band: StateFlow<HomeBand> =
-        combine(
-            combine(recent, unwatched, games.map { it.orEmpty() }, videos.map { it.orEmpty() }, ::BandInputs),
-            profileCount,
-            gatedHousehold,
-        ) { inputs, count, householdState ->
-            val at = now()
-            homeBand(
-                profileCount = count,
-                whatsNew = whatsNewCards(inputs.recent, inputs.videos, at, zone()),
-                recommended = recommendedCards(inputs.unwatched, inputs.games, at, zone()),
-                household = householdState,
-            )
+        combine(whatsNew, recommended, profileCountChanges, gatedHousehold) { new, picks, count, householdState ->
+            homeBand(profileCount = count, whatsNew = new, recommended = picks, household = householdState)
         }.flowOn(computeDispatcher)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), EMPTY_BAND)
 
