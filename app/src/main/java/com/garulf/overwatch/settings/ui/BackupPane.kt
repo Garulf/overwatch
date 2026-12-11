@@ -170,7 +170,12 @@ internal fun BackupPane(actions: BackupActions) {
             preview = request.preview,
             onImport = {
                 close()
-                scope.launch { attempt(actions, "Couldn't import that file") { reportImport(actions, request.name) } }
+                scope.launch {
+                    attempt(actions, "Couldn't import that file") {
+                        reportImport(actions, request.name)
+                        if (listOpen) refreshEntries()
+                    }
+                }
             },
             onCancel = close,
         )
