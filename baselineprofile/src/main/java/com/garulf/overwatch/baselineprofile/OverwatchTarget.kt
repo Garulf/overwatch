@@ -69,7 +69,7 @@ fun MacrobenchmarkScope.browseBand() {
     press(KeyEvent.KEYCODE_DPAD_DOWN)
     press(KeyEvent.KEYCODE_DPAD_RIGHT, times = BAND_CARD_STEPS)
     press(KeyEvent.KEYCODE_DPAD_LEFT, times = BAND_CARD_STEPS)
-    press(KeyEvent.KEYCODE_DPAD_UP, times = 2)
+    press(KeyEvent.KEYCODE_BACK)
     checkStillInFront()
 }
 
