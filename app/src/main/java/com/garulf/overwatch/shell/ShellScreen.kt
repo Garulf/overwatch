@@ -3,6 +3,8 @@ package com.garulf.overwatch.shell
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -10,8 +12,11 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -25,12 +30,16 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.ui.FooterHint
+import com.garulf.overwatch.ui.FooterHints
+import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.theme.OverwatchColors
-import com.garulf.overwatch.ui.theme.SnapEasing
+import com.garulf.overwatch.ui.theme.SteamMenuEasing
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
-private const val MENU_SLIDE_MS = 220
-private const val MENU_SCRIM_ALPHA = 0.65f
+private const val MENU_SLIDE_MS = 300
+private const val BACKDROP_FADE_MS = 300
+private const val BACKDROP_ALPHA = 0.7f
 
 @Composable
 fun ShellScreen(
@@ -50,15 +59,16 @@ fun ShellScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val menuOpen = state.overlay == Overlay.Menu
+    val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
     val overlayOpen = state.overlay != null || pickerOpen
     val contentFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
     val stateHolder = rememberSaveableStateHolder()
     val openMenu = { viewModel.dispatch(ShellEvent.OpenMenu) }
-    val scrimAlpha by animateFloatAsState(
-        targetValue = if (menuOpen) MENU_SCRIM_ALPHA else 0f,
-        animationSpec = tween(MENU_SLIDE_MS, easing = SnapEasing),
-        label = "menuScrim",
+    val backdropAlpha by animateFloatAsState(
+        targetValue = if (state.overlay.hasBackdrop()) BACKDROP_ALPHA else 0f,
+        animationSpec = tween(BACKDROP_FADE_MS, easing = SteamMenuEasing),
+        label = "menuBackdrop",
     )
 
     val savedPageKeys = remember { HashSet<String>() }
@@ -102,35 +112,62 @@ fun ShellScreen(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    alpha = scrimAlpha
+                    alpha = backdropAlpha
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
                 .background(Color.Black),
         )
-        AnimatedVisibility(
-            visible = menuOpen,
-            enter = slideInHorizontally(tween(MENU_SLIDE_MS, easing = SnapEasing)) { -it },
-            exit = slideOutHorizontally(tween(MENU_SLIDE_MS, easing = SnapEasing)) { -it },
-            modifier = Modifier.align(Alignment.CenterStart),
-        ) {
-            SideMenu(
-                current = state.section.toMenuItem(),
-                onChoose = { viewModel.dispatch(ShellEvent.Choose(it)) },
-                onClose = { viewModel.dispatch(ShellEvent.Back) },
-            )
-        }
-        if (state.overlay.hasOwnFocusContainer()) {
-            Box(Modifier.fillMaxSize().focusRequester(overlayFocus).focusGroup()) {
-                when (val overlay = state.overlay) {
-                    is Overlay.QuickAccess -> quickAccess(overlay.tab)
-                    Overlay.Search -> search()
-                    Overlay.PowerMenu -> power()
-                    Overlay.Menu, null -> Unit
+        CompositionLocalProvider(LocalLowEffects provides lowEffects) {
+            AnimatedVisibility(
+                visible = menuOpen,
+                enter = slideInHorizontally(tween(MENU_SLIDE_MS, easing = SteamMenuEasing)) { -it },
+                exit = slideOutHorizontally(tween(MENU_SLIDE_MS, easing = SteamMenuEasing)) { -it },
+                modifier = Modifier.align(Alignment.CenterStart),
+            ) {
+                SideMenu(
+                    current = state.section.toMenuItem(),
+                    onChoose = { viewModel.dispatch(ShellEvent.Choose(it)) },
+                    onClose = { viewModel.dispatch(ShellEvent.Back) },
+                )
+            }
+            if (state.overlay.hasOwnFocusContainer()) {
+                Box(Modifier.fillMaxSize().focusRequester(overlayFocus).focusGroup()) {
+                    when (val overlay = state.overlay) {
+                        is Overlay.QuickAccess -> quickAccess(overlay.tab)
+                        Overlay.Search -> search()
+                        Overlay.PowerMenu -> power()
+                        Overlay.Menu, null -> Unit
+                    }
                 }
             }
         }
+        MenuFooter(state.overlay.footerHints(), Modifier.align(Alignment.BottomCenter))
     }
 }
+
+@Composable
+private fun MenuFooter(hints: List<FooterHint>, modifier: Modifier) {
+    var shown by remember { mutableStateOf(hints) }
+    if (hints.isNotEmpty()) shown = hints
+    AnimatedVisibility(
+        visible = hints.isNotEmpty(),
+        enter = fadeIn(tween(BACKDROP_FADE_MS, easing = SteamMenuEasing)),
+        exit = fadeOut(tween(BACKDROP_FADE_MS, easing = SteamMenuEasing)),
+        modifier = modifier,
+    ) {
+        FooterHints(shown)
+    }
+}
+
+private val SelectHint = FooterHint("OK", "Select")
+
+internal fun Overlay?.footerHints(): List<FooterHint> = when (this) {
+    Overlay.Menu -> listOf(SelectHint, FooterHint("BACK", null))
+    is Overlay.QuickAccess, Overlay.PowerMenu -> listOf(SelectHint, FooterHint("BACK", "Back"))
+    Overlay.Search, null -> emptyList()
+}
+
+private fun Overlay?.hasBackdrop() = this == Overlay.Menu || this == Overlay.PowerMenu || this is Overlay.QuickAccess
 
 private fun Overlay?.hasOwnFocusContainer() = this != null && this != Overlay.Menu
 
