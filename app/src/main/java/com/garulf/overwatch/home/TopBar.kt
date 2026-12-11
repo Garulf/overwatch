@@ -81,8 +81,12 @@ fun TopBar(
     onProfiles: () -> Unit,
     modifier: Modifier = Modifier,
     profileFocus: FocusRequester = remember { FocusRequester() },
+    focusable: Boolean = true,
 ) {
-    val down = Modifier.focusProperties { this.down = downFocus }
+    val down = Modifier.focusProperties {
+        this.down = downFocus
+        canFocus = focusable
+    }
     Row(
         modifier = modifier.fillMaxWidth().height(TOP_BAR_HEIGHT).padding(end = 12.dp).focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),

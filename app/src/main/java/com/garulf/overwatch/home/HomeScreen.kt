@@ -273,6 +273,7 @@ fun HomeScreen(
             network = networkKind,
             now = now,
             searchFocus = searchFocus,
+            focusable = shelf != null,
             notificationsFocus = notificationsFocus,
             weatherFocus = weatherFocus,
             downFocus = capsuleFocus,

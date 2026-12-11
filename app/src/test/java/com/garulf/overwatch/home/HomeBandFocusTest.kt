@@ -29,6 +29,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -155,6 +156,20 @@ class HomeBandFocusTest {
         setHome { Home(viewModel) }
         pill(BandTab.WHATS_NEW).assertDoesNotExist()
         press(Key.DirectionDown)
+        capsule(0).assertIsFocused()
+    }
+
+    @Test
+    fun topBarWaitsForTheShelfOnFirstOpen() {
+        val appsFlow = MutableStateFlow<List<LaunchableApp>?>(null)
+        val viewModel = viewModel(appsFlow = appsFlow)
+        compose.setContent { OverwatchTheme { Home(viewModel) } }
+        settle()
+        compose.onNode(hasContentDescription("Search")).requestFocus()
+        settle()
+        compose.onNode(hasContentDescription("Search") and isFocused()).assertDoesNotExist()
+        appsFlow.value = apps
+        settle()
         capsule(0).assertIsFocused()
     }
 
@@ -370,8 +385,11 @@ class HomeBandFocusTest {
 
     private fun pillTop(): Dp = pill(BandTab.WHATS_NEW).getBoundsInRoot().top
 
-    private fun viewModel(recent: Flow<List<PlexItem>> = flowOf(listOf(recentMovie("m1"), recentEpisode("e1", "show-1")))) = HomeViewModel(
-        apps = MutableStateFlow(apps),
+    private fun viewModel(
+        recent: Flow<List<PlexItem>> = flowOf(listOf(recentMovie("m1"), recentEpisode("e1", "show-1"))),
+        appsFlow: MutableStateFlow<List<LaunchableApp>?> = MutableStateFlow(apps),
+    ) = HomeViewModel(
+        apps = appsFlow,
         launchStats = flowOf(stats),
         appPrefs = flowOf(emptyList()),
         weather = MutableStateFlow(WeatherState(null, null, TemperatureUnit.CELSIUS)),
