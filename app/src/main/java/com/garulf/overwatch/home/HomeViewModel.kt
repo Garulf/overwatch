@@ -8,6 +8,13 @@ import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.home.band.BandTarget
+import com.garulf.overwatch.home.band.EMPTY_BAND
+import com.garulf.overwatch.home.band.HomeBand
+import com.garulf.overwatch.home.band.homeBand
+import com.garulf.overwatch.home.band.recommendedCards
+import com.garulf.overwatch.home.band.whatsNewCards
+import com.garulf.overwatch.household.HouseholdState
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shelf.GameShelfEntry
@@ -37,6 +44,7 @@ import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -46,7 +54,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -73,6 +88,7 @@ private fun <T> Flow<T?>.untilFirstOrTimeout(): Flow<T?> = channelFlow {
 
 const val APP_NOT_INSTALLED_MESSAGE = "That app is no longer installed."
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(
     private val apps: StateFlow<List<LaunchableApp>?>,
     launchStats: Flow<List<LaunchStat>>,
@@ -96,6 +112,12 @@ class HomeViewModel(
     private val refreshYouTube: suspend () -> Unit = {},
     private val playVideo: suspend (YouTubeVideo) -> VideoLaunch = { VideoLaunch.Started },
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    recent: Flow<List<PlexItem>> = flowOf(emptyList()),
+    unwatched: Flow<List<PlexItem>> = flowOf(emptyList()),
+    household: Flow<HouseholdState> = emptyFlow(),
+    profileCount: Flow<Int> = flowOf(1),
+    private val refreshRecent: suspend (force: Boolean) -> Unit = {},
+    private val openHousehold: () -> Unit = {},
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
 
@@ -141,6 +163,50 @@ class HomeViewModel(
                 HomeUiState(shelf = null, weather = weather.value, lowEffects = false, message = null),
             )
 
+    private class BandInputs(
+        val recent: List<PlexItem>,
+        val unwatched: List<PlexItem>,
+        val games: List<GameEntry>,
+        val videos: List<YouTubeVideo>,
+    )
+
+    /** Household polls the network, so it waits for the first shelf frame and for a second profile. */
+    private val gatedHousehold: Flow<HouseholdState?> = profileCount.distinctUntilChanged().flatMapLatest { count ->
+        if (count < 2) {
+            flowOf(null)
+        } else {
+            flow {
+                emit(null)
+                state.first { it.shelf != null }
+                emitAll(household)
+            }
+        }
+    }
+
+    val band: StateFlow<HomeBand> =
+        combine(
+            combine(recent, unwatched, games.map { it.orEmpty() }, videos.map { it.orEmpty() }, ::BandInputs),
+            profileCount,
+            gatedHousehold,
+        ) { inputs, count, householdState ->
+            val at = now()
+            homeBand(
+                profileCount = count,
+                whatsNew = whatsNewCards(inputs.recent, inputs.videos, at, zone()),
+                recommended = recommendedCards(inputs.unwatched, inputs.games, at, zone()),
+                household = householdState,
+            )
+        }.flowOn(computeDispatcher)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), EMPTY_BAND)
+
+    fun open(target: BandTarget, onStarted: () -> Unit = {}) {
+        when (target) {
+            is BandTarget.Open -> openPage(target.page)
+            is BandTarget.Play -> play(target.video, onStarted)
+            BandTarget.Household -> openHousehold()
+        }
+    }
+
     fun open(item: ShelfItem, onStarted: () -> Unit = {}) {
         when (item) {
             is ShelfEntry -> launch(item, onStarted)
@@ -179,6 +245,14 @@ class HomeViewModel(
         viewModelScope.launch { refreshWeather() }
         val force = handoffStarted()
         viewModelScope.launch { refreshPlex(force) }
+        viewModelScope.launch {
+            try {
+                refreshRecent(force)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w("HomeViewModel", "Recent refresh failed (${e::class.java.simpleName})")
+            }
+        }
         val steamForce = gameStarted()
         viewModelScope.launch {
             try {

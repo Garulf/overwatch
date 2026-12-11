@@ -64,6 +64,7 @@ import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.networkStatus
 import com.garulf.overwatch.household.HouseholdRepository
+import com.garulf.overwatch.plex.RECENT_MAX_AGE_MS
 import com.garulf.overwatch.household.LastLaunch
 import com.garulf.overwatch.household.LaunchTitles
 import com.garulf.overwatch.household.launchTitle
@@ -749,7 +750,7 @@ class AppContainer(val context: Context) {
         )
     }
 
-    fun homeViewModelFactory(profile: ProfileId, openPage: (Page) -> Unit = {}) = HomeViewModel.Factory {
+    fun homeViewModelFactory(profile: ProfileId, openPage: (Page) -> Unit = {}, openHousehold: () -> Unit = {}) = HomeViewModel.Factory {
         HomeViewModel(
             apps = appRepository.apps,
             launchStats = database.launchDao().observe(profile.value),
@@ -777,6 +778,14 @@ class AppContainer(val context: Context) {
             videos = youtubeRepository.videos(profile),
             refreshYouTube = { youtubeRepository.refresh(profile) },
             playVideo = { videoLauncher.play(it, profile) },
+            recent = plexRepository.recent(profile),
+            unwatched = plexRepository.unwatched(profile),
+            household = householdRepository.state(),
+            profileCount = settingsStore.profiles.map { it.size },
+            refreshRecent = { force ->
+                plexRepository.refreshRecent(profile, if (force) 0 else RECENT_MAX_AGE_MS)
+            },
+            openHousehold = openHousehold,
         )
     }
 }

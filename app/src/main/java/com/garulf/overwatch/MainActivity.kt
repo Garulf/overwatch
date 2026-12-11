@@ -222,6 +222,7 @@ class MainActivity : ComponentActivity() {
     private fun ProfileContent(profile: ProfileId, person: Profile, pickerOpen: Boolean) {
         val shell = viewModel
         val openPage = remember(shell) { { page: Page -> shell.dispatch(ShellEvent.OpenPage(page)) } }
+        val openHousehold = remember(shell) { { shell.dispatch(ShellEvent.Choose(MenuItem.HOUSEHOLD)) } }
         val message by settingsMessage.text.collectAsStateWithLifecycle()
         val shellState by shell.state.collectAsStateWithLifecycle()
         LaunchedEffect(shellState.pages) { pageStores.retain(shellState.pages) }
@@ -230,7 +231,7 @@ class MainActivity : ComponentActivity() {
                 viewModel = shell,
                 home = { overlayOpen ->
                     HomeScreen(
-                        viewModel = viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage)),
+                        viewModel = viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage, openHousehold)),
                         network = container.network,
                         imageLoader = container.imageLoader,
                         backdropLoader = container.backdropArtLoader,
