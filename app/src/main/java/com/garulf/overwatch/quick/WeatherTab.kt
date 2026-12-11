@@ -41,63 +41,74 @@ internal fun WeatherTab(weather: WeatherState, now: Long, onOpenSettings: () -> 
     val forecast = weather.forecast
     when {
         location == null -> NoLocation(onOpenSettings)
-        forecast == null -> Muted("Weather is not available right now.")
-        else -> ForecastView(forecast, now)
+        forecast == null -> QuickSection(location.name) { Note("Weather is not available right now.") }
+        else -> ForecastView(location.name, forecast, now)
     }
     Credit()
 }
 
 @Composable
 private fun NoLocation(onOpenSettings: () -> Unit) {
-    Muted("No location is set yet.")
-    QuickRow("Set your location in Settings", onClick = onOpenSettings)
+    QuickSection(header = null) {
+        Note("No location is set yet.")
+        QuickRow("Set your location in Settings", onClick = onOpenSettings)
+    }
 }
 
 @Composable
-private fun ForecastView(forecast: Forecast, now: Long) {
+private fun ForecastView(place: String, forecast: Forecast, now: Long) {
+    QuickSection(place) {
+        Column(Modifier.padding(horizontal = QuickInset)) {
+            Now(forecast)
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                val localNow = forecast.localNow(now)
+                val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
+                nextHours(forecast, localNow, HOURS_SHOWN).forEach { HourCell(it, is24Hour) }
+            }
+        }
+    }
+    QuickSection(header = null) {
+        upcomingDays(forecast, forecast.localNow(now).toLocalDate()).forEach { DayRow(it) }
+        Text(
+            updatedAgo(forecast.fetchedAt, now),
+            color = OverwatchColors.Muted,
+            fontSize = 9.sp,
+            modifier = Modifier.padding(start = QuickInset, end = QuickInset, top = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun Now(forecast: Forecast) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val kind = weatherKind(forecast.current.code)
         WeatherGlyph(kind, forecast.current.isDay, Modifier.size(34.dp))
         Column {
             Text("${forecast.current.temperature.roundToInt()}°", color = OverwatchColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(kind.label(), color = OverwatchColors.Soft, fontSize = 10.sp)
+            Text(kind.label(), color = OverwatchColors.MenuLabel, fontSize = QuickRowText)
         }
     }
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        val localNow = forecast.localNow(now)
-        val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
-        nextHours(forecast, localNow, HOURS_SHOWN).forEach { HourCell(it, is24Hour) }
-    }
-    Column(Modifier.padding(top = 8.dp)) {
-        upcomingDays(forecast, forecast.localNow(now).toLocalDate()).forEach { DayRow(it) }
-    }
-    Text(
-        updatedAgo(forecast.fetchedAt, now),
-        color = OverwatchColors.Muted,
-        fontSize = 8.sp,
-        modifier = Modifier.padding(top = 6.dp),
-    )
 }
 
 @Composable
 private fun HourCell(hour: HourWeather, is24Hour: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(hourLabel(hour.time, is24Hour), color = OverwatchColors.Muted, fontSize = 8.sp)
+        Text(hourLabel(hour.time, is24Hour), color = OverwatchColors.MenuIcon, fontSize = 9.sp)
         WeatherGlyph(weatherKind(hour.code), hour.isDay, Modifier.padding(vertical = 2.dp).size(20.dp))
-        Text("${hour.temperature.roundToInt()}°", color = OverwatchColors.Text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Text("${hour.temperature.roundToInt()}°", color = OverwatchColors.MenuLabel, fontSize = QuickRowText)
     }
 }
 
 @Composable
 private fun DayRow(day: DayWeather) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    QuickRowFrame {
         val name = LocalDate.parse(day.date).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-        Text(name, color = OverwatchColors.Soft, fontSize = 10.sp, modifier = Modifier.weight(1f))
+        Text(name, color = OverwatchColors.MenuLabel, fontSize = QuickRowText, modifier = Modifier.weight(1f))
         WeatherGlyph(weatherKind(day.code), isDay = true, Modifier.size(18.dp))
         Text(
             "${day.max.roundToInt()}° / ${day.min.roundToInt()}°",
-            color = OverwatchColors.Text,
-            fontSize = 10.sp,
+            color = OverwatchColors.MenuLabel,
+            fontSize = QuickRowText,
             modifier = Modifier.weight(1f),
             textAlign = TextAlign.End,
         )
@@ -105,13 +116,18 @@ private fun DayRow(day: DayWeather) {
 }
 
 @Composable
-private fun Muted(text: String) {
-    Text(text, color = OverwatchColors.Muted, fontSize = 10.sp, modifier = Modifier.padding(bottom = 8.dp))
+private fun Note(text: String) {
+    Text(
+        text,
+        color = OverwatchColors.MenuIdle,
+        fontSize = QuickRowText,
+        modifier = Modifier.padding(start = QuickInset, end = QuickInset, bottom = 6.dp),
+    )
 }
 
 @Composable
 private fun Credit() {
-    Column(Modifier.padding(top = 10.dp)) {
+    Column(Modifier.padding(horizontal = QuickInset)) {
         Text(CREDIT, color = OverwatchColors.Dim, fontSize = 8.sp)
         Text(CREDIT_URL, color = OverwatchColors.Dim, fontSize = 8.sp)
     }

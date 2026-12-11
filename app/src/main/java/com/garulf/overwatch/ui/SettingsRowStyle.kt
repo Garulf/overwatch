@@ -24,11 +24,11 @@ fun Modifier.focusedRowStyle(focused: Boolean): Modifier = this
     .border(1.dp, if (focused) Color.White.copy(alpha = 0.35f) else Color.Transparent, RowShape)
 
 @Composable
-fun SwitchThumb(on: Boolean) {
+fun SwitchThumb(on: Boolean, offTrack: Color = OverwatchColors.Deep) {
     Box(
         modifier = Modifier
             .size(width = 28.dp, height = 15.dp)
-            .background(if (on) LocalAccent.current else OverwatchColors.Deep, CircleShape)
+            .background(if (on) LocalAccent.current else offTrack, CircleShape)
             .padding(2.dp),
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
     ) {

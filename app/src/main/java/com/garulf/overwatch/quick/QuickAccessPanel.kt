@@ -1,25 +1,36 @@
 package com.garulf.overwatch.quick
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,12 +39,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,25 +56,41 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import com.garulf.overwatch.home.TOP_BAR_HEIGHT
 import com.garulf.overwatch.home.WeatherGlyph
 import com.garulf.overwatch.home.bellIcon
 import com.garulf.overwatch.home.circle
 import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.home.stroke
 import com.garulf.overwatch.shell.QuickTab
+import com.garulf.overwatch.ui.FOOTER_HEIGHT
+import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.MENU_TOP_INSET
+import com.garulf.overwatch.ui.focusFlash
 import com.garulf.overwatch.ui.theme.OverwatchColors
-import com.garulf.overwatch.ui.theme.SnapEasing
+import com.garulf.overwatch.ui.theme.SteamFocusEasing
 import com.garulf.overwatch.weather.WeatherKind
 import com.garulf.overwatch.weather.WeatherState
 
-private const val SLIDE_MS = 220
-private val PanelWidth = 310.dp
-private val RailWidth = 46.dp
-private val TabSize = 32.dp
-private val TabFocused = Color(0xFFE8ECEF)
-private val TabFocusedIcon = Color(0xFF13202C)
-private val TabSelected = Color(0xFF24303C)
+val QUICK_PANEL_WIDTH = 261.dp
+private val RailWidth = 36.dp
+private val TabHeight = 48.dp
+private val TabIconSize = 18.dp
+private val RailLine = 0.75.dp
+private val RailLineColor = Color.White.copy(alpha = 0.1f)
+private val TabFlash = Color.White.copy(alpha = 0.3f)
+private val TabSettle = Color.White.copy(alpha = 0.1f)
+private const val TAB_ICON_SCALE = 1.1f
+private const val ICON_SCALE_MS = 320
+
+private const val SLIDE_MS = 250
+private val SlideEasing = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
+private const val SWITCH_IN_MS = 320
+private const val SWITCH_IN_DELAY_MS = 80
+private const val SWITCH_OUT_MS = 80
+private const val SWITCH_IN_SHIFT = 0.12f
+private const val SWITCH_OUT_SHIFT = 0.08f
+private val SwitchInEasing = CubicBezierEasing(0f, 0f, 0.1f, 1f)
+private val SwitchOutEasing = CubicBezierEasing(0.6f, 0f, 1f, 1f)
 
 @Composable
 fun QuickAccessPanel(
@@ -77,21 +108,26 @@ fun QuickAccessPanel(
     val bodyRequester = remember { FocusRequester() }
 
     Box(Modifier.fillMaxSize()) {
-        AnimatedVisibility(visibleState = visible, enter = fadeIn(tween(SLIDE_MS, easing = SnapEasing))) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
-        }
         AnimatedVisibility(
             visibleState = visible,
-            enter = slideInHorizontally(tween(SLIDE_MS, easing = SnapEasing)) { it },
-            modifier = Modifier.align(Alignment.CenterEnd),
+            enter = slideInHorizontally(tween(SLIDE_MS, easing = SlideEasing)) { it },
+            modifier = Modifier.align(Alignment.CenterEnd).padding(top = MENU_TOP_INSET, bottom = FOOTER_HEIGHT),
         ) {
-            Box(Modifier.width(PanelWidth).fillMaxHeight().background(OverwatchColors.QuickAccessPanel)) {
+            Row(
+                Modifier
+                    .width(QUICK_PANEL_WIDTH)
+                    .fillMaxHeight()
+                    .background(OverwatchColors.Deep)
+                    .focusProperties {
+                        onEnter = { if (!bodyRequester.requestFocus()) tabRequesters.getValue(tab).requestFocus() }
+                    }
+                    .focusGroup(),
+            ) {
                 TabRail(
                     selected = tab,
                     onSelect = { tab = it },
                     requesters = tabRequesters,
                     bodyRequester = bodyRequester,
-                    modifier = Modifier.align(Alignment.TopEnd),
                 )
                 TabBody(
                     tab = tab,
@@ -101,7 +137,7 @@ fun QuickAccessPanel(
                     onOpenSettings = onOpenSettings,
                     onLaunch = onLaunchSettings,
                     now = now,
-                    modifier = Modifier.align(Alignment.TopStart).focusRequester(bodyRequester),
+                    modifier = Modifier.focusRequester(bodyRequester),
                 )
             }
         }
@@ -115,18 +151,18 @@ private fun TabRail(
     onSelect: (QuickTab) -> Unit,
     requesters: Map<QuickTab, FocusRequester>,
     bodyRequester: FocusRequester,
-    modifier: Modifier,
 ) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .width(RailWidth)
             .fillMaxHeight()
-            .background(OverwatchColors.Rail)
-            .padding(top = 14.dp)
+            .drawBehind {
+                val line = RailLine.toPx()
+                drawRect(RailLineColor, topLeft = Offset(size.width - line, 0f), size = Size(line, size.height))
+            }
             .focusProperties { enter = { requesters.getValue(selected) } }
             .focusGroup(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
         QuickTab.entries.forEach { entry ->
             RailTab(
@@ -147,40 +183,43 @@ private fun TabRail(
 @Composable
 private fun RailTab(tab: QuickTab, selected: Boolean, onFocused: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(3.dp)
+    val iconScale by animateFloatAsState(
+        targetValue = if (focused) TAB_ICON_SCALE else 1f,
+        animationSpec = tween(ICON_SCALE_MS, easing = SteamFocusEasing),
+        label = "quickTabIcon",
+    )
     Box(
         modifier = modifier
-            .size(TabSize)
+            .size(RailWidth, TabHeight)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .background(
-                when {
-                    focused -> TabFocused
-                    selected -> TabSelected
-                    else -> Color.Transparent
-                },
-                shape,
+            .focusFlash(
+                focused = focused,
+                flash = TabFlash,
+                settle = TabSettle,
+                idle = if (selected) OverwatchColors.MenuRaised else Color.Transparent,
             )
-            .border(1.dp, if (focused) Color.White else Color.Transparent, shape)
             .semantics { contentDescription = tab.title() }
             .focusable(),
         contentAlignment = Alignment.Center,
     ) {
-        val tint = when {
-            focused -> TabFocusedIcon
-            selected -> Color.White
-            else -> OverwatchColors.Muted
+        Box(
+            Modifier.graphicsLayer {
+                scaleX = iconScale
+                scaleY = iconScale
+            },
+        ) {
+            TabIcon(tab, if (focused) Color.White else OverwatchColors.MenuIcon)
         }
-        TabIcon(tab, tint)
     }
 }
 
 @Composable
 private fun TabIcon(tab: QuickTab, tint: Color) {
     when (tab) {
-        QuickTab.WEATHER -> WeatherGlyph(WeatherKind.PARTLY_CLOUDY, isDay = true, Modifier.size(18.dp))
+        QuickTab.WEATHER -> WeatherGlyph(WeatherKind.PARTLY_CLOUDY, isDay = true, Modifier.size(TabIconSize))
         QuickTab.NOTIFICATIONS -> TintedIcon(bellIcon, tint)
         QuickTab.QUICK_SETTINGS -> TintedIcon(slidersIcon, tint)
     }
@@ -188,7 +227,7 @@ private fun TabIcon(tab: QuickTab, tint: Color) {
 
 @Composable
 private fun TintedIcon(vector: ImageVector, tint: Color) {
-    Image(vector, contentDescription = null, modifier = Modifier.size(15.dp), colorFilter = ColorFilter.tint(tint))
+    Image(vector, contentDescription = null, modifier = Modifier.size(TabIconSize), colorFilter = ColorFilter.tint(tint))
 }
 
 private val slidersIcon: ImageVector =
@@ -212,38 +251,47 @@ private fun TabBody(
     now: () -> Long,
     modifier: Modifier,
 ) {
-    Column(
+    val skipMotion = LocalLowEffects.current
+    AnimatedContent(
+        targetState = tab,
+        transitionSpec = { if (skipMotion) EnterTransition.None togetherWith ExitTransition.None else tabSwitch() },
         modifier = modifier
-            .width(PanelWidth - RailWidth)
+            .width(QUICK_PANEL_WIDTH - RailWidth)
             .fillMaxHeight()
-            .padding(start = 13.dp, end = 13.dp, top = TOP_BAR_HEIGHT + 8.dp)
+            .padding(top = 10.5.dp)
             .focusGroup(),
-    ) {
-        Text(tab.title(), color = OverwatchColors.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        Text(
-            tab.subtitle(weather).uppercase(),
-            color = OverwatchColors.Muted,
-            fontSize = 7.5.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.9.sp,
-            modifier = Modifier.padding(top = 3.dp, bottom = 9.dp),
-        )
-        when (tab) {
-            QuickTab.NOTIFICATIONS -> NotificationsTab()
-            QuickTab.QUICK_SETTINGS -> QuickSettingsTab(lowEffects, onLowEffects, onLaunch)
-            QuickTab.WEATHER -> WeatherTab(weather, now(), onOpenSettings)
+        label = "quickTab",
+    ) { shown ->
+        Column(Modifier.fillMaxWidth()) {
+            Text(
+                shown.title(),
+                color = Color.White,
+                fontSize = 16.5.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 12.dp, top = 4.5.dp, bottom = 12.dp),
+            )
+            when (shown) {
+                QuickTab.NOTIFICATIONS -> NotificationsTab()
+                QuickTab.QUICK_SETTINGS -> QuickSettingsTab(lowEffects, onLowEffects, onLaunch)
+                QuickTab.WEATHER -> WeatherTab(weather, now(), onOpenSettings)
+            }
         }
     }
+}
+
+/** Moving up the rail, the new tab drops in from above and the old one sinks; moving down, the reverse. */
+private fun AnimatedContentTransitionScope<QuickTab>.tabSwitch(): ContentTransform {
+    val direction = if (targetState.ordinal < initialState.ordinal) -1 else 1
+    val enter = fadeIn(tween(SWITCH_IN_MS, SWITCH_IN_DELAY_MS, SwitchInEasing)) +
+        slideInVertically(tween(SWITCH_IN_MS, SWITCH_IN_DELAY_MS, SwitchInEasing)) { (direction * SWITCH_IN_SHIFT * it).toInt() }
+    val exit = fadeOut(tween(SWITCH_OUT_MS, easing = SwitchOutEasing)) +
+        slideOutVertically(tween(SWITCH_OUT_MS, easing = SwitchOutEasing)) { (-direction * SWITCH_OUT_SHIFT * it).toInt() }
+    return enter togetherWith exit using null
 }
 
 internal fun QuickTab.title() = when (this) {
     QuickTab.NOTIFICATIONS -> "Notifications"
     QuickTab.QUICK_SETTINGS -> "Quick settings"
     QuickTab.WEATHER -> "Weather"
-}
-
-private fun QuickTab.subtitle(weather: WeatherState) = when (this) {
-    QuickTab.NOTIFICATIONS -> "All caught up"
-    QuickTab.QUICK_SETTINGS -> "This device"
-    QuickTab.WEATHER -> weather.location?.name ?: "No location"
 }

@@ -9,7 +9,6 @@ object OverwatchColors {
     val Card = Color(0xFF2D3B48)
     val Pill = Color(0xFF445161)
     val Deep = Color(0xFF0E141B)
-    val Rail = Color(0xFF0B1016)
     val Accent = Color(0xFF1A9FFF)
     val AccentLight = Color(0xFF4FB1F5)
     val Green = Color(0xFF59BF40)
