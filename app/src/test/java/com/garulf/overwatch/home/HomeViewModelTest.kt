@@ -18,6 +18,7 @@ import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.play.VideoLaunch
 import com.garulf.overwatch.weather.WeatherState
+import com.garulf.overwatch.ui.DEFAULT_MESSAGE_MS
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -135,7 +136,7 @@ class HomeViewModelTest {
         runCurrent()
         assertEquals("That app is no longer installed.", vm.state.value.message)
 
-        advanceTimeBy(3_001)
+        advanceTimeBy(DEFAULT_MESSAGE_MS + 1)
         runCurrent()
         assertNull(vm.state.value.message)
     }

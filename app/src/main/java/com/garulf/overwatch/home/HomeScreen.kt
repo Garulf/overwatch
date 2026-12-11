@@ -2,11 +2,12 @@ package com.garulf.overwatch.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -15,10 +16,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +37,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -65,6 +68,8 @@ import com.garulf.overwatch.games.ui.gameBackdrop
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.ui.FlatCrossfade
+import com.garulf.overwatch.ui.RectShadow
+import com.garulf.overwatch.ui.rectShadow
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.profile.Profile
@@ -291,7 +296,7 @@ fun HomeScreen(
             },
             modifier = Modifier.onFocusChanged { if (it.hasFocus) zone = FocusZone.TOP_BAR },
         )
-        MessageBar(state.message, Modifier.align(Alignment.BottomCenter))
+        MessageBar(state.message, Modifier.align(Alignment.BottomEnd))
     }
 }
 
@@ -362,18 +367,32 @@ private fun NowLine(target: NowLineTarget?, statLine: (ShelfItem) -> String, mod
 fun MessageBar(message: String?, modifier: Modifier) {
     var lastMessage by remember { mutableStateOf("") }
     if (message != null) lastMessage = message
-    AnimatedVisibility(visible = message != null, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
-        Text(
-            text = lastMessage,
-            color = OverwatchColors.Soft,
-            fontSize = 12.sp,
+    AnimatedVisibility(
+        visible = message != null,
+        enter = slideInHorizontally(tween(TOAST_MOTION_MS, easing = ToastEasing)) { it },
+        exit = fadeOut(tween(TOAST_MOTION_MS)),
+        modifier = modifier.padding(bottom = TOAST_BOTTOM),
+    ) {
+        Box(
             modifier = Modifier
-                .padding(bottom = 28.dp)
-                .background(OverwatchColors.QuickAccessPanel, RoundedCornerShape(6.dp))
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-        )
+                .width(TOAST_WIDTH)
+                .heightIn(min = TOAST_MIN_HEIGHT)
+                .rectShadow(ToastShadow)
+                .background(OverwatchColors.Deep)
+                .padding(horizontal = 9.dp, vertical = 3.75.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(text = lastMessage, color = OverwatchColors.Soft, fontSize = 12.sp, lineHeight = 16.sp)
+        }
     }
 }
+
+private const val TOAST_MOTION_MS = 300
+private val ToastEasing = CubicBezierEasing(0f, 0.73f, 0.48f, 1f)
+private val TOAST_WIDTH = 225.dp
+private val TOAST_MIN_HEIGHT = 30.dp
+private val TOAST_BOTTOM = 37.5.dp
+private val ToastShadow = RectShadow(Color.Black.copy(alpha = 0.5f), blurRadius = 15.dp)
 
 private val playTriangle = ImageVector.Builder(
     defaultWidth = 24.dp,

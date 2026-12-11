@@ -97,7 +97,7 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
                 modifier = Modifier.align(Alignment.Center),
             )
         } else {
-            MessageBar(state.message, Modifier.align(Alignment.BottomCenter))
+            MessageBar(state.message, Modifier.align(Alignment.BottomEnd))
         }
         SplitModalLayer(
             ui = ui,

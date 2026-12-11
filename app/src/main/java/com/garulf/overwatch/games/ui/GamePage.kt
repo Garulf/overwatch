@@ -78,7 +78,7 @@ fun GamePage(viewModel: GameViewModel, imageLoader: ImageLoader, now: () -> Inst
         if (entry == null && state.message != null) {
             Text(state.message.orEmpty(), color = Color.White, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center))
         } else {
-            MessageBar(state.message, Modifier.align(Alignment.BottomCenter))
+            MessageBar(state.message, Modifier.align(Alignment.BottomEnd))
         }
         if (state.showProperties && entry != null && !pickerOpen) {
             val rows = remember(entry) { propertyRows(entry) }

@@ -136,7 +136,7 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
                 }
             }
         }
-        MessageBar(message, Modifier.align(Alignment.BottomCenter))
+        MessageBar(message, Modifier.align(Alignment.BottomEnd))
     }
 
     menuTarget?.let { app ->

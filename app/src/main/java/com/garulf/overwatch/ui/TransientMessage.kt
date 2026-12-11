@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-const val DEFAULT_MESSAGE_MS = 3_000L
+const val DEFAULT_MESSAGE_MS = 5_000L
 
 class TransientMessage(private val scope: CoroutineScope, private val durationMs: Long = DEFAULT_MESSAGE_MS) {
     private val current = MutableStateFlow<String?>(null)

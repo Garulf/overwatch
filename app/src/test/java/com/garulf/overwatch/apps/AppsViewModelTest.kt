@@ -5,6 +5,7 @@ import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.ui.DEFAULT_MESSAGE_MS
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -133,7 +134,7 @@ class AppsViewModelTest {
         runCurrent()
         assertEquals("That app is no longer installed.", vm.message.value)
 
-        advanceTimeBy(3_001)
+        advanceTimeBy(DEFAULT_MESSAGE_MS + 1)
         runCurrent()
         assertNull(vm.message.value)
     }

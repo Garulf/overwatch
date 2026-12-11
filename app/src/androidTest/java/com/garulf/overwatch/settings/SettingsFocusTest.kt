@@ -133,7 +133,7 @@ class SettingsFocusTest {
                     power = { Text("power-content", Modifier.focusable()) },
                 )
                 val message by transientMessage.text.collectAsState()
-                MessageBar(message, Modifier.align(Alignment.BottomCenter))
+                MessageBar(message, Modifier.align(Alignment.BottomEnd))
             }
         }
         rule.runOnIdle { viewModel.dispatch(ShellEvent.Choose(MenuItem.SETTINGS)) }

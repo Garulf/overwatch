@@ -33,4 +33,14 @@ class TransientMessageTest {
         advanceTimeBy(300)
         assertNull(message.text.value)
     }
+
+    @Test
+    fun toastsLastFiveSecondsByDefault() = runTest {
+        val message = TransientMessage(this)
+        message.show("hello")
+        advanceTimeBy(4_999)
+        assertEquals("hello", message.text.value)
+        advanceTimeBy(2)
+        assertNull(message.text.value)
+    }
 }

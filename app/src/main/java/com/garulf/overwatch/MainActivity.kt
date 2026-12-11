@@ -320,7 +320,7 @@ class MainActivity : ComponentActivity() {
                 },
                 pickerOpen = pickerOpen,
             )
-            MessageBar(message, Modifier.align(Alignment.BottomCenter))
+            MessageBar(message, Modifier.align(Alignment.BottomEnd))
         }
     }
 
