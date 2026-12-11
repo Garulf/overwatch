@@ -309,6 +309,16 @@ class BandModelTest {
     }
 
     @Test
+    fun watchingWithoutSessionArtFallsBackToAvatar() {
+        val artless = PlexSession(1L, "Show", null, null, null, null, null, false, null)
+        val state = HouseholdState(
+            cards = listOf(HouseholdCard(profile("a", "Ann"), false, HouseholdActivity.Watching(artless))),
+            partial = false,
+        )
+        assertEquals(BandArt.Avatar(profile("a", "Ann")), householdCards(state).single().art)
+    }
+
+    @Test
     fun householdCountCountsUnpausedAndPlaying() {
         val state = HouseholdState(
             cards = listOf(

@@ -206,7 +206,7 @@ private fun householdCard(card: HouseholdCard): BandCard {
         is HouseholdActivity.Watching -> HouseholdLine(
             title = sessionTitle(activity),
             category = if (activity.session.paused) "PAUSED" else "WATCHING NOW",
-            art = BandArt.Plex(activity.session.artPath),
+            art = activity.session.artPath?.let { BandArt.Plex(it) } ?: BandArt.Avatar(profile),
             subtitle = activity.session.player ?: "Plex",
         )
         is HouseholdActivity.Playing -> HouseholdLine(
