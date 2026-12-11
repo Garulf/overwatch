@@ -109,6 +109,10 @@ fun LowerBand(
     var selectedName by rememberSaveable { mutableStateOf(BandTab.WHATS_NEW.name) }
     val selected = state.tabs.firstOrNull { it.name == selectedName } ?: BandTab.WHATS_NEW
     val cards = state.cards[selected].orEmpty()
+    if (!state.loaded) {
+        Spacer(modifier.testTag(LOWER_BAND_TAG).fillMaxWidth().height(BAND_PILL_HEIGHT + CARDS_TOP_GAP + BAND_CARD_HEIGHT))
+        return
+    }
     val pillsFocused = remember { mutableStateOf(false) }
     val pillFocusSet = remember(pillFocus, upFocus, cardFocus) { PillFocus(pillFocus, upFocus, cardFocus) }
     val cardFocusSet = remember(cardFocus, pillFocus) { CardFocus(cardFocus, pillFocus) }

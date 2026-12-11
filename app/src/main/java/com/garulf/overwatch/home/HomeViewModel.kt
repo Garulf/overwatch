@@ -10,7 +10,7 @@ import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.home.band.BandCard
 import com.garulf.overwatch.home.band.BandTarget
-import com.garulf.overwatch.home.band.EMPTY_BAND
+import com.garulf.overwatch.home.band.LOADING_BAND
 import com.garulf.overwatch.home.band.HomeBand
 import com.garulf.overwatch.home.band.homeBand
 import com.garulf.overwatch.home.band.recommendedCards
@@ -216,7 +216,7 @@ class HomeViewModel(
         combine(whatsNew, recommended, profileCountChanges, gatedHousehold) { new, picks, count, householdState ->
             homeBand(profileCount = count, whatsNew = new, recommended = picks, household = householdState)
         }.flowOn(computeDispatcher)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), EMPTY_BAND)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), LOADING_BAND)
 
     fun open(target: BandTarget, onStarted: () -> Unit = {}) {
         when (target) {

@@ -46,13 +46,15 @@ data class BandCard(
     val summary: String?,
 )
 
-data class HomeBand(val tabs: List<BandTab>, val cards: Map<BandTab, List<BandCard>>, val householdCount: Int)
-
-val EMPTY_BAND = HomeBand(
-    tabs = listOf(BandTab.WHATS_NEW, BandTab.RECOMMENDED),
-    cards = BandTab.entries.associateWith { emptyList() },
-    householdCount = 0,
+data class HomeBand(
+    val tabs: List<BandTab>,
+    val cards: Map<BandTab, List<BandCard>>,
+    val householdCount: Int,
+    val loaded: Boolean = true,
 )
+
+/** What the band holds before its sources first answer: no pills and no empty-state line. */
+val LOADING_BAND = HomeBand(tabs = emptyList(), cards = emptyMap(), householdCount = 0, loaded = false)
 
 private const val DAY_MS = 24 * 60 * 60_000L
 private const val NEW_PLEX_DAYS = 7

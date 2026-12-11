@@ -198,6 +198,15 @@ class LowerBandTest {
     }
 
     @Test
+    fun unloadedBandShowsNeitherPillsNorEmptyLine() {
+        bandState.value = HomeBand(emptyList(), emptyMap(), 0, loaded = false)
+        render()
+        compose.onNodeWithText("Nothing new this week.").assertDoesNotExist()
+        compose.onNodeWithTag(bandPillTag(BandTab.WHATS_NEW)).assertDoesNotExist()
+        compose.onNodeWithTag(LOWER_BAND_TAG).assertExists()
+    }
+
+    @Test
     fun emptyTabShowsLine() {
         bandState.value = band(whatsNew = emptyList(), household = emptyList(), recommended = emptyList())
         render()
