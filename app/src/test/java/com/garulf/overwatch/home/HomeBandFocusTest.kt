@@ -150,6 +150,15 @@ class HomeBandFocusTest {
     }
 
     @Test
+    fun downBeforeBandLoadsKeepsShelfFocus() {
+        val viewModel = viewModel(recent = kotlinx.coroutines.flow.flow { kotlinx.coroutines.awaitCancellation() })
+        setHome { Home(viewModel) }
+        pill(BandTab.WHATS_NEW).assertDoesNotExist()
+        press(Key.DirectionDown)
+        capsule(0).assertIsFocused()
+    }
+
+    @Test
     fun upFromPillFocusesSelectedCapsule() {
         render()
         press(Key.DirectionRight)
