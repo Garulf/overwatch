@@ -103,6 +103,13 @@ class DetailsScreenshotTest {
     }
 
     @Test
+    fun movieGearFocused() {
+        renderDetails(movie(started = false), logo = true)
+        focus(SPLIT_GEAR_TAG)
+        capture("details-gear")
+    }
+
+    @Test
     fun movieWithoutLogo() {
         renderDetails(movie(started = false), logo = false)
         focus(SPLIT_MAIN_TAG)
