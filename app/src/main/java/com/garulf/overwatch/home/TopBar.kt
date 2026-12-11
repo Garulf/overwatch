@@ -204,7 +204,7 @@ private fun icon24(build: ImageVector.Builder.() -> Unit): ImageVector =
         .apply(build)
         .build()
 
-private val searchIcon = icon24 {
+internal val searchIcon = icon24 {
     stroke(circle(10.5f, 10.5f, 6.5f) + "M20 20l-4.6-4.6", Color.White, width = 2.2f)
 }
 

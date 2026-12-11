@@ -1,16 +1,23 @@
 package com.garulf.overwatch.search
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,48 +27,95 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
-import com.garulf.overwatch.home.AppCapsule
-import com.garulf.overwatch.home.GameCapsule
-import com.garulf.overwatch.home.CapsuleStyle
-import com.garulf.overwatch.home.HomeShelf
-import com.garulf.overwatch.home.MediaCapsule
+import coil3.compose.AsyncImage
+import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.gamestream.HostAppArt
+import com.garulf.overwatch.home.BannerArt
+import com.garulf.overwatch.home.BannerArtStyle
 import com.garulf.overwatch.home.MessageBar
-import com.garulf.overwatch.home.VideoCapsule
-import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.home.searchIcon
+import com.garulf.overwatch.plex.PlexArt
+import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexKind
-import com.garulf.overwatch.shelf.MediaShelfEntry
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.plex.widePath
+import com.garulf.overwatch.shell.MenuItem
+import com.garulf.overwatch.shell.icon
+import com.garulf.overwatch.steam.SteamArt
+import com.garulf.overwatch.steam.SteamArtKind
+import com.garulf.overwatch.ui.LibraryTabs
+import com.garulf.overwatch.ui.SearchTile
+import com.garulf.overwatch.ui.TabContent
+import com.garulf.overwatch.ui.capsuleDecor
+import com.garulf.overwatch.ui.capsuleScale
+import com.garulf.overwatch.ui.libraryBackground
+import com.garulf.overwatch.ui.rememberCapsuleFocus
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.youtube.ThumbKind
+import com.garulf.overwatch.youtube.ui.VideoThumb
+
+const val NO_RESULTS = "No results"
+const val SEARCH_TAB_TAG_PREFIX = "search-tab-"
+
+fun searchTabTag(tab: SearchTab) = "$SEARCH_TAB_TAG_PREFIX${tab.name}"
+
+fun searchResultTag(result: SearchResult) = "search-result-${result.key}"
 
 private const val PLACEHOLDER = "Search apps, Plex, games and videos"
-private const val NO_MATCH = "No matches"
-private const val GAME_LABEL = "GAME"
-private const val VIDEO_LABEL = "VIDEO"
+private const val SEARCH_COLUMNS = 6
+private const val HEADER_ASPECT = 460f / 215f
+private val SEARCH_EDGE = 27.dp
+private val FIELD_HEIGHT = 30.dp
+private val FIELD_ICON = 13.5.dp
+private val FIELD_ICON_INSET = 7.5.dp
+private val GRID_GAP = 9.dp
+private val TILE_HEIGHT = 96.dp
+private val TILE_ART_MARGIN = 4.5.dp
+private val TYPE_ROW_HEIGHT = 16.5.dp
+private val TYPE_ICON = 12.dp
+private val TYPE_ICON_GAP = 7.2.dp
+private val NO_RESULTS_TOP = 121.5.dp
+private val FieldText = Color(0xFF0E141B)
+private val FieldPlaceholder = Color(0xFF8B929A)
+private val FieldFilledIdle = Color(0xFFB8BCBF)
+private val FieldIdleIcon = Color(0xFFDCDEDF)
+private val TypeIdle = Color(0xFF8B929A)
+private val TILE_ART_STYLE = BannerArtStyle(iconSize = 28.dp, labelSize = 10.sp, padding = 8.dp, gap = 6.dp)
 
-private fun kindLabel(item: PlexItem) = if (item.kind == PlexKind.SHOW) "SHOW" else "MOVIE"
+private class SearchPage(val tab: SearchTab, val results: List<SearchResult>)
 
 @Composable
 fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
@@ -71,7 +125,9 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
     val hostId by viewModel.hostId.collectAsStateWithLifecycle()
     val fieldFocus = remember { FocusRequester() }
     val resultsFocus = remember { FocusRequester() }
-    var focusedIndex by remember { mutableStateOf(-1) }
+    var chosenTab by rememberSaveable { mutableStateOf(SearchTab.ALL) }
+    val tabs = remember(results) { visibleTabs(results) }
+    val tab = shownTab(chosenTab, tabs)
 
     DisposableEffect(viewModel) { onDispose { viewModel.setQuery("") } }
     LaunchedEffect(Unit) {
@@ -79,66 +135,53 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
         fieldFocus.requestFocusIfAttached()
     }
 
-    Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) {
-        Column(Modifier.fillMaxSize().padding(start = 27.dp, end = 27.dp, top = 28.dp)) {
+    Box(Modifier.fillMaxSize().libraryBackground()) {
+        Column(Modifier.fillMaxSize()) {
             SearchField(
                 query = query,
                 onQueryChange = viewModel::setQuery,
                 onSubmit = { resultsFocus.requestFocusIfAttached() },
                 modifier = Modifier.focusRequester(fieldFocus),
             )
-            Box(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-                if (query.isNotBlank() && results.isEmpty()) {
-                    Text(text = NO_MATCH, color = OverwatchColors.Muted, fontSize = 12.sp)
-                }
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(HomeShelf.gap),
-                    modifier = Modifier.focusRequester(resultsFocus).focusRestorer(),
+            if (tabs.isNotEmpty()) {
+                LibraryTabs(
+                    tabs = tabs.keys.toList(),
+                    selected = tab,
+                    label = { it.label },
+                    onSelect = { chosenTab = it },
+                    onOpenMenu = null,
+                    count = { tabs[it] ?: 0 },
+                    pillModifier = { Modifier.testTag(searchTabTag(it)) },
+                )
+            }
+            if (query.isNotBlank() && results.isEmpty()) NoResults()
+            TabContent(
+                state = SearchPage(tab, resultsIn(tab, results)),
+                key = { it.tab },
+                order = { it.ordinal },
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(SEARCH_COLUMNS),
+                    contentPadding = PaddingValues(start = SEARCH_EDGE, end = SEARCH_EDGE, top = 18.dp, bottom = 32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(GRID_GAP),
+                    verticalArrangement = Arrangement.spacedBy(GRID_GAP),
+                    modifier = Modifier.fillMaxSize().focusRequester(resultsFocus).focusRestorer().focusGroup(),
                 ) {
-                    itemsIndexed(results, key = { _, result -> result.key }) { index, result ->
-                        val track = Modifier.onFocusChanged {
-                            if (it.hasFocus) {
-                                focusedIndex = index
-                            } else if (focusedIndex == index) {
-                                focusedIndex = -1
-                            }
-                        }
-                        val style = resultStyle(focused = index == focusedIndex)
-                        when (result) {
-                            is SearchResult.App -> AppCapsule(
-                                app = result.app,
-                                style = style,
-                                imageLoader = imageLoader,
-                                onClick = { viewModel.launch(result.app) },
-                                modifier = track,
-                            )
-                            is SearchResult.Media -> MediaCapsule(
-                                entry = remember(result.item) {
-                                    MediaShelfEntry(result.item, lastUsedAt = 0, tag = kindLabel(result.item))
-                                },
-                                style = style,
-                                imageLoader = imageLoader,
-                                onClick = { viewModel.open(result) },
-                                modifier = track,
-                            )
-                            is SearchResult.Game -> GameCapsule(
-                                entry = result.entry,
-                                hostId = hostId.orEmpty(),
-                                style = style,
-                                imageLoader = imageLoader,
-                                onClick = { viewModel.open(result) },
-                                modifier = track,
-                                tag = GAME_LABEL,
-                            )
-                            is SearchResult.Video -> VideoCapsule(
-                                video = result.video,
-                                style = style,
-                                imageLoader = imageLoader,
-                                onClick = { viewModel.play(result) },
-                                modifier = track,
-                                tag = VIDEO_LABEL,
-                            )
-                        }
+                    items(page.results, key = { it.key }) { result ->
+                        ResultTile(
+                            result = result,
+                            hostId = hostId.orEmpty(),
+                            imageLoader = imageLoader,
+                            onClick = {
+                                when (result) {
+                                    is SearchResult.App -> viewModel.launch(result.app)
+                                    is SearchResult.Media -> viewModel.open(result)
+                                    is SearchResult.Game -> viewModel.open(result)
+                                    is SearchResult.Video -> viewModel.play(result)
+                                }
+                            },
+                        )
                     }
                 }
             }
@@ -147,9 +190,116 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
     }
 }
 
-private fun resultStyle(focused: Boolean) =
-    CapsuleStyle(HomeShelf.portraitWidth, HomeShelf.height, hero = false, focused = focused, tint = OverwatchColors.Pill)
+@Composable
+private fun NoResults() {
+    Text(
+        text = NO_RESULTS,
+        color = Color.White,
+        fontSize = 12.sp,
+        lineHeight = 15.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = NO_RESULTS_TOP),
+    )
+}
 
+@Composable
+private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageLoader, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val focus = rememberCapsuleFocus(focused, SearchTile)
+    val typeColor = if (focused) Color.White else TypeIdle
+    Column(
+        Modifier
+            .testTag(searchResultTag(result))
+            .height(TILE_HEIGHT)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = null, indication = null, onClick = onClick),
+    ) {
+        Box(
+            Modifier
+                .padding(vertical = TILE_ART_MARGIN)
+                .fillMaxWidth()
+                .aspectRatio(HEADER_ASPECT)
+                .capsuleScale(focus)
+                .capsuleDecor(focus, focused)
+                .clip(RectangleShape)
+                .background(OverwatchColors.Card),
+        ) {
+            ResultArt(result, hostId, imageLoader)
+        }
+        Row(Modifier.height(TYPE_ROW_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                imageVector = result.typeIcon,
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(typeColor),
+                modifier = Modifier.size(TYPE_ICON),
+            )
+            Text(
+                text = result.typeLabel,
+                color = typeColor,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.375.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = TYPE_ICON_GAP),
+            )
+        }
+    }
+}
+
+private val SearchResult.typeIcon: ImageVector
+    get() = when (this) {
+        is SearchResult.Game -> MenuItem.GAMES.icon
+        is SearchResult.Media -> if (item.kind == PlexKind.SHOW) MenuItem.TV_SHOWS.icon else MenuItem.MOVIES.icon
+        is SearchResult.App -> MenuItem.APPS.icon
+        is SearchResult.Video -> MenuItem.YOUTUBE.icon
+    }
+
+/** The result's landscape art, or its name on the card colour when there is none. */
+@Composable
+private fun ResultArt(result: SearchResult, hostId: String, imageLoader: ImageLoader) {
+    when (result) {
+        is SearchResult.App -> BannerArt(result.app, OverwatchColors.Pill, imageLoader, TILE_ART_STYLE, Modifier.fillMaxSize())
+        is SearchResult.Video -> VideoThumb(result.video.videoId, ThumbKind.CARD, result.video.title, imageLoader, Modifier.fillMaxSize())
+        is SearchResult.Media -> ArtOrName(widePath(result.item)?.let { PlexArt(it, PlexArtSizes.WIDE) }, result.item.title, imageLoader)
+        is SearchResult.Game -> ArtOrName(gameHeader(result.entry, hostId), result.entry.title, imageLoader)
+    }
+}
+
+private fun gameHeader(entry: GameEntry, hostId: String): Any? = when {
+    entry.steam != null -> SteamArt(entry.steam.appId, SteamArtKind.HEADER)
+    entry.hostApp != null -> HostAppArt(hostId, entry.hostApp.appId)
+    else -> null
+}
+
+@Composable
+private fun ArtOrName(model: Any?, name: String, imageLoader: ImageLoader) {
+    var failed by remember(model) { mutableStateOf(model == null) }
+    if (failed) {
+        Box(Modifier.fillMaxSize().padding(7.5.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text = name,
+                color = OverwatchColors.Text,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    } else {
+        AsyncImage(
+            model = model,
+            contentDescription = name,
+            imageLoader = imageLoader,
+            onError = { failed = true },
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+/** Steam's search bar: borderless and square, white while focused, light grey holding text, clear when idle and empty. */
 @Composable
 private fun SearchField(
     query: String,
@@ -159,17 +309,23 @@ private fun SearchField(
 ) {
     var focused by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
-    val ringColor = if (focused) OverwatchColors.Accent else OverwatchColors.Pill
+    val fill = when {
+        focused -> Color.White
+        query.isNotEmpty() -> FieldFilledIdle
+        else -> Color.Transparent
+    }
+    val iconColor = if (fill == Color.Transparent) FieldIdleIcon else FieldText
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
         singleLine = true,
-        textStyle = TextStyle(color = OverwatchColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
-        cursorBrush = SolidColor(OverwatchColors.Accent),
+        textStyle = TextStyle(color = FieldText, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Normal),
+        cursorBrush = SolidColor(Color.Black),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSubmit() }, onDone = { onSubmit() }),
         modifier = modifier
             .fillMaxWidth()
+            .height(FIELD_HEIGHT)
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { event ->
                 val isKeyDown = event.type == KeyEventType.KeyDown
@@ -179,12 +335,22 @@ private fun SearchField(
                     else -> false
                 }
             }
-            .background(OverwatchColors.QuickAccessPanel, RoundedCornerShape(8.dp))
-            .border(1.dp, ringColor, RoundedCornerShape(8.dp)),
+            .background(fill),
         decorationBox = { inner ->
-            Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                if (query.isEmpty()) Text(PLACEHOLDER, color = OverwatchColors.Muted, fontSize = 17.sp)
-                inner()
+            Row(
+                Modifier.fillMaxSize().padding(start = FIELD_ICON_INSET, end = SEARCH_EDGE),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(
+                    imageVector = searchIcon,
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(iconColor),
+                    modifier = Modifier.size(FIELD_ICON),
+                )
+                Box(Modifier.padding(start = FIELD_ICON_INSET).weight(1f)) {
+                    if (query.isEmpty()) Text(PLACEHOLDER, color = FieldPlaceholder, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
+                    inner()
+                }
             }
         },
     )
