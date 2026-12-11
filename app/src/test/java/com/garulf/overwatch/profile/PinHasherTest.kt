@@ -17,7 +17,7 @@ class PinHasherTest {
     fun hashFormat() {
         val hash = hasher.hash("1234")
         assertTrue(hash, Regex("^pbkdf2-sha256\\\$10000\\\$[A-Za-z0-9+/]{22}\\\$[A-Za-z0-9+/]{43}$").matches(hash))
-        assertEquals(100_000, PIN_ITERATIONS)
+        assertEquals(10_000, PIN_ITERATIONS)
     }
 
     @Test

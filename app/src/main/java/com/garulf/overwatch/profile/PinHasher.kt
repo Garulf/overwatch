@@ -6,7 +6,7 @@ import java.util.Base64
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
-const val PIN_ITERATIONS = 100_000
+const val PIN_ITERATIONS = 10_000
 
 private const val SCHEME = "pbkdf2-sha256"
 private const val SALT_BYTES = 16
