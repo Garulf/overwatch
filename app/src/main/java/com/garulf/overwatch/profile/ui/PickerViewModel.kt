@@ -12,6 +12,8 @@ import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.profile.lockMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+
+private const val LOCK_TICK_MS = 1_000L
 
 enum class AfterPick { HOME, ADD_PERSON }
 
@@ -68,6 +72,7 @@ class PickerViewModel(
     private var lockedProfile: ProfileId? = null
     private var lockedUntil = 0L
     private var ready = CompletableDeferred<Unit>()
+    private var lockTicker: Job? = null
 
     fun open(dismissible: Boolean = true, focus: ProfileId? = null) {
         if (mutableState.value != PickerState.Hidden) return
@@ -158,8 +163,22 @@ class PickerViewModel(
                     lockedProfile = profile.id
                     lockedUntil = result.untilMs
                     mutableState.value = entering.copy(digits = 0, message = lockMessage(result.untilMs, clock()), busy = false)
+                    lockTicker?.cancel()
+                    lockTicker = viewModelScope.launch { tickLock(profile.id, result.untilMs) }
                 }
             }
+        }
+    }
+
+    private suspend fun tickLock(profile: ProfileId, untilMs: Long) {
+        while (true) {
+            val remainingMs = untilMs - clock()
+            delay(minOf(LOCK_TICK_MS, remainingMs.coerceAtLeast(1)))
+            val entering = mutableState.value as? PickerState.EnteringPin
+            if (entering == null || entering.profile.id != profile) return
+            val left = untilMs - clock()
+            mutableState.value = entering.copy(message = if (left > 0) lockMessage(untilMs, clock()) else null)
+            if (left <= 0) return
         }
     }
 

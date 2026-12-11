@@ -145,6 +145,43 @@ class PickerViewModelTest {
     }
 
     @Test
+    fun lockMessageCountsDownAndClearsAtExpiry() {
+        checkResult = { PinCheck.Locked(now + 30_000) }
+        val vm = viewModel()
+        vm.open()
+        vm.pick(kid.id)
+        vm.enter(0, 0, 0, 0)
+        fun message() = (vm.state.value as PickerState.EnteringPin).message
+        assertEquals("Too many tries. Try again in 30 s.", message())
+        repeat(3) { tickOneSecond() }
+        assertEquals("Too many tries. Try again in 27 s.", message())
+        repeat(26) { tickOneSecond() }
+        assertEquals("Too many tries. Try again in 1 s.", message())
+        tickOneSecond()
+        assertEquals(null, message())
+        vm.enter(1)
+        assertEquals(1, (vm.state.value as PickerState.EnteringPin).digits)
+    }
+
+    @Test
+    fun lockTickerStopsWhenPadClosed() {
+        checkResult = { PinCheck.Locked(now + 30_000) }
+        val vm = viewModel()
+        vm.open()
+        vm.pick(kid.id)
+        vm.enter(0, 0, 0, 0)
+        vm.back()
+        repeat(31) { tickOneSecond() }
+        assertEquals(PickerState.Choosing(true, kid.id), vm.state.value)
+    }
+
+    private fun tickOneSecond() {
+        now += 1_000
+        scope.advanceTimeBy(1_000)
+        scope.runCurrent()
+    }
+
+    @Test
     fun digitsIgnoredWhileChecking() {
         val gate = CompletableDeferred<PinCheck>()
         checkResult = { gate.await() }
