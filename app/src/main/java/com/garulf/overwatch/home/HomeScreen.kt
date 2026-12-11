@@ -36,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +83,8 @@ private const val NOW_LINE_FADE_MS = 140
 private val BAND_Y = SHELF_Y + HomeShelf.height + 60.dp
 private val BAND_TOP_WHEN_SLID = TOP_BAR_HEIGHT + 30.dp
 private val BAND_SLIDE = BAND_Y - BAND_TOP_WHEN_SLID
+
+internal fun shelfAlpha(slideFraction: Float): Float = (1f - 2f * slideFraction).coerceIn(0f, 1f)
 private const val SLIDE_MS = 250
 
 @Composable
@@ -118,6 +121,7 @@ fun HomeScreen(
         animationSpec = tween(SLIDE_MS, easing = FastOutSlowInEasing),
         label = "bandSlide",
     )
+    val shelfFade = Modifier.graphicsLayer { alpha = shelfAlpha(slide / BAND_SLIDE) }
     var overlayOpener by remember { mutableStateOf<FocusRequester?>(null) }
     val openFromTopBar = { opener: FocusRequester, event: ShellEvent ->
         overlayOpener = opener
@@ -219,7 +223,7 @@ fun HomeScreen(
                 Text(
                     text = "Recent",
                     style = headingStyle,
-                    modifier = Modifier.offset(x = SHELF_X, y = HEADING_Y),
+                    modifier = Modifier.offset(x = SHELF_X, y = HEADING_Y).then(shelfFade),
                 )
                 RecentShelfRow(
                     shelf = shelf,
@@ -241,13 +245,14 @@ fun HomeScreen(
                     onOpenApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
                     modifier = Modifier
                         .offset(x = SHELF_X, y = SHELF_Y)
+                        .then(shelfFade)
                         .onFocusChanged { if (it.hasFocus) zone = FocusZone.SHELF }
                         .focusGroup(),
                 )
                 NowLine(
                     target = selectedEntry?.let { NowLineTarget(it, SHELF_X + HomeShelf.selectedX(currentIndex)) },
                     statLine = { viewModel.statLine(it, now) },
-                    modifier = Modifier.offset(y = SHELF_Y + HomeShelf.height + NOW_LINE_GAP),
+                    modifier = Modifier.offset(y = SHELF_Y + HomeShelf.height + NOW_LINE_GAP).then(shelfFade),
                 )
                 LowerBand(
                     band = viewModel.band,
