@@ -15,6 +15,7 @@ import com.garulf.overwatch.home.band.HomeBand
 import com.garulf.overwatch.home.band.homeBand
 import com.garulf.overwatch.home.band.recommendedCards
 import com.garulf.overwatch.home.band.whatsNewCards
+import com.garulf.overwatch.household.HOUSEHOLD_POLL_MS
 import com.garulf.overwatch.household.HouseholdState
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.shell.Page
@@ -63,6 +64,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -195,7 +197,7 @@ class HomeViewModel(
                 flow {
                     emit(null)
                     state.first { it.shelf != null }
-                    emitAll((household as Flow<HouseholdState?>).catch { emit(null) })
+                    emitAll(household.retryWhen { _, _ -> delay(HOUSEHOLD_POLL_MS); true })
                 }
             }
         }

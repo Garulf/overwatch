@@ -5,6 +5,7 @@ import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.StreamTarget
+import com.garulf.overwatch.household.HOUSEHOLD_POLL_MS
 import com.garulf.overwatch.household.HouseholdActivity
 import com.garulf.overwatch.household.HouseholdCard
 import com.garulf.overwatch.household.HouseholdState
@@ -320,6 +321,35 @@ class HomeBandViewModelTest {
         val band = vm.band.value
         assertEquals(listOf("plex:r1"), band.cards.getValue(BandTab.WHATS_NEW).map { it.key })
         assertTrue(band.cards.getValue(BandTab.HOUSEHOLD).isEmpty())
+    }
+
+    @Test
+    fun bandIsNotLoadedUntilItsSourcesAnswer() = runTest {
+        continueItems.tryEmit(emptyList())
+        val vm = viewModel()
+        assertEquals(false, vm.band.value.loaded)
+
+        subscribed(vm)
+
+        assertEquals(true, vm.band.value.loaded)
+    }
+
+    @Test
+    fun householdRetriesAfterTheSourceThrows() = runTest {
+        continueItems.tryEmit(emptyList())
+        var attempts = 0
+        val flaky = flow<HouseholdState> {
+            if (attempts++ == 0) error("room failed")
+            emit(HouseholdState(listOf(other("sam")), partial = false))
+        }
+        val vm = subscribed(viewModel(household = flaky))
+        assertTrue(vm.band.value.cards.getValue(BandTab.HOUSEHOLD).isEmpty())
+
+        advanceTimeBy(HOUSEHOLD_POLL_MS + 1)
+        runCurrent()
+
+        assertEquals(2, attempts)
+        assertEquals(listOf("household:sam"), vm.band.value.cards.getValue(BandTab.HOUSEHOLD).map { it.key })
     }
 
     @Test
