@@ -254,6 +254,8 @@ class AppContainer(val context: Context) {
         }
     }
 
+    val lockClock: () -> Long = System::currentTimeMillis
+
     fun pickerViewModelFactory() = PickerViewModel.Factory {
         PickerViewModel(
             profiles = settingsStore.profiles,
@@ -262,7 +264,7 @@ class AppContainer(val context: Context) {
             switchTo = profileRepository::switchTo,
             wake = ::checkWake,
             pickCompleted = profileSession::pickCompleted,
-            clock = System::currentTimeMillis,
+            clock = lockClock,
         )
     }
 
@@ -275,7 +277,7 @@ class AppContainer(val context: Context) {
         savePinHash = { id, hash ->
             settingsStore.updateProfiles { list -> list.map { if (it.id == id) it.copy(pinHash = hash) else it } }
         },
-        clock = System::currentTimeMillis,
+        clock = lockClock,
         compute = Dispatchers.Default,
     )
 

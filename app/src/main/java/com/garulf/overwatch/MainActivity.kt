@@ -89,6 +89,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.garulf.overwatch.profile.ui.AfterPick
+import com.garulf.overwatch.profile.ui.LocalLockClock
 import com.garulf.overwatch.profile.ui.PickerState
 import com.garulf.overwatch.profile.ui.PickerViewModel
 import com.garulf.overwatch.profile.ui.ProfilePicker
@@ -165,7 +166,10 @@ class MainActivity : ComponentActivity() {
                     val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
                     val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
                     val pickerProfiles by pickerViewModel.profiles.collectAsStateWithLifecycle()
-                    CompositionLocalProvider(LocalAccent provides person.accent.color) {
+                    CompositionLocalProvider(
+                        LocalAccent provides person.accent.color,
+                        LocalLockClock provides container.lockClock,
+                    ) {
                         key(profile.value) {
                             CompositionLocalProvider(
                                 LocalViewModelStoreOwner provides profileStores.owner(profile),
