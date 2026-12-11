@@ -1,12 +1,16 @@
 package com.garulf.overwatch.ui
 
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -137,3 +141,12 @@ private fun stops(sigma: Float, distanceAt: (fraction: Float) -> Float): List<Pa
 
 private fun List<Pair<Float, Float>>.tinted(color: Color): Array<Pair<Float, Color>> =
     map { (fraction, alpha) -> fraction to color.copy(alpha = color.alpha * alpha) }.toTypedArray()
+
+/** Draws [shadow] only outside the node's bounds, so gaps between see-through content show what is behind. */
+fun Modifier.rectShadow(shadow: RectShadow): Modifier = drawWithCache {
+    val painter = shadowPainter(shadow)
+    onDrawWithContent {
+        clipRect(clipOp = ClipOp.Difference) { painter() }
+        drawContent()
+    }
+}
