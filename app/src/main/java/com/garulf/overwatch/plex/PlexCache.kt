@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.map
 
 object ListKeys {
     const val CONTINUE = "continue"
+    const val RECENT = "recent"
+    const val UNWATCHED = "unwatched"
     fun library(kind: PlexKind) = "library:${kind.apiType}"
     fun children(ratingKey: String) = "children:$ratingKey"
 }

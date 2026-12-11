@@ -14,6 +14,8 @@ import okhttp3.RequestBody.Companion.EMPTY
 interface PlexServerApi {
     suspend fun sections(): List<PlexSection>
     suspend fun sectionItems(section: PlexSection): List<PlexItem>
+    suspend fun recentlyAdded(section: PlexSection, size: Int = RECENT_PAGE_SIZE): List<PlexItem>
+    suspend fun unwatchedMovies(section: PlexSection, size: Int = RECENT_PAGE_SIZE): List<PlexItem>
     suspend fun children(ratingKey: String): List<PlexItem>
     suspend fun detail(ratingKey: String, includeOnDeck: Boolean = false): PlexDetail?
     suspend fun continueWatching(): List<PlexItem>
@@ -22,6 +24,7 @@ interface PlexServerApi {
     suspend fun selectStreams(partId: Long, audioStreamId: Long?, subtitleStreamId: Long?)
 }
 
+const val RECENT_PAGE_SIZE = 40
 private const val LIBRARY_IDENTIFIER = "com.plexapp.plugins.library"
 
 class PlexServerClient(
@@ -52,6 +55,24 @@ class PlexServerClient(
             total = container.totalSize ?: collected.size
         }
         return collected
+    }
+
+    override suspend fun recentlyAdded(section: PlexSection, size: Int): List<PlexItem> {
+        val type = if (section.kind == PlexKind.SHOW) PlexKind.EPISODE else section.kind
+        return newestFirst(section, size, mapOf("type" to type.typeNumber.toString()))
+    }
+
+    override suspend fun unwatchedMovies(section: PlexSection, size: Int): List<PlexItem> =
+        newestFirst(section, size, mapOf("type" to PlexKind.MOVIE.typeNumber.toString(), "unwatched" to "1"))
+
+    private suspend fun newestFirst(section: PlexSection, size: Int, query: Map<String, String>): List<PlexItem> {
+        val body = fetch(
+            "library/sections/${section.key}/all",
+            query = query + ("sort" to "addedAt:desc"),
+            pageStart = 0,
+            pageSize = size,
+        )
+        return parsing { parseContainer(body) }.items().map { it.copy(sectionKey = it.sectionKey ?: section.key) }
     }
 
     override suspend fun children(ratingKey: String): List<PlexItem> =
@@ -89,6 +110,7 @@ class PlexServerClient(
         path: String,
         query: Map<String, String> = emptyMap(),
         pageStart: Int? = null,
+        pageSize: Int = this.pageSize,
     ): Request.Builder {
         val url = base.newBuilder().addPathSegments(path).apply {
             query.forEach { (name, value) -> addQueryParameter(name, value) }
@@ -105,7 +127,8 @@ class PlexServerClient(
         path: String,
         query: Map<String, String> = emptyMap(),
         pageStart: Int? = null,
-    ): String = checkNotNull(execute(request(path, query, pageStart), allowNotFound = false))
+        pageSize: Int = this.pageSize,
+    ): String = checkNotNull(execute(request(path, query, pageStart, pageSize), allowNotFound = false))
 
     private suspend fun fetchOrNull(path: String, query: Map<String, String> = emptyMap()): String? =
         execute(request(path, query), allowNotFound = true)

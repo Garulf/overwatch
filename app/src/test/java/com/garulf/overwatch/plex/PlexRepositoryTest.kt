@@ -59,6 +59,10 @@ class PlexRepositoryTest {
         val rejectedTokens = mutableSetOf<String>()
         val savedProfileTokens = mutableListOf<Pair<ProfileId, String>>()
         var sessions = listOf<PlexSession>()
+        var recentBySection = mapOf<String, List<PlexItem>>()
+        var unwatchedBySection = mapOf<String, List<PlexItem>>()
+        var recentCalls = 0
+        var unwatchedCalls = 0
 
         fun server(uri: String, token: String = "") = object : PlexServerApi {
             private fun guard() {
@@ -72,6 +76,8 @@ class PlexRepositoryTest {
 
             override suspend fun sections(): List<PlexSection> { guard(); sectionCalls++; return sections }
             override suspend fun sectionItems(section: PlexSection): List<PlexItem> { guard(); return sectionItems.getValue(section.key) }
+            override suspend fun recentlyAdded(section: PlexSection, size: Int): List<PlexItem> { guard(); recentCalls++; return recentBySection[section.key].orEmpty() }
+            override suspend fun unwatchedMovies(section: PlexSection, size: Int): List<PlexItem> { guard(); unwatchedCalls++; return unwatchedBySection[section.key].orEmpty() }
             override suspend fun children(ratingKey: String): List<PlexItem> { guard(); return emptyList() }
             override suspend fun detail(ratingKey: String, includeOnDeck: Boolean): PlexDetail? { guard(); return details[ratingKey] }
             override suspend fun continueWatching(): List<PlexItem> { guard(); continueCalls++; return continueItems }
@@ -201,6 +207,70 @@ class PlexRepositoryTest {
         assertEquals(PlexStatus.SignedOut, h.repository.status.value)
         h.repository.refreshContinue(profile)
         assertEquals(0, h.env.continueCalls)
+    }
+
+    private val movieSection = PlexSection("1", PlexKind.MOVIE, "Movies")
+    private val showSection = PlexSection("2", PlexKind.SHOW, "TV Shows")
+
+    private fun Env.withRecentContent() = apply {
+        reachable += lan
+        sections = listOf(movieSection, showSection)
+        recentBySection = mapOf("1" to listOf(plexItem("m1")), "2" to listOf(plexItem("e1", PlexKind.EPISODE)))
+        unwatchedBySection = mapOf("1" to listOf(plexItem("u1"), plexItem("u2")))
+    }
+
+    @Test
+    fun refreshRecentCachesBothLists() = runTest {
+        val h = harness(signedIn(), env = Env().withRecentContent())
+        h.repository.refreshRecent(profile)
+        assertEquals(listOf("m1", "e1"), h.repository.recent(profile).first().map { it.ratingKey })
+        assertEquals(listOf("u1", "u2"), h.repository.unwatched(profile).first().map { it.ratingKey })
+        assertEquals(listOf("m1", "e1"), h.cache.observeList("owner", ListKeys.RECENT).first()?.map { it.ratingKey })
+        assertEquals(listOf("u1", "u2"), h.cache.observeList("owner", ListKeys.UNWATCHED).first()?.map { it.ratingKey })
+    }
+
+    @Test
+    fun refreshRecentSkipsWhenFresh() = runTest {
+        val cache = InMemoryPlexCache().apply {
+            replaceList("owner", ListKeys.RECENT, listOf(plexItem("old")), now - 60_000)
+            replaceList("owner", ListKeys.UNWATCHED, listOf(plexItem("old")), now - 60_000)
+        }
+        val h = harness(signedIn(), cache, Env().withRecentContent())
+        h.repository.refreshRecent(profile, maxAgeMs = 120_000)
+        assertEquals(0, h.env.recentCalls)
+        assertEquals(0, h.env.unwatchedCalls)
+        h.repository.refreshRecent(profile, maxAgeMs = 30_000)
+        assertEquals(2, h.env.recentCalls)
+        assertEquals(1, h.env.unwatchedCalls)
+    }
+
+    @Test
+    fun recentRefreshFailureKeepsCache() = runTest {
+        val cache = InMemoryPlexCache().apply {
+            replaceList("owner", ListKeys.RECENT, listOf(plexItem("old")), 0)
+            replaceList("owner", ListKeys.UNWATCHED, listOf(plexItem("older")), 0)
+        }
+        val env = Env().withRecentContent().apply { failure = IOException("down") }
+        val h = harness(signedIn(), cache, env)
+        h.repository.refreshRecent(profile, maxAgeMs = 0)
+        assertEquals(listOf("old"), h.repository.recent(profile).first().map { it.ratingKey })
+        assertEquals(listOf("older"), h.repository.unwatched(profile).first().map { it.ratingKey })
+    }
+
+    @Test
+    fun recentIsEmptyWhenNotCachedOrSignedOut() = runTest {
+        val h = harness(null)
+        assertEquals(emptyList<PlexItem>(), h.repository.recent(profile).first())
+        assertEquals(emptyList<PlexItem>(), h.repository.unwatched(profile).first())
+    }
+
+    @Test
+    fun recentUsesProfileToken() = runTest {
+        val env = Env().withRecentContent()
+        val h = harness(kidAccount(), env = env)
+        h.repository.refreshRecent(kid)
+        assertEquals(listOf("test-server-token-2"), env.tokensUsed.distinct())
+        assertEquals(listOf("m1", "e1"), h.repository.recent(kid).first().map { it.ratingKey })
     }
 
     @Test

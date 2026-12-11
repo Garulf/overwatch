@@ -43,16 +43,20 @@ sealed interface ItemRefresh {
 const val CONTINUE_MAX_AGE_MS = 60_000L
 const val LIBRARY_MAX_AGE_MS = 6 * 3_600_000L
 const val CHILDREN_MAX_AGE_MS = 15 * 60_000L
+const val RECENT_MAX_AGE_MS = 15 * 60_000L
 
 interface PlexLibrary {
     val status: StateFlow<PlexStatus>
     fun status(profile: ProfileId): Flow<PlexStatus>
     val serverUri: StateFlow<String?>
     fun continueWatching(profile: ProfileId): Flow<List<PlexItem>>
+    fun recent(profile: ProfileId): Flow<List<PlexItem>>
+    fun unwatched(profile: ProfileId): Flow<List<PlexItem>>
     fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?>
     fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?>
     fun item(ratingKey: String, profile: ProfileId): Flow<PlexItem?>
     suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long = CONTINUE_MAX_AGE_MS)
+    suspend fun refreshRecent(profile: ProfileId, maxAgeMs: Long = RECENT_MAX_AGE_MS)
     suspend fun refreshLibraries(profile: ProfileId, maxAgeMs: Long = LIBRARY_MAX_AGE_MS)
     suspend fun refreshChildren(ratingKey: String, profile: ProfileId, maxAgeMs: Long = CHILDREN_MAX_AGE_MS)
     suspend fun refreshItem(ratingKey: String, profile: ProfileId, includeOnDeck: Boolean = false): ItemRefresh
@@ -178,6 +182,13 @@ class PlexRepository(
     override fun continueWatching(profile: ProfileId): Flow<List<PlexItem>> =
         signedIn.flatMapLatest { if (it) cache.observeList(profile.value, ListKeys.CONTINUE).map { list -> list.orEmpty() } else flowOf(emptyList()) }
 
+    override fun recent(profile: ProfileId): Flow<List<PlexItem>> = observeListOrEmpty(ListKeys.RECENT, profile)
+
+    override fun unwatched(profile: ProfileId): Flow<List<PlexItem>> = observeListOrEmpty(ListKeys.UNWATCHED, profile)
+
+    private fun observeListOrEmpty(listKey: String, profile: ProfileId): Flow<List<PlexItem>> =
+        observeList(listKey, profile).map { it.orEmpty() }
+
     override fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> =
         observeList(ListKeys.library(kind), profile)
 
@@ -203,6 +214,15 @@ class PlexRepository(
 
     override suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long) {
         refreshList(ListKeys.CONTINUE, profile, maxAgeMs) { it.continueWatching() }
+    }
+
+    override suspend fun refreshRecent(profile: ProfileId, maxAgeMs: Long) {
+        refreshList(ListKeys.RECENT, profile, maxAgeMs) { api ->
+            api.sections().filter { it.kind in LIBRARY_KINDS }.flatMap { api.recentlyAdded(it) }
+        }
+        refreshList(ListKeys.UNWATCHED, profile, maxAgeMs) { api ->
+            api.sections().filter { it.kind == PlexKind.MOVIE }.flatMap { api.unwatchedMovies(it) }
+        }
     }
 
     override suspend fun refreshChildren(ratingKey: String, profile: ProfileId, maxAgeMs: Long) {

@@ -1,0 +1,3 @@
+{"MediaContainer":{"size":2,"totalSize":2,"offset":0,"Metadata":[
+{"ratingKey":"501","type":"episode","title":"Second Chance","index":2,"parentIndex":1,"parentRatingKey":"511","grandparentRatingKey":"201","grandparentTitle":"Delta Show","grandparentThumb":"/library/metadata/201/thumb/1","addedAt":1700300000,"duration":2700000,"librarySectionID":2},
+{"ratingKey":"502","type":"episode","title":"First Chance","index":1,"parentIndex":1,"parentRatingKey":"511","grandparentRatingKey":"201","grandparentTitle":"Delta Show","addedAt":1700250000,"duration":2700000,"librarySectionID":2}]}}

@@ -65,10 +65,13 @@ class LibraryFocusTest {
         override val serverUri: StateFlow<String?> = MutableStateFlow(null)
         override fun status(profile: ProfileId): Flow<PlexStatus> = status
         override fun continueWatching(profile: ProfileId): Flow<List<PlexItem>> = flowOf(continuing)
+        override fun recent(profile: ProfileId): Flow<List<PlexItem>> = flowOf(emptyList())
+        override fun unwatched(profile: ProfileId): Flow<List<PlexItem>> = flowOf(emptyList())
         override fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> = flowOf(items)
         override fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?> = flowOf(null)
         override fun item(ratingKey: String, profile: ProfileId): Flow<PlexItem?> = flowOf(null)
         override suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long) = Unit
+        override suspend fun refreshRecent(profile: ProfileId, maxAgeMs: Long) = Unit
         override suspend fun refreshLibraries(profile: ProfileId, maxAgeMs: Long) = Unit
         override suspend fun refreshChildren(ratingKey: String, profile: ProfileId, maxAgeMs: Long) = Unit
         override suspend fun refreshItem(ratingKey: String, profile: ProfileId, includeOnDeck: Boolean) = ItemRefresh.Failed

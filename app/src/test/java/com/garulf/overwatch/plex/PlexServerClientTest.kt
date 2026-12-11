@@ -143,6 +143,46 @@ class PlexServerClientTest {
     }
 
     @Test
+    fun recentlyAddedRequestsSortedEpisodes() = runTest {
+        route = { ok(fixture("recent-episodes.json")) }
+        val items = client.recentlyAdded(PlexSection("2", PlexKind.SHOW, "TV Shows"))
+        val request = recorded.single()
+        assertEquals("/library/sections/2/all", path(request))
+        assertEquals("4", request.requestUrl?.queryParameter("type"))
+        assertEquals("addedAt:desc", request.requestUrl?.queryParameter("sort"))
+        assertEquals("0", request.getHeader("X-Plex-Container-Start"))
+        assertEquals("40", request.getHeader("X-Plex-Container-Size"))
+        assertEquals(listOf("501", "502"), items.map { it.ratingKey })
+        assertEquals(listOf(1_700_300_000_000L, 1_700_250_000_000L), items.map { it.addedAt })
+        assertEquals(listOf("2", "2"), items.map { it.sectionKey })
+    }
+
+    @Test
+    fun recentlyAddedRequestsMoviesForMovieSection() = runTest {
+        route = { ok(fixture("recent-movies.json")) }
+        val items = client.recentlyAdded(PlexSection("1", PlexKind.MOVIE, "Movies"))
+        val request = recorded.single()
+        assertEquals("/library/sections/1/all", path(request))
+        assertEquals("1", request.requestUrl?.queryParameter("type"))
+        assertEquals("addedAt:desc", request.requestUrl?.queryParameter("sort"))
+        assertEquals(listOf("401", "402"), items.map { it.ratingKey })
+    }
+
+    @Test
+    fun unwatchedMoviesRequestsUnwatchedOnly() = runTest {
+        route = { ok(fixture("unwatched-movies.json")) }
+        val items = client.unwatchedMovies(PlexSection("1", PlexKind.MOVIE, "Movies"))
+        val request = recorded.single()
+        assertEquals("/library/sections/1/all", path(request))
+        assertEquals("1", request.requestUrl?.queryParameter("type"))
+        assertEquals("1", request.requestUrl?.queryParameter("unwatched"))
+        assertEquals("addedAt:desc", request.requestUrl?.queryParameter("sort"))
+        assertEquals("0", request.getHeader("X-Plex-Container-Start"))
+        assertEquals("40", request.getHeader("X-Plex-Container-Size"))
+        assertEquals(listOf("601", "602"), items.map { it.ratingKey })
+    }
+
+    @Test
     fun sectionItemsForShowsUseTypeTwo() = runTest {
         route = { ok(fixture("shows.json")) }
         val items = client.sectionItems(PlexSection("2", PlexKind.SHOW, "TV Shows"))
