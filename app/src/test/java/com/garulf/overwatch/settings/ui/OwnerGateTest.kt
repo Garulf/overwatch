@@ -1,7 +1,10 @@
 package com.garulf.overwatch.settings.ui
 
 import android.app.Application
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.hasText
+import com.garulf.overwatch.profile.ui.LocalLockClock
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.onNodeWithTag
@@ -104,6 +107,31 @@ class OwnerGateTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Too many tries. Try again in 30 s.") == 1 }
         assertEquals(0, unlocked)
     }
+
+    @Test
+    fun lockedMessageCountsDownAndClears() {
+        var now = 1_000_000L
+        compose.setContent {
+            CompositionLocalProvider(LocalLockClock provides { now }) {
+                OverwatchTheme {
+                    OwnerGatePane("Owner", { PinCheck.Locked(now + 30_000) }, {})
+                }
+            }
+        }
+        compose.onNodeWithText("Ask the owner to unlock").performClick()
+        compose.waitForIdle()
+        enter(0, 0, 0, 0)
+        compose.waitUntil(5_000) { shown("Too many tries. Try again in 30 s.") }
+        compose.mainClock.autoAdvance = false
+        repeat(3) { now += 1_000; compose.mainClock.advanceTimeBy(1_000) }
+        assertTrue(shown("Too many tries. Try again in 27 s."))
+        now += 27_000
+        compose.mainClock.advanceTimeBy(27_000)
+        assertTrue(!shown("Too many tries", substring = true))
+    }
+
+    private fun shown(text: String, substring: Boolean = false) =
+        compose.onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty()
 
     @Test
     fun otherProfileSeesGateWhenOwnerHasPin() {

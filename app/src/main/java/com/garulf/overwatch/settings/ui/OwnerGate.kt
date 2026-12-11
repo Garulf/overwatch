@@ -14,6 +14,8 @@ import androidx.compose.ui.focus.focusRequester
 import com.garulf.overwatch.profile.PinCheck
 import com.garulf.overwatch.profile.WRONG_PIN_MESSAGE
 import com.garulf.overwatch.profile.lockMessage
+import com.garulf.overwatch.profile.ui.LocalLockClock
+import com.garulf.overwatch.profile.ui.LockCountdownEffect
 import com.garulf.overwatch.profile.ui.PinEntry
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import kotlinx.coroutines.launch
@@ -49,7 +51,10 @@ internal fun OwnerGatePane(ownerName: String, check: suspend (String) -> PinChec
 private fun OwnerPinEntry(ownerName: String, check: suspend (String) -> PinCheck, onUnlocked: () -> Unit, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
+    var lockedUntil by remember { mutableStateOf<Long?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val clock = LocalLockClock.current
+    LockCountdownEffect(lockedUntil) { message = it }
 
     fun submit(pin: String) {
         busy = true
@@ -58,8 +63,14 @@ private fun OwnerPinEntry(ownerName: String, check: suspend (String) -> PinCheck
             busy = false
             when (result) {
                 PinCheck.Ok -> onUnlocked()
-                PinCheck.Wrong -> message = WRONG_PIN_MESSAGE
-                is PinCheck.Locked -> message = lockMessage(result.untilMs, System.currentTimeMillis())
+                PinCheck.Wrong -> {
+                    lockedUntil = null
+                    message = WRONG_PIN_MESSAGE
+                }
+                is PinCheck.Locked -> {
+                    lockedUntil = result.untilMs
+                    message = lockMessage(result.untilMs, clock())
+                }
             }
         }
     }
@@ -71,6 +82,9 @@ private fun OwnerPinEntry(ownerName: String, check: suspend (String) -> PinCheck
         onComplete = ::submit,
         onClose = onClose,
         keepDotsWhileDisabled = true,
-        onDigitTyped = { message = null },
+        onDigitTyped = {
+            lockedUntil = null
+            message = null
+        },
     )
 }

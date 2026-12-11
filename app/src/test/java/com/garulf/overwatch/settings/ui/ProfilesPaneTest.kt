@@ -1,7 +1,9 @@
 package com.garulf.overwatch.settings.ui
 
 import android.app.Application
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasSetTextAction
+import com.garulf.overwatch.profile.ui.LocalLockClock
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -207,6 +209,31 @@ class ProfilesPaneTest {
         enter(1, 2, 3, 4)
         waitForText("Choose a 4-digit PIN")
         assertEquals(listOf("0000", "1234"), checkedPins)
+    }
+
+    @Test
+    fun lockedPinMessageCountsDownAndClears() {
+        var now = 1_000_000L
+        val pinned = person.copy(pinHash = hash)
+        profiles.value = listOf(OWNER_SEED, pinned)
+        compose.setContent {
+            CompositionLocalProvider(LocalLockClock provides { now }) {
+                OverwatchTheme {
+                    Column { ProfilesPane(actions(active = pinned.id).copy(checkPin = { _, _ -> PinCheck.Locked(now + 30_000) }), false) }
+                }
+            }
+        }
+        compose.onNodeWithText("Test Person").performClick()
+        compose.onNodeWithText("Change PIN").performClick()
+        compose.waitForIdle()
+        enter(0, 0, 0, 0)
+        compose.waitUntil(5_000) { count("Too many tries. Try again in 30 s.") == 1 }
+        compose.mainClock.autoAdvance = false
+        repeat(3) { now += 1_000; compose.mainClock.advanceTimeBy(1_000) }
+        assertTrue(count("Too many tries. Try again in 27 s.") == 1)
+        now += 27_000
+        compose.mainClock.advanceTimeBy(27_000)
+        assertTrue(count("Too many tries") == 0)
     }
 
     @Test

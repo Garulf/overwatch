@@ -34,6 +34,8 @@ import com.garulf.overwatch.profile.ProfileChange
 import com.garulf.overwatch.profile.WRONG_PIN_MESSAGE
 import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.profile.lockMessage
+import com.garulf.overwatch.profile.ui.LocalLockClock
+import com.garulf.overwatch.profile.ui.LockCountdownEffect
 import com.garulf.overwatch.profile.ui.AvatarTile
 import com.garulf.overwatch.profile.ui.PinEntry
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -158,6 +160,9 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
     var pinStep by remember { mutableStateOf<PinStep?>(null) }
     var pinMessage by remember { mutableStateOf<String?>(null) }
     var pinBusy by remember { mutableStateOf(false) }
+    var pinLockedUntil by remember { mutableStateOf<Long?>(null) }
+    val lockClock = LocalLockClock.current
+    LockCountdownEffect(pinLockedUntil) { pinMessage = it }
     var notice by remember { mutableStateOf<String?>(null) }
     var confirmRemovePin by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
@@ -175,6 +180,7 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
     val closePin = {
         pinStep = null
         pinMessage = null
+        pinLockedUntil = null
         firstPin.setLength(0)
         pinRefocus.pending = true
     }
@@ -184,6 +190,7 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
         scope.launch {
             val result = actions.checkPin(profile.id, pin)
             pinBusy = false
+            pinLockedUntil = null
             when (result) {
                 PinCheck.Ok -> {
                     pinMessage = null
@@ -195,7 +202,10 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
                     }
                 }
                 PinCheck.Wrong -> pinMessage = WRONG_PIN_MESSAGE
-                is PinCheck.Locked -> pinMessage = lockMessage(result.untilMs, System.currentTimeMillis())
+                is PinCheck.Locked -> {
+                    pinLockedUntil = result.untilMs
+                    pinMessage = lockMessage(result.untilMs, lockClock())
+                }
             }
         }
     }

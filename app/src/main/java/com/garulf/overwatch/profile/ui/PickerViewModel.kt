@@ -9,11 +9,11 @@ import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.WRONG_PIN_MESSAGE
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
+import com.garulf.overwatch.profile.countDownLock
 import com.garulf.overwatch.profile.lockMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,8 +23,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-
-private const val LOCK_TICK_MS = 1_000L
 
 enum class AfterPick { HOME, ADD_PERSON }
 
@@ -171,14 +169,11 @@ class PickerViewModel(
     }
 
     private suspend fun tickLock(profile: ProfileId, untilMs: Long) {
-        while (true) {
-            val remainingMs = untilMs - clock()
-            delay(minOf(LOCK_TICK_MS, remainingMs.coerceAtLeast(1)))
+        countDownLock(untilMs, clock) { message ->
             val entering = mutableState.value as? PickerState.EnteringPin
-            if (entering == null || entering.profile.id != profile) return
-            val left = untilMs - clock()
-            mutableState.value = entering.copy(message = if (left > 0) lockMessage(untilMs, clock()) else null)
-            if (left <= 0) return
+            val stillOpen = entering != null && entering.profile.id == profile
+            if (stillOpen) mutableState.value = entering!!.copy(message = message)
+            stillOpen
         }
     }
 

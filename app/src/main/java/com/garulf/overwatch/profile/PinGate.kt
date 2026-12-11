@@ -3,6 +3,7 @@ package com.garulf.overwatch.profile
 import android.util.Log
 import com.garulf.overwatch.BuildConfig
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -30,6 +31,17 @@ fun lockMessage(untilMs: Long, nowMs: Long): String {
     val remainingMs = (untilMs - nowMs).coerceAtLeast(0)
     val wait = if (remainingMs < 60_000) "${ceilDiv(remainingMs, 1_000)} s" else "${ceilDiv(remainingMs, 60_000)} min"
     return "Too many tries. Try again in $wait."
+}
+
+private const val LOCK_TICK_MS = 1_000L
+
+suspend fun countDownLock(untilMs: Long, clock: () -> Long, onTick: (message: String?) -> Boolean) {
+    while (true) {
+        delay(minOf(LOCK_TICK_MS, (untilMs - clock()).coerceAtLeast(1)))
+        val left = untilMs - clock()
+        val keepGoing = onTick(if (left > 0) lockMessage(untilMs, clock()) else null)
+        if (!keepGoing || left <= 0) return
+    }
 }
 
 private fun ceilDiv(value: Long, unit: Long) = (value + unit - 1) / unit
