@@ -4,7 +4,9 @@ import android.app.Application
 import android.view.View
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +25,9 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -38,6 +43,7 @@ import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.home.band.BandTab
+import com.garulf.overwatch.home.band.LOWER_BAND_TAG
 import com.garulf.overwatch.home.band.bandCardTag
 import com.garulf.overwatch.home.band.bandPillTag
 import com.garulf.overwatch.household.HouseholdActivity
@@ -63,6 +69,7 @@ import com.garulf.overwatch.youtube.play.VideoLaunch
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -120,6 +127,7 @@ class HomeBandFocusTest {
     private val openedPages = mutableListOf<Page>()
     private val played = mutableListOf<String>()
     private var householdOpened = 0
+    private var overlayOpen by mutableStateOf(false)
 
     @Before
     fun leaveTouchMode() {
@@ -234,10 +242,69 @@ class HomeBandFocusTest {
     }
 
     @Test
+    fun overlayOverBandKeepsBackAndFocusIntact() {
+        var shellBacks = 0
+        val content = FocusRequester()
+        val overlay = FocusRequester()
+        val viewModel = viewModel()
+        setHome {
+            Box(Modifier.fillMaxSize()) {
+                BackHandler { shellBacks++ }
+                Box(Modifier.fillMaxSize().focusRequester(content).focusGroup()) { Home(viewModel) }
+                Box(Modifier.size(10.dp).focusRequester(overlay).focusable())
+            }
+            LaunchedEffect(overlayOpen) { if (overlayOpen) overlay.requestFocus() else content.requestFocus() }
+        }
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(bandCardTag("plex:m1")).assertIsFocused()
+
+        overlayOpen = true
+        settle()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        assertEquals(1, shellBacks)
+        assertEquals(SLID_PILL_TOP, pillTop())
+
+        overlayOpen = false
+        settle()
+        compose.onNodeWithTag(bandCardTag("plex:m1")).assertIsFocused()
+        assertEquals(SLID_PILL_TOP, pillTop())
+    }
+
+    @Test
+    fun cardDroppingOutBehindOverlayDoesNotMoveFocus() {
+        val recent = MutableStateFlow(listOf(recentMovie("m1")))
+        val overlay = FocusRequester()
+        val viewModel = viewModel(recent = recent)
+        setHome {
+            Box(Modifier.fillMaxSize()) {
+                Home(viewModel)
+                if (overlayOpen) Box(Modifier.size(10.dp).focusRequester(overlay).focusable())
+            }
+            LaunchedEffect(overlayOpen) { if (overlayOpen) overlay.requestFocus() }
+        }
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(bandCardTag("plex:m1")).assertIsFocused()
+
+        overlayOpen = true
+        settle()
+        recent.value = emptyList()
+        settle()
+
+        compose.onNodeWithTag(bandCardTag("plex:m1")).assertDoesNotExist()
+        compose.onNode(hasAnyAncestor(hasTestTag(LOWER_BAND_TAG)) and isFocused()).assertDoesNotExist()
+        assertEquals(SLID_PILL_TOP, pillTop())
+    }
+
+    @Test
     fun profileSwitchResetsBand() {
         val models = mapOf(
             "a" to viewModel(),
-            "b" to viewModel(recent = listOf(recentMovie("b1"))),
+            "b" to viewModel(recent = flowOf(listOf(recentMovie("b1")))),
         )
         var active by mutableStateOf("a")
         setHome { key(active) { Home(models.getValue(active)) } }
@@ -294,7 +361,7 @@ class HomeBandFocusTest {
 
     private fun pillTop(): Dp = pill(BandTab.WHATS_NEW).getBoundsInRoot().top
 
-    private fun viewModel(recent: List<PlexItem> = listOf(recentMovie("m1"), recentEpisode("e1", "show-1"))) = HomeViewModel(
+    private fun viewModel(recent: Flow<List<PlexItem>> = flowOf(listOf(recentMovie("m1"), recentEpisode("e1", "show-1")))) = HomeViewModel(
         apps = MutableStateFlow(apps),
         launchStats = flowOf(stats),
         appPrefs = flowOf(emptyList()),
@@ -309,7 +376,7 @@ class HomeBandFocusTest {
         videos = flowOf(listOf(video)),
         playVideo = { played += it.videoId; VideoLaunch.Started },
         computeDispatcher = Dispatchers.Unconfined,
-        recent = flowOf(recent),
+        recent = recent,
         unwatched = flowOf(listOf(oldMovie)),
         household = flowOf(household),
         profileCount = flowOf(2),
@@ -333,7 +400,7 @@ class HomeBandFocusTest {
             network = MutableStateFlow(NetworkKind.WIFI),
             imageLoader = imageLoader,
             backdropLoader = backdropLoader,
-            overlayOpen = false,
+            overlayOpen = overlayOpen,
             onShellEvent = {},
             profile = null,
             onOpenProfiles = {},
