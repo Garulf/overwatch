@@ -1,50 +1,72 @@
 package com.garulf.overwatch.ui.split
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.zIndex
-import com.garulf.overwatch.ui.focusOutline
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
-val SPLIT_BUTTON_HEIGHT = 45.dp
-val SPLIT_MAIN_WIDTH = 200.dp
-private val SEGMENT_CORNER = 2.dp
+val SPLIT_BUTTON_HEIGHT = 36.dp
+val SPLIT_MAIN_MIN_WIDTH = 158.dp
+val SPLIT_CORNER = 1.5.dp
+private val SPLIT_CHEVRON_WIDTH = 18.dp
+private val CONTENT_PADDING = 12.dp
+private val ICON_BOX = 18.dp
+private val PLAY_TRIANGLE_HEIGHT = 13.5.dp
+private val CHEVRON_ICON = 9.dp
+private const val TRIANGLE_ASPECT = 0.866f
+
+val SplitContainer = Color(0x2BDCDEDF)
+val SplitDisabled = Color(0xFF23262E)
+val SplitIconFocused = Color(0xFF0E141B)
+private val ChevronIdle = Color(0xFFDCDEDF)
+private val GreenShine = Color(0xFFBDE5B3)
+private val BlueShine = Color(0xFFB3DFFF)
+private const val DISABLED_LABEL_ALPHA = 0.5f
 
 fun toneColor(tone: SplitTone): Color = when (tone) {
     SplitTone.PLAY -> OverwatchColors.Green
-    SplitTone.RESUME -> OverwatchColors.Accent
-    SplitTone.NEUTRAL -> OverwatchColors.Segment
+    SplitTone.RESUME, SplitTone.NEUTRAL -> OverwatchColors.Accent
+}
+
+fun shineColor(tone: SplitTone): Color = if (tone == SplitTone.PLAY) GreenShine else BlueShine
+
+/** The main segment's fill: the tone only while focused, a dark grey whenever it cannot play. */
+fun mainSegmentFill(tone: SplitTone, enabled: Boolean, focused: Boolean): Color = when {
+    !enabled -> SplitDisabled
+    focused -> toneColor(tone)
+    else -> Color.Transparent
 }
 
 const val SPLIT_MAIN_TAG = "split-main"
@@ -57,42 +79,52 @@ fun <P, A> SplitButton(
     modals: SplitModalState,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier.height(SPLIT_BUTTON_HEIGHT).focusGroup()) {
+    Row(modifier.height(SPLIT_BUTTON_HEIGHT).background(SplitContainer, RoundedCornerShape(SPLIT_CORNER)).focusGroup()) {
         val hasChoices = ui.hasChoices()
-        MainSegment(ui.label, toneColor(ui.tone), modals.mainFocus, hasChoices, if (ui.enabled) onPlay else ({}))
+        MainSegment(ui, modals.mainFocus, hasChoices, if (ui.enabled) onPlay else ({}))
         if (hasChoices) ChevronSegment(modals.chevronFocus) { modals.open(SplitModal.CHOICES) }
     }
 }
 
 @Composable
-private fun MainSegment(label: String, color: Color, focusRequester: FocusRequester, hasChevron: Boolean, onPlay: () -> Unit) {
+private fun MainSegment(ui: SplitButtonUi<*, *>, focusRequester: FocusRequester, hasChevron: Boolean, onPlay: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = if (hasChevron) {
-        RoundedCornerShape(topStart = SEGMENT_CORNER, bottomStart = SEGMENT_CORNER)
+        RoundedCornerShape(topStart = SPLIT_CORNER, bottomStart = SPLIT_CORNER)
     } else {
-        RoundedCornerShape(SEGMENT_CORNER)
+        RoundedCornerShape(SPLIT_CORNER)
     }
+    val content = if (ui.enabled) Color.White else Color.White.copy(alpha = DISABLED_LABEL_ALPHA)
     Row(
         Modifier
-            .width(SPLIT_MAIN_WIDTH)
+            .widthIn(min = SPLIT_MAIN_MIN_WIDTH)
             .fillMaxHeight()
-            .zIndex(if (focused) 1f else 0f)
             .focusRequester(focusRequester)
             .onFocusChanged { focused = it.isFocused }
-            .focusOutline(focused)
-            .background(color, shape)
+            .background(mainSegmentFill(ui.tone, ui.enabled, focused), shape)
+            .focusShine(focused, shineColor(ui.tone), skip = LocalLowEffects.current || !ui.enabled)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPlay)
-            .padding(start = 18.dp)
+            .padding(horizontal = CONTENT_PADDING)
             .testTag(SPLIT_MAIN_TAG),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlayGlyph(Modifier.size(width = 16.dp, height = 18.dp))
-        Text(label, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 18.dp))
+        Box(Modifier.size(ICON_BOX), contentAlignment = Alignment.Center) {
+            PlayGlyph(content, Modifier.size(width = PLAY_TRIANGLE_HEIGHT * TRIANGLE_ASPECT, height = PLAY_TRIANGLE_HEIGHT))
+        }
+        Text(
+            ui.label,
+            color = content,
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.padding(start = CONTENT_PADDING),
+        )
     }
 }
 
 @Composable
-private fun PlayGlyph(modifier: Modifier) {
+private fun PlayGlyph(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val triangle = Path().apply {
             moveTo(0f, 0f)
@@ -100,35 +132,39 @@ private fun PlayGlyph(modifier: Modifier) {
             lineTo(0f, size.height)
             close()
         }
-        drawPath(triangle, Color.White)
+        drawPath(triangle, color)
     }
 }
 
 @Composable
 private fun ChevronSegment(focusRequester: FocusRequester, onOpen: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(topEnd = SEGMENT_CORNER, bottomEnd = SEGMENT_CORNER)
+    val shape = RoundedCornerShape(topEnd = SPLIT_CORNER, bottomEnd = SPLIT_CORNER)
     Box(
         Modifier
-            .width(SPLIT_BUTTON_HEIGHT)
+            .width(SPLIT_CHEVRON_WIDTH)
             .fillMaxHeight()
-            .zIndex(if (focused) 1f else 0f)
             .focusRequester(focusRequester)
             .onFocusChanged { focused = it.isFocused }
-            .focusOutline(focused)
-            .background(OverwatchColors.Segment, shape)
+            .background(if (focused) Color.White else Color.Transparent, shape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onOpen)
             .testTag(SPLIT_CHEVRON_TAG),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(width = 16.dp, height = 10.dp)) {
-            val stroke = 2.5.dp.toPx()
-            val chevron = Path().apply {
-                moveTo(stroke / 2f, stroke / 2f)
-                lineTo(size.width / 2f, size.height - stroke / 2f)
-                lineTo(size.width - stroke / 2f, stroke / 2f)
-            }
-            drawPath(chevron, Color.White, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        ChevronGlyph(if (focused) SplitIconFocused else ChevronIdle, Modifier.size(CHEVRON_ICON))
+    }
+}
+
+@Composable
+private fun ChevronGlyph(color: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val stroke = 1.5.dp.toPx()
+        val top = size.height * 0.3f
+        val chevron = Path().apply {
+            moveTo(stroke / 2f, top)
+            lineTo(size.width / 2f, size.height - top)
+            lineTo(size.width - stroke / 2f, top)
         }
+        drawPath(chevron, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }

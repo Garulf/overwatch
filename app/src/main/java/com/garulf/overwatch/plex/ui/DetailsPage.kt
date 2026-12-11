@@ -1,13 +1,9 @@
 package com.garulf.overwatch.plex.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -19,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,9 +28,9 @@ import coil3.ImageLoader
 import com.garulf.overwatch.ui.LocalProfilePickerOpen
 import com.garulf.overwatch.ui.PAGE_EDGE
 import com.garulf.overwatch.ui.PageBackground
-import com.garulf.overwatch.ui.StatColumn
+import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.InfoItem
 import com.garulf.overwatch.ui.formatStatDate
-import com.garulf.overwatch.ui.split.SPLIT_BUTTON_HEIGHT
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
@@ -44,19 +39,17 @@ import com.garulf.overwatch.plex.play.formatStatDuration
 import com.garulf.overwatch.plex.play.formatStatTimeLeft
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.OverwatchColors
 import java.time.Instant
 import java.time.ZoneId
 import com.garulf.overwatch.ui.split.SplitModalState
 import com.garulf.overwatch.ui.split.SplitButtonUi
-import com.garulf.overwatch.ui.split.SplitGear
+import com.garulf.overwatch.ui.split.PlayBar
 import com.garulf.overwatch.ui.split.SplitModalLayer
 import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.ui.split.rememberSplitModalState
 import com.garulf.overwatch.plex.play.PLEX_CHOICES_TITLE
 
 private val SUMMARY_COLOR = Color(0xFFB8C2CC)
-private val BAR_TOP_PADDING = 14.dp
 
 @Composable
 fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -> Instant = Instant::now) {
@@ -154,38 +147,13 @@ private fun Bar(
     now: () -> Instant,
 ) {
     val item = state.item ?: return
-    val model = state.model
-    Row(
-        Modifier
-            .zIndex(1f)
-            .fillMaxWidth()
-            .padding(start = PAGE_EDGE, end = PAGE_EDGE, top = BAR_TOP_PADDING),
-        horizontalArrangement = Arrangement.spacedBy(28.dp),
-    ) {
-        if (model != null) {
-            Column {
-                SplitPlayButton(
-                    model = model,
-                    onPlay = viewModel::play,
-                    modals = modals,
-                    modifier = Modifier.focusRequester(playFocus),
-                )
-                Text(model.how, color = OverwatchColors.Muted, fontSize = 8.sp, modifier = Modifier.padding(top = 4.dp))
-            }
+    PlayBar(ui, state.model?.how, viewModel::play, modals, playFocus) {
+        InfoItem("LAST WATCHED", formatStatDate(item.lastViewedAt, now(), ZoneId.systemDefault()))
+        if (item.viewOffsetMs > 0) {
+            InfoItem("TIME LEFT", formatStatTimeLeft(item))
+        } else {
+            InfoItem("DURATION", formatStatDuration(item.durationMs))
         }
-        Row(
-            Modifier.height(SPLIT_BUTTON_HEIGHT),
-            horizontalArrangement = Arrangement.spacedBy(28.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatColumn("LAST WATCHED", formatStatDate(item.lastViewedAt, now(), ZoneId.systemDefault()))
-            if (item.viewOffsetMs > 0) {
-                StatColumn("TIME LEFT", formatStatTimeLeft(item))
-            } else {
-                StatColumn("DURATION", formatStatDuration(item.durationMs))
-            }
-        }
-        if (ui != null) SplitGear(ui, modals)
     }
 }
 

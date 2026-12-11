@@ -93,6 +93,7 @@ import com.garulf.overwatch.profile.ui.LocalLockClock
 import com.garulf.overwatch.profile.ui.PickerState
 import com.garulf.overwatch.profile.ui.PickerViewModel
 import com.garulf.overwatch.profile.ui.ProfilePicker
+import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.LocalProfilePickerOpen
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -325,6 +326,12 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun PageHost(profile: ProfileId, page: Page) {
+        val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
+        CompositionLocalProvider(LocalLowEffects provides lowEffects) { PageContent(profile, page) }
+    }
+
+    @Composable
+    private fun PageContent(profile: ProfileId, page: Page) {
         when (page) {
             is Page.Details -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
                 DetailsPage(

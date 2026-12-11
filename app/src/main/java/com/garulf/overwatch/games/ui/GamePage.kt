@@ -1,15 +1,10 @@
 package com.garulf.overwatch.games.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,9 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -32,23 +25,18 @@ import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
 import com.garulf.overwatch.ui.LocalProfilePickerOpen
-import com.garulf.overwatch.ui.PAGE_EDGE
 import com.garulf.overwatch.ui.PageBackground
+import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.InfoItem
 import com.garulf.overwatch.ui.PageHero
-import com.garulf.overwatch.ui.StatColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.split.SPLIT_BUTTON_HEIGHT
 import com.garulf.overwatch.games.play.GAME_CHOICES_TITLE
-import com.garulf.overwatch.ui.split.SplitButton
 import com.garulf.overwatch.ui.split.SplitModalState
-import com.garulf.overwatch.ui.split.SplitGear
+import com.garulf.overwatch.ui.split.PlayBar
 import com.garulf.overwatch.ui.split.SplitModalLayer
 import com.garulf.overwatch.ui.split.rememberSplitModalState
-import com.garulf.overwatch.ui.theme.OverwatchColors
 import java.time.Instant
 import java.time.ZoneId
-
-private val BAR_TOP_PADDING = 14.dp
 
 private class GameArt(val hero: Any?, val logo: Any?)
 
@@ -105,34 +93,10 @@ fun GamePage(viewModel: GameViewModel, imageLoader: ImageLoader, now: () -> Inst
 @Composable
 private fun Bar(state: GameUiState, entry: GameEntry, viewModel: GameViewModel, playFocus: FocusRequester, modals: SplitModalState, now: () -> Instant) {
     val model = state.model
-    Row(
-        Modifier
-            .zIndex(1f)
-            .fillMaxWidth()
-            .padding(start = PAGE_EDGE, end = PAGE_EDGE, top = BAR_TOP_PADDING),
-        horizontalArrangement = Arrangement.spacedBy(28.dp),
-    ) {
-        if (model != null) {
-            Column {
-                SplitButton(
-                    ui = model.ui,
-                    onPlay = viewModel::play,
-                    modals = modals,
-                    modifier = Modifier.focusRequester(playFocus),
-                )
-                Text(model.how, color = OverwatchColors.Muted, fontSize = 8.sp, modifier = Modifier.padding(top = 4.dp))
-            }
-        }
-        Row(
-            Modifier.height(SPLIT_BUTTON_HEIGHT),
-            horizontalArrangement = Arrangement.spacedBy(28.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val game = entry.steam
-            StatColumn("LAST PLAYED", lastPlayedStat(game, now(), ZoneId.systemDefault()))
-            StatColumn("PLAY TIME", game?.playtimeForeverMin?.let(::formatPlayTime))
-            StatColumn("GAMING PC", gamingPcStat(state.host))
-        }
-        if (model != null) SplitGear(model.ui, modals)
+    PlayBar(model?.ui, model?.how, viewModel::play, modals, playFocus) {
+        val game = entry.steam
+        InfoItem("LAST PLAYED", lastPlayedStat(game, now(), ZoneId.systemDefault()))
+        InfoItem("PLAY TIME", game?.playtimeForeverMin?.let(::formatPlayTime))
+        InfoItem("GAMING PC", gamingPcStat(state.host))
     }
 }

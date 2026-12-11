@@ -28,10 +28,12 @@ import coil3.compose.AsyncImage
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 const val HERO_FRACTION = 0.45f
-val PAGE_EDGE = 32.dp
+val PAGE_EDGE = 27.dp
+private val LOGO_START = 32.dp
 private const val HERO_SHADE_START = 0.85f
 private val LOGO_MAX_WIDTH = 300.dp
 private val LOGO_MAX_HEIGHT = 120.dp
+private val InfoLabel = Color.White.copy(alpha = 0.7f)
 
 val PageBackground = Brush.verticalGradient(listOf(OverwatchColors.PageTop, OverwatchColors.PageBottom))
 
@@ -62,7 +64,7 @@ fun PageHero(
                 Brush.verticalGradient(HERO_SHADE_START to Color.Transparent, 1f to OverwatchColors.PageTop),
             ),
         )
-        Column(Modifier.align(Alignment.BottomStart).padding(start = PAGE_EDGE, bottom = 16.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(start = LOGO_START, bottom = 16.dp)) {
             if (logo != null && !logoFailed) {
                 AsyncImage(
                     model = logo,
@@ -90,12 +92,27 @@ fun PageHero(
     }
 }
 
-/** An uppercase muted label over a white value, like Steam's LAST PLAYED / PLAY TIME columns. */
+/** One of Steam's info items: a small uppercase label over its value, left out when there is no value. */
 @Composable
-fun StatColumn(label: String, value: String?) {
+fun InfoItem(label: String, value: String?) {
     if (value == null) return
     Column {
-        Text(label.uppercase(), color = OverwatchColors.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        Text(value, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(
+            label.uppercase(),
+            color = InfoLabel,
+            fontSize = 9.sp,
+            lineHeight = 16.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.375.sp,
+        )
+        Text(value, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
     }
+}
+
+data class InfoStat(val label: String, val value: String)
+
+/** How the button plays, as the first info item: PLAYS while it can play, STATUS when it explains why not. */
+fun howInfo(how: String, enabled: Boolean): InfoStat? {
+    if (how.isBlank()) return null
+    return InfoStat(if (enabled) "PLAYS" else "STATUS", how.replaceFirstChar(Char::uppercaseChar))
 }

@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -33,7 +31,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,8 +38,8 @@ import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.ui.PAGE_EDGE
 import com.garulf.overwatch.ui.PageBackground
-import com.garulf.overwatch.ui.StatColumn
-import com.garulf.overwatch.ui.split.SPLIT_BUTTON_HEIGHT
+import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.InfoItem
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.play.formatRemaining
@@ -51,10 +48,9 @@ import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.ui.TAB_PILL_GAP
 import com.garulf.overwatch.ui.TabPill
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.plex.play.PLEX_CHOICES_TITLE
 import com.garulf.overwatch.ui.split.SplitButtonUi
-import com.garulf.overwatch.ui.split.SplitGear
+import com.garulf.overwatch.ui.split.PlayBar
 import com.garulf.overwatch.ui.split.SplitModalLayer
 import com.garulf.overwatch.plex.play.PlayAction
 import com.garulf.overwatch.plex.play.PlayOption
@@ -135,7 +131,8 @@ fun ShowPage(
                 Column(Modifier.fillMaxSize().background(PageBackground)) {
                     Bar(state, ui, viewModel, playFocus, modals, state.seasons?.let(::countedSeasons) ?: show.childCount) { focusWasInSplitRow = true }
                     if (!state.notFound) {
-                        Column(Modifier.onFocusChanged { if (it.hasFocus) focusWasInSplitRow = false }) {
+                        // Compose re-enters focus by geometry when the split row vanishes; that landing must not cancel the move below.
+                        Column(Modifier.onFocusChanged { if (it.hasFocus && ui != null) focusWasInSplitRow = false }) {
                             Seasons(state, firstSeasonFocus, viewModel::selectSeason)
                             Episodes(state, imageLoader, rowState, restoreKey, restoreFocus, firstEpisodeFocus, now()) {
                                 restoreKey = it.ratingKey
@@ -169,37 +166,11 @@ fun ShowPage(
 
 @Composable
 private fun Bar(state: ShowUiState, ui: SplitButtonUi<PlayOption, PlayAction>?, viewModel: ShowViewModel, playFocus: FocusRequester, modals: SplitModalState, seasonCount: Int?, onFocusIn: () -> Unit) {
-    val model = state.model
     val next = state.nextUp
-    Row(
-        Modifier
-            .zIndex(1f)
-            .fillMaxWidth()
-            .padding(start = PAGE_EDGE, end = PAGE_EDGE, top = 14.dp)
-            .onFocusChanged { if (it.hasFocus) onFocusIn() },
-        horizontalArrangement = Arrangement.spacedBy(28.dp),
-    ) {
-        if (model != null) {
-            Column {
-                SplitPlayButton(
-                    model = model,
-                    onPlay = viewModel::play,
-                    modals = modals,
-                    modifier = Modifier.focusRequester(playFocus),
-                )
-                Text(model.how, color = OverwatchColors.Muted, fontSize = 8.sp, modifier = Modifier.padding(top = 4.dp))
-            }
-        }
-        Row(
-            Modifier.height(SPLIT_BUTTON_HEIGHT),
-            horizontalArrangement = Arrangement.spacedBy(28.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatColumn("SEASONS", seasonCount?.takeIf { it > 0 }?.toString())
-            StatColumn("EPISODES", state.show?.leafCount?.takeIf { it > 0 }?.toString())
-            if (next != null) StatColumn("NEXT UP", nextUpStat(next))
-        }
-        if (ui != null) SplitGear(ui, modals)
+    PlayBar(ui, state.model?.how, viewModel::play, modals, playFocus, Modifier.onFocusChanged { if (it.hasFocus) onFocusIn() }) {
+        InfoItem("SEASONS", seasonCount?.takeIf { it > 0 }?.toString())
+        InfoItem("EPISODES", state.show?.leafCount?.takeIf { it > 0 }?.toString())
+        if (next != null) InfoItem("NEXT UP", nextUpStat(next))
     }
 }
 

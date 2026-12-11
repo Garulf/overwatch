@@ -7,10 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,10 +34,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.garulf.overwatch.ui.LocalProfilePickerOpen
-import com.garulf.overwatch.ui.focusOutline
 import com.garulf.overwatch.ui.modal.ChoiceModal
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -49,6 +44,7 @@ enum class SplitModal { CHOICES, ACTIONS }
 const val SPLIT_GEAR_TAG = "split-gear"
 
 private const val GEAR_TEETH = 8
+private val IconButtonFill = Color(0x24ACB2C9)
 
 @Stable
 class SplitModalState {
@@ -88,33 +84,30 @@ fun GearButton(modals: SplitModalState, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier
-            .width(SPLIT_BUTTON_HEIGHT)
-            .fillMaxHeight()
-            .zIndex(if (focused) 1f else 0f)
+            .size(SPLIT_BUTTON_HEIGHT)
             .focusRequester(modals.gearFocus)
             .onFocusChanged { focused = it.isFocused }
-            .focusOutline(focused)
-            .background(OverwatchColors.Segment, RoundedCornerShape(2.dp))
+            .background(if (focused) Color.White else IconButtonFill, RoundedCornerShape(SPLIT_CORNER))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { modals.open(SplitModal.ACTIONS) }
             .semantics { contentDescription = "Options" }
             .testTag(SPLIT_GEAR_TAG),
         contentAlignment = Alignment.Center,
     ) {
-        GearGlyph(Modifier.size(18.dp))
+        GearGlyph(if (focused) SplitIconFocused else Color.White, Modifier.size(18.dp))
     }
 }
 
 @Composable
-private fun GearGlyph(modifier: Modifier) {
+private fun GearGlyph(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val center = Offset(size.width / 2f, size.height / 2f)
         val stroke = size.width / 9f
         val body = size.width * 0.31f
-        drawCircle(Color.White, radius = body, center = center, style = Stroke(stroke))
+        drawCircle(color, radius = body, center = center, style = Stroke(stroke))
         repeat(GEAR_TEETH) { tooth ->
             val angle = Math.PI * 2 * tooth / GEAR_TEETH
             val dir = Offset(cos(angle).toFloat(), sin(angle).toFloat())
-            drawLine(Color.White, center + dir * (body + stroke / 2f), center + dir * (size.width / 2f - stroke / 2f), stroke * 1.2f, StrokeCap.Butt)
+            drawLine(color, center + dir * (body + stroke / 2f), center + dir * (size.width / 2f - stroke / 2f), stroke * 1.2f, StrokeCap.Butt)
         }
     }
 }
@@ -123,7 +116,7 @@ private fun GearGlyph(modifier: Modifier) {
 fun <P, A> RowScope.SplitGear(ui: SplitButtonUi<P, A>, modals: SplitModalState) {
     if (ui.actionGroups().isEmpty()) return
     Spacer(Modifier.weight(1f))
-    GearButton(modals, Modifier.height(SPLIT_BUTTON_HEIGHT))
+    GearButton(modals)
 }
 
 @Composable
