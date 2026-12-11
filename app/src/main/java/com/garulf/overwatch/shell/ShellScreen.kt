@@ -102,7 +102,9 @@ fun ShellScreen(
             val pageKeys = state.pages.mapIndexed { index, page -> "$index:$page" }
             if (topPage == null) {
                 stateHolder.SaveableStateProvider(state.section.name) {
-                    SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library, games, youtube, household)
+                    CompositionLocalProvider(LocalLowEffects provides lowEffects) {
+                        SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library, games, youtube, household)
+                    }
                 }
             } else {
                 stateHolder.SaveableStateProvider(pageKeys.last()) { page(topPage) }

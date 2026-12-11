@@ -16,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
@@ -28,7 +27,9 @@ import androidx.tv.material3.Text
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import com.garulf.overwatch.ui.ProgressBar
-import com.garulf.overwatch.ui.focusOutline
+import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.art.rememberArtGlow
+import com.garulf.overwatch.ui.capsuleFocus
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexItem
@@ -40,7 +41,6 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private val CARD_WIDTH = 190.dp
 private val CARD_HEIGHT = 107.dp
-private const val FOCUSED_SCALE = 1.03f
 
 fun continueTag(ratingKey: String) = "continue-$ratingKey"
 
@@ -59,11 +59,12 @@ fun ContinueCard(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val art = widePath(item)?.let { PlexArt(it, PlexArtSizes.WIDE) }
+    val glow = rememberArtGlow(art, imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     Column(
         modifier
             .testTag(continueTag(item.ratingKey))
             .width(CARD_WIDTH)
-            .scale(if (focused) FOCUSED_SCALE else 1f)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
@@ -78,9 +79,9 @@ fun ContinueCard(
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.1.sp,
         )
-        Box(Modifier.size(CARD_WIDTH, CARD_HEIGHT).focusOutline(focused).clip(RectangleShape).background(OverwatchColors.Card)) {
+        Box(Modifier.size(CARD_WIDTH, CARD_HEIGHT).capsuleFocus(focused, glow).clip(RectangleShape).background(OverwatchColors.Card)) {
             AsyncImage(
-                model = widePath(item)?.let { PlexArt(it, PlexArtSizes.WIDE) },
+                model = art,
                 contentDescription = null,
                 imageLoader = imageLoader,
                 contentScale = ContentScale.Crop,

@@ -73,17 +73,23 @@ private fun erf(x: Float): Float {
 }
 
 internal fun CacheDrawScope.shadowPainter(shadow: RectShadow): DrawScope.() -> Unit {
+    val painter = fadingShadowPainter(shadow)
+    return { painter(1f) }
+}
+
+/** Like [shadowPainter], with the opacity chosen at draw time so a fade needs no new brushes. */
+internal fun CacheDrawScope.fadingShadowPainter(shadow: RectShadow): DrawScope.(alpha: Float) -> Unit {
     val slices = shadowSlices(
         size = size,
         blurRadius = shadow.blurRadius.toPx(),
         spread = shadow.spread.toPx(),
         offset = Offset(shadow.offset.x.toPx(), shadow.offset.y.toPx()),
     )
-    if (slices.reach == 0f) return { drawRect(shadow.color, slices.shape.topLeft, slices.shape.size) }
+    if (slices.reach == 0f) return { alpha -> drawRect(shadow.color, slices.shape.topLeft, slices.shape.size, alpha = alpha) }
     return slicedShadow(slices, shadow.color)
 }
 
-private fun slicedShadow(slices: ShadowSlices, color: Color): DrawScope.() -> Unit {
+private fun slicedShadow(slices: ShadowSlices, color: Color): DrawScope.(alpha: Float) -> Unit {
     val shape = slices.shape
     val outer = slices.outer
     val core = slices.core
@@ -122,10 +128,11 @@ private fun slicedShadow(slices: ShadowSlices, color: Color): DrawScope.() -> Un
         Rect(outer.left, core.top, core.left, core.bottom) to left,
         Rect(core.right, core.top, outer.right, core.bottom) to right,
     )
-    return {
-        if (!core.isEmpty) drawRect(color, core.topLeft, core.size)
-        (edges + corners).forEach { (area, brush) ->
-            if (!area.isEmpty) drawRect(brush, area.topLeft, area.size)
+    val pieces = edges + corners
+    return { alpha ->
+        if (!core.isEmpty) drawRect(color, core.topLeft, core.size, alpha = alpha)
+        pieces.forEach { (area, brush) ->
+            if (!area.isEmpty) drawRect(brush, area.topLeft, area.size, alpha = alpha)
         }
     }
 }

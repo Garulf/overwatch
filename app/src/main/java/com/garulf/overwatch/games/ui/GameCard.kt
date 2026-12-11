@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,24 +14,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.StreamTarget
-import com.garulf.overwatch.ui.focusOutline
+import com.garulf.overwatch.ui.CapsuleBadge
+import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.art.rememberArtGlow
+import com.garulf.overwatch.ui.CAPSULE_BADGE_INSET
+import com.garulf.overwatch.ui.capsuleFocus
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 const val GAME_ASPECT = 1.5f
-private const val FOCUSED_SCALE = 1.05f
 
 fun gameTag(key: String) = "game-$key"
 
@@ -47,12 +43,12 @@ fun GameCard(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val glow = rememberArtGlow(entry.capsuleModel(hostId.orEmpty()), imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     Box(
         modifier
             .testTag(gameTag(entry.key))
             .size(width, width * GAME_ASPECT)
-            .scale(if (focused) FOCUSED_SCALE else 1f)
-            .focusOutline(focused)
+            .capsuleFocus(focused, glow)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
@@ -62,20 +58,8 @@ fun GameCard(
             .clickable(interactionSource = null, indication = null, onClick = onClick),
     ) {
         GameCapsuleArt(entry, imageLoader, Modifier.fillMaxSize(), hostId = hostId.orEmpty())
-        if (entry.target is StreamTarget.PerGame) PcBadge(Modifier.align(Alignment.BottomStart).padding(4.dp))
+        if (focused && entry.target is StreamTarget.PerGame) {
+            CapsuleBadge("PC", OverwatchColors.AccentLight, Modifier.align(Alignment.BottomEnd).padding(CAPSULE_BADGE_INSET))
+        }
     }
-}
-
-@Composable
-private fun PcBadge(modifier: Modifier) {
-    Text(
-        text = "PC",
-        color = OverwatchColors.AccentLight,
-        fontSize = 5.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = 0.1.sp,
-        modifier = modifier
-            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(2.dp))
-            .padding(horizontal = 3.dp, vertical = 2.dp),
-    )
 }

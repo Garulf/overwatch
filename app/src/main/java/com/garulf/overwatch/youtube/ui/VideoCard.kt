@@ -15,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -25,12 +24,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.ImageLoader
-import com.garulf.overwatch.ui.focusOutline
+import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.art.rememberArtGlow
+import com.garulf.overwatch.ui.capsuleDecor
+import com.garulf.overwatch.ui.capsuleScale
+import com.garulf.overwatch.ui.rememberCapsuleFocus
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.youtube.ThumbKind
+import com.garulf.overwatch.youtube.YouTubeThumb
 import com.garulf.overwatch.youtube.itemKey
 
-private const val FOCUSED_SCALE = 1.05f
 private const val ART_ASPECT = 16f / 9f
 private val PANEL_HEIGHT = 46.dp
 
@@ -47,11 +50,13 @@ fun VideoCard(
 ) {
     val video = card.video
     var focused by remember { mutableStateOf(false) }
+    val focus = rememberCapsuleFocus(focused)
+    val glow = rememberArtGlow(YouTubeThumb(video.videoId, ThumbKind.CARD), imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     Column(
         modifier
             .testTag(videoTag(video.videoId))
             .width(width)
-            .scale(if (focused) FOCUSED_SCALE else 1f)
+            .capsuleScale(focus)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
@@ -70,7 +75,7 @@ fun VideoCard(
             kind = ThumbKind.CARD,
             contentDescription = video.title,
             imageLoader = imageLoader,
-            modifier = Modifier.fillMaxWidth().aspectRatio(ART_ASPECT).focusOutline(focused),
+            modifier = Modifier.fillMaxWidth().aspectRatio(ART_ASPECT).capsuleDecor(focus, focused, glow),
         )
         Column(
             Modifier

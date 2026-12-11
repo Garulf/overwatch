@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,7 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -36,11 +34,15 @@ import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.posterPath
 import com.garulf.overwatch.ui.ProgressBar
-import com.garulf.overwatch.ui.focusOutline
+import com.garulf.overwatch.ui.CAPSULE_BADGE_INSET
+import com.garulf.overwatch.ui.CapsuleBadge
+import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.art.rememberArtGlow
+import com.garulf.overwatch.ui.capsuleFocus
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 const val POSTER_ASPECT = 1.5f
-private const val FOCUSED_SCALE = 1.05f
+private val PlexYellow = Color(0xFFFFCD5E)
 
 fun posterTag(ratingKey: String) = "poster-$ratingKey"
 
@@ -54,12 +56,13 @@ fun PosterCard(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val art = posterPath(item)?.let { PlexArt(it, PlexArtSizes.POSTER) }
+    val glow = rememberArtGlow(art, imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     Box(
         modifier
             .testTag(posterTag(item.ratingKey))
             .size(width, width * POSTER_ASPECT)
-            .scale(if (focused) FOCUSED_SCALE else 1f)
-            .focusOutline(focused)
+            .capsuleFocus(focused, glow)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
@@ -69,15 +72,15 @@ fun PosterCard(
             .clickable(interactionSource = null, indication = null, onClick = onClick),
     ) {
         AsyncImage(
-            model = posterPath(item)?.let { PlexArt(it, PlexArtSizes.POSTER) },
+            model = art,
             contentDescription = null,
             imageLoader = imageLoader,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxHeight().fillMaxWidth(),
         )
-        PlexBadge(Modifier.align(Alignment.TopEnd).padding(4.dp))
         if (isWatched(item)) WatchedCheck(Modifier.align(Alignment.TopStart).padding(4.dp))
         ProgressBar(progressOf(item), Modifier.align(Alignment.BottomStart))
+        if (focused) CapsuleBadge("PLEX", PlexYellow, Modifier.align(Alignment.BottomEnd).padding(CAPSULE_BADGE_INSET))
     }
 }
 
@@ -85,20 +88,6 @@ fun progressOf(item: PlexItem): Float {
     val duration = item.durationMs ?: return 0f
     if (duration <= 0 || item.viewOffsetMs <= 0) return 0f
     return (item.viewOffsetMs.toFloat() / duration).coerceIn(0f, 1f)
-}
-
-@Composable
-private fun PlexBadge(modifier: Modifier) {
-    Text(
-        text = "PLEX",
-        color = Color(0xFFFFCD5E),
-        fontSize = 5.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = 0.1.sp,
-        modifier = modifier
-            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(2.dp))
-            .padding(horizontal = 3.dp, vertical = 2.dp),
-    )
 }
 
 @Composable
