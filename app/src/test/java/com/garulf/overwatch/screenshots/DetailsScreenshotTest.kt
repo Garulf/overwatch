@@ -34,6 +34,7 @@ import com.garulf.overwatch.plex.ui.ShowPage
 import com.garulf.overwatch.plex.ui.ShowViewModel
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.ui.footer.WithFooter
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.Instant
 import org.junit.Rule
@@ -270,7 +271,7 @@ class DetailsScreenshotTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val viewModel = ShowViewModel("5", profile, library, FakePlayDefaults(), handoff, FULL_CAPS)
         compose.setContent {
-            OverwatchTheme { ShowPage(viewModel, fakeImageLoader(context, art), onOpenPage = {}, now = { NOW }) }
+            OverwatchTheme { WithFooter { ShowPage(viewModel, fakeImageLoader(context, art), onOpenPage = {}, now = { NOW }) } }
         }
         settle()
         focus(SPLIT_MAIN_TAG)
@@ -304,7 +305,7 @@ class DetailsScreenshotTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val viewModel = DetailsViewModel("101", profile, library, FakePlayDefaults(), handoff, FULL_CAPS)
         compose.setContent {
-            OverwatchTheme { DetailsPage(viewModel, fakeImageLoader(context, art), now = { Instant.ofEpochMilli(NOW) }) }
+            OverwatchTheme { WithFooter { DetailsPage(viewModel, fakeImageLoader(context, art), now = { Instant.ofEpochMilli(NOW) }) } }
         }
         settle()
     }

@@ -1,5 +1,6 @@
 package com.garulf.overwatch.games.ui
 
+import com.garulf.overwatch.ui.footer.WithFooter
 import android.app.Application
 import android.view.View
 import androidx.compose.ui.input.key.Key
@@ -57,7 +58,7 @@ class GamesScreenFocusTest {
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent {
             OverwatchTheme {
-                GamesScreen(viewModel, loader, overlayOpen = false, onOpenMenu = {}, onOpenPage = {}, onSetUpSteam = {})
+                WithFooter { GamesScreen(viewModel, loader, overlayOpen = false, onOpenMenu = {}, onOpenPage = {}, onSetUpSteam = {}) }
             }
         }
         compose.waitForIdle()
@@ -136,5 +137,15 @@ class GamesScreenFocusTest {
         press(Key.DirectionUp)
         compose.onNodeWithText(GameFilter.RECENT.label).assertIsFocused()
         assertEquals(GameFilter.RECENT, viewModel.state.value.filter)
+    }
+
+    @Test
+    fun gamesOfferSearchAndOpenAFocusedCard() {
+        render()
+        compose.onNodeWithText("SEARCH").assertExists()
+        compose.onNodeWithTag(gameTag("steam:620")).requestFocus()
+        compose.waitForIdle()
+        compose.onNodeWithText("OPEN").assertExists()
+        compose.onNodeWithText("OPTIONS").assertDoesNotExist()
     }
 }

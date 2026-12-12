@@ -45,11 +45,15 @@ import com.garulf.overwatch.ui.TAB_PILL_HEIGHT
 import com.garulf.overwatch.ui.TabPill
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.footerHints
 import kotlinx.coroutines.flow.StateFlow
 
 const val LOWER_BAND_TAG = "lower-band"
 
 fun bandPillTag(tab: BandTab) = "band-pill-${tab.name}"
+
+private val PillHint = FooterHint.ok("Select")
 
 fun bandCardTag(key: String) = "band-card-$key"
 
@@ -167,6 +171,7 @@ private fun PillRow(
         modifier = Modifier
             .fillMaxWidth()
             .onFocusChanged { focused.value = it.hasFocus }
+            .footerHints(PillHint)
             .focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(TAB_PILL_GAP, Alignment.CenterHorizontally),
     ) {

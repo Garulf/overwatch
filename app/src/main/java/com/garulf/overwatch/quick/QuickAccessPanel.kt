@@ -67,9 +67,9 @@ import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.home.stroke
 import com.garulf.overwatch.notify.Notice
 import com.garulf.overwatch.shell.QuickTab
-import com.garulf.overwatch.ui.FOOTER_HEIGHT
+import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
 import com.garulf.overwatch.ui.LocalLowEffects
-import com.garulf.overwatch.ui.MENU_TOP_INSET
+import com.garulf.overwatch.ui.footer.MENU_TOP_INSET
 import com.garulf.overwatch.ui.focusFlash
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors

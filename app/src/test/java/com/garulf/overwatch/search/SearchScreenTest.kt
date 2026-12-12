@@ -5,6 +5,10 @@ import android.view.View
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -21,13 +25,19 @@ import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.play.plexItem
 import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.shell.ShellEvent
+import com.garulf.overwatch.shell.ShellScreen
+import com.garulf.overwatch.shell.ShellViewModel
+import com.garulf.overwatch.ui.footer.FOOTER_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.YouTubeVideo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,12 +61,12 @@ class SearchScreenTest {
         compose.runOnUiThread { viewModel.viewModelScope.cancel() }
     }
 
-    private fun render(query: String) {
+    private fun render(query: String, apps: List<LaunchableApp> = listOf(plexApp), inShell: Boolean = false) {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
         viewModel = SearchViewModel(
-            apps = MutableStateFlow(listOf(plexApp)),
+            apps = MutableStateFlow(apps),
             movies = MutableStateFlow(listOf(movie)),
             shows = MutableStateFlow(emptyList()),
             games = MutableStateFlow(emptyList()),
@@ -66,7 +76,19 @@ class SearchScreenTest {
             videos = MutableStateFlow(listOf(video)),
         )
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
-        compose.setContent { OverwatchTheme { SearchScreen(viewModel, loader) } }
+        val shell = ShellViewModel(flowOf(false)).apply { dispatch(ShellEvent.OpenSearch) }
+        compose.setContent {
+            OverwatchTheme {
+                if (inShell) {
+                    ShellScreen(
+                        viewModel = shell, home = {}, apps = {}, settings = {}, quickAccess = {}, power = {},
+                        search = { SearchScreen(viewModel, loader) },
+                    )
+                } else {
+                    SearchScreen(viewModel, loader)
+                }
+            }
+        }
         compose.runOnUiThread { viewModel.setQuery(query) }
         compose.waitForIdle()
     }
@@ -125,5 +147,32 @@ class SearchScreenTest {
         press(Key.DirectionUp)
         compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).assertIsFocused()
         compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).assertIsSelected()
+    }
+
+    @Test
+    fun movingDownTheResultsKeepsTheFocusedTileAboveTheFooter() {
+        val tools = (1..RESULT_COUNT).map { LaunchableApp("pkg.tool$it", "Main", "Plex Tool $it", isLeanback = true) }
+        render("plex tool", apps = tools, inShell = true)
+        compose.onNode(hasSetTextAction()).requestFocus()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        val footerTop = compose.onNodeWithTag(FOOTER_TAG).getBoundsInRoot().top
+        var moves = 0
+        while (moves < MAX_MOVES) {
+            val focused = compose.onNode(isFocused()).getBoundsInRoot()
+            assertTrue("focused tile ends at ${focused.bottom}, the footer starts at $footerTop", focused.bottom <= footerTop)
+            val before = focusedTag()
+            press(Key.DirectionDown)
+            if (focusedTag() == before) break
+            moves++
+        }
+        assertTrue("focus moved down only $moves times", moves > 3)
+    }
+
+    private fun focusedTag() = compose.onNode(isFocused()).fetchSemanticsNode().config.getOrNull(SemanticsProperties.TestTag)
+
+    private companion object {
+        const val RESULT_COUNT = 48
+        const val MAX_MOVES = 12
     }
 }

@@ -30,6 +30,7 @@ import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.ui.footer.WithFooter
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -153,7 +154,7 @@ class GridsScreenshotTest {
 
     private fun render(content: @androidx.compose.runtime.Composable () -> Unit) {
         leaveTouchMode()
-        compose.setContent { OverwatchTheme { Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) { content() } } }
+        compose.setContent { OverwatchTheme { WithFooter { Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) { content() } } } }
         settle()
     }
 

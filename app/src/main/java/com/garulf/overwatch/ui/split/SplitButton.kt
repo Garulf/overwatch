@@ -35,6 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.footer.FooterButton
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 val SPLIT_BUTTON_HEIGHT = 36.dp
@@ -101,6 +104,7 @@ private fun MainSegment(ui: SplitButtonUi<*, *>, focusRequester: FocusRequester,
             .widthIn(min = SPLIT_MAIN_MIN_WIDTH)
             .fillMaxHeight()
             .focusRequester(focusRequester)
+            .footerHints(if (ui.enabled) FooterHint.ok(ui.label) else FooterHint.hidden(FooterButton.Ok))
             .onFocusChanged { focused = it.isFocused }
             .background(mainSegmentFill(ui.tone, ui.enabled, focused), shape)
             .focusShine(focused, shineColor(ui.tone), skip = LocalLowEffects.current || !ui.enabled)

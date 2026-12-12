@@ -1,5 +1,7 @@
 package com.garulf.overwatch.youtube.ui
 
+import androidx.compose.ui.test.onNodeWithText
+import com.garulf.overwatch.ui.footer.WithFooter
 import android.app.Application
 import android.view.View
 import androidx.compose.ui.input.key.Key
@@ -67,7 +69,7 @@ class YouTubeScreenFocusTest {
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent {
             OverwatchTheme {
-                YouTubeScreen(viewModel, loader, overlayOpen = false, onOpenMenu = { menuOpens++ }, onAddChannels = { addChannelTaps++ })
+                WithFooter { YouTubeScreen(viewModel, loader, overlayOpen = false, onOpenMenu = { menuOpens++ }, onAddChannels = { addChannelTaps++ }) }
             }
         }
         compose.waitForIdle()
@@ -170,5 +172,15 @@ class YouTubeScreenFocusTest {
         compose.onNodeWithTag(pillTag(VideoFilter.WEEK)).assertIsSelected()
         press(Key.DirectionLeft)
         assertEquals(VideoFilter.ALL, viewModel.state.value.filter)
+    }
+
+    @Test
+    fun youtubeOffersSearchAndPlaysAFocusedVideo() {
+        render(FakeYouTube(videos))
+        compose.onNodeWithText("SEARCH").assertExists()
+        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).requestFocus()
+        press(Key.DirectionDown)
+        compose.onNodeWithText("PLAY").assertExists()
+        compose.onNodeWithText("OPTIONS").assertDoesNotExist()
     }
 }

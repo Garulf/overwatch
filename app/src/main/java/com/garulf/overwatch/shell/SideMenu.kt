@@ -47,8 +47,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import com.garulf.overwatch.ui.FOOTER_HEIGHT
-import com.garulf.overwatch.ui.MENU_TOP_INSET
+import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
+import com.garulf.overwatch.ui.footer.MENU_TOP_INSET
 import com.garulf.overwatch.ui.focusFlash
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors

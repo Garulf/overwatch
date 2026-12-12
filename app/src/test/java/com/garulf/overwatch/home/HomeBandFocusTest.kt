@@ -1,5 +1,7 @@
 package com.garulf.overwatch.home
 
+import androidx.compose.ui.test.onNodeWithText
+import com.garulf.overwatch.ui.footer.WithFooter
 import android.app.Application
 import android.view.View
 import androidx.compose.foundation.focusGroup
@@ -622,5 +624,23 @@ class HomeBandFocusTest {
             compose.mainClock.advanceTimeBy(250)
             compose.waitForIdle()
         }
+    }
+
+    @Test
+    fun theFooterFollowsTheShelfThePillsAndTheBandCards() {
+        val viewModel = viewModel()
+        setHome { WithFooter { Home(viewModel) } }
+        compose.onNodeWithText("SEARCH").assertExists()
+        compose.onNodeWithText("OPEN").assertExists()
+        compose.onNodeWithText("BACK").assertDoesNotExist()
+
+        press(Key.DirectionDown)
+        pill(BandTab.WHATS_NEW).assertIsFocused()
+        compose.onNodeWithText("SELECT").assertExists()
+        compose.onNodeWithText("BACK").assertExists()
+
+        press(Key.DirectionDown)
+        compose.onNodeWithText("OPEN").assertExists()
+        compose.onNodeWithText("BACK").assertExists()
     }
 }

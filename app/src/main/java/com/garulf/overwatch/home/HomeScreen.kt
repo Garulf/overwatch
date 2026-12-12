@@ -75,6 +75,9 @@ import com.garulf.overwatch.ui.LocalToastLayer
 import com.garulf.overwatch.ui.RectShadow
 import com.garulf.overwatch.ui.TOAST_MOTION_MS
 import com.garulf.overwatch.ui.rectShadow
+import com.garulf.overwatch.ui.footer.FooterButton
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.FooterScreenHints
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.profile.Profile
@@ -221,126 +224,134 @@ fun HomeScreen(
     }
 
     BackHandler(enabled = inBand && !overlayOpen) { capsuleFocus.requestFocusIfAttached() }
-
-    Box(
-        Modifier
-            .fillMaxSize()
-            .focusProperties {
-                onEnter = {
-                    val opener = overlayOpener
-                    val preferred = when {
-                        opener != null -> opener.requestFocusIfAttached()
-                        zone == FocusZone.TOP_BAR -> false
-                        zone == FocusZone.APPS ->
-                            appsFocus.requestFocus() || bandCardFocus.requestFocus() || bandPillFocus.requestFocusIfAttached()
-                        zone == FocusZone.BAND -> bandCardFocus.requestFocus() || bandPillFocus.requestFocusIfAttached()
-                        else -> capsuleFocus.requestFocusIfAttached()
+    FooterScreenHints(homeFooterHints(onTopBar = zone == FocusZone.TOP_BAR, inBand = inBand)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .focusProperties {
+                    onEnter = {
+                        val opener = overlayOpener
+                        val preferred = when {
+                            opener != null -> opener.requestFocusIfAttached()
+                            zone == FocusZone.TOP_BAR -> false
+                            zone == FocusZone.APPS ->
+                                appsFocus.requestFocus() || bandCardFocus.requestFocus() || bandPillFocus.requestFocusIfAttached()
+                            zone == FocusZone.BAND -> bandCardFocus.requestFocus() || bandPillFocus.requestFocusIfAttached()
+                            else -> capsuleFocus.requestFocusIfAttached()
+                        }
+                        if (!preferred && !searchFocus.requestFocusIfAttached()) cancelFocusChange()
                     }
-                    if (!preferred && !searchFocus.requestFocusIfAttached()) cancelFocusChange()
+                }
+                .focusGroup(),
+        ) {
+            Backdrop(art, state.lowEffects)
+            if (shelf != null) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .drawWithContent {
+                            clipRect(top = if (slide > 0.dp) TOP_BAR_HEIGHT.toPx() else 0f) { this@drawWithContent.drawContent() }
+                        }
+                        .offset { IntOffset(0, -slide.roundToPx()) },
+                ) {
+                    Text(
+                        text = "Recent",
+                        style = headingStyle,
+                        modifier = Modifier.offset(x = SHELF_X, y = HEADING_Y).then(shelfFade),
+                    )
+                    RecentShelfRow(
+                        shelf = shelf,
+                        selectedIndex = currentIndex,
+                        onSelect = {
+                            selectedIndex = it
+                            selectedKey = shelf.getOrNull(it)?.itemKey
+                        },
+                        selectedFocus = capsuleFocus,
+                        upFocus = searchFocus,
+                        downFocus = bandPillFocus,
+                        tint = art?.takeIf { it.key == backdropSource?.key }?.glow ?: OverwatchColors.Pill,
+                        imageLoader = imageLoader,
+                        hostId = hostId,
+                        onLaunch = { entry ->
+                            viewModel.open(entry) { returnToFirst = true }
+                        },
+                        onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
+                        onOpenApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
+                        modifier = Modifier
+                            .offset(x = SHELF_X, y = SHELF_Y)
+                            .then(shelfFade)
+                            .onFocusChanged { if (it.hasFocus) zone = FocusZone.SHELF }
+                            .focusGroup(),
+                    )
+                    NowLine(
+                        target = selectedEntry?.let { NowLineTarget(it, SHELF_X + HomeShelf.selectedX(currentIndex)) },
+                        statLine = { viewModel.statLine(it, now) },
+                        modifier = Modifier.offset(y = SHELF_Y + HomeShelf.height + NOW_LINE_GAP).then(shelfFade),
+                    )
+                    LowerBand(
+                        band = viewModel.band,
+                        imageLoader = imageLoader,
+                        pillFocus = bandPillFocus,
+                        cardFocus = bandCardFocus,
+                        upFocus = capsuleFocus,
+                        onOpen = { card -> viewModel.open(card.target) },
+                        isActive = { zone == FocusZone.BAND && !overlayOpenNow },
+                        downFocus = appsDownFocus,
+                        modifier = Modifier
+                            .offset(y = BAND_Y)
+                            .onFocusChanged { if (it.hasFocus) zone = FocusZone.BAND },
+                    )
+                    AppsRow(
+                        apps = viewModel.appsRow,
+                        armed = { appsArmed },
+                        imageLoader = imageLoader,
+                        focus = appsFocus,
+                        onUp = { bandCardFocus.requestFocus() || bandPillFocus.requestFocusIfAttached() },
+                        onOpenApp = { viewModel.openApp(it) },
+                        onOpenAllApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
+                        onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
+                        isActive = { zone == FocusZone.APPS && !overlayOpenNow },
+                        modifier = Modifier
+                            .offset(y = APPS_Y)
+                            .onFocusChanged { if (it.hasFocus) zone = FocusZone.APPS },
+                    )
                 }
             }
-            .focusGroup(),
-    ) {
-        Backdrop(art, state.lowEffects)
-        if (shelf != null) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        clipRect(top = if (slide > 0.dp) TOP_BAR_HEIGHT.toPx() else 0f) { this@drawWithContent.drawContent() }
-                    }
-                    .offset { IntOffset(0, -slide.roundToPx()) },
-            ) {
-                Text(
-                    text = "Recent",
-                    style = headingStyle,
-                    modifier = Modifier.offset(x = SHELF_X, y = HEADING_Y).then(shelfFade),
-                )
-                RecentShelfRow(
-                    shelf = shelf,
-                    selectedIndex = currentIndex,
-                    onSelect = {
-                        selectedIndex = it
-                        selectedKey = shelf.getOrNull(it)?.itemKey
-                    },
-                    selectedFocus = capsuleFocus,
-                    upFocus = searchFocus,
-                    downFocus = bandPillFocus,
-                    tint = art?.takeIf { it.key == backdropSource?.key }?.glow ?: OverwatchColors.Pill,
-                    imageLoader = imageLoader,
-                    hostId = hostId,
-                    onLaunch = { entry ->
-                        viewModel.open(entry) { returnToFirst = true }
-                    },
-                    onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
-                    onOpenApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
-                    modifier = Modifier
-                        .offset(x = SHELF_X, y = SHELF_Y)
-                        .then(shelfFade)
-                        .onFocusChanged { if (it.hasFocus) zone = FocusZone.SHELF }
-                        .focusGroup(),
-                )
-                NowLine(
-                    target = selectedEntry?.let { NowLineTarget(it, SHELF_X + HomeShelf.selectedX(currentIndex)) },
-                    statLine = { viewModel.statLine(it, now) },
-                    modifier = Modifier.offset(y = SHELF_Y + HomeShelf.height + NOW_LINE_GAP).then(shelfFade),
-                )
-                LowerBand(
-                    band = viewModel.band,
-                    imageLoader = imageLoader,
-                    pillFocus = bandPillFocus,
-                    cardFocus = bandCardFocus,
-                    upFocus = capsuleFocus,
-                    onOpen = { card -> viewModel.open(card.target) },
-                    isActive = { zone == FocusZone.BAND && !overlayOpenNow },
-                    downFocus = appsDownFocus,
-                    modifier = Modifier
-                        .offset(y = BAND_Y)
-                        .onFocusChanged { if (it.hasFocus) zone = FocusZone.BAND },
-                )
-                AppsRow(
-                    apps = viewModel.appsRow,
-                    armed = { appsArmed },
-                    imageLoader = imageLoader,
-                    focus = appsFocus,
-                    onUp = { bandCardFocus.requestFocus() || bandPillFocus.requestFocusIfAttached() },
-                    onOpenApp = { viewModel.openApp(it) },
-                    onOpenAllApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
-                    onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
-                    isActive = { zone == FocusZone.APPS && !overlayOpenNow },
-                    modifier = Modifier
-                        .offset(y = APPS_Y)
-                        .onFocusChanged { if (it.hasFocus) zone = FocusZone.APPS },
-                )
-            }
+            TopBar(
+                weather = state.weather,
+                network = networkKind,
+                now = now,
+                searchFocus = searchFocus,
+                focusable = shelf != null,
+                notificationsFocus = notificationsFocus,
+                weatherFocus = weatherFocus,
+                downFocus = capsuleFocus,
+                onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
+                onSearch = { openFromTopBar(searchFocus, ShellEvent.OpenSearch) },
+                onNotifications = {
+                    openFromTopBar(notificationsFocus, ShellEvent.OpenQuickAccess(QuickTab.NOTIFICATIONS))
+                },
+                onWeather = { openFromTopBar(weatherFocus, ShellEvent.OpenQuickAccess(QuickTab.WEATHER)) },
+                badgeCount = noticeCount,
+                profile = profile,
+                profileFocus = profileFocus,
+                onProfiles = {
+                    overlayOpener = profileFocus
+                    onOpenProfiles()
+                },
+                modifier = Modifier.onFocusChanged { if (it.hasFocus) zone = FocusZone.TOP_BAR },
+            )
+            MessageBar(state.message, Modifier.align(Alignment.BottomEnd))
         }
-        TopBar(
-            weather = state.weather,
-            network = networkKind,
-            now = now,
-            searchFocus = searchFocus,
-            focusable = shelf != null,
-            notificationsFocus = notificationsFocus,
-            weatherFocus = weatherFocus,
-            downFocus = capsuleFocus,
-            onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
-            onSearch = { openFromTopBar(searchFocus, ShellEvent.OpenSearch) },
-            onNotifications = {
-                openFromTopBar(notificationsFocus, ShellEvent.OpenQuickAccess(QuickTab.NOTIFICATIONS))
-            },
-            onWeather = { openFromTopBar(weatherFocus, ShellEvent.OpenQuickAccess(QuickTab.WEATHER)) },
-            badgeCount = noticeCount,
-            profile = profile,
-            profileFocus = profileFocus,
-            onProfiles = {
-                overlayOpener = profileFocus
-                onOpenProfiles()
-            },
-            modifier = Modifier.onFocusChanged { if (it.hasFocus) zone = FocusZone.TOP_BAR },
-        )
-        MessageBar(state.message, Modifier.align(Alignment.BottomEnd))
     }
 }
+
+/** Back only does something in the band or the apps row, where it returns to the shelf; Home's root is the end of the Back stack. */
+internal fun homeFooterHints(onTopBar: Boolean, inBand: Boolean): List<FooterHint> = listOf(
+    FooterHint.search(),
+    FooterHint.ok(if (onTopBar) "Select" else "Open"),
+    if (inBand) FooterHint.back("Back") else FooterHint.hidden(FooterButton.Back),
+)
 
 /** The index of the keyed item after a reorder or removal; a removed key falls back to the clamped old index. */
 internal fun resolveSelectedIndex(shelf: List<ShelfItem>, key: String?, fallbackIndex: Int): Int {

@@ -36,8 +36,8 @@ import com.garulf.overwatch.backup.share.ShareSession
 import com.garulf.overwatch.backup.share.ShareStatus
 import com.garulf.overwatch.backup.share.newShareCode
 import com.garulf.overwatch.backup.share.qrBitmap
-import com.garulf.overwatch.ui.BackHint
-import com.garulf.overwatch.ui.FooterHints
+import com.garulf.overwatch.ui.footer.FooterButton
+import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -212,12 +212,14 @@ private suspend fun applyUpload(session: ShareSession, actions: ShareActions, de
 private fun statusColor(status: ShareStatus) =
     if (status == ShareStatus.STOPPED) OverwatchColors.MenuIdle else OverwatchColors.StatGreen
 
+private val ShareFooterHints = listOf(FooterHint.hidden(FooterButton.Ok), FooterHint.back("Back"))
+
 @Composable
 private fun ShareFrame(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     SettingsDialogFrame(
         title = "Share over network",
         onDismiss = onClose,
-        screenFooter = { FooterHints(listOf(BackHint), Modifier.align(Alignment.BottomCenter)) },
+        footerHints = ShareFooterHints,
     ) {
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocusIfAttached() }

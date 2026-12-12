@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -42,6 +41,10 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.modal.MenuScrim
 import com.garulf.overwatch.ui.modal.menuFade
 import com.garulf.overwatch.ui.modal.rememberMenuFade
+import com.garulf.overwatch.ui.footer.DialogFooter
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.FooterLevel
+import com.garulf.overwatch.ui.footer.FooterScreenHints
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.sound.ModalSound
 import com.garulf.overwatch.ui.sound.uiSoundKeys
@@ -67,19 +70,25 @@ enum class DialogRole { PRIMARY, SECONDARY, DESTRUCTIVE }
 @Composable
 internal fun SettingsOverlay(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, scrimAlpha = 0f)) {
-        Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) { content() }
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) { content() }
+            DialogFooter(Modifier.align(Alignment.BottomCenter))
+        }
     }
 }
+
+private val DialogFooterHints = listOf(FooterHint.back("Cancel"))
 
 @Composable
 internal fun SettingsDialogFrame(
     title: String,
     onDismiss: () -> Unit,
-    screenFooter: @Composable BoxScope.() -> Unit = {},
+    footerHints: List<FooterHint> = DialogFooterHints,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     SettingsOverlay(onDismiss) {
         ModalSound()
+        FooterScreenHints(footerHints, FooterLevel.Modal)
         val fade = rememberMenuFade()
         Box(Modifier.fillMaxSize().background(MenuScrim), contentAlignment = Alignment.Center) {
             Column(
@@ -96,7 +105,6 @@ internal fun SettingsDialogFrame(
                 Spacer(Modifier.height(TitleGap))
                 body()
             }
-            screenFooter()
         }
     }
 }

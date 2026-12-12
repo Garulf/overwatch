@@ -36,8 +36,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
+
+private val EditHint = FooterHint.ok("Edit")
 
 /**
  * The typed text lives in plain remembered state, never saved state, so it does not
@@ -100,6 +104,7 @@ private fun EntryField(text: String, onTextChange: (String) -> Unit, secret: Boo
             .settingsFieldSpacing()
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
+            .footerHints(EditHint)
             .onPreviewKeyEvent { event ->
                 val isKeyDown = event.type == KeyEventType.KeyDown
                 when (event.key) {

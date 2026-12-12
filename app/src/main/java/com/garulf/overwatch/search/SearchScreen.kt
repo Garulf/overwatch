@@ -81,6 +81,7 @@ import com.garulf.overwatch.ui.SearchTile
 import com.garulf.overwatch.ui.TabContent
 import com.garulf.overwatch.ui.capsuleDecor
 import com.garulf.overwatch.ui.capsuleScale
+import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
 import com.garulf.overwatch.ui.libraryBackground
 import com.garulf.overwatch.ui.rememberCapsuleFocus
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -132,7 +133,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
         fieldFocus.requestFocusIfAttached()
     }
 
-    Box(Modifier.fillMaxSize().libraryBackground()) {
+    Box(Modifier.fillMaxSize().libraryBackground().padding(bottom = FOOTER_HEIGHT)) {
         Column(Modifier.fillMaxSize()) {
             SearchField(
                 query = query,

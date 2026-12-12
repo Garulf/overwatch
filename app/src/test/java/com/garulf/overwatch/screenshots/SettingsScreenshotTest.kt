@@ -46,6 +46,7 @@ import com.garulf.overwatch.youtube.oauth.YouTubeSignInState
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.ui.footer.WithFooter
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
@@ -213,7 +214,7 @@ class SettingsScreenshotTest {
     }
 
     private fun render(content: @Composable () -> Unit) {
-        compose.setContent { OverwatchTheme { Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) { content() } } }
+        compose.setContent { OverwatchTheme { WithFooter { Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) { content() } } } }
         settle()
     }
 
