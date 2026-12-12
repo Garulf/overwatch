@@ -1,5 +1,6 @@
 package com.garulf.overwatch.games.ui
 
+import com.garulf.overwatch.games.ArtPin
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.isBigPictureApp
 import com.garulf.overwatch.gamestream.HostState
@@ -18,9 +19,10 @@ fun formatPlayTime(minutes: Int): String? = when {
     else -> "${hoursOf(minutes).toPlainString()} hours"
 }
 
-/** What a typed Steam app id means: nothing typed clears the pin, digits pin it, anything else is refused. */
+/** What a typed Steam app id means: nothing typed is the automatic match, 0 is no art, digits pin an app, anything else is refused. */
 sealed interface SteamIdInput {
     data object Clear : SteamIdInput
+    data object None : SteamIdInput
     data class Pin(val appId: Int) : SteamIdInput
     data object Invalid : SteamIdInput
 }
@@ -28,8 +30,8 @@ sealed interface SteamIdInput {
 fun parseSteamIdInput(text: String): SteamIdInput {
     val trimmed = text.trim()
     if (trimmed.isEmpty()) return SteamIdInput.Clear
-    val id = trimmed.takeIf { it.all(Char::isDigit) }?.toIntOrNull()?.takeIf { it > 0 }
-    return id?.let(SteamIdInput::Pin) ?: SteamIdInput.Invalid
+    val id = trimmed.takeIf { it.all(Char::isDigit) }?.toIntOrNull() ?: return SteamIdInput.Invalid
+    return if (id == 0) SteamIdInput.None else SteamIdInput.Pin(id)
 }
 
 private const val NONE = "None"
@@ -59,12 +61,13 @@ fun lastPlayedStat(game: SteamGame?, now: Instant, zone: ZoneId): String? =
     game?.lastPlayedAt?.let { formatStatDate(it, now, zone) }
 
 /** The art-id field for a host app Steam did not match by name; owned games already know their id. */
-fun steamArtField(entry: GameEntry, pin: (Int?) -> Unit): SteamArtField? =
+fun steamArtField(entry: GameEntry, pin: (ArtPin) -> Unit): SteamArtField? =
     if (entry.hostApp == null || entry.steam != null || isBigPictureApp(entry.hostApp)) null
     else SteamArtField(entry.artAppId?.toString().orEmpty()) { input ->
         when (input) {
-            SteamIdInput.Clear -> pin(null)
-            is SteamIdInput.Pin -> pin(input.appId)
+            SteamIdInput.Clear -> pin(ArtPin.Automatic)
+            SteamIdInput.None -> pin(ArtPin.NoArt)
+            is SteamIdInput.Pin -> pin(ArtPin.App(input.appId))
             SteamIdInput.Invalid -> Unit
         }
     }

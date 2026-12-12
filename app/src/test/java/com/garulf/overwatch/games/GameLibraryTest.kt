@@ -61,9 +61,12 @@ private class FakeArtMatches : ArtMatches {
     val resolved = mutableListOf<Collection<String>>()
     override val matches: Flow<Map<String, Int>> = known
     override suspend fun resolve(titles: Collection<String>) { resolved += titles }
-    override suspend fun setOverride(title: String, steamAppId: Int?) {
+    override suspend fun setOverride(title: String, pin: ArtPin) {
         val key = normalizeTitle(title)
-        known.value = if (steamAppId == null) known.value - key else known.value + (key to steamAppId)
+        known.value = when (pin) {
+            is ArtPin.App -> known.value + (key to pin.appId)
+            else -> known.value - key
+        }
     }
 }
 
@@ -72,7 +75,7 @@ class GameLibraryTest {
     @Test
     fun onlyHostAppsWithoutAnOwnedGameAreLookedUp() = runTest {
         val art = FakeArtMatches()
-        val host = FakeHost(listOf(HostApp("2", "Portal 2", false), HostApp("3", "Hades", false), bigPicture))
+        val host = FakeHost(listOf(HostApp("2", "Portal 2", false), HostApp("3", "Hades", false), HostApp("4", "Desktop", false), bigPicture))
         GameLibrary(FakeSteam(listOf(portal)), host, artMatches = art).matchHostArt(OWNER_PROFILE)
         assertEquals(listOf(listOf("Hades")), art.resolved)
     }
@@ -89,9 +92,9 @@ class GameLibraryTest {
         val art = FakeArtMatches()
         val library = GameLibrary(FakeSteam(null), FakeHost(listOf(HostApp("3", "Hades", false))), artMatches = art)
         assertNull(library.game("hostapp:hades", OWNER_PROFILE).first()?.artAppId)
-        library.pinSteamApp("Hades", 1145360)
+        library.pinSteamApp("Hades", ArtPin.App(1145360))
         assertEquals(1145360, library.game("hostapp:hades", OWNER_PROFILE).first()?.artAppId)
-        library.pinSteamApp("Hades", null)
+        library.pinSteamApp("Hades", ArtPin.Automatic)
         assertNull(library.game("hostapp:hades", OWNER_PROFILE).first()?.artAppId)
     }
 

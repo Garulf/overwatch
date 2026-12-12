@@ -86,8 +86,13 @@ fun PropertiesPanel(
     }
 }
 
-/** The Steam app whose art stands for a host app Steam did not match by name; [initial] is the id in use, blank for none. */
+/**
+ * The Steam app whose art stands for a host app Steam did not match by name; [initial] is the id in use, blank for none.
+ * A blank field is the automatic match and 0 turns Steam art off.
+ */
 class SteamArtField(val initial: String, val onSave: (SteamIdInput) -> Unit)
+
+private val OPEN_KEYBOARD_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 const val STEAM_ART_FIELD_TAG = "steam-art-field"
 
@@ -117,15 +122,17 @@ private fun SteamArtRow(field: SteamArtField) {
                 .weight(1f)
                 .onFocusChanged { focused = it.isFocused }
                 .onPreviewKeyEvent { event ->
-                    if (event.key == Key.DirectionCenter) true.also { if (event.type == KeyEventType.KeyDown) keyboard?.show() } else false
+                    if (event.key in OPEN_KEYBOARD_KEYS) true.also { if (event.type == KeyEventType.KeyDown) keyboard?.show() } else false
                 }
                 .background(if (focused) Color.White else Color.White.copy(alpha = 0.1f))
                 .padding(horizontal = 8.dp, vertical = 4.dp)
                 .testTag(STEAM_ART_FIELD_TAG),
         )
     }
-    if (invalid) Text("Digits only, for example 1145360.", color = OverwatchColors.Muted, fontSize = 10.sp)
+    if (invalid) Text("Digits only, for example 1145360. 0 means no Steam art.", color = Color.White, fontSize = 10.sp)
     ActionRow("Save app id", save)
+    ActionRow("No Steam art", { invalid = false; field.onSave(SteamIdInput.None) })
+    ActionRow("Use automatic match", { invalid = false; field.onSave(SteamIdInput.Clear) })
 }
 
 @Composable

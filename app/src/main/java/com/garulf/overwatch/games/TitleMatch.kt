@@ -26,19 +26,18 @@ fun hostAppKey(app: HostApp): String =
 /** Host apps whose title normalizes to nothing never match a Steam game; they are told apart by app id. */
 internal fun hostAppIdentity(app: HostApp): String = normalizeTitle(app.title).ifEmpty { "\u0000${app.appId}" }
 
-private val EDITION_SUFFIX = Regex(
-    " (?:(?:the|game of the year|goty|complete|definitive|deluxe|ultimate|gold|enhanced|special|standard|premium|collector s|anniversary|director s) )*(?:edition|cut)$",
+/** Host apps that are tools or launchers rather than games; a store search for them only finds look-alikes. */
+private val GENERIC_HOST_TITLES = setOf(
+    "desktop", "steam", "steam big picture", "steam big picture mode", "big picture", "terminal", "settings",
+    "task manager", "file explorer", "explorer", "browser", "chrome", "firefox", "kodi", "plex", "youtube", "netflix",
+    "emulationstation", "retroarch", "lutris", "heroic", "heroic games launcher", "playnite", "moonlight", "sunshine",
 )
 
-/** Drops a trailing "Complete Edition" style suffix from an already normalized title. */
-fun stripEdition(normalized: String): String = normalized.replace(EDITION_SUFFIX, "")
+fun isGenericTitle(title: String): Boolean = normalizeTitle(title) in GENERIC_HOST_TITLES
 
-/** The Steam app id the store hit list names for [title]: an exact name, else the top app when only an edition suffix differs. */
+/** The Steam app id the hits name for [title]: the one hit whose normalized name equals it, none when that is missing or ambiguous. */
 fun pickStoreMatch(title: String, items: List<StoreSearchItem>): Int? {
     val wanted = normalizeTitle(title)
     if (wanted.isEmpty()) return null
-    val apps = items.filter { it.type == "app" }
-    apps.firstOrNull { normalizeTitle(it.name) == wanted }?.let { return it.id }
-    val top = apps.firstOrNull() ?: return null
-    return top.id.takeIf { stripEdition(normalizeTitle(top.name)) == stripEdition(wanted) }
+    return items.filter { normalizeTitle(it.name) == wanted }.map { it.id }.distinct().singleOrNull()
 }

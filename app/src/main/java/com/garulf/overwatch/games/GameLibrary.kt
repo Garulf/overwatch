@@ -66,10 +66,10 @@ class GameLibrary(
     /** Looks up Steam art for the host apps no owned game covers. Needs the network, so callers choose when. */
     suspend fun matchHostArt(profile: ProfileId) {
         val entries = games(profile).first() ?: return
-        artMatches.resolve(entries.filter { it.steam == null && it.hostApp != null && !isBigPictureApp(it.hostApp) }.map { it.title })
+        artMatches.resolve(entries.filter { it.steam == null && it.hostApp != null && !isBigPictureApp(it.hostApp) && !isGenericTitle(it.title) }.map { it.title })
     }
 
-    suspend fun pinSteamApp(title: String, steamAppId: Int?) = artMatches.setOverride(title, steamAppId)
+    suspend fun pinSteamApp(title: String, pin: ArtPin) = artMatches.setOverride(title, pin)
 
     fun game(key: String, profile: ProfileId): Flow<GameEntry?> =
         games(profile).map { list -> list?.firstOrNull { it.key == key } }

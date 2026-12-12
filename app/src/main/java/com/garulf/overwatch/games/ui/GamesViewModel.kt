@@ -72,6 +72,7 @@ class GamesViewModel(
     private val filter = MutableStateFlow(GameFilter.ALL)
     private val message = TransientMessage(viewModelScope)
     private var wakeJob: Job? = null
+    private var lookupJob: Job? = null
 
     private val listing: Flow<Listing> = combine(library.games(profile), filter) { all, filter ->
         Listing(
@@ -134,7 +135,7 @@ class GamesViewModel(
         host.startPolling(this)
         viewModelScope.launch { guarded("Steam refresh") { steam.refresh(profile, GAMES_OPEN_MAX_AGE_MS) } }
         if (host.state.value is HostState.Awake) {
-            viewModelScope.launch {
+            lookupJob = viewModelScope.launch {
                 guarded("host app refresh") { host.refreshApps() }
                 guarded("host art lookup") { library.matchHostArt(profile) }
             }
@@ -142,6 +143,7 @@ class GamesViewModel(
     }
 
     fun onPause() {
+        lookupJob?.cancel()
         host.stopPolling(this)
     }
 

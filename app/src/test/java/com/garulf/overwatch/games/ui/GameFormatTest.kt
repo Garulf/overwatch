@@ -1,5 +1,6 @@
 package com.garulf.overwatch.games.ui
 
+import com.garulf.overwatch.games.ArtPin
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.StreamTarget
 import com.garulf.overwatch.gamestream.HostApp
@@ -49,13 +50,19 @@ class SteamArtFieldTest {
     }
 
     @Test
+    fun zeroMeansNoSteamArt() {
+        assertEquals(SteamIdInput.None, parseSteamIdInput("0"))
+        assertEquals(SteamIdInput.None, parseSteamIdInput("000"))
+    }
+
+    @Test
     fun blankClears() {
         assertEquals(SteamIdInput.Clear, parseSteamIdInput("  "))
     }
 
     @Test
     fun anythingElseIsRefused() {
-        listOf("abc", "12a", "-5", "0", "99999999999", "1 2").forEach { assertEquals(it, SteamIdInput.Invalid, parseSteamIdInput(it)) }
+        listOf("abc", "12a", "-5", "99999999999", "1 2").forEach { assertEquals(it, SteamIdInput.Invalid, parseSteamIdInput(it)) }
     }
 
     @Test
@@ -74,11 +81,12 @@ class SteamArtFieldTest {
 
     @Test
     fun savingPinsOrClears() {
-        val pinned = mutableListOf<Int?>()
+        val pinned = mutableListOf<ArtPin>()
         val field = steamArtField(hostOnly) { pinned += it }!!
         field.onSave(SteamIdInput.Pin(5))
+        field.onSave(SteamIdInput.None)
         field.onSave(SteamIdInput.Clear)
         field.onSave(SteamIdInput.Invalid)
-        assertEquals(listOf(5, null), pinned)
+        assertEquals(listOf(ArtPin.App(5), ArtPin.NoArt, ArtPin.Automatic), pinned)
     }
 }

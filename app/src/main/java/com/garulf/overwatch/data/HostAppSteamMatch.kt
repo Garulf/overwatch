@@ -10,7 +10,10 @@ import kotlinx.coroutines.flow.Flow
 const val MATCH_SOURCE_STORE = "store"
 const val MATCH_SOURCE_MANUAL = "manual"
 
-/** Which Steam game a host app is, keyed by its normalized title. [steamAppId] is null for a search that found nothing. */
+/**
+ * Which Steam game a host app is, keyed by its normalized title. [steamAppId] is null for a search that found
+ * nothing, or, in a manual row, for a pin meaning "no Steam art".
+ */
 @Entity
 data class HostAppSteamMatch(
     @PrimaryKey val title: String,
@@ -26,6 +29,12 @@ interface HostAppSteamMatchDao {
 
     @Query("SELECT * FROM HostAppSteamMatch")
     suspend fun all(): List<HostAppSteamMatch>
+
+    @Query("SELECT * FROM HostAppSteamMatch WHERE title = :title")
+    suspend fun find(title: String): HostAppSteamMatch?
+
+    @Query("DELETE FROM HostAppSteamMatch WHERE source = '$MATCH_SOURCE_MANUAL'")
+    suspend fun deleteManual()
 
     @Upsert
     suspend fun upsert(match: HostAppSteamMatch)

@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.garulf.overwatch.games.ArtPin
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.play.GameAction
@@ -94,6 +95,7 @@ class GameViewModel(
     private val waking = MutableStateFlow(false)
     private val showProperties = MutableStateFlow(false)
     private var job: Job? = null
+    private var lookupJob: Job? = null
 
     private val ownerLoaded: Flow<Boolean> =
         if (key.startsWith(HOST_APP_PREFIX)) host.apps.map { it != null } else library.steamStatus(profile).map { it == SteamStatus.Ready }
@@ -191,7 +193,7 @@ class GameViewModel(
     fun onResume() {
         installed.value = readInstalled()
         host.startPolling(this)
-        if (host.state.value is HostState.Awake) viewModelScope.launch { refreshHostApps() }
+        if (host.state.value is HostState.Awake) lookupJob = viewModelScope.launch { refreshHostApps() }
     }
 
     private suspend fun refreshHostApps() {
@@ -205,12 +207,11 @@ class GameViewModel(
         }
     }
 
-    /** Pins the Steam app whose art stands for this host app; null clears the pin. */
-    fun pinSteamApp(steamAppId: Int?) {
+    fun pinSteamApp(pin: ArtPin) {
         val title = state.value.entry?.title ?: return
         viewModelScope.launch {
             try {
-                library.pinSteamApp(title, steamAppId)
+                library.pinSteamApp(title, pin)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -220,6 +221,7 @@ class GameViewModel(
     }
 
     fun onPause() {
+        lookupJob?.cancel()
         host.stopPolling(this)
     }
 

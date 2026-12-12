@@ -54,13 +54,6 @@ class StoreMatchTest {
     private fun item(id: Int, name: String, type: String = "app") = StoreSearchItem(type, id, name)
 
     @Test
-    fun stripsEditionSuffixes() {
-        assertEquals("the witcher 3 wild hunt", stripEdition(normalizeTitle("The Witcher 3: Wild Hunt - Complete Edition")))
-        assertEquals("doom", stripEdition(normalizeTitle("DOOM (Game of the Year Edition)")))
-        assertEquals("hades", stripEdition(normalizeTitle("Hades")))
-    }
-
-    @Test
     fun exactNameWinsOverTheTopHit() {
         val items = listOf(item(1145350, "Hades II"), item(1145360, "Hades"))
         assertEquals(1145360, pickStoreMatch("HADES", items))
@@ -72,14 +65,25 @@ class StoreMatchTest {
     }
 
     @Test
-    fun topHitAcceptedWhenOnlyTheEditionDiffers() {
-        val items = listOf(item(292030, "The Witcher 3: Wild Hunt"), item(1, "The Witcher 3: Wild Hunt - Blood and Wine", "dlc"))
-        assertEquals(292030, pickStoreMatch("The Witcher 3: Wild Hunt - Complete Edition", items))
+    fun anEditionIsNotGuessedAtSoTheNameMustBeExact() {
+        val items = listOf(item(292030, "The Witcher 3: Wild Hunt"))
+        assertNull(pickStoreMatch("The Witcher 3: Wild Hunt - Complete Edition", items))
+        assertEquals(292030, pickStoreMatch("The Witcher 3: Wild Hunt", items))
     }
 
     @Test
-    fun onlyAppsCount() {
-        assertNull(pickStoreMatch("Hades", listOf(item(5, "Hades", "dlc"), item(6, "Hades Soundtrack", "music"))))
+    fun severalExactHitsAreAmbiguousSoNoMatch() {
+        assertNull(pickStoreMatch("Doom", listOf(item(2280, "DOOM"), item(379720, "DOOM"))))
+    }
+
+    @Test
+    fun theSameIdTwiceIsStillOneHit() {
+        assertEquals(2280, pickStoreMatch("Doom", listOf(item(2280, "DOOM"), item(2280, "Doom"))))
+    }
+
+    @Test
+    fun anExactNameIsEnoughWhatEverTheTypeSaysSoAmbiguityIsTheGuard() {
+        assertNull(pickStoreMatch("Hades", listOf(item(1145360, "Hades"), item(5, "Hades", "dlc"))))
     }
 
     @Test
@@ -90,5 +94,11 @@ class StoreMatchTest {
     @Test
     fun numeralsAreNotFolded() {
         assertNull(pickStoreMatch("Civilization VI", listOf(item(289070, "Sid Meier's Civilization VII"))))
+    }
+
+    @Test
+    fun toolsAndLaunchersAreGeneric() {
+        listOf("Desktop", "Steam Big Picture", "STEAM", "Terminal", "Heroic Games Launcher").forEach { assertTrue(it, isGenericTitle(it)) }
+        assertFalse(isGenericTitle("Hades"))
     }
 }

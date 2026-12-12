@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import coil3.network.HttpException
 import coil3.request.ImageRequest
 import coil3.size.Size
 import com.garulf.overwatch.games.GameEntry
@@ -34,6 +35,7 @@ import com.garulf.overwatch.gamestream.HostAppArt
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import java.util.concurrent.ConcurrentHashMap
 
 /** One try at wide art: the picture and, where it carries no title of its own, the logo to lay over it. */
 internal data class WideStage(val picture: SteamArt, val logo: SteamArt?)
@@ -57,36 +59,65 @@ private const val BLUR_SOURCE_PX = 32
 
 /**
  * The wide tile for a game: Steam art when the game has a Steam app id, falling to the next kind of art
- * when one is missing, and the blurred host portrait when Steam has nothing.
+ * when one is missing. The blurred host portrait sits underneath, so it shows while art loads and when Steam has none.
  */
 @Composable
 internal fun BoxScope.WideGameArt(entry: GameEntry, hostId: String, imageLoader: ImageLoader) {
     val appId = entry.artAppId
-    if (appId == null) {
-        BlurredPortraitArt(entry, hostId, imageLoader)
-        return
-    }
+    BlurredPortraitArt(entry, hostId, imageLoader)
+    if (appId == null) return
     val stages = remember(appId) { wideStages(appId) }
-    var stage by remember(appId) { mutableIntStateOf(0) }
-    if (stage >= stages.size) {
-        BlurredPortraitArt(entry, hostId, imageLoader)
-        return
-    }
+    var stage by remember(appId) { mutableIntStateOf(wideArtMemory.startStage(appId, stages.size)) }
+    if (stage >= stages.size) return
     val current = stages[stage]
     AsyncImage(
         model = current.picture,
         contentDescription = entry.title,
         imageLoader = imageLoader,
-        onError = { stage++ },
+        onError = { error ->
+            if (isMissing(error.result.throwable)) wideArtMemory.missing(appId, stage)
+            stage++
+        },
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
     )
-    current.logo?.let { LogoOverlay(it, entry.title, imageLoader) }
+    current.logo?.let { LogoOverlay(appId, it, entry.title, imageLoader) }
 }
 
+private fun isMissing(error: Throwable): Boolean =
+    error is NoSuchElementException || (error is HttpException && error.response.code == NOT_FOUND)
+
+private const val NOT_FOUND = 404
+
+/**
+ * What the tile already learned about a game's art in this process, so a 404 is not asked again on every visit to
+ * Home. Only "not there" answers are kept; a timeout or server error is retried on the next composition.
+ */
+internal class WideArtMemory {
+    private val firstStage = ConcurrentHashMap<Int, Int>()
+    private val logoless = ConcurrentHashMap.newKeySet<Int>()
+
+    fun startStage(appId: Int, count: Int): Int = (firstStage[appId] ?: 0).coerceAtMost(count)
+
+    fun missing(appId: Int, stage: Int) {
+        firstStage.merge(appId, stage + 1, ::maxOf)
+    }
+
+    fun logoMissing(appId: Int) = logoless.add(appId)
+
+    fun hasNoLogo(appId: Int) = appId in logoless
+
+    fun clear() {
+        firstStage.clear()
+        logoless.clear()
+    }
+}
+
+internal val wideArtMemory = WideArtMemory()
+
 @Composable
-private fun BoxScope.LogoOverlay(logo: SteamArt, title: String, imageLoader: ImageLoader) {
-    var failed by remember(logo) { mutableStateOf(false) }
+private fun BoxScope.LogoOverlay(appId: Int, logo: SteamArt, title: String, imageLoader: ImageLoader) {
+    var failed by remember(logo) { mutableStateOf(wideArtMemory.hasNoLogo(appId)) }
     Box(Modifier.fillMaxSize().background(bottomLeftShade))
     if (failed) {
         GameHeroTitle(title)
@@ -95,7 +126,10 @@ private fun BoxScope.LogoOverlay(logo: SteamArt, title: String, imageLoader: Ima
             model = logo,
             contentDescription = null,
             imageLoader = imageLoader,
-            onError = { failed = true },
+            onError = { error ->
+                if (isMissing(error.result.throwable)) wideArtMemory.logoMissing(appId)
+                failed = true
+            },
             contentScale = ContentScale.Fit,
             alignment = Alignment.BottomStart,
             modifier = Modifier
