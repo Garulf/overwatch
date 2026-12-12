@@ -259,10 +259,11 @@ class SettingsStoreTest {
                 "steam_ids_json", "game_host_json", "youtube_channels_json", "profiles_json", "picker_rule",
                 "ui_sounds", "navigation_sounds",
                 "youtube_account_channels_json",
+                "show_toasts", "muted_notice_families",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertTrue(SettingsKeys.all.size == 13)
+        assertTrue(SettingsKeys.all.size == 15)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.garulf.overwatch.settings
 
 import com.garulf.overwatch.gamestream.GameHostConfig
+import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.plex.PlexServerConfig
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerRule
@@ -42,6 +43,8 @@ data class LauncherSettings(
     val uiSounds: Boolean = true,
     val navigationSounds: Boolean = true,
     val youtubeAccountChannels: Map<String, List<String>> = emptyMap(),
+    val showToasts: Boolean = true,
+    val noticeFamilies: Set<NoticeFamily> = NoticeFamily.entries.toSet(),
 )
 
 fun GeoLocation.displayLabel(): String =

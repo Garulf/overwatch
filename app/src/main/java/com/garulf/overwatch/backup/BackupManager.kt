@@ -1,5 +1,9 @@
 package com.garulf.overwatch.backup
 
+import com.garulf.overwatch.notify.NoticePoster
+import com.garulf.overwatch.notify.importAppliedEvent
+import com.garulf.overwatch.notify.importInvalidEvent
+import com.garulf.overwatch.notify.importTooNewEvent
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +22,7 @@ class BackupManager(
     private val deviceName: () -> String,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val codec: CoroutineDispatcher = Dispatchers.Default,
+    private val notices: NoticePoster = NoticePoster.None,
 ) {
     val folderPath: String get() = folder.dir.path
 
@@ -44,6 +49,9 @@ class BackupManager(
     suspend fun importText(text: String): ImportResult = importDecoded(preview(text))
 
     suspend fun importDecoded(decoded: DecodeResult): ImportResult =
+        applyDecoded(decoded).also { notices.post(it.toEvent()) }
+
+    private suspend fun applyDecoded(decoded: DecodeResult): ImportResult =
         when (decoded) {
             is DecodeResult.TooNew -> ImportResult.TooNew(decoded.version)
             is DecodeResult.Invalid -> ImportResult.Invalid(decoded.reason)
@@ -54,4 +62,10 @@ class BackupManager(
                 ImportResult.Applied(undoName)
             }
         }
+}
+
+private fun ImportResult.toEvent() = when (this) {
+    is ImportResult.Applied -> importAppliedEvent()
+    is ImportResult.TooNew -> importTooNewEvent()
+    is ImportResult.Invalid -> importInvalidEvent()
 }

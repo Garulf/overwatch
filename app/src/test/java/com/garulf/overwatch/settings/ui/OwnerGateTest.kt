@@ -253,7 +253,7 @@ class OwnerGateTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Add a person") == 1 }
         compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         compose.waitForIdle()
-        repeat(5) {
+        repeat(6) {
             compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
             compose.waitForIdle()
         }

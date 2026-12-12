@@ -106,6 +106,7 @@ class GameHostRepositoryTest {
         config: GameHostConfig? = base.copy(mac = mac),
         paired: Boolean = false,
         api: FakeApi = FakeApi(),
+        onPollChange: (HostState, HostState) -> Unit = { _, _ -> },
     ): Setup {
         val configFlow = MutableStateFlow(config)
         val pairingFlow = MutableStateFlow(if (paired) pairing else null)
@@ -127,6 +128,7 @@ class GameHostRepositoryTest {
             clock = { testScheduler.currentTime },
             scope = backgroundScope,
             io = io,
+            onPollChange = onPollChange,
         )
         runCurrent()
         return Setup(configFlow, pairingFlow, api, dao, sends, updates, repo)
@@ -554,6 +556,45 @@ class GameHostRepositoryTest {
         s.repo.stopPolling(b)
         advanceTimeBy(60_000)
         assertEquals(3, s.api.infoPairings.size)
+    }
+
+    @Test
+    fun firstPollSetsTheBaselineAndLaterChangesAreReported() = runTest {
+        val changes = mutableListOf<Pair<HostState, HostState>>()
+        val s = setup(onPollChange = { previous, current -> changes += previous to current })
+        s.awake()
+        val screen = Any()
+        s.repo.startPolling(screen)
+        runCurrent()
+        assertEquals(emptyList<Pair<HostState, HostState>>(), changes)
+
+        advanceTimeBy(10_001)
+        assertEquals(emptyList<Pair<HostState, HostState>>(), changes)
+
+        s.api.onInfo = { throw IOException("down") }
+        advanceTimeBy(10_000)
+        assertEquals(listOf(HostState.Awake(info(), paired = false) to HostState.Asleep), changes)
+        s.repo.stopPolling(screen)
+    }
+
+    @Test
+    fun restartedPollingNeverReportsAStaleChange() = runTest {
+        val changes = mutableListOf<Pair<HostState, HostState>>()
+        val s = setup(onPollChange = { previous, current -> changes += previous to current })
+        s.awake()
+        val screen = Any()
+        s.repo.startPolling(screen)
+        runCurrent()
+        s.repo.stopPolling(screen)
+
+        s.api.onInfo = { throw IOException("down") }
+        advanceTimeBy(60_000)
+        s.repo.startPolling(screen)
+        runCurrent()
+        advanceTimeBy(10_001)
+
+        assertEquals(emptyList<Pair<HostState, HostState>>(), changes)
+        s.repo.stopPolling(screen)
     }
 
     @Test

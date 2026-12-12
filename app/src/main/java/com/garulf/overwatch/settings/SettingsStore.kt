@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.garulf.overwatch.gamestream.GameHostConfig
+import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.plex.PlexServerConfig
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerRule
@@ -50,10 +51,13 @@ object SettingsKeys {
 
     val UI_SOUNDS = booleanPreferencesKey("ui_sounds")
     val NAVIGATION_SOUNDS = booleanPreferencesKey("navigation_sounds")
+    val SHOW_TOASTS = booleanPreferencesKey("show_toasts")
+    val MUTED_NOTICE_FAMILIES = stringPreferencesKey("muted_notice_families")
 
     val all: List<Preferences.Key<*>> = listOf(
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, STEAM_IDS_JSON, GAME_HOST_JSON,
         YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
+        SHOW_TOASTS, MUTED_NOTICE_FAMILIES,
     )
 }
 
@@ -88,6 +92,8 @@ class SettingsStore(
             pickerRule = prefs[SettingsKeys.PICKER_RULE]?.let(::decodePickerRule) ?: PickerRule.AFTER_30_MIN,
             uiSounds = prefs[SettingsKeys.UI_SOUNDS] ?: true,
             navigationSounds = prefs[SettingsKeys.NAVIGATION_SOUNDS] ?: true,
+            showToasts = prefs[SettingsKeys.SHOW_TOASTS] ?: true,
+            noticeFamilies = NoticeFamily.entries.toSet() - decodeMutedFamilies(prefs[SettingsKeys.MUTED_NOTICE_FAMILIES]),
         )
     }
 
@@ -139,6 +145,17 @@ class SettingsStore(
 
     suspend fun setUnit(unit: TemperatureUnit) {
         dataStore.edit { it[SettingsKeys.TEMPERATURE_UNIT] = unit.name }
+    }
+
+    suspend fun setShowToasts(enabled: Boolean) {
+        dataStore.edit { it[SettingsKeys.SHOW_TOASTS] = enabled }
+    }
+
+    suspend fun setNoticeFamily(family: NoticeFamily, enabled: Boolean) {
+        dataStore.edit { prefs ->
+            val muted = decodeMutedFamilies(prefs[SettingsKeys.MUTED_NOTICE_FAMILIES])
+            prefs.writeMutedFamilies(if (enabled) muted - family else muted + family)
+        }
     }
 
     suspend fun setLowEffects(enabled: Boolean) {
@@ -207,6 +224,8 @@ class SettingsStore(
         uiSounds: Boolean? = null,
         navigationSounds: Boolean? = null,
         youtubeAccountChannels: Map<String, List<String>>? = null,
+        showToasts: Boolean = true,
+        noticeFamilies: Set<NoticeFamily> = NoticeFamily.entries.toSet(),
     ) {
         dataStore.edit { prefs ->
             if (location == null) {
@@ -228,6 +247,16 @@ class SettingsStore(
             if (uiSounds != null) prefs[SettingsKeys.UI_SOUNDS] = uiSounds
             if (navigationSounds != null) prefs[SettingsKeys.NAVIGATION_SOUNDS] = navigationSounds
             if (youtubeAccountChannels != null) prefs.writeChannelLists(SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON, youtubeAccountChannels)
+            prefs[SettingsKeys.SHOW_TOASTS] = showToasts
+            prefs.writeMutedFamilies(NoticeFamily.entries.toSet() - noticeFamilies)
+        }
+    }
+
+    private fun MutablePreferences.writeMutedFamilies(muted: Set<NoticeFamily>) {
+        if (muted.isEmpty()) {
+            remove(SettingsKeys.MUTED_NOTICE_FAMILIES)
+        } else {
+            this[SettingsKeys.MUTED_NOTICE_FAMILIES] = encodeMutedFamilies(muted)
         }
     }
 
@@ -287,3 +316,8 @@ class SettingsStore(
     private fun decodeUnit(name: String): TemperatureUnit? =
         TemperatureUnit.entries.firstOrNull { it.name == name }
 }
+
+fun encodeMutedFamilies(muted: Set<NoticeFamily>): String = muted.map { it.name }.sorted().joinToString(",")
+
+fun decodeMutedFamilies(text: String?): Set<NoticeFamily> =
+    text.orEmpty().split(",").mapNotNull { name -> NoticeFamily.entries.firstOrNull { it.name == name } }.toSet()

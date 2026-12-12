@@ -65,6 +65,14 @@ import com.garulf.overwatch.ui.art.DecodeSizeInterceptor
 import com.garulf.overwatch.youtube.YouTubeThumbFetcher
 import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
+import com.garulf.overwatch.gamestream.displayName
+import com.garulf.overwatch.notify.NotificationAccess
+import com.garulf.overwatch.notify.hostNoticeId
+import com.garulf.overwatch.notify.hostTransitionEvent
+import com.garulf.overwatch.notify.packageNotices
+import com.garulf.overwatch.notify.NotificationCenter
+import com.garulf.overwatch.notify.SystemNoticeActions
+import com.garulf.overwatch.notify.SystemNoticeBridge
 import com.garulf.overwatch.home.networkStatus
 import com.garulf.overwatch.household.HouseholdRepository
 import com.garulf.overwatch.plex.refreshRecentForHome
@@ -229,6 +237,13 @@ class AppContainer(val context: Context) {
         isMainThread = { Looper.myLooper() == Looper.getMainLooper() },
         post = { mainHandler.post(it) },
     )
+    val notificationCenter = NotificationCenter(database.ownEventDao(), applicationScope, System::currentTimeMillis)
+
+    val systemNoticeActions = SystemNoticeActions()
+
+    val systemNoticeBridge = SystemNoticeBridge(notificationCenter, systemNoticeActions, context.packageName, ::installedAppLabel)
+
+    val notificationAccess = NotificationAccess(context)
 
     val appLauncher = AppLauncher(
         starter = launchSounds.wrap(PackageManagerIntentStarter(context)),
@@ -355,6 +370,7 @@ class AppContainer(val context: Context) {
                 zone = ZoneId.systemDefault(),
             ),
             deviceName = deviceName,
+            notices = notificationCenter,
         )
     }
 
@@ -479,6 +495,13 @@ class AppContainer(val context: Context) {
             steamName = { id, appId -> steamDao.gameName(id.value, appId) },
             videoTitle = youtubeDao::videoTitle,
         )
+    }
+
+    private fun launchableAppLabel(packageName: String): String? {
+        val packageManager = context.packageManager
+        val launchable = packageManager.getLeanbackLaunchIntentForPackage(packageName) != null ||
+            packageManager.getLaunchIntentForPackage(packageName) != null
+        return if (launchable) installedAppLabel(packageName) else null
     }
 
     private fun installedAppLabel(packageName: String): String? = try {
@@ -607,7 +630,14 @@ class AppContainer(val context: Context) {
             clock = System::currentTimeMillis,
             scope = applicationScope,
             io = Dispatchers.IO,
+            onPollChange = ::postHostChange,
         )
+    }
+
+    private fun postHostChange(previous: HostState, current: HostState) {
+        val config = gameHost.config.value
+        val name = config?.displayName()?.takeIf { it.isNotBlank() } ?: "Your PC"
+        hostTransitionEvent(previous, current, name, hostNoticeId(config))?.let(notificationCenter::post)
     }
 
     val pairingFlow by lazy {
@@ -765,11 +795,25 @@ class AppContainer(val context: Context) {
     fun startBackgroundWork() {
         applicationScope.launch(Dispatchers.Default) {
             appRepository.watchPackages(context)
+            postOwnEvents()
+            followNoticeFamilies()
             WeatherRefreshWorker.enqueue(context)
             PlexRefreshWorker.enqueue(context)
             SteamRefreshWorker.enqueue(context)
             YouTubeRefreshWorker.enqueue(context)
             YouTubeSubscriptionsWorker.enqueue(context)
+        }
+    }
+
+    private fun followNoticeFamilies() {
+        applicationScope.launch {
+            notificationCenter.followFamilies(settingsStore.settings.map { it.noticeFamilies }.distinctUntilChanged())
+        }
+    }
+
+    private fun postOwnEvents() {
+        applicationScope.launch {
+            packageNotices(appRepository.packageEvents, ::launchableAppLabel).collect { notificationCenter.post(it) }
         }
     }
 
@@ -801,6 +845,7 @@ class AppContainer(val context: Context) {
             launcher = gameLauncher,
             packages = packageCheck,
             pairedHostId = pairingStore.pairing.map { it?.hostUniqueId },
+            notices = notificationCenter,
         )
     }
 
@@ -812,6 +857,7 @@ class AppContainer(val context: Context) {
             host = gameHost,
             launcher = gameLauncher,
             pairedHostId = pairingStore.pairing.map { it?.hostUniqueId },
+            notices = notificationCenter,
         )
     }
 

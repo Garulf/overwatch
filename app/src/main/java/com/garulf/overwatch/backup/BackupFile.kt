@@ -37,6 +37,8 @@ data class LauncherSection(
     val pickerRule: String? = null,
     val uiSounds: Boolean? = null,
     val navigationSounds: Boolean? = null,
+    val showToasts: Boolean = true,
+    val mutedNotices: List<String> = emptyList(),
 )
 
 @Serializable

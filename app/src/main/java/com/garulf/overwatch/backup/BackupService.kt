@@ -1,5 +1,7 @@
 package com.garulf.overwatch.backup
 
+import com.garulf.overwatch.notify.NoticeFamily
+import com.garulf.overwatch.settings.decodeMutedFamilies
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.games.NoSteamArtPins
 import com.garulf.overwatch.games.SteamArtPinStore
@@ -64,6 +66,8 @@ class BackupService(
             launcher = LauncherSection(
                 current.location, current.unit, current.lowEffects, current.appsOrder, current.pickerRule.name,
                 current.uiSounds, current.navigationSounds,
+                showToasts = current.showToasts,
+                mutedNotices = (NoticeFamily.entries - current.noticeFamilies).map { it.name },
             ),
             profiles = current.profiles.map { profile ->
                 val id = profile.id.value
@@ -124,6 +128,8 @@ class BackupService(
             settings.replaceAll(
                 location, unit, lowEffects, appsOrder, backup.integrations.plex, steamIds, gameHost, youtubeChannels,
                 incoming, pickerRule, uiSounds, navigationSounds, youtubeAccountChannels,
+                showToasts = showToasts,
+                noticeFamilies = NoticeFamily.entries.toSet() - decodeMutedFamilies(mutedNotices.joinToString(",")),
             )
         }
         backup.steamArtPins?.let { artPins.replacePins(it) }

@@ -10,6 +10,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -62,6 +63,7 @@ fun ShellScreen(
     youtube: @Composable (overlayOpen: Boolean) -> Unit = {},
     household: @Composable (overlayOpen: Boolean) -> Unit = {},
     pickerOpen: Boolean = false,
+    noticeToast: @Composable BoxScope.(screenToastShowing: Boolean) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val menuOpen = state.overlay == Overlay.Menu
@@ -160,6 +162,7 @@ fun ShellScreen(
         }
         MenuFooter(state.overlay.footerHints(), Modifier.align(Alignment.BottomCenter))
         ToastBar(toasts.message, toasts.modifier)
+        noticeToast(toasts.message != null)
     }
 }
 

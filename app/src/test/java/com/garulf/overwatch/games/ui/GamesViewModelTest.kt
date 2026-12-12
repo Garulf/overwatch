@@ -6,6 +6,9 @@ import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.play.GameLauncher
 import com.garulf.overwatch.gamestream.HostApp
 import com.garulf.overwatch.gamestream.HostState
+import com.garulf.overwatch.notify.NoticeFamily
+import com.garulf.overwatch.notify.NoticeTarget
+import com.garulf.overwatch.notify.OwnEvent
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.steam.SteamGame
 import com.garulf.overwatch.steam.SteamStatus
@@ -33,6 +36,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GamesViewModelTest {
+    private val posted = mutableListOf<OwnEvent>()
     private val profile = ProfileId("owner")
     private val portal = SteamGame(620, "Portal 2", playtimeForeverMin = 60, playtime2WeeksMin = 0, lastPlayedAt = 500L)
     private val doom = HostApp("9", "DOOM", false)
@@ -55,7 +59,10 @@ class GamesViewModelTest {
         pairedHostId: Flow<String?> = flowOf(null),
     ): GamesViewModel {
         val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.EPOCH })
-        val viewModel = GamesViewModel(profile, GameLibrary(steam, host, Dispatchers.Unconfined), steam, host, launcher, pairedHostId, workDispatcher = Dispatchers.Unconfined)
+        val viewModel = GamesViewModel(
+            profile, GameLibrary(steam, host, Dispatchers.Unconfined), steam, host, launcher, pairedHostId,
+            workDispatcher = Dispatchers.Unconfined, notices = { posted += it },
+        )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         created += viewModel
         return viewModel
@@ -145,6 +152,27 @@ class GamesViewModelTest {
         assertEquals(
             "testhost didn't wake. Check its power and Wake-on-LAN.",
             viewModel.await { it.message != null }.message,
+        )
+    }
+
+    @Test
+    fun wakeFailurePostsCouldntWake() = runTest {
+        val host = FakeHost(HostState.Asleep).apply { wakeOnlyResult = false }
+        val viewModel = viewModel(host)
+        viewModel.await { it.games != null }
+        viewModel.wakePc()
+        viewModel.await { it.message != null }
+        assertEquals(
+            listOf(
+                OwnEvent(
+                NoticeFamily.GAME_HOST,
+                "wake:192.168.1.20",
+                "Couldn't wake testhost",
+                "Check its power and Wake-on-LAN.",
+                NoticeTarget.Games,
+            ),
+            ),
+            posted,
         )
     }
 

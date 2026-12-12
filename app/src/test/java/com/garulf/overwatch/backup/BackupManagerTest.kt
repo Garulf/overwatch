@@ -1,6 +1,11 @@
 package com.garulf.overwatch.backup
 
 import com.garulf.overwatch.data.AppPref
+import com.garulf.overwatch.notify.NoticeFamily
+import com.garulf.overwatch.notify.NoticeTarget
+import com.garulf.overwatch.notify.OwnEvent
+import com.garulf.overwatch.settings.ui.INVALID_MESSAGE
+import com.garulf.overwatch.settings.ui.TOO_NEW_MESSAGE
 import com.garulf.overwatch.settings.PlexSecrets
 import com.garulf.overwatch.settings.TemperatureUnit
 import java.io.File
@@ -27,12 +32,13 @@ class BackupManagerTest {
     val tmp = TemporaryFolder()
 
     private val clock = { Instant.parse("2026-12-08T18:05:00Z") }
+    private val posted = mutableListOf<OwnEvent>()
     private val store by lazy { settingsStore(dataStore(tmp.root, "s")) }
     private val secrets by lazy { secretStore(dataStore(tmp.root, "k")) }
     private val prefs = FakeAppPrefStore(listOf(AppPref("owner", "plex", true, false, 0)))
     private val folder by lazy { BackupFolder(File(tmp.root, "backups"), clock, ZoneId.of("UTC")) }
     private val manager by lazy {
-        BackupManager(BackupService(store, secrets, prefs, FakePlayDefaultStore(), RecordingEraser(), { "tv" }, clock), folder, { "tv" }, io = kotlinx.coroutines.Dispatchers.Unconfined)
+        BackupManager(BackupService(store, secrets, prefs, FakePlayDefaultStore(), RecordingEraser(), { "tv" }, clock), folder, { "tv" }, io = kotlinx.coroutines.Dispatchers.Unconfined, notices = { posted += it })
     }
 
     private fun incoming(pinned: String) = BackupCodec.encode(
@@ -42,6 +48,27 @@ class BackupManagerTest {
             listOf(ProfileSection("owner", listOf(AppPrefEntry(pinned, true, false, 0)))),
         ),
     )
+
+    @Test
+    fun importAppliedPostsBackupImported() = runBlocking {
+        manager.importText(incoming("youtube"))
+
+        assertEquals(listOf(OwnEvent(NoticeFamily.BACKUP, "import", "Backup imported", null, NoticeTarget.Backup)), posted)
+    }
+
+    @Test
+    fun importTooNewAndInvalidPostCantImportWithExistingCopy() = runBlocking {
+        manager.importDecoded(DecodeResult.TooNew(99))
+        manager.importDecoded(DecodeResult.Invalid("made-up reason"))
+
+        assertEquals(
+            listOf(
+                OwnEvent(NoticeFamily.BACKUP, "import", "Can't import", TOO_NEW_MESSAGE, NoticeTarget.Backup),
+                OwnEvent(NoticeFamily.BACKUP, "import", "Can't import", INVALID_MESSAGE, NoticeTarget.Backup),
+            ),
+            posted,
+        )
+    }
 
     @Test
     fun importWritesUndoFirst() = runBlocking {

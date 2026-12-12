@@ -102,6 +102,27 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migrate6To7AddsOwnEventsAndKeepsLaunchStats() {
+        helper.createDatabase(DB_NAME, 6).apply {
+            execSQL("INSERT INTO LaunchStat (profileId, itemKey, lastLaunchedAt, launchCount) VALUES ('owner', 'app:pkg.b', 100, 5)")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(DB_NAME, 7, true)
+        migrated.query("SELECT launchCount FROM LaunchStat WHERE itemKey = 'app:pkg.b'").use {
+            it.moveToFirst()
+            assertEquals(5, it.getInt(0))
+        }
+        migrated.execSQL(
+            "INSERT INTO OwnEventEntity (`key`, family, title, body, packageName, target, postedAt, firstSeenAt) " +
+                "VALUES ('backup:import', 'BACKUP', 'Backup imported', NULL, NULL, 'backup', 200, NULL)",
+        )
+        migrated.query("SELECT COUNT(*) FROM OwnEventEntity").use {
+            it.moveToFirst()
+            assertEquals(1, it.getInt(0))
+        }
+    }
+
     private companion object {
         const val DB_NAME = "migration-test"
     }

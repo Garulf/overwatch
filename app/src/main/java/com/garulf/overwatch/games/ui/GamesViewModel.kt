@@ -14,6 +14,9 @@ import com.garulf.overwatch.games.targetApp
 import com.garulf.overwatch.gamestream.GameHost
 import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.gamestream.displayName
+import com.garulf.overwatch.notify.NoticePoster
+import com.garulf.overwatch.notify.hostNoticeId
+import com.garulf.overwatch.notify.wakeFailedEvent
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.steam.SteamLibrary
 import com.garulf.overwatch.steam.SteamStatus
@@ -68,6 +71,7 @@ class GamesViewModel(
     private val launcher: GameLauncher,
     pairedHostId: Flow<String?> = flowOf(null),
     workDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val notices: NoticePoster = NoticePoster.None,
 ) : ViewModel() {
     private val filter = MutableStateFlow(GameFilter.ALL)
     private val message = TransientMessage(viewModelScope)
@@ -121,7 +125,10 @@ class GamesViewModel(
         if (wakeJob?.isActive == true) return
         wakeJob = viewModelScope.launch {
             try {
-                if (!launcher.wakeOnly()) message.show(wakeFailedMessage(hostName()))
+                if (!launcher.wakeOnly()) {
+                    message.show(wakeFailedMessage(hostName()))
+                    notices.post(wakeFailedEvent(hostName(), hostNoticeId(host.config.value)))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

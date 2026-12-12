@@ -23,6 +23,13 @@ import com.garulf.overwatch.power.PowerController
 import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.QuickAccessPanel
 import com.garulf.overwatch.shell.MenuItem
+import com.garulf.overwatch.shell.NoticeToastHost
+import com.garulf.overwatch.notify.Notice
+import com.garulf.overwatch.notify.NoticeTarget
+import com.garulf.overwatch.notify.OpenResult
+import com.garulf.overwatch.notify.message
+import com.garulf.overwatch.notify.openUnlistedApp
+import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,6 +88,7 @@ import com.garulf.overwatch.settings.ui.YouTubeActions
 import com.garulf.overwatch.settings.ui.YouTubeAccountActions
 import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 import com.garulf.overwatch.settings.ui.SettingsScreen
+import com.garulf.overwatch.settings.ui.NotificationActions
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.settings.ui.PlexActions
 import com.garulf.overwatch.settings.ui.ProfilesActions
@@ -221,6 +229,11 @@ class MainActivity : ComponentActivity() {
         pickerViewModel.checkWake()
     }
 
+    override fun onResume() {
+        super.onResume()
+        container.notificationAccess.refresh()
+    }
+
     private fun onProfileChanged() {
         viewModel.dispatch(ShellEvent.ProfileSwitched)
         pageStores.retain(emptyList())
@@ -239,6 +252,8 @@ class MainActivity : ComponentActivity() {
         val openHousehold = remember(shell) { { shell.dispatch(ShellEvent.Choose(MenuItem.HOUSEHOLD)) } }
         val message by settingsMessage.text.collectAsStateWithLifecycle()
         val shellState by shell.state.collectAsStateWithLifecycle()
+        val unseenNotices by container.notificationCenter.unseenCount.collectAsStateWithLifecycle()
+        val showToasts by remember { container.settingsStore.settings.map { it.showToasts } }.collectAsStateWithLifecycle(true)
         LaunchedEffect(shellState.pages) { pageStores.retain(shellState.pages) }
         Box(Modifier.fillMaxSize()) {
             ShellScreen(
@@ -257,6 +272,7 @@ class MainActivity : ComponentActivity() {
                             onShelfReady()
                             pickerViewModel.homeReady()
                         },
+                        noticeCount = unseenNotices,
                     )
                 },
                 apps = { overlayOpen ->
@@ -271,6 +287,7 @@ class MainActivity : ComponentActivity() {
                 quickAccess = { tab ->
                     val weather by container.weatherRepository.state.collectAsStateWithLifecycle()
                     val lowEffects by shell.lowEffects.collectAsStateWithLifecycle()
+                    val notices by container.notificationCenter.notices.collectAsStateWithLifecycle()
                     QuickAccessPanel(
                         onLaunchSettings = ::openSettings,
                         initialTab = tab,
@@ -278,6 +295,9 @@ class MainActivity : ComponentActivity() {
                         lowEffects = lowEffects,
                         onLowEffects = { enabled -> lifecycleScope.launch { container.settingsStore.setLowEffects(enabled) } },
                         onOpenSettings = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
+                        notices = notices,
+                        onNotificationsOpened = { lifecycleScope.launch { container.notificationCenter.markAllSeen() } },
+                        onOpenNotice = { openNotice(profile, it) },
                     )
                 },
                 search = {
@@ -287,6 +307,14 @@ class MainActivity : ComponentActivity() {
                     )
                 },
                 power = { PowerMenu(powerController, onClose = { shell.dispatch(ShellEvent.Back) }) },
+                noticeToast = { screenToastShowing ->
+                    NoticeToastHost(
+                        arrivals = container.notificationCenter.arrivals,
+                        enabled = showToasts,
+                        screenToastShowing = screenToastShowing || message != null,
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                },
                 page = { page -> PageHost(profile, page) },
                 library = { kind, overlayOpen ->
                     LibraryScreen(
@@ -403,6 +431,12 @@ class MainActivity : ComponentActivity() {
                 setLowEffects = { on -> lifecycleScope.launch { container.settingsStore.setLowEffects(on) } },
                 setUiSounds = { on -> lifecycleScope.launch { container.settingsStore.setUiSounds(on) } },
                 setNavigationSounds = { on -> lifecycleScope.launch { container.settingsStore.setNavigationSounds(on) } },
+                notifications = NotificationActions(
+                    access = container.notificationAccess.enabled,
+                    openAccess = { openSettings(container.notificationAccess.settingsIntent()) },
+                    setShowToasts = { on -> lifecycleScope.launch { container.settingsStore.setShowToasts(on) } },
+                    setFamily = { family, on -> lifecycleScope.launch { container.settingsStore.setNoticeFamily(family, on) } },
+                ),
                 searchPlaces = container.weatherClient::searchPlaces,
                 unhide = { entry -> unhide(profile, entry) },
                 launchSettings = ::openSettings,
@@ -516,6 +550,36 @@ class MainActivity : ComponentActivity() {
         pendingSettingsCategory = category
         settingsRequests++
         viewModel.dispatch(ShellEvent.Choose(MenuItem.SETTINGS))
+    }
+
+    private fun openNotice(profile: ProfileId, notice: Notice) {
+        when (val target = notice.target) {
+            is NoticeTarget.SystemIntent -> openSystemNotice(target.key)
+            is NoticeTarget.OpenApp -> openApp(profile, target.packageName)
+            NoticeTarget.Games -> viewModel.dispatch(ShellEvent.Choose(MenuItem.GAMES))
+            NoticeTarget.Backup -> openSettingsCategory(SettingsCategory.BACKUP)
+        }
+    }
+
+    private fun openSystemNotice(key: String) {
+        val result = container.systemNoticeActions.open(key, this)
+        when (result) {
+            OpenResult.OPENED -> viewModel.dispatch(ShellEvent.Back)
+            OpenResult.GONE -> container.notificationCenter.onSystemRemoved(key)
+            OpenResult.NO_ACTION -> Unit
+        }
+        result.message()?.let(settingsMessage::show)
+    }
+
+    private fun openApp(profile: ProfileId, packageName: String) {
+        val app = container.appRepository.apps.value?.firstOrNull { it.packageName == packageName }
+        if (app != null) {
+            viewModel.dispatch(ShellEvent.Back)
+            lifecycleScope.launch { container.appLauncher.launch(app, profile) }
+            return
+        }
+        val failure = openUnlistedApp(PackageManagerIntentStarter(this), packageName)
+        if (failure == null) viewModel.dispatch(ShellEvent.Back) else settingsMessage.show(failure)
     }
 
     private fun openSettings(intent: Intent) {

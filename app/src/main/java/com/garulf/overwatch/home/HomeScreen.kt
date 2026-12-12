@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -108,6 +109,7 @@ fun HomeScreen(
     profile: Profile?,
     onOpenProfiles: () -> Unit,
     onShelfReady: () -> Unit = {},
+    noticeCount: Int = 0,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val networkKind by network.collectAsStateWithLifecycle()
@@ -293,6 +295,7 @@ fun HomeScreen(
                 openFromTopBar(notificationsFocus, ShellEvent.OpenQuickAccess(QuickTab.NOTIFICATIONS))
             },
             onWeather = { openFromTopBar(weatherFocus, ShellEvent.OpenQuickAccess(QuickTab.WEATHER)) },
+            badgeCount = noticeCount,
             profile = profile,
             profileFocus = profileFocus,
             onProfiles = {
@@ -383,41 +386,63 @@ fun MessageBar(message: String?, modifier: Modifier) {
     }
 }
 
+data class ToastContent(val body: String, val title: String? = null, val icon: ImageBitmap? = null)
+
 @Composable
-internal fun ToastBar(message: String?, modifier: Modifier) {
+internal fun ToastBar(message: String?, modifier: Modifier) = ToastBar(message?.let { ToastContent(it) }, modifier)
+
+@Composable
+internal fun ToastBar(content: ToastContent?, modifier: Modifier) {
     val sounds = LocalUiSounds.current
-    LaunchedEffect(message, sounds) { if (message != null) sounds.play(UiSound.TOAST) }
-    var lastMessage by remember { mutableStateOf("") }
-    if (message != null) lastMessage = message
+    LaunchedEffect(content, sounds) { if (content != null) sounds.play(UiSound.TOAST) }
+    var lastContent by remember { mutableStateOf(ToastContent("")) }
+    if (content != null) lastContent = content
     AnimatedVisibility(
-        visible = message != null,
+        visible = content != null,
         enter = slideInHorizontally(tween(TOAST_MOTION_MS, easing = ToastEasing)) { it },
         exit = fadeOut(tween(TOAST_MOTION_MS)),
         modifier = modifier.padding(bottom = TOAST_BOTTOM),
     ) {
-        Box(
+        Row(
             modifier = Modifier
                 .width(TOAST_WIDTH)
                 .heightIn(min = TOAST_MIN_HEIGHT)
                 .rectShadow(ToastShadow)
                 .background(OverwatchColors.Deep)
                 .padding(horizontal = 9.dp, vertical = 3.75.dp),
-            contentAlignment = Alignment.CenterStart,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = lastMessage,
-                color = OverwatchColors.Soft,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            lastContent.icon?.let { icon ->
+                Image(icon, contentDescription = null, modifier = Modifier.padding(end = 9.dp).size(TOAST_ICON))
+            }
+            Column {
+                lastContent.title?.let { title ->
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = lastContent.body,
+                    color = OverwatchColors.Soft,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
 
 private val ToastEasing = CubicBezierEasing(0f, 0.73f, 0.48f, 1f)
 private val TOAST_WIDTH = 225.dp
+private val TOAST_ICON = 30.dp
 private val TOAST_MIN_HEIGHT = 30.dp
 private val TOAST_BOTTOM = 37.5.dp
 private val ToastShadow = RectShadow(Color.Black.copy(alpha = 0.5f), blurRadius = 15.dp)

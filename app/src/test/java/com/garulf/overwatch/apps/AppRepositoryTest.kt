@@ -1,5 +1,6 @@
 package com.garulf.overwatch.apps
 
+import android.content.Intent
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
@@ -8,14 +9,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+private const val OWN = "com.garulf.overwatch"
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppRepositoryTest {
@@ -195,5 +200,71 @@ class AppRepositoryTest {
         val deadline = System.currentTimeMillis() + 5_000
         while (!condition() && System.currentTimeMillis() < deadline) Thread.sleep(20)
         assertTrue(condition())
+    }
+
+    private fun TestScope.collectPackageEvents(repository: AppRepository): List<PackageEvent> {
+        val events = mutableListOf<PackageEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { repository.packageEvents.collect { events += it } }
+        return events
+    }
+
+    private fun TestScope.packageRepository(): AppRepository {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        return AppRepository(FakeSource(emptyList()), TestScope(dispatcher), dispatcher)
+    }
+
+    @Test
+    fun addedPackageEmitsInstalled() = runTest {
+        val repository = packageRepository()
+        val events = collectPackageEvents(repository)
+
+        repository.onPackageChanged(Intent.ACTION_PACKAGE_ADDED, "com.example.game", replacing = false, ownPackage = OWN)
+
+        assertEquals(listOf(PackageEvent("com.example.game", updated = false)), events)
+    }
+
+    @Test
+    fun replacedPackageEmitsUpdated() = runTest {
+        val repository = packageRepository()
+        val events = collectPackageEvents(repository)
+
+        repository.onPackageChanged(Intent.ACTION_PACKAGE_REPLACED, "com.example.game", replacing = true, ownPackage = OWN)
+
+        assertEquals(listOf(PackageEvent("com.example.game", updated = true)), events)
+    }
+
+    @Test
+    fun addedWithReplacingDoesNotPostInstalled() = runTest {
+        val repository = packageRepository()
+        val events = collectPackageEvents(repository)
+
+        repository.onPackageChanged(Intent.ACTION_PACKAGE_ADDED, "com.example.game", replacing = true, ownPackage = OWN)
+        repository.onPackageChanged(Intent.ACTION_PACKAGE_REMOVED, "com.example.game", replacing = false, ownPackage = OWN)
+        repository.onPackageChanged(Intent.ACTION_PACKAGE_CHANGED, "com.example.game", replacing = false, ownPackage = OWN)
+
+        assertEquals(emptyList<PackageEvent>(), events)
+    }
+
+    @Test
+    fun ownPackageNeverPosts() = runTest {
+        val repository = packageRepository()
+        val events = collectPackageEvents(repository)
+
+        repository.onPackageChanged(Intent.ACTION_PACKAGE_ADDED, OWN, replacing = false, ownPackage = OWN)
+        repository.onPackageChanged(Intent.ACTION_PACKAGE_REPLACED, OWN, replacing = true, ownPackage = OWN)
+
+        assertEquals(emptyList<PackageEvent>(), events)
+    }
+
+    @Test
+    fun packageChangeRefreshesTheList() = runTest {
+        val source = FakeSource(listOf(app("a")))
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repository = AppRepository(source, TestScope(dispatcher), dispatcher)
+
+        repository.onPackageChanged(Intent.ACTION_PACKAGE_REMOVED, "b", replacing = false, ownPackage = OWN)
+        advanceUntilIdle()
+
+        assertEquals(listOf("a"), repository.apps.value.orEmpty().map { it.packageName })
     }
 }
