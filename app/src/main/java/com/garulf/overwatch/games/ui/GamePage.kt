@@ -39,7 +39,7 @@ import java.time.ZoneId
 private class GameArt(val hero: Any?, val logo: Any?)
 
 private fun gameArt(entry: GameEntry, hostId: String?): GameArt = when {
-    entry.steam != null -> GameArt(SteamArt(entry.steam.appId, SteamArtKind.HERO), SteamArt(entry.steam.appId, SteamArtKind.LOGO))
+    entry.artAppId != null -> GameArt(SteamArt(entry.artAppId, SteamArtKind.HERO), SteamArt(entry.artAppId, SteamArtKind.LOGO))
     entry.hostApp != null && hostId != null -> GameArt(HostAppArt(hostId, entry.hostApp.appId), null)
     else -> GameArt(null, null)
 }
@@ -82,7 +82,8 @@ fun GamePage(viewModel: GameViewModel, imageLoader: ImageLoader, now: () -> Inst
         }
         if (state.showProperties && entry != null && !pickerOpen) {
             val rows = remember(entry) { propertyRows(entry) }
-            PropertiesPanel(rows, onClose = viewModel::closeProperties, modifier = Modifier.zIndex(2f))
+            val steamArt = remember(entry) { steamArtField(entry, viewModel::pinSteamApp) }
+            PropertiesPanel(rows, onClose = viewModel::closeProperties, modifier = Modifier.zIndex(2f), steamArt = steamArt)
         }
         SplitModalLayer(state.model?.ui, GAME_CHOICES_TITLE, entry?.title, modals, onPick = viewModel::pick, onAction = viewModel::runAction)
     }

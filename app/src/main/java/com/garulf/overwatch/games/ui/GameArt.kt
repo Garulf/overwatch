@@ -45,7 +45,7 @@ fun GameEntry.capsuleModel(hostId: String): Any? = when {
 }
 
 fun gameBackdrop(entry: GameEntry, hostId: String): BackdropSource? = when {
-    entry.steam != null -> ImageBackdrop(SteamArt(entry.steam.appId, SteamArtKind.HEADER))
+    entry.artAppId != null -> ImageBackdrop(SteamArt(entry.artAppId, SteamArtKind.HEADER))
     entry.hostApp != null -> ImageBackdrop(HostAppArt(hostId, entry.hostApp.appId))
     else -> null
 }

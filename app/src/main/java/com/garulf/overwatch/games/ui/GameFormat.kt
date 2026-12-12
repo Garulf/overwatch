@@ -1,6 +1,7 @@
 package com.garulf.overwatch.games.ui
 
 import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.isBigPictureApp
 import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.steam.SteamGame
 import com.garulf.overwatch.ui.formatStatDate
@@ -15,6 +16,20 @@ fun formatPlayTime(minutes: Int): String? = when {
     minutes == 1 -> "1 minute"
     minutes < 60 -> "$minutes minutes"
     else -> "${hoursOf(minutes).toPlainString()} hours"
+}
+
+/** What a typed Steam app id means: nothing typed clears the pin, digits pin it, anything else is refused. */
+sealed interface SteamIdInput {
+    data object Clear : SteamIdInput
+    data class Pin(val appId: Int) : SteamIdInput
+    data object Invalid : SteamIdInput
+}
+
+fun parseSteamIdInput(text: String): SteamIdInput {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return SteamIdInput.Clear
+    val id = trimmed.takeIf { it.all(Char::isDigit) }?.toIntOrNull()?.takeIf { it > 0 }
+    return id?.let(SteamIdInput::Pin) ?: SteamIdInput.Invalid
 }
 
 private const val NONE = "None"
@@ -42,3 +57,14 @@ fun gamingPcStat(host: HostState): String? = when (host) {
 /** The LAST PLAYED column: null (so the column is left out) when Steam has no date for the game. */
 fun lastPlayedStat(game: SteamGame?, now: Instant, zone: ZoneId): String? =
     game?.lastPlayedAt?.let { formatStatDate(it, now, zone) }
+
+/** The art-id field for a host app Steam did not match by name; owned games already know their id. */
+fun steamArtField(entry: GameEntry, pin: (Int?) -> Unit): SteamArtField? =
+    if (entry.hostApp == null || entry.steam != null || isBigPictureApp(entry.hostApp)) null
+    else SteamArtField(entry.artAppId?.toString().orEmpty()) { input ->
+        when (input) {
+            SteamIdInput.Clear -> pin(null)
+            is SteamIdInput.Pin -> pin(input.appId)
+            SteamIdInput.Invalid -> Unit
+        }
+    }
