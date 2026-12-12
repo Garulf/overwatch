@@ -175,9 +175,12 @@ private fun TileRail(
         withFrameNanos {}
         if (rowHasFocus || !isActive()) return@LaunchedEffect
         val target = memory.target(keys)?.let(keys::indexOf)?.takeIf { it >= 0 } ?: return@LaunchedEffect
-        listState.scrollToItem(target)
-        withFrameNanos {}
-        requesters[keys[target]]?.requestFocusIfAttached()
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == target }) listState.scrollToItem(target)
+        repeat(2) {
+            withFrameNanos {}
+            if (requesters[keys[target]]?.requestFocusIfAttached() == true) return@LaunchedEffect
+        }
+        focus.row.requestFocusIfAttached()
     }
     LazyRow(
         state = listState,

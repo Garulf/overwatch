@@ -14,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,8 +63,8 @@ internal fun AppTile(
     onFocusChange: (Boolean) -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
-    var bannerLoaded by rememberSaveable(app.packageName, app.lastUpdateTime) { mutableStateOf(false) }
-    var bannerFailed by rememberSaveable(app.packageName, app.lastUpdateTime) { mutableStateOf(false) }
+    var bannerLoaded by remember(app.packageName, app.lastUpdateTime) { mutableStateOf(false) }
+    var bannerFailed by remember(app.packageName, app.lastUpdateTime) { mutableStateOf(false) }
     val glow = rememberArtGlow(app.artKey(ArtKind.BANNER), imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     Box(
         modifier = modifier
@@ -79,14 +78,15 @@ internal fun AppTile(
             .clip(RectangleShape)
             .combinedClickable(interactionSource = null, indication = null, onClick = onClick, onLongClick = onLongClick),
     ) {
-        if (!bannerLoaded) TileBackdrop(app, imageLoader, showIcon = bannerFailed)
+        TileBackdrop(app, imageLoader, showLabel = !bannerLoaded, showIcon = bannerFailed)
         if (!bannerFailed) {
             AsyncImage(
                 model = app.artKey(ArtKind.BANNER),
                 contentDescription = app.label,
                 imageLoader = imageLoader,
-                onSuccess = { bannerLoaded = true },
-                onError = { bannerFailed = true },
+                onLoading = { bannerLoaded = false },
+                onSuccess = { bannerLoaded = true; bannerFailed = false },
+                onError = { bannerLoaded = false; bannerFailed = true },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -95,8 +95,12 @@ internal fun AppTile(
 }
 
 @Composable
-private fun TileBackdrop(app: LaunchableApp, imageLoader: ImageLoader, showIcon: Boolean) {
+private fun TileBackdrop(app: LaunchableApp, imageLoader: ImageLoader, showLabel: Boolean, showIcon: Boolean) {
     val tint = Brush.linearGradient(listOf(lerp(OverwatchColors.Pill, Color.Black, 0.6f), OverwatchColors.Pill))
+    if (!showLabel) {
+        Box(Modifier.fillMaxSize().background(tint))
+        return
+    }
     Row(
         modifier = Modifier.fillMaxSize().background(tint).padding(horizontal = PADDING),
         verticalAlignment = Alignment.CenterVertically,

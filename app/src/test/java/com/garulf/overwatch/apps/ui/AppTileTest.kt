@@ -26,4 +26,13 @@ class AppTileTest {
         compose.setContent { OverwatchTheme { AppTile(app, loader, onClick = {}) } }
         compose.onNodeWithText("Alpha").assertExists()
     }
+
+    @Test
+    fun labelStaysWhenTheBannerCannotLoad() {
+        val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
+        val app = LaunchableApp("pkg.alpha", "alpha.Main", "Alpha", isLeanback = true)
+        compose.setContent { OverwatchTheme { AppTile(app, loader, onClick = {}) } }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("Alpha").assertExists()
+    }
 }
