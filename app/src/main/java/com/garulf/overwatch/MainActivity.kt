@@ -24,10 +24,11 @@ import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.QuickAccessPanel
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.NoticeToastHost
-import com.garulf.overwatch.notify.NOTICE_GONE_MESSAGE
 import com.garulf.overwatch.notify.Notice
 import com.garulf.overwatch.notify.NoticeTarget
 import com.garulf.overwatch.notify.OpenResult
+import com.garulf.overwatch.notify.message
+import com.garulf.overwatch.notify.openUnlistedApp
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -533,24 +534,24 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openSystemNotice(key: String) {
-        when (container.systemNoticeActions.open(key, this)) {
+        val result = container.systemNoticeActions.open(key, this)
+        when (result) {
             OpenResult.OPENED -> viewModel.dispatch(ShellEvent.Back)
-            OpenResult.GONE -> {
-                settingsMessage.show(NOTICE_GONE_MESSAGE)
-                container.notificationCenter.onSystemRemoved(key)
-            }
+            OpenResult.GONE -> container.notificationCenter.onSystemRemoved(key)
             OpenResult.NO_ACTION -> Unit
         }
+        result.message()?.let(settingsMessage::show)
     }
 
     private fun openApp(profile: ProfileId, packageName: String) {
-        viewModel.dispatch(ShellEvent.Back)
         val app = container.appRepository.apps.value?.firstOrNull { it.packageName == packageName }
-        if (app == null) {
-            PackageManagerIntentStarter(this).start(packageName)
+        if (app != null) {
+            viewModel.dispatch(ShellEvent.Back)
+            lifecycleScope.launch { container.appLauncher.launch(app, profile) }
             return
         }
-        lifecycleScope.launch { container.appLauncher.launch(app, profile) }
+        val failure = openUnlistedApp(PackageManagerIntentStarter(this), packageName)
+        if (failure == null) viewModel.dispatch(ShellEvent.Back) else settingsMessage.show(failure)
     }
 
     private fun openSettings(intent: Intent) {
