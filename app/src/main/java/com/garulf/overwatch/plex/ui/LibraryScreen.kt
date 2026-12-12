@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
+import kotlinx.coroutines.flow.filter
 import coil3.ImageLoader
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
@@ -110,7 +113,7 @@ fun LibraryScreen(
     Library(state, viewModel::setSort, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
 }
 
-private class SortedLibrary(val sort: LibrarySort, val items: List<PlexItem>, val continueItems: List<PlexItem>)
+private data class SortedLibrary(val sort: LibrarySort, val items: List<PlexItem>, val continueItems: List<PlexItem>)
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -168,11 +171,12 @@ private fun Library(
                 key = { it.sort },
                 order = { it.ordinal },
                 modifier = Modifier.fillMaxWidth(),
-            ) { library ->
+            ) { library, active ->
                 LibraryGrid(
                     library = library,
-                    target = target,
+                    target = target.takeIf { active },
                     restoreFocus = restoreFocus,
+                    pillFocus = pillFocus,
                     imageLoader = imageLoader,
                     onOpenMenu = openMenu,
                     onOpenPage = { id, page -> restorePoint.id = id; onOpenPage(page) },
@@ -199,6 +203,7 @@ private fun LibraryGrid(
     library: SortedLibrary,
     target: String?,
     restoreFocus: FocusRequester,
+    pillFocus: FocusRequester,
     imageLoader: ImageLoader,
     onOpenMenu: () -> Unit,
     onOpenPage: (String, Page) -> Unit,
@@ -206,20 +211,28 @@ private fun LibraryGrid(
     grid: GridMetrics,
 ) {
     fun attach(id: String) = if (id == target) Modifier.focusRequester(restoreFocus) else Modifier
+    val gridState = rememberLazyGridState()
+    var continueFocused by remember { mutableStateOf(false) }
+    val hasContinue = library.continueItems.isNotEmpty()
+    LaunchedEffect(gridState) {
+        snapshotFlow { continueFocused && gridState.firstVisibleItemScrollOffset != 0 }
+            .filter { it }
+            .collect { gridState.scrollToItem(0) }
+    }
     LazyVerticalGrid(
-        state = rememberLazyGridState(),
+        state = gridState,
         columns = GridCells.Fixed(grid.columns),
         contentPadding = PaddingValues(start = LIBRARY_EDGE, end = LIBRARY_EDGE, top = LIBRARY_GRID_TOP, bottom = LIBRARY_GRID_BOTTOM),
         horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
         verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        if (library.continueItems.isNotEmpty()) {
+        if (hasContinue) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "continue") {
                 Column(verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
                     SectionLabel("Continue watching")
                     LazyRow(
-                        modifier = Modifier.offset(x = -OUTLINE_ROOM),
+                        modifier = Modifier.offset(x = -OUTLINE_ROOM).onFocusChanged { continueFocused = it.hasFocus },
                         horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
                         contentPadding = PaddingValues(horizontal = OUTLINE_ROOM, vertical = OUTLINE_ROOM),
                     ) {
@@ -230,7 +243,9 @@ private fun LibraryGrid(
                                 imageLoader = imageLoader,
                                 onClick = { onOpenPage(id, Page.Details(item.ratingKey)) },
                                 onFocused = { onFocused(id) },
-                                modifier = attach(id).onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { index == 0 }) },
+                                modifier = attach(id)
+                                    .focusProperties { up = pillFocus }
+                                    .onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { index == 0 }) },
                             )
                         }
                     }
@@ -246,7 +261,9 @@ private fun LibraryGrid(
                 imageLoader = imageLoader,
                 onClick = { onOpenPage(id, pageFor(item)) },
                 onFocused = { onFocused(id) },
-                modifier = attach(id).onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { isFirstColumn(index, grid.columns) }) },
+                modifier = attach(id)
+                    .then(if (!hasContinue && index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
+                    .onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { isFirstColumn(index, grid.columns) }) },
             )
         }
     }

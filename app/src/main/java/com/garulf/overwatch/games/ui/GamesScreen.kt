@@ -87,7 +87,7 @@ fun GamesScreen(
     Games(state, viewModel, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
 }
 
-private class GamesTab(val filter: GameFilter, val games: List<GameEntry>)
+private data class GamesTab(val filter: GameFilter, val games: List<GameEntry>)
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -177,7 +177,7 @@ private fun Games(
                 key = { it.filter },
                 order = { it.ordinal },
                 modifier = Modifier.fillMaxWidth(),
-            ) { tab ->
+            ) { tab, active ->
                 LazyVerticalGrid(
                     state = rememberLazyGridState(),
                     columns = GridCells.Fixed(grid.columns),
@@ -186,7 +186,7 @@ private fun Games(
                     verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusRequester(gridEntry)
+                        .then(if (active) Modifier.focusRequester(gridEntry) else Modifier)
                         .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
                         .focusGroup(),
                 ) {
@@ -199,7 +199,7 @@ private fun Games(
                             onClick = { restorePoint.id = game.key; onOpenPage(Page.Game(game.key)) },
                             onFocused = { lastFocusedKey = game.key },
                             modifier = Modifier
-                                .then(if (game.key == target) Modifier.focusRequester(restoreFocus) else Modifier)
+                                .then(if (active && game.key == target) Modifier.focusRequester(restoreFocus) else Modifier)
                                 .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
                                 .onPreviewKeyEvent { consumeLeft(it, openMenu.takeIf { isFirstColumn(index, grid.columns) }) },
                         )

@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +42,7 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private val CARD_WIDTH = 190.dp
 private val CARD_HEIGHT = 107.dp
+private val RING_CLEARANCE = 6.dp
 
 fun continueTag(ratingKey: String) = "continue-$ratingKey"
 
@@ -78,6 +80,7 @@ fun ContinueCard(
             fontSize = 7.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.1.sp,
+            modifier = Modifier.padding(bottom = RING_CLEARANCE),
         )
         Box(Modifier.size(CARD_WIDTH, CARD_HEIGHT).capsuleFocus(focused, glow).clip(RectangleShape).background(OverwatchColors.Card)) {
             AsyncImage(
@@ -89,7 +92,14 @@ fun ContinueCard(
             )
             ProgressBar(progressOf(item), Modifier.align(Alignment.BottomStart))
         }
-        Text(text = item.continueTitle(), color = OverwatchColors.Text, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(
+            text = item.continueTitle(),
+            color = OverwatchColors.Text,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier.padding(top = RING_CLEARANCE),
+        )
         continueFoot(item)?.let { Text(text = it, color = OverwatchColors.Muted, fontSize = 7.sp, maxLines = 1) }
     }
 }

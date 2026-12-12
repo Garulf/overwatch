@@ -2,7 +2,6 @@ package com.garulf.overwatch.youtube.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -32,7 +32,6 @@ import com.garulf.overwatch.ui.rememberCapsuleFocus
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.youtube.ThumbKind
 import com.garulf.overwatch.youtube.YouTubeThumb
-import com.garulf.overwatch.youtube.itemKey
 
 private const val ART_ASPECT = 16f / 9f
 private val PANEL_HEIGHT = 46.dp
@@ -56,7 +55,6 @@ fun VideoCard(
         modifier
             .testTag(videoTag(video.videoId))
             .width(width)
-            .capsuleScale(focus)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
@@ -75,7 +73,12 @@ fun VideoCard(
             kind = ThumbKind.CARD,
             contentDescription = video.title,
             imageLoader = imageLoader,
-            modifier = Modifier.fillMaxWidth().aspectRatio(ART_ASPECT).capsuleDecor(focus, focused, glow),
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(ART_ASPECT)
+                .zIndex(if (focused) 1f else 0f)
+                .capsuleScale(focus)
+                .capsuleDecor(focus, focused, glow),
         )
         Column(
             Modifier

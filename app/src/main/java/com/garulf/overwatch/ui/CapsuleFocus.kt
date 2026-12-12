@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.compose.ui.zIndex
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.split.ShineSweep
 import com.garulf.overwatch.ui.split.drawShine
@@ -182,11 +183,11 @@ fun Modifier.capsuleDecor(state: CapsuleFocusState, focused: Boolean, glow: Stat
         }
     }.drawShine(state.shine, ShineHighlight)
 
-/** A library capsule's whole focus treatment on one node. */
+/** A library capsule's whole focus treatment on one node, raised above its neighbours while focused so its halo is not cut. */
 @Composable
 fun Modifier.capsuleFocus(focused: Boolean, glow: State<Color>? = null, look: CapsuleLook = LibraryCapsule): Modifier {
     val state = rememberCapsuleFocus(focused, look)
-    return capsuleScale(state).capsuleDecor(state, focused, glow)
+    return zIndex(if (focused) 1f else 0f).capsuleScale(state).capsuleDecor(state, focused, glow)
 }
 
 /** A secondary capsule badge ("PC", "PLEX"): shown on the focused capsule, bottom right. */

@@ -160,7 +160,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                 key = { it.tab },
                 order = { it.ordinal },
                 modifier = Modifier.fillMaxSize(),
-            ) { page ->
+            ) { page, _ ->
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(SEARCH_COLUMNS),
                     contentPadding = PaddingValues(start = SEARCH_EDGE, end = SEARCH_EDGE, top = 18.dp, bottom = 32.dp),

@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -118,7 +119,7 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
                     key = { it.order },
                     order = { it.ordinal },
                     modifier = Modifier.fillMaxSize(),
-                ) { tab ->
+                ) { tab, active ->
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(grid.columns),
                         contentPadding = PaddingValues(start = LIBRARY_EDGE, end = LIBRARY_EDGE, top = LIBRARY_GRID_TOP, bottom = LIBRARY_GRID_BOTTOM),
@@ -134,7 +135,9 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
                                 onLongClick = { menuTarget = app },
                                 onOpenMenu = onOpenMenu.takeIf { isFirstColumn(index, grid.columns) },
                                 onFocused = { focusedIndex = index },
-                                modifier = if (index == selected) Modifier.focusRequester(tileFocus) else Modifier,
+                                modifier = Modifier
+                                    .then(if (active && index == selected) Modifier.focusRequester(tileFocus) else Modifier)
+                                    .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier),
                             )
                         }
                     }
@@ -190,7 +193,7 @@ private fun AppTile(
     )
 }
 
-private class OrderedApps(val order: AppOrder, val apps: List<LaunchableApp>)
+private data class OrderedApps(val order: AppOrder, val apps: List<LaunchableApp>)
 
 private fun orderLabel(order: AppOrder): String = when (order) {
     AppOrder.A_TO_Z -> "A to Z"

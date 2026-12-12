@@ -108,7 +108,8 @@ fun <T> LibraryTabs(
 
 /**
  * A tab's content that slides in from the side of travel when [state]'s [key] changes, as Steam's
- * tabs do. [order] places a key in the tab order. Low effects swaps instantly.
+ * tabs do. [order] places a key in the tab order. Low effects swaps instantly. [content] is told
+ * whether it is the tab being shown, so the outgoing copy keeps its focus requesters off.
  */
 @Composable
 fun <S, K> TabContent(
@@ -116,7 +117,7 @@ fun <S, K> TabContent(
     key: (S) -> K,
     order: (K) -> Int,
     modifier: Modifier = Modifier,
-    content: @Composable (S) -> Unit,
+    content: @Composable (state: S, active: Boolean) -> Unit,
 ) {
     val lowEffects = LocalLowEffects.current
     AnimatedContent(
@@ -131,7 +132,7 @@ fun <S, K> TabContent(
             }
         },
         label = "tabContent",
-    ) { content(it) }
+    ) { shown -> content(shown, key(shown) == key(state)) }
 }
 
 private fun tabTransition(forward: Boolean): ContentTransform {

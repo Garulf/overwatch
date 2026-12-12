@@ -158,7 +158,7 @@ private fun Uploads(
                 key = { it.filter },
                 order = { it.ordinal },
                 modifier = Modifier.fillMaxWidth(),
-            ) { tab ->
+            ) { tab, active ->
                 LazyVerticalGrid(
                     state = rememberLazyGridState(),
                     columns = GridCells.Fixed(grid.columns),
@@ -167,7 +167,7 @@ private fun Uploads(
                     verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusRequester(gridEntry)
+                        .then(if (active) Modifier.focusRequester(gridEntry) else Modifier)
                         .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
                         .focusGroup(),
                 ) {
@@ -180,7 +180,7 @@ private fun Uploads(
                             onClick = { restorePoint.id = key; viewModel.play(card.video) },
                             onFocused = { lastFocusedKey = key },
                             modifier = Modifier
-                                .then(if (key == target) Modifier.focusRequester(restoreFocus) else Modifier)
+                                .then(if (active && key == target) Modifier.focusRequester(restoreFocus) else Modifier)
                                 .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
                                 .onPreviewKeyEvent { consumeLeft(it, openMenu.takeIf { isFirstColumn(index, grid.columns) }) },
                         )
@@ -191,7 +191,7 @@ private fun Uploads(
     }
 }
 
-private class UploadsTab(val filter: VideoFilter, val cards: List<VideoCardUi>)
+private data class UploadsTab(val filter: VideoFilter, val cards: List<VideoCardUi>)
 
 @Composable
 private fun EmptyText(text: String) {
