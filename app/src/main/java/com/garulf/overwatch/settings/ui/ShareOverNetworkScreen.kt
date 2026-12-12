@@ -1,13 +1,11 @@
 package com.garulf.overwatch.settings.ui
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -28,8 +26,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.tv.material3.Text
@@ -40,7 +36,12 @@ import com.garulf.overwatch.backup.share.ShareSession
 import com.garulf.overwatch.backup.share.ShareStatus
 import com.garulf.overwatch.backup.share.newShareCode
 import com.garulf.overwatch.backup.share.qrBitmap
+import com.garulf.overwatch.ui.BackHint
+import com.garulf.overwatch.ui.FooterHints
+import com.garulf.overwatch.ui.RowDescription
+import com.garulf.overwatch.ui.RowLabel
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.youtube.AddResult
 import com.garulf.overwatch.youtube.ChannelParse
@@ -57,6 +58,7 @@ import kotlinx.coroutines.withContext
 const val NO_NETWORK_MESSAGE = "Connect the TV to your network to share."
 const val SHARE_WINDOW_MS = 10 * 60 * 1000L
 private const val QR_SIZE_DP = 180
+private const val QR_GAP_DP = 21
 
 data class ShareIdentity(val serviceName: String, val deviceId: String)
 
@@ -92,27 +94,29 @@ fun ShareOverNetworkScreen(
     windowMs: Long = SHARE_WINDOW_MS,
     code: String = remember { newShareCode(SecureRandom().asKotlinRandom()) },
 ) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val ip = remember { actions.lanIp() }
-        val identity by produceState<ShareIdentity?>(null) { value = actions.identity() }
-        val session = remember(ip, identity) {
-            val resolved = identity
-            if (ip == null || resolved == null) null else ShareSession(
-                code, ip, { actions.exportText(includeSecrets) }, actions.fileName,
-                advertiser = actions.advertiser, serviceName = resolved.serviceName, deviceId = resolved.deviceId,
-            )
-        }
-        if (ip == null) {
-            ShareLayout { Text(NO_NETWORK_MESSAGE, color = OverwatchColors.Text, fontSize = 16.sp) }
-            return@Dialog
-        }
-        if (session == null) return@Dialog
-        SharingContent(session, actions, windowMs)
+    val ip = remember { actions.lanIp() }
+    val identity by produceState<ShareIdentity?>(null) { value = actions.identity() }
+    val session = remember(ip, identity) {
+        val resolved = identity
+        if (ip == null || resolved == null) null else ShareSession(
+            code, ip, { actions.exportText(includeSecrets) }, actions.fileName,
+            advertiser = actions.advertiser, serviceName = resolved.serviceName, deviceId = resolved.deviceId,
+        )
+    }
+    when {
+        ip == null -> NoNetwork(onClose)
+        session == null -> SettingsOverlay(onClose) {}
+        else -> SharingContent(session, actions, windowMs, onClose)
     }
 }
 
 @Composable
-private fun SharingContent(session: ShareSession, actions: ShareActions, windowMs: Long) {
+private fun NoNetwork(onClose: () -> Unit) {
+    ShareFrame(onClose) { DialogText(NO_NETWORK_MESSAGE, last = true) }
+}
+
+@Composable
+private fun SharingContent(session: ShareSession, actions: ShareActions, windowMs: Long, onClose: () -> Unit) {
     var bindFailed by remember(session) { mutableStateOf(false) }
     DisposableEffect(session) {
         bindFailed = !session.start()
@@ -125,23 +129,22 @@ private fun SharingContent(session: ShareSession, actions: ShareActions, windowM
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { session.stop() }
 
     if (bindFailed) {
-        ShareLayout { Text(NO_NETWORK_MESSAGE, color = OverwatchColors.Text, fontSize = 16.sp) }
+        NoNetwork(onClose)
         return
     }
-    ShareLayout {
+    ShareFrame(onClose) {
         val url = session.url
-        Row(horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Share over network", color = OverwatchColors.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(QR_GAP_DP.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
                 if (url != null) {
-                    Text("On a phone or computer on this network, open", color = OverwatchColors.Soft, fontSize = 11.sp)
-                    Text(url, color = OverwatchColors.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text("and enter the code", color = OverwatchColors.Soft, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
-                    Text(session.code, color = OverwatchColors.AccentLight, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
+                    DialogText("On a phone or computer on this network, open")
+                    Text(url, color = OverwatchColors.Text, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                    Text("and enter the code", color = RowLabel, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 8.dp))
+                    Text(session.code, color = LocalAccent.current, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
                 }
-                Text(session.status.label, color = statusColor(session.status), fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-                session.lastResult?.let { Text(it, color = OverwatchColors.Text, fontSize = 12.sp) }
-                Text("Back stops sharing.", color = OverwatchColors.Dim, fontSize = 9.sp)
+                Text(session.status.label, color = statusColor(session.status), fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 10.dp))
+                session.lastResult?.let { Text(it, color = RowLabel, fontSize = 12.sp, lineHeight = 15.sp) }
+                Text("Back stops sharing.", color = RowDescription, fontSize = 9.sp, lineHeight = 12.sp, modifier = Modifier.padding(top = 3.dp))
             }
             if (url != null) QrImage(url)
         }
@@ -212,16 +215,19 @@ private suspend fun applyUpload(session: ShareSession, actions: ShareActions, de
 }
 
 private fun statusColor(status: ShareStatus) =
-    if (status == ShareStatus.STOPPED) OverwatchColors.Muted else OverwatchColors.StatGreen
+    if (status == ShareStatus.STOPPED) RowDescription else OverwatchColors.StatGreen
 
 @Composable
-private fun ShareLayout(content: @Composable () -> Unit) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocusIfAttached() }
-    Box(
-        Modifier.fillMaxSize().background(OverwatchColors.Background).focusRequester(focus).focusable(),
-        contentAlignment = Alignment.Center,
-    ) { content() }
+private fun ShareFrame(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    SettingsDialogFrame(
+        title = "Share over network",
+        onDismiss = onClose,
+        screenFooter = { FooterHints(listOf(BackHint), Modifier.align(Alignment.BottomCenter)) },
+    ) {
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { focus.requestFocusIfAttached() }
+        Column(Modifier.focusRequester(focus).focusable(), content = content)
+    }
 }
 
 @Composable

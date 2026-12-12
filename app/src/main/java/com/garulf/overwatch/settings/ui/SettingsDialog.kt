@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -71,17 +72,14 @@ internal fun SettingsOverlay(onDismiss: () -> Unit, content: @Composable () -> U
     }
 }
 
-/** [buttons] gets the requester that takes focus on open; pass it to the Confirm button. */
 @Composable
-internal fun SettingsDialog(
+internal fun SettingsDialogFrame(
     title: String,
     onDismiss: () -> Unit,
-    buttons: @Composable RowScope.(first: FocusRequester) -> Unit,
+    screenFooter: @Composable BoxScope.() -> Unit = {},
     body: @Composable ColumnScope.() -> Unit,
 ) {
     SettingsOverlay(onDismiss) {
-        val first = remember { FocusRequester() }
-        LaunchedEffect(Unit) { first.requestFocusIfAttached() }
         val fade = rememberMenuFade()
         Box(Modifier.fillMaxSize().background(MenuScrim), contentAlignment = Alignment.Center) {
             Column(
@@ -96,13 +94,29 @@ internal fun SettingsDialog(
             ) {
                 Text(title, color = OverwatchColors.Text, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(TitleGap))
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = body)
-                Row(
-                    Modifier.fillMaxWidth().padding(top = FooterGap),
-                    horizontalArrangement = Arrangement.spacedBy(ButtonGap),
-                ) { buttons(first) }
+                body()
             }
+            screenFooter()
         }
+    }
+}
+
+/** [buttons] gets the requester that takes focus on open; pass it to the Confirm button. */
+@Composable
+internal fun SettingsDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    buttons: @Composable RowScope.(first: FocusRequester) -> Unit,
+    body: @Composable ColumnScope.() -> Unit,
+) {
+    SettingsDialogFrame(title, onDismiss) {
+        val first = remember { FocusRequester() }
+        LaunchedEffect(Unit) { first.requestFocusIfAttached() }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = body)
+        Row(
+            Modifier.fillMaxWidth().padding(top = FooterGap),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGap),
+        ) { buttons(first) }
     }
 }
 
