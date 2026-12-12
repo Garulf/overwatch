@@ -2,7 +2,6 @@ package com.garulf.overwatch.plex.ui
 
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
-import com.garulf.overwatch.plex.play.formatTimeLeft
 
 enum class LibrarySort(val label: String) {
     RECENTLY_ADDED("RECENTLY ADDED"),
@@ -28,23 +27,6 @@ fun isWatched(item: PlexItem): Boolean = when (item.kind) {
 private fun isUnwatched(item: PlexItem): Boolean = when (item.kind) {
     PlexKind.SHOW -> (item.viewedLeafCount ?: 0) < (item.leafCount ?: 0)
     else -> item.viewCount == 0
-}
-
-fun isStarted(item: PlexItem) = item.viewOffsetMs > 0
-
-fun posterInfo(item: PlexItem): String {
-    val status = when {
-        item.kind == PlexKind.SHOW -> showStatus(item)
-        isStarted(item) -> formatTimeLeft(item)?.let { "$it LEFT" }
-        isWatched(item) -> "WATCHED"
-        else -> "UNWATCHED"
-    }
-    return listOfNotNull("PLEX", status).joinToString(" · ")
-}
-
-private fun showStatus(item: PlexItem): String? = when {
-    isWatched(item) -> "WATCHED"
-    else -> item.childCount?.let { "$it ${if (it == 1) "SEASON" else "SEASONS"}" }
 }
 
 fun continueFor(kind: PlexKind, items: List<PlexItem>): List<PlexItem> {

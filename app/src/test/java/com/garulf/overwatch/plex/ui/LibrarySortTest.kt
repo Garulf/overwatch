@@ -49,16 +49,6 @@ class LibrarySortTest {
     }
 
     @Test
-    fun posterInfoVariants() {
-        assertEquals("PLEX · WATCHED", posterInfo(movie("a", viewCount = 1)))
-        assertEquals("PLEX · UNWATCHED", posterInfo(movie("a")))
-        assertEquals("PLEX · 18 MIN LEFT", posterInfo(com.garulf.overwatch.plex.play.startedItem(18)))
-        assertEquals("PLEX · 3 SEASONS", posterInfo(show("s", leaf = 30, viewed = 3, seasons = 3)))
-        assertEquals("PLEX · 1 SEASON", posterInfo(show("s", leaf = 10, viewed = 0, seasons = 1)))
-        assertEquals("PLEX · WATCHED", posterInfo(show("s", leaf = 10, viewed = 10, seasons = 2)))
-    }
-
-    @Test
     fun continueForSplitsKinds() {
         val film = plexItem(ratingKey = "f")
         val episode = plexItem(ratingKey = "e", kind = PlexKind.EPISODE)

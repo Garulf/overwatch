@@ -3,15 +3,11 @@ package com.garulf.overwatch.games.ui
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.steam.SteamGame
-import com.garulf.overwatch.ui.NOT_PLAYED_YET
 import com.garulf.overwatch.ui.formatStatDate
 import com.garulf.overwatch.ui.formatTwoWeeks
 import com.garulf.overwatch.ui.hoursOf
-import com.garulf.overwatch.ui.relativeTime
 import java.time.Instant
 import java.time.ZoneId
-import java.math.BigDecimal
-import java.math.RoundingMode
 
 /** Steam's play time as stat-column text: null when never played. */
 fun formatPlayTime(minutes: Int): String? = when {
@@ -42,17 +38,6 @@ fun gamingPcStat(host: HostState): String? = when (host) {
         else -> "Awake"
     }
 }
-
-/** The line under the focused capsule on the Games screen; null when there is no Steam record to read. */
-fun gameStatLine(game: SteamGame?, now: Instant, zone: ZoneId): String? = when {
-    game == null -> null
-    game.playtime2WeeksMin > 0 -> "LAST TWO WEEKS: ${formatTwoWeeks(game.playtime2WeeksMin)}"
-    game.lastPlayedAt != null -> "LAST PLAYED ${relativeTime(Instant.ofEpochMilli(game.lastPlayedAt), now, zone)}"
-    game.playtimeForeverMin > 0 -> null
-    else -> NOT_PLAYED_YET
-}
-
-fun gameCountLabel(count: Int): String = if (count == 1) "1 game" else "$count games"
 
 /** The LAST PLAYED column: null (so the column is left out) when Steam has no date for the game. */
 fun lastPlayedStat(game: SteamGame?, now: Instant, zone: ZoneId): String? =
