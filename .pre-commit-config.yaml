@@ -20,7 +20,7 @@ repos:
     hooks:
       - id: gradle-unit-tests
         name: gradle unit tests
-        entry: ./gradlew :app:testDebugUnitTest
+        entry: ./gradlew :app:testDebugUnitTest :ownertrial:testDebugUnitTest
         language: system
         pass_filenames: false
         stages: [pre-push]
