@@ -104,6 +104,37 @@ class SettingsBigPictureTest {
     }
 
     @Test
+    fun pickingTheCurrentValueDoesNotApplyIt() {
+        render(SettingsCategory.INTEGRATIONS, unit = TemperatureUnit.FAHRENHEIT)
+        compose.onNodeWithText("Temperature unit").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText("Fahrenheit") and isFocused()).performClick()
+        compose.waitForIdle()
+        assertTrue(units.isEmpty())
+        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun focusReturnsToTheValueRowAfterAPick() {
+        render(SettingsCategory.INTEGRATIONS)
+        compose.onNodeWithText("Temperature unit").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Fahrenheit").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText("Temperature unit") and isFocused()).assertExists()
+    }
+
+    @Test
+    fun focusReturnsToTheValueRowAfterCancel() {
+        render(SettingsCategory.INTEGRATIONS)
+        compose.onNodeWithText("Temperature unit").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText("Temperature unit") and isFocused()).assertExists()
+    }
+
+    @Test
     fun accentColorOpensAListPickerAndAppliesThePick() {
         render(SettingsCategory.APPEARANCE)
         compose.onNodeWithText("Accent color").performClick()
@@ -124,7 +155,7 @@ class SettingsBigPictureTest {
     fun confirmIsFocusedFirst() {
         leaveTouchMode()
         compose.setContent {
-            OverwatchTheme { ConfirmDialog("Remove channel?", "Remove Test Channel from this TV?", "Remove", {}, {}) }
+            OverwatchTheme { ConfirmDialog("Remove channel?", "Test Channel is taken off the channel list for this profile.", "Remove", {}, {}) }
         }
         compose.waitForIdle()
         compose.onNodeWithText("Remove channel?").assertExists()
