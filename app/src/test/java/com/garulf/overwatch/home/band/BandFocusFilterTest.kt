@@ -36,6 +36,6 @@ class BandFocusFilterTest {
     @Test
     fun pausedIsOnlineBlueAndLastHereIsOfflineGrey() {
         assertEquals(0xFF4CB4FF.toInt(), categoryColor("PAUSED").toArgb())
-        assertEquals(0xFF67707B.toInt(), categoryColor("LAST HERE").toArgb())
+        assertEquals(0xFF8B929A.toInt(), categoryColor("LAST HERE").toArgb())
     }
 }

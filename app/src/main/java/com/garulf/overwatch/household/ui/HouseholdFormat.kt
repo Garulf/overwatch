@@ -36,9 +36,7 @@ data class HouseholdRow(
     val sub: String?,
     val art: Any?,
     val progress: Float?,
-) {
-    val live: Boolean get() = presence == HouseholdPresence.LIVE
-}
+)
 
 fun householdKey(profile: Profile) = "household:${profile.id.value}"
 

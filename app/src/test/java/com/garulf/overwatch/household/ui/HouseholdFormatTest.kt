@@ -45,7 +45,7 @@ class HouseholdFormatTest {
     fun watchingEpisode() {
         val row = row(HouseholdActivity.Watching(session()))
         assertEquals("WATCHING NOW \u00b7 TEST TV", row.status)
-        assertTrue(row.live)
+        assertEquals(HouseholdPresence.LIVE, row.presence)
         assertEquals("Test Kid is watching Test Show", row.line)
         assertEquals("S1 \u00b7 E2 \u00b7 20 MIN LEFT", row.sub)
         assertEquals(0.333f, row.progress!!, 0.001f)
@@ -56,7 +56,6 @@ class HouseholdFormatTest {
     fun pausedMovieNoPlayer() {
         val row = row(HouseholdActivity.Watching(session(season = null, episode = null, player = null, paused = true)))
         assertEquals("PAUSED", row.status)
-        assertFalse(row.live)
         assertEquals(HouseholdPresence.ONLINE, row.presence)
         assertEquals("20 MIN LEFT", row.sub)
     }
@@ -84,7 +83,6 @@ class HouseholdFormatTest {
     fun playingSteam() {
         val row = row(HouseholdActivity.Playing(SteamPresence("76561198000000001", "Team Fortress 2", 440)))
         assertEquals("PLAYING NOW \u00b7 STEAM", row.status)
-        assertTrue(row.live)
         assertEquals(HouseholdPresence.LIVE, row.presence)
         assertEquals("Test Kid is playing Team Fortress 2", row.line)
         assertEquals(SteamArt(440, SteamArtKind.HEADER), row.art)
@@ -97,7 +95,6 @@ class HouseholdFormatTest {
         val at = now.minusSeconds(2 * 3600).toEpochMilli()
         val row = row(HouseholdActivity.LastHere(LastLaunch("Test Game", at)))
         assertEquals("LAST ON THIS TV \u00b7 2 HRS AGO", row.status)
-        assertFalse(row.live)
         assertEquals(HouseholdPresence.OFFLINE, row.presence)
         assertEquals("Test Kid opened Test Game", row.line)
         assertNull(row.art)
@@ -114,7 +111,7 @@ class HouseholdFormatTest {
     fun nothingYet() {
         val row = row(null)
         assertEquals("NOTHING YET", row.status)
-        assertFalse(row.live)
+        assertEquals(HouseholdPresence.OFFLINE, row.presence)
         assertNull(row.art)
         assertNull(row.progress)
         assertNotNull(row.line)

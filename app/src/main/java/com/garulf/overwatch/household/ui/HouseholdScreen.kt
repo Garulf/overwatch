@@ -85,6 +85,11 @@ internal fun presenceColor(presence: HouseholdPresence): Color = when (presence)
     HouseholdPresence.OFFLINE -> OverwatchColors.PersonaOffline
 }
 
+internal fun presenceTextColor(presence: HouseholdPresence): Color = when (presence) {
+    HouseholdPresence.OFFLINE -> OverwatchColors.MenuIcon
+    else -> presenceColor(presence)
+}
+
 internal fun presenceNameColor(presence: HouseholdPresence): Color = when (presence) {
     HouseholdPresence.LIVE -> OverwatchColors.PersonaInGameName
     HouseholdPresence.ONLINE -> OverwatchColors.PersonaOnlineName
@@ -278,7 +283,7 @@ private fun Status(row: HouseholdRow) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
         Text(
             text = row.status,
-            color = presenceColor(row.presence),
+            color = presenceTextColor(row.presence),
             fontSize = 8.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp,

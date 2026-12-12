@@ -259,7 +259,7 @@ private fun FocusOverlay(card: BandCard, visible: Boolean) {
 internal fun categoryColor(category: String): Color = when (category) {
     in LIVE_CATEGORIES -> OverwatchColors.Green
     ONLINE_CATEGORY -> OverwatchColors.PersonaOnline
-    OFFLINE_CATEGORY -> OverwatchColors.PersonaOffline
+    OFFLINE_CATEGORY -> OverwatchColors.MenuIcon
     else -> DefaultCategory
 }
 
