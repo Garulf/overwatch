@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -49,6 +51,7 @@ class PinPadTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aLongMessageInANarrowPadWrapsAboveTheKeys() {
         compose.setContent {
             OverwatchTheme {
@@ -61,6 +64,7 @@ class PinPadTest {
         compose.waitForIdle()
         val message = compose.onNodeWithText("Too many tries. Try again in 30 s.").getBoundsInRoot()
         val firstKey = compose.onNodeWithTag("pin:1").getBoundsInRoot()
+        assertTrue("message $message did not wrap", message.height > 21.dp)
         assertTrue("message $message overlaps key $firstKey", message.bottom <= firstKey.top)
     }
 
