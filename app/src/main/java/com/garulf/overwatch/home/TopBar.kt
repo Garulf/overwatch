@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 val TOP_BAR_HEIGHT = 30.dp
 const val TOP_BAR_TAG = "top-bar"
 private val ITEM_PADDING = 7.5.dp
+internal val OVERSCAN_END_INSET = 12.dp
 private val GLYPH_SIZE = 18.dp
 private val BELL_SIZE = 13.5.dp
 private val AVATAR_SIZE = 24.dp
@@ -94,6 +95,7 @@ fun TopBar(
             .fillMaxWidth()
             .height(TOP_BAR_HEIGHT)
             .backdropWhileFocused()
+            .padding(end = OVERSCAN_END_INSET)
             .testTag(TOP_BAR_TAG)
             .focusGroup(),
         horizontalArrangement = Arrangement.End,
@@ -120,7 +122,6 @@ fun TopBar(
     }
 }
 
-/** Steam's header layer: black 50% fading in over 200 ms while focus is in the bar, drawn without recomposing. */
 @Composable
 private fun Modifier.backdropWhileFocused(): Modifier {
     val instant = LocalLowEffects.current
