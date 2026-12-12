@@ -116,12 +116,29 @@ private class FooterHintsNode(private var hints: List<FooterHint>) :
 /** The always-on control hint bar; hints swap instantly, the bar fades only when it shows or hides. */
 @Composable
 fun Footer(modifier: Modifier = Modifier) {
+    FooterFor(owner = null, modifier)
+}
+
+/** The footer for a full-screen dialog window, which sits above the scrim and hides the shell's bar underneath. */
+@Composable
+fun DialogFooter(modifier: Modifier = Modifier) {
+    val host = LocalFooterHost.current ?: return
+    val owner = remember { Any() }
+    DisposableEffect(host, owner) {
+        host.claimBar(owner)
+        onDispose { host.releaseBar(owner) }
+    }
+    FooterFor(owner, modifier)
+}
+
+@Composable
+private fun FooterFor(owner: Any?, modifier: Modifier) {
     val host = LocalFooterHost.current ?: return
     val hints by host.resolved
     var shown by remember { mutableStateOf(hints) }
     if (hints.isNotEmpty()) shown = hints
     AnimatedVisibility(
-        visible = hints.isNotEmpty(),
+        visible = hints.isNotEmpty() && host.drawsBar(owner),
         enter = fadeIn(tween(FOOTER_FADE_MS, easing = SteamMenuEasing)),
         exit = fadeOut(tween(FOOTER_FADE_MS, easing = SteamMenuEasing)),
         modifier = modifier,

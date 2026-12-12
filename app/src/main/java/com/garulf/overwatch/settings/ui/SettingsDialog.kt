@@ -41,7 +41,7 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.modal.MenuScrim
 import com.garulf.overwatch.ui.modal.menuFade
 import com.garulf.overwatch.ui.modal.rememberMenuFade
-import com.garulf.overwatch.ui.footer.Footer
+import com.garulf.overwatch.ui.footer.DialogFooter
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.FooterLevel
 import com.garulf.overwatch.ui.footer.FooterScreenHints
@@ -70,7 +70,7 @@ internal fun SettingsOverlay(onDismiss: () -> Unit, content: @Composable () -> U
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, scrimAlpha = 0f)) {
         Box(Modifier.fillMaxSize()) {
             content()
-            Footer(Modifier.align(Alignment.BottomCenter))
+            DialogFooter(Modifier.align(Alignment.BottomCenter))
         }
     }
 }

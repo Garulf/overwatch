@@ -27,7 +27,6 @@ enum class FooterLevel { Screen, Overlay, Modal }
 
 val DefaultFooterHints = listOf(FooterHint.ok("Select"), FooterHint.back("Back"))
 
-/** The voice key opens search from every browse section. */
 val BrowseFooterHints = listOf(FooterHint.search())
 
 class FooterLayer(val level: FooterLevel, hints: List<FooterHint>) {
@@ -56,6 +55,7 @@ class FooterLayer(val level: FooterLevel, hints: List<FooterHint>) {
 /** Resolves the footer: defaults, overridden by the top layer's hints, overridden by its focused element's. */
 class FooterHintHost {
     private val layers = mutableStateListOf<FooterLayer>()
+    private val barOwners = mutableStateListOf<Any>()
     private var nextSequence = 0
 
     val resolved: State<List<FooterHint>> = derivedStateOf { resolve(topLayer()?.entries().orEmpty()) }
@@ -71,6 +71,18 @@ class FooterHintHost {
     fun remove(layer: FooterLayer) {
         layers.remove(layer)
     }
+
+    /** A footer drawn in a dialog window claims the bar so the translucent bars of the windows under it never stack. */
+    fun claimBar(owner: Any) {
+        barOwners.add(owner)
+    }
+
+    fun releaseBar(owner: Any) {
+        barOwners.remove(owner)
+    }
+
+    /** The newest claim draws; the shell's own footer, a null owner, draws only while nothing has claimed the bar. */
+    fun drawsBar(owner: Any?): Boolean = barOwners.lastOrNull() == owner
 
     private fun topLayer(): FooterLayer? = layers.maxWithOrNull(compareBy<FooterLayer> { it.level }.thenBy { it.sequence })
 

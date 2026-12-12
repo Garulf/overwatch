@@ -169,12 +169,13 @@ private fun initialFocusId(state: PickerState, profiles: List<Profile>, active: 
 
 internal fun pickerFooterHints(state: PickerState): List<FooterHint> = listOfNotNull(
     FooterHint.ok("Enter").takeIf { state is PickerState.EnteringPin },
-    FooterHint.hidden(FooterButton.Back).takeUnless { backDismisses(state) },
+    FooterHint.hidden(FooterButton.Back).takeUnless { backWorks(state) },
 )
 
-private fun backDismisses(state: PickerState) = when (state) {
+/** Mirrors [PickerViewModel.back]: the PIN pad always returns to choosing unless the PIN is being checked. */
+private fun backWorks(state: PickerState) = when (state) {
     is PickerState.Choosing -> state.dismissible
-    is PickerState.EnteringPin -> state.dismissible
+    is PickerState.EnteringPin -> !state.busy
     else -> false
 }
 
