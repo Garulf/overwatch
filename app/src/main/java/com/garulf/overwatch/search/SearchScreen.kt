@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -115,7 +116,7 @@ private val FieldIdleIcon = Color(0xFFDCDEDF)
 private val TypeIdle = Color(0xFF8B929A)
 private val TILE_ART_STYLE = BannerArtStyle(iconSize = 28.dp, labelSize = 10.sp, padding = 8.dp, gap = 6.dp)
 
-private class SearchPage(val tab: SearchTab, val results: List<SearchResult>)
+private data class SearchPage(val tab: SearchTab, val results: List<SearchResult>)
 
 @Composable
 fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
@@ -125,6 +126,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
     val hostId by viewModel.hostId.collectAsStateWithLifecycle()
     val fieldFocus = remember { FocusRequester() }
     val resultsFocus = remember { FocusRequester() }
+    val pillFocus = remember { FocusRequester() }
     var chosenTab by rememberSaveable { mutableStateOf(SearchTab.ALL) }
     val tabs = remember(results) { visibleTabs(results) }
     val tab = shownTab(chosenTab, tabs)
@@ -141,6 +143,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                 query = query,
                 onQueryChange = viewModel::setQuery,
                 onSubmit = { resultsFocus.requestFocusIfAttached() },
+                onDown = { pillFocus.requestFocusIfAttached() || resultsFocus.requestFocusIfAttached() },
                 modifier = Modifier.focusRequester(fieldFocus),
             )
             if (tabs.isNotEmpty()) {
@@ -151,7 +154,11 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                     onSelect = { chosenTab = it },
                     onOpenMenu = null,
                     count = { tabs[it] ?: 0 },
-                    pillModifier = { Modifier.testTag(searchTabTag(it)) },
+                    pillModifier = {
+                        Modifier
+                            .testTag(searchTabTag(it))
+                            .then(if (it == tab) Modifier.focusRequester(pillFocus) else Modifier)
+                    },
                 )
             }
             if (query.isNotBlank() && results.isEmpty()) NoResults()
@@ -160,19 +167,24 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                 key = { it.tab },
                 order = { it.ordinal },
                 modifier = Modifier.fillMaxSize(),
-            ) { page, _ ->
+            ) { page, active ->
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(SEARCH_COLUMNS),
                     contentPadding = PaddingValues(start = SEARCH_EDGE, end = SEARCH_EDGE, top = 18.dp, bottom = 32.dp),
                     horizontalArrangement = Arrangement.spacedBy(GRID_GAP),
                     verticalArrangement = Arrangement.spacedBy(GRID_GAP),
-                    modifier = Modifier.fillMaxSize().focusRequester(resultsFocus).focusRestorer().focusGroup(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (active) Modifier.focusRequester(resultsFocus) else Modifier)
+                        .focusRestorer()
+                        .focusGroup(),
                 ) {
-                    items(page.results, key = { it.key }) { result ->
+                    itemsIndexed(page.results, key = { _, result -> result.key }) { index, result ->
                         ResultTile(
                             result = result,
                             hostId = hostId.orEmpty(),
                             imageLoader = imageLoader,
+                            modifier = if (index < SEARCH_COLUMNS) Modifier.focusProperties { up = pillFocus } else Modifier,
                             onClick = {
                                 when (result) {
                                     is SearchResult.App -> viewModel.launch(result.app)
@@ -203,12 +215,12 @@ private fun NoResults() {
 }
 
 @Composable
-private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageLoader, onClick: () -> Unit) {
+private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageLoader, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val focus = rememberCapsuleFocus(focused, SearchTile)
     val typeColor = if (focused) Color.White else TypeIdle
     Column(
-        Modifier
+        modifier
             .testTag(searchResultTag(result))
             .height(TILE_HEIGHT)
             .onFocusChanged { focused = it.isFocused }
@@ -305,6 +317,7 @@ private fun SearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
+    onDown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -330,7 +343,7 @@ private fun SearchField(
             .onPreviewKeyEvent { event ->
                 val isKeyDown = event.type == KeyEventType.KeyDown
                 when (event.key) {
-                    Key.DirectionDown -> true.also { if (isKeyDown) onSubmit() }
+                    Key.DirectionDown -> true.also { if (isKeyDown) onDown() }
                     Key.DirectionCenter -> true.also { if (isKeyDown) keyboard?.show() }
                     else -> false
                 }

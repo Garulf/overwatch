@@ -3,7 +3,13 @@ package com.garulf.overwatch.search
 import android.app.Application
 import android.view.View
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -92,5 +98,32 @@ class SearchScreenTest {
         compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).assertIsSelected()
         compose.onNodeWithTag(searchResultTag(SearchResult.Video(video))).assertExists()
         compose.onNodeWithTag(searchResultTag(SearchResult.App(plexApp))).assertDoesNotExist()
+    }
+
+    private fun press(key: Key) {
+        compose.onRoot().performKeyInput { pressKey(key) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun downFromTheFieldLandsOnTheSelectedTab() {
+        render("plex")
+        compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).requestFocus()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).requestFocus()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).assertIsFocused()
+        compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).assertIsSelected()
+    }
+
+    @Test
+    fun upFromTheFirstResultRowReturnsToTheSelectedTab() {
+        render("plex")
+        compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).requestFocus()
+        compose.waitForIdle()
+        compose.onNodeWithTag(searchResultTag(SearchResult.Video(video))).requestFocus()
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).assertIsFocused()
+        compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).assertIsSelected()
     }
 }
