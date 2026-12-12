@@ -30,10 +30,7 @@ import com.garulf.overwatch.ui.theme.SteamFocusEasing
 
 val SettingsListFill = Color(0xFF2B2D33)
 val SettingsPaneFill = Color(0xFF1A1C21)
-val RowCardFill = Color(0xFF23262E)
 val RowCardFocusedFill = Color(0xFF383A41)
-val RowLabel = Color(0xFFDCDEDF)
-val RowDescription = Color(0xFFB8BCBF)
 
 private val RowRadius = 1.5.dp
 private const val ROW_FOCUS_MS = 500
@@ -42,7 +39,7 @@ private const val ROW_FOCUS_MS = 500
 fun Modifier.settingsRowCard(focused: Boolean): Modifier {
     val instant = LocalLowEffects.current
     val fill by animateColorAsState(
-        targetValue = if (focused) RowCardFocusedFill else RowCardFill,
+        targetValue = if (focused) RowCardFocusedFill else OverwatchColors.MenuRaised,
         animationSpec = if (instant) snap() else tween(ROW_FOCUS_MS, easing = SteamFocusEasing),
         label = "rowFill",
     )
@@ -55,7 +52,6 @@ private val ToggleEndMargin = 3.dp
 private val KnobShadowBlur = 3.75.dp
 private val KnobRingWidth = 1.5.dp
 private val ToggleOffTrack = Color.White.copy(alpha = 0.15f)
-private val ToggleHalo = Color(0xFF8B929A)
 private val KnobRing = Color(0xFF67707B)
 private val KnobShadow = Color.Black.copy(alpha = 0.35f)
 private const val HALO_WIDTH = 1.2f
@@ -72,7 +68,7 @@ fun SettingsToggle(on: Boolean, rowFocused: Boolean, modifier: Modifier = Modifi
         animationSpec = if (instant) snap() else tween(TOGGLE_MS, easing = ToggleOvershoot),
         label = "toggle",
     )
-    val offTrack = if (rowFocused) RowCardFill else ToggleOffTrack
+    val offTrack = if (rowFocused) OverwatchColors.MenuRaised else ToggleOffTrack
     Spacer(
         modifier
             .padding(end = ToggleEndMargin)
@@ -96,7 +92,7 @@ fun SettingsToggle(on: Boolean, rowFocused: Boolean, modifier: Modifier = Modifi
 private fun DrawScope.drawHalo() {
     val halo = Size(size.width * HALO_WIDTH, size.height * HALO_HEIGHT)
     drawRoundRect(
-        ToggleHalo,
+        OverwatchColors.MenuIcon,
         topLeft = Offset((size.width - halo.width) / 2, (size.height - halo.height) / 2),
         size = halo,
         cornerRadius = CornerRadius(halo.height / 2),

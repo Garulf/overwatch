@@ -48,10 +48,7 @@ private val CHEVRON_ICON = 9.dp
 private const val TRIANGLE_ASPECT = 0.866f
 
 val SplitContainer = Color(0x2BDCDEDF)
-val SplitDisabled = Color(0xFF23262E)
 val SplitDisabledFocused = Color(0xFF3D4450)
-val SplitIconFocused = Color(0xFF0E141B)
-private val ChevronIdle = Color(0xFFDCDEDF)
 private val GreenShine = Color(0xFFBDE5B3)
 private val BlueShine = Color(0xFFB3DFFF)
 private const val DISABLED_LABEL_ALPHA = 0.5f
@@ -65,7 +62,7 @@ fun shineColor(tone: SplitTone): Color = if (tone == SplitTone.PLAY) GreenShine 
 
 /** The main segment's fill: the tone while focused, a dark grey when it cannot play (lighter while focused). */
 fun mainSegmentFill(tone: SplitTone, enabled: Boolean, focused: Boolean): Color = when {
-    !enabled -> if (focused) SplitDisabledFocused else SplitDisabled
+    !enabled -> if (focused) SplitDisabledFocused else OverwatchColors.MenuRaised
     focused -> toneColor(tone)
     else -> Color.Transparent
 }
@@ -155,7 +152,7 @@ private fun ChevronSegment(focusRequester: FocusRequester, onOpen: () -> Unit) {
             .testTag(SPLIT_CHEVRON_TAG),
         contentAlignment = Alignment.Center,
     ) {
-        ChevronGlyph(if (focused) SplitIconFocused else ChevronIdle, Modifier.size(CHEVRON_ICON))
+        ChevronGlyph(if (focused) OverwatchColors.Deep else OverwatchColors.MenuLabel, Modifier.size(CHEVRON_ICON))
     }
 }
 

@@ -52,7 +52,6 @@ private const val FOCUSED_SCALE = 1.03f
 private const val NEW_BANNER_MAX_WIDTH = 0.9f
 private val NEW_BANNER_HEIGHT = 18.dp
 private val NEW_BANNER_RISE = (-3.75).dp
-private val NewBannerFill = Color(0xFF1A9FFF)
 private val NewBannerShadow = RectShadow(Color(0xFF253553), 6.dp, offset = DpOffset(0.dp, 0.75.dp))
 
 fun episodeTag(ratingKey: String) = "episode-$ratingKey"
@@ -115,7 +114,7 @@ private fun NewBanner(modifier: Modifier) {
             .wrapContentWidth()
             .height(NEW_BANNER_HEIGHT)
             .rectShadow(NewBannerShadow)
-            .background(NewBannerFill)
+            .background(OverwatchColors.Accent)
             .padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center,
     ) {

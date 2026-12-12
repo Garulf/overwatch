@@ -65,7 +65,6 @@ import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.displayLabel
 import com.garulf.overwatch.ui.LocalLowEffects
-import com.garulf.overwatch.ui.RowLabel
 import com.garulf.overwatch.ui.SettingsListFill
 import com.garulf.overwatch.ui.SettingsPaneFill
 import com.garulf.overwatch.ui.SettingsToggle
@@ -82,7 +81,6 @@ private val CategoryItemPadding = 22.4.dp
 private val CategoryIconSize = 15.dp
 private val CategoryIconGap = 12.dp
 private val CategoryBar = 1.5.dp
-private val CategoryText = Color(0xFFB8BCBF)
 private val CategorySelectedFill = Brush.horizontalGradient(listOf(OverwatchColors.Accent.copy(alpha = 0.22f), OverwatchColors.Accent.copy(alpha = 0f)))
 private val CategoryFocusedFill = Brush.horizontalGradient(listOf(OverwatchColors.Accent.copy(alpha = 0.4f), OverwatchColors.Accent.copy(alpha = 0f)))
 private val CategoryScaleOrigin = TransformOrigin(0.12f, 0.5f)
@@ -199,7 +197,7 @@ private fun PaneHeading(category: String, profileLine: String) {
     )
     Text(
         profileLine,
-        color = RowLabel,
+        color = OverwatchColors.MenuLabel,
         fontSize = 12.sp,
         lineHeight = 15.sp,
         modifier = Modifier.padding(top = HeadingGap, bottom = HeadingGap),
@@ -253,7 +251,7 @@ private fun CategoryItem(
         animationSpec = if (instant) snap() else tween(CATEGORY_SCALE_MS, easing = SteamFocusEasing),
         label = "categoryScale",
     )
-    val textColor = if (focused || selected) OverwatchColors.Text else CategoryText
+    val textColor = if (focused || selected) OverwatchColors.Text else OverwatchColors.MenuIdle
     val fill = when {
         focused -> CategoryFocusedFill
         selected -> CategorySelectedFill

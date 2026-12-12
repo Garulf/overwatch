@@ -109,11 +109,6 @@ private val TYPE_ROW_HEIGHT = 16.5.dp
 private val TYPE_ICON = 12.dp
 private val TYPE_ICON_GAP = 7.2.dp
 private val NO_RESULTS_TOP = 121.5.dp
-private val FieldText = Color(0xFF0E141B)
-private val FieldPlaceholder = Color(0xFF8B929A)
-private val FieldFilledIdle = Color(0xFFB8BCBF)
-private val FieldIdleIcon = Color(0xFFDCDEDF)
-private val TypeIdle = Color(0xFF8B929A)
 private val TILE_ART_STYLE = BannerArtStyle(iconSize = 28.dp, labelSize = 10.sp, padding = 8.dp, gap = 6.dp)
 
 private data class SearchPage(val tab: SearchTab, val results: List<SearchResult>)
@@ -218,7 +213,7 @@ private fun NoResults() {
 private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageLoader, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val focus = rememberCapsuleFocus(focused, SearchTile)
-    val typeColor = if (focused) Color.White else TypeIdle
+    val typeColor = if (focused) Color.White else OverwatchColors.MenuIcon
     Column(
         modifier
             .testTag(searchResultTag(result))
@@ -324,15 +319,15 @@ private fun SearchField(
     val keyboard = LocalSoftwareKeyboardController.current
     val fill = when {
         focused -> Color.White
-        query.isNotEmpty() -> FieldFilledIdle
+        query.isNotEmpty() -> OverwatchColors.MenuIdle
         else -> Color.Transparent
     }
-    val iconColor = if (fill == Color.Transparent) FieldIdleIcon else FieldText
+    val iconColor = if (fill == Color.Transparent) OverwatchColors.MenuLabel else OverwatchColors.Deep
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
         singleLine = true,
-        textStyle = TextStyle(color = FieldText, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Normal),
+        textStyle = TextStyle(color = OverwatchColors.Deep, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Normal),
         cursorBrush = SolidColor(Color.Black),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSubmit() }, onDone = { onSubmit() }),
@@ -361,7 +356,7 @@ private fun SearchField(
                     modifier = Modifier.size(FIELD_ICON),
                 )
                 Box(Modifier.padding(start = FIELD_ICON_INSET).weight(1f)) {
-                    if (query.isEmpty()) Text(PLACEHOLDER, color = FieldPlaceholder, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
+                    if (query.isEmpty()) Text(PLACEHOLDER, color = OverwatchColors.MenuIcon, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
                     inner()
                 }
             }

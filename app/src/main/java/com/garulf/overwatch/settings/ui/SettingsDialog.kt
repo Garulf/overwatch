@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Text
-import com.garulf.overwatch.ui.RowLabel
 import com.garulf.overwatch.ui.modal.MenuScrim
 import com.garulf.overwatch.ui.modal.menuFade
 import com.garulf.overwatch.ui.modal.rememberMenuFade
@@ -50,7 +49,6 @@ const val SETTINGS_DIALOG_TAG = "settings-dialog"
 
 private val DialogWidth = 495.dp
 private val DialogBorder = 1.5.dp
-private val DialogBorderColor = Color(0xFF23262E)
 private val DialogVerticalPadding = 21.2.dp
 private val DialogSidePadding = 26.9.dp
 private val TitleGap = 7.5.dp
@@ -60,7 +58,6 @@ private val ButtonGap = 21.dp
 private val ButtonHeight = 30.dp
 private val ButtonShape = RoundedCornerShape(1.5.dp)
 private val ButtonFill = Color.White.copy(alpha = 0.15f)
-private val ButtonFocusedSecondaryText = Color(0xFF23262E)
 private val DestructiveFill = Color(0xFFDE3618)
 
 enum class DialogRole { PRIMARY, SECONDARY, DESTRUCTIVE }
@@ -88,7 +85,7 @@ internal fun SettingsDialogFrame(
                     .width(DialogWidth)
                     .wrapContentHeight()
                     .background(OverwatchColors.Deep)
-                    .border(DialogBorder, DialogBorderColor)
+                    .border(DialogBorder, OverwatchColors.MenuRaised)
                     .padding(horizontal = DialogSidePadding, vertical = DialogVerticalPadding)
                     .testTag(SETTINGS_DIALOG_TAG),
             ) {
@@ -123,7 +120,7 @@ internal fun SettingsDialog(
 @Composable
 internal fun DialogText(vararg lines: String, last: Boolean = false) {
     Column(Modifier.padding(bottom = if (last) 0.dp else ParagraphGap)) {
-        lines.forEach { Text(it, color = RowLabel, fontSize = 12.sp, lineHeight = 15.sp) }
+        lines.forEach { Text(it, color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp) }
     }
 }
 
@@ -136,10 +133,10 @@ internal fun RowScope.DialogButton(
 ) {
     var focused by remember { mutableStateOf(false) }
     val (fill, text) = when {
-        !focused -> ButtonFill to RowLabel
+        !focused -> ButtonFill to OverwatchColors.MenuLabel
         role == DialogRole.PRIMARY -> OverwatchColors.Accent to Color.White
         role == DialogRole.DESTRUCTIVE -> DestructiveFill to Color.White
-        else -> Color.White to ButtonFocusedSecondaryText
+        else -> Color.White to OverwatchColors.MenuRaised
     }
     Box(
         modifier

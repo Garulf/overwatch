@@ -29,6 +29,7 @@ import androidx.compose.ui.zIndex
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.split.ShineSweep
 import com.garulf.overwatch.ui.split.drawShine
+import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamMenuEasing
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -45,7 +46,6 @@ private val ENTRANCE_WIDTH = 9.dp
 val CAPSULE_BADGE_INSET = 3.dp
 private val BADGE_HEIGHT = 15.75.dp
 private val BadgeShape = RoundedCornerShape(7.5.dp)
-private val BadgeFill = Color(0xFF0E141B)
 private val ShineHighlight = Color.White.copy(alpha = 0.3f)
 private val CssEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 private val CssEaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
@@ -194,7 +194,7 @@ fun Modifier.capsuleFocus(focused: Boolean, glow: State<Color>? = null, look: Ca
 @Composable
 fun CapsuleBadge(text: String, color: Color, modifier: Modifier = Modifier) {
     Box(
-        modifier.height(BADGE_HEIGHT).background(BadgeFill, BadgeShape).padding(horizontal = 6.dp),
+        modifier.height(BADGE_HEIGHT).background(OverwatchColors.Deep, BadgeShape).padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text = text, color = color, fontSize = 7.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.375.sp, maxLines = 1)

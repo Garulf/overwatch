@@ -36,6 +36,7 @@ import androidx.compose.ui.zIndex
 import com.garulf.overwatch.ui.LocalProfilePickerOpen
 import com.garulf.overwatch.ui.modal.ChoiceModal
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -93,7 +94,7 @@ fun GearButton(modals: SplitModalState, modifier: Modifier = Modifier) {
             .testTag(SPLIT_GEAR_TAG),
         contentAlignment = Alignment.Center,
     ) {
-        GearGlyph(if (focused) SplitIconFocused else Color.White, Modifier.size(18.dp))
+        GearGlyph(if (focused) OverwatchColors.Deep else Color.White, Modifier.size(18.dp))
     }
 }
 

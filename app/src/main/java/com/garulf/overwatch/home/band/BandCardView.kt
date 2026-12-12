@@ -84,9 +84,7 @@ private const val FOCUSED_BRIGHTNESS = 0.3f
 
 private val PanelFill = Color(0x26FFFFFF)
 private val FocusedPanelFill = Color(0xFFACB2C9).copy(alpha = 0.28f)
-private val SecondaryText = Color(0xFF8B929A)
 private val FocusTint = Color(0xFF0056D6)
-private val DefaultCategory = Color(0xFF1A9FFF)
 private val LIVE_CATEGORIES = setOf("WATCHING NOW", "PLAYING NOW")
 private const val ONLINE_CATEGORY = "PAUSED"
 private const val OFFLINE_CATEGORY = "LAST HERE"
@@ -123,7 +121,7 @@ fun BandCardView(
     ) {
         Text(
             text = card.dateLabel,
-            color = SecondaryText,
+            color = OverwatchColors.MenuIcon,
             fontSize = 10.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -154,7 +152,7 @@ fun BandCardView(
             Spacer(Modifier.height(TITLE_GAP))
             Text(
                 text = card.subtitle,
-                color = SecondaryText,
+                color = OverwatchColors.MenuIcon,
                 fontSize = 10.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -260,7 +258,7 @@ internal fun categoryColor(category: String): Color = when (category) {
     in LIVE_CATEGORIES -> OverwatchColors.Green
     ONLINE_CATEGORY -> OverwatchColors.PersonaOnline
     OFFLINE_CATEGORY -> OverwatchColors.MenuIcon
-    else -> DefaultCategory
+    else -> OverwatchColors.Accent
 }
 
 private const val FILTER_STEPS = 64

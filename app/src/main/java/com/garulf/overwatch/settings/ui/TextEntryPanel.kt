@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.OverwatchColors
 
 /**
  * The typed text lives in plain remembered state, never saved state, so it does not
@@ -114,11 +115,10 @@ private fun EntryField(text: String, onTextChange: (String) -> Unit, secret: Boo
 
 private val FieldGap = 4.5.dp
 private val FieldFill = Color.White.copy(alpha = 0.1f)
-private val FieldText = Color(0xFF8B929A)
 private val FieldPlaceholder = Color(0xFF67707B)
 
 internal fun fieldTextStyle(focused: Boolean) =
-    TextStyle(color = if (focused) Color.Black else FieldText, fontSize = 12.sp, lineHeight = 15.sp)
+    TextStyle(color = if (focused) Color.Black else OverwatchColors.MenuIcon, fontSize = 12.sp, lineHeight = 15.sp)
 
 internal fun fieldCursor(focused: Boolean) = SolidColor(if (focused) Color.Black else Color.White)
 

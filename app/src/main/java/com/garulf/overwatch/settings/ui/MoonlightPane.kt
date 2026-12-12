@@ -28,7 +28,6 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.gamestream.PairingState
 import com.garulf.overwatch.gamestream.displayName
-import com.garulf.overwatch.ui.RowLabel
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.flow.Flow
@@ -263,7 +262,7 @@ private fun PinPanel(state: PairingState.ShowPin) {
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.2.em,
         )
-        Text(pinPrompt(state.hostName), color = RowLabel, fontSize = 12.sp, lineHeight = 15.sp)
+        Text(pinPrompt(state.hostName), color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp)
     }
 }
 

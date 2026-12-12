@@ -58,7 +58,6 @@ import com.garulf.overwatch.ui.theme.SteamMenuEasing
 internal val RowFocusFill = Color.White
 internal val RowFocusText = OverwatchColors.Deep
 private val RowCurrentFill = OverwatchColors.Segment
-internal val MenuCheckColor = Color(0xFF1A9FFF)
 
 internal val MenuScrim = Color.Black.copy(alpha = 0.85f)
 internal val MenuMinWidth = 210.dp
@@ -211,5 +210,5 @@ private fun CheckSlot(checked: Boolean) {
 private val checkIcon: ImageVector = ImageVector.Builder(
     defaultWidth = 10.dp, defaultHeight = 10.dp, viewportWidth = 10f, viewportHeight = 10f,
 ).apply {
-    stroke("M1.2 5.3L3.9 8L8.8 2.2", MenuCheckColor, width = 1.7f)
+    stroke("M1.2 5.3L3.9 8L8.8 2.2", OverwatchColors.Accent, width = 1.7f)
 }.build()

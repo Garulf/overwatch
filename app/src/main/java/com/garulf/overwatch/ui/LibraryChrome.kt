@@ -44,7 +44,6 @@ val LIBRARY_GRID_TOP = 18.dp
 val LIBRARY_GRID_BOTTOM = 32.dp
 
 private val BackgroundCorner = Color(0xFF060A0E)
-private val BackgroundFar = Color(0xFF0E141B)
 private const val BACKGROUND_WIDTH_RADIUS = 1.5542f
 
 private val SectionText = Color.White.copy(alpha = 0.6f)
@@ -61,7 +60,7 @@ private val TabExitEasing = CubicBezierEasing(0.6f, 0f, 1f, 1f)
 
 /** Steam's library background: an ellipse from near black in the top-left corner out to `#0E141B`. */
 fun Modifier.libraryBackground(): Modifier = drawWithCache {
-    val glow = Brush.radialGradient(listOf(BackgroundCorner, BackgroundFar), center = Offset.Zero, radius = size.height)
+    val glow = Brush.radialGradient(listOf(BackgroundCorner, OverwatchColors.Deep), center = Offset.Zero, radius = size.height)
     val stretch = BACKGROUND_WIDTH_RADIUS * size.width / size.height
     val unstretched = Size(size.width / stretch, size.height)
     onDrawBehind {

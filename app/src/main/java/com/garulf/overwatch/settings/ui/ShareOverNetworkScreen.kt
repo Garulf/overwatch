@@ -38,8 +38,6 @@ import com.garulf.overwatch.backup.share.newShareCode
 import com.garulf.overwatch.backup.share.qrBitmap
 import com.garulf.overwatch.ui.BackHint
 import com.garulf.overwatch.ui.FooterHints
-import com.garulf.overwatch.ui.RowDescription
-import com.garulf.overwatch.ui.RowLabel
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -139,12 +137,12 @@ private fun SharingContent(session: ShareSession, actions: ShareActions, windowM
                 if (url != null) {
                     DialogText("On a phone or computer on this network, open")
                     Text(url, color = OverwatchColors.Text, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
-                    Text("and enter the code", color = RowLabel, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 8.dp))
+                    Text("and enter the code", color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 8.dp))
                     Text(session.code, color = LocalAccent.current, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
                 }
                 Text(session.status.label, color = statusColor(session.status), fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 10.dp))
-                session.lastResult?.let { Text(it, color = RowLabel, fontSize = 12.sp, lineHeight = 15.sp) }
-                Text("Back stops sharing.", color = RowDescription, fontSize = 9.sp, lineHeight = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                session.lastResult?.let { Text(it, color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp) }
+                Text("Back stops sharing.", color = OverwatchColors.MenuIdle, fontSize = 9.sp, lineHeight = 12.sp, modifier = Modifier.padding(top = 3.dp))
             }
             if (url != null) QrImage(url)
         }
@@ -215,7 +213,7 @@ private suspend fun applyUpload(session: ShareSession, actions: ShareActions, de
 }
 
 private fun statusColor(status: ShareStatus) =
-    if (status == ShareStatus.STOPPED) RowDescription else OverwatchColors.StatGreen
+    if (status == ShareStatus.STOPPED) OverwatchColors.MenuIdle else OverwatchColors.StatGreen
 
 @Composable
 private fun ShareFrame(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {

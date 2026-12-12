@@ -34,8 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.home.stroke
-import com.garulf.overwatch.ui.RowDescription
-import com.garulf.overwatch.ui.RowLabel
 import com.garulf.overwatch.ui.RectShadow
 import com.garulf.overwatch.ui.rectShadow
 import com.garulf.overwatch.ui.settingsRowCard
@@ -54,7 +52,6 @@ private val DropDownPadding = 12.dp
 private val DropDownChevronGap = 6.dp
 private val ChevronSize = 12.dp
 private val DropDownFill = Color.White.copy(alpha = 0.15f)
-private val DropDownFocusedText = Color(0xFF23262E)
 private val DropDownShadow = RectShadow(Color.Black.copy(alpha = 0.25f), blurRadius = 3.dp, offset = DpOffset(0.dp, 3.dp))
 private val DropDownShape = RoundedCornerShape(1.5.dp)
 
@@ -62,7 +59,7 @@ private val DropDownShape = RoundedCornerShape(1.5.dp)
 internal fun SectionHeader(text: String, first: Boolean = false) {
     Text(
         text,
-        color = RowLabel,
+        color = OverwatchColors.MenuLabel,
         fontSize = 12.sp,
         lineHeight = 27.sp,
         fontWeight = FontWeight.Medium,
@@ -124,11 +121,11 @@ private fun RowLayout(
     ) {
         leading()
         Column(Modifier.weight(1f)) {
-            Text(title, color = if (focused) Color.White else RowLabel, fontSize = 12.sp, lineHeight = 15.sp)
+            Text(title, color = if (focused) Color.White else OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp)
             if (subtitle != null) {
                 Text(
                     subtitle,
-                    color = if (focused) RowLabel else RowDescription,
+                    color = if (focused) OverwatchColors.MenuLabel else OverwatchColors.MenuIdle,
                     fontSize = 9.sp,
                     lineHeight = 12.sp,
                     modifier = Modifier.padding(top = DescriptionGap),
@@ -141,13 +138,13 @@ private fun RowLayout(
 
 @Composable
 private fun ValueText(value: String, focused: Boolean) {
-    Text(value, color = if (focused) RowLabel else RowDescription, fontSize = 12.sp, lineHeight = 15.sp)
+    Text(value, color = if (focused) OverwatchColors.MenuLabel else OverwatchColors.MenuIdle, fontSize = 12.sp, lineHeight = 15.sp)
 }
 
 /** The row owns focus, so the button follows [rowFocused]. */
 @Composable
 internal fun DropDownButton(label: String, rowFocused: Boolean, leading: @Composable () -> Unit = {}) {
-    val textColor = if (rowFocused) DropDownFocusedText else RowLabel
+    val textColor = if (rowFocused) OverwatchColors.MenuRaised else OverwatchColors.MenuLabel
     Box(
         Modifier
             .then(if (rowFocused) Modifier.rectShadow(DropDownShadow) else Modifier)

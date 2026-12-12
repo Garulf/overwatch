@@ -44,6 +44,7 @@ import com.garulf.overwatch.ui.TAB_PILL_GAP
 import com.garulf.overwatch.ui.TAB_PILL_HEIGHT
 import com.garulf.overwatch.ui.TabPill
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.flow.StateFlow
 
 const val LOWER_BAND_TAG = "lower-band"
@@ -55,7 +56,6 @@ fun bandCardTag(key: String) = "band-card-$key"
 private val CARDS_TOP_GAP = 18.dp
 private val ROW_START = 27.dp
 private val CARD_GAP = 9.dp
-private val EmptyLineColor = Color(0xFF8B929A)
 
 internal fun emptyLine(tab: BandTab): String = when (tab) {
     BandTab.WHATS_NEW -> "Nothing new this week."
@@ -206,7 +206,7 @@ private fun TabCards(
         Box(Modifier.fillMaxWidth().height(BAND_CARD_HEIGHT)) {
             Text(
                 text = emptyLine(tab),
-                color = EmptyLineColor,
+                color = OverwatchColors.MenuIcon,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(start = ROW_START),
             )

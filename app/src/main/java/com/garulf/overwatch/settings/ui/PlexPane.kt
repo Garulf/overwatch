@@ -36,8 +36,6 @@ import com.garulf.overwatch.plex.PLEX_LINK_PROMPT
 import com.garulf.overwatch.plex.PlexStatus
 import com.garulf.overwatch.plex.ServerChoice
 import com.garulf.overwatch.plex.SignInState
-import com.garulf.overwatch.ui.RowDescription
-import com.garulf.overwatch.ui.RowLabel
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlin.math.ceil
@@ -195,9 +193,9 @@ private fun CodePanel(state: SignInState.ShowCode) {
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.2.em,
             )
-            Text(PLEX_LINK_PROMPT, color = RowLabel, fontSize = 12.sp, lineHeight = 15.sp)
+            Text(PLEX_LINK_PROMPT, color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp)
             val minutes = minutesLeft(state.expiresAt, now)
-            Text("Code expires in $minutes min", color = RowDescription, fontSize = 9.sp, lineHeight = 12.sp)
+            Text("Code expires in $minutes min", color = OverwatchColors.MenuIdle, fontSize = 9.sp, lineHeight = 12.sp)
         }
         LinkQr()
     }
