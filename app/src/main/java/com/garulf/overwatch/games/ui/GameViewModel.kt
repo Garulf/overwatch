@@ -47,7 +47,7 @@ const val STEAM_PRIVATE_MESSAGE = "This Steam profile's game details are private
 const val NO_HOST_NAME = "your PC"
 private const val TAG = "GameViewModel"
 
-fun wakeFailedMessage(hostName: String) = "$hostName didn't wake up. Check that it's on power and Wake-on-LAN is enabled."
+fun wakeFailedMessage(hostName: String) = "$hostName didn't wake. Check its power and Wake-on-LAN."
 
 data class GameUiState(
     val entry: GameEntry?,

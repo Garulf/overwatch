@@ -57,6 +57,7 @@ import com.garulf.overwatch.apps.setHidden
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.profile.switchedMessage
 import com.garulf.overwatch.shell.ProfileChangeEffect
 import com.garulf.overwatch.shell.ProfileStores
 import com.garulf.overwatch.ui.theme.LocalAccent
@@ -200,7 +201,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showSwitched(id: ProfileId) {
         val name = pickerViewModel.profiles.value.firstOrNull { it.id == id }?.name ?: return
-        settingsMessage.show("Switched to $name. Apps like YouTube and Plex stay signed in as before.")
+        settingsMessage.show(switchedMessage(name))
     }
 
     override fun onStart() {

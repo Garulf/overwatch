@@ -99,7 +99,7 @@ class MenusScreenshotTest {
                 Box(Modifier.fillMaxSize()) {
                     StandInPage()
                     MessageBar(
-                        "Switched to Test Person. Apps like YouTube and Plex stay signed in as before, and every shelf on Home is rebuilt for this profile.",
+                        "Switched to Test Person. YouTube and Plex keep their sign-ins, and every shelf on Home is rebuilt for this profile, from Continue Watching to the last shelf.",
                         Modifier.align(Alignment.BottomEnd),
                     )
                 }

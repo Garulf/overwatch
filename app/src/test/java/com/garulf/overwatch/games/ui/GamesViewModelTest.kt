@@ -143,7 +143,7 @@ class GamesViewModelTest {
         viewModel.await { it.games != null }
         viewModel.wakePc()
         assertEquals(
-            "testhost didn't wake up. Check that it's on power and Wake-on-LAN is enabled.",
+            "testhost didn't wake. Check its power and Wake-on-LAN.",
             viewModel.await { it.message != null }.message,
         )
     }

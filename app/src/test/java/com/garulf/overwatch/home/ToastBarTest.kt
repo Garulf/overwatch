@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val LONG_MESSAGE =
-    "Switched to Test Person. Apps like YouTube and Plex stay signed in as before, " +
+    "Switched to Test Person. YouTube and Plex keep their sign-ins, " +
         "and every shelf on Home is rebuilt for this profile from the start."
 private const val LINE_HEIGHT_DP = 16
 
