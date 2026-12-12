@@ -38,7 +38,6 @@ val RowDescription = Color(0xFFB8BCBF)
 private val RowRadius = 1.5.dp
 private const val ROW_FOCUS_MS = 500
 
-/** Steam's settings row card: the fill eases to the focused shade in the draw phase only. */
 @Composable
 fun Modifier.settingsRowCard(focused: Boolean): Modifier {
     val instant = LocalLowEffects.current
@@ -64,7 +63,6 @@ private const val HALO_HEIGHT = 1.32f
 private const val TOGGLE_MS = 200
 private val ToggleOvershoot = CubicBezierEasing(0.1f, 0.12f, 0.53f, 1.72f)
 
-/** Steam's toggle; "on" is the profile accent. Drawn in one draw block so the slide never recomposes. */
 @Composable
 fun SettingsToggle(on: Boolean, rowFocused: Boolean, modifier: Modifier = Modifier) {
     val accent = LocalAccent.current

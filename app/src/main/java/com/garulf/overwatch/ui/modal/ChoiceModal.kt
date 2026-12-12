@@ -28,7 +28,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
-/** [checked] marks a row with a check; [current] marks it the way Steam's list pickers show the current value. */
 data class ModalRow<T>(
     val value: T,
     val label: String,

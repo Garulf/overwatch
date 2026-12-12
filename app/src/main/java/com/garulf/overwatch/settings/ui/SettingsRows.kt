@@ -74,7 +74,6 @@ internal fun SectionHeader(text: String, first: Boolean = false) {
     )
 }
 
-/** Plain text that lines up with row labels but is not a control. */
 @Composable
 internal fun InfoRow(title: String, subtitle: String? = null, value: String? = null) {
     RowLayout(Modifier.padding(top = RowGap), title, subtitle, focused = false) {
@@ -145,7 +144,7 @@ private fun ValueText(value: String, focused: Boolean) {
     Text(value, color = if (focused) RowLabel else RowDescription, fontSize = 12.sp, lineHeight = 15.sp)
 }
 
-/** Steam's dropdown button. The row owns focus, so the button follows the row's focus. */
+/** The row owns focus, so the button follows [rowFocused]. */
 @Composable
 internal fun DropDownButton(label: String, rowFocused: Boolean, leading: @Composable () -> Unit = {}) {
     val textColor = if (rowFocused) DropDownFocusedText else RowLabel

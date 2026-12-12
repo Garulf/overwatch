@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -65,10 +64,6 @@ private val DestructiveFill = Color(0xFFDE3618)
 
 enum class DialogRole { PRIMARY, SECONDARY, DESTRUCTIVE }
 
-/**
- * A full-screen window over Settings with our own black 85% backdrop in place of the platform dim,
- * so dialogs and list pickers sit over the side menu and the category list alike.
- */
 @Composable
 internal fun SettingsOverlay(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, scrimAlpha = 0f)) {
@@ -76,7 +71,7 @@ internal fun SettingsOverlay(onDismiss: () -> Unit, content: @Composable () -> U
     }
 }
 
-/** Steam's dialog box. [buttons] gets the requester to focus first; pass it to the Confirm button. */
+/** [buttons] gets the requester that takes focus on open; pass it to the Confirm button. */
 @Composable
 internal fun SettingsDialog(
     title: String,
@@ -111,7 +106,6 @@ internal fun SettingsDialog(
     }
 }
 
-/** Body paragraph; consecutive [lines] form one paragraph with no gap between them. */
 @Composable
 internal fun DialogText(vararg lines: String, last: Boolean = false) {
     Column(Modifier.padding(bottom = if (last) 0.dp else ParagraphGap)) {
@@ -146,7 +140,6 @@ internal fun RowScope.DialogButton(
     }
 }
 
-/** Keeps a lone button at the width it would have beside a second one. */
 @Composable
 internal fun RowScope.DialogButtonSpace() {
     Spacer(Modifier.weight(1f))
