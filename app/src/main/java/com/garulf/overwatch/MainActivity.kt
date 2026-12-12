@@ -352,6 +352,7 @@ class MainActivity : ComponentActivity() {
                 GamePage(
                     viewModel = viewModel(factory = container.gameViewModelFactory(profile, page.key)),
                     imageLoader = container.imageLoader,
+                    onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
                 )
             }
         }

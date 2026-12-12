@@ -364,4 +364,33 @@ class GameViewModelTest {
         steam.status.value = SteamStatus.Ready
         assertEquals(GAME_GONE_MESSAGE, viewModel.await { it.message != null }.message)
     }
+    @Test
+    fun storeDataAndLibraryRowsReachThePage() = runTest {
+        val third = com.garulf.overwatch.steam.SteamGame(400, "Portal", 10, 0, null)
+        val steam = FakeSteam(listOf(tf2, portalGame, third))
+        val tags = listOf(com.garulf.overwatch.steam.SteamTagWeight(1, 100))
+        steam.infos.value = mapOf(
+            440 to com.garulf.overwatch.steam.SteamStoreInfo(440, description = "Hats", developers = listOf("Valve"), tags = tags),
+            620 to com.garulf.overwatch.steam.SteamStoreInfo(620, developers = listOf("Valve"), tags = tags),
+            400 to com.garulf.overwatch.steam.SteamStoreInfo(400, developers = listOf("Valve")),
+        )
+        steam.names.value = mapOf(1 to "Shooter")
+        val viewModel = viewModel(steam = steam)
+        testScheduler.advanceUntilIdle()
+        val state = viewModel.state.value
+        assertEquals("Hats", state.store?.description)
+        assertEquals(mapOf(1 to "Shooter"), state.tagNames)
+        assertEquals(listOf(MORE_LIKE_THIS_IN_LIBRARY, "Also by Valve"), state.sections.map { it.title })
+        assertEquals(listOf("steam:620"), state.sections[0].entries.map { it.key })
+        assertEquals(listOf(440), steam.storeRefreshes)
+    }
+
+    @Test
+    fun hostOnlyAppsHaveNoStoreRows() = runTest {
+        val steam = FakeSteam(emptyList())
+        val viewModel = viewModel(steam = steam, key = "hostapp:team-fortress-2")
+        testScheduler.advanceUntilIdle()
+        assertTrue(viewModel.state.value.sections.isEmpty())
+        assertTrue(steam.storeRefreshes.isEmpty())
+    }
 }
