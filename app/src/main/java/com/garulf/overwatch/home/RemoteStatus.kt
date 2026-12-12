@@ -14,13 +14,15 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 
 data class RemoteStatus(val connected: Boolean, val batteryPercent: Int? = null)
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 internal fun remoteStatus(context: Context): Flow<RemoteStatus> {
     val input = requireNotNull(context.getSystemService(InputManager::class.java))
+    val battery = RemoteBattery(context::canReadRemoteBattery, read = context::readConnectedBattery)
     return callbackFlow {
         val listener = object : InputManager.InputDeviceListener {
             override fun onInputDeviceAdded(deviceId: Int) { trySend(Unit) }
@@ -36,21 +38,31 @@ internal fun remoteStatus(context: Context): Flow<RemoteStatus> {
             }
         }
         awaitClose { input.unregisterInputDeviceListener(listener) }
-    }.conflate().map { input.readRemote() }.distinctUntilChanged().flowOn(Dispatchers.IO)
+    }.conflate().transformLatest {
+        val device = input.remote()
+        if (device == null) {
+            emit(RemoteStatus(false))
+        } else {
+            val level = device.nativeBatteryPercent() ?: battery.levelFor(device.id, device.name) {
+                emit(RemoteStatus(true))
+            }
+            emit(RemoteStatus(true, level))
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
 }
 
-private fun InputManager.readRemote(): RemoteStatus {
-    val device = inputDeviceIds.asSequence().mapNotNull(::getInputDevice).firstOrNull {
+private fun InputManager.remote(): InputDevice? =
+    inputDeviceIds.asSequence().mapNotNull(::getInputDevice).firstOrNull {
         it.isEnabled && it.isExternal && !it.isVirtual && isTvRemote(it.name, it.sources, it.keyboardType)
-    } ?: return RemoteStatus(connected = false)
-    val percent = try {
-        val battery = device.batteryState
+    }
+
+private fun InputDevice.nativeBatteryPercent(): Int? =
+    try {
+        val battery = batteryState
         if (battery.isPresent) batteryPercent(battery.capacity) else null
     } catch (_: RuntimeException) {
         null
     }
-    return RemoteStatus(connected = true, batteryPercent = percent)
-}
 
 internal fun isTvRemote(name: String, sources: Int, keyboardType: Int): Boolean {
     // Google TV exposes virtual-remote as an external D-pad even when the physical remote is offline.
