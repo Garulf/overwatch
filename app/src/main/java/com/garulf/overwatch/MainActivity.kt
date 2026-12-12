@@ -86,6 +86,7 @@ import com.garulf.overwatch.settings.ui.ShareIdentity
 import com.garulf.overwatch.settings.ui.YouTubeActions
 import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 import com.garulf.overwatch.settings.ui.SettingsScreen
+import com.garulf.overwatch.settings.ui.NotificationActions
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.settings.ui.PlexActions
 import com.garulf.overwatch.settings.ui.ProfilesActions
@@ -239,6 +240,7 @@ class MainActivity : ComponentActivity() {
         val message by settingsMessage.text.collectAsStateWithLifecycle()
         val shellState by shell.state.collectAsStateWithLifecycle()
         val unseenNotices by container.notificationCenter.unseenCount.collectAsStateWithLifecycle()
+        val showToasts by remember { container.settingsStore.settings.map { it.showToasts } }.collectAsStateWithLifecycle(true)
         LaunchedEffect(shellState.pages) { pageStores.retain(shellState.pages) }
         Box(Modifier.fillMaxSize()) {
             ShellScreen(
@@ -295,7 +297,7 @@ class MainActivity : ComponentActivity() {
                 noticeToast = { screenToastShowing ->
                     NoticeToastHost(
                         arrivals = container.notificationCenter.arrivals,
-                        enabled = true,
+                        enabled = showToasts,
                         screenToastShowing = screenToastShowing || message != null,
                         modifier = Modifier.align(Alignment.BottomEnd),
                     )
@@ -412,6 +414,12 @@ class MainActivity : ComponentActivity() {
                 setUnit = { unit -> lifecycleScope.launch { container.settingsStore.setUnit(unit) } },
                 setLocation = { place -> lifecycleScope.launch { container.settingsStore.setLocation(place) } },
                 setLowEffects = { on -> lifecycleScope.launch { container.settingsStore.setLowEffects(on) } },
+                notifications = NotificationActions(
+                    access = container.notificationAccess.enabled,
+                    openAccess = { openSettings(container.notificationAccess.settingsIntent()) },
+                    setShowToasts = { on -> lifecycleScope.launch { container.settingsStore.setShowToasts(on) } },
+                    setFamily = { family, on -> lifecycleScope.launch { container.settingsStore.setNoticeFamily(family, on) } },
+                ),
                 searchPlaces = container.weatherClient::searchPlaces,
                 unhide = { entry -> unhide(profile, entry) },
                 launchSettings = ::openSettings,

@@ -1,5 +1,7 @@
 package com.garulf.overwatch.backup
 
+import com.garulf.overwatch.notify.NoticeFamily
+import com.garulf.overwatch.settings.decodeMutedFamilies
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.toEntity
@@ -58,7 +60,11 @@ class BackupService(
             schemaVersion = BACKUP_SCHEMA_VERSION,
             exportedAt = clock().toString(),
             device = deviceName(),
-            launcher = LauncherSection(current.location, current.unit, current.lowEffects, current.appsOrder, current.pickerRule.name),
+            launcher = LauncherSection(
+                current.location, current.unit, current.lowEffects, current.appsOrder, current.pickerRule.name,
+                showToasts = current.showToasts,
+                mutedNotices = (NoticeFamily.entries - current.noticeFamilies).map { it.name },
+            ),
             profiles = current.profiles.map { profile ->
                 val id = profile.id.value
                 ProfileSection(
@@ -110,6 +116,8 @@ class BackupService(
             settings.replaceAll(
                 location, unit, lowEffects, appsOrder, backup.integrations.plex, steamIds, gameHost, youtubeChannels,
                 incoming, pickerRule,
+                showToasts = showToasts,
+                noticeFamilies = NoticeFamily.entries.toSet() - decodeMutedFamilies(mutedNotices.joinToString(",")),
             )
         }
         val replacedSections = if (incoming != null) {

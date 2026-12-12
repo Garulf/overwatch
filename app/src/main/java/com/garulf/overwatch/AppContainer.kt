@@ -680,10 +680,17 @@ class AppContainer(val context: Context) {
         applicationScope.launch(Dispatchers.Default) {
             appRepository.watchPackages(context)
             postOwnEvents()
+            followNoticeFamilies()
             WeatherRefreshWorker.enqueue(context)
             PlexRefreshWorker.enqueue(context)
             SteamRefreshWorker.enqueue(context)
             YouTubeRefreshWorker.enqueue(context)
+        }
+    }
+
+    private fun followNoticeFamilies() {
+        applicationScope.launch {
+            notificationCenter.followFamilies(settingsStore.settings.map { it.noticeFamilies }.distinctUntilChanged())
         }
     }
 

@@ -246,6 +246,7 @@ class SettingsStoreTest {
         assertEquals(
             setOf("location_json", "temperature_unit", "low_effects", "apps_order", "plex_server_json",
                 "steam_ids_json", "game_host_json", "youtube_channels_json", "profiles_json", "picker_rule",
+                "show_toasts", "muted_notice_families",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )

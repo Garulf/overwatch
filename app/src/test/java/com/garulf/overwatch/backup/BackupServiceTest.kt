@@ -1,5 +1,6 @@
 package com.garulf.overwatch.backup
 
+import com.garulf.overwatch.notify.NoticeFamily
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.garulf.overwatch.data.AppPref
@@ -179,6 +180,8 @@ class BackupServiceTest {
         Pair(SettingsKeys.YOUTUBE_CHANNELS_JSON, Json.encodeToString(channelsSerializer, mapOf("owner" to listOf(channelOne, channelTwo)))),
         Pair(SettingsKeys.PROFILES_JSON, Json.encodeToString(ListSerializer(StoredProfile.serializer()), sampleProfiles)),
         Pair(SettingsKeys.PICKER_RULE, PickerRule.EVERY_WAKE.name),
+        Pair(SettingsKeys.SHOW_TOASTS, false),
+        Pair(SettingsKeys.MUTED_NOTICE_FAMILIES, "BACKUP,GAME_HOST"),
     )
 
     private val secretSamples: Map<Preferences.Key<*>, String> = mapOf(
@@ -218,6 +221,39 @@ class BackupServiceTest {
         SettingsKeys.all.forEach { key ->
             assertEquals(key.name, sampleValues[key], copied[key])
         }
+    }
+
+    @Test
+    fun backupRoundTripsToggles() = runBlocking {
+        val source = settingsStore(dataStore(folder.root, "notices-a"))
+        source.setShowToasts(false)
+        source.setNoticeFamily(NoticeFamily.GAME_HOST, false)
+        val text = BackupCodec.encode(service(source, FakeAppPrefStore()).snapshot(includeSecrets = false))
+        val target = settingsStore(dataStore(folder.root, "notices-b"))
+
+        service(target, FakeAppPrefStore()).apply((BackupCodec.decode(text) as DecodeResult.Ok).backup)
+
+        val restored = target.settings.first()
+        assertFalse(restored.showToasts)
+        assertEquals(NoticeFamily.entries.toSet() - NoticeFamily.GAME_HOST, restored.noticeFamilies)
+    }
+
+    @Test
+    fun olderBackupDefaultsAllOn() = runBlocking {
+        val target = settingsStore(dataStore(folder.root, "notices-old"))
+        target.setShowToasts(false)
+        target.setNoticeFamily(NoticeFamily.APPS, false)
+        val older = BackupCodec.decode(
+            """{"schemaVersion": 4, "exportedAt": "2026-01-01T00:00:00Z", "device": "tv",
+              "launcher": {"location": null, "unit": "CELSIUS", "lowEffects": false, "appsOrder": "A_TO_Z"},
+              "profiles": []}""",
+        ) as DecodeResult.Ok
+
+        service(target, FakeAppPrefStore()).apply(older.backup)
+
+        val restored = target.settings.first()
+        assertTrue(restored.showToasts)
+        assertEquals(NoticeFamily.entries.toSet(), restored.noticeFamilies)
     }
 
     @Test

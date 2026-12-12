@@ -3,6 +3,7 @@ package com.garulf.overwatch.settings.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.garulf.overwatch.home.bellIcon
 import com.garulf.overwatch.home.circle
 import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.home.stroke
@@ -60,6 +61,7 @@ val SettingsCategory.icon: ImageVector
         SettingsCategory.HOME_ROWS -> homeRowsIcon
         SettingsCategory.INTEGRATIONS -> integrationsIcon
         SettingsCategory.APPEARANCE -> appearanceIcon
+        SettingsCategory.NOTIFICATIONS -> bellIcon
         SettingsCategory.BACKUP -> backupIcon
         SettingsCategory.DEVICE -> deviceIcon
         SettingsCategory.ABOUT -> aboutIcon

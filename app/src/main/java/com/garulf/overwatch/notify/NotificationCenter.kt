@@ -4,6 +4,7 @@ import com.garulf.overwatch.data.OwnEventDao
 import com.garulf.overwatch.data.OwnEventEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -54,6 +55,10 @@ class NotificationCenter(
     fun setEnabledFamilies(families: Set<NoticeFamily>) = synchronized(lock) {
         enabled = families
         publish()
+    }
+
+    suspend fun followFamilies(families: Flow<Set<NoticeFamily>>) {
+        families.collect { setEnabledFamilies(it) }
     }
 
     override fun replaceSystem(list: List<Notice>) = synchronized(lock) {

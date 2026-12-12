@@ -26,7 +26,9 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.settings.ui.BackupActions
+import com.garulf.overwatch.settings.ui.NotificationActions
 import com.garulf.overwatch.settings.ui.ProfilesActions
 import com.garulf.overwatch.settings.ui.SettingsActions
 import com.garulf.overwatch.settings.ui.SettingsCategory
@@ -36,6 +38,7 @@ import com.garulf.overwatch.settings.ui.ShareOverNetworkScreen
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
@@ -69,6 +72,7 @@ class SettingsScreenshotTest {
         setUnit = {}, setLocation = {}, setLowEffects = {}, searchPlaces = { emptyList() },
         unhide = {}, launchSettings = {}, openMenu = {}, backup = backup,
         profiles = ProfilesActions.Unavailable.copy(profiles = flowOf(listOf(OWNER_SEED, kid))),
+        notifications = NotificationActions.Unavailable.copy(access = MutableStateFlow(true)),
     )
 
     @Test
@@ -90,6 +94,13 @@ class SettingsScreenshotTest {
         show(SettingsCategory.APPEARANCE, lowEffects = true)
         focusRow("Accent color")
         capture("settings-appearance")
+    }
+
+    @Test
+    fun notifications() {
+        show(SettingsCategory.NOTIFICATIONS, noticeFamilies = NoticeFamily.entries.toSet() - NoticeFamily.GAME_HOST)
+        focusRow("Show toasts")
+        capture("settings-notifications")
     }
 
     @Test
@@ -122,11 +133,15 @@ class SettingsScreenshotTest {
         capture("settings-share-over-network")
     }
 
-    private fun show(category: SettingsCategory, lowEffects: Boolean = false) {
+    private fun show(
+        category: SettingsCategory,
+        lowEffects: Boolean = false,
+        noticeFamilies: Set<NoticeFamily> = NoticeFamily.entries.toSet(),
+    ) {
         leaveTouchMode()
         render {
             SettingsScreen(
-                settings = LauncherSettings(chicago, TemperatureUnit.FAHRENHEIT, lowEffects = lowEffects),
+                settings = LauncherSettings(chicago, TemperatureUnit.FAHRENHEIT, lowEffects = lowEffects, noticeFamilies = noticeFamilies),
                 hiddenApps = emptyList(),
                 imageLoader = ImageLoader.Builder(compose.activity).build(),
                 actions = actions,

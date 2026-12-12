@@ -1,6 +1,7 @@
 package com.garulf.overwatch.settings
 
 import com.garulf.overwatch.gamestream.GameHostConfig
+import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.plex.PlexServerConfig
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerRule
@@ -39,6 +40,8 @@ data class LauncherSettings(
     val youtubeChannels: Map<String, List<String>> = emptyMap(),
     val profiles: List<Profile> = listOf(OWNER_SEED),
     val pickerRule: PickerRule = PickerRule.AFTER_30_MIN,
+    val showToasts: Boolean = true,
+    val noticeFamilies: Set<NoticeFamily> = NoticeFamily.entries.toSet(),
 )
 
 fun GeoLocation.displayLabel(): String =

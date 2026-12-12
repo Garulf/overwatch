@@ -106,6 +106,7 @@ data class SettingsActions(
     val moonlight: MoonlightActions = MoonlightActions.Unavailable,
     val youtube: YouTubeActions = YouTubeActions.Unavailable,
     val profiles: ProfilesActions = ProfilesActions.Unavailable,
+    val notifications: NotificationActions = NotificationActions.Unavailable,
 )
 
 @Composable
@@ -301,6 +302,7 @@ private fun CategoryPane(
         SettingsCategory.HOME_ROWS -> HiddenAppsList(hiddenApps, imageLoader, actions.unhide)
         SettingsCategory.INTEGRATIONS -> IntegrationsPane(settings, actions, active)
         SettingsCategory.APPEARANCE -> AppearancePane(settings, actions, active)
+        SettingsCategory.NOTIFICATIONS -> NotificationsPane(settings, actions.notifications)
         SettingsCategory.BACKUP -> BackupPane(actions.backup)
         SettingsCategory.DEVICE -> DevicePane(actions.launchSettings)
         SettingsCategory.ABOUT -> AboutPane()
