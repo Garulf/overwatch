@@ -2,7 +2,6 @@ package com.garulf.overwatch.profile.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -17,8 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +33,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
@@ -50,22 +59,30 @@ import com.garulf.overwatch.home.stroke
 import com.garulf.overwatch.profile.MAX_PROFILES
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.ui.RectShadow
+import com.garulf.overwatch.ui.rectShadow
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private val backdrop = Brush.verticalGradient(listOf(Color(0xFF0E141B), Color(0xFF06090D)))
 private val hintFade = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))
-private val tileFrameShape = RoundedCornerShape(4.dp)
-private val addShape = RoundedCornerShape(3.dp)
-private val AVATAR_SIZE = 102.dp
-private val FRAME = 2.dp
-private val ADD_SIZE = 75.dp
-private val subtitleColor = Color(0xFFE4E8EC)
-private const val FOCUSED_SCALE = 1.08f
+private val AVATAR_SIZE = 75.dp
+private val BORDER = 1.5.dp
+private val ADD_SIZE = 45.dp
+private val TILE_GAP = 15.dp
+private val NAME_GAP = 4.5.dp
+private val LIFT = 4.5.dp
+private const val LIFT_MS = 240
+private val CssEaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
+private val TileBorder = OverwatchColors.MenuRaised
+private val TileFill = Color(0xFF1C1C21)
+private val TileShadow = RectShadow(Color.Black.copy(alpha = 0.5f), blurRadius = 9.dp, spread = 2.25.dp, offset = DpOffset(0.dp, 3.dp))
 private val TITLE_TOP = 159.dp
 private val TITLE_TOP_WITH_PAD = 80.dp
 
 internal const val ADD_TAG = "profile:add"
 internal fun profileTag(id: ProfileId) = "profile:${id.value}"
+internal fun profileNameTag(id: ProfileId) = "profile-name:${id.value}"
 
 @Composable
 fun ProfilePicker(
@@ -98,11 +115,18 @@ fun ProfilePicker(
             Modifier.fillMaxWidth().padding(top = if (entering == null) TITLE_TOP else TITLE_TOP_WITH_PAD),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Who's watching?", color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            Text(
+                "Who's watching?",
+                color = Color.White,
+                fontSize = 21.sp,
+                lineHeight = 25.5.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
             Spacer(Modifier.height(6.dp))
-            Text("Select a profile or add someone new", color = subtitleColor, fontSize = 12.5.sp)
-            Spacer(Modifier.height(23.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(15.dp), verticalAlignment = Alignment.Top) {
+            Text("Select a profile or add someone new", color = OverwatchColors.MenuIdle, fontSize = 12.sp)
+            Spacer(Modifier.height(TILE_GAP))
+            Row(horizontalArrangement = Arrangement.spacedBy(TILE_GAP), verticalAlignment = Alignment.Top) {
                 profiles.forEach { profile ->
                     androidx.compose.runtime.key(profileTag(profile.id)) {
                         val requester = remember { FocusRequester() }
@@ -144,39 +168,55 @@ private fun hintShowsBack(state: PickerState) = when (state) {
 @Composable
 private fun ProfileTile(profile: Profile, selectable: Boolean, requester: FocusRequester, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val lift = focusProgress(focused)
     Column(
         modifier = Modifier
-            .width(AVATAR_SIZE + FRAME * 2)
+            .width(AVATAR_SIZE)
             .testTag(profileTag(profile.id))
             .focusProperties { canFocus = selectable }
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused }
-            .graphicsLayer {
-                val scale = if (focused) FOCUSED_SCALE else 1f
-                scaleX = scale
-                scaleY = scale
-            }
-            .clickable(onClick = onClick),
+            .clickable(interactionSource = null, indication = null, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box {
-            Box(
-                Modifier
-                    .border(FRAME, if (focused) Color.White else Color.White.copy(alpha = 0.08f), tileFrameShape)
-                    .padding(FRAME),
-            ) { AvatarTile(profile, AVATAR_SIZE) }
+        Box(
+            Modifier
+                .liftedTile(lift)
+                .rectShadow(TileShadow)
+                .size(AVATAR_SIZE)
+                .background(TileFill)
+                .tileBorder(lift, TileBorder),
+            contentAlignment = Alignment.Center,
+        ) {
+            AvatarTile(profile, AVATAR_SIZE - BORDER * 2, shape = RectangleShape)
             if (profile.hasPin) LockBadge(Modifier.align(Alignment.BottomEnd).padding(4.dp))
         }
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(NAME_GAP))
         Text(
             profile.name,
-            color = Color.White.copy(alpha = if (focused) 1f else 0.85f),
+            color = if (focused) Color.White else OverwatchColors.MenuIdle,
             fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag(profileNameTag(profile.id)),
         )
     }
+}
+
+@Composable
+private fun focusProgress(focused: Boolean): State<Float> =
+    animateFloatAsState(if (focused) 1f else 0f, tween(LIFT_MS, easing = CssEaseInOut), label = "tileLift")
+
+private fun Modifier.liftedTile(progress: State<Float>): Modifier =
+    graphicsLayer { translationY = -LIFT.toPx() * progress.value }
+
+/** The border fades from [idle] to white as the tile lifts; an [idle] of transparent shows no border at rest. */
+private fun Modifier.tileBorder(progress: State<Float>, idle: Color): Modifier = drawWithContent {
+    drawContent()
+    val width = BORDER.toPx()
+    val color = lerp(idle, Color.White, progress.value)
+    drawRect(color, Offset(width / 2f, width / 2f), Size(size.width - width, size.height - width), style = Stroke(width))
 }
 
 @Composable
@@ -202,24 +242,22 @@ private val lockIcon: ImageVector = ImageVector.Builder(
 @Composable
 private fun AddTile(selectable: Boolean, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val lift = focusProgress(focused)
     Box(
         modifier = Modifier
-            .padding(top = 13.dp)
-            .size(ADD_SIZE)
+            .padding(top = (AVATAR_SIZE - ADD_SIZE) / 2)
             .testTag(ADD_TAG)
             .focusProperties { canFocus = selectable }
             .onFocusChanged { focused = it.isFocused }
-            .graphicsLayer {
-                val scale = if (focused) FOCUSED_SCALE else 1f
-                scaleX = scale
-                scaleY = scale
-            }
-            .background(Color(0xFF0E141C).copy(alpha = 0.82f), addShape)
-            .border(FRAME, if (focused) Color.White else Color.White.copy(alpha = 0.08f), addShape)
-            .clickable(onClick = onClick),
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .liftedTile(lift)
+            .then(if (focused) Modifier.rectShadow(TileShadow) else Modifier)
+            .size(ADD_SIZE)
+            .background(Color.Black)
+            .tileBorder(lift, Color.Transparent),
         contentAlignment = Alignment.Center,
     ) {
-        Text("+", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Light)
+        Text("+", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Light)
     }
 }
 

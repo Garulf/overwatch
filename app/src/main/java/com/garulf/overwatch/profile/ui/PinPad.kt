@@ -1,5 +1,6 @@
 package com.garulf.overwatch.profile.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -34,17 +36,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import com.garulf.overwatch.ui.FOCUS_OUTLINE_COLOR
-import com.garulf.overwatch.ui.FOCUS_OUTLINE_WIDTH
+import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.OverwatchColors
 
 const val PIN_LENGTH = 4
 private val dotSize = 7.dp
 private val keyShape = RoundedCornerShape(3.dp)
 private val keyWidth = 40.dp
 private val keyHeight = 32.dp
-private val messageColor = Color(0xFFFF8A80)
-private val messageSlot = 14.dp
+private val messageColor = Color(0xFFFFC82C)
+private val messageSlot = 21.dp
+private val warningSize = 18.dp
 
 private val digitKeys = mapOf(
     Key.Zero to 0, Key.One to 1, Key.Two to 2, Key.Three to 3, Key.Four to 4,
@@ -94,7 +97,7 @@ fun PinPad(
             repeat(PIN_LENGTH) { index -> Dot(filled > index) }
         }
         Box(Modifier.height(messageSlot), contentAlignment = Alignment.Center) {
-            if (message != null) Text(message, color = messageColor, fontSize = 11.sp)
+            if (message != null) PinMessage(message)
         }
         Spacer(Modifier.height(4.dp))
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -136,11 +139,25 @@ private fun PadButton(label: String, tag: String, modifier: Modifier, onClick: (
             .size(keyWidth, keyHeight)
             .testTag(tag)
             .onFocusChanged { focused = it.isFocused }
-            .background(Color.White.copy(alpha = if (focused) 0.22f else 0.09f), keyShape)
-            .border(FOCUS_OUTLINE_WIDTH, if (focused) FOCUS_OUTLINE_COLOR else Color.Transparent, keyShape)
-            .clickable(onClick = onClick),
+            .background(if (focused) Color.White else Color.White.copy(alpha = 0.09f), keyShape)
+            .clickable(interactionSource = null, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.White, fontSize = if (label.length > 1) 9.sp else 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (focused) OverwatchColors.Deep else Color.White, fontSize = if (label.length > 1) 9.sp else 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
+
+@Composable
+private fun PinMessage(message: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Image(warningIcon, contentDescription = null, modifier = Modifier.size(warningSize))
+        Text(message, color = messageColor, fontSize = 13.5.sp)
+    }
+}
+
+private val warningIcon: ImageVector = ImageVector.Builder(
+    defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+).apply {
+    fill("M12 2.5L22.5 21h-21z", messageColor)
+    fill("M10.9 9h2.2l-.4 6.5h-1.4zM12 16.7a1.3 1.3 0 1 1 0 2.6a1.3 1.3 0 0 1 0-2.6z", Color.Black)
+}.build()
