@@ -71,6 +71,7 @@ import com.garulf.overwatch.ui.FOOTER_HEIGHT
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.MENU_TOP_INSET
 import com.garulf.overwatch.ui.focusFlash
+import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamFocusEasing
 import com.garulf.overwatch.weather.WeatherKind
@@ -151,7 +152,7 @@ fun QuickAccessPanel(
                         notices = notices,
                         onOpened = onNotificationsOpened,
                         onOpen = onOpenNotice,
-                        onEmptied = { tabRequesters.getValue(QuickTab.NOTIFICATIONS).requestFocus() },
+                        onEmptied = { tabRequesters.getValue(QuickTab.NOTIFICATIONS).requestFocusIfAttached() },
                     ),
                     modifier = Modifier.focusRequester(bodyRequester),
                 )
