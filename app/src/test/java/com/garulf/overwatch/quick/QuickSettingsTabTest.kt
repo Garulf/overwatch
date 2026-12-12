@@ -49,7 +49,7 @@ class QuickSettingsTabTest {
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
     }
 
-    private fun show(state: QuickSystemState) {
+    private fun show(state: QuickSystemState, initialTab: QuickTab = QuickTab.QUICK_SETTINGS) {
         val shell = ShellViewModel(flowOf(false))
         compose.setContent {
             ShellScreen(viewModel = shell, home = {}, apps = {}, settings = {}, search = {}, power = {}, quickAccess = { tab ->
@@ -71,7 +71,7 @@ class QuickSettingsTabTest {
                 )
             })
         }
-        compose.runOnIdle { shell.dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS)) }
+        compose.runOnIdle { shell.dispatch(ShellEvent.OpenQuickAccess(initialTab)) }
         compose.waitForIdle()
     }
 
@@ -89,6 +89,20 @@ class QuickSettingsTabTest {
         press(Key.DirectionLeft)
         assertEquals(listOf(6, 7, 6), volumes)
         compose.onNodeWithContentDescription("Volume").assertIsFocused()
+    }
+
+    @Test
+    fun enterFromTheBellAndReturnToTheRailWithoutChangingVolume() {
+        show(QuickSystemState(volume = VolumeLevel(5, 15)), initialTab = QuickTab.NOTIFICATIONS)
+        press(Key.DirectionDown)
+        compose.onNodeWithContentDescription("Quick settings").assertIsFocused()
+        press(Key.DirectionRight)
+        compose.onNodeWithContentDescription("Volume").assertIsFocused()
+        press(Key.DirectionDown)
+        compose.onNodeWithText("Sound output").assertIsFocused()
+        press(Key.DirectionLeft)
+        compose.onNodeWithContentDescription("Quick settings").assertIsFocused()
+        assertEquals(emptyList<Int>(), volumes)
     }
 
     @Test
