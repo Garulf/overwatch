@@ -56,8 +56,45 @@ private fun awake(paired: Boolean) = HostState.Awake(
 private val portal = SteamGame(620, "Portal 2", 0, 0, null)
 private val bigPicture = HostApp("1", "Steam Big Picture", false)
 
+private class FakeArtMatches : ArtMatches {
+    val known = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val resolved = mutableListOf<Collection<String>>()
+    override val matches: Flow<Map<String, Int>> = known
+    override suspend fun resolve(titles: Collection<String>) { resolved += titles }
+    override suspend fun setOverride(title: String, steamAppId: Int?) {
+        val key = normalizeTitle(title)
+        known.value = if (steamAppId == null) known.value - key else known.value + (key to steamAppId)
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class GameLibraryTest {
+    @Test
+    fun onlyHostAppsWithoutAnOwnedGameAreLookedUp() = runTest {
+        val art = FakeArtMatches()
+        val host = FakeHost(listOf(HostApp("2", "Portal 2", false), HostApp("3", "Hades", false), bigPicture))
+        GameLibrary(FakeSteam(listOf(portal)), host, artMatches = art).matchHostArt(OWNER_PROFILE)
+        assertEquals(listOf(listOf("Hades")), art.resolved)
+    }
+
+    @Test
+    fun nothingIsLookedUpBeforeAnythingIsAsked() = runTest {
+        val art = FakeArtMatches()
+        GameLibrary(FakeSteam(null), FakeHost(listOf(HostApp("3", "Hades", false))), artMatches = art).games(OWNER_PROFILE).first()
+        assertTrue(art.resolved.isEmpty())
+    }
+
+    @Test
+    fun aPinnedAppIdReachesTheEntry() = runTest {
+        val art = FakeArtMatches()
+        val library = GameLibrary(FakeSteam(null), FakeHost(listOf(HostApp("3", "Hades", false))), artMatches = art)
+        assertNull(library.game("hostapp:hades", OWNER_PROFILE).first()?.artAppId)
+        library.pinSteamApp("Hades", 1145360)
+        assertEquals(1145360, library.game("hostapp:hades", OWNER_PROFILE).first()?.artAppId)
+        library.pinSteamApp("Hades", null)
+        assertNull(library.game("hostapp:hades", OWNER_PROFILE).first()?.artAppId)
+    }
+
     @Test
     fun nullUntilEitherSourceKnown() = runTest {
         val steam = FakeSteam(null)

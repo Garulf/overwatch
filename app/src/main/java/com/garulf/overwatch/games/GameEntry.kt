@@ -15,6 +15,8 @@ data class GameEntry(
     val steam: SteamGame?,
     val hostApp: HostApp?,
     val target: StreamTarget,
+    /** The Steam app whose store art stands for this game: the owned game, else a matched or pinned id for a host-only app. */
+    val artAppId: Int? = steam?.appId,
 )
 
 val GameEntry.targetApp: HostApp?

@@ -35,6 +35,7 @@ import java.security.SecureRandom
 import com.garulf.overwatch.data.OverwatchDatabase
 import com.garulf.overwatch.games.play.AndroidGameIntentStarter
 import com.garulf.overwatch.games.GameLibrary
+import com.garulf.overwatch.games.RoomArtMatches
 import com.garulf.overwatch.games.play.AndroidPackageCheck
 import com.garulf.overwatch.games.ui.GameViewModel
 import com.garulf.overwatch.games.ui.GamesViewModel
@@ -112,6 +113,7 @@ import com.garulf.overwatch.profile.RoomProfileEraser
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamRefreshWorker
 import com.garulf.overwatch.steam.SteamRepository
+import com.garulf.overwatch.steam.SteamStoreSearch
 import com.garulf.overwatch.steam.SteamWebClient
 import com.garulf.overwatch.youtube.ChannelFeed
 import com.garulf.overwatch.youtube.ChannelId
@@ -417,6 +419,8 @@ class AppContainer(val context: Context) {
 
     private val steamApi by lazy { SteamWebClient(httpClient = { steamHttp }) }
 
+    private val steamStoreSearch by lazy { SteamStoreSearch(httpClient = { steamHttp }) }
+
     val steamRepository by lazy {
         SteamRepository(
             key = secretStore.steamApiKey,
@@ -550,7 +554,13 @@ class AppContainer(val context: Context) {
         }
     }
 
-    val gameLibrary by lazy { GameLibrary(steamRepository, gameHost) }
+    val gameLibrary by lazy {
+        GameLibrary(
+            steamRepository,
+            gameHost,
+            artMatches = RoomArtMatches(database.hostAppSteamMatchDao(), steamStoreSearch, System::currentTimeMillis),
+        )
+    }
 
     val gameDefaults: GameDefaultStore by lazy { RoomGameDefaultStore(database.playDefaultDao()) }
 

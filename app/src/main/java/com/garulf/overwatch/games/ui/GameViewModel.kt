@@ -82,7 +82,7 @@ fun emptyPageMessage(steam: SteamStatus, host: HostState): String? = when {
 class GameViewModel(
     private val key: String,
     private val profile: ProfileId,
-    library: GameLibrary,
+    private val library: GameLibrary,
     private val host: GameHost,
     private val defaults: GameDefaultStore,
     private val launcher: GameLauncher,
@@ -197,10 +197,25 @@ class GameViewModel(
     private suspend fun refreshHostApps() {
         try {
             host.refreshApps()
+            library.matchHostArt(profile)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Could not refresh the host apps: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /** Pins the Steam app whose art stands for this host app; null clears the pin. */
+    fun pinSteamApp(steamAppId: Int?) {
+        val title = state.value.entry?.title ?: return
+        viewModelScope.launch {
+            try {
+                library.pinSteamApp(title, steamAppId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not save the Steam app id: ${e.javaClass.simpleName}")
+            }
         }
     }
 

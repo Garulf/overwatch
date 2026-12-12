@@ -13,10 +13,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
-fun mergeGames(steam: List<SteamGame>, hostApps: List<HostApp>): List<GameEntry> {
+fun mergeGames(steam: List<SteamGame>, hostApps: List<HostApp>, artMatches: Map<String, Int> = emptyMap()): List<GameEntry> {
     val uniqueApps = hostApps.distinctBy(::hostAppIdentity)
     val bigPicture = uniqueApps.firstOrNull(::isBigPictureApp)
     val perGame = uniqueApps.filterNot(::isBigPictureApp).filter { normalizeTitle(it.title).isNotEmpty() }
@@ -29,7 +30,7 @@ fun mergeGames(steam: List<SteamGame>, hostApps: List<HostApp>): List<GameEntry>
     }
     val hostOnly = uniqueApps
         .filter { hostAppIdentity(it) !in matched }
-        .map { GameEntry(hostAppKey(it), it.title, null, it, StreamTarget.PerGame(it)) }
+        .map { GameEntry(hostAppKey(it), it.title, null, it, StreamTarget.PerGame(it), artMatches[normalizeTitle(it.title)]) }
     return (steamEntries + hostOnly)
         .map { normalizeTitle(it.title) to it }
         .sortedWith(compareBy({ it.first }, { it.second.key }))
@@ -46,15 +47,29 @@ class GameLibrary(
     private val steam: SteamLibrary,
     private val host: GameHost,
     private val compute: CoroutineDispatcher = Dispatchers.Default,
+    private val artMatches: ArtMatches = NoArtMatches,
 ) {
     fun steamStatus(profile: ProfileId): Flow<SteamStatus> = steam.status(profile)
 
     fun games(profile: ProfileId): Flow<List<GameEntry>?> =
-        combine(steam.games(profile), host.apps, host.state.map { it is HostState.Awake && !it.paired }.distinctUntilChanged()) { owned, apps, unpaired ->
+        combine(
+            steam.games(profile),
+            host.apps,
+            host.state.map { it is HostState.Awake && !it.paired }.distinctUntilChanged(),
+            artMatches.matches,
+        ) { owned, apps, unpaired, matches ->
             val usableApps = apps.takeUnless { unpaired }
             if (owned == null && usableApps == null) null
-            else mergeGames(owned.orEmpty(), usableApps.orEmpty())
+            else mergeGames(owned.orEmpty(), usableApps.orEmpty(), matches)
         }.flowOn(compute)
+
+    /** Looks up Steam art for the host apps no owned game covers. Needs the network, so callers choose when. */
+    suspend fun matchHostArt(profile: ProfileId) {
+        val entries = games(profile).first() ?: return
+        artMatches.resolve(entries.filter { it.steam == null && it.hostApp != null && !isBigPictureApp(it.hostApp) }.map { it.title })
+    }
+
+    suspend fun pinSteamApp(title: String, steamAppId: Int?) = artMatches.setOverride(title, steamAppId)
 
     fun game(key: String, profile: ProfileId): Flow<GameEntry?> =
         games(profile).map { list -> list?.firstOrNull { it.key == key } }
