@@ -71,6 +71,7 @@ import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.ui.FlatCrossfade
 import com.garulf.overwatch.ui.LocalToastLayer
 import com.garulf.overwatch.ui.RectShadow
+import com.garulf.overwatch.ui.TOAST_MOTION_MS
 import com.garulf.overwatch.ui.rectShadow
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.QuickTab
@@ -399,12 +400,18 @@ internal fun ToastBar(message: String?, modifier: Modifier) {
                 .padding(horizontal = 9.dp, vertical = 3.75.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            Text(text = lastMessage, color = OverwatchColors.Soft, fontSize = 12.sp, lineHeight = 16.sp)
+            Text(
+                text = lastMessage,
+                color = OverwatchColors.Soft,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
-private const val TOAST_MOTION_MS = 300
 private val ToastEasing = CubicBezierEasing(0f, 0.73f, 0.48f, 1f)
 private val TOAST_WIDTH = 225.dp
 private val TOAST_MIN_HEIGHT = 30.dp
