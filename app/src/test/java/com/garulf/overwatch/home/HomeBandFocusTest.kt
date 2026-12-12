@@ -34,10 +34,12 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import com.garulf.overwatch.apps.LaunchableApp
@@ -47,6 +49,7 @@ import com.garulf.overwatch.home.band.BandTab
 import com.garulf.overwatch.home.band.LOWER_BAND_TAG
 import com.garulf.overwatch.home.band.bandCardTag
 import com.garulf.overwatch.home.band.bandPillTag
+import com.garulf.overwatch.home.band.BAND_HEIGHT
 import com.garulf.overwatch.household.HouseholdActivity
 import com.garulf.overwatch.household.HouseholdCard
 import com.garulf.overwatch.household.HouseholdState
@@ -60,7 +63,9 @@ import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.Page
+import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.ui.LocalRecomposeProbe
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.weather.WeatherState
@@ -126,6 +131,9 @@ class HomeBandFocusTest {
     )
 
     private val openedPages = mutableListOf<Page>()
+    private val launchedPackages = mutableListOf<String>()
+    private val shellEvents = mutableListOf<ShellEvent>()
+    private val statsFlow = MutableStateFlow(stats)
     private val played = mutableListOf<String>()
     private var householdOpened = 0
     private var overlayOpen by mutableStateOf(false)
@@ -372,6 +380,169 @@ class HomeBandFocusTest {
         assertEquals("shelf recomposed: $counts", 0, counts["shelf"] ?: 0)
     }
 
+    @Test
+    fun firstFrameDoesNotComposeTheAppsRow() {
+        compose.mainClock.autoAdvance = false
+        val viewModel = viewModel()
+        compose.setContent { OverwatchTheme { Home(viewModel) } }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag(APPS_ROW_TAG).assertExists()
+        compose.onNodeWithTag(appsTileTag("pkg.alpha")).assertDoesNotExist()
+        compose.onNodeWithTag(appsTileTag(ALL_APPS_KEY)).assertDoesNotExist()
+    }
+
+    @Test
+    fun appsRowComposesAfterTheIdleDelayAndKeepsItsHeight() {
+        compose.mainClock.autoAdvance = false
+        val viewModel = viewModel()
+        compose.setContent { OverwatchTheme { Home(viewModel) } }
+        compose.mainClock.advanceTimeBy(500)
+        val reserved = compose.onNodeWithTag(APPS_ROW_TAG).getBoundsInRoot()
+        compose.onNodeWithTag(appsTileTag("pkg.alpha")).assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.onNodeWithTag(appsTileTag("pkg.alpha")).assertExists()
+        assertEquals(reserved.top, compose.onNodeWithTag(APPS_ROW_TAG).getBoundsInRoot().top)
+        assertEquals(APPS_ROW_HEIGHT, compose.onNodeWithTag(APPS_ROW_TAG).getBoundsInRoot().height)
+        assertEquals(APPS_ROW_HEIGHT, reserved.height)
+    }
+
+    @Test
+    fun appsRowSitsBelowTheBand() {
+        render()
+        val expected = UNSLID_PILL_TOP + BAND_HEIGHT + 27.dp
+        assertEquals(expected.value, compose.onNodeWithTag(APPS_ROW_TAG).getBoundsInRoot().top.value, 0.5f)
+    }
+
+    @Test
+    fun downFromACardReachesTheRowAndKeepsTheSlide() {
+        render()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        tile("pkg.alpha").assertIsFocused()
+        assertEquals(SLID_PILL_TOP, pillTop())
+    }
+
+    @Test
+    fun downFromAPillWithoutCardsReachesTheRow() {
+        val viewModel = viewModel(recent = flowOf(emptyList()), videos = flowOf(emptyList()))
+        setHome { Home(viewModel) }
+        press(Key.DirectionDown)
+        pill(BandTab.WHATS_NEW).assertIsFocused()
+        press(Key.DirectionDown)
+        tile("pkg.alpha").assertIsFocused()
+        press(Key.DirectionUp)
+        pill(BandTab.WHATS_NEW).assertIsFocused()
+    }
+
+    @Test
+    fun upFromTheRowReturnsToTheRememberedCard() {
+        render()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(bandCardTag("plex:m1")).assertIsFocused()
+        press(Key.DirectionDown)
+        tile("pkg.alpha").assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(bandCardTag("plex:m1")).assertIsFocused()
+    }
+
+    @Test
+    fun theRowStopsAtItsEnds() {
+        render()
+        repeat(3) { press(Key.DirectionDown) }
+        press(Key.DirectionLeft)
+        tile("pkg.alpha").assertIsFocused()
+        assertEquals(listOf<ShellEvent>(ShellEvent.OpenMenu), shellEvents)
+        repeat(4) { press(Key.DirectionRight) }
+        tile(ALL_APPS_KEY).assertIsFocused()
+        press(Key.DirectionRight)
+        tile(ALL_APPS_KEY).assertIsFocused()
+        press(Key.DirectionDown)
+        tile(ALL_APPS_KEY).assertIsFocused()
+    }
+
+    @Test
+    fun aRowWiderThanTheScreenStartsOnItsFirstTile() {
+        val many = ('a'..'l').map { LaunchableApp("pkg.app$it", "$it.Main", "App $it", isLeanback = true) }
+        val viewModel = viewModel(appsFlow = MutableStateFlow(many))
+        setHome { Home(viewModel) }
+        repeat(3) { press(Key.DirectionDown) }
+        tile("pkg.appa").assertIsFocused()
+        press(Key.DirectionRight)
+        tile("pkg.appb").assertIsFocused()
+        press(Key.DirectionRight)
+        tile("pkg.appc").assertIsFocused()
+        press(Key.DirectionLeft)
+        tile("pkg.appb").assertIsFocused()
+    }
+
+    @Test
+    fun focusStaysInTheRowWhenTheFocusedAppDisappears() {
+        val appsFlow = MutableStateFlow<List<LaunchableApp>?>(apps)
+        val viewModel = viewModel(appsFlow = appsFlow)
+        setHome { Home(viewModel) }
+        repeat(3) { press(Key.DirectionDown) }
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        tile("pkg.charlie").assertIsFocused()
+
+        appsFlow.value = apps.filter { it.packageName != "pkg.charlie" }
+        settle()
+        tile("pkg.charlie").assertDoesNotExist()
+        val focusedTags = compose.onAllNodes(isFocused()).fetchSemanticsNodes()
+            .mapNotNull { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) }
+        assertTrue("focus left the row: $focusedTags", focusedTags.any { it.startsWith("apps-tile-") })
+    }
+
+    @Test
+    fun backFromTheRowReturnsToTheShelf() {
+        render()
+        repeat(3) { press(Key.DirectionDown) }
+        tile("pkg.alpha").assertIsFocused()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        capsule(0).assertIsFocused()
+        assertEquals(UNSLID_PILL_TOP, pillTop())
+    }
+
+    @Test
+    fun okOnATileLaunchesItWithoutResettingTheShelf() {
+        render()
+        repeat(3) { press(Key.DirectionDown) }
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("pkg.bravo"), launchedPackages)
+        tile("pkg.bravo").assertIsFocused()
+    }
+
+    @Test
+    fun okOnAllAppsOpensTheAppsPage() {
+        render()
+        repeat(3) { press(Key.DirectionDown) }
+        repeat(4) { press(Key.DirectionRight) }
+        press(Key.DirectionCenter)
+        assertEquals(listOf<ShellEvent>(ShellEvent.Choose(MenuItem.APPS)), shellEvents)
+    }
+
+    @Test
+    fun rowRestoresItsTileByKeyAfterTheOrderChanges() {
+        render()
+        repeat(3) { press(Key.DirectionDown) }
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        tile("pkg.charlie").assertIsFocused()
+
+        statsFlow.value = statsFlow.value + LaunchStat("owner", "app:pkg.delta", NOW, 9)
+        settle()
+        press(Key.DirectionUp)
+        press(Key.DirectionDown)
+        tile("pkg.charlie").assertIsFocused()
+    }
+
+    private fun tile(key: String): SemanticsNodeInteraction = compose.onNodeWithTag(appsTileTag(key))
+
     private fun clickCard(key: String) {
         compose.onNodeWithTag(bandCardTag(key)).requestFocus()
         settle()
@@ -387,20 +558,21 @@ class HomeBandFocusTest {
 
     private fun viewModel(
         recent: Flow<List<PlexItem>> = flowOf(listOf(recentMovie("m1"), recentEpisode("e1", "show-1"))),
+        videos: Flow<List<YouTubeVideo>> = flowOf(listOf(video)),
         appsFlow: MutableStateFlow<List<LaunchableApp>?> = MutableStateFlow(apps),
     ) = HomeViewModel(
         apps = appsFlow,
-        launchStats = flowOf(stats),
+        launchStats = statsFlow,
         appPrefs = flowOf(emptyList()),
         weather = MutableStateFlow(WeatherState(null, null, TemperatureUnit.CELSIUS)),
         lowEffects = flowOf(false),
-        launchApp = { LaunchResult.Started },
+        launchApp = { launchedPackages += it.packageName; LaunchResult.Started },
         refreshWeather = {},
         zone = { ZoneOffset.UTC },
         openPage = { openedPages += it },
         now = { NOW },
         games = flowOf(listOf(backToIt)),
-        videos = flowOf(listOf(video)),
+        videos = videos,
         playVideo = { played += it.videoId; VideoLaunch.Started },
         computeDispatcher = Dispatchers.Unconfined,
         recent = recent,
@@ -428,7 +600,7 @@ class HomeBandFocusTest {
             imageLoader = imageLoader,
             backdropLoader = backdropLoader,
             overlayOpen = overlayOpen,
-            onShellEvent = {},
+            onShellEvent = { shellEvents += it },
             profile = null,
             onOpenProfiles = {},
         )

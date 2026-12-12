@@ -61,7 +61,6 @@ import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private const val TILE_FOCUS_ATTEMPTS = 20
-private val TILE_STYLE = BannerArtStyle(iconSize = 36.dp, labelSize = 11.sp, padding = 10.dp, gap = 8.dp)
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -134,7 +133,7 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
                                 onClick = { viewModel.launch(app) },
                                 onLongClick = { menuTarget = app },
                                 onOpenMenu = onOpenMenu.takeIf { isFirstColumn(index, grid.columns) },
-                                onFocused = { focusedIndex = index },
+                                onFocusChange = { if (it) focusedIndex = index },
                                 modifier = Modifier
                                     .then(if (active && index == selected) Modifier.focusRequester(tileFocus) else Modifier)
                                     .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier),
@@ -160,37 +159,6 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
             onDismiss = { menuTarget = null },
         )
     }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun AppTile(
-    app: LaunchableApp,
-    imageLoader: ImageLoader,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onOpenMenu: (() -> Unit)?,
-    onFocused: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val glow = rememberArtGlow(app.artKey(ArtKind.BANNER), imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
-    BannerArt(
-        app = app,
-        tint = OverwatchColors.Pill,
-        imageLoader = imageLoader,
-        style = TILE_STYLE,
-        modifier = modifier
-            .aspectRatio(16f / 9f)
-            .capsuleFocus(focused, glow)
-            .onFocusChanged {
-                focused = it.isFocused
-                if (it.isFocused) onFocused()
-            }
-            .onPreviewKeyEvent { event -> consumeLeft(event, onOpenMenu) }
-            .clip(RectangleShape)
-            .combinedClickable(interactionSource = null, indication = null, onClick = onClick, onLongClick = onLongClick),
-    )
 }
 
 private data class OrderedApps(val order: AppOrder, val apps: List<LaunchableApp>)

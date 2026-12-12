@@ -54,6 +54,9 @@ fun bandPillTag(tab: BandTab) = "band-pill-${tab.name}"
 fun bandCardTag(key: String) = "band-card-$key"
 
 private val CARDS_TOP_GAP = 18.dp
+
+/** The band's height: pills, the gap, then the card row. */
+val BAND_HEIGHT = TAB_PILL_HEIGHT + CARDS_TOP_GAP + BAND_CARD_HEIGHT
 private val ROW_START = 27.dp
 private val CARD_GAP = 9.dp
 
@@ -105,6 +108,7 @@ fun LowerBand(
     onOpen: (BandCard) -> Unit,
     modifier: Modifier = Modifier,
     isActive: () -> Boolean = { false },
+    downFocus: () -> FocusRequester? = { null },
 ) {
     RecomposeProbe("band")
     val state by band.collectAsStateWithLifecycle()
@@ -112,12 +116,14 @@ fun LowerBand(
     val selected = state.tabs.firstOrNull { it.name == selectedName } ?: BandTab.WHATS_NEW
     val cards = state.cards[selected].orEmpty()
     if (!state.loaded) {
-        Spacer(modifier.testTag(LOWER_BAND_TAG).fillMaxWidth().height(TAB_PILL_HEIGHT + CARDS_TOP_GAP + BAND_CARD_HEIGHT))
+        Spacer(modifier.testTag(LOWER_BAND_TAG).fillMaxWidth().height(BAND_HEIGHT))
         return
     }
     val pillsFocused = remember { mutableStateOf(false) }
-    val pillFocusSet = remember(pillFocus, upFocus, cardFocus) { PillFocus(pillFocus, upFocus, cardFocus) }
-    val cardFocusSet = remember(cardFocus, pillFocus) { CardFocus(cardFocus, pillFocus) }
+    val currentDownFocus by rememberUpdatedState(downFocus)
+    val below = remember { { currentDownFocus() ?: FocusRequester.Cancel } }
+    val pillFocusSet = remember(pillFocus, upFocus, cardFocus) { PillFocus(pillFocus, upFocus, cardFocus, below) }
+    val cardFocusSet = remember(cardFocus, pillFocus) { CardFocus(cardFocus, pillFocus, below) }
 
     Column(modifier.testTag(LOWER_BAND_TAG).fillMaxWidth()) {
         PillRow(
@@ -143,9 +149,9 @@ fun LowerBand(
     }
 }
 
-private class PillFocus(val selected: FocusRequester, val up: FocusRequester, val cards: BandCardFocus)
+private class PillFocus(val selected: FocusRequester, val up: FocusRequester, val cards: BandCardFocus, val below: () -> FocusRequester)
 
-private class CardFocus(val cards: BandCardFocus, val pill: FocusRequester)
+private class CardFocus(val cards: BandCardFocus, val pill: FocusRequester, val below: () -> FocusRequester)
 
 @Composable
 private fun PillRow(
@@ -175,7 +181,7 @@ private fun PillRow(
                     .then(if (tab == selected) Modifier.focusRequester(focus.selected) else Modifier)
                     .focusProperties {
                         up = focus.up
-                        down = if (hasCards) focus.cards.destination() else FocusRequester.Cancel
+                        down = if (hasCards) focus.cards.destination() else focus.below()
                         if (index == 0) left = FocusRequester.Cancel
                         if (index == tabs.lastIndex) right = FocusRequester.Cancel
                     },
@@ -259,7 +265,7 @@ private fun CardRow(
                     .focusRequester(requester)
                     .focusProperties {
                         up = focus.pill
-                        down = FocusRequester.Cancel
+                        down = focus.below()
                         if (index == 0) left = FocusRequester.Cancel
                         if (index == cards.lastIndex) right = FocusRequester.Cancel
                     },

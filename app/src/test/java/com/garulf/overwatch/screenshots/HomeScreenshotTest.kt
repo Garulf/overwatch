@@ -259,6 +259,30 @@ class HomeScreenshotTest {
     }
 
     @Test
+    fun appsRowSlid() {
+        renderBand(appList = rowApps)
+        focusShelfItem(0)
+        pressKeys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        capture("home-apps-row-slid")
+    }
+
+    @Test
+    fun appsRowTileFocused() {
+        renderBand(appList = rowApps)
+        focusShelfItem(0)
+        pressKeys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown, Key.DirectionRight, Key.DirectionRight))
+        capture("home-apps-row-focused")
+    }
+
+    @Test
+    fun appsRowAllAppsFocused() {
+        renderBand(appList = rowApps.take(3))
+        focusShelfItem(0)
+        pressKeys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown) + List(3) { Key.DirectionRight })
+        capture("home-apps-row-all-apps")
+    }
+
+    @Test
     fun topBarFocused() {
         renderHome()
         focusShelfItem(0)
@@ -266,7 +290,16 @@ class HomeScreenshotTest {
         capture("home-top-bar-focused")
     }
 
-    private fun renderBand() = renderHome(
+    private val rowApps = apps + listOf(
+        app("plex", "Plex"),
+        app("youtube", "YouTube"),
+        app("termux", "Termux"),
+        app("files", "Files"),
+        app("settings", "Settings"),
+    )
+
+    private fun renderBand(appList: List<LaunchableApp> = apps) = renderHome(
+        appList = appList,
         games = listOf(portal, oldGame),
         videos = videos,
         recent = listOf(newMovie, newEpisode),
@@ -294,6 +327,7 @@ class HomeScreenshotTest {
     }
 
     private fun renderHome(
+        appList: List<LaunchableApp> = apps,
         continueItems: List<PlexItem> = listOf(movie, episode, secondMovie),
         games: List<GameEntry> = emptyList(),
         videos: List<YouTubeVideo> = emptyList(),
@@ -305,7 +339,7 @@ class HomeScreenshotTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val imageLoader = fakeImageLoader(context, art)
         val viewModel = HomeViewModel(
-            apps = MutableStateFlow(apps),
+            apps = MutableStateFlow(appList),
             launchStats = flowOf(stats),
             appPrefs = flowOf(emptyList()),
             weather = MutableStateFlow(WeatherState(null, null, TemperatureUnit.CELSIUS)),
