@@ -1,6 +1,10 @@
 package com.garulf.overwatch.profile.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -16,12 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,19 +30,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -52,20 +53,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.Image
 import androidx.tv.material3.Text
 import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.home.stroke
 import com.garulf.overwatch.profile.MAX_PROFILES
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.ui.BackHint
+import com.garulf.overwatch.ui.FooterHints
 import com.garulf.overwatch.ui.RectShadow
+import com.garulf.overwatch.ui.SelectHint
 import com.garulf.overwatch.ui.rectShadow
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private val backdrop = Brush.verticalGradient(listOf(Color(0xFF0E141B), Color(0xFF06090D)))
-private val hintFade = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))
 private val AVATAR_SIZE = 75.dp
 private val BORDER = 1.5.dp
 private val ADD_SIZE = 45.dp
@@ -150,7 +152,10 @@ fun ProfilePicker(
                 )
             }
         }
-        HintBar(showBack = hintShowsBack(state), Modifier.align(Alignment.BottomCenter))
+        FooterHints(
+            listOfNotNull(SelectHint, BackHint.takeIf { hintShowsBack(state) }),
+            Modifier.align(Alignment.BottomCenter),
+        )
     }
 }
 
@@ -211,7 +216,6 @@ private fun focusProgress(focused: Boolean): State<Float> =
 private fun Modifier.liftedTile(progress: State<Float>): Modifier =
     graphicsLayer { translationY = -LIFT.toPx() * progress.value }
 
-/** The border fades from [idle] to white as the tile lifts; an [idle] of transparent shows no border at rest. */
 private fun Modifier.tileBorder(progress: State<Float>, idle: Color): Modifier = drawWithContent {
     drawContent()
     val width = BORDER.toPx()
@@ -259,25 +263,4 @@ private fun AddTile(selectable: Boolean, onClick: () -> Unit) {
     ) {
         Text("+", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Light)
     }
-}
-
-@Composable
-private fun HintBar(showBack: Boolean, modifier: Modifier) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(42.dp)
-            .background(hintFade)
-            .padding(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Hint("SELECT")
-        if (showBack) Hint("BACK")
-    }
-}
-
-@Composable
-private fun Hint(label: String) {
-    Text(label, color = Color.White.copy(alpha = 0.8f), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
 }

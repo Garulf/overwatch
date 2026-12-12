@@ -35,6 +35,9 @@ private val GlyphHeight = 18.75.dp
 
 data class FooterHint(val glyph: String, val label: String?)
 
+val SelectHint = FooterHint("OK", "Select")
+val BackHint = FooterHint("\u2190", "Back")
+
 @Composable
 fun FooterHints(hints: List<FooterHint>, modifier: Modifier = Modifier) {
     Row(

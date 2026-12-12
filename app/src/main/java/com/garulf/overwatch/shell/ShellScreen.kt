@@ -30,11 +30,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.ui.BackHint
 import com.garulf.overwatch.ui.FooterHint
 import com.garulf.overwatch.ui.FooterHints
 import com.garulf.overwatch.home.ToastBar
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.LocalToastLayer
+import com.garulf.overwatch.ui.SelectHint
 import com.garulf.overwatch.ui.ToastLayer
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamMenuEasing
@@ -151,7 +153,7 @@ fun ShellScreen(
             }
         }
         MenuFooter(state.overlay.footerHints(), Modifier.align(Alignment.BottomCenter))
-        ToastBar(toasts.message, Modifier.align(Alignment.BottomEnd))
+        ToastBar(toasts.message, toasts.modifier)
     }
 }
 
@@ -168,9 +170,6 @@ private fun MenuFooter(hints: List<FooterHint>, modifier: Modifier) {
         FooterHints(shown)
     }
 }
-
-private val SelectHint = FooterHint("OK", "Select")
-private val BackHint = FooterHint("\u2190", "Back")
 
 internal fun Overlay?.footerHints(): List<FooterHint> = when (this) {
     Overlay.Menu, Overlay.PowerMenu, is Overlay.QuickAccess -> listOf(SelectHint, BackHint)
