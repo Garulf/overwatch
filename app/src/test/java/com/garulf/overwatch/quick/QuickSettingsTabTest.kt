@@ -1,0 +1,158 @@
+package com.garulf.overwatch.quick
+
+import android.app.Application
+import android.content.Intent
+import android.provider.Settings
+import android.view.View
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import com.garulf.overwatch.home.NetworkKind
+import com.garulf.overwatch.home.RemoteStatus
+import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.shell.QuickTab
+import com.garulf.overwatch.shell.ShellEvent
+import com.garulf.overwatch.shell.ShellScreen
+import com.garulf.overwatch.shell.ShellViewModel
+import kotlinx.coroutines.flow.flowOf
+import com.garulf.overwatch.weather.WeatherState
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class QuickSettingsTabTest {
+    @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    private val launched = mutableListOf<String?>()
+    private val volumes = mutableListOf<Int>()
+    private val uiSounds = mutableListOf<Boolean>()
+    private var deviceSettingsOpened = 0
+    private var lockedTaps = 0
+    private var launcherSettingsOpened = 0
+
+    @Before
+    fun leaveTouchMode() {
+        val decor = compose.activity.window.decorView
+        val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
+        attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
+    }
+
+    private fun show(state: QuickSystemState) {
+        val shell = ShellViewModel(flowOf(false))
+        compose.setContent {
+            ShellScreen(viewModel = shell, home = {}, apps = {}, settings = {}, search = {}, power = {}, quickAccess = { tab ->
+                QuickAccessPanel(
+                    initialTab = tab,
+                    weather = WeatherState(null, null, TemperatureUnit.CELSIUS),
+                    lowEffects = false,
+                    onLowEffects = {},
+                    onOpenSettings = {},
+                    onLaunchSettings = { intent: Intent -> launched += intent.action },
+                    system = state,
+                    systemActions = QuickSystemActions(
+                        setVolume = { volumes += it },
+                        setUiSounds = { uiSounds += it },
+                        openLauncherSettings = { launcherSettingsOpened++ },
+                        openDeviceSettings = { deviceSettingsOpened++ },
+                        onOwnerLocked = { lockedTaps++ },
+                    ),
+                )
+            })
+        }
+        compose.runOnIdle { shell.dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS)) }
+        compose.waitForIdle()
+    }
+
+    private fun press(key: Key) {
+        compose.onRoot().performKeyInput { pressKey(key) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun volumeIsFocusedFirstAndStepsWithLeftAndRight() {
+        show(QuickSystemState(volume = VolumeLevel(5, 15)))
+        compose.onNodeWithContentDescription("Volume").assertIsFocused()
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        press(Key.DirectionLeft)
+        assertEquals(listOf(6, 7, 6), volumes)
+        compose.onNodeWithContentDescription("Volume").assertIsFocused()
+    }
+
+    @Test
+    fun volumeStopsAtTheTop() {
+        show(QuickSystemState(volume = VolumeLevel(15, 15)))
+        press(Key.DirectionRight)
+        assertEquals(emptyList<Int>(), volumes)
+    }
+
+    @Test
+    fun unsupportedShortcutsAreHiddenAndDeviceSettingsShowsTheBattery() {
+        show(QuickSystemState(availableLinks = setOf(SystemLink.SOUND, SystemLink.NETWORK, SystemLink.ALL_SETTINGS),
+            remote = RemoteStatus(true, 87)))
+        compose.onNodeWithText("Screensaver").assertDoesNotExist()
+        compose.onNodeWithText("Accessories").assertDoesNotExist()
+        compose.onNodeWithText("Remote 87%").assertExists()
+        compose.onNodeWithText("Device settings").performClick()
+        compose.waitForIdle()
+        assertEquals(1, deviceSettingsOpened)
+        assertEquals(0, lockedTaps)
+    }
+
+    @Test
+    fun guestCannotUseTheDeviceSettingsFallback() {
+        show(QuickSystemState(availableLinks = emptySet(), ownerLocked = true))
+        compose.onNodeWithText("Device settings").performClick()
+        compose.waitForIdle()
+        assertEquals(0, deviceSettingsOpened)
+        assertEquals(1, lockedTaps)
+    }
+
+    @Test
+    fun ownerOpensAndroidSettings() {
+        show(QuickSystemState())
+        compose.onNodeWithText("Screensaver").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(Settings.ACTION_DREAM_SETTINGS), launched)
+        assertEquals(0, lockedTaps)
+    }
+
+    @Test
+    fun guestIsStoppedAtOwnerOnlyRows() {
+        show(QuickSystemState(ownerLocked = true))
+        compose.onNodeWithText("All Android settings").performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<String?>(), launched)
+        assertEquals(1, lockedTaps)
+    }
+
+    @Test
+    fun guestCanStillUseLauncherRows() {
+        show(QuickSystemState(ownerLocked = true, uiSounds = true))
+        compose.onNodeWithText("Launcher sounds").performClick()
+        compose.onNodeWithText(LAUNCHER_SETTINGS_LABEL).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(false), uiSounds)
+        assertEquals(1, launcherSettingsOpened)
+        assertEquals(0, lockedTaps)
+    }
+
+    @Test
+    fun connectionRowsShowLiveStatus() {
+        show(QuickSystemState(network = NetworkKind.WIFI, remote = RemoteStatus(connected = true, batteryPercent = 80)))
+        compose.onNodeWithText("Wi-Fi").assertExists()
+        compose.onNodeWithText("Remote 80%").assertExists()
+    }
+}

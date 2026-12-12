@@ -12,6 +12,8 @@ object SettingsIntents {
     fun wifi() = Intent(Settings.ACTION_WIFI_SETTINGS)
     fun display() = Intent(Settings.ACTION_DISPLAY_SETTINGS)
     fun sound() = Intent(Settings.ACTION_SOUND_SETTINGS)
+    fun screensaver() = Intent(Settings.ACTION_DREAM_SETTINGS)
+    fun accessories() = Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
 }
 
 fun <T> startFirstAvailable(candidates: List<T>, start: (T) -> Unit): Boolean =

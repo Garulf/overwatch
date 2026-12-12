@@ -1,14 +1,19 @@
 package com.garulf.overwatch.quick
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,12 +25,30 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.SwitchThumb
 import com.garulf.overwatch.ui.focusFlash
+import com.garulf.overwatch.ui.sound.LocalUiSounds
+import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import kotlin.math.roundToInt
 
 internal val QuickInset = 12.dp
 private val RowPadding = 7.5.dp
@@ -35,6 +58,11 @@ private val RowFlash = Color.White.copy(alpha = 0.25f)
 private val RowSettle = Color.White.copy(alpha = 0.15f)
 private val HeaderColor = Color.White.copy(alpha = 0.7f)
 internal val QuickRowText = 12.sp
+private val QuickStatusText = 10.5.sp
+private val SliderHeight = 15.dp
+private val SliderKnob = 13.5.dp
+private val SliderTrack = 4.5.dp
+private val SliderRail = Color.White.copy(alpha = 0.1f)
 
 @Composable
 internal fun QuickSection(header: String?, content: @Composable ColumnScope.() -> Unit) {
@@ -59,18 +87,133 @@ internal fun QuickRow(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    dimmed: Boolean = false,
+    stateLabel: String? = null,
     trailing: @Composable () -> Unit = {},
 ) {
+    QuickFocusRow(
+        label = label,
+        dimmed = dimmed,
+        modifier = modifier,
+        interaction = Modifier
+            .semantics { stateLabel?.let { stateDescription = it } }
+            .clickable(interactionSource = null, indication = null, onClick = onClick),
+        trailing = trailing,
+    )
+}
+
+@Composable
+internal fun QuickToggleRow(label: String, on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    QuickFocusRow(
+        label = label,
+        dimmed = false,
+        modifier = modifier,
+        interaction = Modifier.toggleable(
+            value = on,
+            interactionSource = null,
+            indication = null,
+            role = Role.Switch,
+            onValueChange = onToggle,
+        ),
+    ) { SwitchThumb(on, offTrack = OverwatchColors.MenuRaised) }
+}
+
+@Composable
+internal fun QuickStatus(text: String) {
+    Text(text, color = OverwatchColors.MenuIcon, fontSize = QuickStatusText, lineHeight = 15.sp, maxLines = 1)
+}
+
+@Composable
+private fun QuickFocusRow(
+    label: String,
+    dimmed: Boolean,
+    modifier: Modifier,
+    interaction: Modifier,
+    trailing: @Composable () -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
+    val idleLabel = if (dimmed) OverwatchColors.MenuIdle else OverwatchColors.MenuLabel
     QuickRowFrame(
         separator = !focused,
         modifier = modifier
             .onFocusChanged { focused = it.isFocused }
             .focusFlash(focused, RowFlash, RowSettle)
-            .clickable(interactionSource = null, indication = null, onClick = onClick),
+            .then(interaction),
     ) {
-        Text(label, color = if (focused) Color.White else OverwatchColors.MenuLabel, fontSize = QuickRowText, lineHeight = 15.sp)
+        Text(
+            label,
+            color = if (focused) Color.White else idleLabel,
+            fontSize = QuickRowText,
+            lineHeight = 15.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).padding(end = 6.dp),
+        )
         trailing()
+    }
+}
+
+@Composable
+internal fun QuickSliderRow(label: String, level: VolumeLevel, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val sounds = LocalUiSounds.current
+    var focused by remember { mutableStateOf(false) }
+    var shown by remember { mutableStateOf(level) }
+    LaunchedEffect(level) { shown = level }
+    fun select(index: Int): Boolean {
+        val next = shown.copy(index = index.coerceIn(0, shown.max))
+        if (next == shown) return false
+        shown = next
+        onChange(next.index)
+        return true
+    }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused }
+            .focusFlash(focused, RowFlash, RowSettle)
+            .onPreviewKeyEvent { event ->
+                val step = when (event.key) {
+                    Key.DirectionLeft -> -1
+                    Key.DirectionRight -> 1
+                    else -> return@onPreviewKeyEvent false
+                }
+                if (event.type == KeyEventType.KeyDown) {
+                    val moved = select(shown.index + step)
+                    sounds.navigated(moved, event.nativeKeyEvent.repeatCount > 0, event.nativeKeyEvent.eventTime)
+                }
+                true
+            }
+            .semantics {
+                contentDescription = label
+                stateDescription = "${shown.percent}%"
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    shown.index.toFloat(),
+                    0f..shown.max.toFloat(),
+                    (shown.max - 1).coerceAtLeast(0),
+                )
+                setProgress { target -> select(target.roundToInt()) }
+            }
+            .focusable()
+            .padding(horizontal = QuickInset, vertical = RowPadding),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = if (focused) Color.White else OverwatchColors.MenuLabel, fontSize = QuickRowText, lineHeight = 15.sp)
+            QuickStatus("${shown.percent}%")
+        }
+        val accent = LocalAccent.current
+        Canvas(Modifier.fillMaxWidth().padding(top = 6.dp).height(SliderHeight)) {
+            val radius = SliderKnob.toPx() / 2
+            val y = size.height / 2
+            val start = radius
+            val end = size.width - radius
+            val fraction = if (shown.max == 0) 0f else shown.index.toFloat() / shown.max
+            val thumb = Offset(start + (end - start) * fraction, y)
+            val track = SliderTrack.toPx()
+            drawLine(SliderRail, Offset(start, y), Offset(end, y), track, StrokeCap.Round)
+            drawLine(accent, Offset(start, y), thumb, track, StrokeCap.Round)
+            if (focused) drawCircle(accent.copy(alpha = 0.4f), radius + 2.dp.toPx(), thumb)
+            drawCircle(Color.White, radius, thumb)
+        }
     }
 }
 

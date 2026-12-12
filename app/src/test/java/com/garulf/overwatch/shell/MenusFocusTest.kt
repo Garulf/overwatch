@@ -81,9 +81,9 @@ class MenusFocusTest {
     @Test
     fun quickSettingsFocusesTheFirstRow() {
         dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
-        compose.onNodeWithText("Wi-Fi").assertIsFocused()
+        compose.onNodeWithText("Sound output").assertIsFocused()
         press(Key.DirectionDown)
-        compose.onNodeWithText("Display").assertIsFocused()
+        compose.onNodeWithText("Launcher sounds").assertIsFocused()
     }
 
     @Test
@@ -98,7 +98,7 @@ class MenusFocusTest {
         compose.onNodeWithContentDescription("Notifications").assertIsFocused()
         press(Key.DirectionDown)
         compose.onNodeWithContentDescription("Quick settings").assertIsFocused()
-        compose.onNodeWithText("Wi-Fi").assertExists()
+        compose.onNodeWithText("Sound output").assertExists()
     }
 
     @Test
@@ -130,7 +130,7 @@ class MenusFocusTest {
         dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
         press(Key.DirectionLeft)
         press(Key.DirectionRight)
-        compose.onNodeWithText("Wi-Fi").assertIsFocused()
+        compose.onNodeWithText("Sound output").assertIsFocused()
     }
 
     @Test

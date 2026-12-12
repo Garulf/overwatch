@@ -114,6 +114,8 @@ fun QuickAccessPanel(
     notices: List<Notice> = emptyList(),
     onNotificationsOpened: () -> Unit = {},
     onOpenNotice: (Notice) -> Unit = {},
+    system: QuickSystemState = QuickSystemState(),
+    systemActions: QuickSystemActions = QuickSystemActions(),
 ) {
     var tab by remember(initialTab) { mutableStateOf(initialTab) }
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
@@ -149,6 +151,8 @@ fun QuickAccessPanel(
                     onLowEffects = onLowEffects,
                     onOpenSettings = onOpenSettings,
                     onLaunch = onLaunchSettings,
+                    system = system,
+                    systemActions = systemActions,
                     now = now,
                     notifications = NotificationsBody(
                         notices = notices,
@@ -271,6 +275,8 @@ private fun TabBody(
     onLowEffects: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     onLaunch: (Intent) -> Unit,
+    system: QuickSystemState,
+    systemActions: QuickSystemActions,
     now: () -> Long,
     notifications: NotificationsBody,
     modifier: Modifier,
@@ -302,7 +308,7 @@ private fun TabBody(
                     LaunchedEffect(keys) { notifications.onOpened() }
                     NotificationsTab(notifications.notices, shownAt, notifications.onOpen, onEmptied = notifications.onEmptied)
                 }
-                QuickTab.QUICK_SETTINGS -> QuickSettingsTab(lowEffects, onLowEffects, onLaunch)
+                QuickTab.QUICK_SETTINGS -> QuickSettingsTab(lowEffects, onLowEffects, onLaunch, system, systemActions)
                 QuickTab.WEATHER -> WeatherTab(weather, now(), onOpenSettings)
             }
         }

@@ -39,6 +39,12 @@
         <intent>
             <action android:name="android.settings.SOUND_SETTINGS" />
         </intent>
+        <intent>
+            <action android:name="android.settings.DREAM_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.BLUETOOTH_SETTINGS" />
+        </intent>
         <package android:name="com.plexapp.android" />
         <package android:name="com.limelight" />
         <package android:name="com.valvesoftware.steamlink" />

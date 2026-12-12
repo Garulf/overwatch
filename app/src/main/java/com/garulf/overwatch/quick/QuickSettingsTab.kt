@@ -1,27 +1,71 @@
 package com.garulf.overwatch.quick
 
 import android.content.Intent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import com.garulf.overwatch.ui.SwitchThumb
+import androidx.compose.ui.Modifier
 import com.garulf.overwatch.ui.sound.LocalUiSounds
+import com.garulf.overwatch.ui.sound.UiSound
 import com.garulf.overwatch.ui.sound.toggleSound
-import com.garulf.overwatch.ui.theme.OverwatchColors
+
+private const val OWNER_BADGE = "Owner"
+private const val VOLUME_LABEL = "Volume"
 
 @Composable
 internal fun QuickSettingsTab(
     lowEffects: Boolean,
     onLowEffects: (Boolean) -> Unit,
     onLaunch: (Intent) -> Unit,
+    system: QuickSystemState,
+    actions: QuickSystemActions,
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        quickGroups(system, lowEffects).forEach { group ->
+            QuickSection(group.header) {
+                group.items.forEach { item -> QuickItemRow(item, onLowEffects, onLaunch, actions) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickItemRow(
+    item: QuickItem,
+    onLowEffects: (Boolean) -> Unit,
+    onLaunch: (Intent) -> Unit,
+    actions: QuickSystemActions,
 ) {
     val sounds = LocalUiSounds.current
-    QuickSection("This device") {
-        QuickRow("Wi-Fi", onClick = { onLaunch(SettingsIntents.wifi()) })
-        QuickRow("Display", onClick = { onLaunch(SettingsIntents.display()) })
-        QuickRow("Sound", onClick = { onLaunch(SettingsIntents.sound()) })
-        QuickRow("All settings", onClick = { onLaunch(SettingsIntents.all()) })
-        QuickRow("Low effects", onClick = {
-            sounds.play(toggleSound(!lowEffects))
-            onLowEffects(!lowEffects)
-        }) { SwitchThumb(lowEffects, offTrack = OverwatchColors.MenuRaised) }
+    val onLocked = {
+        sounds.play(UiSound.FAILED_NAV)
+        actions.onOwnerLocked()
+    }
+    when (item) {
+        is QuickItem.Volume -> QuickSliderRow(VOLUME_LABEL, item.level, actions.setVolume)
+        is QuickItem.Toggle -> QuickToggleRow(item.toggle.label, item.on, onToggle = { on ->
+            sounds.play(toggleSound(on))
+            when (item.toggle) {
+                QuickToggle.LAUNCHER_SOUNDS -> actions.setUiSounds(on)
+                QuickToggle.LOW_EFFECTS -> onLowEffects(on)
+            }
+        })
+        is QuickItem.System -> SystemRow(item.link.label, item.status, item.locked, onLocked) { onLaunch(item.link.intent()) }
+        is QuickItem.DeviceSettings -> SystemRow("Device settings", item.status, item.locked, onLocked, actions.openDeviceSettings)
+        QuickItem.LauncherSettings -> QuickRow(LAUNCHER_SETTINGS_LABEL, onClick = actions.openLauncherSettings)
+    }
+}
+
+@Composable
+private fun SystemRow(label: String, status: String?, locked: Boolean, onLocked: () -> Unit, onOpen: () -> Unit) {
+    QuickRow(
+        label = label,
+        onClick = if (locked) onLocked else onOpen,
+        dimmed = locked,
+        stateLabel = if (locked) OWNER_ONLY_STATE else null,
+    ) {
+        if (locked) QuickStatus(OWNER_BADGE) else status?.let { QuickStatus(it) }
     }
 }

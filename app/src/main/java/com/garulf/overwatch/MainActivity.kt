@@ -21,7 +21,13 @@ import androidx.lifecycle.lifecycleScope
 import com.garulf.overwatch.power.OverwatchAdminReceiver
 import com.garulf.overwatch.power.PowerController
 import com.garulf.overwatch.power.PowerMenu
+import com.garulf.overwatch.quick.DeviceVolume
+import com.garulf.overwatch.quick.OWNER_ONLY_MESSAGE
 import com.garulf.overwatch.quick.QuickAccessPanel
+import com.garulf.overwatch.quick.QuickSystemActions
+import com.garulf.overwatch.quick.QuickSystemState
+import com.garulf.overwatch.quick.SystemLink
+import com.garulf.overwatch.quick.ownerLocked
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.NoticeToastHost
 import com.garulf.overwatch.notify.Notice
@@ -130,6 +136,7 @@ class MainActivity : ComponentActivity() {
     internal var pendingAddPerson by mutableStateOf(false)
 
     private val settingsMessage by lazy { TransientMessage(lifecycleScope) }
+    private val deviceVolume by lazy { DeviceVolume(this) }
 
     private val powerController by lazy {
         val dpm = getSystemService(DevicePolicyManager::class.java)
@@ -192,7 +199,7 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.fillMaxSize().background(OverwatchColors.Background))
         } else {
             ProfileChangeEffect(profile, ::onProfileChanged)
-            val profiles by container.settingsStore.profiles.collectAsStateWithLifecycle(listOf(OWNER_SEED))
+            val profiles by container.settingsStore.profiles.collectAsStateWithLifecycle(emptyList())
             val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
             val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
             val pickerProfiles by pickerViewModel.profiles.collectAsStateWithLifecycle()
@@ -206,7 +213,7 @@ class MainActivity : ComponentActivity() {
                         LocalProfilePickerOpen provides (pickerState !is PickerState.Hidden),
                     ) {
                         DisposableEffect(profile) { onDispose { profileStores.release(profile) } }
-                        ProfileContent(profile, person, pickerOpen = pickerState !is PickerState.Hidden)
+                        ProfileContent(profile, person, ownerLocked(profile, profiles), pickerOpen = pickerState !is PickerState.Hidden)
                     }
                 }
                 if (pickerState !is PickerState.Hidden) {
@@ -257,10 +264,11 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ProfileContent(profile: ProfileId, person: Profile, pickerOpen: Boolean) {
+    private fun ProfileContent(profile: ProfileId, person: Profile, systemLocked: Boolean, pickerOpen: Boolean) {
         val shell = viewModel
         val openPage = remember(shell) { { page: Page -> shell.dispatch(ShellEvent.OpenPage(page)) } }
         val openHousehold = remember(shell) { { shell.dispatch(ShellEvent.Choose(MenuItem.HOUSEHOLD)) } }
+        val remote by container.remoteStatus.collectAsStateWithLifecycle(initialValue = null)
         val message by settingsMessage.text.collectAsStateWithLifecycle()
         val shellState by shell.state.collectAsStateWithLifecycle()
         val unseenNotices by container.notificationCenter.unseenCount.collectAsStateWithLifecycle()
@@ -270,7 +278,6 @@ class MainActivity : ComponentActivity() {
             ShellScreen(
                 viewModel = shell,
                 home = { overlayOpen ->
-                    val remote by container.remoteStatus.collectAsStateWithLifecycle(initialValue = null)
                     HomeScreen(
                         viewModel = viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage, openHousehold)),
                         network = container.network,
@@ -301,6 +308,12 @@ class MainActivity : ComponentActivity() {
                     val weather by container.weatherRepository.state.collectAsStateWithLifecycle()
                     val lowEffects by shell.lowEffects.collectAsStateWithLifecycle()
                     val notices by container.notificationCenter.notices.collectAsStateWithLifecycle()
+                    val volume by deviceVolume.level.collectAsStateWithLifecycle(initialValue = remember { deviceVolume.read() })
+                    val links = remember {
+                        SystemLink.entries.filterTo(mutableSetOf()) { it.intent().resolveActivity(packageManager) != null }
+                    }
+                    val network by container.network.collectAsStateWithLifecycle()
+                    val uiSounds by remember { container.settingsStore.settings.map { it.uiSounds } }.collectAsStateWithLifecycle(true)
                     QuickAccessPanel(
                         onLaunchSettings = ::openSettings,
                         initialTab = tab,
@@ -311,6 +324,21 @@ class MainActivity : ComponentActivity() {
                         notices = notices,
                         onNotificationsOpened = { lifecycleScope.launch { container.notificationCenter.markAllSeen() } },
                         onOpenNotice = { openNotice(profile, it) },
+                        system = QuickSystemState(
+                            volume = volume,
+                            network = network,
+                            remote = remote,
+                            uiSounds = uiSounds,
+                            ownerLocked = systemLocked,
+                            availableLinks = links,
+                        ),
+                        systemActions = QuickSystemActions(
+                            setVolume = deviceVolume::set,
+                            setUiSounds = { on -> lifecycleScope.launch { container.settingsStore.setUiSounds(on) } },
+                            openLauncherSettings = { openSettingsCategory(SettingsCategory.PROFILES) },
+                            openDeviceSettings = { openSettingsCategory(SettingsCategory.DEVICE) },
+                            onOwnerLocked = { settingsMessage.show(OWNER_ONLY_MESSAGE) },
+                        ),
                     )
                 },
                 search = {
