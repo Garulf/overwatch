@@ -162,10 +162,10 @@ private fun MenuFooter(hints: List<FooterHint>, modifier: Modifier) {
 }
 
 private val SelectHint = FooterHint("OK", "Select")
+private val BackHint = FooterHint("\u2190", "Back")
 
 internal fun Overlay?.footerHints(): List<FooterHint> = when (this) {
-    Overlay.Menu -> listOf(SelectHint, FooterHint("BACK", null))
-    is Overlay.QuickAccess, Overlay.PowerMenu -> listOf(SelectHint, FooterHint("BACK", "Back"))
+    Overlay.Menu, Overlay.PowerMenu, is Overlay.QuickAccess -> listOf(SelectHint, BackHint)
     Overlay.Search, null -> emptyList()
 }
 

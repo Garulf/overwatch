@@ -57,10 +57,10 @@ class MenuFooterTest {
     }
 
     @Test
-    fun menuKeepsItsHintsAndPanelsShowSelectAndBack() {
+    fun everyMenuShowsSelectAndBack() {
         val select = FooterHint("OK", "Select")
-        val back = FooterHint("BACK", "Back")
-        assertEquals(listOf(select, FooterHint("BACK", null)), Overlay.Menu.footerHints())
+        val back = FooterHint("\u2190", "Back")
+        assertEquals(listOf(select, back), Overlay.Menu.footerHints())
         assertEquals(listOf(select, back), Overlay.PowerMenu.footerHints())
         assertEquals(listOf(select, back), Overlay.QuickAccess(QuickTab.NOTIFICATIONS).footerHints())
         assertEquals(emptyList<FooterHint>(), Overlay.Search.footerHints())
