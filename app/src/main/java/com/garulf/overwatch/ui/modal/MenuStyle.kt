@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,6 +73,8 @@ private val CheckSize = 10.dp
 private val LabelGap = 6.dp
 private val TitleGap = 11.25.dp
 private val CentreBottomMargin = 30.dp
+private val ScreenTopMargin = 30.dp
+private val StackedTitleHeight = TitleGap + 16.5.dp
 private const val FADE_MS = 500
 private val MenuShadow = RectShadow(Color.Black.copy(alpha = 0.5f), blurRadius = 6.dp)
 
@@ -91,6 +94,13 @@ fun Modifier.menuFade(fade: Animatable<Float, AnimationVector1D>): Modifier = gr
 }
 
 fun Modifier.menuPosition(): Modifier = padding(bottom = CentreBottomMargin)
+
+/** Tallest a stacked menu's rows may be before they scroll, leaving room for the title and the screen margins. */
+@Composable
+fun Modifier.menuRowsMaxHeight(): Modifier {
+    val screen = LocalConfiguration.current.screenHeightDp.dp
+    return heightIn(max = screen - CentreBottomMargin - StackedTitleHeight - ScreenTopMargin)
+}
 
 /** At least [MenuMinWidth], as wide as the widest row's content, at most [maxFraction] of the screen. */
 @Composable

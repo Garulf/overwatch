@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -29,6 +31,7 @@ import com.garulf.overwatch.ui.modal.MenuScrim
 import com.garulf.overwatch.ui.modal.MenuTitle
 import com.garulf.overwatch.ui.modal.menuFade
 import com.garulf.overwatch.ui.modal.menuPosition
+import com.garulf.overwatch.ui.modal.menuRowsMaxHeight
 import com.garulf.overwatch.ui.modal.menuShadow
 import com.garulf.overwatch.ui.modal.menuWidth
 import com.garulf.overwatch.ui.modal.noIntrinsicWidth
@@ -103,9 +106,10 @@ private fun StreamMenu(
 ) {
     Column(Modifier.menuWidth(widthFraction)) {
         MenuTitle(title, Modifier.noIntrinsicWidth().fillMaxWidth())
-        Column(Modifier.fillMaxWidth().menuShadow()) {
+        val opening = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+        Column(Modifier.fillMaxWidth().menuShadow().menuRowsMaxHeight().verticalScroll(rememberScrollState())) {
             options.forEachIndexed { index, (id, label) ->
-                val requester = if (index == 0 && firstRow != null) Modifier.focusRequester(firstRow) else Modifier
+                val requester = if (index == opening && firstRow != null) Modifier.focusRequester(firstRow) else Modifier
                 MenuRow(
                     label,
                     onClick = { onChoose(id) },
