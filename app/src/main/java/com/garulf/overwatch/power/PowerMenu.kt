@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -77,7 +78,10 @@ fun PowerMenu(controller: PowerController, onClose: () -> Unit) {
             Spacer(Modifier.height(7.5.dp))
             Column(
                 modifier = Modifier
-                    .graphicsLayer { alpha = listAlpha.value }
+                    .graphicsLayer {
+                        alpha = listAlpha.value
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    }
                     .padding(top = 11.25.dp, bottom = 30.dp)
                     .widthIn(min = RowMinWidth)
                     .width(IntrinsicSize.Max)

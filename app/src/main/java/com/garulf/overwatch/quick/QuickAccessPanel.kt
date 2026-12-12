@@ -172,7 +172,7 @@ private fun TabRail(
                 modifier = Modifier
                     .focusRequester(requesters.getValue(entry))
                     .focusProperties {
-                        left = bodyRequester
+                        left = FocusRequester.Cancel
                         right = bodyRequester
                     },
             )
@@ -262,7 +262,7 @@ private fun TabBody(
             .focusGroup(),
         label = "quickTab",
     ) { shown ->
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxSize()) {
             Text(
                 shown.title(),
                 color = Color.White,
@@ -280,7 +280,6 @@ private fun TabBody(
     }
 }
 
-/** Moving up the rail, the new tab drops in from above and the old one sinks; moving down, the reverse. */
 private fun AnimatedContentTransitionScope<QuickTab>.tabSwitch(): ContentTransform {
     val direction = if (targetState.ordinal < initialState.ordinal) -1 else 1
     val enter = fadeIn(tween(SWITCH_IN_MS, SWITCH_IN_DELAY_MS, SwitchInEasing)) +
