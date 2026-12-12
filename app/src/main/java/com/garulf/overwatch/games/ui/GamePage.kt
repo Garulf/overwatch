@@ -3,11 +3,13 @@ package com.garulf.overwatch.games.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,29 +29,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.games.GameEntry
-import com.garulf.overwatch.ui.detailRows
-import com.garulf.overwatch.ui.formatStatDate
+import com.garulf.overwatch.games.play.GAME_CHOICES_TITLE
 import com.garulf.overwatch.home.MessageBar
+import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
-import com.garulf.overwatch.ui.LocalProfilePickerOpen
-import com.garulf.overwatch.ui.pageBackground
+import com.garulf.overwatch.ui.HERO_FRACTION
 import com.garulf.overwatch.ui.InfoItem
-import com.garulf.overwatch.ui.PageHero
-import com.garulf.overwatch.shell.Page
-import com.garulf.overwatch.ui.LIBRARY_CAPSULE_WIDTH
+import com.garulf.overwatch.ui.LocalProfilePickerOpen
 import com.garulf.overwatch.ui.PAGE_EDGE
-import com.garulf.overwatch.ui.PageBody
-import com.garulf.overwatch.ui.theme.OverwatchColors
-import com.garulf.overwatch.ui.PageRow
-import com.garulf.overwatch.ui.SummaryAndDetails
+import com.garulf.overwatch.ui.PageHero
+import com.garulf.overwatch.ui.formatStatDate
+import com.garulf.overwatch.ui.pageBackground
 import com.garulf.overwatch.ui.rememberPageRestore
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.games.play.GAME_CHOICES_TITLE
-import com.garulf.overwatch.ui.split.SplitModalState
 import com.garulf.overwatch.ui.split.PlayBar
 import com.garulf.overwatch.ui.split.SplitModalLayer
+import com.garulf.overwatch.ui.split.SplitModalState
 import com.garulf.overwatch.ui.split.rememberSplitModalState
+import com.garulf.overwatch.ui.theme.OverwatchColors
 import java.time.Instant
 import java.time.ZoneId
 
@@ -80,12 +78,12 @@ fun GamePage(
         if (state.model != null && !state.showProperties && !restore.pending) playFocus.requestFocusIfAttached()
     }
 
-    Box(Modifier.fillMaxSize().pageBackground()) {
+    BoxWithConstraints(Modifier.fillMaxSize().pageBackground()) {
         if (entry != null) {
             val hostId = state.hostId
-            val sections = remember(state.sections, hostId, imageLoader) { state.sections.map { it.toPageRow(hostId, imageLoader, onOpenPage) } }
-            val rows = remember(state.store, state.tagNames) { gameDetailRows(state.store, state.tagNames) }
-            PageBody(sections, playFocus, restore, backEnabled = !state.waking && !state.showProperties) { heroModifier ->
+            val heroModifier = Modifier.height(maxHeight * HERO_FRACTION)
+            val currentTime = now()
+            GameTabs(state, entry, imageLoader, modals.mainFocus, restore, onOpenPage, currentTime, maxHeight) {
                 val appId = entry.artAppId
                 if (appId == null && entry.hostApp != null) {
                     HostHero(entry, hostId.orEmpty(), imageLoader, heroModifier)
@@ -99,19 +97,7 @@ fun GamePage(
                         modifier = heroModifier,
                     )
                 }
-                Bar(state, entry, viewModel, playFocus, modals, now)
-                val description = state.store?.description?.takeIf { it.isNotBlank() }
-                if (description == null && entry.hostApp != null) {
-                    val launch = state.lastLaunch
-                    val history = detailRows(
-                        "Last launch" to formatStatDate(launch?.lastLaunchedAt, now(), ZoneId.systemDefault()),
-                        "Launches" to launch?.launchCount?.toString(),
-                        "HDR" to "Supported by app".takeIf { entry.hostApp.hdr },
-                    )
-                    SummaryAndDetails(sessionSummary(entry, state), "Moonlight session", history + rows)
-                } else {
-                    SummaryAndDetails(description, null, rows)
-                }
+                Bar(state, entry, viewModel, playFocus, modals, currentTime)
             }
         }
         if (entry == null && state.message != null) {
@@ -152,27 +138,15 @@ private fun HostHero(entry: GameEntry, hostId: String, imageLoader: ImageLoader,
     }
 }
 
-private fun GameSection.toPageRow(hostId: String?, imageLoader: ImageLoader, onOpenPage: (Page) -> Unit) = PageRow(
-    key = key,
-    title = title,
-    items = entries,
-    itemKey = { it.key },
-    tile = { game, modifier, onClick ->
-        GameCard(game, LIBRARY_CAPSULE_WIDTH, hostId, imageLoader, onClick = onClick, onFocused = {}, modifier = modifier)
-    },
-    onOpen = { onOpenPage(Page.Game(it.key)) },
-)
-
 @Composable
-private fun Bar(state: GameUiState, entry: GameEntry, viewModel: GameViewModel, playFocus: FocusRequester, modals: SplitModalState, now: () -> Instant) {
+private fun Bar(state: GameUiState, entry: GameEntry, viewModel: GameViewModel, playFocus: FocusRequester, modals: SplitModalState, now: Instant) {
     val model = state.model
     PlayBar(model?.ui, model?.how, viewModel::play, modals, playFocus) {
         val game = entry.steam
-        InfoItem("LAST PLAYED", lastPlayedStat(game, now(), ZoneId.systemDefault()))
+        InfoItem("LAST PLAYED", lastPlayedStat(game, now, ZoneId.systemDefault()))
         InfoItem("PLAY TIME", game?.playtimeForeverMin?.let(::formatPlayTime))
-        if (game == null && !state.store?.description.isNullOrBlank()) {
-            InfoItem("LAST LAUNCH", formatStatDate(state.lastLaunch?.lastLaunchedAt, now(), ZoneId.systemDefault()))
-            InfoItem("LAUNCHES", state.lastLaunch?.launchCount?.toString())
+        if (game == null && state.lastLaunch != null) {
+            InfoItem("LAST LAUNCH", formatStatDate(state.lastLaunch.lastLaunchedAt, now, ZoneId.systemDefault()))
         }
         InfoItem("GAMING PC", gamingPcStat(state.host))
     }

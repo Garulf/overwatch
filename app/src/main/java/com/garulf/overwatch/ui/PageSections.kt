@@ -307,7 +307,7 @@ private fun rowFollows(sections: List<PageSection>, index: Int) = sections.drop(
 private fun firstRowIndex(sections: List<PageSection>) = sections.indexOfFirst { it is PageRow<*> }
 
 @Composable
-private fun <T> SectionRow(section: PageRow<T>, restore: PageRestore, upTarget: FocusRequester?) {
+internal fun <T> SectionRow(section: PageRow<T>, restore: PageRestore, upTarget: FocusRequester?) {
     val rowState = rememberLazyListState()
     var lastKey by rememberSaveable { mutableStateOf<String?>(null) }
     val lastFocus = remember { FocusRequester() }

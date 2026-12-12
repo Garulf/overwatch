@@ -3,10 +3,13 @@ package com.garulf.overwatch.games.ui
 import android.app.Application
 import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,27 +18,31 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
+import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.play.GameAction
 import com.garulf.overwatch.games.play.GameLauncher
+import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
 import com.garulf.overwatch.games.play.PackageCheck
 import com.garulf.overwatch.gamestream.HostApp
 import com.garulf.overwatch.gamestream.HostState
-import com.garulf.overwatch.ui.PAGE_MORE_TAG
-import com.garulf.overwatch.ui.pageTileTag
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.shell.Page
+import com.garulf.overwatch.steam.SteamStoreInfo
+import com.garulf.overwatch.ui.PAGE_MORE_TAG
 import com.garulf.overwatch.ui.modal.CHOICE_MODAL_TAG
-import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
+import com.garulf.overwatch.ui.pageTileTag
 import com.garulf.overwatch.ui.split.SPLIT_CHEVRON_TAG
 import com.garulf.overwatch.ui.split.SPLIT_GEAR_TAG
 import com.garulf.overwatch.ui.split.SPLIT_MAIN_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
-import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,19 +62,31 @@ class GamePageBackTest {
     private var pops = 0
     private lateinit var viewModel: GameViewModel
 
-    private fun render(host: FakeHost, packages: PackageCheck = PackageCheck { true }, key: String = "steam:440") {
+    private val opened = mutableStateOf<Page?>(null)
+
+    private fun render(
+        host: FakeHost,
+        packages: PackageCheck = PackageCheck { true },
+        key: String = "steam:440",
+        steam: FakeSteam = FakeSteam(listOf(tf2)),
+        launches: List<LaunchStat> = emptyList(),
+    ) {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
         val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.EPOCH })
         viewModel = GameViewModel(
-            key, ProfileId("owner"), GameLibrary(FakeSteam(listOf(tf2)), host), host, FakeDefaults(), launcher, packages,
+            key, ProfileId("owner"), GameLibrary(steam, host), host, FakeDefaults(), launcher, packages,
+            launchStats = flowOf(launches),
         )
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent {
             OverwatchTheme {
                 BackHandler { pops++ }
-                GamePage(viewModel, loader)
+                val holder = rememberSaveableStateHolder()
+                if (opened.value == null) holder.SaveableStateProvider(key) {
+                    GamePage(viewModel, loader, onOpenPage = { opened.value = it })
+                }
             }
         }
         compose.waitForIdle()
@@ -76,6 +95,11 @@ class GamePageBackTest {
     @After
     fun tearDown() {
         compose.runOnUiThread { viewModel.viewModelScope.cancel() }
+    }
+
+    private fun press(key: Key) {
+        compose.onRoot().performKeyInput { pressKey(key) }
+        compose.waitForIdle()
     }
 
     private fun back() {
@@ -174,19 +198,86 @@ class GamePageBackTest {
     }
 
     @Test
-    fun moonlightShowsSessionInfoAndDownOpensOtherHostApps() {
+    fun hostAppsWithoutHistorySkipActivityAndBackRetracesFocus() {
         val desktop = HostApp("42", "Desktop", true)
         render(FakeHost(awake, initialApps = listOf(tf2App, desktop)), key = "hostapp:desktop")
         compose.waitUntil(5000) { viewModel.state.value.sections.isNotEmpty() }
         compose.onNodeWithText("Moonlight session").assertIsDisplayed()
         compose.onNodeWithText("Supported by app").assertIsDisplayed()
-        compose.onNodeWithTag(PAGE_MORE_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(PAGE_MORE_TAG).assertDoesNotExist()
+        compose.onNodeWithText("ACTIVITY").assertDoesNotExist()
         compose.onNodeWithTag(SPLIT_MAIN_TAG).requestFocus()
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        press(Key.DirectionDown)
+        compose.onNodeWithText("GAME INFO").assertIsFocused()
+        press(Key.DirectionRight)
+        compose.onNodeWithTag("game-tab-RELATED").assertIsFocused().assertIsSelected()
+        compose.onNodeWithText("More on this PC").assertIsDisplayed()
+        press(Key.DirectionDown)
         compose.onNodeWithTag(pageTileTag("host", "steam:440")).assertIsFocused()
+        back()
+        compose.onNodeWithTag("game-tab-RELATED").assertIsFocused()
         back()
         compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
         assertEquals(0, pops)
+    }
+
+    @Test
+    fun switchingOnFocusKeepsSteamTimeAndProfileLaunchesSeparate() {
+        val steam = FakeSteam(listOf(tf2))
+        steam.infos.value = mapOf(440 to SteamStoreInfo(440, description = "Nine classes", developers = listOf("Valve")))
+        render(FakeHost(awake), steam = steam, launches = listOf(LaunchStat("owner", "steam:440", 1234, 12)))
+        compose.waitUntil(5000) { viewModel.state.value.store != null }
+        compose.onNodeWithText("Nine classes").assertIsDisplayed()
+        compose.onNodeWithTag("game-tab-RELATED").assertDoesNotExist()
+        compose.onNodeWithTag(SPLIT_GEAR_TAG).requestFocus()
+        press(Key.DirectionDown)
+        compose.onNodeWithText("GAME INFO").assertIsFocused()
+        press(Key.DirectionRight)
+        compose.onNodeWithText("ACTIVITY").assertIsSelected().assertIsFocused()
+        compose.onNodeWithText("Nine classes").assertDoesNotExist()
+        compose.onNodeWithText("3.6 hours").assertIsDisplayed()
+        compose.onNodeWithText("On this TV").assertIsDisplayed()
+        compose.onNodeWithText("12").assertIsDisplayed()
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
+        press(Key.DirectionDown)
+        compose.onNodeWithText("ACTIVITY").assertIsFocused()
+        press(Key.DirectionLeft)
+        compose.onNodeWithText("Valve").assertIsDisplayed()
+    }
+
+    @Test
+    fun relatedGameReturnsToTheSameTile() {
+        val desktop = HostApp("42", "Desktop", true)
+        val player = HostApp("43", "Music", false)
+        render(FakeHost(awake, initialApps = listOf(tf2App, desktop, player)), key = "hostapp:desktop")
+        compose.waitUntil(5000) { viewModel.state.value.sections.isNotEmpty() }
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).requestFocus()
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        press(Key.DirectionRight)
+        val tile = compose.onNodeWithTag(pageTileTag("host", "steam:440"))
+        tile.assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(Page.Game("steam:440"), opened.value)
+        compose.runOnUiThread { opened.value = null }
+        compose.waitForIdle()
+        tile.assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithTag("game-tab-RELATED").assertIsFocused()
+    }
+
+    @Test
+    fun noEmptyTabsOrDeadEndsForAnUnplayedGameWithoutDetails() {
+        val steam = FakeSteam(listOf(tf2.copy(lastPlayedAt = null, playtimeForeverMin = 0, playtime2WeeksMin = 0)))
+        render(FakeHost(awake, initialApps = emptyList()), steam = steam)
+        compose.onNodeWithTag("game-tab-INFO").assertDoesNotExist()
+        compose.onNodeWithTag("game-tab-ACTIVITY").assertDoesNotExist()
+        compose.onNodeWithTag("game-tab-RELATED").assertDoesNotExist()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).requestFocus()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
     }
 
     @Test

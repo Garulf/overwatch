@@ -115,6 +115,10 @@ class GameScreenshotTest {
         focusMain()
         capture("game-store")
         press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        capture("game-activity")
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
         capture("game-store-similar")
     }
 
