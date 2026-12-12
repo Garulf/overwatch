@@ -63,11 +63,14 @@ import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.AvatarArt
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shell.ShellEvent
+import com.garulf.overwatch.ui.LauncherDisplay
+import com.garulf.overwatch.ui.footer.FOOTER_TAG
 import com.garulf.overwatch.ui.LocalRecomposeProbe
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.weather.WeatherState
@@ -423,6 +426,17 @@ class HomeBandFocusTest {
         press(Key.DirectionDown)
         tile("pkg.alpha").assertIsFocused()
         assertEquals(SLID_PILL_TOP, pillTop())
+    }
+
+    @Test
+    fun largeUiKeepsTheFocusedAppsRowAboveTheFooter() {
+        val viewModel = viewModel()
+        setHome { LauncherDisplay(DisplaySettings(uiScale = 110, autoUiScale = false)) { WithFooter { Home(viewModel) } } }
+        repeat(3) { press(Key.DirectionDown) }
+        tile("pkg.alpha").assertIsFocused()
+        val apps = compose.onNodeWithTag(APPS_ROW_TAG).fetchSemanticsNode().boundsInRoot
+        val footer = compose.onNodeWithTag(FOOTER_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue("Apps end at ${apps.bottom}, footer starts at ${footer.top}", apps.bottom <= footer.top + 1f)
     }
 
     @Test

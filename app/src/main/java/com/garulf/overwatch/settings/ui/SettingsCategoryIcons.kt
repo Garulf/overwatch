@@ -32,6 +32,10 @@ private val integrationsIcon = lineIcon {
     line("M12.5 17.5l-1.75 1.75a3.9 3.9 0 0 1-5.5-5.5L7 12")
 }
 
+private val displayIcon = lineIcon {
+    fill("M2 4h20v14H2zM5 7v8h14V7zM8 18h8l1 3H7z", Color.White)
+}
+
 private val appearanceIcon = lineIcon {
     line("M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2-0.9 2-1.9 0-1.4-1.2-1.8-1.2-3 0-1 0.8-1.6 1.9-1.6h2.1a3.7 3.7 0 0 0 3.7-3.7C20.5 6.6 16.7 3.5 12 3.5z")
     fill(circle(7.75f, 11f, 1.2f), Color.White)
@@ -60,6 +64,7 @@ val SettingsCategory.icon: ImageVector
         SettingsCategory.PROFILES -> profilesIcon
         SettingsCategory.HOME_ROWS -> homeRowsIcon
         SettingsCategory.INTEGRATIONS -> integrationsIcon
+        SettingsCategory.DISPLAY -> displayIcon
         SettingsCategory.APPEARANCE -> appearanceIcon
         SettingsCategory.NOTIFICATIONS -> bellIcon
         SettingsCategory.BACKUP -> backupIcon

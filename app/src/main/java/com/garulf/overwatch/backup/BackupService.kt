@@ -69,6 +69,8 @@ class BackupService(
                 showToasts = current.showToasts,
                 uiScale = current.display.uiScale,
                 screenSize = current.display.screenSize,
+                autoUiScale = current.display.autoUiScale,
+                autoScreenSize = current.display.autoScreenSize,
                 mutedNotices = (NoticeFamily.entries - current.noticeFamilies).map { it.name },
             ),
             profiles = current.profiles.map { profile ->
@@ -133,6 +135,8 @@ class BackupService(
                 showToasts = showToasts,
                 uiScale = uiScale,
                 screenSize = screenSize,
+                autoUiScale = autoUiScale,
+                autoScreenSize = autoScreenSize,
                 noticeFamilies = NoticeFamily.entries.toSet() - decodeMutedFamilies(mutedNotices.joinToString(",")),
             )
         }

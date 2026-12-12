@@ -51,6 +51,8 @@ import com.garulf.overwatch.shell.PageStores
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
+import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -169,9 +171,13 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            OverwatchTheme {
-                CompositionLocalProvider(LocalUiSounds provides container.uiSounds) {
-                    Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) { Root() }
+            val display by remember { container.settingsStore.settings.map { it.display } }
+                .collectAsStateWithLifecycle(DisplaySettings())
+            LauncherDisplay(display) {
+                OverwatchTheme {
+                    CompositionLocalProvider(LocalUiSounds provides container.uiSounds) {
+                        Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) { Root() }
+                    }
                 }
             }
         }
@@ -428,6 +434,10 @@ class MainActivity : ComponentActivity() {
             SettingsActions(
                 setUnit = { unit -> lifecycleScope.launch { container.settingsStore.setUnit(unit) } },
                 setLocation = { place -> lifecycleScope.launch { container.settingsStore.setLocation(place) } },
+                setAutoUiScale = { on -> lifecycleScope.launch { container.settingsStore.setAutoUiScale(on) } },
+                setAutoScreenSize = { on -> lifecycleScope.launch { container.settingsStore.setAutoScreenSize(on) } },
+                setUiScale = { percent -> lifecycleScope.launch { container.settingsStore.setUiScale(percent) } },
+                setScreenSize = { percent -> lifecycleScope.launch { container.settingsStore.setScreenSize(percent) } },
                 setLowEffects = { on -> lifecycleScope.launch { container.settingsStore.setLowEffects(on) } },
                 setUiSounds = { on -> lifecycleScope.launch { container.settingsStore.setUiSounds(on) } },
                 setNavigationSounds = { on -> lifecycleScope.launch { container.settingsStore.setNavigationSounds(on) } },

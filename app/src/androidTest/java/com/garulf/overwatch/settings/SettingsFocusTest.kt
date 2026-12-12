@@ -205,7 +205,7 @@ class SettingsFocusTest {
                 showMessage = transientMessage::show,
             ),
         )
-        repeat(4) { press(Key.DirectionDown) }
+        repeat(SettingsCategory.BACKUP.ordinal) { press(Key.DirectionDown) }
         rule.onNode(hasText(SettingsCategory.BACKUP.label) and hasClickAction()).assertIsFocused()
         press(Key.DirectionRight)
         rule.onNodeWithText("Export to file").assertIsFocused()

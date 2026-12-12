@@ -36,6 +36,8 @@ object SettingsKeys {
     val LOCATION_JSON = stringPreferencesKey("location_json")
     val TEMPERATURE_UNIT = stringPreferencesKey("temperature_unit")
     val LOW_EFFECTS = booleanPreferencesKey("low_effects")
+    val AUTO_UI_SCALE = booleanPreferencesKey("auto_ui_scale")
+    val AUTO_SCREEN_SIZE = booleanPreferencesKey("auto_screen_size")
     val UI_SCALE = intPreferencesKey("ui_scale")
     val SCREEN_SIZE = intPreferencesKey("screen_size")
 
@@ -60,7 +62,7 @@ object SettingsKeys {
     val all: List<Preferences.Key<*>> = listOf(
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, STEAM_IDS_JSON, GAME_HOST_JSON,
         YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
-        SHOW_TOASTS, MUTED_NOTICE_FAMILIES, UI_SCALE, SCREEN_SIZE,
+        SHOW_TOASTS, MUTED_NOTICE_FAMILIES, UI_SCALE, SCREEN_SIZE, AUTO_UI_SCALE, AUTO_SCREEN_SIZE,
     )
 }
 
@@ -86,6 +88,8 @@ class SettingsStore(
             unit = prefs[SettingsKeys.TEMPERATURE_UNIT]?.let(::decodeUnit) ?: defaultUnit,
             lowEffects = prefs[SettingsKeys.LOW_EFFECTS] ?: false,
             display = DisplaySettings(
+                autoUiScale = prefs[SettingsKeys.AUTO_UI_SCALE] ?: true,
+                autoScreenSize = prefs[SettingsKeys.AUTO_SCREEN_SIZE] ?: true,
                 uiScale = prefs[SettingsKeys.UI_SCALE]?.takeIf { it in DisplaySettings.uiScales } ?: 100,
                 screenSize = prefs[SettingsKeys.SCREEN_SIZE]?.takeIf { it in DisplaySettings.screenSizes } ?: 100,
             ),
@@ -163,6 +167,14 @@ class SettingsStore(
             val muted = decodeMutedFamilies(prefs[SettingsKeys.MUTED_NOTICE_FAMILIES])
             prefs.writeMutedFamilies(if (enabled) muted - family else muted + family)
         }
+    }
+
+    suspend fun setAutoUiScale(enabled: Boolean) {
+        dataStore.edit { it[SettingsKeys.AUTO_UI_SCALE] = enabled }
+    }
+
+    suspend fun setAutoScreenSize(enabled: Boolean) {
+        dataStore.edit { it[SettingsKeys.AUTO_SCREEN_SIZE] = enabled }
     }
 
     suspend fun setUiScale(percent: Int) {
@@ -248,6 +260,8 @@ class SettingsStore(
         noticeFamilies: Set<NoticeFamily> = NoticeFamily.entries.toSet(),
         uiScale: Int? = null,
         screenSize: Int? = null,
+        autoUiScale: Boolean? = null,
+        autoScreenSize: Boolean? = null,
     ) {
         dataStore.edit { prefs ->
             if (location == null) {
@@ -258,6 +272,8 @@ class SettingsStore(
             prefs[SettingsKeys.TEMPERATURE_UNIT] = unit.name
             prefs[SettingsKeys.LOW_EFFECTS] = lowEffects
             prefs.writeDisplay(uiScale, screenSize)
+            if (autoUiScale != null) prefs[SettingsKeys.AUTO_UI_SCALE] = autoUiScale
+            if (autoScreenSize != null) prefs[SettingsKeys.AUTO_SCREEN_SIZE] = autoScreenSize
             prefs[SettingsKeys.APPS_ORDER] = appsOrder.name
             prefs.writePlexServer(plexServer)
             prefs.writeSteamIds(steamIds)

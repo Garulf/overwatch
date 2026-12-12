@@ -5,12 +5,14 @@ import android.view.View
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -22,12 +24,14 @@ import coil3.ImageLoader
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
+import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.footer.FOOTER_TAG
 import com.garulf.overwatch.ui.modal.CHOICE_MODAL_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
@@ -49,6 +53,7 @@ class SettingsBigPictureTest {
     @get:Rule
     val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
+    private val display = mutableStateOf(DisplaySettings())
     private val units = mutableListOf<TemperatureUnit>()
     private val profiles = MutableStateFlow(listOf(OWNER_SEED))
     private val accents = mutableListOf<Pair<ProfileId, AccentColor>>()
@@ -58,6 +63,10 @@ class SettingsBigPictureTest {
         val actions = SettingsActions(
             setUnit = { units += it }, setLocation = {}, setLowEffects = {}, searchPlaces = { emptyList() },
             unhide = {}, launchSettings = {}, openMenu = {},
+            setAutoUiScale = { display.value = display.value.copy(autoUiScale = it) },
+            setAutoScreenSize = { display.value = display.value.copy(autoScreenSize = it) },
+            setUiScale = { display.value = display.value.copy(uiScale = it) },
+            setScreenSize = { display.value = display.value.copy(screenSize = it) },
             profiles = ProfilesActions.Unavailable.copy(
                 profiles = profiles,
                 setAccent = { id, color -> accents += id to color },
@@ -65,7 +74,7 @@ class SettingsBigPictureTest {
         )
         val settings = @Composable {
             SettingsScreen(
-                settings = LauncherSettings(null, unit, lowEffects = false),
+                settings = LauncherSettings(null, unit, lowEffects = false, display = display.value),
                 hiddenApps = emptyList(),
                 imageLoader = ImageLoader.Builder(compose.activity).build(),
                 actions = actions,
@@ -75,12 +84,14 @@ class SettingsBigPictureTest {
         val shell = ShellViewModel(flowOf(false)).apply { dispatch(ShellEvent.Choose(MenuItem.SETTINGS)) }
         compose.setContent {
             OverwatchTheme {
-                if (inShell) {
-                    ShellScreen(
-                        viewModel = shell, home = {}, apps = {}, settings = { settings() }, quickAccess = {}, search = {}, power = {},
-                    )
-                } else {
-                    settings()
+                LauncherDisplay(display.value) {
+                    if (inShell) {
+                        ShellScreen(
+                            viewModel = shell, home = {}, apps = {}, settings = { settings() }, quickAccess = {}, search = {}, power = {},
+                        )
+                    } else {
+                        settings()
+                    }
                 }
             }
         }
@@ -95,6 +106,54 @@ class SettingsBigPictureTest {
     }
 
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+
+    @Test
+    fun remoteAdjustsEachSliderWithoutLosingFocusOrClippingTheFooter() {
+        render(SettingsCategory.DISPLAY, inShell = true)
+        fun footer() = compose.onNodeWithTag(FOOTER_TAG).fetchSemanticsNode().boundsInRoot
+        fun press(key: Key) {
+            compose.onRoot().performKeyInput { pressKey(key) }
+            compose.waitForIdle()
+        }
+        val original = footer()
+        val ui = compose.onNodeWithContentDescription("UI Scale")
+        val image = compose.onNodeWithContentDescription("Image Scale")
+        ui.assertDoesNotExist()
+        image.assertDoesNotExist()
+        compose.onNodeWithText("Automatically Scale User Interface").requestFocus()
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        ui.assertIsFocused()
+        repeat(3) { press(Key.DirectionRight) }
+        ui.assertIsFocused()
+        assertEquals(110, display.value.uiScale)
+        assertEquals(original.height * 1.1f, footer().height, 1f)
+        assertEquals(original.width, footer().width, 1f)
+        press(Key.DirectionDown)
+        compose.onNodeWithText("Automatically Scale Image").assertIsFocused()
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        repeat(6) { press(Key.DirectionLeft) }
+        image.assertIsFocused()
+        assertEquals(90, display.value.screenSize)
+        val inset = footer()
+        assertEquals(original.width * 0.9f, inset.width, 1f)
+        assertEquals(original.width * 0.05f, inset.left, 1f)
+        assertEquals(original.bottom * 0.95f, inset.bottom, 1f)
+        press(Key.DirectionCenter)
+        assertEquals(100, display.value.screenSize)
+        image.assertIsFocused()
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        ui.assertIsFocused()
+        press(Key.DirectionUp)
+        press(Key.DirectionCenter)
+        ui.assertDoesNotExist()
+        assertEquals(original, footer())
+        press(Key.DirectionCenter)
+        assertEquals(110, display.value.uiScale)
+        assertEquals(original.height * 1.1f, footer().height, 1f)
+    }
 
     @Test
     fun temperatureUnitOpensAListPickerAndAppliesThePick() {

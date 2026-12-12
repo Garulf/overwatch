@@ -41,6 +41,8 @@ data class LauncherSection(
     val mutedNotices: List<String> = emptyList(),
     val uiScale: Int? = null,
     val screenSize: Int? = null,
+    val autoUiScale: Boolean? = null,
+    val autoScreenSize: Boolean? = null,
 )
 
 @Serializable

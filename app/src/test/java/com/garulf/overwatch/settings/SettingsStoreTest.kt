@@ -65,6 +65,18 @@ class SettingsStoreTest {
         assertEquals(DisplaySettings(), store().settings.first().display)
     }
 
+    @Test
+    fun automaticScalingUsesAndroidDefaultsAndRemembersManualValues() = runBlocking {
+        store().setUiScale(105)
+        store().setScreenSize(94)
+        assertEquals(1f, store().settings.first().display.uiFactor)
+        assertEquals(1f, store().settings.first().display.screenFraction)
+        store().setAutoUiScale(false)
+        store().setAutoScreenSize(false)
+        assertEquals(1.05f, store().settings.first().display.uiFactor)
+        assertEquals(0.94f, store().settings.first().display.screenFraction)
+    }
+
     private val kid = Profile(ProfileId("p00000001"), "Test Kid", AvatarArt.SUN, AccentColor.GREEN, pinHash = null, plexUser = null)
 
     private suspend fun rawProfilesJson() = profilesDataStore.data.first()[SettingsKeys.PROFILES_JSON]
@@ -272,11 +284,11 @@ class SettingsStoreTest {
                 "steam_ids_json", "game_host_json", "youtube_channels_json", "profiles_json", "picker_rule",
                 "ui_sounds", "navigation_sounds",
                 "youtube_account_channels_json",
-                "show_toasts", "muted_notice_families", "ui_scale", "screen_size",
+                "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertTrue(SettingsKeys.all.size == 17)
+        assertTrue(SettingsKeys.all.size == 19)
     }
 
     @Test

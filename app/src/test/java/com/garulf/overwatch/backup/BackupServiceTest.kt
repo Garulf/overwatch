@@ -158,11 +158,13 @@ class BackupServiceTest {
     fun absentOrUnsupportedDisplayOptionsLeaveTheTvSettingsAlone() = runBlocking {
         val store = settingsStore(dataStore(folder.root, "a"))
         val service = service(store, FakeAppPrefStore())
+        store.setAutoUiScale(false)
+        store.setAutoScreenSize(false)
         store.setUiScale(95)
         store.setScreenSize(92)
         val snapshot = service.snapshot(includeSecrets = false)
         val expected = store.settings.first().display
-        service.apply(snapshot.copy(launcher = snapshot.launcher.copy(uiScale = null, screenSize = null)))
+        service.apply(snapshot.copy(launcher = snapshot.launcher.copy(uiScale = null, screenSize = null, autoUiScale = null, autoScreenSize = null)))
         assertEquals(expected, store.settings.first().display)
         service.apply(snapshot.copy(launcher = snapshot.launcher.copy(uiScale = 500, screenSize = 0)))
         assertEquals(expected, store.settings.first().display)
@@ -260,6 +262,8 @@ class BackupServiceTest {
         Pair(SettingsKeys.TEMPERATURE_UNIT, TemperatureUnit.CELSIUS.name),
         Pair(SettingsKeys.LOW_EFFECTS, true),
         Pair(SettingsKeys.UI_SCALE, 105),
+        Pair(SettingsKeys.AUTO_UI_SCALE, false),
+        Pair(SettingsKeys.AUTO_SCREEN_SIZE, false),
         Pair(SettingsKeys.SCREEN_SIZE, 96),
         Pair(SettingsKeys.APPS_ORDER, AppOrder.MOST_USED.name),
         Pair(SettingsKeys.PLEX_SERVER_JSON, Json.encodeToString(PlexServerConfig.serializer(), server)),

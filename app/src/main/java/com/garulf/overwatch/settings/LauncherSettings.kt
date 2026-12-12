@@ -32,10 +32,15 @@ fun defaultUnitFor(locale: Locale): TemperatureUnit =
 data class DisplaySettings(
     val uiScale: Int = 100,
     val screenSize: Int = 100,
+    val autoUiScale: Boolean = true,
+    val autoScreenSize: Boolean = true,
 ) {
+    val uiFactor: Float get() = if (autoUiScale) 1f else uiScale / 100f
+    val screenFraction: Float get() = if (autoScreenSize) 1f else screenSize / 100f
+
     companion object {
         val uiScales = (90..110 step 5).toList()
-        val screenSizes = (100 downTo 90 step 2).toList()
+        val screenSizes = (90..100 step 2).toList()
     }
 }
 

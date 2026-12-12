@@ -20,8 +20,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.LauncherDialog
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.ui.sound.ModalSound
 import com.garulf.overwatch.ui.sound.uiSoundKeys
@@ -49,7 +49,7 @@ fun AppActionsMenu(
         onDismiss()
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    LauncherDialog(onDismissRequest = onDismiss) {
         ModalSound()
         FooterScreenHints(MenuFooterHints, FooterLevel.Modal)
         val firstItem = remember { FocusRequester() }

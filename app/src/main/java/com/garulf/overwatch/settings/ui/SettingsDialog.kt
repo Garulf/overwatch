@@ -35,9 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.LauncherDialog
 import com.garulf.overwatch.ui.modal.MenuScrim
 import com.garulf.overwatch.ui.modal.menuFade
 import com.garulf.overwatch.ui.modal.rememberMenuFade
@@ -69,7 +69,7 @@ enum class DialogRole { PRIMARY, SECONDARY, DESTRUCTIVE }
 
 @Composable
 internal fun SettingsOverlay(onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, scrimAlpha = 0f)) {
+    LauncherDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, scrimAlpha = 0f)) {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) { content() }
             DialogFooter(Modifier.align(Alignment.BottomCenter))
