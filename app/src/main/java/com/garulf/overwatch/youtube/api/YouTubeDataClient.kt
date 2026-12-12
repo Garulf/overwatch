@@ -62,7 +62,8 @@ class YouTubeDataClient(
                 val seed = item.snippet?.toSeed() ?: continue
                 seeds.putIfAbsent(seed.id.value, seed)
             }
-            pageToken = page.nextPageToken?.takeIf { seenTokens.add(it) }
+            pageToken = page.nextPageToken
+            if (pageToken != null && !seenTokens.add(pageToken)) throw IOException("YouTube repeated a page")
         } while (pageToken != null && seeds.size < limit)
         return seeds.values.toList()
     }

@@ -171,6 +171,7 @@ class SettingsStore(
 
     suspend fun setYouTubeAccountChannels(profile: ProfileId, ids: List<String>) {
         dataStore.edit { prefs ->
+            if (readProfiles(prefs).none { it.id == profile }) return@edit
             val lists = prefs[SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty()
             prefs.writeChannelLists(
                 SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON,

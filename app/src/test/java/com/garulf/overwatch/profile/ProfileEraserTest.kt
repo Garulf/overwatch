@@ -10,6 +10,7 @@ import com.garulf.overwatch.plex.PlexProfileTokens
 import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SettingsStore
 import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.youtube.oauth.YouTubeAccount
 import java.io.File
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CoroutineScope
@@ -62,14 +63,16 @@ class ProfileEraserTest {
         secrets = secrets,
         session = session,
         pruneYouTube = { calls += "youtube.prune(${settings.settings.first().youtubeChannels.keys})" },
-        signOutOfYouTube = { id -> calls += "youtube.signOut(${id.value})" },
+        revokeYouTube = { token -> calls += "youtube.revoke($token, stored=${runBlocking { secrets.youtubeAccounts.first().keys }})" },
     )
 
     @Test
     fun eraseClearsEveryStore() = runBlocking {
         settings.setSteamId(kid, "76561198000000001")
         settings.updateYouTubeChannels(kid) { listOf("UC0000000000000000000001") }
+        settings.updateProfiles { it + Profile(kid, "Test Kid", AvatarArt.SUN, AccentColor.GREEN, pinHash = null, plexUser = null) }
         settings.setYouTubeAccountChannels(kid, listOf("UC0000000000000000000002"))
+        secrets.updateYouTubeAccounts { mapOf(kid.value to YouTubeAccount("kid-refresh", "Kid", 1L), "owner" to YouTubeAccount("owner-refresh")) }
         secrets.updatePlexProfileTokens { mapOf(kid.value to PlexProfileTokens("test-uuid-2", "test-user-token")) }
         session.setFailures(kid, PinFailures(5, 1_000))
 
@@ -84,14 +87,15 @@ class ProfileEraserTest {
                 "plex.deleteProfile(p00000001)",
                 "steam.clearProfile(p00000001)",
                 "transaction.end",
-                "youtube.signOut(p00000001)",
                 "youtube.prune([])",
+                "youtube.revoke(kid-refresh, stored=[owner])",
             ),
             calls,
         )
         assertTrue(settings.settings.first().steamIds.isEmpty())
         assertTrue(settings.settings.first().youtubeChannels.isEmpty())
         assertTrue(settings.settings.first().youtubeAccountChannels.isEmpty())
+        assertEquals(setOf("owner"), secrets.youtubeAccounts.first().keys)
         assertTrue(secrets.plexProfileTokens.first().isEmpty())
         assertNull(session.failures(kid))
     }
@@ -109,5 +113,11 @@ class ProfileEraserTest {
     fun ownerNeverErased() {
         assertThrows(IllegalArgumentException::class.java) { runBlocking { eraser().erase(OWNER_PROFILE) } }
         assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun erasingAProfileWithoutAGoogleSignInRevokesNothing() = runBlocking {
+        eraser().erase(kid)
+        assertTrue(calls.none { it.startsWith("youtube.revoke") })
     }
 }

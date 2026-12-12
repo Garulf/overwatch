@@ -166,4 +166,31 @@ class YouTubeAuthTest {
     fun okResultRedacts() {
         assertFalse(AccessResult.Ok("secret-access").toString().contains("secret-access"))
     }
+
+    @Test
+    fun signOutForgetsBeforeItRevokes() = runTest {
+        val h = harness(mapOf(kid.value to account("kid-refresh")))
+        var storedDuringRevoke: Map<String, YouTubeAccount>? = null
+        h.api.onRevoke = { storedDuringRevoke = h.accounts.value }
+        h.auth.signOut(kid)
+        assertEquals(emptyMap<String, YouTubeAccount>(), storedDuringRevoke)
+    }
+
+    @Test
+    fun forgetReturnsTheTokenWithoutRevoking() = runTest {
+        val h = harness(mapOf(kid.value to account("kid-refresh")))
+        assertEquals("kid-refresh", h.auth.forget(kid))
+        assertEquals(emptyList<String>(), h.api.revoked)
+        assertEquals(emptyMap<String, YouTubeAccount>(), h.accounts.value)
+        assertNull(h.auth.forget(kid))
+    }
+
+    @Test
+    fun signingInAgainRevokesTheOldGrant() = runTest {
+        val h = harness(mapOf(owner.value to account("old-refresh"), kid.value to account(null)))
+        h.auth.signedIn(owner, AccessGrant("a", 3600, "new-refresh"), null)
+        h.auth.signedIn(owner, AccessGrant("a", 3600, "new-refresh"), null)
+        h.auth.signedIn(kid, AccessGrant("a", 3600, "kid-refresh"), null)
+        assertEquals(listOf("old-refresh"), h.api.revoked)
+    }
 }

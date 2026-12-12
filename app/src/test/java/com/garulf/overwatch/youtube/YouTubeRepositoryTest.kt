@@ -661,4 +661,16 @@ class YouTubeRepositoryTest {
         assertEquals(listOf(c1), h.repository.channels(profile).first().map { it.id.value })
         assertNull(h.accountLists.value[profile.value])
     }
+
+    @Test
+    fun syncedListKeepsOnlyWhatFitsBesideTheManualChannels() = runTest {
+        val manual = (1..50).map(::numbered)
+        val h = harness(initial = mapOf(profile.value to manual))
+        val seeds = (41..300).map { ChannelSeed(ChannelId(numbered(it)), null) }
+        h.repository.replaceAccountChannels(profile, seeds)
+        val synced = h.accountLists.value.getValue(profile.value)
+        assertEquals((41..200).map(::numbered), synced)
+        val shown = h.repository.channels(profile).first().map { it.id.value }.toSet()
+        assertTrue(shown.containsAll(synced))
+    }
 }

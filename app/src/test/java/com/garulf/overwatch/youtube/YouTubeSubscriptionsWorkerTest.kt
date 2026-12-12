@@ -20,4 +20,12 @@ class YouTubeSubscriptionsWorkerTest {
     fun uniqueNameIsStable() {
         assertEquals("youtube-subscriptions", YouTubeSubscriptionsWorker.UNIQUE_NAME)
     }
+
+    @Test
+    fun failuresRetryAFewTimesThenWaitForTheNextDay() {
+        assertEquals(androidx.work.ListenableWorker.Result.success(), subscriptionsWorkResult(allSynced = true, attempt = 0))
+        assertEquals(androidx.work.ListenableWorker.Result.retry(), subscriptionsWorkResult(allSynced = false, attempt = 0))
+        assertEquals(androidx.work.ListenableWorker.Result.retry(), subscriptionsWorkResult(allSynced = false, attempt = 3))
+        assertEquals(androidx.work.ListenableWorker.Result.success(), subscriptionsWorkResult(allSynced = false, attempt = 4))
+    }
 }

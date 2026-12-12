@@ -83,10 +83,10 @@ class YouTubeDataClientTest {
     }
 
     @Test
-    fun repeatedPageTokenStops() = runTest {
+    fun repeatedPageTokenIsAFailureNotAShortList() = runTest {
         enqueue(page(1, 50, "same"))
         enqueue(page(51, 50, "same"))
-        assertEquals(100, client.subscriptions("test-access").size)
+        assertThrowsSuspend<IOException> { client.subscriptions("test-access") }
         assertEquals(2, server.requestCount)
     }
 

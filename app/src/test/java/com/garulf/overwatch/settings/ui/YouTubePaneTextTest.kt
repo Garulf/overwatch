@@ -116,6 +116,10 @@ class YouTubePaneTextTest {
         assertEquals("Signed out by Google. Sign in again.", syncResultMessage(SyncResult.NeedsSignIn))
         assertEquals("Not signed in", syncResultMessage(SyncResult.NotSignedIn))
         assertEquals("Add the Google Cloud client first.", syncResultMessage(SyncResult.NoClient))
+        assertEquals(
+            "Google didn't accept the client. Check the client ID and secret, and that its type is TVs and Limited Input devices.",
+            syncResultMessage(SyncResult.ClientRejected),
+        )
     }
 
     @Test

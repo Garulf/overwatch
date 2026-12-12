@@ -7,6 +7,7 @@ import com.garulf.overwatch.data.PlexDao
 import com.garulf.overwatch.data.SteamDao
 import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SettingsStore
+import kotlinx.coroutines.flow.first
 
 fun interface ProfileEraser {
     suspend fun erase(id: ProfileId)
@@ -23,7 +24,7 @@ class RoomProfileEraser(
     private val secrets: SecretStore,
     private val session: ProfileSession,
     private val pruneYouTube: suspend () -> Unit,
-    private val signOutOfYouTube: suspend (ProfileId) -> Unit,
+    private val revokeYouTube: (String) -> Unit,
 ) : ProfileEraser {
     override suspend fun erase(id: ProfileId) {
         require(!id.isOwner) { "The owner cannot be erased" }
@@ -36,8 +37,10 @@ class RoomProfileEraser(
         }
         settings.forgetProfile(id)
         secrets.updatePlexProfileTokens { it - id.value }
+        val youtubeToken = secrets.youtubeAccounts.first()[id.value]?.refreshToken
+        secrets.updateYouTubeAccounts { it - id.value }
         session.forget(id)
-        signOutOfYouTube(id)
         pruneYouTube()
+        youtubeToken?.let(revokeYouTube)
     }
 }

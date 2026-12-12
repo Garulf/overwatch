@@ -546,7 +546,7 @@ class AppContainer(val context: Context) {
             secrets = secretStore,
             session = profileSession,
             pruneYouTube = youtubeRepository::pruneUnlisted,
-            signOutOfYouTube = { id -> launchYouTubeAction("sign the profile out of YouTube") { youtubeAuth.signOut(id) } },
+            revokeYouTube = { token -> launchYouTubeAction("revoke a YouTube sign-in") { youtubeAuth.revoke(token) } },
         )
     }
 
@@ -702,10 +702,7 @@ class AppContainer(val context: Context) {
     suspend fun syncYouTubeNow(profile: ProfileId): SyncResult = youtubeSubscriptionSync.sync(profile)
 
     fun signOutOfYouTube(profile: ProfileId) {
-        launchYouTubeAction("sign out of YouTube") {
-            youtubeAuth.signOut(profile)
-            youtubeRepository.replaceAccountChannels(profile, emptyList())
-        }
+        launchYouTubeAction("sign out of YouTube") { youtubeSubscriptionSync.signOut(profile) }
     }
 
     private fun launchYouTubeAction(what: String, action: suspend () -> Unit) {

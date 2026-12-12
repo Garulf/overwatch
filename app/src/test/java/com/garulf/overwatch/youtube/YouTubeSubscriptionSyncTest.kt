@@ -9,6 +9,7 @@ import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
 import com.garulf.overwatch.youtube.oauth.YouTubeAuth
 import java.io.IOException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.runTest
@@ -28,6 +29,7 @@ class YouTubeSubscriptionSyncTest {
         val tokensUsed = mutableListOf<String>()
         var unauthorizedTimes = 0
         var failing = false
+        var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
         override suspend fun subscriptions(accessToken: String, limit: Int): List<ChannelSeed> {
             tokensUsed += accessToken
@@ -36,6 +38,7 @@ class YouTubeSubscriptionSyncTest {
                 throw YouTubeUnauthorizedException()
             }
             if (failing) throw IOException("down")
+            gate?.await()
             return byToken[accessToken].orEmpty()
         }
 
@@ -159,5 +162,38 @@ class YouTubeSubscriptionSyncTest {
         assertEquals(setOf(owner.value), h.saved.keys)
         h.data.failing = true
         assertEquals(false, h.sync.syncAll())
+    }
+
+    @Test
+    fun signOutDuringASyncKeepsTheListEmpty() = runTest {
+        val h = harness(mapOf(owner.value to signedIn("owner-refresh")))
+        h.data.byToken["access-for-owner-refresh"] = listOf(c1, c2)
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        h.data.gate = gate
+        val running = async { h.sync.sync(owner) }
+        testScheduler.runCurrent()
+        h.sync.signOut(owner)
+        gate.complete(Unit)
+        assertEquals(SyncResult.NotSignedIn, running.await())
+        assertEquals(emptyList<ChannelSeed>(), h.saved[owner.value])
+        assertEquals(emptyMap<String, YouTubeAccount>(), h.accounts.value)
+        assertEquals(listOf("owner-refresh"), h.google.revoked)
+    }
+
+    @Test
+    fun signOutWithoutAnAccountStillClearsTheSyncedList() = runTest {
+        val h = harness(emptyMap())
+        h.sync.signOut(kid)
+        assertEquals(emptyList<ChannelSeed>(), h.saved[kid.value])
+        assertEquals(emptyList<String>(), h.google.revoked)
+    }
+
+    @Test
+    fun rejectedClientIsReportedAndNotRetried() = runTest {
+        val h = harness(mapOf(owner.value to signedIn("owner-refresh")))
+        h.google.refreshRejectsClient = true
+        assertEquals(SyncResult.ClientRejected, h.sync.sync(owner))
+        assertEquals(true, h.sync.syncAll())
+        assertNull(h.saved[owner.value])
     }
 }

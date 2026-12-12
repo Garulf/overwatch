@@ -5,6 +5,7 @@ import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
@@ -19,10 +20,15 @@ internal fun youtubeSubscriptionsRequest(): PeriodicWorkRequest =
         .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.HOURS)
         .build()
 
+private const val MAX_RETRIES = 4
+
+internal fun subscriptionsWorkResult(allSynced: Boolean, attempt: Int): ListenableWorker.Result =
+    if (allSynced || attempt >= MAX_RETRIES) ListenableWorker.Result.success() else ListenableWorker.Result.retry()
+
 class YouTubeSubscriptionsWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val sync = (applicationContext as OverwatchApp).container.youtubeSubscriptionSync
-        return if (sync.syncAll()) Result.success() else Result.retry()
+        return subscriptionsWorkResult(sync.syncAll(), runAttemptCount)
     }
 
     companion object {

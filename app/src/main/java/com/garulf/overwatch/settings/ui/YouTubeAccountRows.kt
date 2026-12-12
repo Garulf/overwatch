@@ -23,6 +23,7 @@ import com.garulf.overwatch.ui.formatStatDate
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.youtube.SyncResult
 import com.garulf.overwatch.youtube.channelCountLabel
+import com.garulf.overwatch.youtube.oauth.YOUTUBE_CLIENT_REJECTED
 import com.garulf.overwatch.youtube.oauth.YOUTUBE_NO_CLIENT
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
 import com.garulf.overwatch.youtube.oauth.YouTubeSignInState
@@ -101,6 +102,7 @@ internal fun syncResultMessage(result: SyncResult): String = when (result) {
     SyncResult.NeedsSignIn -> SIGN_IN_AGAIN
     SyncResult.NotSignedIn -> NOT_SIGNED_IN
     SyncResult.NoClient -> YOUTUBE_NO_CLIENT
+    SyncResult.ClientRejected -> YOUTUBE_CLIENT_REJECTED
 }
 
 private enum class ClientStep { ID, SECRET }

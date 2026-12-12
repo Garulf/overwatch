@@ -279,6 +279,7 @@ class SettingsStoreTest {
     @Test
     fun accountChannelsArePerProfileAndSeparateFromManualOnes() = runBlocking {
         val store = store()
+        store.updateProfiles { it + kid }
         store.updateYouTubeChannels(ProfileId("owner")) { listOf("UC0000000000000000000001") }
         store.setYouTubeAccountChannels(ProfileId("owner"), listOf("UC0000000000000000000002", "UC0000000000000000000003"))
         store.setYouTubeAccountChannels(kid.id, listOf("UC0000000000000000000004"))
@@ -295,6 +296,7 @@ class SettingsStoreTest {
     @Test
     fun forgetProfileDropsItsAccountChannels() = runBlocking {
         val store = store()
+        store.updateProfiles { it + kid }
         store.setYouTubeAccountChannels(ProfileId("owner"), listOf("UC0000000000000000000002"))
         store.setYouTubeAccountChannels(kid.id, listOf("UC0000000000000000000004"))
         store.forgetProfile(kid.id)
@@ -308,6 +310,13 @@ class SettingsStoreTest {
         store.replaceAll(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z, null, emptyMap(), null, emptyMap(), null, null)
         assertEquals(1, store.settings.first().youtubeAccountChannels.size)
         store.replaceAll(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z, null, emptyMap(), null, emptyMap(), null, null, emptyMap())
+        assertEquals(emptyMap<String, List<String>>(), store.settings.first().youtubeAccountChannels)
+    }
+
+    @Test
+    fun accountChannelsForAMissingProfileAreNotWritten() = runBlocking {
+        val store = store()
+        store.setYouTubeAccountChannels(kid.id, listOf("UC0000000000000000000004"))
         assertEquals(emptyMap<String, List<String>>(), store.settings.first().youtubeAccountChannels)
     }
 }

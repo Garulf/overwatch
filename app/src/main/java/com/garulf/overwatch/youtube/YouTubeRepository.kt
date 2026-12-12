@@ -192,7 +192,7 @@ class YouTubeRepository(
     }
 
     suspend fun replaceAccountChannels(profile: ProfileId, seeds: List<ChannelSeed>) {
-        val kept = seeds.distinctBy { it.id }.take(MAX_CHANNELS)
+        val kept = syncedThatFit(channels.first()[profile.value].orEmpty(), seeds)
         setAccountChannels(profile, kept.map { it.id.value })
         dao.seedTitles(kept.filter { it.title != null }.map { YouTubeChannelEntity(it.id.value, it.title, null, null, false) })
         pruneUnlisted()
@@ -213,6 +213,18 @@ private fun YouTubeVideoRow.toVideo() = YouTubeVideo(videoId, ChannelId(channelI
 
 private fun YouTubeChannelEntity?.toInfo(id: String, synced: Boolean) =
     ChannelInfo(ChannelId(id), this?.title, this?.lastAttemptAt, this?.lastSuccessAt, this?.failing ?: false, synced)
+
+internal fun syncedThatFit(manual: List<String>, seeds: List<ChannelSeed>): List<ChannelSeed> {
+    val manualIds = manual.toHashSet()
+    var room = MAX_CHANNELS - manualIds.size
+    return seeds.distinctBy { it.id }.filter { seed ->
+        when {
+            seed.id.value in manualIds -> true
+            room > 0 -> { room--; true }
+            else -> false
+        }
+    }
+}
 
 internal fun mergeChannelLists(manual: Map<String, List<String>>, account: Map<String, List<String>>): Map<String, List<String>> =
     (manual.keys + account.keys).associateWith { profile ->

@@ -59,22 +59,24 @@ class YouTubeAuth(
 
     suspend fun signedIn(profile: ProfileId, grant: AccessGrant, title: String?) {
         val refreshToken = requireNotNull(grant.refreshToken) { "A sign-in needs a refresh token" }
-        lock.withLock {
+        val previous = lock.withLock {
+            val old = accounts.first()[profile.value]?.refreshToken
             updateAccounts { it + (profile.value to YouTubeAccount(refreshToken, title, clock())) }
             remember(profile, refreshToken, grant)
+            old
         }
+        if (previous != null && previous != refreshToken) revoke(previous)
+    }
+
+    suspend fun forget(profile: ProfileId): String? = lock.withLock {
+        cache.remove(profile.value)
+        val refreshToken = accounts.first()[profile.value]?.refreshToken
+        updateAccounts { it - profile.value }
+        refreshToken
     }
 
     suspend fun signOut(profile: ProfileId) {
-        val refreshToken = lock.withLock {
-            cache.remove(profile.value)
-            accounts.first()[profile.value]?.refreshToken
-        }
-        if (refreshToken != null) revokeQuietly(refreshToken)
-        lock.withLock {
-            cache.remove(profile.value)
-            updateAccounts { it - profile.value }
-        }
+        forget(profile)?.let { revoke(it) }
     }
 
     suspend fun recordSync(profile: ProfileId, at: Long) {
@@ -85,7 +87,7 @@ class YouTubeAuth(
         cache[profile.value] = CachedAccess(refreshToken, grant.accessToken, clock() + grant.expiresInSeconds * 1000 - EXPIRY_MARGIN_MS)
     }
 
-    private suspend fun revokeQuietly(token: String) {
+    suspend fun revoke(token: String) {
         try {
             api.revoke(token)
         } catch (e: IOException) {
