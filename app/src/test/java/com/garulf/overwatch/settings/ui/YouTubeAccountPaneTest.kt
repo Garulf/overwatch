@@ -38,6 +38,7 @@ class YouTubeAccountPaneTest {
     private val account = MutableStateFlow<YouTubeAccount?>(null)
     private val signIn = MutableStateFlow<YouTubeSignInState>(YouTubeSignInState.Idle)
     private val removed = mutableListOf<ChannelId>()
+    private val syncedCount = MutableStateFlow(2)
 
     private val accountActions = YouTubeAccountActions(
         clientSet = clientSet,
@@ -51,7 +52,7 @@ class YouTubeAccountPaneTest {
         },
         clearClient = { events += "clearClient" },
         account = account,
-        syncedCount = flowOf(2),
+        syncedCount = syncedCount,
         signIn = signIn,
         start = { events += "start" },
         cancel = { events += "cancel" },
@@ -161,5 +162,21 @@ class YouTubeAccountPaneTest {
         compose.onNodeWithText(SYNCED_CHANNEL_PROMPT).assertExists()
         click("OK")
         assertEquals(emptyList<ChannelId>(), removed)
+    }
+
+    @Test
+    fun syncedChannelsWithoutAnAccountCanBeForgotten() {
+        render()
+        click("Forget synced channels")
+        click("Forget")
+        assertEquals(listOf("signOut"), events)
+    }
+
+    @Test
+    fun nothingToForgetWithoutSyncedChannels() {
+        syncedCount.value = 0
+        render()
+        compose.onNodeWithText("Forget synced channels").assertDoesNotExist()
+        compose.onNodeWithText("Sign out of Google").assertDoesNotExist()
     }
 }

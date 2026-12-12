@@ -43,6 +43,7 @@ private const val NOT_SIGNED_IN = "Not signed in"
 private const val SIGN_IN_AGAIN = "Signed out by Google. Sign in again."
 private const val PLAYBACK_NOTE = "Videos open in the YouTube app, under the account signed in there."
 private const val CLIENT_HINT = "From Google Cloud: Google Auth Platform, Clients, your TVs and Limited Input devices client."
+private const val FORGET_PROMPT = "The channels synced from a Google account are taken off this profile. Channels added by hand stay."
 private const val SIGN_OUT_PROMPT =
     "This profile forgets the Google account and the channels synced from it. Channels added by hand stay."
 private const val REMOVE_CLIENT_PROMPT = "The client ID and secret are deleted from this TV. Profiles can't sync until they are added again."
@@ -125,8 +126,8 @@ internal fun YouTubeAccountRows(actions: YouTubeAccountActions) {
     }
 
     ClientRows(actions, clientSet, Modifier.focusRequester(clientRow), onClosed = { refocus = Refocus.CLIENT })
-    if (clientSet) {
-        AccountRows(actions, account, syncedCount, Modifier.focusRequester(accountRow), onClosed = { refocus = Refocus.ACCOUNT })
+    if (clientSet || account != null || syncedCount > 0) {
+        AccountRows(actions, clientSet, account, syncedCount, Modifier.focusRequester(accountRow), onClosed = { refocus = Refocus.ACCOUNT })
     }
     InfoRow(PLAYBACK_NOTE)
 }
@@ -204,6 +205,7 @@ private fun ClientRows(actions: YouTubeAccountActions, clientSet: Boolean, rowMo
 @Composable
 private fun AccountRows(
     actions: YouTubeAccountActions,
+    clientSet: Boolean,
     account: YouTubeAccount?,
     syncedCount: Int,
     rowModifier: Modifier,
@@ -243,22 +245,24 @@ private fun AccountRows(
     val now = remember(account) { Instant.now() }
     val zone = remember { ZoneId.systemDefault() }
     val signedIn = account != null && !account.needsSignIn
-    SettingRow(
-        title = "Google account",
-        subtitle = youtubeAccountSubtitle(account, syncedCount, now, zone),
-        modifier = rowModifier,
-        onClick = {
-            when {
-                panelOpen -> closePanel()
-                !signedIn -> {
-                    panelOpen = true
-                    actions.start()
+    if (clientSet) {
+        SettingRow(
+            title = "Google account",
+            subtitle = youtubeAccountSubtitle(account, syncedCount, now, zone),
+            modifier = rowModifier,
+            onClick = {
+                when {
+                    panelOpen -> closePanel()
+                    !signedIn -> {
+                        panelOpen = true
+                        actions.start()
+                    }
                 }
-            }
-        },
-    )
-    if (panelOpen) SignInPanel(state, actions.start, onCancel = closePanel)
-    if (signedIn) {
+            },
+        )
+    }
+    if (panelOpen && clientSet) SignInPanel(state, actions.start, onCancel = closePanel)
+    if (signedIn && clientSet) {
         SettingRow(
             title = "Sync now",
             onClick = {
@@ -268,12 +272,19 @@ private fun AccountRows(
         )
         syncMessage?.let { InfoRow(it) }
     }
-    if (account != null) SettingRow(title = "Sign out of Google", onClick = { confirmingSignOut = true })
+    val forgetOnly = account == null
+    if (!forgetOnly || syncedCount > 0) {
+        SettingRow(
+            title = if (forgetOnly) "Forget synced channels" else "Sign out of Google",
+            modifier = if (clientSet) Modifier else rowModifier,
+            onClick = { confirmingSignOut = true },
+        )
+    }
     if (confirmingSignOut) {
         ConfirmDialog(
-            title = "Sign out of Google?",
-            prompt = SIGN_OUT_PROMPT,
-            confirmLabel = "Sign out",
+            title = if (forgetOnly) "Forget synced channels?" else "Sign out of Google?",
+            prompt = if (forgetOnly) FORGET_PROMPT else SIGN_OUT_PROMPT,
+            confirmLabel = if (forgetOnly) "Forget" else "Sign out",
             onConfirm = {
                 confirmingSignOut = false
                 syncMessage = null
