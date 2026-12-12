@@ -56,6 +56,10 @@ import com.garulf.overwatch.ui.gridMetrics
 import com.garulf.overwatch.ui.libraryBackground
 import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.footer.BrowseFooterHints
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.FooterScreenHints
+import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.youtube.VideoFilter
 import com.garulf.overwatch.youtube.YouTubeStatus
@@ -81,11 +85,13 @@ fun YouTubeScreen(
         viewModel.onResume()
         onPauseOrDispose {}
     }
-    if (state.status == YouTubeStatus.NotSetUp) {
-        NotSetUp(onAddChannels, onOpenMenu)
-        return
+    FooterScreenHints(BrowseFooterHints) {
+        if (state.status == YouTubeStatus.NotSetUp) {
+            NotSetUp(onAddChannels, onOpenMenu)
+        } else {
+            Uploads(state, viewModel, imageLoader, overlayOpen, onOpenMenu)
+        }
     }
-    Uploads(state, viewModel, imageLoader, overlayOpen, onOpenMenu)
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -180,6 +186,7 @@ private fun Uploads(
                             onClick = { restorePoint.id = key; viewModel.play(card.video) },
                             onFocused = { lastFocusedKey = key },
                             modifier = Modifier
+                                .footerHints(FooterHint.ok("Open"))
                                 .then(if (active && key == target) Modifier.focusRequester(restoreFocus) else Modifier)
                                 .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
                                 .onPreviewKeyEvent { consumeLeft(it, openMenu.takeIf { isFirstColumn(index, grid.columns) }) },

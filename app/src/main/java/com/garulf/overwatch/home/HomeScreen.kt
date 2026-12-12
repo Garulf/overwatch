@@ -73,6 +73,9 @@ import com.garulf.overwatch.ui.LocalToastLayer
 import com.garulf.overwatch.ui.RectShadow
 import com.garulf.overwatch.ui.TOAST_MOTION_MS
 import com.garulf.overwatch.ui.rectShadow
+import com.garulf.overwatch.ui.footer.FooterButton
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.FooterScreenHints
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.profile.Profile
@@ -200,6 +203,7 @@ fun HomeScreen(
     }
 
     BackHandler(enabled = inBand && !overlayOpen) { capsuleFocus.requestFocusIfAttached() }
+    FooterScreenHints(homeFooterHints(onTopBar = zone == FocusZone.TOP_BAR, inBand = inBand))
 
     Box(
         Modifier
@@ -302,6 +306,13 @@ fun HomeScreen(
         MessageBar(state.message, Modifier.align(Alignment.BottomEnd))
     }
 }
+
+/** Back only does something in the band, where it returns to the shelf; Home's root is the end of the Back stack. */
+internal fun homeFooterHints(onTopBar: Boolean, inBand: Boolean): List<FooterHint> = listOf(
+    FooterHint.search(),
+    FooterHint.ok(if (onTopBar) "Select" else "Open"),
+    if (inBand) FooterHint.back("Back") else FooterHint.hidden(FooterButton.Back),
+)
 
 /** The index of the keyed item after a reorder or removal; a removed key falls back to the clamped old index. */
 internal fun resolveSelectedIndex(shelf: List<ShelfItem>, key: String?, fallbackIndex: Int): Int {

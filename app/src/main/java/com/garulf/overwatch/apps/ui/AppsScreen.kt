@@ -57,10 +57,17 @@ import com.garulf.overwatch.ui.libraryBackground
 import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.apps.canMovePinned
 import com.garulf.overwatch.shelf.AppOrder
+import com.garulf.overwatch.ui.footer.BrowseFooterHints
+import com.garulf.overwatch.ui.footer.FooterButton
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.FooterScreenHints
+import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private const val TILE_FOCUS_ATTEMPTS = 20
+private val LaunchHint = FooterHint.ok("Launch")
+private val OptionsHint = FooterHint(FooterButton.HoldOk, "Options")
 private val TILE_STYLE = BannerArtStyle(iconSize = 36.dp, labelSize = 11.sp, padding = 10.dp, gap = 8.dp)
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -94,71 +101,74 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
         }
     }
 
-    BoxWithConstraints(
-        Modifier
-            .fillMaxSize()
-            .libraryBackground()
-            .onFocusChanged { screenHasFocus = it.hasFocus }
-            .focusRestorer { if (hasTiles) tileFocus else pillFocus }
-            .focusGroup(),
-    ) {
-        val grid = remember(maxWidth) { gridMetrics(maxWidth - LIBRARY_EDGE * 2, LIBRARY_CAPSULE_WIDTH) }
-        Column(Modifier.fillMaxSize()) {
-            LibraryTabs(
-                tabs = AppOrder.entries,
-                selected = order,
-                label = ::orderLabel,
-                onSelect = viewModel::setOrder,
-                onOpenMenu = onOpenMenu,
-                pillModifier = { if (it == order) Modifier.focusRequester(pillFocus) else Modifier },
-            )
-            if (appList != null) {
-                val selected = focusedIndex.coerceIn(0, (appList.size - 1).coerceAtLeast(0))
-                TabContent(
-                    state = OrderedApps(order, appList),
-                    key = { it.order },
-                    order = { it.ordinal },
-                    modifier = Modifier.fillMaxSize(),
-                ) { tab, active ->
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(grid.columns),
-                        contentPadding = PaddingValues(start = LIBRARY_EDGE, end = LIBRARY_EDGE, top = LIBRARY_GRID_TOP, bottom = LIBRARY_GRID_BOTTOM),
-                        horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
-                        verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
+    FooterScreenHints(BrowseFooterHints) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .libraryBackground()
+                .onFocusChanged { screenHasFocus = it.hasFocus }
+                .focusRestorer { if (hasTiles) tileFocus else pillFocus }
+                .focusGroup(),
+        ) {
+            val grid = remember(maxWidth) { gridMetrics(maxWidth - LIBRARY_EDGE * 2, LIBRARY_CAPSULE_WIDTH) }
+            Column(Modifier.fillMaxSize()) {
+                LibraryTabs(
+                    tabs = AppOrder.entries,
+                    selected = order,
+                    label = ::orderLabel,
+                    onSelect = viewModel::setOrder,
+                    onOpenMenu = onOpenMenu,
+                    pillModifier = { if (it == order) Modifier.focusRequester(pillFocus) else Modifier },
+                )
+                if (appList != null) {
+                    val selected = focusedIndex.coerceIn(0, (appList.size - 1).coerceAtLeast(0))
+                    TabContent(
+                        state = OrderedApps(order, appList),
+                        key = { it.order },
+                        order = { it.ordinal },
                         modifier = Modifier.fillMaxSize(),
-                    ) {
-                        itemsIndexed(tab.apps, key = { _, app -> app.packageName }) { index, app ->
-                            AppTile(
-                                app = app,
-                                imageLoader = imageLoader,
-                                onClick = { viewModel.launch(app) },
-                                onLongClick = { menuTarget = app },
-                                onOpenMenu = onOpenMenu.takeIf { isFirstColumn(index, grid.columns) },
-                                onFocused = { focusedIndex = index },
-                                modifier = Modifier
-                                    .then(if (active && index == selected) Modifier.focusRequester(tileFocus) else Modifier)
-                                    .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier),
-                            )
+                    ) { tab, active ->
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(grid.columns),
+                            contentPadding = PaddingValues(start = LIBRARY_EDGE, end = LIBRARY_EDGE, top = LIBRARY_GRID_TOP, bottom = LIBRARY_GRID_BOTTOM),
+                            horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
+                            verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            itemsIndexed(tab.apps, key = { _, app -> app.packageName }) { index, app ->
+                                AppTile(
+                                    app = app,
+                                    imageLoader = imageLoader,
+                                    onClick = { viewModel.launch(app) },
+                                    onLongClick = { menuTarget = app },
+                                    onOpenMenu = onOpenMenu.takeIf { isFirstColumn(index, grid.columns) },
+                                    onFocused = { focusedIndex = index },
+                                    modifier = Modifier
+                                        .footerHints(LaunchHint, OptionsHint)
+                                        .then(if (active && index == selected) Modifier.focusRequester(tileFocus) else Modifier)
+                                        .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier),
+                                )
+                            }
                         }
                     }
                 }
             }
+            MessageBar(message, Modifier.align(Alignment.BottomEnd))
         }
-        MessageBar(message, Modifier.align(Alignment.BottomEnd))
-    }
 
-    menuTarget?.let { app ->
-        AppActionsMenu(
-            app = app,
-            pinned = app.packageName in pinned,
-            onTogglePin = { viewModel.togglePin(app) },
-            canMoveLeft = canMovePinned(pinned, app.packageName, -1),
-            canMoveRight = canMovePinned(pinned, app.packageName, 1),
-            onMoveLeft = { viewModel.move(app, -1) },
-            onMoveRight = { viewModel.move(app, 1) },
-            onHide = { viewModel.hide(app) },
-            onDismiss = { menuTarget = null },
-        )
+        menuTarget?.let { app ->
+            AppActionsMenu(
+                app = app,
+                pinned = app.packageName in pinned,
+                onTogglePin = { viewModel.togglePin(app) },
+                canMoveLeft = canMovePinned(pinned, app.packageName, -1),
+                canMoveRight = canMovePinned(pinned, app.packageName, 1),
+                onMoveLeft = { viewModel.move(app, -1) },
+                onMoveRight = { viewModel.move(app, 1) },
+                onHide = { viewModel.hide(app) },
+                onDismiss = { menuTarget = null },
+            )
+        }
     }
 }
 

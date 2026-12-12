@@ -23,7 +23,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Text
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.FooterLevel
+import com.garulf.overwatch.ui.footer.FooterScreenHints
 import com.garulf.overwatch.ui.theme.OverwatchColors
+
+private val MenuFooterHints = listOf(FooterHint.back("Cancel"))
 
 @Composable
 fun AppActionsMenu(
@@ -43,6 +48,7 @@ fun AppActionsMenu(
     }
 
     Dialog(onDismissRequest = onDismiss) {
+        FooterScreenHints(MenuFooterHints, FooterLevel.Modal)
         val firstItem = remember { FocusRequester() }
         LaunchedEffect(Unit) { firstItem.requestFocus() }
         Column(

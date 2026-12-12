@@ -26,6 +26,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.FooterLevel
+import com.garulf.overwatch.ui.footer.FooterScreenHints
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
 data class ModalRow<T>(
@@ -40,6 +43,7 @@ const val CHOICE_MODAL_TAG = "choice-modal"
 
 private const val CANCEL_LABEL = "Cancel"
 private const val TITLE_MAX_LINES = 2
+private val ChoiceFooterHints = listOf(FooterHint.back(CANCEL_LABEL))
 
 private sealed interface Choice<out T> {
     data class Value<T>(val value: T) : Choice<T>
@@ -65,6 +69,7 @@ fun <T> ChoiceModal(
         }
     }
     BackHandler { settle(Choice.Dismiss) }
+    FooterScreenHints(ChoiceFooterHints, FooterLevel.Modal)
 
     val shown = groups.filter { it.isNotEmpty() }.map { group -> group.map { Choice.Value(it.value) to it } }
     val cancelGroup = listOf<Pair<Choice<T>, ModalRow<T>?>>(Choice.Dismiss to null)

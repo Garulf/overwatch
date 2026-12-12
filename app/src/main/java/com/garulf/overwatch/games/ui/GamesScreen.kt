@@ -57,6 +57,10 @@ import com.garulf.overwatch.ui.gridMetrics
 import com.garulf.overwatch.ui.libraryBackground
 import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.footer.BrowseFooterHints
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.FooterScreenHints
+import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 const val SIGNED_OUT_GAMES = "Connect Steam to see your games here."
@@ -80,11 +84,13 @@ fun GamesScreen(
         viewModel.onResume()
         onPauseOrDispose { viewModel.onPause() }
     }
-    if (showsSignedOut(state.games, state.steam, state.host)) {
-        SignedOut(onSetUpSteam, onOpenMenu)
-        return
+    FooterScreenHints(BrowseFooterHints) {
+        if (showsSignedOut(state.games, state.steam, state.host)) {
+            SignedOut(onSetUpSteam, onOpenMenu)
+        } else {
+            Games(state, viewModel, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
+        }
     }
-    Games(state, viewModel, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
 }
 
 private data class GamesTab(val filter: GameFilter, val games: List<GameEntry>)
@@ -199,6 +205,7 @@ private fun Games(
                             onClick = { restorePoint.id = game.key; onOpenPage(Page.Game(game.key)) },
                             onFocused = { lastFocusedKey = game.key },
                             modifier = Modifier
+                                .footerHints(FooterHint.ok("Open"))
                                 .then(if (active && game.key == target) Modifier.focusRequester(restoreFocus) else Modifier)
                                 .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
                                 .onPreviewKeyEvent { consumeLeft(it, openMenu.takeIf { isFirstColumn(index, grid.columns) }) },

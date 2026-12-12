@@ -14,6 +14,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.FooterLevel
+import com.garulf.overwatch.ui.footer.FooterScreenHints
+
+private val PinFooterHints = listOf(FooterHint.ok("Enter"), FooterHint.back("Cancel"))
 
 @Composable
 fun PinEntry(
@@ -29,6 +34,7 @@ fun PinEntry(
     var filled by remember { mutableIntStateOf(0) }
     LaunchedEffect(enabled) { if (enabled) filled = typed.length }
     BackHandler(enabled = enabled, onBack = onClose)
+    FooterScreenHints(PinFooterHints, FooterLevel.Modal)
     Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
         PinPad(
             title = title,
