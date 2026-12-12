@@ -31,6 +31,8 @@ import com.garulf.overwatch.settings.ui.ProfilesActions
 import com.garulf.overwatch.settings.ui.SettingsActions
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.settings.ui.SettingsScreen
+import com.garulf.overwatch.settings.ui.ShareActions
+import com.garulf.overwatch.settings.ui.ShareOverNetworkScreen
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -110,6 +112,14 @@ class SettingsScreenshotTest {
         show(SettingsCategory.INTEGRATIONS)
         press("Location")
         capture("settings-text-field")
+    }
+
+    @Test
+    fun shareOverNetwork() {
+        leaveTouchMode()
+        val share = ShareActions.Unavailable.copy(lanIp = { "192.168.0.113" })
+        render { ShareOverNetworkScreen(share, includeSecrets = false, onClose = {}, code = "424242") }
+        capture("settings-share-over-network")
     }
 
     private fun show(category: SettingsCategory, lowEffects: Boolean = false) {
