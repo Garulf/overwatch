@@ -19,9 +19,16 @@ class SplitButtonStyleTest {
     }
 
     @Test
-    fun disabledSegmentIsDarkGreyFocusedOrNot() {
+    fun disabledSegmentIsDarkGreyAndLightensWhenFocused() {
         assertEquals(Color(0xFF23262E), mainSegmentFill(SplitTone.NEUTRAL, enabled = false, focused = false))
-        assertEquals(Color(0xFF23262E), mainSegmentFill(SplitTone.NEUTRAL, enabled = false, focused = true))
+        assertEquals(Color(0xFF3D4450), mainSegmentFill(SplitTone.NEUTRAL, enabled = false, focused = true))
+    }
+
+    @Test
+    fun disabledLabelIsFullWhiteOnlyWhileFocused() {
+        assertEquals(Color.White.copy(alpha = 0.5f), mainSegmentContent(enabled = false, focused = false))
+        assertEquals(Color.White, mainSegmentContent(enabled = false, focused = true))
+        assertEquals(Color.White, mainSegmentContent(enabled = true, focused = false))
     }
 
     @Test

@@ -49,6 +49,7 @@ private const val TRIANGLE_ASPECT = 0.866f
 
 val SplitContainer = Color(0x2BDCDEDF)
 val SplitDisabled = Color(0xFF23262E)
+val SplitDisabledFocused = Color(0xFF3D4450)
 val SplitIconFocused = Color(0xFF0E141B)
 private val ChevronIdle = Color(0xFFDCDEDF)
 private val GreenShine = Color(0xFFBDE5B3)
@@ -62,12 +63,15 @@ fun toneColor(tone: SplitTone): Color = when (tone) {
 
 fun shineColor(tone: SplitTone): Color = if (tone == SplitTone.PLAY) GreenShine else BlueShine
 
-/** The main segment's fill: the tone only while focused, a dark grey whenever it cannot play. */
+/** The main segment's fill: the tone while focused, a dark grey when it cannot play (lighter while focused). */
 fun mainSegmentFill(tone: SplitTone, enabled: Boolean, focused: Boolean): Color = when {
-    !enabled -> SplitDisabled
+    !enabled -> if (focused) SplitDisabledFocused else SplitDisabled
     focused -> toneColor(tone)
     else -> Color.Transparent
 }
+
+fun mainSegmentContent(enabled: Boolean, focused: Boolean): Color =
+    if (enabled || focused) Color.White else Color.White.copy(alpha = DISABLED_LABEL_ALPHA)
 
 const val SPLIT_MAIN_TAG = "split-main"
 const val SPLIT_CHEVRON_TAG = "split-chevron"
@@ -94,7 +98,7 @@ private fun MainSegment(ui: SplitButtonUi<*, *>, focusRequester: FocusRequester,
     } else {
         RoundedCornerShape(SPLIT_CORNER)
     }
-    val content = if (ui.enabled) Color.White else Color.White.copy(alpha = DISABLED_LABEL_ALPHA)
+    val content = mainSegmentContent(ui.enabled, focused)
     Row(
         Modifier
             .widthIn(min = SPLIT_MAIN_MIN_WIDTH)
