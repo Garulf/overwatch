@@ -3,8 +3,6 @@ package com.garulf.overwatch.shell
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -15,8 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -30,14 +26,15 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.garulf.overwatch.plex.PlexKind
-import com.garulf.overwatch.ui.BackHint
-import com.garulf.overwatch.ui.FooterHint
-import com.garulf.overwatch.ui.FooterHints
 import com.garulf.overwatch.home.ToastBar
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.LocalToastLayer
-import com.garulf.overwatch.ui.SelectHint
 import com.garulf.overwatch.ui.ToastLayer
+import com.garulf.overwatch.ui.footer.Footer
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.FooterLevel
+import com.garulf.overwatch.ui.footer.FooterScreenHints
+import com.garulf.overwatch.ui.footer.ProvideFooterHost
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamMenuEasing
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -97,83 +94,75 @@ fun ShellScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) {
-        CompositionLocalProvider(LocalToastLayer provides toasts) {
+    ProvideFooterHost {
+        Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) {
+            CompositionLocalProvider(LocalToastLayer provides toasts) {
+                FooterScreenHints(emptyList()) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .focusRequester(contentFocus)
+                            .focusProperties { onEnter = { if (overlayOpen) cancelFocusChange() } }
+                            .focusGroup(),
+                    ) {
+                        val topPage = state.pages.lastOrNull()
+                        val pageKeys = state.pages.mapIndexed { index, page -> "$index:$page" }
+                        if (topPage == null) {
+                            stateHolder.SaveableStateProvider(state.section.name) {
+                                CompositionLocalProvider(LocalLowEffects provides lowEffects) {
+                                    SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library, games, youtube, household)
+                                }
+                            }
+                        } else {
+                            stateHolder.SaveableStateProvider(pageKeys.last()) { page(topPage) }
+                        }
+                    }
+                }
+            }
             Box(
                 Modifier
                     .fillMaxSize()
-                    .focusRequester(contentFocus)
-                    .focusProperties { onEnter = { if (overlayOpen) cancelFocusChange() } }
-                    .focusGroup(),
-            ) {
-                val topPage = state.pages.lastOrNull()
-                val pageKeys = state.pages.mapIndexed { index, page -> "$index:$page" }
-                if (topPage == null) {
-                    stateHolder.SaveableStateProvider(state.section.name) {
-                        CompositionLocalProvider(LocalLowEffects provides lowEffects) {
-                            SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library, games, youtube, household)
+                    .graphicsLayer {
+                        alpha = backdropAlpha
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    }
+                    .background(Color.Black),
+            )
+            CompositionLocalProvider(LocalLowEffects provides lowEffects) {
+                AnimatedVisibility(
+                    visible = menuOpen,
+                    enter = slideInHorizontally(tween(MENU_SLIDE_MS, easing = SteamMenuEasing)) { -it },
+                    exit = slideOutHorizontally(tween(MENU_SLIDE_MS, easing = SteamMenuEasing)) { -it },
+                    modifier = Modifier.align(Alignment.CenterStart),
+                ) {
+                    SideMenu(
+                        current = state.section.toMenuItem(),
+                        onChoose = { viewModel.dispatch(ShellEvent.Choose(it)) },
+                        onClose = { viewModel.dispatch(ShellEvent.Back) },
+                    )
+                }
+                if (state.overlay.hasOwnFocusContainer()) {
+                    Box(Modifier.fillMaxSize().focusRequester(overlayFocus).focusGroup()) {
+                        when (val overlay = state.overlay) {
+                            is Overlay.QuickAccess -> quickAccess(overlay.tab)
+                            Overlay.Search -> search()
+                            Overlay.PowerMenu -> power()
+                            Overlay.Menu, null -> Unit
                         }
                     }
-                } else {
-                    stateHolder.SaveableStateProvider(pageKeys.last()) { page(topPage) }
                 }
             }
+            state.overlay?.let { FooterScreenHints(it.footerHints(), FooterLevel.Overlay) }
+            Footer(Modifier.align(Alignment.BottomCenter))
+            ToastBar(toasts.message, toasts.modifier)
         }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    alpha = backdropAlpha
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                }
-                .background(Color.Black),
-        )
-        CompositionLocalProvider(LocalLowEffects provides lowEffects) {
-            AnimatedVisibility(
-                visible = menuOpen,
-                enter = slideInHorizontally(tween(MENU_SLIDE_MS, easing = SteamMenuEasing)) { -it },
-                exit = slideOutHorizontally(tween(MENU_SLIDE_MS, easing = SteamMenuEasing)) { -it },
-                modifier = Modifier.align(Alignment.CenterStart),
-            ) {
-                SideMenu(
-                    current = state.section.toMenuItem(),
-                    onChoose = { viewModel.dispatch(ShellEvent.Choose(it)) },
-                    onClose = { viewModel.dispatch(ShellEvent.Back) },
-                )
-            }
-            if (state.overlay.hasOwnFocusContainer()) {
-                Box(Modifier.fillMaxSize().focusRequester(overlayFocus).focusGroup()) {
-                    when (val overlay = state.overlay) {
-                        is Overlay.QuickAccess -> quickAccess(overlay.tab)
-                        Overlay.Search -> search()
-                        Overlay.PowerMenu -> power()
-                        Overlay.Menu, null -> Unit
-                    }
-                }
-            }
-        }
-        MenuFooter(state.overlay.footerHints(), Modifier.align(Alignment.BottomCenter))
-        ToastBar(toasts.message, toasts.modifier)
     }
 }
 
-@Composable
-private fun MenuFooter(hints: List<FooterHint>, modifier: Modifier) {
-    var shown by remember { mutableStateOf(hints) }
-    if (hints.isNotEmpty()) shown = hints
-    AnimatedVisibility(
-        visible = hints.isNotEmpty(),
-        enter = fadeIn(tween(BACKDROP_FADE_MS, easing = SteamMenuEasing)),
-        exit = fadeOut(tween(BACKDROP_FADE_MS, easing = SteamMenuEasing)),
-        modifier = modifier,
-    ) {
-        FooterHints(shown)
-    }
-}
-
-internal fun Overlay?.footerHints(): List<FooterHint> = when (this) {
-    Overlay.Menu, Overlay.PowerMenu, is Overlay.QuickAccess -> listOf(SelectHint, BackHint)
-    Overlay.Search, null -> emptyList()
+internal fun Overlay.footerHints(): List<FooterHint> = when (this) {
+    Overlay.Menu -> listOf(FooterHint.back("Close"))
+    Overlay.PowerMenu -> listOf(FooterHint.back("Cancel"))
+    is Overlay.QuickAccess, Overlay.Search -> emptyList()
 }
 
 private fun Overlay?.hasBackdrop() = this == Overlay.Menu || this == Overlay.PowerMenu || this is Overlay.QuickAccess

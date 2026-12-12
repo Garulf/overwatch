@@ -59,10 +59,13 @@ import com.garulf.overwatch.home.stroke
 import com.garulf.overwatch.profile.MAX_PROFILES
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
-import com.garulf.overwatch.ui.BackHint
-import com.garulf.overwatch.ui.FooterHints
 import com.garulf.overwatch.ui.RectShadow
-import com.garulf.overwatch.ui.SelectHint
+import com.garulf.overwatch.ui.footer.Footer
+import com.garulf.overwatch.ui.footer.FooterButton
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.FooterLevel
+import com.garulf.overwatch.ui.footer.FooterScreenHints
+import com.garulf.overwatch.ui.footer.ProvideFooterHost
 import com.garulf.overwatch.ui.rectShadow
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -106,56 +109,56 @@ fun ProfilePicker(
         withFrameNanos {}
         focusTargets[initial]?.requestFocusIfAttached()
     }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(backdrop)
-            .focusProperties { onExit = { cancelFocusChange() } }
-            .focusGroup(),
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(top = if (entering == null) TITLE_TOP else TITLE_TOP_WITH_PAD),
-            horizontalAlignment = Alignment.CenterHorizontally,
+    ProvideFooterHost {
+        FooterScreenHints(pickerFooterHints(state), FooterLevel.Modal)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(backdrop)
+                .focusProperties { onExit = { cancelFocusChange() } }
+                .focusGroup(),
         ) {
-            Text(
-                "Who's watching?",
-                color = Color.White,
-                fontSize = 21.sp,
-                lineHeight = 25.5.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text("Select a profile or add someone new", color = OverwatchColors.MenuIdle, fontSize = 12.sp)
-            Spacer(Modifier.height(TILE_GAP))
-            Row(horizontalArrangement = Arrangement.spacedBy(TILE_GAP), verticalAlignment = Alignment.Top) {
-                profiles.forEach { profile ->
-                    androidx.compose.runtime.key(profileTag(profile.id)) {
-                        val requester = remember { FocusRequester() }
-                        focusTargets[profile.id] = requester
-                        ProfileTile(profile, selectable = entering == null, requester) { onPick(profile.id) }
+            Column(
+                Modifier.fillMaxWidth().padding(top = if (entering == null) TITLE_TOP else TITLE_TOP_WITH_PAD),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "Who's watching?",
+                    color = Color.White,
+                    fontSize = 21.sp,
+                    lineHeight = 25.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text("Select a profile or add someone new", color = OverwatchColors.MenuIdle, fontSize = 12.sp)
+                Spacer(Modifier.height(TILE_GAP))
+                Row(horizontalArrangement = Arrangement.spacedBy(TILE_GAP), verticalAlignment = Alignment.Top) {
+                    profiles.forEach { profile ->
+                        androidx.compose.runtime.key(profileTag(profile.id)) {
+                            val requester = remember { FocusRequester() }
+                            focusTargets[profile.id] = requester
+                            ProfileTile(profile, selectable = entering == null, requester) { onPick(profile.id) }
+                        }
+                    }
+                    if (profiles.size < MAX_PROFILES) {
+                        androidx.compose.runtime.key(ADD_TAG) { AddTile(selectable = entering == null, onAdd) }
                     }
                 }
-                if (profiles.size < MAX_PROFILES) {
-                    androidx.compose.runtime.key(ADD_TAG) { AddTile(selectable = entering == null, onAdd) }
+                if (entering != null) {
+                    Spacer(Modifier.height(16.dp))
+                    PinPad(
+                        title = "Enter ${entering.profile.name}'s PIN",
+                        filled = entering.digits,
+                        message = entering.message,
+                        enabled = !entering.busy,
+                        onDigit = onDigit,
+                        onDelete = onDelete,
+                    )
                 }
             }
-            if (entering != null) {
-                Spacer(Modifier.height(16.dp))
-                PinPad(
-                    title = "Enter ${entering.profile.name}'s PIN",
-                    filled = entering.digits,
-                    message = entering.message,
-                    enabled = !entering.busy,
-                    onDigit = onDigit,
-                    onDelete = onDelete,
-                )
-            }
+            Footer(Modifier.align(Alignment.BottomCenter))
         }
-        FooterHints(
-            listOfNotNull(SelectHint, BackHint.takeIf { hintShowsBack(state) }),
-            Modifier.align(Alignment.BottomCenter),
-        )
     }
 }
 
@@ -164,7 +167,12 @@ private fun initialFocusId(state: PickerState, profiles: List<Profile>, active: 
     return profiles.firstOrNull { it.id == wanted }?.id ?: profiles.firstOrNull()?.id
 }
 
-private fun hintShowsBack(state: PickerState) = when (state) {
+internal fun pickerFooterHints(state: PickerState): List<FooterHint> = listOfNotNull(
+    FooterHint.ok("Enter").takeIf { state is PickerState.EnteringPin },
+    FooterHint.hidden(FooterButton.Back).takeUnless { backDismisses(state) },
+)
+
+private fun backDismisses(state: PickerState) = when (state) {
     is PickerState.Choosing -> state.dismissible
     is PickerState.EnteringPin -> state.dismissible
     else -> false
