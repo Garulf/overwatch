@@ -378,7 +378,7 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
             },
         )
     }
-    InfoRow("Steam ID and YouTube channels below belong to ${active.name}.")
+    InfoRow("Steam ID, YouTube channels and Google sign-in below belong to ${active.name}.")
     SectionHeader("Services")
     SteamIntegration(actions.steam)
     PlexIntegration(actions.plex)

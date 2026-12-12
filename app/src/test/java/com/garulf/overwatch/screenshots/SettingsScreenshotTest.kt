@@ -33,6 +33,15 @@ import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.settings.ui.SettingsScreen
 import com.garulf.overwatch.settings.ui.ShareActions
 import com.garulf.overwatch.settings.ui.ShareOverNetworkScreen
+import com.garulf.overwatch.settings.ui.YouTubeAccountActions
+import com.garulf.overwatch.settings.ui.YouTubeActions
+import com.garulf.overwatch.youtube.ChannelId
+import com.garulf.overwatch.youtube.ChannelInfo
+import com.garulf.overwatch.youtube.SyncResult
+import com.garulf.overwatch.youtube.YouTubeStatus
+import com.garulf.overwatch.youtube.oauth.YouTubeAccount
+import com.garulf.overwatch.youtube.oauth.YouTubeSignInState
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -114,6 +123,46 @@ class SettingsScreenshotTest {
         capture("settings-text-field")
     }
 
+    private val lastSync = System.currentTimeMillis() - 2 * 3_600_000L
+
+    private fun youtube(account: YouTubeAccount?, signIn: YouTubeSignInState) = actions.copy(
+        youtube = YouTubeActions.Unavailable.copy(
+            status = MutableStateFlow(YouTubeStatus.Ready(0)),
+            channels = flowOf(
+                listOf(
+                    ChannelInfo(ChannelId("UC0000000000000000000001"), "Test Channel One", lastSync, lastSync, false),
+                    ChannelInfo(ChannelId("UC0000000000000000000002"), "Test Channel Two", lastSync, lastSync, false, synced = true),
+                ),
+            ),
+            youtubeInstalled = { true },
+            account = YouTubeAccountActions.Unavailable.copy(
+                clientSet = flowOf(true),
+                account = flowOf(account),
+                syncedCount = flowOf(42),
+                signIn = MutableStateFlow(signIn),
+                syncNow = { SyncResult.Synced(42) },
+            ),
+        ),
+    )
+
+    @Test
+    fun youtubeSignInCode() {
+        val code = YouTubeSignInState.ShowCode("ABCD-EFGH", "https://www.google.com/device", System.currentTimeMillis() + 29 * 60_000L)
+        show(SettingsCategory.INTEGRATIONS, actions = youtube(null, code))
+        press("YouTube")
+        press("Google account")
+        capture("settings-youtube-signin-code")
+    }
+
+    @Test
+    fun youtubePane() {
+        val account = YouTubeAccount("unused", "Test Channel", lastSync, lastSync)
+        show(SettingsCategory.INTEGRATIONS, actions = youtube(account, YouTubeSignInState.Idle))
+        press("YouTube")
+        focusRow("Google account")
+        capture("settings-youtube-pane")
+    }
+
     @Test
     fun shareOverNetwork() {
         leaveTouchMode()
@@ -122,7 +171,7 @@ class SettingsScreenshotTest {
         capture("settings-share-over-network")
     }
 
-    private fun show(category: SettingsCategory, lowEffects: Boolean = false) {
+    private fun show(category: SettingsCategory, lowEffects: Boolean = false, actions: SettingsActions = this.actions) {
         leaveTouchMode()
         render {
             SettingsScreen(

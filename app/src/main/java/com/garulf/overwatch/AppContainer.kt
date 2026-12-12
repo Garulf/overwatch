@@ -124,10 +124,12 @@ import com.garulf.overwatch.youtube.YouTubeFeedClient
 import com.garulf.overwatch.youtube.youtubeHttpClient
 import com.garulf.overwatch.youtube.YouTubeRefreshWorker
 import com.garulf.overwatch.youtube.YouTubeRepository
+import com.garulf.overwatch.youtube.SyncResult
 import com.garulf.overwatch.youtube.YouTubeSubscriptionSync
 import com.garulf.overwatch.youtube.YouTubeSubscriptionsWorker
 import com.garulf.overwatch.youtube.api.YouTubeDataClient
 import com.garulf.overwatch.youtube.oauth.GoogleDeviceAuth
+import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
 import com.garulf.overwatch.youtube.oauth.YouTubeAuth
 import com.garulf.overwatch.youtube.oauth.YouTubeSignIn
 import com.garulf.overwatch.youtube.play.AndroidVideoStarter
@@ -681,6 +683,29 @@ class AppContainer(val context: Context) {
 
     fun refreshYouTubeNow(profile: ProfileId) {
         launchYouTubeAction("refresh YouTube") { youtubeRepository.refresh(profile, 0) }
+    }
+
+    fun saveYouTubeClient(clientId: String, clientSecret: String): String? {
+        val error = com.garulf.overwatch.settings.ui.checkClientId(clientId)
+            ?: com.garulf.overwatch.settings.ui.checkClientSecret(clientSecret)
+        if (error != null) return error
+        launchYouTubeAction("save the Google Cloud client") {
+            secretStore.setYouTubeClient(GoogleOAuthClient(clientId.trim(), clientSecret.trim()))
+        }
+        return null
+    }
+
+    fun clearYouTubeClient() {
+        launchYouTubeAction("remove the Google Cloud client") { secretStore.setYouTubeClient(null) }
+    }
+
+    suspend fun syncYouTubeNow(profile: ProfileId): SyncResult = youtubeSubscriptionSync.sync(profile)
+
+    fun signOutOfYouTube(profile: ProfileId) {
+        launchYouTubeAction("sign out of YouTube") {
+            youtubeAuth.signOut(profile)
+            youtubeRepository.replaceAccountChannels(profile, emptyList())
+        }
     }
 
     private fun launchYouTubeAction(what: String, action: suspend () -> Unit) {

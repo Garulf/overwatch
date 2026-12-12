@@ -1,19 +1,12 @@
 package com.garulf.overwatch.settings.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -21,34 +14,20 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.tv.material3.Text
-import com.garulf.overwatch.backup.share.qrBitmap
 import com.garulf.overwatch.plex.PLEX_LINK_PROMPT
 import com.garulf.overwatch.plex.PlexStatus
 import com.garulf.overwatch.plex.ServerChoice
 import com.garulf.overwatch.plex.SignInState
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.OverwatchColors
-import kotlin.math.ceil
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 
 private const val PLEX_LINK_URL = "https://plex.tv/link"
-private const val QR_SIZE_DP = 120
-private const val MINUTE_MS = 60_000L
-private const val CLOCK_TICK_MS = 10_000L
 
 data class PlexActions(
     val state: StateFlow<SignInState>,
@@ -80,9 +59,6 @@ internal fun plexSubtitle(status: PlexStatus, serverName: String?): String = whe
     PlexStatus.NeedsSignIn -> "Signed out by Plex. Sign in again."
     PlexStatus.NotLinked -> ""
 }
-
-internal fun minutesLeft(expiresAt: Long, now: Long): Long =
-    ceil((expiresAt - now).coerceAtLeast(0) / MINUTE_MS.toDouble()).toLong().coerceAtLeast(1)
 
 @Composable
 internal fun PlexIntegration(actions: PlexActions) {
@@ -157,7 +133,7 @@ internal fun PlexIntegration(actions: PlexActions) {
 private fun SignInPanel(state: SignInState, actions: PlexActions, onCancel: () -> Unit) {
     when (state) {
         SignInState.Idle, SignInState.RequestingCode -> InfoRow("Getting a code...")
-        is SignInState.ShowCode -> CodePanel(state)
+        is SignInState.ShowCode -> DeviceCodePanel(state.code, PLEX_LINK_PROMPT, PLEX_LINK_URL, state.expiresAt)
         SignInState.FindingServer -> InfoRow("Finding your server...")
         is SignInState.ChooseServer -> {
             InfoRow("Choose a server")
@@ -175,38 +151,6 @@ private fun SignInPanel(state: SignInState, actions: PlexActions, onCancel: () -
 @Composable
 private fun ServerRow(server: ServerChoice, choose: (String) -> Unit) =
     SettingRow(title = server.name, onClick = { choose(server.machineId) })
-
-@Composable
-private fun CodePanel(state: SignInState.ShowCode) {
-    val now by produceState(System.currentTimeMillis(), state.expiresAt) {
-        while (true) {
-            delay(CLOCK_TICK_MS)
-            value = System.currentTimeMillis()
-        }
-    }
-    Row(Modifier.padding(horizontal = 9.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                state.code,
-                color = OverwatchColors.Text,
-                fontSize = 48.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.2.em,
-            )
-            Text(PLEX_LINK_PROMPT, color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp)
-            val minutes = minutesLeft(state.expiresAt, now)
-            Text("Code expires in $minutes min", color = OverwatchColors.MenuIdle, fontSize = 9.sp, lineHeight = 12.sp)
-        }
-        LinkQr()
-    }
-}
-
-@Composable
-private fun LinkQr() {
-    val px = with(LocalDensity.current) { QR_SIZE_DP.dp.roundToPx() }
-    val bitmap: ImageBitmap = remember(px) { qrBitmap(PLEX_LINK_URL, px) }
-    Image(bitmap, contentDescription = "QR code for $PLEX_LINK_URL", modifier = Modifier.size(QR_SIZE_DP.dp))
-}
 
 @Composable
 private fun SignOutConfirm(onConfirm: () -> Unit, onCancel: () -> Unit) {

@@ -3,7 +3,9 @@ package com.garulf.overwatch.settings.ui
 import com.garulf.overwatch.youtube.AddResult
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.ChannelInfo
+import com.garulf.overwatch.youtube.SyncResult
 import com.garulf.overwatch.youtube.YouTubeStatus
+import com.garulf.overwatch.youtube.oauth.YouTubeAccount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -73,5 +75,58 @@ class YouTubePaneTextTest {
     fun invalidEntryKeepsItsOwnCopy() = kotlinx.coroutines.test.runTest {
         val message = addChannelOrLog(actionsAdding { (checkChannelEntry(it) as? ChannelEntryCheck.Invalid)?.message }, "hello")
         assertEquals(invalidCopy, message)
+    }
+
+    private val clientId = "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com"
+
+    @Test
+    fun clientIdCheck() {
+        assertNull(checkClientId(clientId))
+        assertNull(checkClientId("  $clientId  "))
+        assertEquals(INVALID_CLIENT_ID, checkClientId("hello"))
+        assertEquals(INVALID_CLIENT_ID, checkClientId("123.apps.googleusercontent.com.evil"))
+    }
+
+    @Test
+    fun clientSecretCheck() {
+        assertNull(checkClientSecret("test-client-secret-0001"))
+        assertEquals(INVALID_CLIENT_SECRET, checkClientSecret(""))
+        assertEquals(INVALID_CLIENT_SECRET, checkClientSecret("has a space"))
+    }
+
+    @Test
+    fun accountSubtitles() {
+        val zone = ZoneOffset.UTC
+        assertEquals("Not signed in", youtubeAccountSubtitle(null, 0, now, zone))
+        val account = YouTubeAccount("t", "Test Channel", lastSuccess)
+        assertEquals("Signed in as Test Channel · not synced yet", youtubeAccountSubtitle(account, 0, now, zone))
+        assertEquals(
+            "Signed in as Test Channel · 42 channels synced Yesterday",
+            youtubeAccountSubtitle(account.copy(lastSyncAt = lastSuccess), 42, now, zone),
+        )
+        assertEquals("Signed in · not synced yet", youtubeAccountSubtitle(account.copy(accountTitle = null), 0, now, zone))
+        assertEquals("Signed out by Google. Sign in again.", youtubeAccountSubtitle(account.copy(refreshToken = null), 3, now, zone))
+    }
+
+    @Test
+    fun syncMessages() {
+        assertEquals("Synced 1 channel", syncResultMessage(SyncResult.Synced(1)))
+        assertEquals("Synced 12 channels", syncResultMessage(SyncResult.Synced(12)))
+        assertEquals("Couldn't reach YouTube. The saved list stays.", syncResultMessage(SyncResult.Failed))
+        assertEquals("Signed out by Google. Sign in again.", syncResultMessage(SyncResult.NeedsSignIn))
+        assertEquals("Not signed in", syncResultMessage(SyncResult.NotSignedIn))
+        assertEquals("Add the Google Cloud client first.", syncResultMessage(SyncResult.NoClient))
+    }
+
+    @Test
+    fun syncedChannelSubtitleSaysWhereItCameFrom() {
+        val synced = info(lastSuccess, lastSuccess, false).copy(synced = true)
+        assertEquals("From YouTube subscriptions · Updated Yesterday", channelSubtitle(synced, now, ZoneOffset.UTC))
+    }
+
+    @Test
+    fun verificationUrlLosesOnlyItsScheme() {
+        assertEquals("www.google.com/device", withoutScheme("https://www.google.com/device"))
+        assertEquals("google.com/device", withoutScheme("google.com/device"))
     }
 }
