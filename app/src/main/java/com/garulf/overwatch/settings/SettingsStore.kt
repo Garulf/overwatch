@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.notify.NoticeFamily
@@ -35,6 +36,8 @@ object SettingsKeys {
     val LOCATION_JSON = stringPreferencesKey("location_json")
     val TEMPERATURE_UNIT = stringPreferencesKey("temperature_unit")
     val LOW_EFFECTS = booleanPreferencesKey("low_effects")
+    val UI_SCALE = intPreferencesKey("ui_scale")
+    val SCREEN_SIZE = intPreferencesKey("screen_size")
 
     val APPS_ORDER = stringPreferencesKey("apps_order")
 
@@ -57,7 +60,7 @@ object SettingsKeys {
     val all: List<Preferences.Key<*>> = listOf(
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, STEAM_IDS_JSON, GAME_HOST_JSON,
         YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
-        SHOW_TOASTS, MUTED_NOTICE_FAMILIES,
+        SHOW_TOASTS, MUTED_NOTICE_FAMILIES, UI_SCALE, SCREEN_SIZE,
     )
 }
 
@@ -82,6 +85,10 @@ class SettingsStore(
             location = prefs[SettingsKeys.LOCATION_JSON]?.let(::decodeLocation),
             unit = prefs[SettingsKeys.TEMPERATURE_UNIT]?.let(::decodeUnit) ?: defaultUnit,
             lowEffects = prefs[SettingsKeys.LOW_EFFECTS] ?: false,
+            display = DisplaySettings(
+                uiScale = prefs[SettingsKeys.UI_SCALE]?.takeIf { it in DisplaySettings.uiScales } ?: 100,
+                screenSize = prefs[SettingsKeys.SCREEN_SIZE]?.takeIf { it in DisplaySettings.screenSizes } ?: 100,
+            ),
             appsOrder = prefs[SettingsKeys.APPS_ORDER]?.let(::decodeAppOrder) ?: AppOrder.A_TO_Z,
             plexServer = prefs[SettingsKeys.PLEX_SERVER_JSON]?.let(::decodePlexServer),
             steamIds = prefs[SettingsKeys.STEAM_IDS_JSON]?.let(::decodeSteamIds).orEmpty(),
@@ -158,6 +165,19 @@ class SettingsStore(
         }
     }
 
+    suspend fun setUiScale(percent: Int) {
+        dataStore.edit { it.writeDisplay(uiScale = percent) }
+    }
+
+    suspend fun setScreenSize(percent: Int) {
+        dataStore.edit { it.writeDisplay(screenSize = percent) }
+    }
+
+    private fun MutablePreferences.writeDisplay(uiScale: Int? = null, screenSize: Int? = null) {
+        if (uiScale != null && uiScale in DisplaySettings.uiScales) this[SettingsKeys.UI_SCALE] = uiScale
+        if (screenSize != null && screenSize in DisplaySettings.screenSizes) this[SettingsKeys.SCREEN_SIZE] = screenSize
+    }
+
     suspend fun setLowEffects(enabled: Boolean) {
         dataStore.edit { it[SettingsKeys.LOW_EFFECTS] = enabled }
     }
@@ -226,6 +246,8 @@ class SettingsStore(
         youtubeAccountChannels: Map<String, List<String>>? = null,
         showToasts: Boolean = true,
         noticeFamilies: Set<NoticeFamily> = NoticeFamily.entries.toSet(),
+        uiScale: Int? = null,
+        screenSize: Int? = null,
     ) {
         dataStore.edit { prefs ->
             if (location == null) {
@@ -235,6 +257,7 @@ class SettingsStore(
             }
             prefs[SettingsKeys.TEMPERATURE_UNIT] = unit.name
             prefs[SettingsKeys.LOW_EFFECTS] = lowEffects
+            prefs.writeDisplay(uiScale, screenSize)
             prefs[SettingsKeys.APPS_ORDER] = appsOrder.name
             prefs.writePlexServer(plexServer)
             prefs.writeSteamIds(steamIds)

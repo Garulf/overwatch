@@ -29,6 +29,16 @@ private val fahrenheitCountries = setOf("US", "LR", "MM")
 fun defaultUnitFor(locale: Locale): TemperatureUnit =
     if (locale.country in fahrenheitCountries) TemperatureUnit.FAHRENHEIT else TemperatureUnit.CELSIUS
 
+data class DisplaySettings(
+    val uiScale: Int = 100,
+    val screenSize: Int = 100,
+) {
+    companion object {
+        val uiScales = (90..110 step 5).toList()
+        val screenSizes = (100 downTo 90 step 2).toList()
+    }
+}
+
 data class LauncherSettings(
     val location: GeoLocation?,
     val unit: TemperatureUnit,
@@ -45,6 +55,7 @@ data class LauncherSettings(
     val youtubeAccountChannels: Map<String, List<String>> = emptyMap(),
     val showToasts: Boolean = true,
     val noticeFamilies: Set<NoticeFamily> = NoticeFamily.entries.toSet(),
+    val display: DisplaySettings = DisplaySettings(),
 )
 
 fun GeoLocation.displayLabel(): String =

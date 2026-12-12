@@ -155,6 +155,20 @@ class BackupServiceTest {
     }
 
     @Test
+    fun absentOrUnsupportedDisplayOptionsLeaveTheTvSettingsAlone() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        val service = service(store, FakeAppPrefStore())
+        store.setUiScale(95)
+        store.setScreenSize(92)
+        val snapshot = service.snapshot(includeSecrets = false)
+        val expected = store.settings.first().display
+        service.apply(snapshot.copy(launcher = snapshot.launcher.copy(uiScale = null, screenSize = null)))
+        assertEquals(expected, store.settings.first().display)
+        service.apply(snapshot.copy(launcher = snapshot.launcher.copy(uiScale = 500, screenSize = 0)))
+        assertEquals(expected, store.settings.first().display)
+    }
+
+    @Test
     fun soundTogglesRoundTrip() = runBlocking {
         val store = settingsStore(dataStore(folder.root, "a"))
         val service = service(store, FakeAppPrefStore())
@@ -245,6 +259,8 @@ class BackupServiceTest {
         Pair(SettingsKeys.LOCATION_JSON, Json.encodeToString(GeoLocation.serializer(), chicago)),
         Pair(SettingsKeys.TEMPERATURE_UNIT, TemperatureUnit.CELSIUS.name),
         Pair(SettingsKeys.LOW_EFFECTS, true),
+        Pair(SettingsKeys.UI_SCALE, 105),
+        Pair(SettingsKeys.SCREEN_SIZE, 96),
         Pair(SettingsKeys.APPS_ORDER, AppOrder.MOST_USED.name),
         Pair(SettingsKeys.PLEX_SERVER_JSON, Json.encodeToString(PlexServerConfig.serializer(), server)),
         Pair(SettingsKeys.STEAM_IDS_JSON, Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), mapOf("owner" to steamId))),
@@ -933,6 +949,7 @@ private fun androidx.datastore.preferences.core.MutablePreferences.setAny(key: P
     when (value) {
         is String -> this[key as Preferences.Key<String>] = value
         is Boolean -> this[key as Preferences.Key<Boolean>] = value
+        is Int -> this[key as Preferences.Key<Int>] = value
         else -> error("add a sample type for ${key.name}")
     }
 }

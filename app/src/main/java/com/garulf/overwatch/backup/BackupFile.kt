@@ -39,6 +39,8 @@ data class LauncherSection(
     val navigationSounds: Boolean? = null,
     val showToasts: Boolean = true,
     val mutedNotices: List<String> = emptyList(),
+    val uiScale: Int? = null,
+    val screenSize: Int? = null,
 )
 
 @Serializable
