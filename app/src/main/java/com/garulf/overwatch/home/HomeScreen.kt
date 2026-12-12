@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.home.band.BAND_HEIGHT
 import com.garulf.overwatch.home.band.BandCardFocus
 import com.garulf.overwatch.home.band.LowerBand
 import com.garulf.overwatch.plex.PlexArt
@@ -78,10 +79,11 @@ import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
-private enum class FocusZone { SHELF, TOP_BAR, BAND }
+private enum class FocusZone { SHELF, TOP_BAR, BAND, APPS }
 
 private val SHELF_X = 27.dp
 private val HEADING_Y = 36.dp
@@ -91,6 +93,8 @@ private const val NOW_LINE_FADE_MS = 140
 private val BAND_Y = SHELF_Y + HomeShelf.height + 60.dp
 private val BAND_TOP_WHEN_SLID = TOP_BAR_HEIGHT + 30.dp
 private val BAND_SLIDE = BAND_Y - BAND_TOP_WHEN_SLID
+private val APPS_Y = BAND_Y + BAND_HEIGHT + 27.dp
+private const val APPS_ARM_DELAY_MS = 1_000L
 
 internal fun shelfAlpha(slideFraction: Float): Float = (1f - 2f * slideFraction).coerceIn(0f, 1f)
 private const val SLIDE_MS = 250
@@ -123,7 +127,10 @@ fun HomeScreen(
     val weatherFocus = remember { FocusRequester() }
     val bandPillFocus = remember { FocusRequester() }
     val bandCardFocus = remember { BandCardFocus() }
-    val inBand = zone == FocusZone.BAND
+    val appsFocus = remember { AppsFocus() }
+    var appsArmed by rememberSaveable { mutableStateOf(false) }
+    val appsDownFocus = remember { { if (appsArmed) appsFocus.destination() else null } }
+    val inBand = zone == FocusZone.BAND || zone == FocusZone.APPS
     val slide by animateDpAsState(
         targetValue = if (inBand) BAND_SLIDE else 0.dp,
         animationSpec = tween(SLIDE_MS, easing = FastOutSlowInEasing),
@@ -163,6 +170,16 @@ fun HomeScreen(
         if (shelf != null && !shelfReadyReported) {
             shelfReadyReported = true
             currentOnShelfReady()
+        }
+    }
+
+    LaunchedEffect(shelf != null, inBand) {
+        if (appsArmed) return@LaunchedEffect
+        if (inBand) {
+            appsArmed = true
+        } else if (shelf != null) {
+            delay(APPS_ARM_DELAY_MS)
+            appsArmed = true
         }
     }
 
@@ -210,6 +227,8 @@ fun HomeScreen(
                     val preferred = when {
                         opener != null -> opener.requestFocusIfAttached()
                         zone == FocusZone.TOP_BAR -> false
+                        zone == FocusZone.APPS ->
+                            appsFocus.requestFocus() || bandCardFocus.requestFocus() || bandPillFocus.requestFocusIfAttached()
                         zone == FocusZone.BAND -> bandCardFocus.requestFocus() || bandPillFocus.requestFocusIfAttached()
                         else -> capsuleFocus.requestFocusIfAttached()
                     }
@@ -270,9 +289,22 @@ fun HomeScreen(
                     upFocus = capsuleFocus,
                     onOpen = { card -> viewModel.open(card.target) },
                     isActive = { zone == FocusZone.BAND && !overlayOpenNow },
+                    downFocus = appsDownFocus,
                     modifier = Modifier
                         .offset(y = BAND_Y)
                         .onFocusChanged { if (it.hasFocus) zone = FocusZone.BAND },
+                )
+                AppsRow(
+                    apps = viewModel.appsRow,
+                    armed = appsArmed,
+                    imageLoader = imageLoader,
+                    focus = appsFocus,
+                    onUp = { bandCardFocus.requestFocus() || bandPillFocus.requestFocusIfAttached() },
+                    onOpenApp = { viewModel.openApp(it) },
+                    onOpenAllApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
+                    modifier = Modifier
+                        .offset(y = APPS_Y)
+                        .onFocusChanged { if (it.hasFocus) zone = FocusZone.APPS },
                 )
             }
         }
