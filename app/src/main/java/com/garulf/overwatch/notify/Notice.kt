@@ -34,6 +34,8 @@ data class OwnEvent(
     val key: String get() = "${family.name.lowercase()}:$subject"
 }
 
+fun Notice.isNewAt(now: Long): Boolean = firstSeenAt?.let { now - it < NEW_DOT_MS } ?: true
+
 fun interface NoticePoster {
     fun post(event: OwnEvent)
 

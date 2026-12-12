@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ import com.garulf.overwatch.home.bellIcon
 import com.garulf.overwatch.home.circle
 import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.home.stroke
+import com.garulf.overwatch.notify.Notice
 import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.ui.FOOTER_HEIGHT
 import com.garulf.overwatch.ui.LocalLowEffects
@@ -101,6 +103,9 @@ fun QuickAccessPanel(
     onOpenSettings: () -> Unit,
     onLaunchSettings: (Intent) -> Unit,
     now: () -> Long = System::currentTimeMillis,
+    notices: List<Notice> = emptyList(),
+    onNotificationsOpened: () -> Unit = {},
+    onOpenNotice: (Notice) -> Unit = {},
 ) {
     var tab by remember(initialTab) { mutableStateOf(initialTab) }
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
@@ -137,6 +142,12 @@ fun QuickAccessPanel(
                     onOpenSettings = onOpenSettings,
                     onLaunch = onLaunchSettings,
                     now = now,
+                    notifications = NotificationsBody(
+                        notices = notices,
+                        onOpened = onNotificationsOpened,
+                        onOpen = onOpenNotice,
+                        onEmptied = { tabRequesters.getValue(QuickTab.NOTIFICATIONS).requestFocus() },
+                    ),
                     modifier = Modifier.focusRequester(bodyRequester),
                 )
             }
@@ -249,6 +260,7 @@ private fun TabBody(
     onOpenSettings: () -> Unit,
     onLaunch: (Intent) -> Unit,
     now: () -> Long,
+    notifications: NotificationsBody,
     modifier: Modifier,
 ) {
     val skipMotion = LocalLowEffects.current
@@ -272,7 +284,11 @@ private fun TabBody(
                 modifier = Modifier.padding(start = 12.dp, top = 4.5.dp, bottom = 12.dp),
             )
             when (shown) {
-                QuickTab.NOTIFICATIONS -> NotificationsTab()
+                QuickTab.NOTIFICATIONS -> {
+                    val openedAt = remember { now() }
+                    LaunchedEffect(Unit) { notifications.onOpened() }
+                    NotificationsTab(notifications.notices, openedAt, notifications.onOpen, onEmptied = notifications.onEmptied)
+                }
                 QuickTab.QUICK_SETTINGS -> QuickSettingsTab(lowEffects, onLowEffects, onLaunch)
                 QuickTab.WEATHER -> WeatherTab(weather, now(), onOpenSettings)
             }
@@ -288,6 +304,13 @@ private fun AnimatedContentTransitionScope<QuickTab>.tabSwitch(): ContentTransfo
         slideOutVertically(tween(SWITCH_OUT_MS, easing = SwitchOutEasing)) { (-direction * SWITCH_OUT_SHIFT * it).toInt() }
     return enter togetherWith exit using null
 }
+
+private class NotificationsBody(
+    val notices: List<Notice>,
+    val onOpened: () -> Unit,
+    val onOpen: (Notice) -> Unit,
+    val onEmptied: () -> Unit,
+)
 
 internal fun QuickTab.title() = when (this) {
     QuickTab.NOTIFICATIONS -> "Notifications"

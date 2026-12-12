@@ -32,6 +32,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -57,6 +60,9 @@ import kotlinx.coroutines.launch
 
 val TOP_BAR_HEIGHT = 30.dp
 const val TOP_BAR_TAG = "top-bar"
+const val BELL_BADGE_TAG = "bell-badge"
+private const val BADGE_MAX = 9
+private val BADGE_PADDING = 6.dp
 private val ITEM_PADDING = 7.5.dp
 internal val OVERSCAN_END_INSET = 12.dp
 private val GLYPH_SIZE = 18.dp
@@ -85,6 +91,7 @@ fun TopBar(
     modifier: Modifier = Modifier,
     profileFocus: FocusRequester = remember { FocusRequester() },
     focusable: Boolean = true,
+    badgeCount: Int = 0,
 ) {
     val down = Modifier.focusProperties {
         this.down = downFocus
@@ -111,7 +118,10 @@ fun TopBar(
             }
         TopBarItem(onClick = onSearch, modifier = search) { focused -> Glyph(searchIcon, focused, "Search") }
         TopBarItem(onClick = onNotifications, modifier = down.focusRequester(notificationsFocus)) { focused ->
-            Glyph(bellIcon, focused, "Notifications", BELL_SIZE)
+            Box {
+                Glyph(bellIcon, focused, "Notifications", BELL_SIZE)
+                if (badgeCount > 0) NoticeBadge(badgeCount, Modifier.align(Alignment.TopEnd))
+            }
         }
         Box(Modifier.fillMaxHeight().padding(horizontal = ITEM_PADDING), contentAlignment = Alignment.Center) {
             Glyph(networkIcon(network), focused = false)
@@ -120,6 +130,27 @@ fun TopBar(
         Clock(now, Modifier.padding(end = if (profile == null) ITEM_PADDING else 0.dp))
         if (profile != null) Avatar(profile, onProfiles, down.focusRequester(profileFocus))
     }
+}
+
+@Composable
+private fun NoticeBadge(count: Int, modifier: Modifier) {
+    Text(
+        text = if (count > BADGE_MAX) "$BADGE_MAX+" else count.toString(),
+        color = Color.White,
+        fontSize = 9.sp,
+        lineHeight = 11.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier
+            .centredOnCorner()
+            .testTag(BELL_BADGE_TAG)
+            .background(OverwatchColors.Accent, RoundedCornerShape(percent = 50))
+            .padding(horizontal = BADGE_PADDING),
+    )
+}
+
+private fun Modifier.centredOnCorner(): Modifier = layout { measurable, _ ->
+    val placeable = measurable.measure(Constraints())
+    layout(0, 0) { placeable.place(-placeable.width / 2, -placeable.height / 2) }
 }
 
 @Composable

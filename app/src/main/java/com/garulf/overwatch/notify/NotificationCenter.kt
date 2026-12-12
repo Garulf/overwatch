@@ -89,10 +89,7 @@ class NotificationCenter(
         }
     }
 
-    fun isNew(notice: Notice, now: Long): Boolean {
-        val seenAt = notice.firstSeenAt ?: return true
-        return now - seenAt < NEW_DOT_MS
-    }
+    fun isNew(notice: Notice, now: Long): Boolean = notice.isNewAt(now)
 
     private suspend fun reloadOwn(): List<Notice> {
         dao.deleteSeenAtOrBefore(clock() - OWN_EVENT_EXPIRY_MS)

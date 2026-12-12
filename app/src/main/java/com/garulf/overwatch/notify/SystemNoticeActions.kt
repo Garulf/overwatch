@@ -6,6 +6,8 @@ import android.content.Context
 import android.os.Build
 import android.os.Bundle
 
+const val NOTICE_GONE_MESSAGE = "That notification can't be opened anymore."
+
 enum class OpenResult { OPENED, GONE, NO_ACTION }
 
 private class Action(val intent: PendingIntent, val autoCancel: Boolean)

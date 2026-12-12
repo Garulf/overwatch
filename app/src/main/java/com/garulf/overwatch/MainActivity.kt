@@ -23,6 +23,11 @@ import com.garulf.overwatch.power.PowerController
 import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.QuickAccessPanel
 import com.garulf.overwatch.shell.MenuItem
+import com.garulf.overwatch.notify.NOTICE_GONE_MESSAGE
+import com.garulf.overwatch.notify.Notice
+import com.garulf.overwatch.notify.NoticeTarget
+import com.garulf.overwatch.notify.OpenResult
+import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -232,6 +237,7 @@ class MainActivity : ComponentActivity() {
         val openHousehold = remember(shell) { { shell.dispatch(ShellEvent.Choose(MenuItem.HOUSEHOLD)) } }
         val message by settingsMessage.text.collectAsStateWithLifecycle()
         val shellState by shell.state.collectAsStateWithLifecycle()
+        val unseenNotices by container.notificationCenter.unseenCount.collectAsStateWithLifecycle()
         LaunchedEffect(shellState.pages) { pageStores.retain(shellState.pages) }
         Box(Modifier.fillMaxSize()) {
             ShellScreen(
@@ -250,6 +256,7 @@ class MainActivity : ComponentActivity() {
                             onShelfReady()
                             pickerViewModel.homeReady()
                         },
+                        noticeCount = unseenNotices,
                     )
                 },
                 apps = { overlayOpen ->
@@ -264,6 +271,7 @@ class MainActivity : ComponentActivity() {
                 quickAccess = { tab ->
                     val weather by container.weatherRepository.state.collectAsStateWithLifecycle()
                     val lowEffects by shell.lowEffects.collectAsStateWithLifecycle()
+                    val notices by container.notificationCenter.notices.collectAsStateWithLifecycle()
                     QuickAccessPanel(
                         onLaunchSettings = ::openSettings,
                         initialTab = tab,
@@ -271,6 +279,9 @@ class MainActivity : ComponentActivity() {
                         lowEffects = lowEffects,
                         onLowEffects = { enabled -> lifecycleScope.launch { container.settingsStore.setLowEffects(enabled) } },
                         onOpenSettings = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
+                        notices = notices,
+                        onNotificationsOpened = { lifecycleScope.launch { container.notificationCenter.markAllSeen() } },
+                        onOpenNotice = { openNotice(profile, it) },
                     )
                 },
                 search = {
@@ -493,6 +504,36 @@ class MainActivity : ComponentActivity() {
         pendingSettingsCategory = category
         settingsRequests++
         viewModel.dispatch(ShellEvent.Choose(MenuItem.SETTINGS))
+    }
+
+    private fun openNotice(profile: ProfileId, notice: Notice) {
+        when (val target = notice.target) {
+            is NoticeTarget.SystemIntent -> openSystemNotice(target.key)
+            is NoticeTarget.OpenApp -> openApp(profile, target.packageName)
+            NoticeTarget.Games -> viewModel.dispatch(ShellEvent.Choose(MenuItem.GAMES))
+            NoticeTarget.Backup -> openSettingsCategory(SettingsCategory.BACKUP)
+        }
+    }
+
+    private fun openSystemNotice(key: String) {
+        when (container.systemNoticeActions.open(key, this)) {
+            OpenResult.OPENED -> viewModel.dispatch(ShellEvent.Back)
+            OpenResult.GONE -> {
+                settingsMessage.show(NOTICE_GONE_MESSAGE)
+                container.notificationCenter.onSystemRemoved(key)
+            }
+            OpenResult.NO_ACTION -> Unit
+        }
+    }
+
+    private fun openApp(profile: ProfileId, packageName: String) {
+        viewModel.dispatch(ShellEvent.Back)
+        val app = container.appRepository.apps.value?.firstOrNull { it.packageName == packageName }
+        if (app == null) {
+            PackageManagerIntentStarter(this).start(packageName)
+            return
+        }
+        lifecycleScope.launch { container.appLauncher.launch(app, profile) }
     }
 
     private fun openSettings(intent: Intent) {
