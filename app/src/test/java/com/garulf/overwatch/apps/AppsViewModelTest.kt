@@ -81,6 +81,20 @@ class AppsViewModelTest {
     }
 
     @Test
+    fun aRestoredOrderShowsAfterTheChoiceWentBackToTheStoredOrder() = runTest {
+        val vm = subscribed(viewModel())
+        vm.setOrder(AppOrder.MOST_USED)
+        advanceTimeBy(ORDER_SAVE_DEBOUNCE_MS / 2)
+        vm.setOrder(AppOrder.A_TO_Z)
+        advanceTimeBy(ORDER_SAVE_DEBOUNCE_MS + 1)
+        runCurrent()
+
+        storedOrder.value = AppOrder.MOST_USED
+        runCurrent()
+        assertEquals(AppOrder.MOST_USED, vm.order.value)
+    }
+
+    @Test
     fun orderPersists() = runTest {
         val vm = subscribed(viewModel())
         assertEquals(AppOrder.A_TO_Z, vm.order.value)

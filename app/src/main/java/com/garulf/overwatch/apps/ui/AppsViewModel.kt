@@ -43,11 +43,15 @@ class AppsViewModel(
     private val transientMessage = TransientMessage(viewModelScope)
 
     private val chosenOrder = MutableStateFlow<AppOrder?>(null)
+    private var latestStored: AppOrder? = null
     private var saveJob: Job? = null
 
     init {
         viewModelScope.launch {
-            storedOrder.collect { stored -> if (stored == chosenOrder.value) chosenOrder.value = null }
+            storedOrder.collect { stored ->
+                latestStored = stored
+                if (stored == chosenOrder.value) chosenOrder.value = null
+            }
         }
     }
 
@@ -66,7 +70,7 @@ class AppsViewModel(
     val message: StateFlow<String?> = transientMessage.text
 
     fun setOrder(order: AppOrder) {
-        chosenOrder.value = order
+        chosenOrder.value = order.takeUnless { it == latestStored }
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(ORDER_SAVE_DEBOUNCE_MS)
