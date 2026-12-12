@@ -62,12 +62,14 @@ class ProfileEraserTest {
         secrets = secrets,
         session = session,
         pruneYouTube = { calls += "youtube.prune(${settings.settings.first().youtubeChannels.keys})" },
+        signOutOfYouTube = { id -> calls += "youtube.signOut(${id.value})" },
     )
 
     @Test
     fun eraseClearsEveryStore() = runBlocking {
         settings.setSteamId(kid, "76561198000000001")
         settings.updateYouTubeChannels(kid) { listOf("UC0000000000000000000001") }
+        settings.setYouTubeAccountChannels(kid, listOf("UC0000000000000000000002"))
         secrets.updatePlexProfileTokens { mapOf(kid.value to PlexProfileTokens("test-uuid-2", "test-user-token")) }
         session.setFailures(kid, PinFailures(5, 1_000))
 
@@ -82,12 +84,14 @@ class ProfileEraserTest {
                 "plex.deleteProfile(p00000001)",
                 "steam.clearProfile(p00000001)",
                 "transaction.end",
+                "youtube.signOut(p00000001)",
                 "youtube.prune([])",
             ),
             calls,
         )
         assertTrue(settings.settings.first().steamIds.isEmpty())
         assertTrue(settings.settings.first().youtubeChannels.isEmpty())
+        assertTrue(settings.settings.first().youtubeAccountChannels.isEmpty())
         assertTrue(secrets.plexProfileTokens.first().isEmpty())
         assertNull(session.failures(kid))
     }

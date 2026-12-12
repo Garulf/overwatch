@@ -44,6 +44,7 @@ data class ChannelInfo(
     val lastAttemptAt: Long?,
     val lastSuccessAt: Long?,
     val failing: Boolean,
+    val synced: Boolean = false,
 )
 
 data class AddResult(val added: Int, val alreadyThere: Int, val overLimit: Int)
@@ -71,8 +72,11 @@ class YouTubeRepository(
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
     private val parallelism: Int = 4,
+    accountChannels: Flow<Map<String, List<String>>> = flowOf(emptyMap()),
+    private val setAccountChannels: suspend (ProfileId, List<String>) -> Unit = { _, _ -> },
 ) : YouTubeLibrary {
     private val refreshLock = Mutex()
+    private val listed: Flow<Map<String, List<String>>> = combine(channels, accountChannels, ::mergeChannelLists)
 
     override fun status(profile: ProfileId): Flow<YouTubeStatus> =
         idsOf(profile).flatMapLatest { ids ->
@@ -80,7 +84,10 @@ class YouTubeRepository(
         }.distinctUntilChanged().flowOn(io)
 
     private fun idsOf(profile: ProfileId): Flow<List<String>> =
-        channels.map { it[profile.value].orEmpty() }.distinctUntilChanged()
+        listed.map { it[profile.value].orEmpty() }.distinctUntilChanged()
+
+    private fun manualIdsOf(profile: ProfileId): Flow<Set<String>> =
+        channels.map { it[profile.value].orEmpty().toSet() }.distinctUntilChanged()
 
     override fun videos(profile: ProfileId): Flow<List<YouTubeVideo>?> =
         idsOf(profile).flatMapLatest { ids ->
@@ -94,13 +101,13 @@ class YouTubeRepository(
         }.distinctUntilChanged().flowOn(io)
 
     override fun channels(profile: ProfileId): Flow<List<ChannelInfo>> =
-        idsOf(profile).flatMapLatest { ids ->
+        combine(idsOf(profile), manualIdsOf(profile), ::Pair).flatMapLatest { (ids, manual) ->
             if (ids.isEmpty()) {
                 flowOf(emptyList())
             } else {
                 dao.observeChannels(ids).map { rows ->
                     val byId = rows.associateBy { it.channelId }
-                    ids.map { id -> byId[id].toInfo(id) }
+                    ids.map { id -> byId[id].toInfo(id, synced = id !in manual) }
                 }
             }
         }.distinctUntilChanged().flowOn(io)
@@ -114,8 +121,8 @@ class YouTubeRepository(
     private suspend fun refreshIds(maxAgeMs: Long, select: (Map<String, List<String>>) -> List<String>): YouTubeStatus =
         refreshLock.withLock {
             withContext(io) {
-                refreshLocked(select(channels.first()), maxAgeMs)
-                val ids = select(channels.first())
+                refreshLocked(select(listed.first()), maxAgeMs)
+                val ids = select(listed.first())
                 youtubeStatusOf(ids, dao.channels(ids))
             }
         }
@@ -145,7 +152,7 @@ class YouTubeRepository(
     }
 
     private suspend fun prune() {
-        dao.pruneExcept(channels.first().values.flatten().distinct())
+        dao.pruneExcept(listed.first().values.flatten().distinct())
     }
 
     override suspend fun addChannels(profile: ProfileId, seeds: List<ChannelSeed>): AddResult {
@@ -184,6 +191,14 @@ class YouTubeRepository(
         }
     }
 
+    suspend fun replaceAccountChannels(profile: ProfileId, seeds: List<ChannelSeed>) {
+        val kept = seeds.distinctBy { it.id }.take(MAX_CHANNELS)
+        setAccountChannels(profile, kept.map { it.id.value })
+        dao.seedTitles(kept.filter { it.title != null }.map { YouTubeChannelEntity(it.id.value, it.title, null, null, false) })
+        pruneUnlisted()
+        scope.launch { refreshQuietly(profile) }
+    }
+
     override suspend fun removeChannel(profile: ProfileId, id: ChannelId) {
         updateChannels(profile) { it - id.value }
         prune()
@@ -196,8 +211,13 @@ class YouTubeRepository(
 
 private fun YouTubeVideoRow.toVideo() = YouTubeVideo(videoId, ChannelId(channelId), channelTitle, title, publishedAt)
 
-private fun YouTubeChannelEntity?.toInfo(id: String) =
-    ChannelInfo(ChannelId(id), this?.title, this?.lastAttemptAt, this?.lastSuccessAt, this?.failing ?: false)
+private fun YouTubeChannelEntity?.toInfo(id: String, synced: Boolean) =
+    ChannelInfo(ChannelId(id), this?.title, this?.lastAttemptAt, this?.lastSuccessAt, this?.failing ?: false, synced)
+
+internal fun mergeChannelLists(manual: Map<String, List<String>>, account: Map<String, List<String>>): Map<String, List<String>> =
+    (manual.keys + account.keys).associateWith { profile ->
+        (manual[profile].orEmpty() + account[profile].orEmpty()).distinct().take(MAX_CHANNELS)
+    }.filterValues { it.isNotEmpty() }
 
 internal fun youtubeStatusOf(ids: List<String>, rows: List<YouTubeChannelEntity>): YouTubeStatus {
     if (ids.isEmpty()) return YouTubeStatus.NotSetUp

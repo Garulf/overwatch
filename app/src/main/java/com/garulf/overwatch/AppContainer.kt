@@ -124,6 +124,12 @@ import com.garulf.overwatch.youtube.YouTubeFeedClient
 import com.garulf.overwatch.youtube.youtubeHttpClient
 import com.garulf.overwatch.youtube.YouTubeRefreshWorker
 import com.garulf.overwatch.youtube.YouTubeRepository
+import com.garulf.overwatch.youtube.YouTubeSubscriptionSync
+import com.garulf.overwatch.youtube.YouTubeSubscriptionsWorker
+import com.garulf.overwatch.youtube.api.YouTubeDataClient
+import com.garulf.overwatch.youtube.oauth.GoogleDeviceAuth
+import com.garulf.overwatch.youtube.oauth.YouTubeAuth
+import com.garulf.overwatch.youtube.oauth.YouTubeSignIn
 import com.garulf.overwatch.youtube.play.AndroidVideoStarter
 import com.garulf.overwatch.youtube.play.VideoLauncher
 import com.garulf.overwatch.youtube.ui.YouTubeViewModel
@@ -483,6 +489,46 @@ class AppContainer(val context: Context) {
             clock = System::currentTimeMillis,
             scope = applicationScope,
             io = Dispatchers.IO,
+            accountChannels = settingsStore.settings.map { it.youtubeAccountChannels }.distinctUntilChanged(),
+            setAccountChannels = settingsStore::setYouTubeAccountChannels,
+        )
+    }
+
+    private val googleAuth by lazy { GoogleDeviceAuth(http = { youtubeHttp }) }
+
+    private val youtubeData by lazy { YouTubeDataClient(http = { youtubeHttp }) }
+
+    val youtubeAuth by lazy {
+        YouTubeAuth(
+            api = googleAuth,
+            client = secretStore.youtubeClient,
+            accounts = secretStore.youtubeAccounts,
+            updateAccounts = secretStore::updateYouTubeAccounts,
+            clock = System::currentTimeMillis,
+        )
+    }
+
+    val youtubeSubscriptionSync by lazy {
+        YouTubeSubscriptionSync(
+            auth = youtubeAuth,
+            data = youtubeData,
+            accounts = secretStore.youtubeAccounts,
+            save = youtubeRepository::replaceAccountChannels,
+            clock = System::currentTimeMillis,
+        )
+    }
+
+    val youtubeSignIn by lazy {
+        YouTubeSignIn(
+            api = googleAuth,
+            client = secretStore.youtubeClient,
+            channelTitle = youtubeData::myChannelTitle,
+            onSignedIn = { profile, grant, title ->
+                youtubeAuth.signedIn(profile, grant, title)
+                launchYouTubeAction("sync YouTube subscriptions") { youtubeSubscriptionSync.sync(profile) }
+            },
+            clock = System::currentTimeMillis,
+            scope = applicationScope,
         )
     }
 
@@ -498,6 +544,7 @@ class AppContainer(val context: Context) {
             secrets = secretStore,
             session = profileSession,
             pruneYouTube = youtubeRepository::pruneUnlisted,
+            signOutOfYouTube = { id -> launchYouTubeAction("sign the profile out of YouTube") { youtubeAuth.signOut(id) } },
         )
     }
 
@@ -666,6 +713,7 @@ class AppContainer(val context: Context) {
             PlexRefreshWorker.enqueue(context)
             SteamRefreshWorker.enqueue(context)
             YouTubeRefreshWorker.enqueue(context)
+            YouTubeSubscriptionsWorker.enqueue(context)
         }
     }
 

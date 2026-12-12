@@ -23,6 +23,7 @@ class RoomProfileEraser(
     private val secrets: SecretStore,
     private val session: ProfileSession,
     private val pruneYouTube: suspend () -> Unit,
+    private val signOutOfYouTube: suspend (ProfileId) -> Unit,
 ) : ProfileEraser {
     override suspend fun erase(id: ProfileId) {
         require(!id.isOwner) { "The owner cannot be erased" }
@@ -36,6 +37,7 @@ class RoomProfileEraser(
         settings.forgetProfile(id)
         secrets.updatePlexProfileTokens { it - id.value }
         session.forget(id)
+        signOutOfYouTube(id)
         pruneYouTube()
     }
 }

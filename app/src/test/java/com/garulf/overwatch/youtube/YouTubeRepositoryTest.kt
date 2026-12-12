@@ -75,6 +75,7 @@ class YouTubeRepositoryTest {
         val api: FakeApi,
         val dao: InMemoryYouTubeDao,
         val lists: MutableStateFlow<Map<String, List<String>>>,
+        val accountLists: MutableStateFlow<Map<String, List<String>>>,
         val repository: YouTubeRepository,
         val clock: () -> Long,
         val setNow: (Long) -> Unit,
@@ -85,9 +86,11 @@ class YouTubeRepositoryTest {
         dao: InMemoryYouTubeDao = InMemoryYouTubeDao(),
         api: FakeApi = FakeApi(),
         io: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
+        account: Map<String, List<String>> = emptyMap(),
     ): Harness {
         var now = start
         val lists = MutableStateFlow(initial)
+        val accountLists = MutableStateFlow(account)
         val repository = YouTubeRepository(
             channels = lists,
             updateChannels = { id, transform ->
@@ -101,9 +104,13 @@ class YouTubeRepositoryTest {
             clock = { now },
             scope = backgroundScope,
             io = io,
+            accountChannels = accountLists,
+            setAccountChannels = { id, ids ->
+                accountLists.update { all -> if (ids.isEmpty()) all - id.value else all + (id.value to ids) }
+            },
         )
         runCurrent()
-        return Harness(api, dao, lists, repository, { now }, { now = it })
+        return Harness(api, dao, lists, accountLists, repository, { now }, { now = it })
     }
 
     private val second = ProfileId("p00000001")
@@ -577,5 +584,81 @@ class YouTubeRepositoryTest {
         h.lists.value = mapOf(profile.value to listOf(c3))
         runCurrent()
         assertEquals(YouTubeStatus.Loading, h.repository.status(profile).first())
+    }
+
+    private fun numbered(n: Int) = "UC" + n.toString().padStart(22, '0')
+
+    @Test
+    fun accountChannelsJoinTheManualOnesWithoutDuplicates() = runTest {
+        val h = harness(initial = mapOf(profile.value to listOf(c1, c2)), account = mapOf(profile.value to listOf(c2, c3)))
+        val seen = mutableListOf<List<ChannelInfo>>()
+        backgroundScope.launch { h.repository.channels(profile).collect { seen += it } }
+        runCurrent()
+        assertEquals(listOf(c1, c2, c3), seen.last().map { it.id.value })
+        assertEquals(listOf(false, false, true), seen.last().map { it.synced })
+        h.repository.refresh(profile, 0)
+        assertEquals(1, h.api.callsFor(c3))
+    }
+
+    @Test
+    fun accountChannelsArePerProfile() = runTest {
+        val h = harness(initial = emptyMap(), account = mapOf(second.value to listOf(c3)))
+        assertEquals(YouTubeStatus.NotSetUp, h.repository.status(profile).first())
+        h.repository.refresh(second, 0)
+        assertEquals(1, h.api.callsFor(c3))
+        assertEquals(YouTubeStatus.Ready(0), h.repository.status(second).first())
+    }
+
+    @Test
+    fun mergedListKeepsEveryManualChannelWithinTheCap() = runTest {
+        val manual = listOf(c1, c2)
+        val synced = (100..399).map(::numbered)
+        val h = harness(initial = mapOf(profile.value to manual), account = mapOf(profile.value to synced))
+        val ids = h.repository.channels(profile).first().map { it.id.value }
+        assertEquals(MAX_CHANNELS, ids.size)
+        assertEquals(manual + synced.take(MAX_CHANNELS - 2), ids)
+    }
+
+    @Test
+    fun replacingAccountChannelsDropsUnsubscribedOnesButKeepsManualOnes() = runTest {
+        val dao = InMemoryYouTubeDao().apply {
+            seedChannel(channelRow(c1, start))
+            seedChannel(channelRow(c3, start))
+            seedVideo(video("v0000000001", c1))
+            seedVideo(video("v0000000003", c3))
+        }
+        val h = harness(initial = mapOf(profile.value to listOf(c1)), dao = dao, account = mapOf(profile.value to listOf(c1, c3)))
+        h.repository.replaceAccountChannels(profile, listOf(ChannelSeed(ChannelId(c2), "Two")))
+        runCurrent()
+        assertEquals(listOf(c2), h.accountLists.value[profile.value])
+        assertEquals(listOf(c1), h.lists.value[profile.value])
+        assertEquals(listOf(c1, c2), h.repository.channels(profile).first().map { it.id.value })
+        assertEquals(setOf("v0000000001"), dao.storedVideoIds())
+        assertEquals("Two", dao.storedChannel(c2)?.title)
+        assertEquals(1, h.api.callsFor(c2))
+    }
+
+    @Test
+    fun replacingAccountChannelsCapsAt200() = runTest {
+        val h = harness(initial = emptyMap())
+        h.repository.replaceAccountChannels(profile, (1..250).map { ChannelSeed(ChannelId(numbered(it)), null) })
+        assertEquals(MAX_CHANNELS, h.accountLists.value[profile.value]?.size)
+    }
+
+    @Test
+    fun removingAManualChannelThatIsAlsoSyncedKeepsIt() = runTest {
+        val h = harness(initial = mapOf(profile.value to listOf(c1)), account = mapOf(profile.value to listOf(c1)))
+        h.repository.removeChannel(profile, ChannelId(c1))
+        val info = h.repository.channels(profile).first().single()
+        assertEquals(c1, info.id.value)
+        assertTrue(info.synced)
+    }
+
+    @Test
+    fun emptyAccountListLeavesOnlyManualChannels() = runTest {
+        val h = harness(initial = mapOf(profile.value to listOf(c1)), account = mapOf(profile.value to listOf(c2)))
+        h.repository.replaceAccountChannels(profile, emptyList())
+        assertEquals(listOf(c1), h.repository.channels(profile).first().map { it.id.value })
+        assertNull(h.accountLists.value[profile.value])
     }
 }
