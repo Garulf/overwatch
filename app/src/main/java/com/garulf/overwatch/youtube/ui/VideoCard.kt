@@ -16,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -35,6 +34,7 @@ import com.garulf.overwatch.youtube.YouTubeThumb
 
 private const val ART_ASPECT = 16f / 9f
 private val PANEL_HEIGHT = 46.dp
+private val RING_CLEARANCE = 9.dp
 
 fun videoTag(videoId: String) = "video-$videoId"
 
@@ -66,7 +66,7 @@ fun VideoCard(
             color = OverwatchColors.Muted,
             fontSize = 9.sp,
             maxLines = 1,
-            modifier = Modifier.padding(bottom = 6.dp),
+            modifier = Modifier.padding(bottom = RING_CLEARANCE),
         )
         VideoThumb(
             videoId = video.videoId,
@@ -76,12 +76,12 @@ fun VideoCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(ART_ASPECT)
-                .zIndex(if (focused) 1f else 0f)
                 .capsuleScale(focus)
                 .capsuleDecor(focus, focused, glow),
         )
         Column(
             Modifier
+                .padding(top = RING_CLEARANCE)
                 .fillMaxWidth()
                 .height(PANEL_HEIGHT)
                 .background(OverwatchColors.PageTop)
