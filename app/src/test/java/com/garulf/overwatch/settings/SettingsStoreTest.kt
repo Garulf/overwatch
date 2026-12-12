@@ -250,7 +250,7 @@ class SettingsStoreTest {
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertTrue(SettingsKeys.all.size == 10)
+        assertTrue(SettingsKeys.all.size == 12)
     }
 
     @Test
