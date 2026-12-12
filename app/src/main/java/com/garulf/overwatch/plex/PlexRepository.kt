@@ -25,6 +25,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
 
 sealed interface PlexStatus {
     data object Loading : PlexStatus
@@ -301,14 +302,12 @@ class PlexRepository(
 
     override suspend fun related(ratingKey: String, profile: ProfileId): List<RelatedRow> {
         relatedMemo.get(profile.value, ratingKey)?.let { return it }
-        val fetched = withTimeoutOrNull(RELATED_TIMEOUT_MS) {
-            withServer(profile) { api ->
-                val hubs = pickRelatedHubs(api.relatedHubs(ratingKey)).map { hub -> hub.withItems(api) }
-                relatedRows(hubs, ratingKey)
-            }
+        val rows = enrich(profile) { api ->
+            val hubs = pickRelatedHubs(api.relatedHubs(ratingKey)).map { hub -> hub.withItems(api) }
+            relatedRows(hubs, ratingKey)
         } ?: return emptyList()
-        relatedMemo.put(profile.value, ratingKey, fetched.value)
-        return fetched.value
+        relatedMemo.put(profile.value, ratingKey, rows)
+        return rows
     }
 
     private suspend fun PlexHub.withItems(api: PlexServerApi): PlexHub {
@@ -324,9 +323,36 @@ class PlexRepository(
         val id = collection.id ?: return emptyList()
         val memoKey = "$sectionKey/$id/${kind.apiType}"
         collectionMemo.get(profile.value, memoKey)?.let { return it }
-        val fetched = withServer(profile) { it.sectionFiltered(sectionKey, "collection=$id", kind) } ?: return emptyList()
-        collectionMemo.put(profile.value, memoKey, fetched.value)
-        return fetched.value
+        val items = enrich(profile) { it.sectionFiltered(sectionKey, "collection=$id", kind) } ?: return emptyList()
+        collectionMemo.put(profile.value, memoKey, items)
+        return items
+    }
+
+    /**
+     * Optional page rows: one [RELATED_TIMEOUT_MS] budget over the known server and token, and no failure
+     * here may reprobe, rediscover, start a reconnect cooldown or change [status].
+     */
+    private suspend fun <T> enrich(profile: ProfileId, block: suspend (PlexServerApi) -> T): T? {
+        val current = account.first() ?: return null
+        if (!current.isLinked(profile) || profile.value in flagged.value || current.secrets == rejected) return null
+        val uri = mutableServerUri.value ?: current.server.preferredUri ?: return null
+        val token = current.tokenFor(profile) ?: knownDerivedToken(profile, current) ?: return null
+        return withTimeoutOrNull(RELATED_TIMEOUT_MS) {
+            try {
+                withContext(io) { block(serverFor(uri, token)) }
+            } catch (e: IOException) {
+                null
+            } catch (e: SerializationException) {
+                null
+            } catch (e: IllegalArgumentException) {
+                null
+            }
+        }
+    }
+
+    private fun knownDerivedToken(profile: ProfileId, current: PlexAccount): String? {
+        val userToken = current.userTokenFor(profile) ?: return null
+        return synchronized(derivedTokens) { derivedTokens[profile.value] }?.takeIf { it.first == userToken }?.second
     }
 
     override suspend fun setWatched(item: PlexItem, watched: Boolean, profile: ProfileId): Boolean {

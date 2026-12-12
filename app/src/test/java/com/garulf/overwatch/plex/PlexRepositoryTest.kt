@@ -18,6 +18,12 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -68,6 +74,7 @@ class PlexRepositoryTest {
         var filtered = mapOf<String, List<PlexItem>>()
         var relatedCalls = 0
         var relatedDelayMs = 0L
+        var enrichmentFailure: IOException? = null
 
         fun server(uri: String, token: String = "") = object : PlexServerApi {
             private fun guard() {
@@ -92,12 +99,14 @@ class PlexRepositoryTest {
             override suspend fun relatedHubs(ratingKey: String, count: Int): List<PlexHub> {
                 guard()
                 relatedCalls++
+                enrichmentFailure?.let { throw it }
                 if (relatedDelayMs > 0) kotlinx.coroutines.delay(relatedDelayMs)
                 return related[ratingKey].orEmpty()
             }
             override suspend fun hubItems(key: String): List<PlexItem> { guard(); return hubItems[key].orEmpty() }
             override suspend fun sectionFiltered(sectionKey: String, filter: String, kind: PlexKind): List<PlexItem> {
                 guard()
+                enrichmentFailure?.let { throw it }
                 return filtered["$sectionKey?$filter"].orEmpty()
             }
         }
@@ -967,6 +976,60 @@ class PlexRepositoryTest {
         val h = harness(signedIn())
         h.env.failure = IOException("down")
         assertTrue(h.repository.related("7", profile).isEmpty())
+    }
+
+    @Test
+    fun failingRelatedCallsLeaveTheConnectionAlone() = runTest {
+        val h = harness(signedIn())
+        h.env.details = mapOf("7" to PlexDetail(plexItem("7"), 1, emptyList(), 1, null))
+        h.repository.refreshItem("7", profile)
+        runCurrent()
+        assertEquals(PlexStatus.Ready, h.repository.status.value)
+        val probes = h.env.probed.size
+        val resources = h.env.resourcesCalls
+        val failures = listOf(
+            IOException("Plex server returned 500"),
+            IOException("Plex server sent an unreadable response"),
+            PlexUnauthorizedException(),
+        )
+        failures.forEach { failure ->
+            h.env.enrichmentFailure = failure
+            assertTrue(h.repository.related("7", profile).isEmpty())
+            assertTrue(h.repository.collection("1", PlexTag("44", "Zoolander"), PlexKind.MOVIE, profile).isEmpty())
+            runCurrent()
+            assertEquals(PlexStatus.Ready, h.repository.status.value)
+        }
+        assertEquals(probes, h.env.probed.size)
+        assertEquals(resources, h.env.resourcesCalls)
+        assertTrue(h.repository.refreshItem("7", profile) is ItemRefresh.Ok)
+    }
+
+    @Test
+    fun relatedRowsGiveUpOnAServerThatStallsInsideTheBudget() = runTest {
+        val stalled = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) =
+                    MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+            }
+            start()
+        }
+        try {
+            val repository = repositoryOver(
+                MutableStateFlow(signedIn()),
+                Env().apply { reachable += lan },
+                InMemoryPlexCache(),
+                serverFor = { _, token ->
+                    PlexServerClient(OkHttpClient(), stalled.url("/").toString().trimEnd('/'), token, { PlexHeaders("id", "1", "14", "TV") })
+                },
+            )
+            val started = System.nanoTime()
+            assertTrue(repository.related("7", profile).isEmpty())
+            assertTrue(repository.collection("1", PlexTag("44", "Zoolander"), PlexKind.MOVIE, profile).isEmpty())
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000
+            assertTrue("took $elapsedMs ms", elapsedMs < 3_000)
+        } finally {
+            stalled.shutdown()
+        }
     }
 
     @Test

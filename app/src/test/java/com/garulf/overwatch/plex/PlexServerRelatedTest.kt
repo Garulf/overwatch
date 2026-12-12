@@ -47,6 +47,16 @@ class PlexServerRelatedTest {
     private fun path(request: RecordedRequest) = request.requestUrl!!.encodedPath
 
     @Test
+    fun cancellingAStalledCallReturnsWithoutWaitingForTheServer() {
+        route = { MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE) }
+        val started = System.nanoTime()
+        val result = kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(300) { client.relatedHubs("7") } }
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+        assertEquals(null, result)
+        assertTrue("took $elapsedMs ms", elapsedMs < 3_000)
+    }
+
+    @Test
     fun relatedUsesTheOfficialPathWithACount() = runTest {
         route = { ok(fixture("related-hubs.json")) }
         val hubs = client.relatedHubs("58683")

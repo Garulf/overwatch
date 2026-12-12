@@ -2,7 +2,12 @@ package com.garulf.overwatch.plex
 
 import android.util.Log
 import java.io.IOException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import okhttp3.HttpUrl
@@ -178,19 +183,35 @@ class PlexServerClient(
     private suspend fun fetchOrNull(path: String, query: Map<String, String> = emptyMap()): String? =
         execute(request(path, query), allowNotFound = true)
 
-    private suspend fun execute(builder: Request.Builder, allowNotFound: Boolean): String? =
-        withContext(Dispatchers.IO) {
-            val request = builder.build()
-            Log.d("PlexServer", "${request.method} ${request.url.encodedPath}")
-            http.newCall(request).execute().use { response ->
-                when {
-                    response.code == 401 -> throw PlexUnauthorizedException()
-                    response.code == 404 && allowNotFound -> null
-                    !response.isSuccessful -> throw IOException("Plex server returned ${response.code}")
-                    else -> response.body.string()
-                }
+    private suspend fun execute(builder: Request.Builder, allowNotFound: Boolean): String? = coroutineScope {
+        val request = builder.build()
+        Log.d("PlexServer", "${request.method} ${request.url.encodedPath}")
+        val call = http.newCall(request)
+        val cancelWhenAbandoned = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                call.cancel()
             }
         }
+        try {
+            withContext(Dispatchers.IO) {
+                call.execute().use { response ->
+                    when {
+                        response.code == 401 -> throw PlexUnauthorizedException()
+                        response.code == 404 && allowNotFound -> null
+                        !response.isSuccessful -> throw IOException("Plex server returned ${response.code}")
+                        else -> response.body.string()
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            ensureActive()
+            throw e
+        } finally {
+            cancelWhenAbandoned.cancel()
+        }
+    }
 
     private inline fun <T> parsing(block: () -> T): T = try {
         block()
