@@ -12,7 +12,7 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 @Composable
 internal fun NotificationsTab() {
     Text(
-        "No notifications",
+        "No new notifications",
         color = OverwatchColors.MenuIdle,
         fontSize = QuickRowText,
         textAlign = TextAlign.Center,
