@@ -5,6 +5,7 @@ import android.view.View
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -113,5 +114,27 @@ class GamesScreenFocusTest {
         compose.waitForIdle()
         compose.onNodeWithTag(WAKE_PC_TAG).assertDoesNotExist()
         compose.onNodeWithText(GameFilter.STREAMS.label).assertIsFocused()
+    }
+
+    @Test
+    fun focusingAPillSelectsItsFilter() {
+        render()
+        compose.onNodeWithText(GameFilter.RECENT.label).requestFocus()
+        compose.waitForIdle()
+        assertEquals(GameFilter.RECENT, viewModel.state.value.filter)
+        compose.onNodeWithText(GameFilter.RECENT.label).assertIsSelected()
+        press(Key.DirectionLeft)
+        assertEquals(GameFilter.STREAMS, viewModel.state.value.filter)
+    }
+
+    @Test
+    fun upFromTheFirstRowReturnsToTheSelectedPill() {
+        render()
+        compose.onNodeWithText(GameFilter.RECENT.label).requestFocus()
+        compose.waitForIdle()
+        compose.onNodeWithTag(gameTag("steam:440")).requestFocus()
+        press(Key.DirectionUp)
+        compose.onNodeWithText(GameFilter.RECENT.label).assertIsFocused()
+        assertEquals(GameFilter.RECENT, viewModel.state.value.filter)
     }
 }
