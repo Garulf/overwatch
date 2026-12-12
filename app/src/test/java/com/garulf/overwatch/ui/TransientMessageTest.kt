@@ -73,11 +73,27 @@ class TransientMessageTest {
     @Test
     fun aDuplicateOfAWaitingMessageIsDropped() = runTest {
         val message = TransientMessage(this, durationMs = 1_000)
+        val shown = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            message.text.filterNotNull().collect { shown += it }
+        }
         message.show("first")
         message.show("second")
         message.show("second")
-        advanceTimeBy(1_000 + TOAST_MOTION_MS + TOAST_GAP_MS + 1_001)
+        advanceUntilIdle()
+        assertEquals(listOf("first", "second"), shown)
+    }
+
+    @Test
+    fun aMessageRaisedRightAfterOneClearsShowsAtOnce() = runTest {
+        val message = TransientMessage(this, durationMs = 1_000)
+        message.show("first")
+        advanceTimeBy(1_001)
         assertNull(message.text.value)
+        advanceTimeBy(500)
+        message.show("later")
+        runCurrent()
+        assertEquals("later", message.text.value)
     }
 
     @Test

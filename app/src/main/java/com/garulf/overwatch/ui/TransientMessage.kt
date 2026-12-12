@@ -29,7 +29,7 @@ class TransientMessage(private val scope: CoroutineScope, private val durationMs
             current.value = waiting.removeFirst()
             delay(durationMs)
             current.value = null
-            delay(TOAST_MOTION_MS + TOAST_GAP_MS)
+            if (waiting.isNotEmpty()) delay(TOAST_MOTION_MS + TOAST_GAP_MS)
         }
     }
 }
