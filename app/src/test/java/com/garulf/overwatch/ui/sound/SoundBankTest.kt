@@ -3,13 +3,17 @@ package com.garulf.overwatch.ui.sound
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-private class FakePool(private val missing: Set<UiSound> = emptySet()) : SamplePool {
+private class FakePool(
+    private val missing: Set<UiSound> = emptySet(),
+    private val rejected: Set<UiSound> = emptySet(),
+) : SamplePool {
     val loads = mutableListOf<UiSound>()
     val plays = mutableListOf<Pair<Int, Float>>()
     private var listener: (Int, Boolean) -> Unit = { _, _ -> }
 
     override fun load(sound: UiSound): Int? {
         if (sound in missing) return null
+        if (sound in rejected) return 0
         loads += sound
         return loads.size
     }
@@ -67,6 +71,16 @@ class SoundBankTest {
         (1..pool.loads.size).forEach { pool.finish(it, ok = pool.loads[it - 1] != UiSound.SHOW_MODAL) }
         bank.play(UiSound.SHOW_MODAL)
         assertEquals(emptyList<Pair<Int, Float>>(), pool.plays)
+    }
+
+    @Test
+    fun aLoadThePoolRejectsCountsAsMissing() {
+        val pool = FakePool(rejected = setOf(UiSound.TOAST))
+        val bank = SoundBank(pool).apply { loadAll() }
+        pool.finishAll()
+        bank.play(UiSound.TOAST)
+        bank.play(UiSound.DEFAULT_OK)
+        assertEquals(listOf(pool.idOf(UiSound.DEFAULT_OK) to UI_SOUND_GAIN), pool.plays)
     }
 
     @Test

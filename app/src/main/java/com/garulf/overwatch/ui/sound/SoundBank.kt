@@ -11,9 +11,9 @@ private const val MAX_STREAMS = 4
 private const val NORMAL_PRIORITY = 1
 private const val NO_LOOP = 0
 private const val NORMAL_RATE = 1f
+private const val REJECTED = 0
 
 interface SamplePool {
-    /** Starts decoding [sound]; null when its file is not in the build. */
     fun load(sound: UiSound): Int?
 
     fun play(id: Int, gain: Float)
@@ -21,7 +21,6 @@ interface SamplePool {
     fun setOnLoaded(listener: (id: Int, ok: Boolean) -> Unit)
 }
 
-/** Holds the decoded sounds. Plays nothing until every load has finished, and never a missing file. */
 class SoundBank(private val pool: SamplePool) : SoundPlayer {
     private val ids = ConcurrentHashMap<UiSound, Int>()
     private val decoded = ConcurrentHashMap.newKeySet<Int>()
@@ -42,7 +41,7 @@ class SoundBank(private val pool: SamplePool) : SoundPlayer {
     }
 
     fun loadAll() {
-        UiSound.entries.forEach { sound -> pool.load(sound)?.let { ids[sound] = it } }
+        UiSound.entries.forEach { sound -> pool.load(sound)?.takeIf { it != REJECTED }?.let { ids[sound] = it } }
         allRequested = true
         checkReady()
     }
