@@ -37,11 +37,25 @@ fun similarGames(game: GameEntry, info: SteamStoreInfo, library: List<GameEntry>
         .map { it.first }
         .toList()
 
-/** Other owned games by [game]'s first developer, or nothing when fewer than [SAME_DEVELOPER_MIN]. */
-fun gamesBySameDeveloper(game: GameEntry, info: SteamStoreInfo, library: List<GameEntry>, infos: Map<Int, SteamStoreInfo>): List<GameEntry> {
+/**
+ * Other owned games by [game]'s first developer that [shown] does not already list, most played first,
+ * or nothing when fewer than [SAME_DEVELOPER_MIN].
+ */
+fun gamesBySameDeveloper(
+    game: GameEntry,
+    info: SteamStoreInfo,
+    library: List<GameEntry>,
+    infos: Map<Int, SteamStoreInfo>,
+    shown: List<GameEntry> = emptyList(),
+): List<GameEntry> {
     val developer = info.developers.firstOrNull() ?: return emptyList()
-    val others = library.filter { other ->
-        other.key != game.key && other.steam?.let { infos[it.appId] }?.developers?.contains(developer) == true
-    }
+    val shownKeys = shown.mapTo(HashSet()) { it.key }
+    val others = library
+        .filter { other ->
+            other.key != game.key && other.key !in shownKeys &&
+                other.steam?.let { infos[it.appId] }?.developers?.contains(developer) == true
+        }
+        .sortedByDescending { it.steam?.playtimeForeverMin ?: 0 }
+        .take(SIMILAR_GAMES_CAP)
     return if (others.size >= SAME_DEVELOPER_MIN) others else emptyList()
 }

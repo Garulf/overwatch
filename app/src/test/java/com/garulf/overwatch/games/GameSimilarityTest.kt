@@ -81,12 +81,22 @@ class GameSimilarityTest {
     @Test
     fun sectionsAreSimilarThenSameDeveloper() {
         val target = entry(1)
-        val library = listOf(target, entry(2), entry(3))
-        val infos = (1..3).associateWith { info(it, tags(10 to 100), "Valve") }
-        assertEquals(
-            listOf(MORE_LIKE_THIS_IN_LIBRARY, "Also by Valve"),
-            gameSections(target, infos.getValue(1), library, infos).map { it.title },
-        )
+        val library = listOf(target, entry(2), entry(3), entry(4), entry(5))
+        val infos = (1..3).associateWith { info(it, tags(10 to 100), "Valve") } + (4..5).associateWith { info(it, tags(), "Valve") }
+        val sections = gameSections(target, infos.getValue(1), library, infos)
+        assertEquals(listOf(MORE_LIKE_THIS_IN_LIBRARY, "Also by Valve"), sections.map { it.title })
+        assertEquals(listOf("steam:4", "steam:5"), sections[1].entries.map { it.key })
+    }
+
+    @Test
+    fun sameDeveloperRowIsCappedMostPlayedFirstAndSkipsShownGames() {
+        val target = entry(0)
+        val library = (0..20).map { entry(it, playtime = it) }
+        val infos = (0..20).associateWith { info(it, tags(), "Valve") }
+        val shown = library.subList(18, 21)
+        val row = gamesBySameDeveloper(target, infos.getValue(0), library, infos, shown)
+        assertEquals(SIMILAR_GAMES_CAP, row.size)
+        assertEquals((17 downTo 6).map { "steam:$it" }, row.map { it.key })
     }
 
     @Test

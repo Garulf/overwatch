@@ -26,6 +26,8 @@ import com.garulf.overwatch.steam.SteamStatus
 import com.garulf.overwatch.steam.SteamStoreInfo
 import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
 import com.garulf.overwatch.ui.TransientMessage
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +41,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -72,6 +76,8 @@ data class GameUiState(
 
 private data class StoreExtras(val info: SteamStoreInfo?, val tagNames: Map<Int, String>, val sections: List<GameSection>)
 
+private val NO_EXTRAS = StoreExtras(null, emptyMap(), emptyList())
+
 private sealed interface Lookup {
     data object Unavailable : Lookup
     data object Missing : Lookup
@@ -101,6 +107,7 @@ class GameViewModel(
     private val launcher: GameLauncher,
     private val packages: PackageCheck,
     pairedHostId: Flow<String?> = flowOf(null),
+    private val compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
     private val installed = MutableStateFlow(readInstalled())
@@ -153,6 +160,8 @@ class GameViewModel(
             }
             StoreExtras(info, names, sections)
         }
+            .flowOn(compute)
+            .onStart { emit(NO_EXTRAS) }
 
     private val shownMessage: Flow<String?> =
         combine(lookup, library.steamStatus(profile), host.state, message.text) { found, steam, state, transient ->

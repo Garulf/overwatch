@@ -43,7 +43,7 @@ private fun reviewsText(info: SteamStoreInfo): String? {
 
 fun gameSections(entry: GameEntry, info: SteamStoreInfo, library: List<GameEntry>, infos: Map<Int, SteamStoreInfo>): List<GameSection> {
     val similar = similarGames(entry, info, library, infos)
-    val sameDeveloper = gamesBySameDeveloper(entry, info, library, infos)
+    val sameDeveloper = gamesBySameDeveloper(entry, info, library, infos, shown = similar)
     return listOfNotNull(
         similar.takeIf { it.isNotEmpty() }?.let { GameSection("similar", MORE_LIKE_THIS_IN_LIBRARY, it) },
         sameDeveloper.takeIf { it.isNotEmpty() }?.let { GameSection("developer", "Also by ${info.developers.first()}", it) },

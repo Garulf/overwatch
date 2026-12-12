@@ -44,7 +44,11 @@ internal class FakeSteam(initial: List<SteamGame>?, initialStatus: SteamStatus =
     val names = MutableStateFlow<Map<Int, String>>(emptyMap())
     val storeRefreshes = mutableListOf<Int>()
     override fun storeInfo(appId: Int): Flow<SteamStoreInfo?> = infos.map { it[appId] }
-    override suspend fun storeInfos(appIds: List<Int>): Map<Int, SteamStoreInfo> = infos.value.filterKeys { it in appIds }
+    var storeInfosGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun storeInfos(appIds: List<Int>): Map<Int, SteamStoreInfo> {
+        storeInfosGate?.await()
+        return infos.value.filterKeys { it in appIds }
+    }
     override fun tagNames(): Flow<Map<Int, String>> = names
     override suspend fun refreshStoreInfo(appId: Int) {
         storeRefreshes += appId

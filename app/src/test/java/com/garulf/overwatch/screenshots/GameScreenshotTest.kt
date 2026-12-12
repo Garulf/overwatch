@@ -79,6 +79,8 @@ class GameScreenshotTest {
                 SteamGame(550, "Left 4 Dead 2", 300, 0, null),
                 SteamGame(620, "Portal 2", 60, 0, null),
                 SteamGame(1172470, "Apex Legends", 40, 0, null),
+                SteamGame(220, "Half-Life 2", 120, 0, null),
+                SteamGame(400, "Portal", 30, 0, null),
             ),
         ).apply {
             infos.value = mapOf(
@@ -98,6 +100,8 @@ class GameScreenshotTest {
                 730 to SteamStoreInfo(730, developers = listOf("Valve"), tags = tags(listOf(1663, 3859, 1775))),
                 550 to SteamStoreInfo(550, developers = listOf("Valve"), tags = tags(listOf(3859, 1663))),
                 620 to SteamStoreInfo(620, developers = listOf("Valve"), tags = tags(listOf(1664))),
+                220 to SteamStoreInfo(220, developers = listOf("Valve"), tags = tags(listOf(1664))),
+                400 to SteamStoreInfo(400, developers = listOf("Valve"), tags = tags(listOf(1664))),
                 1172470 to SteamStoreInfo(1172470, developers = listOf("Respawn"), tags = tags(listOf(113, 1663, 3859))),
             )
             names.value = mapOf(113 to "Free to Play", 1663 to "FPS", 3859 to "Multiplayer", 1775 to "PvP", 1664 to "Puzzle")
@@ -164,6 +168,7 @@ class GameScreenshotTest {
         val packages = PackageCheck { if (it == "com.limelight") moonlight else steamLink }
         val viewModel = GameViewModel(
             "steam:$APP_ID", ProfileId("owner"), GameLibrary(steam, host), host, FakeDefaults(), launcher, packages,
+            compute = kotlinx.coroutines.Dispatchers.Unconfined,
         )
         compose.setContent {
             OverwatchTheme { GamePage(viewModel, fakeImageLoader(context, art), now = { Instant.ofEpochMilli(NOW) }) }
