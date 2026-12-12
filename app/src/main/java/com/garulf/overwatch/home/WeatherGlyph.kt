@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -18,10 +19,10 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun WeatherGlyph(kind: WeatherKind, isDay: Boolean, modifier: Modifier = Modifier) {
+fun WeatherGlyph(kind: WeatherKind, isDay: Boolean, modifier: Modifier = Modifier, colorFilter: ColorFilter? = null) {
     val glyph = glyphFor(kind)
     val vector = remember(glyph, isDay) { weatherVector(glyph, isDay) }
-    Image(imageVector = vector, contentDescription = null, modifier = modifier)
+    Image(imageVector = vector, contentDescription = null, colorFilter = colorFilter, modifier = modifier)
 }
 
 private enum class Glyph { CLEAR, PARTLY, CLOUD, FOG, DRIZZLE, RAIN, SLEET, SNOW, SHOWERS, THUNDER }

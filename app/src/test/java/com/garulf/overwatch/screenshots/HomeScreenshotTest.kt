@@ -258,6 +258,14 @@ class HomeScreenshotTest {
         capture("home-band-focused")
     }
 
+    @Test
+    fun topBarFocused() {
+        renderHome()
+        focusShelfItem(0)
+        pressKeys(listOf(Key.DirectionUp))
+        capture("home-top-bar-focused")
+    }
+
     private fun renderBand() = renderHome(
         games = listOf(portal, oldGame),
         videos = videos,

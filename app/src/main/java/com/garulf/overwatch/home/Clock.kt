@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import java.time.Instant
@@ -39,8 +40,9 @@ fun Clock(now: Instant, modifier: Modifier = Modifier) {
     Text(
         text = now.atZone(ZoneId.systemDefault()).format(formatter),
         color = OverwatchColors.Text,
-        fontSize = 13.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
+        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
         modifier = modifier,
     )
 }

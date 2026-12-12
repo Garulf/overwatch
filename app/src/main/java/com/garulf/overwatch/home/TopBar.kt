@@ -1,68 +1,70 @@
 package com.garulf.overwatch.home
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ui.AvatarTile
-import com.garulf.overwatch.ui.ART_CORNER
-import com.garulf.overwatch.ui.theme.LocalAccent
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import com.garulf.overwatch.ui.FOCUS_OUTLINE_COLOR
-import com.garulf.overwatch.ui.FOCUS_OUTLINE_WIDTH
+import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.theme.OverwatchColors
-import com.garulf.overwatch.ui.theme.SnapEasing
 import com.garulf.overwatch.weather.WeatherState
 import com.garulf.overwatch.weather.weatherKind
 import java.time.Instant
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
-val TOP_BAR_HEIGHT = 29.dp
-private const val ITEM_FOCUS_MS = 120
-private const val ITEM_FOCUSED_SCALE = 1.06f
-private val itemShape = RoundedCornerShape(3.dp)
-private val AVATAR_SIZE = 25.dp
-private val AVATAR_FRAME = 2.dp
-private val frameShape = RoundedCornerShape(ART_CORNER + AVATAR_FRAME)
+val TOP_BAR_HEIGHT = 30.dp
+const val TOP_BAR_TAG = "top-bar"
+private val ITEM_PADDING = 7.5.dp
+private val GLYPH_SIZE = 18.dp
+private val BELL_SIZE = 13.5.dp
+private val AVATAR_SIZE = 24.dp
+private const val BACKDROP_MS = 200
+private val BackdropColor = Color.Black.copy(alpha = 0.5f)
+private val FocusedContent = Color.Black
+private val focusedTint = ColorFilter.tint(FocusedContent)
 
 @Composable
 fun TopBar(
@@ -88,8 +90,13 @@ fun TopBar(
         canFocus = focusable
     }
     Row(
-        modifier = modifier.fillMaxWidth().height(TOP_BAR_HEIGHT).padding(end = 12.dp).focusGroup(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(TOP_BAR_HEIGHT)
+            .backdropWhileFocused()
+            .testTag(TOP_BAR_TAG)
+            .focusGroup(),
+        horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val search = down
@@ -100,15 +107,29 @@ fun TopBar(
                 if (opensMenu && event.type == KeyEventType.KeyDown) onOpenMenu()
                 opensMenu
             }
-        TopBarItem(onClick = onSearch, modifier = search) { Glyph(searchIcon, "Search") }
-        TopBarItem(onClick = onNotifications, modifier = down.focusRequester(notificationsFocus)) {
-            Glyph(bellIcon, "Notifications")
+        TopBarItem(onClick = onSearch, modifier = search) { focused -> Glyph(searchIcon, focused, "Search") }
+        TopBarItem(onClick = onNotifications, modifier = down.focusRequester(notificationsFocus)) { focused ->
+            Glyph(bellIcon, focused, "Notifications", BELL_SIZE)
         }
-        Box(Modifier.widthIn(min = 26.dp), contentAlignment = Alignment.Center) { Glyph(networkIcon(network)) }
+        Box(Modifier.fillMaxHeight().padding(horizontal = ITEM_PADDING), contentAlignment = Alignment.Center) {
+            Glyph(networkIcon(network), focused = false)
+        }
         WeatherItem(weather, onWeather, down.focusRequester(weatherFocus))
-        Clock(now, Modifier.padding(start = 5.dp, end = 11.dp))
+        Clock(now, Modifier.padding(end = if (profile == null) ITEM_PADDING else 0.dp))
         if (profile != null) Avatar(profile, onProfiles, down.focusRequester(profileFocus))
     }
+}
+
+/** Steam's header layer: black 50% fading in over 200 ms while focus is in the bar, drawn without recomposing. */
+@Composable
+private fun Modifier.backdropWhileFocused(): Modifier {
+    val instant = LocalLowEffects.current
+    val opacity = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    return onFocusChanged { state ->
+        val target = if (state.hasFocus) 1f else 0f
+        scope.launch { if (instant) opacity.snapTo(target) else opacity.animateTo(target, tween(BACKDROP_MS)) }
+    }.drawBehind { drawRect(BackdropColor, alpha = opacity.value) }
 }
 
 @Composable
@@ -116,14 +137,19 @@ private fun WeatherItem(weather: WeatherState, onClick: () -> Unit, modifier: Mo
     val forecast = weather.forecast
     when {
         !weather.loaded -> Unit
-        weather.location == null -> TopBarItem(onClick = onClick, modifier = modifier) {
-            Text("Set location", color = OverwatchColors.Text, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        weather.location == null -> TopBarItem(onClick = onClick, modifier = modifier) { focused ->
+            Text("Set location", color = contentColor(focused), fontSize = 11.sp, fontWeight = FontWeight.Medium)
         }
-        forecast != null -> TopBarItem(onClick = onClick, modifier = modifier) {
-            WeatherGlyph(weatherKind(forecast.current.code), forecast.current.isDay, Modifier.size(18.dp))
+        forecast != null -> TopBarItem(onClick = onClick, modifier = modifier) { focused ->
+            WeatherGlyph(
+                weatherKind(forecast.current.code),
+                forecast.current.isDay,
+                Modifier.size(GLYPH_SIZE),
+                colorFilter = if (focused) focusedTint else null,
+            )
             Text(
                 text = "${forecast.current.temperature.roundToInt()}°",
-                color = OverwatchColors.Text,
+                color = contentColor(focused),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
             )
@@ -133,70 +159,41 @@ private fun WeatherItem(weather: WeatherState, onClick: () -> Unit, modifier: Mo
 
 @Composable
 private fun Avatar(profile: Profile, onClick: () -> Unit, modifier: Modifier) {
-    val accent = LocalAccent.current
-    FocusableSurface(
+    TopBarItem(
         onClick = onClick,
-        shape = frameShape,
-        modifier = modifier.size(AVATAR_SIZE).semantics { contentDescription = "Profile: ${profile.name}" },
-    ) { focused ->
-        Box(
-            Modifier.size(AVATAR_SIZE).background(if (focused) Color.White else accent, frameShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            AvatarTile(profile, AVATAR_SIZE - AVATAR_FRAME * 2)
-        }
+        modifier = modifier.semantics { contentDescription = "Profile: ${profile.name}" },
+    ) {
+        AvatarTile(profile, AVATAR_SIZE, shape = RectangleShape)
     }
 }
 
-@Composable
-private fun TopBarItem(onClick: () -> Unit, modifier: Modifier, content: @Composable RowScope.() -> Unit) {
-    FocusableSurface(onClick = onClick, shape = itemShape, modifier = modifier) { focused ->
-        Row(
-            modifier = Modifier
-                .height(23.dp)
-                .widthIn(min = 26.dp)
-                .background(if (focused) Color.White.copy(alpha = 0.12f) else Color.Transparent, itemShape)
-                .padding(horizontal = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
-    }
-}
+private fun contentColor(focused: Boolean): Color = if (focused) FocusedContent else OverwatchColors.Text
 
 @Composable
-private fun FocusableSurface(
-    onClick: () -> Unit,
-    shape: Shape,
-    modifier: Modifier,
-    content: @Composable (focused: Boolean) -> Unit,
-) {
+private fun TopBarItem(onClick: () -> Unit, modifier: Modifier, content: @Composable RowScope.(focused: Boolean) -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (focused) ITEM_FOCUSED_SCALE else 1f,
-        animationSpec = tween(ITEM_FOCUS_MS, easing = SnapEasing),
-        label = "topBarScale",
-    )
-    Box(
+    Row(
         modifier = modifier
+            .fillMaxHeight()
             .onFocusChanged { focused = it.isFocused }
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .focusBorder(focused, shape)
-            .clickable(interactionSource = null, indication = null, onClick = onClick),
+            .background(if (focused) Color.White else Color.Transparent)
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .padding(horizontal = ITEM_PADDING),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         content(focused)
     }
 }
 
-private fun Modifier.focusBorder(focused: Boolean, shape: Shape): Modifier =
-    if (focused) border(FOCUS_OUTLINE_WIDTH, FOCUS_OUTLINE_COLOR, shape) else this
-
 @Composable
-private fun Glyph(vector: ImageVector, description: String? = null) {
-    Image(imageVector = vector, contentDescription = description, modifier = Modifier.size(15.dp))
+private fun Glyph(vector: ImageVector, focused: Boolean, description: String? = null, size: Dp = GLYPH_SIZE) {
+    Image(
+        imageVector = vector,
+        contentDescription = description,
+        colorFilter = if (focused) focusedTint else null,
+        modifier = Modifier.size(size),
+    )
 }
 
 private fun icon24(build: ImageVector.Builder.() -> Unit): ImageVector =
