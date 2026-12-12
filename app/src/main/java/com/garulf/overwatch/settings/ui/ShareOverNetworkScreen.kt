@@ -101,54 +101,51 @@ fun ShareOverNetworkScreen(
             advertiser = actions.advertiser, serviceName = resolved.serviceName, deviceId = resolved.deviceId,
         )
     }
-    when {
-        ip == null -> NoNetwork(onClose)
-        session == null -> SettingsOverlay(onClose) {}
-        else -> SharingContent(session, actions, windowMs, onClose)
-    }
-}
-
-@Composable
-private fun NoNetwork(onClose: () -> Unit) {
-    ShareFrame(onClose) { DialogText(NO_NETWORK_MESSAGE, last = true) }
-}
-
-@Composable
-private fun SharingContent(session: ShareSession, actions: ShareActions, windowMs: Long, onClose: () -> Unit) {
-    var bindFailed by remember(session) { mutableStateOf(false) }
-    DisposableEffect(session) {
-        bindFailed = !session.start()
-        onDispose { session.stop() }
-    }
-    LaunchedEffect(session) {
-        delay(windowMs)
-        session.stop()
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { session.stop() }
-
-    if (bindFailed) {
-        NoNetwork(onClose)
-        return
-    }
+    val bindFailed = bindFailedWhileSharing(session, windowMs)
     ShareFrame(onClose) {
-        val url = session.url
-        Row(horizontalArrangement = Arrangement.spacedBy(QR_GAP_DP.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                if (url != null) {
-                    DialogText("On a phone or computer on this network, open")
-                    Text(url, color = OverwatchColors.Text, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
-                    Text("and enter the code", color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 8.dp))
-                    Text(session.code, color = LocalAccent.current, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
-                }
-                Text(session.status.label, color = statusColor(session.status), fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 10.dp))
-                session.lastResult?.let { Text(it, color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp) }
-                Text("Back stops sharing.", color = OverwatchColors.MenuIdle, fontSize = 9.sp, lineHeight = 12.sp, modifier = Modifier.padding(top = 3.dp))
-            }
-            if (url != null) QrImage(url)
+        when {
+            ip == null || bindFailed -> DialogText(NO_NETWORK_MESSAGE, last = true)
+            session == null -> Unit
+            else -> SharingDetails(session)
         }
     }
+    if (session != null && !bindFailed) PendingUploadDialogs(session, actions)
+}
 
-    PendingUploadDialogs(session, actions)
+@Composable
+private fun bindFailedWhileSharing(session: ShareSession?, windowMs: Long): Boolean {
+    var bindFailed by remember(session) { mutableStateOf(false) }
+    if (session != null) {
+        DisposableEffect(session) {
+            bindFailed = !session.start()
+            onDispose { session.stop() }
+        }
+        LaunchedEffect(session) {
+            delay(windowMs)
+            session.stop()
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { session?.stop() }
+    return bindFailed
+}
+
+@Composable
+private fun SharingDetails(session: ShareSession) {
+    val url = session.url
+    Row(horizontalArrangement = Arrangement.spacedBy(QR_GAP_DP.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            if (url != null) {
+                DialogText("On a phone or computer on this network, open")
+                Text(url, color = OverwatchColors.Text, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                Text("and enter the code", color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 8.dp))
+                Text(session.code, color = LocalAccent.current, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
+            }
+            Text(session.status.label, color = statusColor(session.status), fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 10.dp))
+            session.lastResult?.let { Text(it, color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp) }
+            Text("Back stops sharing.", color = OverwatchColors.MenuIdle, fontSize = 9.sp, lineHeight = 12.sp, modifier = Modifier.padding(top = 3.dp))
+        }
+        if (url != null) QrImage(url)
+    }
 }
 
 /** One dialog at a time: a pending backup upload holds back the channel list until it is answered. */
