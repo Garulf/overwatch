@@ -16,8 +16,8 @@ android {
         applicationId = "com.garulf.overwatch"
         minSdk = 31
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.12.1"
+        versionCode = 15
+        versionName = "0.12.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")

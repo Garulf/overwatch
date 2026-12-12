@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -82,6 +83,30 @@ class ProfilePickerFocusTest {
     fun initialFocusOnActive() {
         renderPicker(listOf(owner, person, kid), active = kid.id)
         compose.onNodeWithTag("profile:p00000002").assertIsFocused()
+    }
+
+    @Test
+    fun signedInPersonStaysVisibleAsFocusMoves() {
+        renderPicker(listOf(owner, person, kid), active = person.id)
+        compose.onNodeWithText("Signed in as Test Person").assertExists()
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(profileTag(kid.id)).assertIsFocused()
+        compose.onNodeWithText("Signed in as Test Person").assertExists()
+        compose.onNodeWithText("Signed in as Test Kid").assertDoesNotExist()
+    }
+
+    @Test
+    fun missingActiveProfileDoesNotLabelFocusedPersonAsSignedIn() {
+        renderPicker(listOf(owner, person), active = kid.id)
+        compose.onNodeWithText("Signed in as", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Select a profile or add someone new").assertExists()
+    }
+
+    @Test
+    fun pickerMessagesStillTakePriorityOverSignedInName() {
+        renderPicker(listOf(owner, person), owner.id, choosing.copy(message = "Couldn’t switch profiles."))
+        compose.onNodeWithText("Couldn’t switch profiles.").assertExists()
+        compose.onNodeWithText("Signed in as Owner").assertDoesNotExist()
     }
 
     @Test
