@@ -20,11 +20,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.plex.PlexStream
 import com.garulf.overwatch.plex.StreamKind
+import com.garulf.overwatch.ui.launcherScreenSize
 import com.garulf.overwatch.ui.modal.MenuCheck
 import com.garulf.overwatch.ui.modal.MenuRow
 import com.garulf.overwatch.ui.modal.MenuScrim
@@ -68,7 +68,7 @@ fun AudioSubtitlePicker(
     BackHandler(onBack = onClose)
     ModalSound()
     val fade = rememberMenuFade()
-    val screenWidth = LocalConfiguration.current.screenWidthDp
+    val screenWidth = launcherScreenSize().width.value
     val menuFraction = (PAIR_WIDTH_FRACTION * screenWidth - MenuSpacing.value) / (2 * screenWidth)
 
     Box(modifier.fillMaxSize().background(MenuScrim), contentAlignment = Alignment.Center) {

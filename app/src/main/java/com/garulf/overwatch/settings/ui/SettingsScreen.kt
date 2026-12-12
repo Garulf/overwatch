@@ -87,7 +87,7 @@ private val CategoryFocusedFill = Brush.horizontalGradient(listOf(OverwatchColor
 private val CategoryScaleOrigin = TransformOrigin(0.12f, 0.5f)
 private const val CATEGORY_SCALE = 1.1f
 private const val CATEGORY_SCALE_MS = 320
-private val PaneSidePadding = 27.dp
+internal val PaneSidePadding = 27.dp
 private val PaneTopPadding = 48.dp
 private val PaneBottomPadding = 15.dp
 private val HeadingGap = 7.5.dp
@@ -107,6 +107,10 @@ data class SettingsActions(
     val moonlight: MoonlightActions = MoonlightActions.Unavailable,
     val youtube: YouTubeActions = YouTubeActions.Unavailable,
     val profiles: ProfilesActions = ProfilesActions.Unavailable,
+    val setAutoUiScale: (Boolean) -> Unit = {},
+    val setAutoScreenSize: (Boolean) -> Unit = {},
+    val setUiScale: (Int) -> Unit = {},
+    val setScreenSize: (Int) -> Unit = {},
     val setUiSounds: (Boolean) -> Unit = {},
     val setNavigationSounds: (Boolean) -> Unit = {},
     val notifications: NotificationActions = NotificationActions.Unavailable,
@@ -154,6 +158,8 @@ fun SettingsScreen(
             onEnterRows = ::enterRows,
             onOpenMenu = actions.openMenu,
         )
+        val shown = page.shown
+        val sidePadding = if (shown == SettingsCategory.DISPLAY) 0.dp else PaneSidePadding
         Column(
             Modifier
                 .weight(1f)
@@ -163,10 +169,13 @@ fun SettingsScreen(
                 .focusRequester(rowsFocus)
                 .focusGroup()
                 .verticalScroll(rememberScrollState())
-                .padding(start = PaneSidePadding, end = PaneSidePadding, top = PaneTopPadding, bottom = PaneBottomPadding),
+                .padding(start = sidePadding, end = sidePadding, top = PaneTopPadding, bottom = PaneBottomPadding),
         ) {
-            val shown = page.shown
-            PaneHeading(shown.label, if (loadedProfiles == null) "" else settingsHeader(active, owner.hasPin))
+            if (shown == SettingsCategory.DISPLAY) {
+                Column(Modifier.padding(horizontal = PaneSidePadding)) { PaneHeading(shown.label, null) }
+            } else {
+                PaneHeading(shown.label, if (loadedProfiles == null) "" else settingsHeader(active, owner.hasPin))
+            }
             val ownerGate: @Composable () -> Unit = {
                 OwnerGatePane(
                     ownerName = owner.name,
@@ -190,7 +199,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun PaneHeading(category: String, profileLine: String) {
+private fun PaneHeading(category: String, profileLine: String?) {
     Text(
         category,
         color = OverwatchColors.Text,
@@ -199,6 +208,7 @@ private fun PaneHeading(category: String, profileLine: String) {
         fontWeight = FontWeight.Bold,
         modifier = Modifier.semantics { heading() },
     )
+    if (profileLine == null) return
     Text(
         profileLine,
         color = OverwatchColors.MenuLabel,
@@ -312,6 +322,7 @@ private fun CategoryPane(
         SettingsCategory.PROFILES -> ProfilesPane(actions.profiles, unlocked)
         SettingsCategory.HOME_ROWS -> HiddenAppsList(hiddenApps, imageLoader, actions.unhide)
         SettingsCategory.INTEGRATIONS -> IntegrationsPane(settings, actions, active)
+        SettingsCategory.DISPLAY -> DisplayPane(settings.display, actions)
         SettingsCategory.APPEARANCE -> AppearancePane(settings, actions, active)
         SettingsCategory.NOTIFICATIONS -> NotificationsPane(settings, actions.notifications)
         SettingsCategory.BACKUP -> BackupPane(actions.backup)

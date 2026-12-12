@@ -72,9 +72,11 @@ import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.ui.FlatCrossfade
 import com.garulf.overwatch.ui.LocalToastLayer
+import com.garulf.overwatch.ui.launcherScreenSize
 import com.garulf.overwatch.ui.RectShadow
 import com.garulf.overwatch.ui.TOAST_MOTION_MS
 import com.garulf.overwatch.ui.rectShadow
+import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
 import com.garulf.overwatch.ui.footer.FooterButton
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.FooterScreenHints
@@ -139,7 +141,11 @@ fun HomeScreen(
     val appsDownFocus = remember { { appsFocus.destination() } }
     val inBand = zone == FocusZone.BAND || zone == FocusZone.APPS
     val slide by animateDpAsState(
-        targetValue = if (inBand) BAND_SLIDE else 0.dp,
+        targetValue = when (zone) {
+            FocusZone.APPS -> maxOf(BAND_SLIDE, APPS_Y + APPS_ROW_HEIGHT + FOOTER_HEIGHT - launcherScreenSize().height)
+            FocusZone.BAND -> BAND_SLIDE
+            else -> 0.dp
+        },
         animationSpec = tween(SLIDE_MS, easing = FastOutSlowInEasing),
         label = "bandSlide",
     )

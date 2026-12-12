@@ -38,7 +38,6 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -48,6 +47,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.launcherScreenSize
 import com.garulf.overwatch.home.stroke
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.RectShadow
@@ -97,14 +97,14 @@ fun Modifier.menuPosition(): Modifier = padding(bottom = CentreBottomMargin)
 /** Tallest a stacked menu's rows may be before they scroll, leaving room for the title and the screen margins. */
 @Composable
 fun Modifier.menuRowsMaxHeight(): Modifier {
-    val screen = LocalConfiguration.current.screenHeightDp.dp
+    val screen = launcherScreenSize().height
     return heightIn(max = screen - CentreBottomMargin - StackedTitleHeight - ScreenTopMargin)
 }
 
 /** At least [MenuMinWidth], as wide as the widest row's content, at most [maxFraction] of the screen. */
 @Composable
 fun Modifier.menuWidth(maxFraction: Float = MENU_MAX_WIDTH_FRACTION): Modifier {
-    val screen = LocalConfiguration.current.screenWidthDp.dp
+    val screen = launcherScreenSize().width
     return widthIn(min = MenuMinWidth, max = maxOf(MenuMinWidth, screen * maxFraction)).width(IntrinsicSize.Max)
 }
 

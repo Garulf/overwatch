@@ -67,6 +67,10 @@ class BackupService(
                 current.location, current.unit, current.lowEffects, current.appsOrder, current.pickerRule.name,
                 current.uiSounds, current.navigationSounds,
                 showToasts = current.showToasts,
+                uiScale = current.display.uiScale,
+                screenSize = current.display.screenSize,
+                autoUiScale = current.display.autoUiScale,
+                autoScreenSize = current.display.autoScreenSize,
                 mutedNotices = (NoticeFamily.entries - current.noticeFamilies).map { it.name },
             ),
             profiles = current.profiles.map { profile ->
@@ -129,6 +133,10 @@ class BackupService(
                 location, unit, lowEffects, appsOrder, backup.integrations.plex, steamIds, gameHost, youtubeChannels,
                 incoming, pickerRule, uiSounds, navigationSounds, youtubeAccountChannels,
                 showToasts = showToasts,
+                uiScale = uiScale,
+                screenSize = screenSize,
+                autoUiScale = autoUiScale,
+                autoScreenSize = autoScreenSize,
                 noticeFamilies = NoticeFamily.entries.toSet() - decodeMutedFamilies(mutedNotices.joinToString(",")),
             )
         }

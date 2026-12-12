@@ -1,0 +1,65 @@
+package com.garulf.overwatch.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.garulf.overwatch.settings.DisplaySettings
+
+private val LocalDisplay = staticCompositionLocalOf { DisplaySettings() }
+
+@Composable
+fun LauncherDisplay(settings: DisplaySettings, content: @Composable () -> Unit) {
+    val system = LocalDensity.current
+    val density = system.density * settings.uiFactor * settings.screenFraction
+    CompositionLocalProvider(
+        LocalDisplay provides settings,
+        LocalDensity provides Density(density, system.fontScale),
+    ) {
+        val background = if (settings.screenFraction < 1f) Modifier.background(Color.Black) else Modifier
+        ScreenArea(background, content)
+    }
+}
+
+@Composable
+private fun ScreenArea(modifier: Modifier, content: @Composable () -> Unit) {
+    val fraction = LocalDisplay.current.screenFraction
+    val area = Modifier.fillMaxSize(fraction)
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(if (fraction < 1f) area.clipToBounds() else area, propagateMinConstraints = true) { content() }
+    }
+}
+
+@Composable
+internal fun launcherScreenSize(): DpSize {
+    val config = LocalConfiguration.current
+    val scale = LocalDisplay.current.uiFactor
+    return DpSize(config.screenWidthDp.dp / scale, config.screenHeightDp.dp / scale)
+}
+
+@Composable
+internal fun LauncherDialog(
+    onDismissRequest: () -> Unit,
+    properties: DialogProperties = DialogProperties(),
+    content: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    Dialog(onDismissRequest, properties) {
+        CompositionLocalProvider(LocalDensity provides density) {
+            if (properties.usePlatformDefaultWidth) content() else ScreenArea(Modifier, content)
+        }
+    }
+}

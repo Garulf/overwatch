@@ -11,6 +11,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -23,6 +24,7 @@ import com.garulf.overwatch.profile.AvatarArt
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
@@ -44,6 +46,7 @@ import com.garulf.overwatch.youtube.YouTubeStatus
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
 import com.garulf.overwatch.youtube.oauth.YouTubeSignInState
 import kotlinx.coroutines.flow.MutableStateFlow
+import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.ui.footer.WithFooter
@@ -103,6 +106,14 @@ class SettingsScreenshotTest {
         show(SettingsCategory.APPEARANCE, lowEffects = true)
         focusRow("Accent color")
         capture("settings-appearance")
+    }
+
+    @Test
+    fun displayScaling() {
+        show(SettingsCategory.DISPLAY, display = DisplaySettings(110, 90, autoUiScale = false, autoScreenSize = false))
+        compose.onNodeWithContentDescription("UI Scale").requestFocus()
+        settle()
+        capture("settings-display")
     }
 
     @Test
@@ -189,11 +200,12 @@ class SettingsScreenshotTest {
         lowEffects: Boolean = false,
         actions: SettingsActions = this.actions,
         noticeFamilies: Set<NoticeFamily> = NoticeFamily.entries.toSet(),
+        display: DisplaySettings = DisplaySettings(),
     ) {
         leaveTouchMode()
-        render {
+        render(display) {
             SettingsScreen(
-                settings = LauncherSettings(chicago, TemperatureUnit.FAHRENHEIT, lowEffects = lowEffects, noticeFamilies = noticeFamilies),
+                settings = LauncherSettings(chicago, TemperatureUnit.FAHRENHEIT, lowEffects = lowEffects, noticeFamilies = noticeFamilies, display = display),
                 hiddenApps = emptyList(),
                 imageLoader = ImageLoader.Builder(compose.activity).build(),
                 actions = actions,
@@ -213,8 +225,12 @@ class SettingsScreenshotTest {
         settle()
     }
 
-    private fun render(content: @Composable () -> Unit) {
-        compose.setContent { OverwatchTheme { WithFooter { Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) { content() } } } }
+    private fun render(display: DisplaySettings = DisplaySettings(), content: @Composable () -> Unit) {
+        compose.setContent {
+            LauncherDisplay(display) {
+                OverwatchTheme { WithFooter { Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) { content() } } }
+            }
+        }
         settle()
     }
 

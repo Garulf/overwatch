@@ -49,7 +49,32 @@ class SettingsStoreTest {
         assertNull(settings.location)
         assertEquals(TemperatureUnit.FAHRENHEIT, settings.unit)
         assertEquals(false, settings.lowEffects)
+        assertEquals(DisplaySettings(100, 100), settings.display)
         assertEquals(AppOrder.A_TO_Z, settings.appsOrder)
+    }
+
+    @Test
+    fun displaySettingsPersistIndependentlyAndIgnoreUnsupportedValues() = runBlocking {
+        store().setUiScale(110)
+        store().setScreenSize(94)
+        assertEquals(DisplaySettings(110, 94), store().settings.first().display)
+        profilesDataStore.edit {
+            it[SettingsKeys.UI_SCALE] = 0
+            it[SettingsKeys.SCREEN_SIZE] = 101
+        }
+        assertEquals(DisplaySettings(), store().settings.first().display)
+    }
+
+    @Test
+    fun automaticScalingUsesAndroidDefaultsAndRemembersManualValues() = runBlocking {
+        store().setUiScale(105)
+        store().setScreenSize(94)
+        assertEquals(1f, store().settings.first().display.uiFactor)
+        assertEquals(1f, store().settings.first().display.screenFraction)
+        store().setAutoUiScale(false)
+        store().setAutoScreenSize(false)
+        assertEquals(1.05f, store().settings.first().display.uiFactor)
+        assertEquals(0.94f, store().settings.first().display.screenFraction)
     }
 
     private val kid = Profile(ProfileId("p00000001"), "Test Kid", AvatarArt.SUN, AccentColor.GREEN, pinHash = null, plexUser = null)
@@ -259,11 +284,11 @@ class SettingsStoreTest {
                 "steam_ids_json", "game_host_json", "youtube_channels_json", "profiles_json", "picker_rule",
                 "ui_sounds", "navigation_sounds",
                 "youtube_account_channels_json",
-                "show_toasts", "muted_notice_families",
+                "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertTrue(SettingsKeys.all.size == 15)
+        assertTrue(SettingsKeys.all.size == 19)
     }
 
     @Test
