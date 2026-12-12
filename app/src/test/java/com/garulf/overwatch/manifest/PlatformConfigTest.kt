@@ -54,4 +54,12 @@ class PlatformConfigTest {
         assertEquals("true", domains["steamstatic.com"])
         assertTrue(domains.containsKey("plex.tv"))
     }
+
+    @Test
+    fun googleSignInAndDataApiHostsAreHttpsOnly() {
+        val config = parse("res/xml/network_security_config.xml").documentElement
+        val httpsOnly = config.children("domain-config").single { it.getAttribute("cleartextTrafficPermitted") == "false" }
+        val domains = httpsOnly.children("domain").associate { it.textContent.trim() to it.getAttribute("includeSubdomains") }
+        assertEquals("true", domains["googleapis.com"])
+    }
 }
