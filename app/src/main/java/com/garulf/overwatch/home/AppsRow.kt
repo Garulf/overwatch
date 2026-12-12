@@ -176,8 +176,8 @@ private fun TileRail(
                 .focusRequester(requester)
                 .focusProperties {
                     down = FocusRequester.Cancel
-                    if (index == 0) left = FocusRequester.Cancel
-                    if (index == keys.lastIndex) right = FocusRequester.Cancel
+                    left = if (index == 0) FocusRequester.Cancel else requesters[keys[index - 1]] ?: FocusRequester.Default
+                    right = if (index == keys.lastIndex) FocusRequester.Cancel else requesters[keys[index + 1]] ?: FocusRequester.Default
                 }
                 .onPreviewKeyEvent { event ->
                     val up = event.key == Key.DirectionUp

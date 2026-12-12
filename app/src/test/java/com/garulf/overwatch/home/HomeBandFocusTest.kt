@@ -462,6 +462,21 @@ class HomeBandFocusTest {
     }
 
     @Test
+    fun aRowWiderThanTheScreenStartsOnItsFirstTile() {
+        val many = ('a'..'l').map { LaunchableApp("pkg.app$it", "$it.Main", "App $it", isLeanback = true) }
+        val viewModel = viewModel(appsFlow = MutableStateFlow(many))
+        setHome { Home(viewModel) }
+        repeat(3) { press(Key.DirectionDown) }
+        tile("pkg.appa").assertIsFocused()
+        press(Key.DirectionRight)
+        tile("pkg.appb").assertIsFocused()
+        press(Key.DirectionRight)
+        tile("pkg.appc").assertIsFocused()
+        press(Key.DirectionLeft)
+        tile("pkg.appb").assertIsFocused()
+    }
+
+    @Test
     fun backFromTheRowReturnsToTheShelf() {
         render()
         repeat(3) { press(Key.DirectionDown) }
