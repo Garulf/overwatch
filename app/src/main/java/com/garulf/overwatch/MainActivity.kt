@@ -209,6 +209,11 @@ class MainActivity : ComponentActivity() {
         pickerViewModel.checkWake()
     }
 
+    override fun onResume() {
+        super.onResume()
+        container.notificationAccess.refresh()
+    }
+
     private fun onProfileChanged() {
         viewModel.dispatch(ShellEvent.ProfileSwitched)
         pageStores.retain(emptyList())

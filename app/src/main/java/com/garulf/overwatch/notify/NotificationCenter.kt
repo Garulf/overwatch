@@ -18,7 +18,7 @@ class NotificationCenter(
     private val dao: OwnEventDao,
     private val scope: CoroutineScope,
     private val clock: () -> Long,
-) : NoticePoster {
+) : NoticePoster, SystemNoticeSink {
     private val lock = Any()
     private val ownWrites = Mutex()
 
@@ -56,14 +56,14 @@ class NotificationCenter(
         publish()
     }
 
-    fun replaceSystem(list: List<Notice>) = synchronized(lock) {
+    override fun replaceSystem(list: List<Notice>) = synchronized(lock) {
         system = list.associateBy { it.key }.mapValues { (key, notice) ->
             notice.copy(firstSeenAt = system[key]?.firstSeenAt)
         }
         publish()
     }
 
-    fun onSystemPosted(notice: Notice) {
+    override fun onSystemPosted(notice: Notice) {
         val fresh = notice.copy(firstSeenAt = null)
         synchronized(lock) {
             system = system + (fresh.key to fresh)
@@ -72,7 +72,7 @@ class NotificationCenter(
         announce(fresh)
     }
 
-    fun onSystemRemoved(key: String) = synchronized(lock) {
+    override fun onSystemRemoved(key: String) = synchronized(lock) {
         system = system - key
         publish()
     }
