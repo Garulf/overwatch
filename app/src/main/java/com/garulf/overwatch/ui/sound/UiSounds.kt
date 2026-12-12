@@ -2,6 +2,11 @@ package com.garulf.overwatch.ui.sound
 
 import android.view.Choreographer
 import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 
 const val NAV_REPEAT_MS = 60L
 private const val SETTLE_FRAMES = 2
@@ -14,6 +19,9 @@ fun interface SoundPlayer {
 data class SoundSettings(val uiSounds: Boolean = true, val navigationSounds: Boolean = true) {
     fun allows(sound: UiSound): Boolean = uiSounds && (navigationSounds || !sound.isNavigation)
 }
+
+fun Flow<SoundSettings>.readSoundSettings(scope: CoroutineScope): StateFlow<SoundSettings> =
+    stateIn(scope, SharingStarted.Eagerly, SoundSettings(uiSounds = false, navigationSounds = false))
 
 /**
  * Plays one sound per user action. A key press begins an action; every sound asked for until it
@@ -89,7 +97,6 @@ class UiSounds(
     }
 }
 
-/** Runs [block] once [SETTLE_FRAMES] frames have passed, so the action's recomposition and effects have run. */
 fun afterChoreographerFrames(block: () -> Unit) {
     val choreographer = Choreographer.getInstance()
     fun wait(remaining: Int) {
