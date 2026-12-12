@@ -6,6 +6,9 @@ import android.content.Context
 import android.os.PersistableBundle
 import android.os.UserHandle
 import android.os.UserManager
+import android.provider.Settings
+import android.util.Log
+import android.view.inputmethod.InputMethodManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -20,6 +23,14 @@ internal const val MANAGED_NAME = "profileName"
 internal const val MANAGED_AVATAR = "profileAvatar"
 internal const val MANAGED_ACCENT = "profileAccent"
 
+private const val REMOTE_BRIDGE = "com.google.android.tv.remote.service/.ImeBridgeService"
+private const val GBOARD = "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME"
+
+internal fun tvKeyboardFor(selected: String?, enabled: () -> List<String>): String? {
+    if (selected != REMOTE_BRIDGE) return null
+    return enabled().firstOrNull { it == GBOARD }
+}
+
 class ManagedUsers(private val context: Context) {
     private val policy = requireNotNull(context.getSystemService(DevicePolicyManager::class.java))
     private val users = requireNotNull(context.getSystemService(UserManager::class.java))
@@ -31,6 +42,24 @@ class ManagedUsers(private val context: Context) {
 
     val primary get() = users.isSystemUser && policy.isDeviceOwnerApp(context.packageName) && policy.isAdminActive(admin)
     val secondary get() = !users.isSystemUser && policy.isProfileOwnerApp(context.packageName) && policy.isAdminActive(admin)
+
+    // Google TV can leave the phone remote's headless IME selected after a user switch.
+    fun restoreTvKeyboard() {
+        try {
+            val key = Settings.Secure.DEFAULT_INPUT_METHOD
+            val selected = Settings.Secure.getString(context.contentResolver, key)
+            val keyboard = tvKeyboardFor(selected) {
+                val input = context.getSystemService(InputMethodManager::class.java)
+                input?.enabledInputMethodList.orEmpty().map { it.id }
+            } ?: return
+            if (!users.isUserForeground || !users.isUserUnlocked || !(primary || secondary)) return
+            if (Settings.Secure.getString(context.contentResolver, key) == selected) {
+                policy.setSecureSetting(admin, key, keyboard)
+            }
+        } catch (e: RuntimeException) {
+            Log.w("ManagedUsers", "Could not restore the TV keyboard", e)
+        }
+    }
 
     private fun requirePrimary() {
         check(primary && users.isUserForeground && users.isUserUnlocked)

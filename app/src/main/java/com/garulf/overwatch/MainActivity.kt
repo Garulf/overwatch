@@ -241,6 +241,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        lifecycleScope.launch(Dispatchers.IO) { container.managedUsers.restoreTvKeyboard() }
         container.notificationAccess.refresh()
     }
 
