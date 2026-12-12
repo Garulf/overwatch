@@ -177,7 +177,7 @@ private fun StandInPage() {
             "Page content",
             color = Color.White,
             fontSize = 32.sp,
-            modifier = Modifier.align(Alignment.Center).padding(16.dp),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 96.dp),
         )
     }
 }

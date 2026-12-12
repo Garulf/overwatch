@@ -16,6 +16,8 @@ import com.garulf.overwatch.quick.QuickAccessPanel
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.weather.WeatherState
 import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -23,7 +25,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Initial focus and focus order inside the restyled menus, driven through the shell like the app does. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class MenusFocusTest {
@@ -107,5 +108,52 @@ class MenusFocusTest {
         compose.onNodeWithText("Sleep").assertIsFocused()
         press(Key.DirectionDown)
         compose.onNodeWithText("Cancel").assertIsFocused()
+    }
+
+    @Test
+    fun leftFromAQuickSettingsRowReachesItsTab() {
+        dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
+        press(Key.DirectionLeft)
+        compose.onNodeWithContentDescription("Quick settings").assertIsFocused()
+    }
+
+    @Test
+    fun leftOnTheRailStaysOnTheTab() {
+        dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
+        press(Key.DirectionLeft)
+        press(Key.DirectionLeft)
+        compose.onNodeWithContentDescription("Quick settings").assertIsFocused()
+    }
+
+    @Test
+    fun rightOnTheRailReturnsToTheRows() {
+        dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
+        press(Key.DirectionLeft)
+        press(Key.DirectionRight)
+        compose.onNodeWithText("Wi-Fi").assertIsFocused()
+    }
+
+    @Test
+    fun powerMenuIgnoresUpAtTheTopAndRightOnSleep() {
+        dispatch(ShellEvent.OpenMenu)
+        dispatch(ShellEvent.Choose(MenuItem.POWER))
+        press(Key.DirectionUp)
+        compose.onNodeWithText("Sleep").assertIsFocused()
+        press(Key.DirectionRight)
+        compose.onNodeWithText("Sleep").assertIsFocused()
+    }
+
+    @Test
+    fun backClosesEachMenu() {
+        listOf(
+            ShellEvent.OpenMenu,
+            ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS),
+            ShellEvent.Choose(MenuItem.POWER),
+        ).forEach { open ->
+            dispatch(open)
+            assertNotNull(shell.state.value.overlay)
+            dispatch(ShellEvent.Back)
+            assertNull(shell.state.value.overlay)
+        }
     }
 }
