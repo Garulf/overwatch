@@ -23,11 +23,7 @@ private val directions = mapOf(
     Key.DirectionDown to FocusDirection.Down,
 )
 
-/**
- * The one place key presses turn into sounds. Put it on the root of every window (the activity and
- * each dialog). It begins an action on each press, plays DefaultOk when OK reaches a clickable, and
- * makes the D-pad focus move itself so it knows whether focus moved (BasicNav) or not (FailedNav).
- */
+/** Must sit at the root of every window: the activity and each Dialog have their own key dispatch. */
 @Composable
 fun Modifier.uiSoundKeys(): Modifier {
     val sounds = LocalUiSounds.current
@@ -68,6 +64,7 @@ private class SoundKeys(private val sounds: UiSounds, private val focusManager: 
         val native = event.nativeKeyEvent
         val moved = focusManager.moveFocus(direction)
         sounds.navigated(moved, repeat = native.repeatCount > 0, atMs = native.eventTime)
-        return true
+        // A failed move falls through to Compose's own handler, as every D-pad key did before this hook.
+        return moved
     }
 }
