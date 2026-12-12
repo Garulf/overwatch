@@ -8,19 +8,28 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 const val DEFAULT_MESSAGE_MS = 5_000L
+const val TOAST_MOTION_MS = 300
+const val TOAST_GAP_MS = 1_000L
 
 class TransientMessage(private val scope: CoroutineScope, private val durationMs: Long = DEFAULT_MESSAGE_MS) {
     private val current = MutableStateFlow<String?>(null)
-    private var clearJob: Job? = null
+    private val waiting = ArrayDeque<String>()
+    private var worker: Job? = null
 
     val text: StateFlow<String?> = current
 
     fun show(message: String) {
-        clearJob?.cancel()
-        current.value = message
-        clearJob = scope.launch {
+        if (message == current.value || message in waiting) return
+        waiting.addLast(message)
+        if (worker?.isActive != true) worker = scope.launch { drain() }
+    }
+
+    private suspend fun drain() {
+        while (waiting.isNotEmpty()) {
+            current.value = waiting.removeFirst()
             delay(durationMs)
             current.value = null
+            delay(TOAST_MOTION_MS + TOAST_GAP_MS)
         }
     }
 }
