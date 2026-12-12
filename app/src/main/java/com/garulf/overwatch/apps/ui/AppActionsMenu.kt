@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Text
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.ui.sound.ModalSound
+import com.garulf.overwatch.ui.sound.uiSoundKeys
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 @Composable
@@ -43,10 +45,12 @@ fun AppActionsMenu(
     }
 
     Dialog(onDismissRequest = onDismiss) {
+        ModalSound()
         val firstItem = remember { FocusRequester() }
         LaunchedEffect(Unit) { firstItem.requestFocus() }
         Column(
             modifier = Modifier
+                .uiSoundKeys()
                 .width(220.dp)
                 .background(OverwatchColors.QuickAccessPanel, RoundedCornerShape(8.dp))
                 .padding(12.dp),

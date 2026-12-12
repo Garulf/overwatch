@@ -95,6 +95,9 @@ import com.garulf.overwatch.profile.ui.PickerState
 import com.garulf.overwatch.profile.ui.PickerViewModel
 import com.garulf.overwatch.profile.ui.ProfilePicker
 import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.sound.LocalUiSounds
+import com.garulf.overwatch.ui.sound.ModalSound
+import com.garulf.overwatch.ui.sound.uiSoundKeys
 import com.garulf.overwatch.ui.LocalProfilePickerOpen
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -158,42 +161,50 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             OverwatchTheme {
-                val active by container.profileSession.active.collectAsStateWithLifecycle()
-                val profile = active
-                if (profile == null) {
-                    Box(Modifier.fillMaxSize().background(OverwatchColors.Background))
-                } else {
-                    ProfileChangeEffect(profile, ::onProfileChanged)
-                    val profiles by container.settingsStore.profiles.collectAsStateWithLifecycle(listOf(OWNER_SEED))
-                    val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
-                    val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
-                    val pickerProfiles by pickerViewModel.profiles.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalUiSounds provides container.uiSounds) {
+                    Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) { Root() }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Root() {
+        val active by container.profileSession.active.collectAsStateWithLifecycle()
+        val profile = active
+        if (profile == null) {
+            Box(Modifier.fillMaxSize().background(OverwatchColors.Background))
+        } else {
+            ProfileChangeEffect(profile, ::onProfileChanged)
+            val profiles by container.settingsStore.profiles.collectAsStateWithLifecycle(listOf(OWNER_SEED))
+            val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
+            val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
+            val pickerProfiles by pickerViewModel.profiles.collectAsStateWithLifecycle()
+            CompositionLocalProvider(
+                LocalAccent provides person.accent.color,
+                LocalLockClock provides container.lockClock,
+            ) {
+                key(profile.value) {
                     CompositionLocalProvider(
-                        LocalAccent provides person.accent.color,
-                        LocalLockClock provides container.lockClock,
+                        LocalViewModelStoreOwner provides profileStores.owner(profile),
+                        LocalProfilePickerOpen provides (pickerState !is PickerState.Hidden),
                     ) {
-                        key(profile.value) {
-                            CompositionLocalProvider(
-                                LocalViewModelStoreOwner provides profileStores.owner(profile),
-                                LocalProfilePickerOpen provides (pickerState !is PickerState.Hidden),
-                            ) {
-                                DisposableEffect(profile) { onDispose { profileStores.release(profile) } }
-                                ProfileContent(profile, person, pickerOpen = pickerState !is PickerState.Hidden)
-                            }
-                        }
-                        if (pickerState !is PickerState.Hidden) {
-                            ProfilePicker(
-                                state = pickerState,
-                                profiles = pickerProfiles,
-                                active = profile,
-                                onPick = pickerViewModel::pick,
-                                onAdd = pickerViewModel::addPerson,
-                                onDigit = pickerViewModel::digit,
-                                onDelete = pickerViewModel::deleteDigit,
-                                onBack = pickerViewModel::back,
-                            )
-                        }
+                        DisposableEffect(profile) { onDispose { profileStores.release(profile) } }
+                        ProfileContent(profile, person, pickerOpen = pickerState !is PickerState.Hidden)
                     }
+                }
+                if (pickerState !is PickerState.Hidden) {
+                    ModalSound()
+                    ProfilePicker(
+                        state = pickerState,
+                        profiles = pickerProfiles,
+                        active = profile,
+                        onPick = pickerViewModel::pick,
+                        onAdd = pickerViewModel::addPerson,
+                        onDigit = pickerViewModel::digit,
+                        onDelete = pickerViewModel::deleteDigit,
+                        onBack = pickerViewModel::back,
+                    )
                 }
             }
         }
@@ -387,6 +398,8 @@ class MainActivity : ComponentActivity() {
                 setUnit = { unit -> lifecycleScope.launch { container.settingsStore.setUnit(unit) } },
                 setLocation = { place -> lifecycleScope.launch { container.settingsStore.setLocation(place) } },
                 setLowEffects = { on -> lifecycleScope.launch { container.settingsStore.setLowEffects(on) } },
+                setUiSounds = { on -> lifecycleScope.launch { container.settingsStore.setUiSounds(on) } },
+                setNavigationSounds = { on -> lifecycleScope.launch { container.settingsStore.setNavigationSounds(on) } },
                 searchPlaces = container.weatherClient::searchPlaces,
                 unhide = { entry -> unhide(profile, entry) },
                 launchSettings = ::openSettings,

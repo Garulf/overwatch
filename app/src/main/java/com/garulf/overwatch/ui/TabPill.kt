@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.sound.LocalUiSounds
+import com.garulf.overwatch.ui.sound.UiSound
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 const val TAB_PILL_COUNT_TAG = "tab-pill-count"
@@ -68,6 +70,7 @@ fun TabPill(
     count: Int = 0,
 ) {
     RecomposeProbe("pill")
+    val sounds = LocalUiSounds.current
     var focused by remember { mutableStateOf(false) }
     val target = tabPillColors(selected, focused)
     val spec = tween<Color>(TAB_PILL_COLOR_MS)
@@ -80,9 +83,19 @@ fun TabPill(
             .onFocusChanged {
                 val gained = it.isFocused && !focused
                 focused = it.isFocused
+                if (gained && onClick == null && !selected) sounds.play(UiSound.CHANGE_TABS)
                 if (gained) onFocused()
             }
-            .then(if (onClick != null) Modifier.clickable(interactionSource = null, indication = null, onClick = onClick) else Modifier.focusable())
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(interactionSource = null, indication = null) {
+                        if (!selected) sounds.play(UiSound.CHANGE_TABS)
+                        onClick()
+                    }
+                } else {
+                    Modifier.focusable()
+                },
+            )
             .then(if (focused) Modifier.dropShadow(TabPillShape, TabFocusShadow) else Modifier)
             .drawBehind {
                 val radius = size.height / 2

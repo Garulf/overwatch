@@ -70,6 +70,8 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamFocusEasing
 import com.garulf.overwatch.weather.WeatherKind
 import com.garulf.overwatch.weather.WeatherState
+import com.garulf.overwatch.ui.sound.LocalUiSounds
+import com.garulf.overwatch.ui.sound.UiSound
 
 val QUICK_PANEL_WIDTH = 261.dp
 private val RailWidth = 36.dp
@@ -152,6 +154,7 @@ private fun TabRail(
     requesters: Map<QuickTab, FocusRequester>,
     bodyRequester: FocusRequester,
 ) {
+    val sounds = LocalUiSounds.current
     Column(
         modifier = Modifier
             .width(RailWidth)
@@ -168,7 +171,10 @@ private fun TabRail(
             RailTab(
                 tab = entry,
                 selected = entry == selected,
-                onFocused = { onSelect(entry) },
+                onFocused = {
+                    if (entry != selected) sounds.play(UiSound.CHANGE_TABS)
+                    onSelect(entry)
+                },
                 modifier = Modifier
                     .focusRequester(requesters.getValue(entry))
                     .focusProperties {
