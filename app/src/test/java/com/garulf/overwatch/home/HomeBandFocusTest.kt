@@ -34,6 +34,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Dp
@@ -453,6 +454,7 @@ class HomeBandFocusTest {
         repeat(3) { press(Key.DirectionDown) }
         press(Key.DirectionLeft)
         tile("pkg.alpha").assertIsFocused()
+        assertEquals(listOf<ShellEvent>(ShellEvent.OpenMenu), shellEvents)
         repeat(4) { press(Key.DirectionRight) }
         tile(ALL_APPS_KEY).assertIsFocused()
         press(Key.DirectionRight)
@@ -474,6 +476,24 @@ class HomeBandFocusTest {
         tile("pkg.appc").assertIsFocused()
         press(Key.DirectionLeft)
         tile("pkg.appb").assertIsFocused()
+    }
+
+    @Test
+    fun focusStaysInTheRowWhenTheFocusedAppDisappears() {
+        val appsFlow = MutableStateFlow<List<LaunchableApp>?>(apps)
+        val viewModel = viewModel(appsFlow = appsFlow)
+        setHome { Home(viewModel) }
+        repeat(3) { press(Key.DirectionDown) }
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        tile("pkg.charlie").assertIsFocused()
+
+        appsFlow.value = apps.filter { it.packageName != "pkg.charlie" }
+        settle()
+        tile("pkg.charlie").assertDoesNotExist()
+        val focusedTags = compose.onAllNodes(isFocused()).fetchSemanticsNodes()
+            .mapNotNull { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) }
+        assertTrue("focus left the row: $focusedTags", focusedTags.any { it.startsWith("apps-tile-") })
     }
 
     @Test

@@ -129,7 +129,7 @@ fun HomeScreen(
     val bandCardFocus = remember { BandCardFocus() }
     val appsFocus = remember { AppsFocus() }
     var appsArmed by rememberSaveable { mutableStateOf(false) }
-    val appsDownFocus = remember { { if (appsArmed) appsFocus.destination() else null } }
+    val appsDownFocus = remember { { appsFocus.destination() } }
     val inBand = zone == FocusZone.BAND || zone == FocusZone.APPS
     val slide by animateDpAsState(
         targetValue = if (inBand) BAND_SLIDE else 0.dp,
@@ -296,12 +296,14 @@ fun HomeScreen(
                 )
                 AppsRow(
                     apps = viewModel.appsRow,
-                    armed = appsArmed,
+                    armed = { appsArmed },
                     imageLoader = imageLoader,
                     focus = appsFocus,
                     onUp = { bandCardFocus.requestFocus() || bandPillFocus.requestFocusIfAttached() },
                     onOpenApp = { viewModel.openApp(it) },
                     onOpenAllApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
+                    onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
+                    isActive = { zone == FocusZone.APPS && !overlayOpenNow },
                     modifier = Modifier
                         .offset(y = APPS_Y)
                         .onFocusChanged { if (it.hasFocus) zone = FocusZone.APPS },
