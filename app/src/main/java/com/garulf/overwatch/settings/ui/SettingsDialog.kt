@@ -43,6 +43,8 @@ import com.garulf.overwatch.ui.modal.MenuScrim
 import com.garulf.overwatch.ui.modal.menuFade
 import com.garulf.overwatch.ui.modal.rememberMenuFade
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.sound.ModalSound
+import com.garulf.overwatch.ui.sound.uiSoundKeys
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 const val SETTINGS_DIALOG_TAG = "settings-dialog"
@@ -65,7 +67,7 @@ enum class DialogRole { PRIMARY, SECONDARY, DESTRUCTIVE }
 @Composable
 internal fun SettingsOverlay(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, scrimAlpha = 0f)) {
-        content()
+        Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) { content() }
     }
 }
 
@@ -77,6 +79,7 @@ internal fun SettingsDialogFrame(
     body: @Composable ColumnScope.() -> Unit,
 ) {
     SettingsOverlay(onDismiss) {
+        ModalSound()
         val fade = rememberMenuFade()
         Box(Modifier.fillMaxSize().background(MenuScrim), contentAlignment = Alignment.Center) {
             Column(

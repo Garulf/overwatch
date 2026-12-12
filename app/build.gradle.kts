@@ -44,6 +44,11 @@ android {
         buildConfig = true
     }
 
+    androidResources {
+        // SoundPool opens the UI sounds as file descriptors, which only works on uncompressed assets.
+        noCompress += "ogg"
+    }
+
     sourceSets["androidTest"].assets.directories.add("$projectDir/schemas")
 
     testOptions {

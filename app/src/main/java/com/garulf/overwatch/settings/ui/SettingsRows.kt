@@ -23,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -36,7 +38,10 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.home.stroke
 import com.garulf.overwatch.ui.RectShadow
 import com.garulf.overwatch.ui.rectShadow
+import com.garulf.overwatch.ui.SettingsToggle
 import com.garulf.overwatch.ui.settingsRowCard
+import com.garulf.overwatch.ui.sound.LocalUiSounds
+import com.garulf.overwatch.ui.sound.toggleSound
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private val RowPadding = 9.dp
@@ -54,6 +59,7 @@ private val ChevronSize = 12.dp
 private val DropDownFill = Color.White.copy(alpha = 0.15f)
 private val DropDownShadow = RectShadow(Color.Black.copy(alpha = 0.25f), blurRadius = 3.dp, offset = DpOffset(0.dp, 3.dp))
 private val DropDownShape = RoundedCornerShape(1.5.dp)
+private const val DISABLED_ALPHA = 0.4f
 
 @Composable
 internal fun SectionHeader(text: String, first: Boolean = false) {
@@ -103,6 +109,29 @@ internal fun SettingRow(
         if (value != null) ValueText(value, focused)
         trailing(focused)
     }
+}
+
+@Composable
+internal fun ToggleRow(
+    title: String,
+    subtitle: String? = null,
+    on: Boolean,
+    enabled: Boolean = true,
+    onToggle: (Boolean) -> Unit,
+) {
+    val sounds = LocalUiSounds.current
+    SettingRow(
+        title = title,
+        subtitle = subtitle,
+        trailing = { focused -> SettingsToggle(on, focused) },
+        modifier = if (enabled) Modifier else Modifier.alpha(DISABLED_ALPHA).focusProperties { canFocus = false },
+        onClick = {
+            if (enabled) {
+                sounds.play(toggleSound(!on))
+                onToggle(!on)
+            }
+        },
+    )
 }
 
 @Composable

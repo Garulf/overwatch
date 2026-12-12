@@ -27,6 +27,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.sound.ModalSound
 
 data class ModalRow<T>(
     val value: T,
@@ -65,6 +66,7 @@ fun <T> ChoiceModal(
         }
     }
     BackHandler { settle(Choice.Dismiss) }
+    ModalSound()
 
     val shown = groups.filter { it.isNotEmpty() }.map { group -> group.map { Choice.Value(it.value) to it } }
     val cancelGroup = listOf<Pair<Choice<T>, ModalRow<T>?>>(Choice.Dismiss to null)

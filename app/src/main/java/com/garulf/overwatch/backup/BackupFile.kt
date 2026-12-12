@@ -30,6 +30,8 @@ data class LauncherSection(
     val lowEffects: Boolean,
     val appsOrder: AppOrder,
     val pickerRule: String? = null,
+    val uiSounds: Boolean? = null,
+    val navigationSounds: Boolean? = null,
 )
 
 @Serializable

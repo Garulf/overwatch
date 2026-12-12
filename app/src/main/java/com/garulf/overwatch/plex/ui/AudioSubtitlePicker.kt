@@ -37,6 +37,7 @@ import com.garulf.overwatch.ui.modal.menuWidth
 import com.garulf.overwatch.ui.modal.noIntrinsicWidth
 import com.garulf.overwatch.ui.modal.rememberMenuFade
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.sound.ModalSound
 
 const val OFF_SUBTITLE_ID = 0L
 
@@ -65,6 +66,7 @@ fun AudioSubtitlePicker(
     val firstRow = remember { FocusRequester() }
     LaunchedEffect(Unit) { firstRow.requestFocusIfAttached() }
     BackHandler(onBack = onClose)
+    ModalSound()
     val fade = rememberMenuFade()
     val screenWidth = LocalConfiguration.current.screenWidthDp
     val menuFraction = (PAIR_WIDTH_FRACTION * screenWidth - MenuSpacing.value) / (2 * screenWidth)

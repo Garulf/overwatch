@@ -67,11 +67,12 @@ import com.garulf.overwatch.settings.displayLabel
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.SettingsListFill
 import com.garulf.overwatch.ui.SettingsPaneFill
-import com.garulf.overwatch.ui.SettingsToggle
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamFocusEasing
 import com.garulf.overwatch.ui.theme.color
+import com.garulf.overwatch.ui.sound.LocalUiSounds
+import com.garulf.overwatch.ui.sound.UiSound
 
 private val CategoryColumnWidth = 192.dp
 private val CategoryListTop = 30.dp
@@ -106,6 +107,8 @@ data class SettingsActions(
     val moonlight: MoonlightActions = MoonlightActions.Unavailable,
     val youtube: YouTubeActions = YouTubeActions.Unavailable,
     val profiles: ProfilesActions = ProfilesActions.Unavailable,
+    val setUiSounds: (Boolean) -> Unit = {},
+    val setNavigationSounds: (Boolean) -> Unit = {},
 )
 
 @Composable
@@ -213,6 +216,7 @@ private fun CategoryColumn(
     onOpenMenu: () -> Unit,
 ) {
     val selectedItem = remember { FocusRequester() }
+    val sounds = LocalUiSounds.current
     Column(
         Modifier
             .width(CategoryColumnWidth)
@@ -222,7 +226,12 @@ private fun CategoryColumn(
             .onPreviewKeyEvent { event ->
                 val handled = event.key == Key.DirectionLeft || event.key == Key.DirectionRight
                 if (handled && event.type == KeyEventType.KeyDown) {
-                    if (event.key == Key.DirectionLeft) onOpenMenu() else onEnterRows()
+                    if (event.key == Key.DirectionLeft) {
+                        onOpenMenu()
+                    } else {
+                        sounds.play(UiSound.BASIC_NAV)
+                        onEnterRows()
+                    }
                 }
                 handled
             }
@@ -245,6 +254,7 @@ private fun CategoryItem(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val sounds = LocalUiSounds.current
     val instant = LocalLowEffects.current
     val scale by animateFloatAsState(
         targetValue = if (focused || selected) CATEGORY_SCALE else 1f,
@@ -263,6 +273,7 @@ private fun CategoryItem(
             .height(CategoryItemHeight)
             .onFocusChanged {
                 focused = it.isFocused
+                if (it.isFocused && !selected) sounds.play(UiSound.CHANGE_TABS)
                 if (it.isFocused) onSelect()
             }
             .then(if (fill != null) Modifier.background(fill) else Modifier)
@@ -309,11 +320,18 @@ private fun CategoryPane(
 
 @Composable
 private fun AppearancePane(settings: LauncherSettings, actions: SettingsActions, active: Profile) {
-    SettingRow(
+    ToggleRow(
         title = "Low effects",
         subtitle = "Swaps the app art backdrop on Home for a plain gradient, which is smoother on slower hardware",
-        trailing = { focused -> SettingsToggle(settings.lowEffects, focused) },
-        onClick = { actions.setLowEffects(!settings.lowEffects) },
+        on = settings.lowEffects,
+        onToggle = actions.setLowEffects,
+    )
+    ToggleRow(title = "UI sounds", on = settings.uiSounds, onToggle = actions.setUiSounds)
+    ToggleRow(
+        title = "Navigation sounds",
+        on = settings.navigationSounds,
+        enabled = settings.uiSounds,
+        onToggle = actions.setNavigationSounds,
     )
     AccentRow(active.accent) { actions.profiles.setAccent(active.id, it) }
 }

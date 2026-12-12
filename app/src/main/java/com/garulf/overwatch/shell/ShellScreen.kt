@@ -41,6 +41,7 @@ import com.garulf.overwatch.ui.ToastLayer
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamMenuEasing
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.sound.LocalUiSounds
 
 private const val MENU_SLIDE_MS = 300
 private const val BACKDROP_FADE_MS = 300
@@ -77,6 +78,11 @@ fun ShellScreen(
     )
 
     val toasts = remember { ToastLayer() }
+
+    val sounds = LocalUiSounds.current
+    LaunchedEffect(viewModel, sounds) {
+        viewModel.changes.collect { change -> shellSound(change)?.let(sounds::play) }
+    }
 
     val savedPageKeys = remember { HashSet<String>() }
     LaunchedEffect(state.pages) {

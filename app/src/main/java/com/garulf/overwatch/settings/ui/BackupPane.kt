@@ -14,7 +14,6 @@ import androidx.compose.ui.focus.focusRequester
 import com.garulf.overwatch.backup.BackupEntry
 import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
-import com.garulf.overwatch.ui.SettingsToggle
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import java.text.DateFormat
 import java.util.Date
@@ -123,11 +122,11 @@ internal fun BackupPane(actions: BackupActions) {
             )
         }
     }
-    SettingRow(
+    ToggleRow(
         title = "Include sign-ins and keys",
         subtitle = "Adds saved sign-ins and API keys to exported files",
-        trailing = { focused -> SettingsToggle(includeSecrets, focused) },
-        onClick = { includeSecrets = !includeSecrets },
+        on = includeSecrets,
+        onToggle = { includeSecrets = it },
     )
     SettingRow(
         title = "Share over network",

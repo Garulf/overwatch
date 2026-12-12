@@ -8,3 +8,4 @@ captures/
 *.keystore
 *.jks
 .kotlin/
+app/src/main/assets/sfx/

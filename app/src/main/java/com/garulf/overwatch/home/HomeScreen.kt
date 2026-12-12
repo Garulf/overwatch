@@ -80,6 +80,8 @@ import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.flow.StateFlow
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.sound.LocalUiSounds
+import com.garulf.overwatch.ui.sound.UiSound
 
 private enum class FocusZone { SHELF, TOP_BAR, BAND }
 
@@ -383,6 +385,8 @@ fun MessageBar(message: String?, modifier: Modifier) {
 
 @Composable
 internal fun ToastBar(message: String?, modifier: Modifier) {
+    val sounds = LocalUiSounds.current
+    LaunchedEffect(message, sounds) { if (message != null) sounds.play(UiSound.TOAST) }
     var lastMessage by remember { mutableStateOf("") }
     if (message != null) lastMessage = message
     AnimatedVisibility(

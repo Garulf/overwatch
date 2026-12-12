@@ -14,6 +14,7 @@ Overwatch is a personal Android TV launcher in the style of SteamOS Big Picture.
 ./gradlew :app:assembleRelease          # minified, signed with the shared debug key
 ./gradlew :app:testDebugUnitTest        # unit tests
 ./gradlew :app:connectedDebugAndroidTest  # needs a TV or emulator attached over adb
+scripts/fetch-steam-sounds.sh          # Steam's UI sounds into app/src/main/assets/sfx/, kept out of git
 ```
 
 The release build is signed with the same debug key as the debug build, so `adb install -r` updates a debug install in place.

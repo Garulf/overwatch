@@ -1,5 +1,7 @@
 package com.garulf.overwatch
 
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.content.Context
 import android.content.pm.PackageManager
@@ -126,6 +128,12 @@ import com.garulf.overwatch.youtube.YouTubeRefreshWorker
 import com.garulf.overwatch.youtube.YouTubeRepository
 import com.garulf.overwatch.youtube.play.AndroidVideoStarter
 import com.garulf.overwatch.youtube.play.VideoLauncher
+import com.garulf.overwatch.ui.sound.AndroidSamplePool
+import com.garulf.overwatch.ui.sound.SoundBank
+import com.garulf.overwatch.ui.sound.SoundSettings
+import com.garulf.overwatch.ui.sound.UiSounds
+import com.garulf.overwatch.ui.sound.afterChoreographerFrames
+import com.garulf.overwatch.ui.sound.readSoundSettings
 import com.garulf.overwatch.youtube.ui.YouTubeViewModel
 import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.shelf.AppLauncher
@@ -192,8 +200,28 @@ class AppContainer(val context: Context) {
     val database: OverwatchDatabase =
         Room.databaseBuilder(context, OverwatchDatabase::class.java, "overwatch.db").build()
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val soundBank by lazy { SoundBank(AndroidSamplePool(context.assets)) }
+
+    private val soundSettings: StateFlow<SoundSettings> by lazy {
+        settingsStore.settings.map { SoundSettings(it.uiSounds, it.navigationSounds) }.readSoundSettings(applicationScope)
+    }
+
+    val uiSounds: UiSounds by lazy { UiSounds(soundBank, { soundSettings.value }, ::afterChoreographerFrames) }
+
+    fun loadUiSounds() {
+        applicationScope.launch(Dispatchers.IO) { soundBank.loadAll() }
+    }
+
+    private val launchSounds = LaunchSounds(
+        play = { uiSounds.play(it) },
+        isMainThread = { Looper.myLooper() == Looper.getMainLooper() },
+        post = { mainHandler.post(it) },
+    )
+
     val appLauncher = AppLauncher(
-        starter = PackageManagerIntentStarter(context),
+        starter = launchSounds.wrap(PackageManagerIntentStarter(context)),
         recorder = database.launchDao()::recordLaunch,
         clock = Instant::now,
     )
@@ -559,7 +587,7 @@ class AppContainer(val context: Context) {
     val gameLauncher by lazy {
         GameLauncher(
             host = gameHost,
-            starter = AndroidGameIntentStarter(context),
+            starter = launchSounds.wrap(AndroidGameIntentStarter(context)),
             recorder = database.launchDao()::recordLaunch,
             findGame = { key, profile -> gameLibrary.game(key, profile).first() },
             clock = Instant::now,
@@ -568,7 +596,7 @@ class AppContainer(val context: Context) {
 
     val videoLauncher by lazy {
         VideoLauncher(
-            starter = AndroidVideoStarter(context::startActivity),
+            starter = launchSounds.wrap(AndroidVideoStarter(context::startActivity)),
             recorder = database.launchDao()::recordLaunch,
             clock = Instant::now,
         )
@@ -576,7 +604,7 @@ class AppContainer(val context: Context) {
 
     val plexHandoff by lazy {
         PlexHandoff(
-            starter = AndroidUriStarter(context),
+            starter = launchSounds.wrap(AndroidUriStarter(context)),
             recorder = database.launchDao()::recordLaunch,
             machineId = { plexAccountSource.currentMachineId() },
             clock = Instant::now,
