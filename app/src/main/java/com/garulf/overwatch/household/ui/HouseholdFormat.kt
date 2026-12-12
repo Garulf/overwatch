@@ -23,18 +23,22 @@ const val HOUSEHOLD_ALONE = "Add people in Settings > Profiles."
 private const val MS_PER_MINUTE = 60_000L
 private const val SEPARATOR = " \u00b7 "
 
+enum class HouseholdPresence { LIVE, ONLINE, OFFLINE }
+
 data class HouseholdRow(
     val key: String,
     val profile: Profile,
     val you: Boolean,
     val tag: String?,
     val status: String,
-    val live: Boolean,
+    val presence: HouseholdPresence,
     val line: String,
     val sub: String?,
     val art: Any?,
     val progress: Float?,
-)
+) {
+    val live: Boolean get() = presence == HouseholdPresence.LIVE
+}
 
 fun householdKey(profile: Profile) = "household:${profile.id.value}"
 
@@ -45,13 +49,13 @@ fun householdRow(card: HouseholdCard, owner: Boolean, now: Instant, zone: ZoneId
         owner -> "OWNER"
         else -> null
     }
-    val base = HouseholdRow(householdKey(profile), profile, card.you, tag, "NOTHING YET", false, "", null, null, null)
+    val base = HouseholdRow(householdKey(profile), profile, card.you, tag, "NOTHING YET", HouseholdPresence.OFFLINE, "", null, null, null)
     return when (val activity = card.activity) {
         null -> base
         is HouseholdActivity.Watching -> watching(base, activity.session)
         is HouseholdActivity.Playing -> base.copy(
             status = "PLAYING NOW \u00b7 STEAM",
-            live = true,
+            presence = HouseholdPresence.LIVE,
             line = "${profile.name} is playing ${activity.presence.game.orEmpty()}",
             art = activity.presence.appId?.let { SteamArt(it, SteamArtKind.HEADER) },
         )
@@ -76,7 +80,7 @@ private fun watching(base: HouseholdRow, session: PlexSession): HouseholdRow {
     )
     return base.copy(
         status = status,
-        live = !session.paused,
+        presence = if (session.paused) HouseholdPresence.ONLINE else HouseholdPresence.LIVE,
         line = "${base.profile.name} is watching ${session.title}",
         sub = parts.takeIf { it.isNotEmpty() }?.joinToString(SEPARATOR),
         art = session.artPath?.let { PlexArt(it, PlexArtSizes.WIDE) },

@@ -57,6 +57,7 @@ class HouseholdFormatTest {
         val row = row(HouseholdActivity.Watching(session(season = null, episode = null, player = null, paused = true)))
         assertEquals("PAUSED", row.status)
         assertFalse(row.live)
+        assertEquals(HouseholdPresence.ONLINE, row.presence)
         assertEquals("20 MIN LEFT", row.sub)
     }
 
@@ -84,6 +85,7 @@ class HouseholdFormatTest {
         val row = row(HouseholdActivity.Playing(SteamPresence("76561198000000001", "Team Fortress 2", 440)))
         assertEquals("PLAYING NOW \u00b7 STEAM", row.status)
         assertTrue(row.live)
+        assertEquals(HouseholdPresence.LIVE, row.presence)
         assertEquals("Test Kid is playing Team Fortress 2", row.line)
         assertEquals(SteamArt(440, SteamArtKind.HEADER), row.art)
         assertNull(row.sub)
@@ -96,6 +98,7 @@ class HouseholdFormatTest {
         val row = row(HouseholdActivity.LastHere(LastLaunch("Test Game", at)))
         assertEquals("LAST ON THIS TV \u00b7 2 HRS AGO", row.status)
         assertFalse(row.live)
+        assertEquals(HouseholdPresence.OFFLINE, row.presence)
         assertEquals("Test Kid opened Test Game", row.line)
         assertNull(row.art)
     }

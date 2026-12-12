@@ -25,4 +25,8 @@ object OverwatchColors {
     val MenuLabel = Color(0xFFDCDEDF)
     val MenuRaised = Color(0xFF23262E)
     val MenuIcon = Color(0xFF8B929A)
+    val PersonaOnline = Color(0xFF4CB4FF)
+    val PersonaOffline = Color(0xFF67707B)
+    val PersonaInGameName = Color(0xFFC2FFB3)
+    val PersonaOnlineName = Color(0xFFB3DFFF)
 }

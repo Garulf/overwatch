@@ -86,9 +86,10 @@ private val PanelFill = Color(0x26FFFFFF)
 private val FocusedPanelFill = Color(0xFFACB2C9).copy(alpha = 0.28f)
 private val SecondaryText = Color(0xFF8B929A)
 private val FocusTint = Color(0xFF0056D6)
-private val LiveCategory = Color(0xFF59BF40)
 private val DefaultCategory = Color(0xFF1A9FFF)
 private val LIVE_CATEGORIES = setOf("WATCHING NOW", "PLAYING NOW")
+private const val ONLINE_CATEGORY = "PAUSED"
+private const val OFFLINE_CATEGORY = "LAST HERE"
 
 /**
  * One Big Picture event card: a date line, 16:9 art and a translucent title panel. Focus draws no
@@ -255,7 +256,12 @@ private fun FocusOverlay(card: BandCard, visible: Boolean) {
     }
 }
 
-internal fun categoryColor(category: String): Color = if (category in LIVE_CATEGORIES) LiveCategory else DefaultCategory
+internal fun categoryColor(category: String): Color = when (category) {
+    in LIVE_CATEGORIES -> OverwatchColors.Green
+    ONLINE_CATEGORY -> OverwatchColors.PersonaOnline
+    OFFLINE_CATEGORY -> OverwatchColors.PersonaOffline
+    else -> DefaultCategory
+}
 
 private const val FILTER_STEPS = 64
 private val focusFilters = arrayOfNulls<ColorFilter>(FILTER_STEPS + 1)

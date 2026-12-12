@@ -1,7 +1,6 @@
 package com.garulf.overwatch.household.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -10,7 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,12 +33,12 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -59,7 +57,7 @@ import com.garulf.overwatch.profile.ui.AvatarTile
 import com.garulf.overwatch.ui.ART_CORNER
 import com.garulf.overwatch.ui.ProgressBar
 import com.garulf.overwatch.ui.consumeLeft
-import com.garulf.overwatch.ui.focusOutline
+import com.garulf.overwatch.ui.focusFlash
 import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
@@ -72,19 +70,34 @@ private val SCREEN_EDGE = 27.dp
 private val CARD_DESIGN_WIDTH = 443.dp
 private val CARD_HEIGHT = 118.dp
 private val AVATAR_SIZE = 94.dp
-private val AVATAR_FRAME = 2.dp
+private val STATUS_BAR_WIDTH = 2.25.dp
 private val ART_WIDTH = 160.dp
 private val ART_HEIGHT = 90.dp
 private val CARD_COLOR = Color(0xFF21303E)
 private val TAG_COLOR = Color(0xFF34475A)
 private val TAG_TEXT = Color(0xFFCFE0EE)
-private val LIVE_COLOR = Color(0xFF7DCB5C)
+private val FocusFlash = Color.White.copy(alpha = 0.25f)
+private val FocusFill = Color.White.copy(alpha = 0.15f)
+
+internal fun presenceColor(presence: HouseholdPresence): Color = when (presence) {
+    HouseholdPresence.LIVE -> OverwatchColors.Green
+    HouseholdPresence.ONLINE -> OverwatchColors.PersonaOnline
+    HouseholdPresence.OFFLINE -> OverwatchColors.PersonaOffline
+}
+
+internal fun presenceNameColor(presence: HouseholdPresence): Color = when (presence) {
+    HouseholdPresence.LIVE -> OverwatchColors.PersonaInGameName
+    HouseholdPresence.ONLINE -> OverwatchColors.PersonaOnlineName
+    HouseholdPresence.OFFLINE -> OverwatchColors.MenuIdle
+}
 
 private class FocusMemory {
     var key: String? = null
 }
 
 fun householdCardTag(id: ProfileId) = "household-card-${id.value}"
+
+internal fun householdStatusTag(id: ProfileId) = "household-status-${id.value}"
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -201,15 +214,13 @@ private fun HouseholdCard(
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .focusOutline(focused)
             .background(CARD_COLOR, RoundedCornerShape(ART_CORNER))
+            .focusFlash(focused, flash = FocusFlash, settle = FocusFill)
             .clickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(AVATAR_SIZE).border(AVATAR_FRAME, accent, RoundedCornerShape(ART_CORNER)).padding(AVATAR_FRAME)) {
-            AvatarTile(row.profile, AVATAR_SIZE - AVATAR_FRAME * 2)
-        }
+        StatusAvatar(row)
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             NameRow(row)
             Status(row)
@@ -221,11 +232,26 @@ private fun HouseholdCard(
 }
 
 @Composable
+private fun StatusAvatar(row: HouseholdRow) {
+    Box(Modifier.size(AVATAR_SIZE)) {
+        AvatarTile(row.profile, AVATAR_SIZE, shape = RectangleShape)
+        Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .width(STATUS_BAR_WIDTH)
+                .fillMaxHeight()
+                .background(presenceColor(row.presence))
+                .testTag(householdStatusTag(row.profile.id)),
+        )
+    }
+}
+
+@Composable
 private fun NameRow(row: HouseholdRow) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = row.profile.name,
-            color = OverwatchColors.Text,
+            color = presenceNameColor(row.presence),
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -250,13 +276,9 @@ private fun NameRow(row: HouseholdRow) {
 @Composable
 private fun Status(row: HouseholdRow) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-        if (row.live) {
-            Box(Modifier.size(4.dp).clip(CircleShape).background(LIVE_COLOR))
-            Spacer(Modifier.width(4.dp))
-        }
         Text(
             text = row.status,
-            color = if (row.live) LIVE_COLOR else OverwatchColors.Muted,
+            color = presenceColor(row.presence),
             fontSize = 8.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp,
