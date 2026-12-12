@@ -1,26 +1,14 @@
 package com.garulf.overwatch.settings.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.youtube.AddResult
 import com.garulf.overwatch.youtube.ChannelParse
 
 private const val HANDLE_ADVICE = "Handles can't be looked up; use channel IDs."
+private const val ADD_CHANNELS_TITLE = "Add YouTube channels?"
+private const val NOTHING_TO_ADD_TITLE = "Nothing to add"
 
 private fun plural(count: Int, one: String, many: String) = if (count == 1) one else many
 
@@ -42,25 +30,21 @@ internal fun channelAddMessage(result: AddResult): String = buildString {
 
 @Composable
 fun ChannelImportDialog(parse: ChannelParse, onAdd: () -> Unit, onCancel: () -> Unit) {
-    Dialog(onDismissRequest = onCancel) {
-        val firstButton = remember { FocusRequester() }
-        LaunchedEffect(Unit) { firstButton.requestFocusIfAttached() }
-        Column(
-            modifier = Modifier
-                .width(300.dp)
-                .background(OverwatchColors.QuickAccessPanel, RoundedCornerShape(8.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            channelImportLines(parse).forEach { DialogText(it) }
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (parse.seeds.isEmpty()) {
-                    DialogButton("Close", onCancel, Modifier.focusRequester(firstButton))
-                } else {
-                    DialogButton("Add", onAdd, Modifier.focusRequester(firstButton))
-                    DialogButton("Cancel", onCancel)
-                }
+    val empty = parse.seeds.isEmpty()
+    SettingsDialog(
+        title = if (empty) NOTHING_TO_ADD_TITLE else ADD_CHANNELS_TITLE,
+        onDismiss = onCancel,
+        buttons = { first ->
+            if (empty) {
+                DialogButton("Close", onCancel, Modifier.focusRequester(first), DialogRole.PRIMARY)
+                DialogButtonSpace()
+            } else {
+                DialogButton("Add", onAdd, Modifier.focusRequester(first), DialogRole.PRIMARY)
+                DialogButton("Cancel", onCancel)
             }
-        }
+        },
+    ) {
+        val lines = channelImportLines(parse)
+        lines.forEachIndexed { index, line -> DialogText(line, last = index == lines.lastIndex) }
     }
 }

@@ -34,6 +34,6 @@ class SettingsInitialCategoryTest {
         }
         rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
-        rule.onNodeWithText("WEATHER").assertIsDisplayed()
+        rule.onNodeWithText("Weather").assertIsDisplayed()
     }
 }

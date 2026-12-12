@@ -2,11 +2,9 @@ package com.garulf.overwatch.settings.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,6 +20,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -31,13 +30,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.OverwatchColors
 
 /**
  * The typed text lives in plain remembered state, never saved state, so it does not
@@ -84,13 +83,12 @@ private fun EntryField(text: String, onTextChange: (String) -> Unit, secret: Boo
         keyboard?.hide()
         onDone()
     }
-    val shape = RoundedCornerShape(4.dp)
     BasicTextField(
         value = text,
         onValueChange = onTextChange,
         singleLine = true,
-        textStyle = TextStyle(color = OverwatchColors.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-        cursorBrush = SolidColor(OverwatchColors.Accent),
+        textStyle = fieldTextStyle(focused),
+        cursorBrush = fieldCursor(focused),
         keyboardOptions = if (secret) {
             KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done)
         } else {
@@ -98,6 +96,7 @@ private fun EntryField(text: String, onTextChange: (String) -> Unit, secret: Boo
         },
         keyboardActions = KeyboardActions(onDone = { done() }),
         modifier = modifier
+            .settingsFieldSpacing()
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { event ->
@@ -108,10 +107,31 @@ private fun EntryField(text: String, onTextChange: (String) -> Unit, secret: Boo
                     else -> false
                 }
             }
-            .background(OverwatchColors.QuickAccessPanel, shape)
-            .border(1.dp, if (focused) OverwatchColors.Accent else OverwatchColors.Pill, shape),
-        decorationBox = { inner ->
-            Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) { inner() }
-        },
+            .settingsFieldFill(focused),
+        decorationBox = { inner -> FieldDecoration(placeholder = null, empty = text.isEmpty(), inner = inner) },
     )
+}
+
+private val FieldGap = 4.5.dp
+private val FieldFill = Color.White.copy(alpha = 0.1f)
+private val FieldText = Color(0xFF8B929A)
+private val FieldPlaceholder = Color(0xFF67707B)
+
+internal fun fieldTextStyle(focused: Boolean) =
+    TextStyle(color = if (focused) Color.Black else FieldText, fontSize = 12.sp, lineHeight = 15.sp)
+
+internal fun fieldCursor(focused: Boolean) = SolidColor(if (focused) Color.Black else Color.White)
+
+internal fun Modifier.settingsFieldSpacing(): Modifier = padding(top = FieldGap)
+
+internal fun Modifier.settingsFieldFill(focused: Boolean): Modifier = background(if (focused) Color.White else FieldFill)
+
+@Composable
+internal fun FieldDecoration(placeholder: String?, empty: Boolean, inner: @Composable () -> Unit) {
+    Box(Modifier.padding(horizontal = 12.dp, vertical = 7.5.dp)) {
+        if (empty && placeholder != null) {
+            Text(placeholder, color = FieldPlaceholder, fontSize = 12.sp, lineHeight = 15.sp, fontStyle = FontStyle.Italic)
+        }
+        inner()
+    }
 }

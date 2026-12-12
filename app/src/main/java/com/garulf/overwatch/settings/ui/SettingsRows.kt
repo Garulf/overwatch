@@ -1,0 +1,182 @@
+package com.garulf.overwatch.settings.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import com.garulf.overwatch.home.stroke
+import com.garulf.overwatch.ui.RowDescription
+import com.garulf.overwatch.ui.RowLabel
+import com.garulf.overwatch.ui.RectShadow
+import com.garulf.overwatch.ui.rectShadow
+import com.garulf.overwatch.ui.settingsRowCard
+import com.garulf.overwatch.ui.theme.OverwatchColors
+
+private val RowPadding = 9.dp
+private val RowGap = 4.5.dp
+private val RowContentGap = 9.dp
+private val LabelOnlyHeight = 33.dp
+private val DescriptionGap = 3.dp
+private val SectionGap = 18.dp
+private val SectionLineBox = 27.dp
+private val DropDownHeight = 30.dp
+private val DropDownMinWidth = 187.5.dp
+private val DropDownPadding = 12.dp
+private val DropDownChevronGap = 6.dp
+private val ChevronSize = 12.dp
+private val DropDownFill = Color.White.copy(alpha = 0.15f)
+private val DropDownFocusedText = Color(0xFF23262E)
+private val DropDownShadow = RectShadow(Color.Black.copy(alpha = 0.25f), blurRadius = 3.dp, offset = DpOffset(0.dp, 3.dp))
+private val DropDownShape = RoundedCornerShape(1.5.dp)
+
+@Composable
+internal fun SectionHeader(text: String, first: Boolean = false) {
+    Text(
+        text,
+        color = RowLabel,
+        fontSize = 12.sp,
+        lineHeight = 27.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .padding(top = if (first) 0.dp else SectionGap)
+            // The row below adds its own 4.5 dp gap, which Steam leaves out after a header.
+            .height(SectionLineBox - RowGap)
+            .wrapContentHeight(Alignment.Top, unbounded = true),
+    )
+}
+
+/** Plain text that lines up with row labels but is not a control. */
+@Composable
+internal fun InfoRow(title: String, subtitle: String? = null, value: String? = null) {
+    RowLayout(Modifier.padding(top = RowGap), title, subtitle, focused = false) {
+        if (value != null) ValueText(value, focused = false)
+    }
+}
+
+@Composable
+internal fun SettingRow(
+    title: String,
+    subtitle: String? = null,
+    value: String? = null,
+    leading: @Composable () -> Unit = {},
+    trailing: @Composable (focused: Boolean) -> Unit = {},
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    RowLayout(
+        modifier = modifier
+            .padding(top = RowGap)
+            .onFocusChanged { focused = it.isFocused }
+            .settingsRowCard(focused)
+            .clickable(interactionSource = null, indication = null, onClick = onClick),
+        title = title,
+        subtitle = subtitle,
+        focused = focused,
+        leading = leading,
+    ) {
+        if (value != null) ValueText(value, focused)
+        trailing(focused)
+    }
+}
+
+@Composable
+private fun RowLayout(
+    modifier: Modifier,
+    title: String,
+    subtitle: String?,
+    focused: Boolean,
+    leading: @Composable () -> Unit = {},
+    end: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().heightIn(min = LabelOnlyHeight).padding(RowPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RowContentGap),
+    ) {
+        leading()
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (focused) Color.White else RowLabel, fontSize = 12.sp, lineHeight = 15.sp)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    color = if (focused) RowLabel else RowDescription,
+                    fontSize = 9.sp,
+                    lineHeight = 12.sp,
+                    modifier = Modifier.padding(top = DescriptionGap),
+                )
+            }
+        }
+        end()
+    }
+}
+
+@Composable
+private fun ValueText(value: String, focused: Boolean) {
+    Text(value, color = if (focused) RowLabel else RowDescription, fontSize = 12.sp, lineHeight = 15.sp)
+}
+
+/** Steam's dropdown button. The row owns focus, so the button follows the row's focus. */
+@Composable
+internal fun DropDownButton(label: String, rowFocused: Boolean, leading: @Composable () -> Unit = {}) {
+    val textColor = if (rowFocused) DropDownFocusedText else RowLabel
+    Box(
+        Modifier
+            .then(if (rowFocused) Modifier.rectShadow(DropDownShadow) else Modifier)
+            .background(if (rowFocused) Color.White else DropDownFill, DropDownShape)
+            .height(DropDownHeight)
+            .widthIn(min = DropDownMinWidth)
+            .padding(horizontal = DropDownPadding),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
+            Modifier.padding(end = ChevronSize + DropDownChevronGap),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DropDownChevronGap),
+        ) {
+            leading()
+            Text(label, color = textColor, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Image(
+            chevronDown,
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(textColor),
+            modifier = Modifier.align(Alignment.CenterEnd).size(ChevronSize),
+        )
+    }
+}
+
+private val chevronDown: ImageVector = ImageVector.Builder(
+    defaultWidth = 12.dp, defaultHeight = 12.dp, viewportWidth = 12f, viewportHeight = 12f,
+).apply {
+    stroke("M2.5 4.5L6 8l3.5-3.5", OverwatchColors.Text, width = 1.5f)
+}.build()

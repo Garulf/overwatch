@@ -35,7 +35,7 @@ internal fun HiddenAppsList(
         withFrameNanos {}
         if (hidden.isNotEmpty()) firstRow.requestFocusIfAttached()
     }
-    SectionHeader("Hidden apps")
+    SectionHeader("Hidden apps", first = true)
     if (hidden.isEmpty()) {
         InfoRow("No hidden apps", "Hide an app from its menu in Apps.")
         return

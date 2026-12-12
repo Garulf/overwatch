@@ -174,6 +174,7 @@ internal fun SteamIntegration(actions: SteamActions) {
     if (keySet) SettingRow(title = "Remove key", onClick = { confirmingRemove = true })
     if (confirmingRemove) {
         ConfirmDialog(
+            title = "Remove API key?",
             prompt = REMOVE_KEY_PROMPT,
             confirmLabel = "Remove",
             onConfirm = {

@@ -1,10 +1,6 @@
 package com.garulf.overwatch.settings.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -23,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.plex.HomeUsersResult
 import com.garulf.overwatch.plex.LinkResult
 import com.garulf.overwatch.plex.PlexHomeUser
-import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.AvatarArt
 import com.garulf.overwatch.profile.MAX_PROFILES
 import com.garulf.overwatch.profile.OWNER_SEED
@@ -39,7 +34,6 @@ import com.garulf.overwatch.profile.ui.LockCountdownEffect
 import com.garulf.overwatch.profile.ui.AvatarTile
 import com.garulf.overwatch.profile.ui.PinEntry
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.color
 import kotlinx.coroutines.launch
 
 private const val NAME_HINT = "Up to 20 letters. Each person needs a different name."
@@ -81,7 +75,7 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
     }
     val visible = if (unlocked) profiles else profiles.filter { it.id == actions.active }
 
-    SectionHeader("People on this TV")
+    SectionHeader("People on this TV", first = true)
     visible.forEach { profile ->
         key(profile.id.value) {
             SettingRow(
@@ -131,18 +125,16 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
             onClose = closeAdd,
         )
     }
-    SettingRow(
+    ValueRow(
         title = "Show the picker",
         subtitle = "When the TV wakes after being off for a while",
-        value = rule.label,
-        onClick = { actions.setPickerRule(rule.next()) },
+        options = PickerRule.entries,
+        current = rule,
+        label = { it.label },
+        onPick = actions.setPickerRule,
     )
     InfoRow(PICKER_NOTE)
 }
-
-private fun PickerRule.next() = PickerRule.entries[(ordinal + 1) % PickerRule.entries.size]
-
-private fun AvatarArt.next() = AvatarArt.entries[(ordinal + 1) % AvatarArt.entries.size]
 
 private enum class AfterCurrentPin { CHANGE, REMOVE }
 
@@ -267,18 +259,15 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
             onClose = closeName,
         )
     }
-    SettingRow(
+    ValueRow(
         title = "Avatar",
-        value = profile.avatar.label,
+        options = AvatarArt.entries,
+        current = profile.avatar,
+        label = { it.label },
+        onPick = { actions.setAvatar(profile.id, it) },
         leading = { AvatarTile(profile, 18.dp) },
-        onClick = { actions.setAvatar(profile.id, profile.avatar.next()) },
     )
-    SettingRow(
-        title = "Accent color",
-        value = profile.accent.label,
-        trailing = { Box(Modifier.size(12.dp).background(profile.accent.color, CircleShape)) },
-        onClick = { actions.setAccent(profile.id, profile.accent.next()) },
-    )
+    AccentRow(profile.accent) { actions.setAccent(profile.id, it) }
     SettingRow(
         title = if (profile.hasPin) "Change PIN" else "Set PIN",
         modifier = Modifier.focusRequester(pinRefocus.requester),
@@ -331,6 +320,7 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
     }
     if (confirmRemovePin) {
         ConfirmDialog(
+            title = "Remove PIN?",
             prompt = "Remove ${profile.name}'s PIN?",
             confirmLabel = "Remove",
             onConfirm = {
@@ -346,6 +336,7 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
     }
     if (confirmRemove) {
         ConfirmDialog(
+            title = "Remove ${profile.name}?",
             prompt = "Remove ${profile.name}? Their shelf, pins and links on this TV are deleted. " +
                 "Their accounts in other apps are untouched.",
             confirmLabel = "Remove",

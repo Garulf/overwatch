@@ -1,0 +1,153 @@
+package com.garulf.overwatch.settings.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.RowLabel
+import com.garulf.overwatch.ui.modal.MenuScrim
+import com.garulf.overwatch.ui.modal.menuFade
+import com.garulf.overwatch.ui.modal.rememberMenuFade
+import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.OverwatchColors
+
+const val SETTINGS_DIALOG_TAG = "settings-dialog"
+
+private val DialogWidth = 495.dp
+private val DialogBorder = 1.5.dp
+private val DialogBorderColor = Color(0xFF23262E)
+private val DialogVerticalPadding = 21.2.dp
+private val DialogSidePadding = 26.9.dp
+private val TitleGap = 7.5.dp
+private val ParagraphGap = 7.5.dp
+private val FooterGap = 12.dp
+private val ButtonGap = 21.dp
+private val ButtonHeight = 30.dp
+private val ButtonShape = RoundedCornerShape(1.5.dp)
+private val ButtonFill = Color.White.copy(alpha = 0.15f)
+private val ButtonFocusedSecondaryText = Color(0xFF23262E)
+private val DestructiveFill = Color(0xFFDE3618)
+
+enum class DialogRole { PRIMARY, SECONDARY, DESTRUCTIVE }
+
+/**
+ * A full-screen window over Settings with our own black 85% backdrop in place of the platform dim,
+ * so dialogs and list pickers sit over the side menu and the category list alike.
+ */
+@Composable
+internal fun SettingsOverlay(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, scrimAlpha = 0f)) {
+        content()
+    }
+}
+
+/** Steam's dialog box. [buttons] gets the requester to focus first; pass it to the Confirm button. */
+@Composable
+internal fun SettingsDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    buttons: @Composable RowScope.(first: FocusRequester) -> Unit,
+    body: @Composable ColumnScope.() -> Unit,
+) {
+    SettingsOverlay(onDismiss) {
+        val first = remember { FocusRequester() }
+        LaunchedEffect(Unit) { first.requestFocusIfAttached() }
+        val fade = rememberMenuFade()
+        Box(Modifier.fillMaxSize().background(MenuScrim), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier
+                    .menuFade(fade)
+                    .width(DialogWidth)
+                    .wrapContentHeight()
+                    .background(OverwatchColors.Deep)
+                    .border(DialogBorder, DialogBorderColor)
+                    .padding(horizontal = DialogSidePadding, vertical = DialogVerticalPadding)
+                    .testTag(SETTINGS_DIALOG_TAG),
+            ) {
+                Text(title, color = OverwatchColors.Text, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(TitleGap))
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = body)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = FooterGap),
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGap),
+                ) { buttons(first) }
+            }
+        }
+    }
+}
+
+/** Body paragraph; consecutive [lines] form one paragraph with no gap between them. */
+@Composable
+internal fun DialogText(vararg lines: String, last: Boolean = false) {
+    Column(Modifier.padding(bottom = if (last) 0.dp else ParagraphGap)) {
+        lines.forEach { Text(it, color = RowLabel, fontSize = 12.sp, lineHeight = 15.sp) }
+    }
+}
+
+@Composable
+internal fun RowScope.DialogButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    role: DialogRole = DialogRole.SECONDARY,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val (fill, text) = when {
+        !focused -> ButtonFill to RowLabel
+        role == DialogRole.PRIMARY -> OverwatchColors.Accent to Color.White
+        role == DialogRole.DESTRUCTIVE -> DestructiveFill to Color.White
+        else -> Color.White to ButtonFocusedSecondaryText
+    }
+    Box(
+        modifier
+            .weight(1f)
+            .height(ButtonHeight)
+            .background(fill, ButtonShape)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(interactionSource = null, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = text, fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center, maxLines = 1)
+    }
+}
+
+/** Keeps a lone button at the width it would have beside a second one. */
+@Composable
+internal fun RowScope.DialogButtonSpace() {
+    Spacer(Modifier.weight(1f))
+}

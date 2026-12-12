@@ -201,6 +201,7 @@ internal fun YouTubeIntegration(actions: YouTubeActions) {
     }
     removing?.let { info ->
         ConfirmDialog(
+            title = "Remove channel?",
             prompt = "Remove ${info.title ?: info.id.value} from this TV?",
             confirmLabel = "Remove",
             onConfirm = {

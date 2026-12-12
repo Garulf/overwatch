@@ -6,6 +6,8 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -85,7 +87,7 @@ class SettingsFocusTest {
         }
         rule.runOnIdle { viewModel.dispatch(ShellEvent.Choose(MenuItem.SETTINGS)) }
         rule.waitForIdle()
-        rule.onNodeWithText(SettingsCategory.PROFILES.label).assertIsFocused()
+        rule.onNode(hasText(SettingsCategory.PROFILES.label) and hasClickAction()).assertIsFocused()
 
         press(Key.DirectionRight)
         rule.onNodeWithText("Owner").assertIsFocused()
@@ -169,7 +171,7 @@ class SettingsFocusTest {
 
         press(Key.DirectionCenter)
         rule.waitForIdle()
-        rule.onNodeWithText(SettingsCategory.HOME_ROWS.label).assertIsFocused()
+        rule.onNode(hasText(SettingsCategory.HOME_ROWS.label) and hasClickAction()).assertIsFocused()
     }
 
     @Test
@@ -204,7 +206,7 @@ class SettingsFocusTest {
             ),
         )
         repeat(4) { press(Key.DirectionDown) }
-        rule.onNodeWithText(SettingsCategory.BACKUP.label).assertIsFocused()
+        rule.onNode(hasText(SettingsCategory.BACKUP.label) and hasClickAction()).assertIsFocused()
         press(Key.DirectionRight)
         rule.onNodeWithText("Export to file").assertIsFocused()
 

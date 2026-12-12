@@ -2,14 +2,11 @@ package com.garulf.overwatch.settings.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,7 +27,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -40,6 +36,8 @@ import com.garulf.overwatch.plex.PLEX_LINK_PROMPT
 import com.garulf.overwatch.plex.PlexStatus
 import com.garulf.overwatch.plex.ServerChoice
 import com.garulf.overwatch.plex.SignInState
+import com.garulf.overwatch.ui.RowDescription
+import com.garulf.overwatch.ui.RowLabel
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlin.math.ceil
@@ -188,7 +186,7 @@ private fun CodePanel(state: SignInState.ShowCode) {
             value = System.currentTimeMillis()
         }
     }
-    Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    Row(Modifier.padding(horizontal = 9.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 state.code,
@@ -197,9 +195,9 @@ private fun CodePanel(state: SignInState.ShowCode) {
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.2.em,
             )
-            Text(PLEX_LINK_PROMPT, color = OverwatchColors.Soft, fontSize = 11.sp)
+            Text(PLEX_LINK_PROMPT, color = RowLabel, fontSize = 12.sp, lineHeight = 15.sp)
             val minutes = minutesLeft(state.expiresAt, now)
-            Text("Code expires in $minutes min", color = OverwatchColors.Muted, fontSize = 9.sp)
+            Text("Code expires in $minutes min", color = RowDescription, fontSize = 9.sp, lineHeight = 12.sp)
         }
         LinkQr()
     }
@@ -214,21 +212,11 @@ private fun LinkQr() {
 
 @Composable
 private fun SignOutConfirm(onConfirm: () -> Unit, onCancel: () -> Unit) {
-    Dialog(onDismissRequest = onCancel) {
-        val first = remember { FocusRequester() }
-        LaunchedEffect(Unit) { first.requestFocusIfAttached() }
-        Column(
-            modifier = Modifier
-                .width(300.dp)
-                .background(OverwatchColors.QuickAccessPanel, RoundedCornerShape(8.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            DialogText("Sign out of Plex on this TV?")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DialogButton("Sign out", onConfirm, Modifier.focusRequester(first))
-                DialogButton("Cancel", onCancel)
-            }
-        }
-    }
+    ConfirmDialog(
+        title = "Sign out of Plex?",
+        prompt = "Sign out of Plex on this TV?",
+        confirmLabel = "Sign out",
+        onConfirm = onConfirm,
+        onCancel = onCancel,
+    )
 }

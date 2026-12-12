@@ -24,6 +24,7 @@ import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileChange
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.checkName
+import com.garulf.overwatch.ui.modal.CHOICE_MODAL_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -237,16 +238,34 @@ class ProfilesPaneTest {
     }
 
     @Test
-    fun pickerRuleCycles() {
+    fun pickerRuleIsPickedFromAList() {
         render(actions())
         waitForText("After 30 min off")
         compose.onNodeWithText("Show the picker").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Every wake").performClick()
         compose.waitUntil(5_000) { rule.value == PickerRule.EVERY_WAKE }
-        waitForText("Every wake")
+        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText("Show the picker").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Only from the avatar").performClick()
         compose.waitUntil(5_000) { rule.value == PickerRule.ON_DEMAND }
-        compose.onNodeWithText("Show the picker").performClick()
-        compose.waitUntil(5_000) { rule.value == PickerRule.AFTER_30_MIN }
+    }
+
+    @Test
+    fun avatarAndAccentArePickedFromAList() {
+        profiles.value = listOf(OWNER_SEED, person)
+        render(actions())
+        compose.onNodeWithText("Test Person").performClick()
+        compose.onNodeWithText("Accent color").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(AccentColor.GREEN.label).performClick()
+        compose.waitUntil(5_000) { profiles.value[1].accent == AccentColor.GREEN }
+        compose.onNodeWithText("Avatar").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(AvatarArt.WAVES.label).performClick()
+        compose.waitUntil(5_000) { profiles.value[1].avatar == AvatarArt.WAVES }
     }
 
     @Test

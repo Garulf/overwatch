@@ -1,13 +1,10 @@
 package com.garulf.overwatch.settings.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -25,7 +22,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -33,6 +29,8 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.gamestream.PairingState
 import com.garulf.overwatch.gamestream.displayName
+import com.garulf.overwatch.ui.RowDescription
+import com.garulf.overwatch.ui.RowLabel
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.flow.Flow
@@ -259,7 +257,7 @@ private fun PairingPanel(state: PairingState, retry: () -> Unit, onCancel: () ->
 
 @Composable
 private fun PinPanel(state: PairingState.ShowPin) {
-    Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.padding(horizontal = 9.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             state.pin,
             color = OverwatchColors.Text,
@@ -267,27 +265,17 @@ private fun PinPanel(state: PairingState.ShowPin) {
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.2.em,
         )
-        Text(pinPrompt(state.hostName), color = OverwatchColors.Soft, fontSize = 11.sp)
+        Text(pinPrompt(state.hostName), color = RowLabel, fontSize = 12.sp, lineHeight = 15.sp)
     }
 }
 
 @Composable
 private fun ForgetConfirm(hostName: String, onConfirm: () -> Unit, onCancel: () -> Unit) {
-    Dialog(onDismissRequest = onCancel) {
-        val first = remember { FocusRequester() }
-        LaunchedEffect(Unit) { first.requestFocusIfAttached() }
-        Column(
-            modifier = Modifier
-                .width(300.dp)
-                .background(OverwatchColors.QuickAccessPanel, RoundedCornerShape(8.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            DialogText(forgetPrompt(hostName))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DialogButton("Forget", onConfirm, Modifier.focusRequester(first))
-                DialogButton("Cancel", onCancel)
-            }
-        }
-    }
+    ConfirmDialog(
+        title = "Forget pairing?",
+        prompt = forgetPrompt(hostName),
+        confirmLabel = "Forget",
+        onConfirm = onConfirm,
+        onCancel = onCancel,
+    )
 }

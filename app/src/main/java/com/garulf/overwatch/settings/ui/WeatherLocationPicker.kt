@@ -1,12 +1,7 @@
 package com.garulf.overwatch.settings.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,7 +17,6 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -30,16 +24,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Text
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.displayLabel
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -144,16 +132,16 @@ private fun PlaceField(query: String, onQueryChange: (String) -> Unit, onSubmit:
         keyboard?.hide()
         onSubmit()
     }
-    val shape = RoundedCornerShape(4.dp)
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
         singleLine = true,
-        textStyle = TextStyle(color = OverwatchColors.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-        cursorBrush = SolidColor(OverwatchColors.Accent),
+        textStyle = fieldTextStyle(focused),
+        cursorBrush = fieldCursor(focused),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { submit() }, onDone = { submit() }),
         modifier = modifier
+            .settingsFieldSpacing()
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { event ->
@@ -164,13 +152,7 @@ private fun PlaceField(query: String, onQueryChange: (String) -> Unit, onSubmit:
                     else -> false
                 }
             }
-            .background(OverwatchColors.QuickAccessPanel, shape)
-            .border(1.dp, if (focused) OverwatchColors.Accent else OverwatchColors.Pill, shape),
-        decorationBox = { inner ->
-            Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                if (query.isEmpty()) Text(PLACEHOLDER, color = OverwatchColors.Muted, fontSize = 11.sp)
-                inner()
-            }
-        },
+            .settingsFieldFill(focused),
+        decorationBox = { inner -> FieldDecoration(PLACEHOLDER, empty = query.isEmpty(), inner = inner) },
     )
 }
