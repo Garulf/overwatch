@@ -65,7 +65,7 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
         SectionHeader("Separate app sign-ins", first = true)
         SettingRow(
             title = "Switch person",
-            subtitle = "Return to the main profile picker. Your apps will stay signed in.",
+            subtitle = "Choose a profile. Your apps will stay signed in.",
             onClick = returnToPicker,
         )
         return

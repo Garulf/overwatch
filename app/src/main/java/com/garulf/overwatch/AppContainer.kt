@@ -110,6 +110,7 @@ import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.play.currentMachineId
 import com.garulf.overwatch.plex.play.RoomPlayDefaultStore
+import com.garulf.overwatch.profile.ManagedPickerClient
 import com.garulf.overwatch.profile.ManagedUsers
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.PinGate
@@ -317,6 +318,8 @@ class AppContainer(val context: Context) {
         PickerViewModel(
             profiles = settingsStore.profiles,
             active = profileSession.active,
+            managedPicker = if (managedUsers.secondary) ManagedPickerClient(context) else null,
+            acceptedSelections = profileSession.acceptedSelections,
             pins = pinGate,
             switchTo = profileRepository::switchTo,
             switchAndroidUser = { managedUsers.switchIfLinked(it, profileSession) },

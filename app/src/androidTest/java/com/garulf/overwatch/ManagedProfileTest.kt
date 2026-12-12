@@ -1,6 +1,7 @@
 package com.garulf.overwatch
 
 import androidx.test.platform.app.InstrumentationRegistry
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.ProfileChange
 import com.garulf.overwatch.profile.ui.PickerState
 import com.garulf.overwatch.profile.ui.PickerViewModel
@@ -54,11 +55,23 @@ class ManagedProfileTest {
     }
 
     @Test
-    fun verifySeparateUserAndLogout() = runBlocking {
+    fun verifySeparateUserAndPickOwner() = runBlocking {
         requireTrial()
         check(app.managedUsers.secondary)
         assertEquals(NAME, app.profileRepository.profiles.first().single().name)
-        app.managedUsers.logout()
+        val vm = withContext(Dispatchers.Main) {
+            app.pickerViewModelFactory().create(PickerViewModel::class.java).also { it.open() }
+        }
+        val current = withTimeout(12_000) { vm.profiles.first { it.isNotEmpty() } }.single { it.name == NAME }
+        assertEquals(current.id, vm.active.value)
+        withContext(Dispatchers.Main) { vm.pick(current.id) }
+        assertEquals(PickerState.Hidden, vm.state.value)
+        check(context.getSystemService(android.os.UserManager::class.java)!!.isUserForeground)
+        withContext(Dispatchers.Main) { vm.open() }
+        withTimeout(12_000) { vm.profiles.first { it.isNotEmpty() } }
+        withContext(Dispatchers.Main) { vm.pick(OWNER_PROFILE) }
+        withTimeout(15_000) { vm.state.first { it == PickerState.Hidden } }
+        Unit
     }
 
     @Test

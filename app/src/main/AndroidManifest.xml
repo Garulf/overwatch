@@ -73,6 +73,11 @@
             </intent-filter>
         </activity>
 
+        <service
+            android:name=".profile.ProfilePickerService"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN" />
+
         <receiver
             android:name=".profile.ProfileAdmin"
             android:exported="true"

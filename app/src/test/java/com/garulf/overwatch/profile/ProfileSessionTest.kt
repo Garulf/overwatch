@@ -47,6 +47,17 @@ class ProfileSessionTest {
     private suspend fun ProfileSession.awaitActive(id: ProfileId) = withTimeout(5_000) { active.first { it == id } }
 
     @Test
+    fun remoteSelectionResumesChosenPersonWithoutASecondPicker() = runBlocking {
+        val session = session()
+        session.requirePicker()
+        session.markScreenOff(42)
+        session.acceptSelection(kid.id)
+        val restored = session()
+        assertEquals(kid.id, restored.current())
+        assertFalse(restored.settleWake(1) { it.screenOffAt != null })
+    }
+
+    @Test
     fun activeFallsBackToOwner() = runBlocking {
         val session = session()
         assertEquals(OWNER_PROFILE, session.current())

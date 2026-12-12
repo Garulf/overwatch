@@ -211,10 +211,13 @@ class MainActivity : ComponentActivity() {
                 }
                 if (pickerState !is PickerState.Hidden) {
                     ModalSound()
+                    val pickerActive by pickerViewModel.active.collectAsStateWithLifecycle()
                     ProfilePicker(
                         state = pickerState,
                         profiles = pickerProfiles,
-                        active = profile,
+                        active = pickerActive,
+                        canAdd = pickerViewModel.canAdd,
+                        needsPin = pickerViewModel::needsPin,
                         onPick = pickerViewModel::pick,
                         onAdd = pickerViewModel::addPerson,
                         onDigit = pickerViewModel::digit,
@@ -525,19 +528,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openProfiles(focus: ProfileId? = null) {
-        val users = container.managedUsers
-        if (!users.secondary) {
-            pickerViewModel.open(focus = focus)
-            return
-        }
-        lifecycleScope.launch {
-            try {
-                users.logout()
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                settingsMessage.show("Couldn’t return to the profile picker. Try again.")
-            }
-        }
+        pickerViewModel.open(focus = focus)
     }
 
     private fun profilesActions(profile: ProfileId, openAddOnStart: Boolean): ProfilesActions {

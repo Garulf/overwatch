@@ -2,6 +2,10 @@ package com.garulf.overwatch.profile.ui
 
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.AvatarArt
+import com.garulf.overwatch.profile.ManagedPicker
+import com.garulf.overwatch.profile.PickerDirectory
+import com.garulf.overwatch.profile.PickerPerson
+import com.garulf.overwatch.profile.authorizeSelection
 import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.PinCheck
 import com.garulf.overwatch.profile.PinChecker
@@ -65,8 +69,10 @@ class PickerViewModelTest {
 
     private fun viewModel(
         readyTimeoutMs: Long = 800,
+        managed: ManagedPicker? = null,
         androidSwitch: suspend (ProfileId) -> Boolean = { false },
     ) = PickerViewModel(
+        managedPicker = managed,
         switchAndroidUser = androidSwitch,
         profiles = profiles,
         active = active,
@@ -81,6 +87,107 @@ class PickerViewModelTest {
 
     private fun PickerViewModel.enter(vararg digits: Int) {
         digits.forEach { digit(it); settle() }
+    }
+
+    private inner class Remote : ManagedPicker {
+        val selected = mutableListOf<ProfileId>()
+        var unavailable = false
+
+        override suspend fun directory(): PickerDirectory {
+            check(!unavailable)
+            return PickerDirectory(person.id.value, profiles.value.map(::PickerPerson))
+        }
+
+        override suspend fun select(id: ProfileId, pin: String): PinCheck {
+            check(!unavailable)
+            return authorizeSelection(person.id, profiles.value.single { it.id == id }, pin, pins) {
+                selected += id
+            }
+        }
+    }
+
+    @Test
+    fun secondaryPickerStaysInPlaceOnOpenBackAndReselection() {
+        val remote = Remote()
+        val vm = viewModel(managed = remote)
+        vm.open()
+        vm.settle()
+        assertEquals(PickerState.Choosing(true, person.id), vm.state.value)
+        assertEquals(person.id, vm.active.value)
+        assertEquals(profiles.value.map { it.id }, vm.profiles.value.map { it.id })
+        assertTrue(vm.profiles.value.all { it.pinHash == null && it.plexUser == null })
+        assertTrue(vm.needsPin(vm.profiles.value.single { it.id == kid.id }))
+        assertFalse(vm.canAdd)
+        vm.back()
+        assertEquals(PickerState.Hidden, vm.state.value)
+        vm.open()
+        vm.settle()
+        vm.pick(person.id)
+        vm.settle()
+        assertEquals(PickerState.Hidden, vm.state.value)
+        assertTrue(remote.selected.isEmpty())
+        assertTrue(switched.isEmpty())
+    }
+
+    @Test
+    fun secondaryPickerRequestsOwnerOnlyAfterSelection() {
+        val remote = Remote()
+        val vm = viewModel(managed = remote)
+        vm.open()
+        vm.settle()
+        vm.pick(owner.id)
+        vm.settle()
+        assertEquals(listOf(owner.id), remote.selected)
+        assertTrue(switched.isEmpty())
+        assertEquals(PickerState.Hidden, vm.state.value)
+    }
+
+    @Test
+    fun secondaryPickerHonorsPrimaryPinBeforeDirectSwitch() {
+        val remote = Remote()
+        val vm = viewModel(managed = remote)
+        vm.open()
+        vm.settle()
+        vm.pick(kid.id)
+        checkResult = { PinCheck.Wrong }
+        vm.enter(1, 2, 3, 4)
+        assertTrue(vm.state.value is PickerState.EnteringPin)
+        assertTrue(remote.selected.isEmpty())
+        checkResult = { PinCheck.Ok }
+        vm.enter(4, 3, 2, 1)
+        assertEquals(listOf(kid.id), remote.selected)
+        assertEquals(PickerState.Hidden, vm.state.value)
+        assertTrue(switched.isEmpty())
+    }
+
+    @Test
+    fun secondaryPickerCannotUseStalePinlessTileOrFallbackToLocalOwner() {
+        val remote = Remote()
+        val vm = viewModel(managed = remote)
+        vm.open()
+        vm.settle()
+        profiles.value = listOf(owner.copy(pinHash = hash), person)
+        vm.pick(owner.id)
+        vm.settle()
+        assertTrue(remote.selected.isEmpty())
+        vm.back()
+        remote.unavailable = true
+        vm.open()
+        vm.settle()
+        assertTrue(vm.profiles.value.isEmpty())
+        vm.back()
+        assertEquals(PickerState.Hidden, vm.state.value)
+        assertTrue(switched.isEmpty())
+    }
+
+    @Test
+    fun backDuringDirectoryLoadDoesNotReopenPicker() {
+        val vm = viewModel(managed = Remote())
+        vm.open()
+        vm.back()
+        vm.settle()
+        assertEquals(PickerState.Hidden, vm.state.value)
+        assertTrue(vm.profiles.value.isEmpty())
     }
 
     @Test

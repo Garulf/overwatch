@@ -3,6 +3,7 @@ package com.garulf.overwatch.profile.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.garulf.overwatch.profile.ManagedPicker
 import com.garulf.overwatch.profile.PinCheck
 import com.garulf.overwatch.profile.PinChecker
 import com.garulf.overwatch.profile.Profile
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -50,13 +52,23 @@ class PickerViewModel(
     private val pickCompleted: suspend () -> Unit = {},
     private val clock: () -> Long,
     private val readyTimeoutMs: Long = 800,
+    private val managedPicker: ManagedPicker? = null,
+    acceptedSelections: Flow<ProfileId> = emptyFlow(),
     private val switchAndroidUser: suspend (ProfileId) -> Boolean = { false },
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<PickerState>(PickerState.Hidden)
     val state: StateFlow<PickerState> = mutableState
 
-    val profiles: StateFlow<List<Profile>> = profiles.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val active: StateFlow<ProfileId?> = active.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val remoteProfiles = MutableStateFlow<List<Profile>>(emptyList())
+    private val remoteActive = MutableStateFlow<ProfileId?>(null)
+    private var locked = emptySet<ProfileId>()
+    val canAdd = managedPicker == null
+    val profiles: StateFlow<List<Profile>> =
+        if (canAdd) profiles.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList()) else remoteProfiles
+    val active: StateFlow<ProfileId?> =
+        if (canAdd) active.stateIn(viewModelScope, SharingStarted.Eagerly, null) else remoteActive
+
+    fun needsPin(profile: Profile) = if (canAdd) profile.hasPin else profile.id in locked
 
     private val mutableAfterPick = MutableSharedFlow<AfterPick>(extraBufferCapacity = 1)
     val afterPick: SharedFlow<AfterPick> = mutableAfterPick
@@ -73,10 +85,42 @@ class PickerViewModel(
     private var ready = CompletableDeferred<Unit>()
     private var lockTicker: Job? = null
 
+    init {
+        viewModelScope.launch {
+            acceptedSelections.collect {
+                buffer.clear()
+                mutableState.value = PickerState.Hidden
+            }
+        }
+    }
+
     fun open(dismissible: Boolean = true, focus: ProfileId? = null) {
         if (mutableState.value != PickerState.Hidden) return
         buffer.clear()
-        mutableState.value = PickerState.Choosing(dismissible, focus)
+        if (managedPicker == null) {
+            mutableState.value = PickerState.Choosing(dismissible, focus)
+            return
+        }
+        remoteProfiles.value = emptyList()
+        val loading = PickerState.Choosing(true, null, "Loading profiles…")
+        mutableState.value = loading
+        viewModelScope.launch {
+            try {
+                val directory = managedPicker.directory()
+                if (mutableState.value !== loading) return@launch
+                val current = ProfileId(directory.current)
+                check(directory.people.any { it.id == current.value })
+                remoteActive.value = current
+                locked = directory.people.filter { it.locked }.map { ProfileId(it.id) }.toSet()
+                remoteProfiles.value = directory.people.map { it.displayProfile() }
+                mutableState.value = PickerState.Choosing(true, current)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (mutableState.value === loading) {
+                    mutableState.value = loading.copy(message = "Couldn’t load profiles. Press Back and try again.")
+                }
+            }
+        }
     }
 
     fun pick(id: ProfileId) {
@@ -90,6 +134,7 @@ class PickerViewModel(
     }
 
     fun addPerson() {
+        if (!canAdd) return
         val choosing = mutableState.value as? PickerState.Choosing ?: return
         val owner = profiles.value.firstOrNull { it.id.isOwner } ?: return
         start(owner, AfterPick.ADD_PERSON, choosing.dismissible)
@@ -143,7 +188,7 @@ class PickerViewModel(
     private fun start(profile: Profile, then: AfterPick, dismissible: Boolean) {
         buffer.clear()
         if (lockedProfile != profile.id) lockedUntil = 0L
-        if (profile.hasPin) {
+        if (needsPin(profile)) {
             val message = if (isLocked(profile.id)) lockMessage(lockedUntil, clock()) else null
             mutableState.value = PickerState.EnteringPin(profile, 0, message, false, dismissible, then)
             if (message != null) startLockTicker(profile.id, lockedUntil)
@@ -154,11 +199,13 @@ class PickerViewModel(
 
     private fun check(profile: Profile, pin: String) {
         viewModelScope.launch {
-            val result = pins.check(profile.id, pin)
+            val result = if (managedPicker == null) pins.check(profile.id, pin)
+                else selectManaged(profile.id, pin) ?: return@launch
             buffer.clear()
             val entering = mutableState.value as? PickerState.EnteringPin ?: return@launch
             when (result) {
-                PinCheck.Ok -> proceed(profile.id, entering.then)
+                PinCheck.Ok -> if (managedPicker == null) proceed(profile.id, entering.then)
+                    else mutableState.value = PickerState.Hidden
                 PinCheck.Wrong -> mutableState.value = entering.copy(digits = 0, message = WRONG_PIN_MESSAGE, busy = false)
                 is PinCheck.Locked -> {
                     lockedProfile = profile.id
@@ -184,6 +231,16 @@ class PickerViewModel(
         }
     }
 
+    private suspend fun selectManaged(target: ProfileId, pin: String): PinCheck? {
+        try {
+            return checkNotNull(managedPicker).select(target, pin)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            mutableState.value = PickerState.Choosing(true, target, "Couldn’t switch profiles. Try again.")
+            return null
+        }
+    }
+
     private fun proceed(target: ProfileId, then: AfterPick) {
         if (target == active.value) {
             finish(then)
@@ -192,6 +249,12 @@ class PickerViewModel(
         ready = CompletableDeferred()
         mutableState.value = PickerState.Switching(target, then)
         viewModelScope.launch {
+            if (managedPicker != null) {
+                val result = selectManaged(target, "") ?: return@launch
+                mutableState.value = if (result == PinCheck.Ok) PickerState.Hidden
+                    else PickerState.Choosing(true, target, "Profile changed. Reopen the picker and try again.")
+                return@launch
+            }
             try {
                 if (switchAndroidUser(target)) {
                     mutableState.value = PickerState.Choosing(false, target)

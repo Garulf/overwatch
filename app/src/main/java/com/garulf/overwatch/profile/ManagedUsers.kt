@@ -117,8 +117,24 @@ class ManagedUsers(private val context: Context) {
         }
     }
 
-    suspend fun logout() = withContext(Dispatchers.IO) {
-        check(secondary && users.isUserForeground && policy.isAffiliatedUser)
-        check(policy.logoutUser(admin) == UserManager.USER_OPERATION_SUCCESS)
+    internal fun profileFor(caller: UserHandle): ProfileId {
+        check(primary && !users.isUserForeground && users.isUserUnlocked)
+        check(caller in policy.getBindDeviceAdminTargetUsers(admin))
+        val serial = users.getSerialNumberForUser(caller)
+        check(serial >= 0)
+        return ProfileId(links.all.entries.single { it.value == serial }.key)
+    }
+
+    internal suspend fun switchFrom(caller: UserHandle, id: ProfileId, session: ProfileSession) = lock.withLock {
+        check(profileFor(caller) != id)
+        if (id in linked.value) {
+            val target = checkNotNull(lookup(links.getLong(id.value, -1)))
+            check(target in policy.getBindDeviceAdminTargetUsers(admin))
+            check(policy.switchUser(admin, target))
+        } else {
+            // Logout stops the outgoing user's Bluetooth service before Android has switched.
+            check(policy.switchUser(admin, null))
+            session.acceptSelection(id)
+        }
     }
 }

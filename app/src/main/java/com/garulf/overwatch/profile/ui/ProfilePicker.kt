@@ -99,6 +99,8 @@ fun ProfilePicker(
     onDigit: (Int) -> Unit,
     onDelete: () -> Unit,
     onBack: () -> Unit,
+    canAdd: Boolean = true,
+    needsPin: (Profile) -> Boolean = { it.hasPin },
 ) {
     BackHandler(enabled = state !is PickerState.Hidden) { onBack() }
     val entering = state as? PickerState.EnteringPin
@@ -136,17 +138,17 @@ fun ProfilePicker(
                     is PickerState.Choosing -> state.message
                     else -> null
                 }
-                Text(hint ?: "Select a profile or add someone new", color = OverwatchColors.MenuIdle, fontSize = 12.sp)
+                Text(hint ?: if (canAdd) "Select a profile or add someone new" else "Select a profile", color = OverwatchColors.MenuIdle, fontSize = 12.sp)
                 Spacer(Modifier.height(TILE_GAP))
                 Row(horizontalArrangement = Arrangement.spacedBy(TILE_GAP), verticalAlignment = Alignment.Top) {
                     profiles.forEach { profile ->
                         androidx.compose.runtime.key(profileTag(profile.id)) {
                             val requester = remember { FocusRequester() }
                             focusTargets[profile.id] = requester
-                            ProfileTile(profile, selectable = entering == null, requester) { onPick(profile.id) }
+                            ProfileTile(profile, needsPin(profile), selectable = entering == null, requester) { onPick(profile.id) }
                         }
                     }
-                    if (profiles.size < MAX_PROFILES) {
+                    if (canAdd && profiles.size < MAX_PROFILES) {
                         androidx.compose.runtime.key(ADD_TAG) { AddTile(selectable = entering == null, onAdd) }
                     }
                 }
@@ -185,7 +187,7 @@ private fun backWorks(state: PickerState) = when (state) {
 }
 
 @Composable
-private fun ProfileTile(profile: Profile, selectable: Boolean, requester: FocusRequester, onClick: () -> Unit) {
+private fun ProfileTile(profile: Profile, locked: Boolean, selectable: Boolean, requester: FocusRequester, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lift = focusProgress(focused)
     Column(
@@ -208,7 +210,7 @@ private fun ProfileTile(profile: Profile, selectable: Boolean, requester: FocusR
             contentAlignment = Alignment.Center,
         ) {
             AvatarTile(profile, AVATAR_SIZE - BORDER * 2, shape = RectangleShape)
-            if (profile.hasPin) LockBadge(Modifier.align(Alignment.BottomEnd).padding(4.dp))
+            if (locked) LockBadge(Modifier.align(Alignment.BottomEnd).padding(4.dp))
         }
         Spacer(Modifier.height(NAME_GAP))
         Text(
