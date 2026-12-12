@@ -458,6 +458,13 @@ class AppContainer(val context: Context) {
         )
     }
 
+    private fun launchableAppLabel(packageName: String): String? {
+        val packageManager = context.packageManager
+        val launchable = packageManager.getLeanbackLaunchIntentForPackage(packageName) != null ||
+            packageManager.getLaunchIntentForPackage(packageName) != null
+        return if (launchable) installedAppLabel(packageName) else null
+    }
+
     private fun installedAppLabel(packageName: String): String? = try {
         context.packageManager.getApplicationInfo(packageName, 0).loadLabel(context.packageManager).toString()
     } catch (e: PackageManager.NameNotFoundException) {
@@ -696,7 +703,7 @@ class AppContainer(val context: Context) {
 
     private fun postOwnEvents() {
         applicationScope.launch {
-            packageNotices(appRepository.packageEvents, ::installedAppLabel).collect { notificationCenter.post(it) }
+            packageNotices(appRepository.packageEvents, ::launchableAppLabel).collect { notificationCenter.post(it) }
         }
         applicationScope.launch {
             hostNotices(

@@ -7,16 +7,17 @@ import com.garulf.overwatch.settings.ui.INVALID_MESSAGE
 import com.garulf.overwatch.settings.ui.TOO_NEW_MESSAGE
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 
 private const val IMPORT_SUBJECT = "import"
 
-fun packageNotices(events: Flow<PackageEvent>, labelOf: (String) -> String?): Flow<OwnEvent> = events.map { event ->
+fun packageNotices(events: Flow<PackageEvent>, launchableLabel: (String) -> String?): Flow<OwnEvent> = events.mapNotNull { event ->
+    val label = launchableLabel(event.packageName) ?: return@mapNotNull null
     OwnEvent(
         family = NoticeFamily.APPS,
         subject = event.packageName,
         title = if (event.updated) "App updated" else "App installed",
-        body = labelOf(event.packageName) ?: event.packageName,
+        body = label,
         target = NoticeTarget.OpenApp(event.packageName),
     )
 }

@@ -35,6 +35,13 @@ class OwnEventSourcesTest {
     }
 
     @Test
+    fun nonLaunchablePackagePostsNothing() = runTest {
+        val events = packageNotices(flowOf(PackageEvent("com.example.service", updated = true))) { null }.toList()
+
+        assertEquals(emptyList<OwnEvent>(), events)
+    }
+
+    @Test
     fun hostAsleepToAwakePostsOnline() = runTest {
         val expected = OwnEvent(NoticeFamily.GAME_HOST, "host-1", "Made-up PC is online", "Ready to stream.", NoticeTarget.Games)
 
