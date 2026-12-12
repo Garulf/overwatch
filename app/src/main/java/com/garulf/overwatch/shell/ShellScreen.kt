@@ -32,7 +32,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.ui.FooterHint
 import com.garulf.overwatch.ui.FooterHints
+import com.garulf.overwatch.home.ToastBar
 import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.LocalToastLayer
+import com.garulf.overwatch.ui.ToastLayer
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamMenuEasing
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -71,6 +74,8 @@ fun ShellScreen(
         label = "menuBackdrop",
     )
 
+    val toasts = remember { ToastLayer() }
+
     val savedPageKeys = remember { HashSet<String>() }
     LaunchedEffect(state.pages) {
         val open = state.pages.mapIndexed { index, page -> "$index:$page" }.toSet()
@@ -91,23 +96,25 @@ fun ShellScreen(
     }
 
     Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .focusRequester(contentFocus)
-                .focusProperties { onEnter = { if (overlayOpen) cancelFocusChange() } }
-                .focusGroup(),
-        ) {
-            val topPage = state.pages.lastOrNull()
-            val pageKeys = state.pages.mapIndexed { index, page -> "$index:$page" }
-            if (topPage == null) {
-                stateHolder.SaveableStateProvider(state.section.name) {
-                    CompositionLocalProvider(LocalLowEffects provides lowEffects) {
-                        SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library, games, youtube, household)
+        CompositionLocalProvider(LocalToastLayer provides toasts) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .focusRequester(contentFocus)
+                    .focusProperties { onEnter = { if (overlayOpen) cancelFocusChange() } }
+                    .focusGroup(),
+            ) {
+                val topPage = state.pages.lastOrNull()
+                val pageKeys = state.pages.mapIndexed { index, page -> "$index:$page" }
+                if (topPage == null) {
+                    stateHolder.SaveableStateProvider(state.section.name) {
+                        CompositionLocalProvider(LocalLowEffects provides lowEffects) {
+                            SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library, games, youtube, household)
+                        }
                     }
+                } else {
+                    stateHolder.SaveableStateProvider(pageKeys.last()) { page(topPage) }
                 }
-            } else {
-                stateHolder.SaveableStateProvider(pageKeys.last()) { page(topPage) }
             }
         }
         Box(
@@ -144,6 +151,7 @@ fun ShellScreen(
             }
         }
         MenuFooter(state.overlay.footerHints(), Modifier.align(Alignment.BottomCenter))
+        ToastBar(toasts.message, Modifier.align(Alignment.BottomEnd))
     }
 }
 

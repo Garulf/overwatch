@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,6 +69,7 @@ import com.garulf.overwatch.games.ui.gameBackdrop
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.ui.FlatCrossfade
+import com.garulf.overwatch.ui.LocalToastLayer
 import com.garulf.overwatch.ui.RectShadow
 import com.garulf.overwatch.ui.rectShadow
 import com.garulf.overwatch.shell.MenuItem
@@ -365,6 +367,19 @@ private fun NowLine(target: NowLineTarget?, statLine: (ShelfItem) -> String, mod
 
 @Composable
 fun MessageBar(message: String?, modifier: Modifier) {
+    val layer = LocalToastLayer.current
+    if (layer == null) {
+        ToastBar(message, modifier)
+        return
+    }
+    DisposableEffect(layer, message) {
+        layer.message = message
+        onDispose { if (layer.message == message) layer.message = null }
+    }
+}
+
+@Composable
+internal fun ToastBar(message: String?, modifier: Modifier) {
     var lastMessage by remember { mutableStateOf("") }
     if (message != null) lastMessage = message
     AnimatedVisibility(
