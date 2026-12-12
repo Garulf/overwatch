@@ -33,6 +33,7 @@ class SystemNoticeBridgeTest {
     private val context = RuntimeEnvironment.getApplication()
     private val sink = RecordingSink()
     private val actions = SystemNoticeActions()
+    private val listener = Any()
     private val bridge = SystemNoticeBridge(sink, actions, ownPackage = "com.garulf.overwatch", labelOf = { null })
 
     private fun withIntent(id: Int) = madeUpNotification(id = id) {
@@ -45,7 +46,7 @@ class SystemNoticeBridgeTest {
         val chat = withIntent(1)
         val ongoing = madeUpNotification(id = 2) { setContentTitle("Made-up ongoing").setOngoing(true) }
 
-        bridge.onConnected(listOf(chat, ongoing))
+        bridge.onConnected(listener, canceller = {}, active = listOf(chat, ongoing))
 
         assertEquals(setOf(chat.key), sink.rows.keys)
         assertTrue(sink.rows.values.all { it.firstSeenAt == null })
@@ -55,13 +56,26 @@ class SystemNoticeBridgeTest {
     @Test
     fun disconnectClearsSystemRows() {
         val chat = withIntent(1)
-        bridge.onConnected(listOf(chat))
+        bridge.onConnected(listener, canceller = {}, active = listOf(chat))
         bridge.onPosted(withIntent(3))
 
-        bridge.onDisconnected()
+        bridge.onDisconnected(listener)
 
         assertTrue(sink.rows.isEmpty())
         assertEquals(OpenResult.NO_ACTION, actions.open(chat.key, context))
+    }
+
+    @Test
+    fun lateDisconnectFromAnOldListenerKeepsTheNewRows() {
+        val newer = Any()
+        bridge.onConnected(listener, canceller = {}, active = listOf(withIntent(1)))
+        val chat = withIntent(2)
+        bridge.onConnected(newer, canceller = {}, active = listOf(chat))
+
+        bridge.onDisconnected(listener)
+
+        assertEquals(setOf(chat.key), sink.rows.keys)
+        assertEquals(OpenResult.OPENED, actions.open(chat.key, context))
     }
 
     @Test

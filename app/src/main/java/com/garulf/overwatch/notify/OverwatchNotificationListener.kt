@@ -20,7 +20,13 @@ class SystemNoticeBridge(
     private val ownPackage: String,
     private val labelOf: (String) -> String?,
 ) {
-    fun onConnected(active: List<StatusBarNotification>) {
+    private var owner: Any? = null
+
+    fun onConnected(owner: Any, canceller: (String) -> Unit, active: List<StatusBarNotification>) {
+        synchronized(this) {
+            this.owner = owner
+            actions.canceller = canceller
+        }
         actions.forgetAll()
         sink.replaceSystem(active.mapNotNull(::track))
     }
@@ -35,7 +41,12 @@ class SystemNoticeBridge(
         sink.onSystemRemoved(key)
     }
 
-    fun onDisconnected() {
+    fun onDisconnected(owner: Any) {
+        synchronized(this) {
+            if (this.owner !== owner) return
+            this.owner = null
+            actions.canceller = null
+        }
         actions.forgetAll()
         sink.replaceSystem(emptyList())
     }
@@ -52,7 +63,6 @@ class OverwatchNotificationListener : NotificationListenerService() {
     private val container get() = (applicationContext as OverwatchApp).container
 
     override fun onListenerConnected() {
-        container.systemNoticeActions.canceller = ::cancelNotification
         container.notificationAccess.refresh()
         val active = try {
             activeNotifications.orEmpty().toList()
@@ -60,13 +70,17 @@ class OverwatchNotificationListener : NotificationListenerService() {
             Log.w(TAG, "Active notifications unavailable (${e.javaClass.simpleName})")
             emptyList()
         }
-        container.systemNoticeBridge.onConnected(active)
+        container.systemNoticeBridge.onConnected(this, ::cancelNotification, active)
     }
 
     override fun onListenerDisconnected() {
-        container.systemNoticeActions.canceller = null
-        container.systemNoticeBridge.onDisconnected()
+        container.systemNoticeBridge.onDisconnected(this)
         container.notificationAccess.refresh()
+    }
+
+    override fun onDestroy() {
+        container.systemNoticeBridge.onDisconnected(this)
+        super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
