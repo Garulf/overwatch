@@ -29,6 +29,7 @@ import androidx.compose.ui.zIndex
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.split.ShineSweep
 import com.garulf.overwatch.ui.split.drawShine
+import com.garulf.overwatch.ui.theme.SteamMenuEasing
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
@@ -48,7 +49,6 @@ private val BadgeFill = Color(0xFF0E141B)
 private val ShineHighlight = Color.White.copy(alpha = 0.3f)
 private val CssEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 private val CssEaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
-val SteamFocusEasing = CubicBezierEasing(0.16f, 0.86f, 0.43f, 0.99f)
 
 /** How a capsule reacts to focus: its scale and timing, shadows, and which extras it plays. */
 class CapsuleLook(
@@ -68,7 +68,7 @@ val LibraryCapsule = CapsuleLook(
     focusedScale = 1.053f,
     scaleInMs = 300,
     scaleOutMs = 100,
-    scaleEasing = SteamFocusEasing,
+    scaleEasing = SteamMenuEasing,
     restShadow = RectShadow(Color.Black.copy(alpha = 0.25f), 7.5.dp, offset = DpOffset(0.dp, 3.dp)),
     focusShadow = RectShadow(Color.Black.copy(alpha = 0.5f), 18.dp, offset = DpOffset(0.dp, 12.dp)),
     dimUnfocused = true,

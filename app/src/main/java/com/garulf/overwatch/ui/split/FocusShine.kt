@@ -1,7 +1,6 @@
 package com.garulf.overwatch.ui.split
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -18,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.garulf.overwatch.ui.theme.SteamMenuEasing
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.cos
@@ -31,7 +31,6 @@ private const val GRADIENT_WIDTHS = 3f
 private const val BAND_START_WIDTHS = -1.5f
 private const val BAND_TRAVEL_WIDTHS = 3.6f
 private val SHINE_FRAME = 1.5.dp
-private val FadeEasing = CubicBezierEasing(0.16f, 0.86f, 0.43f, 0.99f)
 
 /** One shine pass: where the band is (0 to 1 along its travel) and how visible it is. */
 @Stable
@@ -51,7 +50,7 @@ class ShineSweep {
             launch { travel.animateTo(1f, tween(sweepMs, easing = LinearEasing)) }
             launch { alpha.animateTo(SWEEP_END_ALPHA, tween(sweepMs, easing = LinearEasing)) }
         }
-        alpha.animateTo(0f, tween(FADE_MS, easing = FadeEasing))
+        alpha.animateTo(0f, tween(FADE_MS, easing = SteamMenuEasing))
     }
 }
 
