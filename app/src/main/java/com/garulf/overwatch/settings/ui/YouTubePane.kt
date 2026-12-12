@@ -45,6 +45,7 @@ data class YouTubeActions(
     val refresh: () -> Unit,
     val youtubeInstalled: () -> Boolean,
     val share: ShareActions = ShareActions.Unavailable,
+    val account: YouTubeAccountActions = YouTubeAccountActions.Unavailable,
 ) {
     companion object {
         val Unavailable = YouTubeActions(
@@ -94,7 +95,10 @@ internal fun youtubeSubtitle(status: YouTubeStatus, channelCount: Int): String =
     }
 }
 
-internal fun channelSubtitle(info: ChannelInfo, now: Instant, zone: ZoneId): String = when {
+internal fun channelSubtitle(info: ChannelInfo, now: Instant, zone: ZoneId): String =
+    if (info.synced) "From YouTube subscriptions · ${updateSubtitle(info, now, zone)}" else updateSubtitle(info, now, zone)
+
+private fun updateSubtitle(info: ChannelInfo, now: Instant, zone: ZoneId): String = when {
     info.lastAttemptAt == null -> "Not loaded yet"
     info.failing && info.lastSuccessAt == null -> "Couldn't load this channel"
     info.failing -> "Couldn't update. Showing what was saved."
@@ -110,6 +114,7 @@ internal fun YouTubeIntegration(actions: YouTubeActions) {
     var entering by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<ChannelInfo?>(null) }
+    var explainingSynced by remember { mutableStateOf(false) }
     var refocusAdd by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var refocusPhone by remember { mutableStateOf(false) }
@@ -144,6 +149,7 @@ internal fun YouTubeIntegration(actions: YouTubeActions) {
     )
     if (!expanded) return
 
+    YouTubeAccountRows(actions.account)
     SettingRow(
         title = "Add channel",
         modifier = Modifier.focusRequester(addRow),
@@ -195,10 +201,11 @@ internal fun YouTubeIntegration(actions: YouTubeActions) {
             SettingRow(
                 title = info.title ?: info.id.value,
                 subtitle = subtitle,
-                onClick = { removing = info },
+                onClick = { if (info.synced) explainingSynced = true else removing = info },
             )
         }
     }
+    if (explainingSynced) SyncedChannelDialog(onClose = { explainingSynced = false })
     removing?.let { info ->
         ConfirmDialog(
             title = "Remove channel?",

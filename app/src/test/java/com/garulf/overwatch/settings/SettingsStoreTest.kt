@@ -258,10 +258,11 @@ class SettingsStoreTest {
             setOf("location_json", "temperature_unit", "low_effects", "apps_order", "plex_server_json",
                 "steam_ids_json", "game_host_json", "youtube_channels_json", "profiles_json", "picker_rule",
                 "ui_sounds", "navigation_sounds",
+                "youtube_account_channels_json",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertTrue(SettingsKeys.all.size == 12)
+        assertTrue(SettingsKeys.all.size == 13)
     }
 
     @Test
@@ -285,5 +286,49 @@ class SettingsStoreTest {
         }
         val settings = SettingsStore(broken, TemperatureUnit.CELSIUS).settings.first()
         assertEquals(LauncherSettings(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z), settings)
+    }
+
+    @Test
+    fun accountChannelsArePerProfileAndSeparateFromManualOnes() = runBlocking {
+        val store = store()
+        store.updateProfiles { it + kid }
+        store.updateYouTubeChannels(ProfileId("owner")) { listOf("UC0000000000000000000001") }
+        store.setYouTubeAccountChannels(ProfileId("owner"), listOf("UC0000000000000000000002", "UC0000000000000000000003"))
+        store.setYouTubeAccountChannels(kid.id, listOf("UC0000000000000000000004"))
+        val settings = store.settings.first()
+        assertEquals(mapOf("owner" to listOf("UC0000000000000000000001")), settings.youtubeChannels)
+        assertEquals(
+            mapOf("owner" to listOf("UC0000000000000000000002", "UC0000000000000000000003"), kid.id.value to listOf("UC0000000000000000000004")),
+            settings.youtubeAccountChannels,
+        )
+        store.setYouTubeAccountChannels(kid.id, emptyList())
+        assertEquals(setOf("owner"), store.settings.first().youtubeAccountChannels.keys)
+    }
+
+    @Test
+    fun forgetProfileDropsItsAccountChannels() = runBlocking {
+        val store = store()
+        store.updateProfiles { it + kid }
+        store.setYouTubeAccountChannels(ProfileId("owner"), listOf("UC0000000000000000000002"))
+        store.setYouTubeAccountChannels(kid.id, listOf("UC0000000000000000000004"))
+        store.forgetProfile(kid.id)
+        assertEquals(setOf("owner"), store.settings.first().youtubeAccountChannels.keys)
+    }
+
+    @Test
+    fun replaceAllWithoutAccountChannelsKeepsThem() = runBlocking {
+        val store = store()
+        store.setYouTubeAccountChannels(ProfileId("owner"), listOf("UC0000000000000000000002"))
+        store.replaceAll(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z, null, emptyMap(), null, emptyMap(), null, null)
+        assertEquals(1, store.settings.first().youtubeAccountChannels.size)
+        store.replaceAll(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z, null, emptyMap(), null, emptyMap(), null, null, youtubeAccountChannels = emptyMap())
+        assertEquals(emptyMap<String, List<String>>(), store.settings.first().youtubeAccountChannels)
+    }
+
+    @Test
+    fun accountChannelsForAMissingProfileAreNotWritten() = runBlocking {
+        val store = store()
+        store.setYouTubeAccountChannels(kid.id, listOf("UC0000000000000000000004"))
+        assertEquals(emptyMap<String, List<String>>(), store.settings.first().youtubeAccountChannels)
     }
 }

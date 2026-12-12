@@ -78,6 +78,7 @@ import com.garulf.overwatch.settings.ui.CopyFromTvActions
 import com.garulf.overwatch.settings.ui.ShareActions
 import com.garulf.overwatch.settings.ui.ShareIdentity
 import com.garulf.overwatch.settings.ui.YouTubeActions
+import com.garulf.overwatch.settings.ui.YouTubeAccountActions
 import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 import com.garulf.overwatch.settings.ui.SettingsScreen
 import com.garulf.overwatch.settings.ui.SettingsCategory
@@ -439,6 +440,18 @@ class MainActivity : ComponentActivity() {
                     refresh = { container.refreshYouTubeNow(profile) },
                     youtubeInstalled = { container.packageCheck.installed(YOUTUBE_TV_PACKAGE) },
                     share = share,
+                    account = YouTubeAccountActions(
+                        clientSet = container.secretStore.youtubeClient.map { it != null },
+                        saveClient = container::saveYouTubeClient,
+                        clearClient = container::clearYouTubeClient,
+                        account = container.secretStore.youtubeAccounts.map { it[profile.value] },
+                        syncedCount = container.settingsStore.settings.map { it.youtubeAccountChannels[profile.value].orEmpty().size },
+                        signIn = container.youtubeSignIn.state,
+                        start = { container.youtubeSignIn.start(profile) },
+                        cancel = container.youtubeSignIn::cancel,
+                        syncNow = { container.syncYouTubeNow(profile) },
+                        signOut = { container.signOutOfYouTube(profile) },
+                    ),
                 ),
                 profiles = profilesActions(profile, openAddOnStart),
                 backup = BackupActions(

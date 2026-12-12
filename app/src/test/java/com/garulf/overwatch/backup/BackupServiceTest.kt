@@ -28,6 +28,8 @@ import com.garulf.overwatch.settings.SettingsKeys
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.steam.SteamApiKey
+import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
+import com.garulf.overwatch.youtube.oauth.YouTubeAccount
 import java.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -230,6 +232,9 @@ class BackupServiceTest {
         assertEquals(emptyList<PlayDefaultEntry>(), Json.decodeFromString(ProfileSection.serializer(), json).playDefaults)
     }
 
+    private val youtubeClient = GoogleOAuthClient("test-client-id.apps.googleusercontent.com", "test-client-secret")
+    private val youtubeAccount = YouTubeAccount("test-refresh-token", "Test Channel", 1_796_828_400_000L, 1_796_828_400_001L)
+
     private val sampleProfiles = listOf(
         StoredProfile("owner", "Owner", "ORBIT", "BLUE"),
         StoredProfile(person, "Test Person", "SUN", "ORANGE", fixtureHash, kidLink),
@@ -248,6 +253,7 @@ class BackupServiceTest {
         Pair(SettingsKeys.PICKER_RULE, PickerRule.EVERY_WAKE.name),
         Pair(SettingsKeys.UI_SOUNDS, false),
         Pair(SettingsKeys.NAVIGATION_SOUNDS, false),
+        Pair(SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON, Json.encodeToString(channelsSerializer, mapOf(person to listOf(channelTwo)))),
     )
 
     private val secretSamples: Map<Preferences.Key<*>, String> = mapOf(
@@ -260,6 +266,11 @@ class BackupServiceTest {
                 MapSerializer(String.serializer(), PlexProfileTokens.serializer()),
                 mapOf(person to PlexProfileTokens("test-uuid-2", "test-user-token", "test-server-token-2")),
             ),
+        ),
+        Pair(SecretKeys.YOUTUBE_OAUTH_CLIENT_JSON, Json.encodeToString(GoogleOAuthClient.serializer(), youtubeClient)),
+        Pair(
+            SecretKeys.YOUTUBE_PROFILE_TOKENS_JSON,
+            Json.encodeToString(MapSerializer(String.serializer(), YouTubeAccount.serializer()), mapOf(person to youtubeAccount)),
         ),
     )
 
@@ -779,6 +790,105 @@ class BackupServiceTest {
         val service = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore())
         assertNull(service.snapshot(false).secrets)
         assertTrue(service.snapshot(true).secrets != null)
+    }
+
+    private suspend fun seedYouTube(secrets: SecretStore) {
+        secrets.setYouTubeClient(youtubeClient)
+        secrets.updateYouTubeAccounts { mapOf(person to youtubeAccount, "ghost" to youtubeAccount) }
+    }
+
+    @Test
+    fun youtubeSecretsOnlyWithSwitch() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        seedPerson(store)
+        val secrets = secretStore(dataStore(folder.root, "k"))
+        seedYouTube(secrets)
+        val service = service(store, FakeAppPrefStore(), secrets)
+        val without = BackupCodec.encode(service.snapshot(false))
+        assertFalse(without.contains("test-client-id"))
+        assertFalse(without.contains("test-client-secret"))
+        assertFalse(without.contains("test-refresh-token"))
+        val with = service.snapshot(true).secrets!!
+        assertEquals(youtubeClient, with.youtubeOAuthClient)
+        assertEquals(mapOf(person to youtubeAccount), with.youtubeAccounts)
+    }
+
+    @Test
+    fun youtubeSecretsRestoreOnAnotherTv() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        seedPerson(store)
+        val source = secretStore(dataStore(folder.root, "k"))
+        seedYouTube(source)
+        val snapshot = service(store, FakeAppPrefStore(), source).snapshot(true)
+        val target = secretStore(dataStore(folder.root, "t"))
+        service(settingsStore(dataStore(folder.root, "b")), FakeAppPrefStore(), target).apply(snapshot)
+        assertEquals(youtubeClient, target.youtubeClient.first())
+        assertEquals(mapOf(person to youtubeAccount), target.youtubeAccounts.first())
+    }
+
+    @Test
+    fun importWithoutSecretsKeepsYouTubeSecrets() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        seedPerson(store)
+        val secrets = secretStore(dataStore(folder.root, "k"))
+        seedYouTube(secrets)
+        val service = service(store, FakeAppPrefStore(), secrets)
+        service.apply(service.snapshot(false))
+        assertEquals(youtubeClient, secrets.youtubeClient.first())
+        assertEquals(setOf(person, "ghost"), secrets.youtubeAccounts.first().keys)
+    }
+
+    @Test
+    fun version5SecretsKeepYouTubeSecrets() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        seedPerson(store)
+        val secrets = secretStore(dataStore(folder.root, "k"))
+        seedYouTube(secrets)
+        val service = service(store, FakeAppPrefStore(), secrets)
+        service.apply(service.snapshot(true).copy(schemaVersion = 5, secrets = SecretsSection("a", "b")))
+        assertEquals(youtubeClient, secrets.youtubeClient.first())
+        assertEquals(setOf(person, "ghost"), secrets.youtubeAccounts.first().keys)
+    }
+
+    @Test
+    fun version6SecretsWithoutYouTubeClearThem() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        seedPerson(store)
+        val secrets = secretStore(dataStore(folder.root, "k"))
+        seedYouTube(secrets)
+        val service = service(store, FakeAppPrefStore(), secrets)
+        service.apply(service.snapshot(true).copy(secrets = SecretsSection("a", "b")))
+        assertNull(secrets.youtubeClient.first())
+        assertEquals(emptyMap<String, YouTubeAccount>(), secrets.youtubeAccounts.first())
+    }
+
+    @Test
+    fun accountChannelsTravelInProfileSection() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        seedPerson(store)
+        store.setYouTubeAccountChannels(ProfileId(person), listOf(channelOne, channelTwo))
+        val snapshot = service(store, FakeAppPrefStore()).snapshot(false)
+        assertEquals(listOf(channelOne, channelTwo), snapshot.profiles.single { it.id == person }.youtubeAccountChannels)
+        val target = settingsStore(dataStore(folder.root, "b"))
+        service(target, FakeAppPrefStore()).apply(snapshot)
+        assertEquals(mapOf(person to listOf(channelOne, channelTwo)), target.settings.first().youtubeAccountChannels)
+    }
+
+    @Test
+    fun version5ImportKeepsAccountChannels() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        seedPerson(store)
+        store.setYouTubeAccountChannels(ProfileId(person), listOf(channelOne))
+        val service = service(store, FakeAppPrefStore())
+        service.apply(service.snapshot(false).copy(schemaVersion = 5, profiles = listOf(section(owner), section(person))))
+        assertEquals(mapOf(person to listOf(channelOne)), store.settings.first().youtubeAccountChannels)
+    }
+
+    @Test
+    fun youtubeSecretsSectionToStringRedacts() {
+        val text = SecretsSection(youtubeOAuthClient = youtubeClient, youtubeAccounts = mapOf(person to youtubeAccount)).toString()
+        assertFalse(text.contains("test-client"))
+        assertFalse(text.contains("test-refresh-token"))
     }
 }
 

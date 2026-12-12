@@ -41,6 +41,7 @@ data class LauncherSettings(
     val pickerRule: PickerRule = PickerRule.AFTER_30_MIN,
     val uiSounds: Boolean = true,
     val navigationSounds: Boolean = true,
+    val youtubeAccountChannels: Map<String, List<String>> = emptyMap(),
 )
 
 fun GeoLocation.displayLabel(): String =

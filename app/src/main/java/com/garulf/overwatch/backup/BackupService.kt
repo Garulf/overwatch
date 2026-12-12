@@ -78,6 +78,7 @@ class BackupService(
                     profile.accent.name,
                     profile.pinHash,
                     profile.plexUser,
+                    current.youtubeAccountChannels[id].orEmpty(),
                 )
             },
             integrations = IntegrationsSection(current.plexServer, current.gameHost),
@@ -110,13 +111,19 @@ class BackupService(
             (if (incoming != null) emptyMap() else current.youtubeChannels.filterKeys { it !in replaced }) +
                 sections.associate { it.id to sanitizeChannels(it.youtubeChannels) }.filterValues { it.isNotEmpty() }
         }
+        val youtubeAccountChannels = if (backup.schemaVersion < 6) {
+            null
+        } else {
+            (if (incoming != null) emptyMap() else current.youtubeAccountChannels.filterKeys { it !in replaced }) +
+                sections.associate { it.id to sanitizeChannels(it.youtubeAccountChannels) }.filterValues { it.isNotEmpty() }
+        }
         val pickerRule = incoming?.let {
             PickerRule.entries.firstOrNull { it.name == backup.launcher.pickerRule } ?: PickerRule.AFTER_30_MIN
         }
         with(backup.launcher) {
             settings.replaceAll(
                 location, unit, lowEffects, appsOrder, backup.integrations.plex, steamIds, gameHost, youtubeChannels,
-                incoming, pickerRule, uiSounds, navigationSounds,
+                incoming, pickerRule, uiSounds, navigationSounds, youtubeAccountChannels,
             )
         }
         backup.steamArtPins?.let { artPins.replacePins(it) }
@@ -139,6 +146,10 @@ class BackupService(
         if (backup.schemaVersion >= 5) {
             secrets.updatePlexProfileTokens { section.plexProfileTokens.filterKeys { it in listedIds } }
         }
+        if (backup.schemaVersion >= 6) {
+            secrets.setYouTubeClient(section.youtubeOAuthClient?.takeIf { it.clientId.isNotBlank() && it.clientSecret.isNotBlank() })
+            secrets.updateYouTubeAccounts { section.youtubeAccounts.filterKeys { it in listedIds } }
+        }
     }
 
     private suspend fun secretsSection(listedIds: Set<String>): SecretsSection {
@@ -148,6 +159,8 @@ class BackupService(
             plex?.serverToken,
             secrets.steamApiKey.first()?.value,
             secrets.plexProfileTokens.first().filterKeys { it in listedIds },
+            secrets.youtubeClient.first(),
+            secrets.youtubeAccounts.first().filterKeys { it in listedIds },
         )
     }
 

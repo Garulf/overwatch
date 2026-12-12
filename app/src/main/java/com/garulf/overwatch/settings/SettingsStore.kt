@@ -43,6 +43,7 @@ object SettingsKeys {
     val GAME_HOST_JSON = stringPreferencesKey("game_host_json")
 
     val YOUTUBE_CHANNELS_JSON = stringPreferencesKey("youtube_channels_json")
+    val YOUTUBE_ACCOUNT_CHANNELS_JSON = stringPreferencesKey("youtube_account_channels_json")
 
     val PROFILES_JSON = stringPreferencesKey("profiles_json")
     val PICKER_RULE = stringPreferencesKey("picker_rule")
@@ -52,7 +53,7 @@ object SettingsKeys {
 
     val all: List<Preferences.Key<*>> = listOf(
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, STEAM_IDS_JSON, GAME_HOST_JSON,
-        YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS,
+        YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
     )
 }
 
@@ -82,6 +83,7 @@ class SettingsStore(
             steamIds = prefs[SettingsKeys.STEAM_IDS_JSON]?.let(::decodeSteamIds).orEmpty(),
             gameHost = prefs[SettingsKeys.GAME_HOST_JSON]?.let(::decodeGameHost),
             youtubeChannels = prefs[SettingsKeys.YOUTUBE_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty(),
+            youtubeAccountChannels = prefs[SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty(),
             profiles = readProfiles(prefs),
             pickerRule = prefs[SettingsKeys.PICKER_RULE]?.let(::decodePickerRule) ?: PickerRule.AFTER_30_MIN,
             uiSounds = prefs[SettingsKeys.UI_SOUNDS] ?: true,
@@ -108,6 +110,10 @@ class SettingsStore(
         dataStore.edit { prefs ->
             prefs.writeSteamIds(prefs[SettingsKeys.STEAM_IDS_JSON]?.let(::decodeSteamIds).orEmpty() - id.value)
             prefs.writeYouTubeChannels(prefs[SettingsKeys.YOUTUBE_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty() - id.value)
+            prefs.writeChannelLists(
+                SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON,
+                prefs[SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty() - id.value,
+            )
         }
     }
 
@@ -176,6 +182,17 @@ class SettingsStore(
         }
     }
 
+    suspend fun setYouTubeAccountChannels(profile: ProfileId, ids: List<String>) {
+        dataStore.edit { prefs ->
+            if (readProfiles(prefs).none { it.id == profile }) return@edit
+            val lists = prefs[SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty()
+            prefs.writeChannelLists(
+                SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON,
+                if (ids.isEmpty()) lists - profile.value else lists + (profile.value to ids),
+            )
+        }
+    }
+
     suspend fun replaceAll(
         location: GeoLocation?,
         unit: TemperatureUnit,
@@ -189,6 +206,7 @@ class SettingsStore(
         pickerRule: PickerRule?,
         uiSounds: Boolean? = null,
         navigationSounds: Boolean? = null,
+        youtubeAccountChannels: Map<String, List<String>>? = null,
     ) {
         dataStore.edit { prefs ->
             if (location == null) {
@@ -209,6 +227,7 @@ class SettingsStore(
             if (pickerRule != null) prefs[SettingsKeys.PICKER_RULE] = pickerRule.name
             if (uiSounds != null) prefs[SettingsKeys.UI_SOUNDS] = uiSounds
             if (navigationSounds != null) prefs[SettingsKeys.NAVIGATION_SOUNDS] = navigationSounds
+            if (youtubeAccountChannels != null) prefs.writeChannelLists(SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON, youtubeAccountChannels)
         }
     }
 
@@ -220,11 +239,14 @@ class SettingsStore(
         }
     }
 
-    private fun MutablePreferences.writeYouTubeChannels(lists: Map<String, List<String>>) {
+    private fun MutablePreferences.writeYouTubeChannels(lists: Map<String, List<String>>) =
+        writeChannelLists(SettingsKeys.YOUTUBE_CHANNELS_JSON, lists)
+
+    private fun MutablePreferences.writeChannelLists(key: Preferences.Key<String>, lists: Map<String, List<String>>) {
         if (lists.isEmpty()) {
-            remove(SettingsKeys.YOUTUBE_CHANNELS_JSON)
+            remove(key)
         } else {
-            this[SettingsKeys.YOUTUBE_CHANNELS_JSON] = Json.encodeToString(youtubeChannelsSerializer, lists)
+            this[key] = Json.encodeToString(youtubeChannelsSerializer, lists)
         }
     }
 
