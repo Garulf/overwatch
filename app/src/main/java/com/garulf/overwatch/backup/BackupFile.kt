@@ -8,9 +8,11 @@ import com.garulf.overwatch.profile.PlexUserLink
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.AppOrder
+import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
+import com.garulf.overwatch.youtube.oauth.YouTubeAccount
 import kotlinx.serialization.Serializable
 
-const val BACKUP_SCHEMA_VERSION = 5
+const val BACKUP_SCHEMA_VERSION = 6
 
 @Serializable
 data class BackupFile(
@@ -44,10 +46,12 @@ data class ProfileSection(
     val accent: String? = null,
     val pinHash: String? = null,
     val plexUser: PlexUserLink? = null,
+    val youtubeAccountChannels: List<String> = emptyList(),
 ) {
     override fun toString(): String =
         "ProfileSection(id=$id, apps=$apps, playDefaults=$playDefaults, steamId=$steamId, youtubeChannels=$youtubeChannels, " +
-            "name=$name, avatar=$avatar, accent=$accent, pinHash=${if (pinHash == null) "null" else "***"}, plexUser=$plexUser)"
+            "name=$name, avatar=$avatar, accent=$accent, pinHash=${if (pinHash == null) "null" else "***"}, plexUser=$plexUser, " +
+            "youtubeAccountChannels=$youtubeAccountChannels)"
 }
 
 @Serializable
@@ -67,7 +71,10 @@ data class SecretsSection(
     val plexServerToken: String? = null,
     val steamApiKey: String? = null,
     val plexProfileTokens: Map<String, PlexProfileTokens> = emptyMap(),
+    val youtubeOAuthClient: GoogleOAuthClient? = null,
+    val youtubeAccounts: Map<String, YouTubeAccount> = emptyMap(),
 ) {
     override fun toString(): String =
-        "SecretsSection(plexAccountToken=***, plexServerToken=***, steamApiKey=***, plexProfileTokens=***)"
+        "SecretsSection(plexAccountToken=***, plexServerToken=***, steamApiKey=***, plexProfileTokens=***, " +
+            "youtubeOAuthClient=***, youtubeAccounts=***)"
 }

@@ -39,6 +39,7 @@ data class LauncherSettings(
     val youtubeChannels: Map<String, List<String>> = emptyMap(),
     val profiles: List<Profile> = listOf(OWNER_SEED),
     val pickerRule: PickerRule = PickerRule.AFTER_30_MIN,
+    val youtubeAccountChannels: Map<String, List<String>> = emptyMap(),
 )
 
 fun GeoLocation.displayLabel(): String =

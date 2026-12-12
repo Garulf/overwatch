@@ -4,6 +4,8 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import com.garulf.overwatch.plex.PlexProfileTokens
 import com.garulf.overwatch.steam.SteamApiKey
+import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
+import com.garulf.overwatch.youtube.oauth.YouTubeAccount
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -86,5 +88,50 @@ class SecretStoreTest {
     fun profileTokensToStringRedacted() {
         val text = PlexProfileTokens("test-uuid-2", "test-user-token", "test-server-token-2").toString()
         assertEquals("PlexProfileTokens(userUuid=test-uuid-2, userToken=***, serverToken=***)", text)
+    }
+
+    private val client = GoogleOAuthClient("test-client-id.apps.googleusercontent.com", "test-client-secret")
+    private val account = YouTubeAccount("test-refresh-token", "Test Channel", 1_796_828_400_000L)
+
+    @Test
+    fun youtubeClientRoundTripAndRemoval() = runBlocking {
+        val store = SecretStore(dataStore)
+        assertNull(store.youtubeClient.first())
+        store.setYouTubeClient(client)
+        assertEquals(client, store.youtubeClient.first())
+        store.setYouTubeClient(null)
+        assertNull(store.youtubeClient.first())
+        assertNull(dataStore.data.first()[SecretKeys.YOUTUBE_OAUTH_CLIENT_JSON])
+    }
+
+    @Test
+    fun youtubeAccountsRoundTripAndRemoval() = runBlocking {
+        val store = SecretStore(dataStore)
+        assertEquals(emptyMap<String, YouTubeAccount>(), store.youtubeAccounts.first())
+        store.updateYouTubeAccounts { it + ("p00000001" to account) + ("owner" to account.copy(accountTitle = null)) }
+        assertEquals(account, store.youtubeAccounts.first()["p00000001"])
+        store.updateYouTubeAccounts { it - "p00000001" }
+        assertEquals(setOf("owner"), store.youtubeAccounts.first().keys)
+        store.updateYouTubeAccounts { emptyMap() }
+        assertNull(dataStore.data.first()[SecretKeys.YOUTUBE_PROFILE_TOKENS_JSON])
+    }
+
+    @Test
+    fun corruptYouTubeSecretsReadAsEmpty() = runBlocking {
+        dataStore.edit {
+            it[SecretKeys.YOUTUBE_OAUTH_CLIENT_JSON] = "{not json"
+            it[SecretKeys.YOUTUBE_PROFILE_TOKENS_JSON] = "[1,2"
+        }
+        val store = SecretStore(dataStore)
+        assertNull(store.youtubeClient.first())
+        assertEquals(emptyMap<String, YouTubeAccount>(), store.youtubeAccounts.first())
+    }
+
+    @Test
+    fun youtubeSecretsToStringRedacted() {
+        val text = client.toString() + account.toString()
+        assertFalse(text.contains("test-client-id"))
+        assertFalse(text.contains("test-client-secret"))
+        assertFalse(text.contains("test-refresh-token"))
     }
 }

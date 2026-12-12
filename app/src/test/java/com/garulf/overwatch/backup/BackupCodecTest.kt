@@ -57,8 +57,8 @@ class BackupCodecTest {
     @Test
     fun newerSchemaRefused() {
         assertEquals(
-            DecodeResult.TooNew(6),
-            BackupCodec.decode(minimal.format(6, "")),
+            DecodeResult.TooNew(7),
+            BackupCodec.decode(minimal.format(7, "")),
         )
     }
 
