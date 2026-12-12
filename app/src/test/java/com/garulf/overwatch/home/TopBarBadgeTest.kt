@@ -69,6 +69,12 @@ class TopBarBadgeTest {
     }
 
     @Test
+    fun bellDescriptionIncludesTheCount() {
+        render(3)
+        compose.onNodeWithContentDescription("Notifications, 3 new").assertExists()
+    }
+
+    @Test
     fun badgeShowsNinePlusAboveNine() {
         render(10)
         compose.onNodeWithText("9+", useUnmergedTree = true).assertExists()

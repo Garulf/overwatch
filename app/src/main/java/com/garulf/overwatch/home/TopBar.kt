@@ -119,7 +119,7 @@ fun TopBar(
         TopBarItem(onClick = onSearch, modifier = search) { focused -> Glyph(searchIcon, focused, "Search") }
         TopBarItem(onClick = onNotifications, modifier = down.focusRequester(notificationsFocus)) { focused ->
             Box {
-                Glyph(bellIcon, focused, "Notifications", BELL_SIZE)
+                Glyph(bellIcon, focused, bellDescription(badgeCount), BELL_SIZE)
                 if (badgeCount > 0) NoticeBadge(badgeCount, Modifier.align(Alignment.TopEnd))
             }
         }
@@ -131,6 +131,8 @@ fun TopBar(
         if (profile != null) Avatar(profile, onProfiles, down.focusRequester(profileFocus))
     }
 }
+
+private fun bellDescription(count: Int) = if (count > 0) "Notifications, $count new" else "Notifications"
 
 @Composable
 private fun NoticeBadge(count: Int, modifier: Modifier) {
