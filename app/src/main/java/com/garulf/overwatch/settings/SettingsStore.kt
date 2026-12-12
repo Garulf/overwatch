@@ -47,9 +47,12 @@ object SettingsKeys {
     val PROFILES_JSON = stringPreferencesKey("profiles_json")
     val PICKER_RULE = stringPreferencesKey("picker_rule")
 
+    val UI_SOUNDS = booleanPreferencesKey("ui_sounds")
+    val NAVIGATION_SOUNDS = booleanPreferencesKey("navigation_sounds")
+
     val all: List<Preferences.Key<*>> = listOf(
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, STEAM_IDS_JSON, GAME_HOST_JSON,
-        YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE,
+        YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS,
     )
 }
 
@@ -81,6 +84,8 @@ class SettingsStore(
             youtubeChannels = prefs[SettingsKeys.YOUTUBE_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty(),
             profiles = readProfiles(prefs),
             pickerRule = prefs[SettingsKeys.PICKER_RULE]?.let(::decodePickerRule) ?: PickerRule.AFTER_30_MIN,
+            uiSounds = prefs[SettingsKeys.UI_SOUNDS] ?: true,
+            navigationSounds = prefs[SettingsKeys.NAVIGATION_SOUNDS] ?: true,
         )
     }
 
@@ -134,6 +139,14 @@ class SettingsStore(
         dataStore.edit { it[SettingsKeys.LOW_EFFECTS] = enabled }
     }
 
+    suspend fun setUiSounds(enabled: Boolean) {
+        dataStore.edit { it[SettingsKeys.UI_SOUNDS] = enabled }
+    }
+
+    suspend fun setNavigationSounds(enabled: Boolean) {
+        dataStore.edit { it[SettingsKeys.NAVIGATION_SOUNDS] = enabled }
+    }
+
     suspend fun setAppsOrder(order: AppOrder) {
         dataStore.edit { it[SettingsKeys.APPS_ORDER] = order.name }
     }
@@ -174,6 +187,8 @@ class SettingsStore(
         youtubeChannels: Map<String, List<String>>,
         profiles: List<Profile>?,
         pickerRule: PickerRule?,
+        uiSounds: Boolean? = null,
+        navigationSounds: Boolean? = null,
     ) {
         dataStore.edit { prefs ->
             if (location == null) {
@@ -192,6 +207,8 @@ class SettingsStore(
                 prefs[SettingsKeys.PROFILES_JSON] = Json.encodeToString(profilesSerializer, normalizeProfiles(profiles).map { it.toStored() })
             }
             if (pickerRule != null) prefs[SettingsKeys.PICKER_RULE] = pickerRule.name
+            if (uiSounds != null) prefs[SettingsKeys.UI_SOUNDS] = uiSounds
+            if (navigationSounds != null) prefs[SettingsKeys.NAVIGATION_SOUNDS] = navigationSounds
         }
     }
 

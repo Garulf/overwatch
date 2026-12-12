@@ -194,6 +194,17 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun soundTogglesDefaultOnAndRoundTrip() = runBlocking {
+        val store = store()
+        assertEquals(true to true, store.settings.first().let { it.uiSounds to it.navigationSounds })
+        store.setUiSounds(false)
+        store.setNavigationSounds(false)
+        assertEquals(false to false, store.settings.first().let { it.uiSounds to it.navigationSounds })
+        store.setUiSounds(true)
+        assertEquals(true to false, store.settings.first().let { it.uiSounds to it.navigationSounds })
+    }
+
+    @Test
     fun valuesRoundTrip() = runBlocking {
         val store = store()
         val place = GeoLocation("Chicago", "Illinois", "United States", 41.88, -87.63)
@@ -246,10 +257,11 @@ class SettingsStoreTest {
         assertEquals(
             setOf("location_json", "temperature_unit", "low_effects", "apps_order", "plex_server_json",
                 "steam_ids_json", "game_host_json", "youtube_channels_json", "profiles_json", "picker_rule",
+                "ui_sounds", "navigation_sounds",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertTrue(SettingsKeys.all.size == 10)
+        assertTrue(SettingsKeys.all.size == 12)
     }
 
     @Test

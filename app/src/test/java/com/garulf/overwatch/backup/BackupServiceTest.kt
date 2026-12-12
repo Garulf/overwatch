@@ -121,6 +121,42 @@ class BackupServiceTest {
     }
 
     @Test
+    fun soundTogglesRoundTrip() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        val service = service(store, FakeAppPrefStore())
+        store.setUiSounds(false)
+        store.setNavigationSounds(false)
+        val snapshot = service.snapshot(includeSecrets = false)
+        assertEquals(false, snapshot.launcher.uiSounds)
+        assertEquals(false, snapshot.launcher.navigationSounds)
+
+        store.setUiSounds(true)
+        store.setNavigationSounds(true)
+        service.apply(BackupCodec.decode(BackupCodec.encode(snapshot)).let { (it as DecodeResult.Ok).backup })
+
+        val restored = store.settings.first()
+        assertFalse(restored.uiSounds)
+        assertFalse(restored.navigationSounds)
+    }
+
+    @Test
+    fun aBackupFromBeforeSoundsKeepsTheCurrentToggles() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "a"))
+        val service = service(store, FakeAppPrefStore())
+        val older = service.snapshot(includeSecrets = false).let {
+            it.copy(launcher = it.launcher.copy(uiSounds = null, navigationSounds = null))
+        }
+        store.setUiSounds(false)
+        store.setNavigationSounds(false)
+
+        service.apply(older)
+
+        val restored = store.settings.first()
+        assertFalse(restored.uiSounds)
+        assertFalse(restored.navigationSounds)
+    }
+
+    @Test
     fun playDefaultsRoundTrip() = runBlocking {
         val defaults = FakePlayDefaultStore(listOf(PlayDefaultEntity(owner, "plex:7", "FROM_START")))
         val service = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore(), playDefaults = defaults)
@@ -179,6 +215,8 @@ class BackupServiceTest {
         Pair(SettingsKeys.YOUTUBE_CHANNELS_JSON, Json.encodeToString(channelsSerializer, mapOf("owner" to listOf(channelOne, channelTwo)))),
         Pair(SettingsKeys.PROFILES_JSON, Json.encodeToString(ListSerializer(StoredProfile.serializer()), sampleProfiles)),
         Pair(SettingsKeys.PICKER_RULE, PickerRule.EVERY_WAKE.name),
+        Pair(SettingsKeys.UI_SOUNDS, false),
+        Pair(SettingsKeys.NAVIGATION_SOUNDS, false),
     )
 
     private val secretSamples: Map<Preferences.Key<*>, String> = mapOf(

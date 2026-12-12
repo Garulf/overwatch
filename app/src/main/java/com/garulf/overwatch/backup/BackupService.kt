@@ -58,7 +58,10 @@ class BackupService(
             schemaVersion = BACKUP_SCHEMA_VERSION,
             exportedAt = clock().toString(),
             device = deviceName(),
-            launcher = LauncherSection(current.location, current.unit, current.lowEffects, current.appsOrder, current.pickerRule.name),
+            launcher = LauncherSection(
+                current.location, current.unit, current.lowEffects, current.appsOrder, current.pickerRule.name,
+                current.uiSounds, current.navigationSounds,
+            ),
             profiles = current.profiles.map { profile ->
                 val id = profile.id.value
                 ProfileSection(
@@ -109,7 +112,7 @@ class BackupService(
         with(backup.launcher) {
             settings.replaceAll(
                 location, unit, lowEffects, appsOrder, backup.integrations.plex, steamIds, gameHost, youtubeChannels,
-                incoming, pickerRule,
+                incoming, pickerRule, uiSounds, navigationSounds,
             )
         }
         val replacedSections = if (incoming != null) {
