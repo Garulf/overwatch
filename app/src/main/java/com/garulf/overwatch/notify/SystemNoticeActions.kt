@@ -50,7 +50,7 @@ class SystemNoticeActions {
 
 @Suppress("DEPRECATION")
 private fun backgroundStartAllowed(): Bundle? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
     return ActivityOptions.makeBasic()
         .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
         .toBundle()

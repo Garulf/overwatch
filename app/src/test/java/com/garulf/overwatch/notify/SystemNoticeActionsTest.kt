@@ -47,6 +47,22 @@ class SystemNoticeActionsTest {
     }
 
     @Test
+    @Config(sdk = [33])
+    fun openOnApi33DoesNotThrow() {
+        actions.remember("k1", pendingActivity("com.example.OPEN_CHAT"), autoCancel = false)
+
+        assertEquals(OpenResult.OPENED, actions.open("k1", context))
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun openOnApi34DoesNotThrow() {
+        actions.remember("k1", pendingActivity("com.example.OPEN_CHAT"), autoCancel = false)
+
+        assertEquals(OpenResult.OPENED, actions.open("k1", context))
+    }
+
+    @Test
     fun openWithoutIntentHasNoAction() {
         actions.remember("k1", null, autoCancel = false)
 
