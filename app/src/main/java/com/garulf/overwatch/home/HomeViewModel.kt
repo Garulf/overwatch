@@ -221,10 +221,11 @@ class HomeViewModel(
         }.flowOn(computeDispatcher)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), LOADING_BAND)
 
-    val appsRow: StateFlow<List<LaunchableApp>> =
-        combine(apps, launchStats, appPrefs) { appList, stats, prefs -> homeAppsRow(appList.orEmpty(), stats, prefs) }
+    /** Null until the app list has loaded, so the row never shows "All apps" alone and then scrolls past it when the apps arrive. */
+    val appsRow: StateFlow<List<LaunchableApp>?> =
+        combine(apps, launchStats, appPrefs) { appList, stats, prefs -> appList?.let { homeAppsRow(it, stats, prefs) } }
             .flowOn(computeDispatcher)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), emptyList())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), null)
 
     fun openApp(app: LaunchableApp, onStarted: () -> Unit = {}) = launch(app, onStarted)
 

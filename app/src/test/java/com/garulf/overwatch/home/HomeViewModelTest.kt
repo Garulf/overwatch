@@ -162,12 +162,12 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun appsRowIsEmptyWhileAppsLoad() = runTest {
+    fun appsRowIsNullWhileAppsLoad() = runTest {
         apps.value = null
         val vm = viewModel()
         backgroundScope.launch(Dispatchers.Main) { vm.appsRow.collect {} }
         runCurrent()
-        assertEquals(emptyList<LaunchableApp>(), vm.appsRow.value)
+        assertNull(vm.appsRow.value)
     }
 
     @Test

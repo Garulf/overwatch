@@ -106,7 +106,7 @@ private class TileMemory(var key: String?, var index: Int) {
  */
 @Composable
 fun AppsRow(
-    apps: StateFlow<List<LaunchableApp>>,
+    apps: StateFlow<List<LaunchableApp>?>,
     armed: Boolean,
     imageLoader: ImageLoader,
     focus: AppsFocus,
@@ -115,11 +115,12 @@ fun AppsRow(
     onOpenAllApps: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (!armed) {
+    val loaded = if (armed) apps.collectAsStateWithLifecycle().value else null
+    val list = loaded
+    if (list == null) {
         Spacer(modifier.testTag(APPS_ROW_TAG).fillMaxWidth().height(APPS_ROW_HEIGHT))
         return
     }
-    val list by apps.collectAsStateWithLifecycle()
     Column(modifier.testTag(APPS_ROW_TAG).fillMaxWidth()) {
         Text(
             text = "Apps",
