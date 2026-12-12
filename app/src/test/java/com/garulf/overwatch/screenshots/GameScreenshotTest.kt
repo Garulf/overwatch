@@ -1,5 +1,9 @@
 package com.garulf.overwatch.screenshots
 
+import com.garulf.overwatch.steam.ControllerSupport
+import com.garulf.overwatch.steam.SteamStoreInfo
+import com.garulf.overwatch.steam.SteamTagWeight
+
 import android.app.Application
 import android.view.View
 import androidx.compose.ui.input.key.Key
@@ -58,8 +62,56 @@ class GameScreenshotTest {
         steam = mapOf(
             SteamArt(APP_ID, SteamArtKind.HERO) to FakeArt(0xFF4A6B8C.toInt(), "", colorBottom = 0xFFC98A5E.toInt()),
             SteamArt(APP_ID, SteamArtKind.LOGO) to FakeArt(0x00000000, "TEAM FORTRESS 2"),
+            SteamArt(730, SteamArtKind.CAPSULE) to FakeArt(0xFF6A5A3A.toInt(), "CS2"),
+            SteamArt(550, SteamArtKind.CAPSULE) to FakeArt(0xFF6A2A2A.toInt(), "L4D2"),
+            SteamArt(620, SteamArtKind.CAPSULE) to FakeArt(0xFF3A5A7A.toInt(), "PORTAL 2"),
+            SteamArt(1172470, SteamArtKind.CAPSULE) to FakeArt(0xFF7A3A2A.toInt(), "APEX"),
         ),
     )
+
+    @Test
+    fun storeDescription() {
+        val tags = { ids: List<Int> -> ids.mapIndexed { i, id -> SteamTagWeight(id, 2000 - i * 300) } }
+        val steam = FakeSteam(
+            listOf(
+                game,
+                SteamGame(730, "Counter-Strike 2", 900, 0, null),
+                SteamGame(550, "Left 4 Dead 2", 300, 0, null),
+                SteamGame(620, "Portal 2", 60, 0, null),
+                SteamGame(1172470, "Apex Legends", 40, 0, null),
+                SteamGame(220, "Half-Life 2", 120, 0, null),
+                SteamGame(400, "Portal", 30, 0, null),
+            ),
+        ).apply {
+            infos.value = mapOf(
+                APP_ID to SteamStoreInfo(
+                    APP_ID,
+                    description = "Nine distinct classes provide a broad range of tactical abilities and personalities. " +
+                        "Constantly updated with new game modes, maps, equipment and, most importantly, hats!",
+                    developers = listOf("Valve"),
+                    publishers = listOf("Valve"),
+                    franchises = listOf("Team Fortress"),
+                    releasedAt = 1_191_999_600_000L,
+                    reviewPercent = 91,
+                    reviewLabel = "Very Positive",
+                    tags = tags(listOf(113, 1663, 3859, 1775)),
+                    controller = ControllerSupport.PARTIAL,
+                ),
+                730 to SteamStoreInfo(730, developers = listOf("Valve"), tags = tags(listOf(1663, 3859, 1775))),
+                550 to SteamStoreInfo(550, developers = listOf("Valve"), tags = tags(listOf(3859, 1663))),
+                620 to SteamStoreInfo(620, developers = listOf("Valve"), tags = tags(listOf(1664))),
+                220 to SteamStoreInfo(220, developers = listOf("Valve"), tags = tags(listOf(1664))),
+                400 to SteamStoreInfo(400, developers = listOf("Valve"), tags = tags(listOf(1664))),
+                1172470 to SteamStoreInfo(1172470, developers = listOf("Respawn"), tags = tags(listOf(113, 1663, 3859))),
+            )
+            names.value = mapOf(113 to "Free to Play", 1663 to "FPS", 3859 to "Multiplayer", 1775 to "PvP", 1664 to "Puzzle")
+        }
+        render(FakeHost(awake), steam = steam)
+        focusMain()
+        capture("game-store")
+        press(Key.DirectionDown)
+        capture("game-store-similar")
+    }
 
     private val game = SteamGame(APP_ID, "Team Fortress 2", playtimeForeverMin = 2550, playtime2WeeksMin = 216, lastPlayedAt = NOW - 3 * HOUR)
 
@@ -109,13 +161,14 @@ class GameScreenshotTest {
         capture("game-options")
     }
 
-    private fun render(host: FakeHost, moonlight: Boolean = true, steamLink: Boolean = true) {
+    private fun render(host: FakeHost, moonlight: Boolean = true, steamLink: Boolean = true, steam: FakeSteam = FakeSteam(listOf(game))) {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.ofEpochMilli(NOW) })
         val packages = PackageCheck { if (it == "com.limelight") moonlight else steamLink }
         val viewModel = GameViewModel(
-            "steam:$APP_ID", ProfileId("owner"), GameLibrary(FakeSteam(listOf(game)), host), host, FakeDefaults(), launcher, packages,
+            "steam:$APP_ID", ProfileId("owner"), GameLibrary(steam, host), host, FakeDefaults(), launcher, packages,
+            compute = kotlinx.coroutines.Dispatchers.Unconfined,
         )
         compose.setContent {
             OverwatchTheme { GamePage(viewModel, fakeImageLoader(context, art), now = { Instant.ofEpochMilli(NOW) }) }

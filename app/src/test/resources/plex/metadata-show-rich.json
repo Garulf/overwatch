@@ -1,0 +1,7 @@
+{"MediaContainer":{"size":1,"Metadata":[
+{"ratingKey":"201","type":"show","title":"Delta Show","year":2010,"leafCount":6,"childCount":2,"viewedLeafCount":1,"librarySectionID":2,
+"summary":"A fake show about a delta.","tagline":"Every river ends somewhere.","studio":"Delta Studios","network":"HBO","contentRating":"TV-MA","originallyAvailableAt":"2010-01-17",
+"audienceRating":8.1,"audienceRatingImage":"themoviedb://image.rating",
+"Genre":[{"id":11,"filter":"genre=11","tag":"Drama"},{"id":12,"filter":"genre=12","tag":"Mystery"}],
+"Role":[{"id":301,"filter":"actor=301","tag":"Ada Lane","role":"Mara","thumb":"/library/people/301/thumb"},{"id":302,"filter":"actor=302","tag":"Ben Ortiz","role":"Theo"}],
+"OnDeck":{"Metadata":{"ratingKey":"302","type":"episode","title":"Second","index":2,"parentIndex":1,"parentRatingKey":"211","grandparentRatingKey":"201","grandparentTitle":"Delta Show","duration":2700000,"viewOffset":900000}}}]}}

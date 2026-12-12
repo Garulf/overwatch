@@ -99,4 +99,18 @@ class ShellStateTest {
         val state = ShellState(Section.GAMES, null, listOf(Page.Game("steam:440")))
         assertEquals(ShellState(Section.GAMES, null), reduce(state, ShellEvent.Back))
     }
+    @Test
+    fun openingAPageAlreadyInTheStackPopsBackToIt() {
+        val state = ShellState(Section.MOVIES, null, listOf(Page.Details("1"), Page.Details("2"), Page.Details("3")))
+        assertEquals(listOf<Page>(Page.Details("1")), reduce(state, ShellEvent.OpenPage(Page.Details("1"))).pages)
+    }
+
+    @Test
+    fun theStackKeepsTheNewestPages() {
+        val full = ShellState(Section.MOVIES, null, (1..PAGE_STACK_CAP).map { Page.Details("$it") })
+        val next = reduce(full, ShellEvent.OpenPage(Page.Details("new")))
+        assertEquals(PAGE_STACK_CAP, next.pages.size)
+        assertEquals(Page.Details("2"), next.pages.first())
+        assertEquals(Page.Details("new"), next.pages.last())
+    }
 }

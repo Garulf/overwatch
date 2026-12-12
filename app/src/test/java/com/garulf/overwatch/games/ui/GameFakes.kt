@@ -14,6 +14,7 @@ import com.garulf.overwatch.steam.SteamAssets
 import com.garulf.overwatch.steam.SteamGame
 import com.garulf.overwatch.steam.SteamLibrary
 import com.garulf.overwatch.steam.SteamStatus
+import com.garulf.overwatch.steam.SteamStoreInfo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +38,20 @@ internal class FakeSteam(initial: List<SteamGame>?, initialStatus: SteamStatus =
     override suspend fun refresh(profile: ProfileId, maxAgeMs: Long): SteamStatus {
         refreshes += maxAgeMs
         return status.value
+    }
+
+    val infos = MutableStateFlow<Map<Int, SteamStoreInfo>>(emptyMap())
+    val names = MutableStateFlow<Map<Int, String>>(emptyMap())
+    val storeRefreshes = mutableListOf<Int>()
+    override fun storeInfo(appId: Int): Flow<SteamStoreInfo?> = infos.map { it[appId] }
+    var storeInfosGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun storeInfos(appIds: List<Int>): Map<Int, SteamStoreInfo> {
+        storeInfosGate?.await()
+        return infos.value.filterKeys { it in appIds }
+    }
+    override fun tagNames(): Flow<Map<Int, String>> = names
+    override suspend fun refreshStoreInfo(appId: Int) {
+        storeRefreshes += appId
     }
 }
 

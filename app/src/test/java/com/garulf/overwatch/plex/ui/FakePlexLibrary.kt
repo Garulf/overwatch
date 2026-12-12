@@ -5,6 +5,9 @@ import com.garulf.overwatch.plex.ItemRefresh
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexLibrary
+import com.garulf.overwatch.plex.PlexRichDetail
+import com.garulf.overwatch.plex.PlexTag
+import com.garulf.overwatch.plex.RelatedRow
 import com.garulf.overwatch.plex.PlexStatus
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlayOption
@@ -78,6 +81,21 @@ class FakePlexLibrary(vararg cached: PlexItem) : PlexLibrary {
         streamCalls += Triple(partId, audio, subtitle)
         return true
     }
+
+    var richDetails = mapOf<String, PlexRichDetail>()
+    var relatedRows = listOf<RelatedRow>()
+    var collectionItems = listOf<PlexItem>()
+    val relatedCalls = mutableListOf<String>()
+
+    override fun cachedRich(ratingKey: String, profile: ProfileId): PlexRichDetail? = richDetails[ratingKey]
+
+    override suspend fun related(ratingKey: String, profile: ProfileId): List<RelatedRow> {
+        relatedCalls += ratingKey
+        return relatedRows
+    }
+
+    override suspend fun collection(sectionKey: String, collection: PlexTag, kind: PlexKind, profile: ProfileId): List<PlexItem> =
+        collectionItems
 }
 
 class FakePlayDefaults : PlayDefaultStore {

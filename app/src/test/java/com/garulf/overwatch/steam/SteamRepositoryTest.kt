@@ -2,6 +2,8 @@ package com.garulf.overwatch.steam
 
 import com.garulf.overwatch.data.SteamAssetsEntity
 import com.garulf.overwatch.data.SteamGameEntity
+import com.garulf.overwatch.data.SteamTagEntity
+import com.garulf.overwatch.data.toEntity
 import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.ProfileId
 import java.io.IOException
@@ -17,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -34,7 +37,7 @@ class SteamRepositoryTest {
     private fun entity(appId: Int, steamProfile: String = profile.value) =
         SteamGameEntity(steamProfile, appId, "Game $appId", 60, 0, null)
 
-    private class FakeApi : SteamWebApi {
+    private open class FakeApi : SteamWebApi {
         var owned = OwnedGames(emptyList(), visible = true)
         var recent = emptyList<SteamGame>()
         var failure: IOException? = null
@@ -72,6 +75,14 @@ class SteamRepositoryTest {
             assetCalls += appIds
             assetsFailure?.let { throw it }
             return appIds.map { SteamAssets(it, "c$it", "h$it", "r$it", "l$it") }
+        }
+
+        var tagLists = mutableListOf<String?>()
+        var tagAnswer = SteamTagList("hash-1", mapOf(113 to "Free to Play"))
+
+        override suspend fun tagList(haveVersionHash: String?): SteamTagList {
+            tagLists += haveVersionHash
+            return tagAnswer
         }
     }
 
@@ -360,6 +371,7 @@ class SteamRepositoryTest {
         val dao = InMemorySteamDao().apply {
             seedAssets(SteamAssetsEntity(1, "c", "h", "r", "l", fetchedAt = now - 29 * DAY_MS))
             seedAssets(SteamAssetsEntity(2, "c", "h", "r", "l", fetchedAt = now - 31 * DAY_MS))
+            seedStoreInfo(SteamStoreInfo(1).toEntity(now - 29 * DAY_MS))
         }
         val api = FakeApi().apply { owned = OwnedGames(listOf(game(1), game(2), game(3)), visible = true) }
         val h = harness(dao = dao, api = api)
@@ -473,6 +485,7 @@ class SteamRepositoryTest {
         val dao = InMemorySteamDao().apply {
             seedAssets(empty(1, 2 * DAY_MS))
             seedAssets(empty(2, DAY_MS / 2))
+            listOf(1, 2).forEach { seedStoreInfo(SteamStoreInfo(it).toEntity(now - DAY_MS / 2)) }
         }
         val api = FakeApi().apply { owned = OwnedGames(listOf(game(1), game(2)), visible = true) }
         val h = harness(dao = dao, api = api)
@@ -491,6 +504,57 @@ class SteamRepositoryTest {
         assertEquals(listOf(listOf(620)), h.api.assetCalls)
         h.repository.assetsNow(620)
         assertEquals(1, h.api.assetCalls.size)
+    }
+    @Test
+    fun assetRowsWithoutStoreDataAreFetchedOnce() = runTest {
+        val dao = InMemorySteamDao().apply { seedAssets(SteamAssetsEntity(1, "c", "h", "r", "l", fetchedAt = now - DAY_MS)) }
+        val api = FakeApi().apply { owned = OwnedGames(listOf(game(1)), visible = true) }
+        val h = harness(dao = dao, api = api)
+        h.repository.refresh(profile)
+        runCurrent()
+        assertEquals(listOf(listOf(1)), api.assetCalls)
+        assertEquals(SteamStoreInfo(1), h.repository.storeInfos(listOf(1))[1])
+        h.repository.refresh(profile, 0)
+        runCurrent()
+        assertEquals(1, api.assetCalls.size)
+    }
+
+    @Test
+    fun gamesTheStoreDoesNotReturnGetEmptyStoreData() = runTest {
+        val api = object : FakeApi() {
+            override suspend fun storeItems(appIds: List<Int>): List<SteamStoreItem> = emptyList()
+        }.apply { owned = OwnedGames(listOf(game(7)), visible = true) }
+        val h = harness(api = api)
+        h.repository.refresh(profile)
+        runCurrent()
+        assertEquals(SteamStoreInfo(7), h.repository.storeInfo(7).first())
+    }
+
+    @Test
+    fun refreshStoreInfoFetchesAMissingGameAndTheTagNames() = runTest {
+        val api = FakeApi()
+        val h = harness(api = api)
+        h.repository.refreshStoreInfo(440)
+        assertEquals(listOf(listOf(440)), api.assetCalls)
+        assertEquals(listOf<String?>(null), api.tagLists)
+        assertEquals(mapOf(113 to "Free to Play"), h.repository.tagNames().first())
+        h.repository.refreshStoreInfo(440)
+        assertEquals(1, api.assetCalls.size)
+        assertEquals(1, api.tagLists.size)
+    }
+
+    @Test
+    fun aMonthOldTagListIsAskedForWithItsVersion() = runTest {
+        val dao = InMemorySteamDao().apply {
+            seedTags(listOf(SteamTagEntity(113, "Free to Play")), "hash-1", now - 31 * DAY_MS)
+            seedStoreInfo(SteamStoreInfo(440).toEntity(now))
+        }
+        val api = FakeApi().apply { tagAnswer = SteamTagList("hash-1", emptyMap()) }
+        val h = harness(dao = dao, api = api)
+        h.repository.refreshStoreInfo(440)
+        assertEquals(listOf<String?>("hash-1"), api.tagLists)
+        assertEquals(mapOf(113 to "Free to Play"), h.repository.tagNames().first())
+        assertTrue(api.assetCalls.isEmpty())
     }
 }
 

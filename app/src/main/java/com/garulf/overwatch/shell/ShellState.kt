@@ -69,13 +69,20 @@ fun Section.toMenuItem(): MenuItem = when (this) {
     Section.SETTINGS -> MenuItem.SETTINGS
 }
 
+const val PAGE_STACK_CAP = 8
+
+/** Opening a page already in the stack goes back to it, so equal pages never share one store twice. */
+private fun pushPage(pages: List<Page>, page: Page): List<Page> {
+    val existing = pages.indexOf(page)
+    if (existing >= 0) return pages.take(existing + 1)
+    return (pages + page).takeLast(PAGE_STACK_CAP)
+}
+
 fun reduce(state: ShellState, event: ShellEvent): ShellState = when (event) {
     ShellEvent.OpenMenu -> state.copy(overlay = Overlay.Menu)
     ShellEvent.OpenSearch -> state.copy(overlay = Overlay.Search)
     is ShellEvent.OpenQuickAccess -> state.copy(overlay = Overlay.QuickAccess(event.tab))
-    is ShellEvent.OpenPage ->
-        if (state.pages.lastOrNull() == event.page) state.copy(overlay = null)
-        else state.copy(overlay = null, pages = state.pages + event.page)
+    is ShellEvent.OpenPage -> state.copy(overlay = null, pages = pushPage(state.pages, event.page))
     ShellEvent.HomeIntent -> ShellState()
     ShellEvent.ProfileSwitched -> ShellState()
     ShellEvent.Back -> when {

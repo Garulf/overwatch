@@ -350,6 +350,7 @@ class MainActivity : ComponentActivity() {
                 DetailsPage(
                     viewModel = viewModel(factory = container.detailsViewModelFactory(profile, page.ratingKey)),
                     imageLoader = container.imageLoader,
+                    onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
                 )
             }
             is Page.Show -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
@@ -363,6 +364,7 @@ class MainActivity : ComponentActivity() {
                 GamePage(
                     viewModel = viewModel(factory = container.gameViewModelFactory(profile, page.key)),
                     imageLoader = container.imageLoader,
+                    onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
                 )
             }
         }

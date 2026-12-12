@@ -27,7 +27,13 @@ internal class Container(
 )
 
 @Serializable
-internal class HubDto(@SerialName("Metadata") val metadata: List<ItemDto> = emptyList())
+internal class HubDto(
+    val hubIdentifier: String? = null,
+    val title: String? = null,
+    val key: String? = null,
+    val hubKey: String? = null,
+    @SerialName("Metadata") val metadata: List<ItemDto> = emptyList(),
+)
 
 @Serializable
 internal class SectionDto(val key: String, val type: String, val title: String = "")
@@ -64,7 +70,33 @@ internal class ItemDto(
     @SerialName("OnDeck") val onDeck: OnDeckDto? = null,
     @SerialName("User") val user: SessionUserDto? = null,
     @SerialName("Player") val player: SessionPlayerDto? = null,
+    val tagline: String? = null,
+    val studio: String? = null,
+    val network: String? = null,
+    val contentRating: String? = null,
+    val originallyAvailableAt: String? = null,
+    val rating: Double? = null,
+    val ratingImage: String? = null,
+    val audienceRating: Double? = null,
+    val audienceRatingImage: String? = null,
+    @SerialName("Role") val roles: List<TagDto> = emptyList(),
+    @SerialName("Director") val directors: List<TagDto> = emptyList(),
+    @SerialName("Writer") val writers: List<TagDto> = emptyList(),
+    @SerialName("Genre") val genres: List<TagDto> = emptyList(),
+    @SerialName("Collection") val collections: List<TagDto> = emptyList(),
+    @SerialName("Rating") val ratings: List<RatingDto> = emptyList(),
 )
+
+@Serializable
+internal class TagDto(
+    val id: JsonPrimitive? = null,
+    val tag: String = "",
+    val role: String? = null,
+    val thumb: String? = null,
+)
+
+@Serializable
+internal class RatingDto(val image: String? = null, val type: String? = null, val value: Double? = null)
 
 @Serializable
 internal class SessionUserDto(val id: JsonPrimitive? = null)
@@ -94,6 +126,8 @@ internal class StreamDto(
     val displayTitle: String? = null,
     val title: String? = null,
     val selected: Boolean = false,
+    val colorTrc: String? = null,
+    @SerialName("DOVIPresent") val doviPresent: JsonPrimitive? = null,
 )
 
 private fun kindOf(apiType: String): PlexKind? = PlexKind.entries.firstOrNull { it.apiType == apiType }
@@ -164,6 +198,16 @@ private fun ItemDto.toSession(): PlexSession? {
 
 internal fun parsePlexItems(body: String): List<PlexItem> = parseContainer(body).items()
 
+internal fun parseHubs(body: String): List<PlexHub> =
+    parseContainer(body).hubs.map { hub ->
+        PlexHub(
+            identifier = hub.hubIdentifier.orEmpty(),
+            title = hub.title.orEmpty(),
+            key = hub.hubKey ?: hub.key,
+            items = hub.metadata.mapNotNull { it.toItem() },
+        )
+    }
+
 internal fun parseSections(body: String): List<PlexSection> =
     parseContainer(body).directories.mapNotNull { dto ->
         kindOf(dto.type)?.takeIf { it == PlexKind.MOVIE || it == PlexKind.SHOW }
@@ -181,6 +225,7 @@ internal fun parsePlexDetail(body: String): PlexDetail? {
         versionCount = dto.media.size,
         clearLogo = dto.images.firstOrNull { it.type == "clearLogo" }?.url,
         onDeck = dto.onDeck?.metadata?.firstObject()?.let { plexJson.decodeFromJsonElement<ItemDto>(it).toItem() },
+        rich = dto.toRichDetail(),
     )
 }
 

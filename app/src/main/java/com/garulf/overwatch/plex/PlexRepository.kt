@@ -24,6 +24,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
 
 sealed interface PlexStatus {
     data object Loading : PlexStatus
@@ -44,6 +46,9 @@ const val CONTINUE_MAX_AGE_MS = 60_000L
 const val LIBRARY_MAX_AGE_MS = 6 * 3_600_000L
 const val CHILDREN_MAX_AGE_MS = 15 * 60_000L
 const val RECENT_MAX_AGE_MS = 15 * 60_000L
+const val RELATED_MAX_AGE_MS = 6 * 3_600_000L
+const val RELATED_TIMEOUT_MS = 4_000L
+private const val RICH_MEMO_SIZE = 40
 
 /** A handoff to Plex forces a refetch; otherwise the cache is reused for [RECENT_MAX_AGE_MS]. */
 suspend fun PlexLibrary.refreshRecentForHome(profile: ProfileId, force: Boolean) =
@@ -66,6 +71,15 @@ interface PlexLibrary {
     suspend fun refreshItem(ratingKey: String, profile: ProfileId, includeOnDeck: Boolean = false): ItemRefresh
     suspend fun setWatched(item: PlexItem, watched: Boolean, profile: ProfileId): Boolean
     suspend fun selectStreams(partId: Long, audio: Long?, subtitle: Long?, profile: ProfileId): Boolean
+
+    /** The rich details from the last details call for this item, kept in memory. */
+    fun cachedRich(ratingKey: String, profile: ProfileId): PlexRichDetail? = null
+
+    /** Plex's related rows for a movie or show; empty when the server is slow, unreachable or has none. */
+    suspend fun related(ratingKey: String, profile: ProfileId): List<RelatedRow> = emptyList()
+
+    /** The library items in [collection], from its section. */
+    suspend fun collection(sectionKey: String, collection: PlexTag, kind: PlexKind, profile: ProfileId): List<PlexItem> = emptyList()
 }
 
 private class Fetched<T>(val value: T)
@@ -119,6 +133,9 @@ class PlexRepository(
     }
 
     private val locks = HashMap<String, Mutex>()
+    private val richMemo = PlexMemo<PlexRichDetail>(RICH_MEMO_SIZE, Long.MAX_VALUE, clock)
+    private val relatedMemo = PlexMemo<List<RelatedRow>>(RICH_MEMO_SIZE, RELATED_MAX_AGE_MS, clock)
+    private val collectionMemo = PlexMemo<List<PlexItem>>(RICH_MEMO_SIZE, RELATED_MAX_AGE_MS, clock)
     private var rejected: PlexSecrets? = null
     private var knownMachineId: String? = null
     private val reconnectLock = Mutex()
@@ -141,6 +158,7 @@ class PlexRepository(
         val known = knownMachineId ?: loadMachineId()
         val machineChanged = known != null && known != current.server.machineId
         if (machineChanged) {
+            clearMemos()
             cache.clearAll()
             onServerChanged()
         }
@@ -170,6 +188,7 @@ class PlexRepository(
         if (previous == null) return
         val changed = (previous.keys + links.keys).filter { previous[it].identity() != links[it].identity() }
         changed.forEach { id ->
+            clearMemos(id)
             cache.clearProfile(id)
             if (current.isLinked(ProfileId(id))) scope.launch { refreshContinue(ProfileId(id), 0) }
         }
@@ -178,7 +197,12 @@ class PlexRepository(
     private fun PlexUserLink?.identity() = this?.let { it.uuid to it.admin }
 
     suspend fun signOut() {
+        clearMemos()
         cache.clearAll()
+    }
+
+    private fun clearMemos(profileId: String? = null) {
+        listOf(richMemo, relatedMemo, collectionMemo).forEach { if (profileId == null) it.clear() else it.clearProfile(profileId) }
     }
 
     private val signedIn: Flow<Boolean> = account.map { it != null }.distinctUntilChanged()
@@ -270,7 +294,65 @@ class PlexRepository(
             return ItemRefresh.NotFound
         }
         cache.upsertItem(profile.value, detail.item)
+        detail.rich?.let { richMemo.put(profile.value, ratingKey, it) }
         return ItemRefresh.Ok(detail)
+    }
+
+    override fun cachedRich(ratingKey: String, profile: ProfileId): PlexRichDetail? = richMemo.get(profile.value, ratingKey)
+
+    override suspend fun related(ratingKey: String, profile: ProfileId): List<RelatedRow> {
+        relatedMemo.get(profile.value, ratingKey)?.let { return it }
+        val rows = enrich(profile) { api ->
+            val hubs = pickRelatedHubs(api.relatedHubs(ratingKey)).map { hub -> hub.withItems(api) }
+            relatedRows(hubs, ratingKey)
+        } ?: return emptyList()
+        relatedMemo.put(profile.value, ratingKey, rows)
+        return rows
+    }
+
+    private suspend fun PlexHub.withItems(api: PlexServerApi): PlexHub {
+        if (items.isNotEmpty() || key == null) return this
+        return try {
+            copy(items = api.hubItems(key))
+        } catch (e: IOException) {
+            this
+        }
+    }
+
+    override suspend fun collection(sectionKey: String, collection: PlexTag, kind: PlexKind, profile: ProfileId): List<PlexItem> {
+        val id = collection.id ?: return emptyList()
+        val memoKey = "$sectionKey/$id/${kind.apiType}"
+        collectionMemo.get(profile.value, memoKey)?.let { return it }
+        val items = enrich(profile) { it.sectionFiltered(sectionKey, "collection=$id", kind) } ?: return emptyList()
+        collectionMemo.put(profile.value, memoKey, items)
+        return items
+    }
+
+    /**
+     * Optional page rows: one [RELATED_TIMEOUT_MS] budget over the known server and token, and no failure
+     * here may reprobe, rediscover, start a reconnect cooldown or change [status].
+     */
+    private suspend fun <T> enrich(profile: ProfileId, block: suspend (PlexServerApi) -> T): T? {
+        val current = account.first() ?: return null
+        if (!current.isLinked(profile) || profile.value in flagged.value || current.secrets == rejected) return null
+        val uri = mutableServerUri.value ?: current.server.preferredUri ?: return null
+        val token = current.tokenFor(profile) ?: knownDerivedToken(profile, current) ?: return null
+        return withTimeoutOrNull(RELATED_TIMEOUT_MS) {
+            try {
+                withContext(io) { block(serverFor(uri, token)) }
+            } catch (e: IOException) {
+                null
+            } catch (e: SerializationException) {
+                null
+            } catch (e: IllegalArgumentException) {
+                null
+            }
+        }
+    }
+
+    private fun knownDerivedToken(profile: ProfileId, current: PlexAccount): String? {
+        val userToken = current.userTokenFor(profile) ?: return null
+        return synchronized(derivedTokens) { derivedTokens[profile.value] }?.takeIf { it.first == userToken }?.second
     }
 
     override suspend fun setWatched(item: PlexItem, watched: Boolean, profile: ProfileId): Boolean {

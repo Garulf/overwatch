@@ -3,8 +3,7 @@ package com.garulf.overwatch.plex.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -15,8 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
@@ -25,7 +22,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.ui.LocalProfilePickerOpen
-import com.garulf.overwatch.ui.PAGE_EDGE
+import com.garulf.overwatch.shell.Page
+import com.garulf.overwatch.ui.PageBody
+import com.garulf.overwatch.ui.SummaryAndDetails
+import com.garulf.overwatch.ui.rememberPageRestore
 import com.garulf.overwatch.ui.pageBackground
 import com.garulf.overwatch.ui.InfoItem
 import com.garulf.overwatch.ui.formatStatDate
@@ -47,10 +47,13 @@ import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.ui.split.rememberSplitModalState
 import com.garulf.overwatch.plex.play.PLEX_CHOICES_TITLE
 
-private val SUMMARY_COLOR = Color(0xFFB8C2CC)
-
 @Composable
-fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -> Instant = Instant::now) {
+fun DetailsPage(
+    viewModel: DetailsViewModel,
+    imageLoader: ImageLoader,
+    onOpenPage: (Page) -> Unit = {},
+    now: () -> Instant = Instant::now,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pickingStreams by remember { mutableStateOf(false) }
     val playFocus = remember { FocusRequester() }
@@ -66,8 +69,9 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
     }
     val item = state.item
     val ui = remember(state.model) { state.model?.toSplitUi() }
+    val restore = rememberPageRestore()
 
-    LaunchedEffect(state.model != null) { if (state.model != null) playFocus.requestFocusIfAttached() }
+    LaunchedEffect(state.model != null) { if (state.model != null && !restore.pending) playFocus.requestFocusIfAttached() }
     var firstResume by remember { mutableStateOf(true) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (firstResume) firstResume = false else viewModel.refresh()
@@ -75,17 +79,22 @@ fun DetailsPage(viewModel: DetailsViewModel, imageLoader: ImageLoader, now: () -
 
     Box(Modifier.fillMaxSize().pageBackground()) {
         if (item != null) {
-            Column(Modifier.fillMaxSize()) {
-                PlexHero(
-                    artPath = widePath(item),
-                    logoPath = state.detail?.clearLogo,
-                    title = titleOf(item),
-                    kicker = kicker(item),
-                    imageLoader = imageLoader,
-                )
-                Column(Modifier.fillMaxSize()) {
+            val sections = remember(state.sections, imageLoader) { state.sections.map { it.toPageSection(imageLoader, onOpenPage) } }
+            val rows = remember(state.rich, item.kind) {
+                if (item.kind == PlexKind.EPISODE) episodeDetailRows(state.rich) else movieDetailRows(state.rich)
+            }
+            PageBody(sections, playFocus, restore) { heroHeight ->
+                Column {
+                    PlexHero(
+                        artPath = widePath(item),
+                        logoPath = state.detail?.clearLogo,
+                        title = titleOf(item),
+                        kicker = kicker(item),
+                        imageLoader = imageLoader,
+                        modifier = Modifier.height(heroHeight),
+                    )
                     Bar(state, ui, viewModel, playFocus, modals, now)
-                    item.summary?.let { Summary(it) }
+                    SummaryAndDetails(item.summary, state.rich?.tagline, rows)
                 }
             }
         }
@@ -153,17 +162,4 @@ private fun Bar(
             InfoItem("DURATION", formatStatDuration(item.durationMs))
         }
     }
-}
-
-@Composable
-private fun Summary(text: String) {
-    Text(
-        text,
-        color = SUMMARY_COLOR,
-        fontSize = 12.sp,
-        lineHeight = 17.sp,
-        maxLines = 6,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(start = PAGE_EDGE, top = 24.dp).width(520.dp),
-    )
 }

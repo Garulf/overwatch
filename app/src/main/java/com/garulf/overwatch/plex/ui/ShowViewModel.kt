@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.garulf.overwatch.plex.ItemRefresh
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexLibrary
+import com.garulf.overwatch.plex.PlexRichDetail
+import com.garulf.overwatch.plex.RelatedRow
 import com.garulf.overwatch.plex.play.ACTIVE_LINK_FORM
 import com.garulf.overwatch.plex.play.LinkCapabilities
 import com.garulf.overwatch.plex.play.PlayAction
@@ -45,6 +47,8 @@ data class ShowUiState(
     val message: String?,
     val notFound: Boolean = false,
     val clearLogo: String? = null,
+    val rich: PlexRichDetail? = null,
+    val sections: List<DetailsSection> = emptyList(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -63,6 +67,9 @@ class ShowViewModel(
     private val clearLogo = MutableStateFlow<String?>(null)
     private val loadFailed = MutableStateFlow(false)
     private val chosenSeason = MutableStateFlow<String?>(null)
+    private val rich = MutableStateFlow(library.cachedRich(showKey, profile))
+    private val related = MutableStateFlow<List<RelatedRow>>(emptyList())
+    private var relatedLoaded = false
 
     private val show: Flow<PlexItem?> = library.item(showKey, profile)
     private val seasons: Flow<List<PlexItem>?> = library.children(showKey, profile)
@@ -112,9 +119,13 @@ class ShowViewModel(
         nextUp,
         model,
         shownMessage,
-        combine(notFound, clearLogo, ::Pair),
-    ) { quad, next, model, shown, (gone, logo) ->
-        ShowUiState(quad.show, quad.seasons, quad.selected, quad.episodes, next, model, shown, gone, logo)
+        combine(notFound, clearLogo, rich, related, ::Extras),
+    ) { quad, next, model, shown, extras ->
+        ShowUiState(
+            quad.show, quad.seasons, quad.selected, quad.episodes, next, model, shown, extras.gone, extras.logo,
+            rich = extras.rich,
+            sections = showSections(extras.rich, extras.related),
+        )
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
@@ -127,6 +138,8 @@ class ShowViewModel(
         val selected: String?,
         val episodes: List<PlexItem>?,
     )
+
+    private class Extras(val gone: Boolean, val logo: String?, val rich: PlexRichDetail?, val related: List<RelatedRow>)
 
     private var skipNextResume = true
 
@@ -154,12 +167,20 @@ class ShowViewModel(
             is ItemRefresh.Ok -> {
                 onDeck.value = result.detail.onDeck
                 clearLogo.value = result.detail.clearLogo
+                result.detail.rich?.let { rich.value = it }
+                loadRelated()
                 notFound.value = false
                 loadFailed.value = false
             }
             ItemRefresh.NotFound -> notFound.value = true
             ItemRefresh.Failed -> loadFailed.value = true
         }
+    }
+
+    private fun loadRelated() {
+        if (relatedLoaded) return
+        relatedLoaded = true
+        viewModelScope.launch { related.value = library.related(showKey, profile) }
     }
 
     fun selectSeason(ratingKey: String) {

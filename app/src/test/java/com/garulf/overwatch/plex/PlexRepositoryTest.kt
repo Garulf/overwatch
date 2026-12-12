@@ -18,6 +18,12 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -63,6 +69,12 @@ class PlexRepositoryTest {
         var unwatchedBySection = mapOf<String, List<PlexItem>>()
         var recentCalls = 0
         var unwatchedCalls = 0
+        var related = mapOf<String, List<PlexHub>>()
+        var hubItems = mapOf<String, List<PlexItem>>()
+        var filtered = mapOf<String, List<PlexItem>>()
+        var relatedCalls = 0
+        var relatedDelayMs = 0L
+        var enrichmentFailure: IOException? = null
 
         fun server(uri: String, token: String = "") = object : PlexServerApi {
             private fun guard() {
@@ -84,6 +96,19 @@ class PlexRepositoryTest {
             override suspend fun sessions(): List<PlexSession> { guard(); return sessions }
             override suspend fun setWatched(ratingKey: String, watched: Boolean) { guard(); setWatchedCalls++ }
             override suspend fun selectStreams(partId: Long, audioStreamId: Long?, subtitleStreamId: Long?) { guard() }
+            override suspend fun relatedHubs(ratingKey: String, count: Int): List<PlexHub> {
+                guard()
+                relatedCalls++
+                enrichmentFailure?.let { throw it }
+                if (relatedDelayMs > 0) kotlinx.coroutines.delay(relatedDelayMs)
+                return related[ratingKey].orEmpty()
+            }
+            override suspend fun hubItems(key: String): List<PlexItem> { guard(); return hubItems[key].orEmpty() }
+            override suspend fun sectionFiltered(sectionKey: String, filter: String, kind: PlexKind): List<PlexItem> {
+                guard()
+                enrichmentFailure?.let { throw it }
+                return filtered["$sectionKey?$filter"].orEmpty()
+            }
         }
 
         val tv = object : PlexTvApi {
@@ -906,5 +931,123 @@ class PlexRepositoryTest {
         val h = harness(kidAccount(), env = env)
         h.repository.refreshContinue(profile, maxAgeMs = 0)
         assertEquals(listOf("test-server-token"), env.tokensUsed)
+    }
+    private val richDetail = PlexRichDetail(tagline = "A tagline", cast = listOf(PlexPerson("1", "Ada", "Mara", null)))
+
+    @Test
+    fun richDetailsAreKeptInMemoryAfterTheDetailsCall() = runTest {
+        val h = harness(signedIn())
+        h.env.details = mapOf("7" to PlexDetail(plexItem("7"), 1, emptyList(), 1, null, rich = richDetail))
+        assertNull(h.repository.cachedRich("7", profile))
+        h.repository.refreshItem("7", profile)
+        assertEquals(richDetail, h.repository.cachedRich("7", profile))
+        assertNull(h.repository.cachedRich("7", ProfileId("p00000001")))
+    }
+
+    @Test
+    fun relatedRowsFillMoreHubsAndAreCached() = runTest {
+        val h = harness(signedIn())
+        h.env.related = mapOf(
+            "7" to listOf(
+                PlexHub("movie.similar", "Related Movies", null, listOf(plexItem("8"))),
+                PlexHub("movie.by.actor.or.director.1.2", "Top Movies by Ada", "/library/metadata/9,10", emptyList()),
+            ),
+        )
+        h.env.hubItems = mapOf("/library/metadata/9,10" to listOf(plexItem("9"), plexItem("10")))
+        val rows = h.repository.related("7", profile)
+        assertEquals(listOf(MORE_LIKE_THIS, "Top Movies by Ada"), rows.map { it.title })
+        assertEquals(listOf("9", "10"), rows[1].items.map { it.ratingKey })
+        assertEquals(rows, h.repository.related("7", profile))
+        assertEquals(1, h.env.relatedCalls)
+    }
+
+    @Test
+    fun aSlowRelatedCallGivesUpAfterTheTimeout() = runTest {
+        val h = harness(signedIn())
+        h.env.related = mapOf("7" to listOf(PlexHub("movie.similar", "x", null, listOf(plexItem("8")))))
+        h.env.relatedDelayMs = RELATED_TIMEOUT_MS + 1_000
+        assertTrue(h.repository.related("7", profile).isEmpty())
+        h.env.relatedDelayMs = 0
+        assertEquals(1, h.repository.related("7", profile).size)
+    }
+
+    @Test
+    fun anUnreachableServerGivesNoRelatedRows() = runTest {
+        val h = harness(signedIn())
+        h.env.failure = IOException("down")
+        assertTrue(h.repository.related("7", profile).isEmpty())
+    }
+
+    @Test
+    fun failingRelatedCallsLeaveTheConnectionAlone() = runTest {
+        val h = harness(signedIn())
+        h.env.details = mapOf("7" to PlexDetail(plexItem("7"), 1, emptyList(), 1, null))
+        h.repository.refreshItem("7", profile)
+        runCurrent()
+        assertEquals(PlexStatus.Ready, h.repository.status.value)
+        val probes = h.env.probed.size
+        val resources = h.env.resourcesCalls
+        val failures = listOf(
+            IOException("Plex server returned 500"),
+            IOException("Plex server sent an unreadable response"),
+            PlexUnauthorizedException(),
+        )
+        failures.forEach { failure ->
+            h.env.enrichmentFailure = failure
+            assertTrue(h.repository.related("7", profile).isEmpty())
+            assertTrue(h.repository.collection("1", PlexTag("44", "Zoolander"), PlexKind.MOVIE, profile).isEmpty())
+            runCurrent()
+            assertEquals(PlexStatus.Ready, h.repository.status.value)
+        }
+        assertEquals(probes, h.env.probed.size)
+        assertEquals(resources, h.env.resourcesCalls)
+        assertTrue(h.repository.refreshItem("7", profile) is ItemRefresh.Ok)
+    }
+
+    @Test
+    fun relatedRowsGiveUpOnAServerThatStallsInsideTheBudget() = runTest {
+        val stalled = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) =
+                    MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+            }
+            start()
+        }
+        try {
+            val repository = repositoryOver(
+                MutableStateFlow(signedIn()),
+                Env().apply { reachable += lan },
+                InMemoryPlexCache(),
+                serverFor = { _, token ->
+                    PlexServerClient(OkHttpClient(), stalled.url("/").toString().trimEnd('/'), token, { PlexHeaders("id", "1", "14", "TV") })
+                },
+            )
+            val started = System.nanoTime()
+            assertTrue(repository.related("7", profile).isEmpty())
+            assertTrue(repository.collection("1", PlexTag("44", "Zoolander"), PlexKind.MOVIE, profile).isEmpty())
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000
+            assertTrue("took $elapsedMs ms", elapsedMs < 3_000)
+        } finally {
+            stalled.shutdown()
+        }
+    }
+
+    @Test
+    fun collectionItemsComeFromTheSectionFilter() = runTest {
+        val h = harness(signedIn())
+        h.env.filtered = mapOf("1?collection=44" to listOf(plexItem("8"), plexItem("9")))
+        val items = h.repository.collection("1", PlexTag("44", "Zoolander"), PlexKind.MOVIE, profile)
+        assertEquals(listOf("8", "9"), items.map { it.ratingKey })
+        assertTrue(h.repository.collection("1", PlexTag(null, "No id"), PlexKind.MOVIE, profile).isEmpty())
+    }
+
+    @Test
+    fun aServerChangeForgetsTheMemoryCaches() = runTest {
+        val h = harness(signedIn())
+        h.env.details = mapOf("7" to PlexDetail(plexItem("7"), 1, emptyList(), 1, null, rich = richDetail))
+        h.repository.refreshItem("7", profile)
+        h.account.value = PlexAccount(config(machine = "f".repeat(40)), secrets)
+        runCurrent()
+        assertNull(h.repository.cachedRich("7", profile))
     }
 }

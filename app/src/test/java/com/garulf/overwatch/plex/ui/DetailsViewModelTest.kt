@@ -207,4 +207,57 @@ class DetailsViewModelTest {
         runCurrent()
         assertEquals("Couldn't reach your Plex server.", viewModel.state.value.message)
     }
+    private val richDetail = com.garulf.overwatch.plex.PlexRichDetail(
+        tagline = "Tag",
+        cast = listOf(com.garulf.overwatch.plex.PlexPerson("1", "Amy Adams", "Louise", null)),
+    )
+
+    @Test
+    fun cachedRichDetailsShowBeforeTheRefresh() = runTest {
+        val answer = CompletableDeferred<ItemRefresh>()
+        val library = FakePlexLibrary(plexItem()).apply {
+            richDetails = mapOf("7" to richDetail)
+            onRefreshItem = { answer.await() }
+        }
+        val viewModel = viewModel(library, "7")
+        advanceUntilIdle()
+        assertEquals(richDetail, viewModel.state.value.rich)
+        assertEquals(listOf("Cast & crew"), viewModel.state.value.sections.map { it.title })
+    }
+
+    @Test
+    fun relatedRowsLoadAfterTheDetailsLand() = runTest {
+        val answer = CompletableDeferred<ItemRefresh>()
+        val related = listOf(com.garulf.overwatch.plex.RelatedRow("More like this", listOf(plexItem("8"))))
+        val library = FakePlexLibrary(plexItem()).apply {
+            relatedRows = related
+            onRefreshItem = { answer.await() }
+        }
+        val viewModel = viewModel(library, "7")
+        advanceUntilIdle()
+        assertTrue(library.relatedCalls.isEmpty())
+        answer.complete(ItemRefresh.Ok(plexDetail(plexItem()).copy(rich = richDetail)))
+        advanceUntilIdle()
+        assertEquals(listOf("7"), library.relatedCalls)
+        assertEquals(listOf("Cast & crew", "More like this"), viewModel.state.value.sections.map { it.title })
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(listOf("7"), library.relatedCalls)
+    }
+
+    @Test
+    fun episodesShowTheirSeasonAndSkipRelatedHubs() = runTest {
+        val ep = episode().copy(parentRatingKey = "11", parentIndex = 2)
+        val other = plexItem(ratingKey = "10", kind = PlexKind.EPISODE)
+        val library = FakePlexLibrary(ep).apply {
+            childItems.value = mapOf("11" to listOf(other, ep))
+            richDetails = mapOf("5" to richDetail)
+            onRefreshItem = { ItemRefresh.Ok(plexDetail(ep)) }
+        }
+        val viewModel = viewModel(library, "9")
+        advanceUntilIdle()
+        assertTrue(library.relatedCalls.isEmpty())
+        assertEquals(listOf("More from Season 2", "Cast"), viewModel.state.value.sections.map { it.title })
+        assertTrue(library.childRefreshes.any { it.first == "11" })
+    }
 }

@@ -6,7 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.garulf.overwatch.plex.ItemRefresh
 import com.garulf.overwatch.plex.PlexDetail
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexLibrary
+import com.garulf.overwatch.plex.PlexRichDetail
+import com.garulf.overwatch.plex.RelatedRow
 import com.garulf.overwatch.plex.play.ACTIVE_LINK_FORM
 import com.garulf.overwatch.plex.play.LinkCapabilities
 import com.garulf.overwatch.plex.play.PlayAction
@@ -25,6 +28,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -38,7 +43,11 @@ data class DetailsUiState(
     val model: PlayButtonModel?,
     val notFound: Boolean,
     val message: String?,
+    val rich: PlexRichDetail? = null,
+    val sections: List<DetailsSection> = emptyList(),
 )
+
+private data class Rich(val detail: PlexRichDetail?, val sections: List<DetailsSection>)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailsViewModel(
@@ -56,6 +65,25 @@ class DetailsViewModel(
     private val loadFailed = MutableStateFlow(false)
 
     private val item: Flow<PlexItem?> = library.item(ratingKey, profile)
+    private val rich = MutableStateFlow(library.cachedRich(ratingKey, profile))
+    private val showRich = MutableStateFlow<PlexRichDetail?>(null)
+    private val related = MutableStateFlow<List<RelatedRow>>(emptyList())
+    private val collection = MutableStateFlow<List<PlexItem>>(emptyList())
+    private var lowerSectionsLoaded = false
+
+    private val season: Flow<List<PlexItem>?> = item.map { current -> current?.takeIf { it.kind == PlexKind.EPISODE }?.parentRatingKey }
+        .distinctUntilChanged()
+        .flatMapLatest { key -> if (key == null) flowOf(null) else library.children(key, profile) }
+
+    private val richState: Flow<Rich> = combine(item, rich, related, collection, combine(season, showRich, ::Pair)) {
+            item, rich, related, collection, (season, show) ->
+        val sections = when (item?.kind) {
+            PlexKind.MOVIE -> movieSections(item, rich, related, collection)
+            PlexKind.EPISODE -> episodeSections(item, rich, season, show)
+            else -> emptyList()
+        }
+        Rich(rich, sections)
+    }
 
     private val storedDefault: Flow<PlayOption?> = item.flatMapLatest {
         if (it == null) flowOf(null) else defaults.observe(profile.value, defaultKey(it))
@@ -76,7 +104,12 @@ class DetailsViewModel(
         }
 
     val state: StateFlow<DetailsUiState> =
-        combine(item, detail, model, notFound, shownMessage, ::DetailsUiState)
+        combine(
+            combine(item, detail, model, notFound, shownMessage) { item, detail, model, gone, shown ->
+                DetailsUiState(item, detail, model, gone, shown)
+            },
+            richState,
+        ) { base, extra -> base.copy(rich = extra.detail, sections = extra.sections) }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
@@ -92,13 +125,37 @@ class DetailsViewModel(
             when (val result = library.refreshItem(ratingKey, profile)) {
                 is ItemRefresh.Ok -> {
                     detail.value = result.detail
+                    result.detail.rich?.let { rich.value = it }
                     notFound.value = false
                     loadFailed.value = false
+                    loadLowerSections(result.detail.item)
                 }
                 ItemRefresh.NotFound -> notFound.value = true
                 ItemRefresh.Failed -> loadFailed.value = true
             }
         }
+    }
+
+    private fun loadLowerSections(item: PlexItem) {
+        if (lowerSectionsLoaded) return
+        lowerSectionsLoaded = true
+        viewModelScope.launch {
+            when (item.kind) {
+                PlexKind.MOVIE -> loadRelated(item)
+                PlexKind.EPISODE -> {
+                    item.grandparentRatingKey?.let { showRich.value = library.cachedRich(it, profile) }
+                    item.parentRatingKey?.let { library.refreshChildren(it, profile, CHILDREN_OPEN_MAX_AGE_MS) }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    private suspend fun loadRelated(item: PlexItem) {
+        related.value = library.related(ratingKey, profile)
+        val tag = rich.value?.collection ?: return
+        val section = item.sectionKey ?: return
+        collection.value = library.collection(section, tag, PlexKind.MOVIE, profile)
     }
 
     fun play() {

@@ -14,6 +14,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.garulf.overwatch.plex.ItemRefresh
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.PlexPerson
+import com.garulf.overwatch.plex.PlexRating
+import com.garulf.overwatch.plex.PlexRichDetail
+import com.garulf.overwatch.plex.RatingSource
+import com.garulf.overwatch.plex.RelatedRow
 import com.garulf.overwatch.plex.play.FULL_CAPS
 import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.play.audio
@@ -70,8 +75,120 @@ class DetailsScreenshotTest {
             "/ep/2" to FakeArt(0xFF6B5A44.toInt(), "S1 E2"),
             "/ep/3" to FakeArt(0xFF3C4F7A.toInt(), "S1 E3"),
             "/ep/4" to FakeArt(0xFF7A3C4F.toInt(), "S1 E4"),
+            "/people/1" to FakeArt(0xFF8C6A5C.toInt(), "AA"),
+            "/people/2" to FakeArt(0xFF5C7A8C.toInt(), "JR"),
+            "/people/3" to FakeArt(0xFF6A8C5C.toInt(), "FW"),
+            "/poster/21" to FakeArt(0xFF3A4A6A.toInt(), "SICARIO"),
+            "/poster/22" to FakeArt(0xFF6A3A3A.toInt(), "DUNE"),
+            "/poster/23" to FakeArt(0xFF2A5A5A.toInt(), "BLADE RUNNER"),
+            "/poster/24" to FakeArt(0xFF5A5A2A.toInt(), "PRISONERS"),
+            "/poster/25" to FakeArt(0xFF4A2A5A.toInt(), "ENEMY"),
+            "/poster/26" to FakeArt(0xFF2A3A2A.toInt(), "CONTACT"),
+            "/poster/27" to FakeArt(0xFF5A4A3A.toInt(), "INTERSTELLAR"),
         ),
     )
+
+    private val rich = PlexRichDetail(
+        tagline = "Why are they here?",
+        studio = "FilmNation Entertainment",
+        contentRating = "PG-13",
+        releaseDate = "2016-11-11",
+        genres = listOf("Drama", "Science Fiction", "Mystery"),
+        cast = listOf(
+            PlexPerson("1", "Amy Adams", "Louise Banks", "/people/1"),
+            PlexPerson("2", "Jeremy Renner", "Ian Donnelly", "/people/2"),
+            PlexPerson("3", "Forest Whitaker", "Colonel Weber", "/people/3"),
+            PlexPerson("4", "Michael Stuhlbarg", "Agent Halpern", null),
+            PlexPerson("5", "Mark O'Brien", "Captain Marks", null),
+            PlexPerson("6", "Tzi Ma", "General Shang", null),
+            PlexPerson("7", "Abigail Pniowsky", "Hannah", null),
+        ),
+        directors = listOf(PlexPerson("8", "Denis Villeneuve", null, null)),
+        writers = listOf(PlexPerson("9", "Eric Heisserer", null, null)),
+        ratings = listOf(
+            PlexRating(RatingSource.IMDB, critic = false, value = 7.9),
+            PlexRating(RatingSource.ROTTEN_TOMATOES, critic = true, value = 9.4),
+            PlexRating(RatingSource.ROTTEN_TOMATOES, critic = false, value = 8.2),
+        ),
+        video = "4K · Dolby Vision",
+        audio = "English (TrueHD 7.1)",
+    )
+
+    private val similar = (21..27).map { n ->
+        movie(false).copy(ratingKey = "$n", title = "Similar $n", thumb = "/poster/$n", art = null, viewCount = if (n == 22) 1 else 0)
+    }
+
+    @Test
+    fun movieRichFirstScreen() {
+        renderRich()
+        focus(SPLIT_MAIN_TAG)
+        capture("details-rich-first")
+    }
+
+    @Test
+    fun movieRichCastRow() {
+        renderRich()
+        focus(SPLIT_MAIN_TAG)
+        pressDown()
+        pressRight()
+        capture("details-rich-cast")
+    }
+
+    @Test
+    fun movieRichRelatedRow() {
+        renderRich()
+        focus(SPLIT_MAIN_TAG)
+        pressDown()
+        pressDown()
+        capture("details-rich-related")
+    }
+
+    @Test
+    fun showAbout() {
+        val showRich = PlexRichDetail(
+            tagline = "Please enjoy each fact equally.",
+            network = "Apple TV+",
+            studio = "Red Hour Productions",
+            genres = listOf("Drama", "Mystery", "Thriller"),
+            contentRating = "TV-MA",
+            releaseDate = "2022-02-18",
+            ratings = listOf(PlexRating(RatingSource.IMDB, critic = false, value = 8.7)),
+            cast = rich.cast.take(5),
+        )
+        val about = show().copy(summary = "Mark leads a team of office workers whose memories have been surgically divided between their work and personal lives.")
+        val library = FakePlexLibrary(about).apply {
+            childItems.value = mapOf("5" to seasons, "11" to episodes(11, 1), "12" to episodes(12, 2))
+            onRefreshItem = { ItemRefresh.Ok(plexDetail(about).copy(clearLogo = "/logo/5", rich = showRich)) }
+            relatedRows = listOf(RelatedRow("More like this", similar))
+        }
+        leaveTouchMode()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val viewModel = ShowViewModel("5", profile, library, FakePlayDefaults(), handoff, FULL_CAPS)
+        compose.setContent {
+            OverwatchTheme { ShowPage(viewModel, fakeImageLoader(context, art), onOpenPage = {}, now = { NOW }) }
+        }
+        settle()
+        focus(SPLIT_MAIN_TAG)
+        pressDown()
+        pressDown()
+        pressDown()
+        capture("show-about")
+    }
+
+    private fun renderRich() {
+        val item = movie(started = false).copy(sectionKey = "1")
+        val library = FakePlexLibrary(item).apply {
+            onRefreshItem = { ItemRefresh.Ok(plexDetail(item, *streams).copy(clearLogo = "/logo/101", rich = rich)) }
+            relatedRows = listOf(RelatedRow("More like this", similar))
+        }
+        leaveTouchMode()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val viewModel = DetailsViewModel("101", profile, library, FakePlayDefaults(), handoff, FULL_CAPS)
+        compose.setContent {
+            OverwatchTheme { DetailsPage(viewModel, fakeImageLoader(context, art), now = { Instant.ofEpochMilli(NOW) }) }
+        }
+        settle()
+    }
 
     private val streams = arrayOf(
         audio(11, "English (AC3 5.1)", selected = true),

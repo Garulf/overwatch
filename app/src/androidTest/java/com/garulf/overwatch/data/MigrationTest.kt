@@ -75,6 +75,33 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migrate5To6KeepsSteamGamesAndAddsStoreTables() {
+        helper.createDatabase(DB_NAME, 5).apply {
+            execSQL("INSERT INTO LaunchStat (profileId, itemKey, lastLaunchedAt, launchCount) VALUES ('owner', 'steam:440', 100, 4)")
+            execSQL("INSERT INTO SteamGameEntity (profileId, appId, name, playtimeForeverMin, playtime2WeeksMin, lastPlayedAt) VALUES ('owner', 440, 'Game', 60, 0, NULL)")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(DB_NAME, 6, true)
+        migrated.query("SELECT COUNT(*) FROM SteamGameEntity").use {
+            it.moveToFirst()
+            assertEquals(1, it.getInt(0))
+        }
+        migrated.query("SELECT launchCount FROM LaunchStat WHERE itemKey = 'steam:440'").use {
+            it.moveToFirst()
+            assertEquals(4, it.getInt(0))
+        }
+        migrated.execSQL(
+            "INSERT INTO SteamStoreInfoEntity (appId, description, developers, publishers, franchises, releasedAt, reviewPercent, reviewLabel, tags, controller, fetchedAt) " +
+                "VALUES (440, 'Hats', 'Valve', 'Valve', '', NULL, 91, 'Very Positive', '1:100', 'FULL', 1)",
+        )
+        migrated.execSQL("INSERT INTO SteamTagEntity (tagId, name) VALUES (1, 'Shooter')")
+        migrated.query("SELECT COUNT(*) FROM SteamStoreInfoEntity").use {
+            it.moveToFirst()
+            assertEquals(1, it.getInt(0))
+        }
+    }
+
     private companion object {
         const val DB_NAME = "migration-test"
     }
