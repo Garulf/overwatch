@@ -35,7 +35,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
-import androidx.compose.foundation.layout.height
 import com.garulf.overwatch.plex.PlexRichDetail
 import com.garulf.overwatch.ui.PAGE_EDGE
 import com.garulf.overwatch.ui.PageBlock
@@ -129,26 +128,24 @@ fun ShowPage(
             val sections = remember(state.sections, state.rich, show, imageLoader) {
                 aboutSection(show, state.rich) + state.sections.map { it.toPageSection(imageLoader, onOpenPage) }
             }
-            PageBody(sections, playFocus, pageRestore, firstRowUp = null) { heroHeight ->
+            PageBody(sections, playFocus, pageRestore, firstRowUp = null) { heroModifier ->
+                PlexHero(
+                    artPath = widePath(show),
+                    logoPath = state.clearLogo,
+                    title = show.title,
+                    kicker = null,
+                    imageLoader = imageLoader,
+                    modifier = heroModifier,
+                )
                 Column {
-                    PlexHero(
-                        artPath = widePath(show),
-                        logoPath = state.clearLogo,
-                        title = show.title,
-                        kicker = null,
-                        imageLoader = imageLoader,
-                        modifier = Modifier.height(heroHeight),
-                    )
-                    Column {
-                        Bar(state, ui, viewModel, playFocus, modals, state.seasons?.let(::countedSeasons) ?: show.childCount) { focusWasInSplitRow = true }
-                        if (!state.notFound) {
-                            // Compose re-enters focus by geometry when the split row vanishes; that landing must not cancel the move below.
-                            Column(Modifier.onFocusChanged { if (it.hasFocus && ui != null) focusWasInSplitRow = false }) {
-                                Seasons(state, firstSeasonFocus, viewModel::selectSeason)
-                                Episodes(state, imageLoader, rowState, restoreKey, restoreFocus, firstEpisodeFocus, now()) {
-                                    restoreKey = it.ratingKey
-                                    onOpenPage(Page.Details(it.ratingKey))
-                                }
+                    Bar(state, ui, viewModel, playFocus, modals, state.seasons?.let(::countedSeasons) ?: show.childCount) { focusWasInSplitRow = true }
+                    if (!state.notFound) {
+                        // Compose re-enters focus by geometry when the split row vanishes; that landing must not cancel the move below.
+                        Column(Modifier.onFocusChanged { if (it.hasFocus && ui != null) focusWasInSplitRow = false }) {
+                            Seasons(state, firstSeasonFocus, viewModel::selectSeason)
+                            Episodes(state, imageLoader, rowState, restoreKey, restoreFocus, firstEpisodeFocus, now()) {
+                                restoreKey = it.ratingKey
+                                onOpenPage(Page.Details(it.ratingKey))
                             }
                         }
                     }

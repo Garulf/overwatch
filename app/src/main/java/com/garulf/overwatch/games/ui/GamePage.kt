@@ -2,7 +2,6 @@ package com.garulf.overwatch.games.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +26,6 @@ import com.garulf.overwatch.ui.LocalProfilePickerOpen
 import com.garulf.overwatch.ui.pageBackground
 import com.garulf.overwatch.ui.InfoItem
 import com.garulf.overwatch.ui.PageHero
-import androidx.compose.foundation.layout.height
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.ui.LIBRARY_CAPSULE_WIDTH
 import com.garulf.overwatch.ui.PageBody
@@ -84,19 +82,17 @@ fun GamePage(
             val hostId = state.hostId
             val sections = remember(state.sections, hostId, imageLoader) { state.sections.map { it.toPageRow(hostId, imageLoader, onOpenPage) } }
             val rows = remember(state.store, state.tagNames) { gameDetailRows(state.store, state.tagNames) }
-            PageBody(sections, playFocus, restore, backEnabled = !state.waking && !state.showProperties) { heroHeight ->
-                Column {
-                    PageHero(
-                        art = art.hero,
-                        logo = art.logo,
-                        title = entry.title,
-                        kicker = null,
-                        imageLoader = imageLoader,
-                        modifier = Modifier.height(heroHeight),
-                    )
-                    Bar(state, entry, viewModel, playFocus, modals, now)
-                    SummaryAndDetails(state.store?.description, null, rows)
-                }
+            PageBody(sections, playFocus, restore, backEnabled = !state.waking && !state.showProperties) { heroModifier ->
+                PageHero(
+                    art = art.hero,
+                    logo = art.logo,
+                    title = entry.title,
+                    kicker = null,
+                    imageLoader = imageLoader,
+                    modifier = heroModifier,
+                )
+                Bar(state, entry, viewModel, playFocus, modals, now)
+                SummaryAndDetails(state.store?.description, null, rows)
             }
         }
         if (entry == null && state.message != null) {

@@ -1,9 +1,7 @@
 package com.garulf.overwatch.plex.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -83,19 +81,17 @@ fun DetailsPage(
             val rows = remember(state.rich, item.kind) {
                 if (item.kind == PlexKind.EPISODE) episodeDetailRows(state.rich) else movieDetailRows(state.rich)
             }
-            PageBody(sections, playFocus, restore) { heroHeight ->
-                Column {
-                    PlexHero(
-                        artPath = widePath(item),
-                        logoPath = state.detail?.clearLogo,
-                        title = titleOf(item),
-                        kicker = kicker(item),
-                        imageLoader = imageLoader,
-                        modifier = Modifier.height(heroHeight),
-                    )
-                    Bar(state, ui, viewModel, playFocus, modals, now)
-                    SummaryAndDetails(item.summary, state.rich?.tagline, rows)
-                }
+            PageBody(sections, playFocus, restore) { heroModifier ->
+                PlexHero(
+                    artPath = widePath(item),
+                    logoPath = state.detail?.clearLogo,
+                    title = titleOf(item),
+                    kicker = kicker(item),
+                    imageLoader = imageLoader,
+                    modifier = heroModifier,
+                )
+                Bar(state, ui, viewModel, playFocus, modals, now)
+                SummaryAndDetails(item.summary, state.rich?.tagline, rows)
             }
         }
         if (state.notFound || (item == null && state.message != null)) {

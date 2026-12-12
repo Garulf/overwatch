@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,6 +64,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.garulf.overwatch.ui.split.ChevronGlyph
+import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -80,6 +87,7 @@ private val HeaderRule = Brush.horizontalGradient(listOf(Color.White.copy(alpha 
 fun pageSectionTag(key: String) = "page-section-$key"
 fun pageTileTag(sectionKey: String, itemKey: String) = "page-tile-$sectionKey-$itemKey"
 const val PAGE_TOP_TAG = "page-top"
+const val PAGE_MORE_TAG = "page-more"
 
 /** One headed section under a page's first screen. */
 sealed interface PageSection {
@@ -124,6 +132,34 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+private fun MoreSections(sections: List<PageSection>) {
+    val titles = sections.map { it.title }.distinct()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .padding(horizontal = PAGE_EDGE)
+            .testTag(PAGE_MORE_TAG)
+            .clearAndSetSemantics { contentDescription = "Scroll down for ${titles.joinToString()}" },
+        horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f).height(RULE_HEIGHT).background(HeaderRule))
+        ChevronGlyph(OverwatchColors.AccentLight, Modifier.size(15.dp))
+        Text(
+            titles.joinToString("   ·   "),
+            color = OverwatchColors.Soft,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 620.dp),
+        )
+        Box(Modifier.weight(1f).height(RULE_HEIGHT).background(HeaderRule))
+    }
+}
+
 /** Where focus goes back to when a page reopens after a tile opened another page. */
 @Stable
 class PageRestore internal constructor(initial: String?) {
@@ -160,7 +196,7 @@ private object NoBringIntoView : BringIntoViewSpec {
 }
 
 /**
- * A page that scrolls like Steam's game page: the first screen ([top], at least as tall as the page),
+ * A page that scrolls like Steam's game page: the first screen ([top], with a flexible hero),
  * then [sections]. Focus moving into a section lands its header [SECTION_LANDING] from the top; focus
  * back in the first screen scrolls to the top. Back from a section returns to Play.
  */
@@ -174,7 +210,7 @@ fun PageBody(
     listState: LazyListState = rememberLazyListState(),
     firstRowUp: FocusRequester? = playFocus,
     backEnabled: Boolean = true,
-    top: @Composable (heroHeight: Dp) -> Unit,
+    top: @Composable ColumnScope.(heroModifier: Modifier) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val lowEffects = LocalLowEffects.current
@@ -199,11 +235,11 @@ fun PageBody(
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoBringIntoView) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 item(key = PAGE_TOP_TAG, contentType = PAGE_TOP_TAG) {
-                    Box(
+                    Column(
                         Modifier
                             .testTag(PAGE_TOP_TAG)
                             .fillMaxWidth()
-                            .heightIn(min = viewport)
+                            .height(viewport)
                             .onFocusChanged {
                                 if (it.hasFocus) {
                                     focusedSection = null
@@ -211,7 +247,12 @@ fun PageBody(
                                 }
                             },
                     ) {
-                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowSpec) { top(viewport * HERO_FRACTION) }
+                        Column(Modifier.weight(1f)) {
+                            CompositionLocalProvider(LocalBringIntoViewSpec provides rowSpec) {
+                                top(Modifier.weight(1f, fill = false).height(viewport * HERO_FRACTION))
+                            }
+                        }
+                        if (sections.isNotEmpty()) MoreSections(sections)
                     }
                 }
                 itemsIndexed(sections, key = { _, section -> section.key }, contentType = { _, section -> section::class }) { index, section ->

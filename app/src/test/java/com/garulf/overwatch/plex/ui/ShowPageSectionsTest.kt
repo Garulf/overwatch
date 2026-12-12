@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getBoundsInRoot
@@ -36,6 +38,7 @@ import com.garulf.overwatch.plex.play.plexDetail
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.ui.LocalRecomposeProbe
+import com.garulf.overwatch.ui.PAGE_MORE_TAG
 import com.garulf.overwatch.ui.PAGE_TOP_TAG
 import com.garulf.overwatch.ui.pageSectionTag
 import com.garulf.overwatch.ui.pageTileTag
@@ -114,10 +117,11 @@ class ShowPageSectionsTest {
     private fun topOf(tag: String) = compose.onNodeWithTag(tag).getBoundsInRoot().top
 
     @Test
-    fun theFirstScreenComposesNoSection() {
+    fun theFirstScreenNamesTheSectionsWithoutComposingThem() {
         render()
         compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
         compose.onNodeWithTag(pageSectionTag(ABOUT_KEY)).assertDoesNotExist()
+        compose.onNodeWithTag(PAGE_MORE_TAG).assertIsDisplayed().assertContentDescriptionEquals("Scroll down for About, Cast, More like this")
         assertTrue(probed.none { it.startsWith("section:") })
     }
 

@@ -161,7 +161,7 @@ private fun ChevronSegment(focusRequester: FocusRequester, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun ChevronGlyph(color: Color, modifier: Modifier) {
+internal fun ChevronGlyph(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val stroke = 1.5.dp.toPx()
         val top = size.height * 0.3f

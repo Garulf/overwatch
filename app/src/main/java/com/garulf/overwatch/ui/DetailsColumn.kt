@@ -100,7 +100,7 @@ fun PageSummary(text: String?, tagline: String?, modifier: Modifier = Modifier) 
 
 /** The first screen's text: the summary at the page edge and the details column beside it. */
 @Composable
-fun SummaryAndDetails(text: String?, tagline: String?, rows: List<DetailRow>, modifier: Modifier = Modifier, top: Dp = 24.dp) {
+fun SummaryAndDetails(text: String?, tagline: String?, rows: List<DetailRow>, modifier: Modifier = Modifier, top: Dp = 16.dp) {
     Row(modifier.padding(start = PAGE_EDGE, end = PAGE_EDGE, top = top)) {
         Column(Modifier.width(PAGE_SUMMARY_WIDTH)) { PageSummary(text, tagline) }
         DetailsColumn(rows, Modifier.padding(start = DETAILS_COLUMN_GAP).weight(1f))
