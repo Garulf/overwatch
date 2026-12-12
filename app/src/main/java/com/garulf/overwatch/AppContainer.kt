@@ -62,6 +62,7 @@ import com.garulf.overwatch.ui.art.DecodeSizeInterceptor
 import com.garulf.overwatch.youtube.YouTubeThumbFetcher
 import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
+import com.garulf.overwatch.notify.NotificationCenter
 import com.garulf.overwatch.home.networkStatus
 import com.garulf.overwatch.household.HouseholdRepository
 import com.garulf.overwatch.plex.refreshRecentForHome
@@ -191,6 +192,8 @@ class AppContainer(val context: Context) {
 
     val database: OverwatchDatabase =
         Room.databaseBuilder(context, OverwatchDatabase::class.java, "overwatch.db").build()
+
+    val notificationCenter = NotificationCenter(database.ownEventDao(), applicationScope, System::currentTimeMillis)
 
     val appLauncher = AppLauncher(
         starter = PackageManagerIntentStarter(context),
