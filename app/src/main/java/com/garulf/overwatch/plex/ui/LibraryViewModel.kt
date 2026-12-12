@@ -43,20 +43,19 @@ class LibraryViewModel(
     private val sort = MutableStateFlow(LibrarySort.RECENTLY_ADDED)
     private var refreshJob: Job? = null
 
-    private data class Sorted(val items: List<PlexItem>?, val total: Int?)
+    private data class Sorted(val sort: LibrarySort, val items: List<PlexItem>?, val total: Int?)
 
     private val sorted = combine(library.library(kind, profile), sort) { items, sort ->
-        Sorted(items?.let { sortLibrary(it, sort) }, items?.size)
+        Sorted(sort, items?.let { sortLibrary(it, sort) }, items?.size)
     }.flowOn(sortDispatcher)
 
     val state: StateFlow<LibraryUiState> = combine(
         sorted,
         library.continueWatching(profile),
-        sort,
         library.status(profile),
         profileName,
-    ) { sorted, continuing, sort, status, name ->
-        LibraryUiState(sorted.items, continueFor(kind, continuing), sort, status, sorted.total, name)
+    ) { sorted, continuing, status, name ->
+        LibraryUiState(sorted.items, continueFor(kind, continuing), sorted.sort, status, sorted.total, name)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),

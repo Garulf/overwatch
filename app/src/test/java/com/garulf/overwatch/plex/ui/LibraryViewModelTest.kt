@@ -122,6 +122,24 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun aNewSortIsNeverPublishedWithTheOldOrder() = runTest {
+        val library = FakePlexLibrary().apply {
+            libraryItems.value = listOf(
+                plexItem(ratingKey = "b").copy(title = "Bravo"),
+                plexItem(ratingKey = "a").copy(title = "Alpha"),
+            )
+        }
+        val viewModel = LibraryViewModel(PlexKind.MOVIE, profile, library, StandardTestDispatcher(testScheduler))
+        val seen = mutableListOf<LibraryUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect { seen += it } }
+        advanceUntilIdle()
+        viewModel.setSort(LibrarySort.A_TO_Z)
+        advanceUntilIdle()
+        val withNewSort = seen.filter { it.sort == LibrarySort.A_TO_Z }
+        assertEquals(listOf(listOf("a", "b")), withNewSort.map { state -> state.items?.map { it.ratingKey } })
+    }
+
+    @Test
     fun continueItemsMatchKind() = runTest {
         val film = plexItem(ratingKey = "f")
         val episode = plexItem(ratingKey = "e", kind = PlexKind.EPISODE)
