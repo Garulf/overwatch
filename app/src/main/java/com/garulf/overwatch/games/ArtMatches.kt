@@ -127,9 +127,9 @@ class RoomArtMatches(
         dao.all().filter { it.source == MATCH_SOURCE_MANUAL }.map { SteamArtPin(it.title, it.steamAppId) }.sortedBy { it.title }
 
     override suspend fun replacePins(pins: List<SteamArtPin>) {
-        dao.deleteManual()
-        pins.filter { it.title == normalizeTitle(it.title) && it.title.isNotEmpty() && (it.steamAppId ?: 1) > 0 }
+        val manual = pins.filter { it.title == normalizeTitle(it.title) && it.title.isNotEmpty() && (it.steamAppId ?: 1) > 0 }
             .distinctBy { it.title }
-            .forEach { dao.upsert(HostAppSteamMatch(it.title, it.steamAppId, MATCH_SOURCE_MANUAL, clock())) }
+            .map { HostAppSteamMatch(it.title, it.steamAppId, MATCH_SOURCE_MANUAL, clock()) }
+        dao.replaceManual(manual)
     }
 }

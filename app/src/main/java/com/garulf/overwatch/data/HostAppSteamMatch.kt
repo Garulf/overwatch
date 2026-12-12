@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -38,6 +39,12 @@ interface HostAppSteamMatchDao {
 
     @Upsert
     suspend fun upsert(match: HostAppSteamMatch)
+
+    @Transaction
+    suspend fun replaceManual(matches: List<HostAppSteamMatch>) {
+        deleteManual()
+        matches.forEach { upsert(it) }
+    }
 
     @Query("DELETE FROM HostAppSteamMatch WHERE title = :title")
     suspend fun delete(title: String)
