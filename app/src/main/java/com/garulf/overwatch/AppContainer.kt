@@ -62,7 +62,11 @@ import com.garulf.overwatch.ui.art.DecodeSizeInterceptor
 import com.garulf.overwatch.youtube.YouTubeThumbFetcher
 import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
+import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.notify.NotificationAccess
+import com.garulf.overwatch.notify.hostNoticeId
+import com.garulf.overwatch.notify.hostNotices
+import com.garulf.overwatch.notify.packageNotices
 import com.garulf.overwatch.notify.NotificationCenter
 import com.garulf.overwatch.notify.SystemNoticeActions
 import com.garulf.overwatch.notify.SystemNoticeBridge
@@ -329,6 +333,7 @@ class AppContainer(val context: Context) {
                 zone = ZoneId.systemDefault(),
             ),
             deviceName = deviceName,
+            notices = notificationCenter,
         )
     }
 
@@ -674,10 +679,24 @@ class AppContainer(val context: Context) {
     fun startBackgroundWork() {
         applicationScope.launch(Dispatchers.Default) {
             appRepository.watchPackages(context)
+            postOwnEvents()
             WeatherRefreshWorker.enqueue(context)
             PlexRefreshWorker.enqueue(context)
             SteamRefreshWorker.enqueue(context)
             YouTubeRefreshWorker.enqueue(context)
+        }
+    }
+
+    private fun postOwnEvents() {
+        applicationScope.launch {
+            packageNotices(appRepository.packageEvents, ::installedAppLabel).collect { notificationCenter.post(it) }
+        }
+        applicationScope.launch {
+            hostNotices(
+                state = gameHost.state,
+                hostName = { gameHost.config.value?.displayName()?.takeIf { it.isNotBlank() } ?: "Your PC" },
+                hostId = { hostNoticeId(gameHost.config.value) },
+            ).collect { notificationCenter.post(it) }
         }
     }
 
@@ -709,6 +728,7 @@ class AppContainer(val context: Context) {
             launcher = gameLauncher,
             packages = packageCheck,
             pairedHostId = pairingStore.pairing.map { it?.hostUniqueId },
+            notices = notificationCenter,
         )
     }
 
@@ -720,6 +740,7 @@ class AppContainer(val context: Context) {
             host = gameHost,
             launcher = gameLauncher,
             pairedHostId = pairingStore.pairing.map { it?.hostUniqueId },
+            notices = notificationCenter,
         )
     }
 

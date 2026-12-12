@@ -12,6 +12,9 @@ import com.garulf.overwatch.gamestream.GameHost
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.gamestream.HostApp
 import com.garulf.overwatch.gamestream.HostState
+import com.garulf.overwatch.notify.NoticeFamily
+import com.garulf.overwatch.notify.NoticeTarget
+import com.garulf.overwatch.notify.OwnEvent
 import com.garulf.overwatch.gamestream.ServerInfo
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.steam.SteamAssets
@@ -53,6 +56,7 @@ class GameViewModelTest {
     private var steamLink = true
     private var recordGate: CompletableDeferred<Unit>? = null
     private val created = mutableListOf<GameViewModel>()
+    private val posted = mutableListOf<OwnEvent>()
 
     @Before
     fun setUp() {
@@ -85,7 +89,7 @@ class GameViewModelTest {
                 else -> false
             }
         }
-        val viewModel = GameViewModel(key, profile, library, host, defaults, launcher, packages)
+        val viewModel = GameViewModel(key, profile, library, host, defaults, launcher, packages, notices = { posted += it })
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         created += viewModel
         return viewModel
@@ -242,6 +246,27 @@ class GameViewModelTest {
         val state = viewModel.await { it.message != null }
         assertEquals(LAUNCH_FAILED_MESSAGE, state.message)
         assertFalse(state.waking)
+    }
+
+    @Test
+    fun wakeFailurePostsCouldntWake() = runTest {
+        val host = FakeHost(HostState.Asleep).apply { wakeOnlyResult = false }
+        val viewModel = viewModel(host)
+        viewModel.await { it.model != null }
+        viewModel.runAction(GameAction.WAKE_PC)
+        viewModel.await { it.message != null }
+        assertEquals(
+            listOf(
+                OwnEvent(
+                NoticeFamily.GAME_HOST,
+                "wake:192.168.1.20",
+                "Couldn't wake testhost",
+                "Check its power and Wake-on-LAN.",
+                NoticeTarget.Games,
+            ),
+            ),
+            posted,
+        )
     }
 
     @Test

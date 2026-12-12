@@ -10,12 +10,17 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val TAG = "AppRepository"
+private const val PACKAGE_EVENT_BUFFER = 16
+
+data class PackageEvent(val packageName: String, val updated: Boolean)
 
 class AppRepository(
     private val source: AppSource,
@@ -26,6 +31,9 @@ class AppRepository(
 ) {
     private val _apps = MutableStateFlow<List<LaunchableApp>?>(null)
     val apps: StateFlow<List<LaunchableApp>?> = _apps
+
+    private val _packageEvents = MutableSharedFlow<PackageEvent>(extraBufferCapacity = PACKAGE_EVENT_BUFFER)
+    val packageEvents: SharedFlow<PackageEvent> = _packageEvents
 
     private var refreshJob: Job? = null
 
@@ -59,9 +67,19 @@ class AppRepository(
         return null
     }
 
+    fun onPackageChanged(action: String?, packageName: String?, replacing: Boolean, ownPackage: String) {
+        refresh()
+        packageEventOf(action, packageName, replacing, ownPackage)?.let(_packageEvents::tryEmit)
+    }
+
     fun watchPackages(context: Context) {
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = refresh()
+            override fun onReceive(context: Context, intent: Intent) = onPackageChanged(
+                action = intent.action,
+                packageName = intent.data?.schemeSpecificPart,
+                replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false),
+                ownPackage = context.packageName,
+            )
         }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -72,4 +90,11 @@ class AppRepository(
         }
         context.registerReceiver(receiver, filter)
     }
+}
+
+private fun packageEventOf(action: String?, packageName: String?, replacing: Boolean, ownPackage: String): PackageEvent? = when {
+    packageName == null || packageName == ownPackage -> null
+    action == Intent.ACTION_PACKAGE_ADDED && !replacing -> PackageEvent(packageName, updated = false)
+    action == Intent.ACTION_PACKAGE_REPLACED -> PackageEvent(packageName, updated = true)
+    else -> null
 }

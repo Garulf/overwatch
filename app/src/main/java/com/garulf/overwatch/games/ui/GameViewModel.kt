@@ -21,6 +21,9 @@ import com.garulf.overwatch.games.play.pairHow
 import com.garulf.overwatch.gamestream.GameHost
 import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.gamestream.displayName
+import com.garulf.overwatch.notify.NoticePoster
+import com.garulf.overwatch.notify.hostNoticeId
+import com.garulf.overwatch.notify.wakeFailedEvent
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.steam.SteamStatus
 import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
@@ -88,6 +91,7 @@ class GameViewModel(
     private val launcher: GameLauncher,
     private val packages: PackageCheck,
     pairedHostId: Flow<String?> = flowOf(null),
+    private val notices: NoticePoster = NoticePoster.None,
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
     private val installed = MutableStateFlow(readInstalled())
@@ -257,6 +261,7 @@ class GameViewModel(
             GameLaunch.WakeFailed -> wakeFailedText()
         }
         text?.let(message::show)
+        if (result == GameLaunch.WakeFailed) postWakeFailed()
     }
 
     private fun noTargetText(): String {
@@ -264,7 +269,12 @@ class GameViewModel(
         return if (current is HostState.Awake && !current.paired) pairHow(hostName()) else "Install it on ${hostName()} to stream it here."
     }
 
-    private fun showWakeFailed() = message.show(wakeFailedText())
+    private fun showWakeFailed() {
+        message.show(wakeFailedText())
+        postWakeFailed()
+    }
+
+    private fun postWakeFailed() = notices.post(wakeFailedEvent(hostName(), hostNoticeId(host.config.value)))
 
     private fun wakeFailedText() = wakeFailedMessage(hostName())
 
