@@ -28,7 +28,14 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
-data class ModalRow<T>(val value: T, val label: String, val tag: String? = null, val checked: Boolean = false)
+/** [checked] marks a row with a check; [current] marks it the way Steam's list pickers show the current value. */
+data class ModalRow<T>(
+    val value: T,
+    val label: String,
+    val tag: String? = null,
+    val checked: Boolean = false,
+    val current: Boolean = false,
+)
 
 const val CHOICE_MODAL_TAG = "choice-modal"
 
@@ -65,7 +72,7 @@ fun <T> ChoiceModal(
     val all: List<List<Pair<Choice<T>, ModalRow<T>?>>> = shown + listOf(cancelGroup)
     val rows = all.flatten()
     val reserveCheckColumn = rows.any { it.second?.checked == true }
-    val initialIndex = rows.indexOfFirst { it.second?.checked == true }.coerceAtLeast(0)
+    val initialIndex = rows.indexOfFirst { it.second?.let { row -> row.checked || row.current } == true }.coerceAtLeast(0)
     val choices = rows.map { it.first }
     val initialChoice = choices[initialIndex]
     val requesters = remember { mutableMapOf<Choice<T>, FocusRequester>() }
@@ -104,6 +111,7 @@ fun <T> ChoiceModal(
                             MenuRow(
                                 label = row?.label ?: CANCEL_LABEL,
                                 tag = row?.tag,
+                                current = row?.current == true,
                                 check = when {
                                     !reserveCheckColumn || row == null -> MenuCheck.NONE
                                     row.checked -> MenuCheck.CHECKED

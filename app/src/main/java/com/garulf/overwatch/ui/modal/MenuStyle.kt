@@ -54,6 +54,7 @@ import com.garulf.overwatch.ui.theme.SteamMenuEasing
 
 internal val RowFocusFill = Color.White
 internal val RowFocusText = OverwatchColors.Deep
+private val RowCurrentFill = OverwatchColors.Segment
 internal val MenuCheckColor = Color(0xFF1A9FFF)
 
 val MenuScrim = Color.Black.copy(alpha = 0.85f)
@@ -145,10 +146,20 @@ fun MenuRow(
     modifier: Modifier = Modifier,
     check: MenuCheck = MenuCheck.NONE,
     tag: String? = null,
+    current: Boolean = false,
     onFocused: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
-    val textColor = if (focused) RowFocusText else OverwatchColors.MenuIdle
+    val textColor = when {
+        focused -> RowFocusText
+        current -> Color.White
+        else -> OverwatchColors.MenuIdle
+    }
+    val fill = when {
+        focused -> RowFocusFill
+        current -> RowCurrentFill
+        else -> OverwatchColors.MenuRaised
+    }
     Row(
         modifier
             .fillMaxWidth()
@@ -157,7 +168,7 @@ fun MenuRow(
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .background(if (focused) RowFocusFill else OverwatchColors.MenuRaised)
+            .background(fill)
             .clickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(horizontal = RowPadding),
         verticalAlignment = Alignment.CenterVertically,
