@@ -10,10 +10,11 @@ import androidx.room.RoomDatabase
         PlexListEntry::class, PlexSync::class, PlayDefaultEntity::class,
         SteamGameEntity::class, SteamAssetsEntity::class, HostAppEntity::class, GameSync::class,
         YouTubeChannelEntity::class, YouTubeVideoEntity::class,
+        SteamStoreInfoEntity::class, SteamTagEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 abstract class OverwatchDatabase : RoomDatabase() {
     abstract fun launchDao(): LaunchDao

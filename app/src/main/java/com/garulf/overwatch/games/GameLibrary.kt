@@ -6,6 +6,7 @@ import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.steam.SteamGame
 import com.garulf.overwatch.steam.SteamLibrary
+import com.garulf.overwatch.steam.SteamStoreInfo
 import com.garulf.overwatch.steam.SteamStatus
 import com.garulf.overwatch.steam.itemKey
 import kotlinx.coroutines.CoroutineDispatcher
@@ -55,6 +56,14 @@ class GameLibrary(
             if (owned == null && usableApps == null) null
             else mergeGames(owned.orEmpty(), usableApps.orEmpty())
         }.flowOn(compute)
+
+    fun storeInfo(appId: Int): Flow<SteamStoreInfo?> = steam.storeInfo(appId)
+
+    fun tagNames(): Flow<Map<Int, String>> = steam.tagNames()
+
+    suspend fun storeInfos(appIds: List<Int>): Map<Int, SteamStoreInfo> = steam.storeInfos(appIds)
+
+    suspend fun refreshStoreInfo(appId: Int) = steam.refreshStoreInfo(appId)
 
     fun game(key: String, profile: ProfileId): Flow<GameEntry?> =
         games(profile).map { list -> list?.firstOrNull { it.key == key } }

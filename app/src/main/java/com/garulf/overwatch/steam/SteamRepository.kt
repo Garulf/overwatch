@@ -1,7 +1,10 @@
 package com.garulf.overwatch.steam
 
 import android.util.Log
+import com.garulf.overwatch.data.STEAM_TAGS_PREFIX
 import com.garulf.overwatch.data.SteamDao
+import com.garulf.overwatch.data.SteamTagEntity
+import com.garulf.overwatch.data.toInfo
 import com.garulf.overwatch.data.steamOwnedKey
 import com.garulf.overwatch.data.toAssets
 import com.garulf.overwatch.data.toEntity
@@ -39,6 +42,7 @@ sealed interface SteamStatus {
 const val STEAM_MAX_AGE_MS = 15 * 60_000L
 private const val ASSET_MAX_AGE_MS = 30 * 86_400_000L
 private const val EMPTY_ASSET_RETRY_MS = 86_400_000L
+private const val TAG_LIST_MAX_AGE_MS = 30 * 86_400_000L
 private const val ASSET_BATCH = 50
 private const val PRESENCE_BATCH = 100
 private const val TAG = "SteamRepository"
@@ -49,6 +53,13 @@ interface SteamLibrary {
     fun assets(appId: Int): Flow<SteamAssets?>
     suspend fun assetsNow(appId: Int): SteamAssets?
     suspend fun refresh(profile: ProfileId, maxAgeMs: Long = STEAM_MAX_AGE_MS): SteamStatus
+
+    fun storeInfo(appId: Int): Flow<SteamStoreInfo?> = flowOf(null)
+    suspend fun storeInfos(appIds: List<Int>): Map<Int, SteamStoreInfo> = emptyMap()
+    fun tagNames(): Flow<Map<Int, String>> = flowOf(emptyMap())
+
+    /** Fetches this game's store data when it has none yet, and the tag names when they are a month old. */
+    suspend fun refreshStoreInfo(appId: Int) = Unit
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -66,6 +77,7 @@ class SteamRepository(
 
     private val locks = HashMap<String, Mutex>()
     private val assetLock = Mutex()
+    private val tagLock = Mutex()
     private val knownIds = ConcurrentHashMap<String, String>()
 
     init {
@@ -198,8 +210,10 @@ class SteamRepository(
         assetLock.withLock {
             logFailures("Could not refresh Steam art", apiKey) {
                 val now = clock()
-                val stale = dao.staleAssetIds(appIds, now - ASSET_MAX_AGE_MS, now - EMPTY_ASSET_RETRY_MS)
-                stale.chunked(ASSET_BATCH).forEach { storeAssets(it) }
+                val withInfo = dao.storeInfosChunked(appIds).mapTo(HashSet()) { it.appId }
+                val stale = dao.staleAssetIds(appIds, now - ASSET_MAX_AGE_MS, now - EMPTY_ASSET_RETRY_MS) +
+                    appIds.filterNot { it in withInfo }
+                stale.distinct().chunked(ASSET_BATCH).forEach { storeAssets(it) }
             }
         }
     }
@@ -214,12 +228,35 @@ class SteamRepository(
     }
 
     private suspend fun storeAssets(appIds: List<Int>): List<SteamAssets> {
-        val fetched = withContext(io) { api.assets(appIds) }
-        val returned = fetched.mapTo(HashSet()) { it.appId }
-        val missing = appIds.filterNot { it in returned }.map { SteamAssets(it, null, null, null, null) }
+        val fetched = withContext(io) { api.storeItems(appIds) }
+        val returned = fetched.mapTo(HashSet()) { it.assets.appId }
+        val missing = appIds.filterNot { it in returned }
         val at = clock()
-        dao.upsertAssets((fetched + missing).map { it.toEntity(at) })
-        return fetched
+        dao.upsertAssets((fetched.map { it.assets } + missing.map { SteamAssets(it, null, null, null, null) }).map { it.toEntity(at) })
+        dao.upsertStoreInfo((fetched.map { it.info } + missing.map { SteamStoreInfo(it) }).map { it.toEntity(at) })
+        return fetched.map { it.assets }
+    }
+
+    override fun storeInfo(appId: Int): Flow<SteamStoreInfo?> = dao.observeStoreInfo(appId).map { it?.toInfo() }
+
+    override suspend fun storeInfos(appIds: List<Int>): Map<Int, SteamStoreInfo> =
+        dao.storeInfosChunked(appIds).associate { it.appId to it.toInfo() }
+
+    override fun tagNames(): Flow<Map<Int, String>> = dao.observeTags().map { tags -> tags.associate { it.tagId to it.name } }
+
+    override suspend fun refreshStoreInfo(appId: Int) {
+        logFailures("Could not load store data", key.first()) {
+            if (dao.storeInfos(listOf(appId)).isEmpty()) assetLock.withLock { storeAssets(listOf(appId)) }
+            refreshTagNames()
+        }
+    }
+
+    private suspend fun refreshTagNames() = tagLock.withLock {
+        val sync = dao.tagSync()
+        if (sync != null && clock() - sync.fetchedAt < TAG_LIST_MAX_AGE_MS) return@withLock
+        val hash = sync?.listKey?.removePrefix(STEAM_TAGS_PREFIX)?.takeIf { it.isNotEmpty() }
+        val list = withContext(io) { api.tagList(hash) }
+        dao.saveTags(list.names.map { (id, name) -> SteamTagEntity(id, name) }, list.versionHash, clock())
     }
 
     private suspend fun isFresh(profile: ProfileId, steamId: String, maxAgeMs: Long): Boolean {

@@ -194,7 +194,13 @@ class SteamWebClientTest {
                 put("language", "english")
                 put("country_code", "US")
             }
-            putJsonObject("data_request") { put("include_assets", true) }
+            putJsonObject("data_request") {
+                put("include_assets", true)
+                put("include_basic_info", true)
+                put("include_tag_count", 20)
+                put("include_release", true)
+                put("include_reviews", true)
+            }
         }
         assertEquals(expected, Json.parseToJsonElement(input))
     }
@@ -240,5 +246,44 @@ class SteamWebClientTest {
                 assertFalse(text, text.contains(server.url("/").toString()))
             }
         }
+    }
+    @Test
+    fun storeItemsCarryTheStoreData() = runTest {
+        enqueue(fixture("store-items-rich.json"))
+        val items = client.storeItems(listOf(440, 620, 999)).associateBy { it.info.appId }
+        val tf2 = items.getValue(440).info
+        assertTrue(tf2.description!!.startsWith("Nine distinct classes"))
+        assertEquals(listOf("Valve"), tf2.developers)
+        assertEquals(listOf("Valve"), tf2.publishers)
+        assertEquals(listOf("Team Fortress"), tf2.franchises)
+        assertEquals(1_191_999_600_000L, tf2.releasedAt)
+        assertEquals(91, tf2.reviewPercent)
+        assertEquals("Very Positive", tf2.reviewLabel)
+        assertEquals(SteamTagWeight(113, 2216), tf2.tags.first())
+        assertEquals(4, tf2.tags.size)
+        assertEquals(ControllerSupport.PARTIAL, tf2.controller)
+        assertEquals(ControllerSupport.FULL, items.getValue(620).info.controller)
+        assertEquals(SteamStoreInfo(999), items.getValue(999).info)
+        assertEquals("${server.url("/cdn/")}steam/apps/440/header.jpg?t=1", items.getValue(440).assets.header)
+    }
+
+    @Test
+    fun tagListParsedWithItsVersion() = runTest {
+        enqueue(fixture("tag-list.json"))
+        val list = client.tagList(haveVersionHash = null)
+        assertEquals("8d2cd6a5d3a2b1a1", list.versionHash)
+        assertEquals("Free to Play", list.names[113])
+        val url = server.takeRequest(5, TimeUnit.SECONDS)!!.requestUrl!!
+        assertEquals("/IStoreService/GetTagList/v1/", url.encodedPath)
+        assertEquals("english", url.queryParameter("language"))
+        assertNull(url.queryParameter("have_version_hash"))
+        assertNull(url.queryParameter("key"))
+    }
+
+    @Test
+    fun tagListSendsTheVersionItHas() = runTest {
+        enqueue("""{"response":{"version_hash":"abc"}}""")
+        assertTrue(client.tagList(haveVersionHash = "abc").names.isEmpty())
+        assertEquals("abc", server.takeRequest(5, TimeUnit.SECONDS)!!.requestUrl!!.queryParameter("have_version_hash"))
     }
 }

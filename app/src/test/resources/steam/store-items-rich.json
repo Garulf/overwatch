@@ -1,0 +1,16 @@
+{"response":{"store_items":[
+{"item_type":0,"id":440,"success":1,"visible":true,"name":"Team Fortress 2","appid":440,"type":0,
+"tagids":[113,1663,3859,1775],
+"categories":{"supported_player_categoryids":[1,36],"feature_categoryids":[22,29],"controller_categoryids":[18]},
+"reviews":{"summary_filtered":{"review_count":1032144,"percent_positive":91,"review_score":8,"review_score_label":"Very Positive"}},
+"basic_info":{"short_description":"Nine distinct classes provide a broad range of tactical abilities and personalities. Constantly updated with new game modes, maps, equipment and, most importantly, hats!","publishers":[{"name":"Valve","creator_clan_account_id":4}],"developers":[{"name":"Valve","creator_clan_account_id":4}],"franchises":[{"name":"Team Fortress","creator_clan_account_id":37094487}],"capsule_headline":""},
+"tags":[{"tagid":113,"weight":2216},{"tagid":1663,"weight":2138},{"tagid":3859,"weight":813},{"tagid":1775,"weight":790}],
+"release":{"steam_release_date":1191999600},
+"assets":{"asset_url_format":"steam/apps/440/${FILENAME}?t=1","library_capsule":"library_600x900.jpg","header":"header.jpg"}},
+{"item_type":0,"id":620,"success":1,"visible":true,"name":"Portal 2","appid":620,"type":0,
+"categories":{"controller_categoryids":[28,18]},
+"basic_info":{"short_description":"The sequel to the award-winning Portal.","developers":[{"name":"Valve"}],"publishers":[{"name":"Valve"}]},
+"tags":[{"tagid":3843,"weight":1500},{"tagid":1664,"weight":1200}],
+"release":{"steam_release_date":1303191000}},
+{"item_type":0,"id":999,"success":1,"visible":true,"appid":999}
+]}}

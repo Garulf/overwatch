@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.Flow
 const val STEAM_OWNED_PREFIX = "steam:owned:"
 private const val ID_LOOKUP_CHUNK = 500
 
+const val STEAM_TAGS_SCOPE = "steam"
+const val STEAM_TAGS_PREFIX = "steam:tags:"
+
 fun steamOwnedKey(steamId: String) = STEAM_OWNED_PREFIX + steamId
 
 @Dao
@@ -48,6 +51,45 @@ interface SteamDao {
 
     @Upsert
     suspend fun upsertAssets(list: List<SteamAssetsEntity>)
+
+    @Query("SELECT * FROM SteamStoreInfoEntity WHERE appId = :appId")
+    fun observeStoreInfo(appId: Int): Flow<SteamStoreInfoEntity?>
+
+    @Query("SELECT * FROM SteamStoreInfoEntity WHERE appId IN (:appIds)")
+    suspend fun storeInfos(appIds: List<Int>): List<SteamStoreInfoEntity>
+
+    @Upsert
+    suspend fun upsertStoreInfo(list: List<SteamStoreInfoEntity>)
+
+    @Query("SELECT * FROM SteamTagEntity")
+    fun observeTags(): Flow<List<SteamTagEntity>>
+
+    @Query("SELECT * FROM GameSync WHERE scope = '$STEAM_TAGS_SCOPE' LIMIT 1")
+    suspend fun tagSync(): GameSync?
+
+    @Query("DELETE FROM SteamTagEntity")
+    suspend fun deleteTags()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTags(tags: List<SteamTagEntity>)
+
+    @Query("DELETE FROM GameSync WHERE scope = '$STEAM_TAGS_SCOPE'")
+    suspend fun deleteTagSync()
+
+    /** Keeps the tag names when the list is unchanged (an empty answer), else replaces them; [versionHash] rides in the sync key. */
+    @Transaction
+    suspend fun saveTags(tags: List<SteamTagEntity>, versionHash: String?, fetchedAt: Long) {
+        if (tags.isNotEmpty()) {
+            deleteTags()
+            insertTags(tags)
+        }
+        val hash = versionHash ?: tagSync()?.listKey?.removePrefix(STEAM_TAGS_PREFIX).orEmpty()
+        deleteTagSync()
+        upsertSync(GameSync(STEAM_TAGS_SCOPE, STEAM_TAGS_PREFIX + hash, fetchedAt))
+    }
+
+    suspend fun storeInfosChunked(appIds: List<Int>): List<SteamStoreInfoEntity> =
+        appIds.chunked(ID_LOOKUP_CHUNK).flatMap { storeInfos(it) }
 
     @Query("DELETE FROM SteamGameEntity WHERE profileId = :profileId")
     suspend fun deleteGames(profileId: String)

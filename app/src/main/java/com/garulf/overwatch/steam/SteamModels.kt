@@ -55,7 +55,56 @@ internal data class StoreItemsEnvelope(val response: StoreItemsResponse = StoreI
 internal data class StoreItemsResponse(@SerialName("store_items") val storeItems: List<StoreItemDto> = emptyList())
 
 @Serializable
-internal data class StoreItemDto(val appid: Int, val assets: AssetsDto? = null)
+internal data class StoreItemDto(
+    val appid: Int,
+    val assets: AssetsDto? = null,
+    @SerialName("basic_info") val basicInfo: BasicInfoDto? = null,
+    val tags: List<TagWeightDto> = emptyList(),
+    val release: ReleaseDto? = null,
+    val reviews: ReviewsDto? = null,
+    val categories: CategoriesDto? = null,
+)
+
+@Serializable
+internal data class BasicInfoDto(
+    @SerialName("short_description") val shortDescription: String? = null,
+    val developers: List<NamedDto> = emptyList(),
+    val publishers: List<NamedDto> = emptyList(),
+    val franchises: List<NamedDto> = emptyList(),
+)
+
+@Serializable
+internal data class NamedDto(val name: String? = null)
+
+@Serializable
+internal data class TagWeightDto(val tagid: Int, val weight: Int = 0)
+
+@Serializable
+internal data class ReleaseDto(@SerialName("steam_release_date") val steamReleaseDate: Long? = null)
+
+@Serializable
+internal data class ReviewsDto(@SerialName("summary_filtered") val summary: ReviewSummaryDto? = null)
+
+@Serializable
+internal data class ReviewSummaryDto(
+    @SerialName("percent_positive") val percentPositive: Int? = null,
+    @SerialName("review_score_label") val label: String? = null,
+)
+
+@Serializable
+internal data class CategoriesDto(@SerialName("controller_categoryids") val controller: List<Int> = emptyList())
+
+@Serializable
+internal data class TagListEnvelope(val response: TagListResponse = TagListResponse())
+
+@Serializable
+internal data class TagListResponse(
+    @SerialName("version_hash") val versionHash: String? = null,
+    val tags: List<TagNameDto> = emptyList(),
+)
+
+@Serializable
+internal data class TagNameDto(val tagid: Int, val name: String = "")
 
 @Serializable
 internal data class AssetsDto(
