@@ -111,7 +111,6 @@ internal fun SettingRow(
     }
 }
 
-/** A row with a switch: OK flips [on] and plays Steam's toggle sound. A disabled row is dimmed and skipped by focus. */
 @Composable
 internal fun ToggleRow(
     title: String,
@@ -127,8 +126,10 @@ internal fun ToggleRow(
         trailing = { focused -> SettingsToggle(on, focused) },
         modifier = if (enabled) Modifier else Modifier.alpha(DISABLED_ALPHA).focusProperties { canFocus = false },
         onClick = {
-            sounds.play(toggleSound(!on))
-            onToggle(!on)
+            if (enabled) {
+                sounds.play(toggleSound(!on))
+                onToggle(!on)
+            }
         },
     )
 }

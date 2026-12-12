@@ -39,7 +39,7 @@ class SoundTogglesTest {
 
     private fun render(uiOn: Boolean, navigationOn: Boolean = true) {
         leaveTouchMode()
-        val sounds = UiSounds(player = { played += it }, settings = { SoundSettings() }, afterFrames = frames::schedule)
+        val sounds = UiSounds(player = { played += it }, settings = { SoundSettings(uiOn, navigationOn) }, afterFrames = frames::schedule)
         val actions = SettingsActions(
             setUnit = {}, setLocation = {}, setLowEffects = {}, searchPlaces = { emptyList() },
             unhide = {}, launchSettings = {}, openMenu = {},
@@ -94,9 +94,22 @@ class SoundTogglesTest {
     }
 
     @Test
-    fun navigationSoundsCannotBeFocusedWhileUiSoundsAreOff() {
+    fun navigationSoundsCannotBeFocusedOrPressedWhileUiSoundsAreOff() {
         render(uiOn = false)
         row("Navigation sounds").requestFocus()
         row("Navigation sounds").assertIsNotFocused()
+        row("Navigation sounds").performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<Boolean>(), navigationSounds)
+    }
+
+    @Test
+    fun turningUiSoundsOnIsSilentBecauseTheyWereOff() {
+        render(uiOn = false)
+        row("UI sounds").performClick()
+        compose.waitForIdle()
+        frames.pass()
+        assertEquals(listOf(true), uiSounds)
+        assertEquals(emptyList<UiSound>(), played)
     }
 }
