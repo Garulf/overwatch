@@ -153,7 +153,7 @@ class GridsScreenshotTest {
 
     private fun render(content: @androidx.compose.runtime.Composable () -> Unit) {
         leaveTouchMode()
-        compose.setContent { OverwatchTheme { Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) { content() } } }
+        compose.setContent { OverwatchTheme { WithFooter { Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) { content() } } } }
         settle()
     }
 

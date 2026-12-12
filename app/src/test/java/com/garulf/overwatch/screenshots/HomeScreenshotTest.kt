@@ -325,16 +325,18 @@ class HomeScreenshotTest {
         )
         compose.setContent {
             OverwatchTheme {
-                HomeScreen(
-                    viewModel = viewModel,
-                    network = MutableStateFlow(NetworkKind.WIFI),
-                    imageLoader = imageLoader,
-                    backdropLoader = BackdropArtLoader(context, imageLoader, worker = Dispatchers.Unconfined),
-                    overlayOpen = false,
-                    onShellEvent = {},
-                    profile = OWNER_SEED,
-                    onOpenProfiles = {},
-                )
+                WithFooter {
+                    HomeScreen(
+                        viewModel = viewModel,
+                        network = MutableStateFlow(NetworkKind.WIFI),
+                        imageLoader = imageLoader,
+                        backdropLoader = BackdropArtLoader(context, imageLoader, worker = Dispatchers.Unconfined),
+                        overlayOpen = false,
+                        onShellEvent = {},
+                        profile = OWNER_SEED,
+                        onOpenProfiles = {},
+                    )
+                }
             }
         }
         settle()
