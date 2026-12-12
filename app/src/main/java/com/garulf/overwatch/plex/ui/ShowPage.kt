@@ -35,7 +35,14 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import androidx.compose.foundation.layout.height
+import com.garulf.overwatch.plex.PlexRichDetail
 import com.garulf.overwatch.ui.PAGE_EDGE
+import com.garulf.overwatch.ui.PageBlock
+import com.garulf.overwatch.ui.PageBody
+import com.garulf.overwatch.ui.PageSection
+import com.garulf.overwatch.ui.SummaryAndDetails
+import com.garulf.overwatch.ui.rememberPageRestore
 import com.garulf.overwatch.ui.pageBackground
 import com.garulf.overwatch.ui.InfoItem
 import com.garulf.overwatch.home.MessageBar
@@ -67,6 +74,7 @@ fun ShowPage(
     now: () -> Long = System::currentTimeMillis,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val pageRestore = rememberPageRestore()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
 
     val playFocus = remember { FocusRequester() }
@@ -95,7 +103,7 @@ fun ShowPage(
                 restoreKey = null
                 focusPlaced = false
             }
-            restoreKey == null && !focusPlaced && state.model != null -> {
+            restoreKey == null && !focusPlaced && !pageRestore.pending && state.model != null -> {
                 playFocus.requestFocusIfAttached()
                 focusPlaced = true
             }
@@ -118,23 +126,29 @@ fun ShowPage(
     val show = state.show
     Box(Modifier.fillMaxSize().pageBackground()) {
         if (show != null) {
-            Column(Modifier.fillMaxSize()) {
-                PlexHero(
-                    artPath = widePath(show),
-                    logoPath = state.clearLogo,
-                    title = show.title,
-                    kicker = null,
-                    imageLoader = imageLoader,
-                )
-                Column(Modifier.fillMaxSize()) {
-                    Bar(state, ui, viewModel, playFocus, modals, state.seasons?.let(::countedSeasons) ?: show.childCount) { focusWasInSplitRow = true }
-                    if (!state.notFound) {
-                        // Compose re-enters focus by geometry when the split row vanishes; that landing must not cancel the move below.
-                        Column(Modifier.onFocusChanged { if (it.hasFocus && ui != null) focusWasInSplitRow = false }) {
-                            Seasons(state, firstSeasonFocus, viewModel::selectSeason)
-                            Episodes(state, imageLoader, rowState, restoreKey, restoreFocus, firstEpisodeFocus, now()) {
-                                restoreKey = it.ratingKey
-                                onOpenPage(Page.Details(it.ratingKey))
+            val sections = remember(state.sections, state.rich, show, imageLoader) {
+                aboutSection(show, state.rich) + state.sections.map { it.toPageSection(imageLoader, onOpenPage) }
+            }
+            PageBody(sections, playFocus, pageRestore, firstRowUp = null) { heroHeight ->
+                Column {
+                    PlexHero(
+                        artPath = widePath(show),
+                        logoPath = state.clearLogo,
+                        title = show.title,
+                        kicker = null,
+                        imageLoader = imageLoader,
+                        modifier = Modifier.height(heroHeight),
+                    )
+                    Column {
+                        Bar(state, ui, viewModel, playFocus, modals, state.seasons?.let(::countedSeasons) ?: show.childCount) { focusWasInSplitRow = true }
+                        if (!state.notFound) {
+                            // Compose re-enters focus by geometry when the split row vanishes; that landing must not cancel the move below.
+                            Column(Modifier.onFocusChanged { if (it.hasFocus && ui != null) focusWasInSplitRow = false }) {
+                                Seasons(state, firstSeasonFocus, viewModel::selectSeason)
+                                Episodes(state, imageLoader, rowState, restoreKey, restoreFocus, firstEpisodeFocus, now()) {
+                                    restoreKey = it.ratingKey
+                                    onOpenPage(Page.Details(it.ratingKey))
+                                }
                             }
                         }
                     }
@@ -213,6 +227,14 @@ private fun Seasons(state: ShowUiState, firstFocus: FocusRequester, onSelect: (S
         }
     }
 }
+
+private fun aboutSection(show: PlexItem, rich: PlexRichDetail?): List<PageSection> {
+    val rows = showDetailRows(rich)
+    if (show.summary == null && rich?.tagline == null && rows.isEmpty()) return emptyList()
+    return listOf(PageBlock(ABOUT_KEY, "About") { SummaryAndDetails(show.summary, rich?.tagline, rows, top = 0.dp) })
+}
+
+const val ABOUT_KEY = "about"
 
 fun seasonLabel(season: PlexItem): String = if ((season.index ?: 0) == 0) "SPECIALS" else "SEASON ${season.index}"
 
