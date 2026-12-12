@@ -1,6 +1,8 @@
 package com.garulf.overwatch.backup
 
 import com.garulf.overwatch.data.AppPref
+import com.garulf.overwatch.games.NoSteamArtPins
+import com.garulf.overwatch.games.SteamArtPinStore
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.toEntity
 import com.garulf.overwatch.plex.play.toEntry
@@ -48,6 +50,7 @@ class BackupService(
     private val eraser: ProfileEraser,
     private val deviceName: () -> String,
     private val clock: () -> Instant,
+    private val artPins: SteamArtPinStore = NoSteamArtPins,
 ) {
     suspend fun snapshot(includeSecrets: Boolean): BackupFile {
         val current = settings.settings.first()
@@ -76,6 +79,7 @@ class BackupService(
             },
             integrations = IntegrationsSection(current.plexServer, current.gameHost),
             secrets = if (includeSecrets) secretsSection(listed) else null,
+            steamArtPins = artPins.pins(),
         )
     }
 
@@ -112,6 +116,7 @@ class BackupService(
                 incoming, pickerRule,
             )
         }
+        backup.steamArtPins?.let { artPins.replacePins(it) }
         val replacedSections = if (incoming != null) {
             profiles.map { p -> sections.firstOrNull { it.id == p.id.value } ?: ProfileSection(p.id.value, emptyList()) }
         } else {

@@ -311,7 +311,7 @@ class AppContainer(val context: Context) {
     val backupManager by lazy {
         BackupManager(
             service = BackupService(
-                settingsStore, secretStore, database.appPrefDao(), playDefaults, profileEraser, deviceName, Instant::now,
+                settingsStore, secretStore, database.appPrefDao(), playDefaults, profileEraser, deviceName, Instant::now, artMatches,
             ),
             folder = BackupFolder(
                 dir = context.getExternalFilesDir("backups") ?: File(context.filesDir, "backups"),
@@ -554,13 +554,9 @@ class AppContainer(val context: Context) {
         }
     }
 
-    val gameLibrary by lazy {
-        GameLibrary(
-            steamRepository,
-            gameHost,
-            artMatches = RoomArtMatches(database.hostAppSteamMatchDao(), steamStoreSearch, System::currentTimeMillis),
-        )
-    }
+    private val artMatches by lazy { RoomArtMatches(database.hostAppSteamMatchDao(), steamStoreSearch, System::currentTimeMillis) }
+
+    val gameLibrary by lazy { GameLibrary(steamRepository, gameHost, artMatches = artMatches) }
 
     val gameDefaults: GameDefaultStore by lazy { RoomGameDefaultStore(database.playDefaultDao()) }
 
