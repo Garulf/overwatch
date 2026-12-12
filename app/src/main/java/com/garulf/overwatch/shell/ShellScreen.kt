@@ -81,11 +81,7 @@ fun ShellScreen(
 
     val sounds = LocalUiSounds.current
     LaunchedEffect(viewModel, sounds) {
-        var previous = viewModel.state.value
-        viewModel.state.collect { next ->
-            shellSound(previous, next)?.let(sounds::play)
-            previous = next
-        }
+        viewModel.changes.collect { change -> shellSound(change)?.let(sounds::play) }
     }
 
     val savedPageKeys = remember { HashSet<String>() }

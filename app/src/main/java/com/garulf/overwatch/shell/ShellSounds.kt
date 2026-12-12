@@ -2,8 +2,14 @@ package com.garulf.overwatch.shell
 
 import com.garulf.overwatch.ui.sound.UiSound
 
-/** The sound for a change in the shell: menus and the power menu first, then pages going in or out. */
-fun shellSound(before: ShellState, after: ShellState): UiSound? {
+data class ShellChange(val before: ShellState, val event: ShellEvent, val after: ShellState)
+
+fun shellSound(change: ShellChange): UiSound? = when (change.event) {
+    ShellEvent.HomeIntent, ShellEvent.ProfileSwitched -> null
+    else -> shellSound(change.before, change.after)
+}
+
+private fun shellSound(before: ShellState, after: ShellState): UiSound? {
     val wasMenu = before.overlay.isSideMenu()
     val isMenu = after.overlay.isSideMenu()
     val wasPower = before.overlay == Overlay.PowerMenu

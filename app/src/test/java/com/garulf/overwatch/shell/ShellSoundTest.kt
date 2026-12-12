@@ -9,7 +9,7 @@ class ShellSoundTest {
     private val home = ShellState()
     private val onPage = ShellState(section = Section.MOVIES, pages = listOf(Page.Details("1")))
 
-    private fun after(state: ShellState, event: ShellEvent) = shellSound(state, reduce(state, event))
+    private fun after(state: ShellState, event: ShellEvent) = shellSound(ShellChange(state, event, reduce(state, event)))
 
     @Test
     fun theSideMenuFliesInAndOut() {
@@ -54,7 +54,15 @@ class ShellSoundTest {
 
     @Test
     fun nothingChangedIsSilent() {
-        assertNull(shellSound(onPage, onPage))
+        assertNull(after(onPage, ShellEvent.OpenPage(Page.Details("1"))))
         assertNull(after(home, ShellEvent.Back))
+    }
+
+    @Test
+    fun resetsThatNoKeyAskedForAreSilent() {
+        val busy = onPage.copy(overlay = Overlay.Menu)
+        assertNull(after(busy, ShellEvent.HomeIntent))
+        assertNull(after(busy, ShellEvent.ProfileSwitched))
+        assertNull(after(onPage.copy(overlay = Overlay.PowerMenu), ShellEvent.HomeIntent))
     }
 }
