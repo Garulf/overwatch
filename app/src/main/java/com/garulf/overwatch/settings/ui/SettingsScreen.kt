@@ -72,6 +72,7 @@ import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamFocusEasing
 import com.garulf.overwatch.ui.theme.color
+import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
 
 private val CategoryColumnWidth = 192.dp
 private val CategoryListTop = 30.dp
@@ -159,7 +160,7 @@ fun SettingsScreen(
                 .focusRequester(rowsFocus)
                 .focusGroup()
                 .verticalScroll(rememberScrollState())
-                .padding(start = PaneSidePadding, end = PaneSidePadding, top = PaneTopPadding, bottom = PaneBottomPadding),
+                .padding(start = PaneSidePadding, end = PaneSidePadding, top = PaneTopPadding, bottom = PaneBottomPadding + FOOTER_HEIGHT),
         ) {
             val shown = page.shown
             PaneHeading(shown.label, if (loadedProfiles == null) "" else settingsHeader(active, owner.hasPin))

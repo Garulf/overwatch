@@ -3,20 +3,28 @@ package com.garulf.overwatch.settings.ui
 import android.app.Application
 import android.view.View
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onChildren
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import coil3.ImageLoader
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
 import com.garulf.overwatch.ui.modal.CHOICE_MODAL_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -171,5 +179,18 @@ class SettingsBigPictureTest {
         compose.waitForIdle()
         compose.onNodeWithText(INVALID_MESSAGE).assertExists()
         compose.onNodeWithText("Close").assertIsFocused()
+    }
+
+    @Test
+    fun theLastRowScrollsClearOfTheFooter() {
+        render(SettingsCategory.INTEGRATIONS)
+        val pane = compose.onAllNodes(hasScrollAction()).onFirst()
+        pane.performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy -> scrollBy(0f, 100_000f) }
+        compose.waitForIdle()
+
+        val rootBottom = compose.onRoot().getBoundsInRoot().bottom
+        val lastRowBottom = pane.onChildren().fetchSemanticsNodes().maxOf { it.boundsInRoot.bottom }
+        val footerTop = with(compose.density) { rootBottom.toPx() - FOOTER_HEIGHT.toPx() }
+        assertTrue("last row ends at $lastRowBottom, footer starts at $footerTop", lastRowBottom <= footerTop)
     }
 }
