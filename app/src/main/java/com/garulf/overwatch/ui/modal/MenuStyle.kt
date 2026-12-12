@@ -1,0 +1,193 @@
+package com.garulf.overwatch.ui.modal
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import com.garulf.overwatch.home.stroke
+import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.RectShadow
+import com.garulf.overwatch.ui.rectShadow
+import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.SteamMenuEasing
+
+internal val RowFocusFill = Color.White
+internal val RowFocusText = OverwatchColors.Deep
+internal val MenuCheckColor = Color(0xFF1A9FFF)
+
+val MenuScrim = Color.Black.copy(alpha = 0.85f)
+val MenuMinWidth = 210.dp
+const val MENU_MAX_WIDTH_FRACTION = 0.7f
+const val MENU_CHECK_TAG = "menu-check"
+
+private val RowHeight = 36.dp
+private val RowPadding = 10.5.dp
+private val GroupGap = 1.5.dp
+private val CheckSlot = 13.5.dp
+private val CheckSize = 10.dp
+private val LabelGap = 6.dp
+private val TitleGap = 11.25.dp
+private val CentreBottomMargin = 30.dp
+private const val FADE_MS = 500
+private val MenuShadow = RectShadow(Color.Black.copy(alpha = 0.5f), blurRadius = 6.dp)
+
+enum class MenuCheck { NONE, UNCHECKED, CHECKED }
+
+/** Starts at 0 and fades to 1 the way Steam's context menus open; low effects starts at 1. */
+@Composable
+fun rememberMenuFade(): Animatable<Float, AnimationVector1D> {
+    val skip = LocalLowEffects.current
+    val fade = remember { Animatable(if (skip) 1f else 0f) }
+    LaunchedEffect(Unit) { fade.animateTo(1f, tween(FADE_MS, easing = SteamMenuEasing)) }
+    return fade
+}
+
+fun Modifier.menuFade(fade: Animatable<Float, AnimationVector1D>): Modifier = graphicsLayer {
+    alpha = fade.value
+    compositingStrategy = CompositingStrategy.ModulateAlpha
+}
+
+/** Lifts a centred menu about 15 dp above centre, as Steam's larger bottom margin does. */
+fun Modifier.menuPosition(): Modifier = padding(bottom = CentreBottomMargin)
+
+/** At least [MenuMinWidth], as wide as the widest row's content, at most [maxFraction] of the screen. */
+@Composable
+fun Modifier.menuWidth(maxFraction: Float = MENU_MAX_WIDTH_FRACTION): Modifier {
+    val screen = LocalConfiguration.current.screenWidthDp.dp
+    return widthIn(min = MenuMinWidth, max = maxOf(MenuMinWidth, screen * maxFraction)).width(IntrinsicSize.Max)
+}
+
+fun Modifier.menuShadow(): Modifier = rectShadow(MenuShadow)
+
+/** Keeps a child out of its parent's intrinsic width, so a long title wraps instead of widening the menu. */
+fun Modifier.noIntrinsicWidth(): Modifier = this then NoIntrinsicWidthElement
+
+private data object NoIntrinsicWidthElement : ModifierNodeElement<NoIntrinsicWidthNode>() {
+    override fun create() = NoIntrinsicWidthNode()
+    override fun update(node: NoIntrinsicWidthNode) = Unit
+}
+
+private class NoIntrinsicWidthNode : Modifier.Node(), LayoutModifierNode {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int) = 0
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int) = 0
+}
+
+@Composable
+fun MenuTitle(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    Text(
+        text,
+        color = OverwatchColors.MenuLabel,
+        fontSize = 13.5.sp,
+        lineHeight = 16.5.sp,
+        textAlign = TextAlign.Center,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.padding(bottom = TitleGap),
+    )
+}
+
+@Composable
+fun MenuGroupGap() {
+    Spacer(Modifier.fillMaxWidth().height(GroupGap).background(Color.Black))
+}
+
+@Composable
+fun MenuRow(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    check: MenuCheck = MenuCheck.NONE,
+    tag: String? = null,
+    onFocused: () -> Unit = {},
+) {
+    var focused by remember { mutableStateOf(false) }
+    val textColor = if (focused) RowFocusText else OverwatchColors.MenuIdle
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(RowHeight)
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .background(if (focused) RowFocusFill else OverwatchColors.MenuRaised)
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .padding(horizontal = RowPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LabelGap),
+    ) {
+        if (check != MenuCheck.NONE) CheckSlot(check == MenuCheck.CHECKED)
+        Text(label, color = textColor, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (tag != null) {
+            Text(
+                tag,
+                color = if (focused) RowFocusText else OverwatchColors.Muted,
+                fontSize = 9.sp,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CheckSlot(checked: Boolean) {
+    Box(Modifier.size(CheckSlot), contentAlignment = Alignment.Center) {
+        if (checked) Image(checkIcon, contentDescription = null, modifier = Modifier.size(CheckSize).testTag(MENU_CHECK_TAG))
+    }
+}
+
+private val checkIcon: ImageVector = ImageVector.Builder(
+    defaultWidth = 10.dp, defaultHeight = 10.dp, viewportWidth = 10f, viewportHeight = 10f,
+).apply {
+    stroke("M1.2 5.3L3.9 8L8.8 2.2", MenuCheckColor, width = 1.7f)
+}.build()

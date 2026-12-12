@@ -2,46 +2,37 @@ package com.garulf.overwatch.plex.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Text
 import com.garulf.overwatch.plex.PlexStream
 import com.garulf.overwatch.plex.StreamKind
-import com.garulf.overwatch.ui.modal.RowFocusFill
-import com.garulf.overwatch.ui.modal.RowFocusText
+import com.garulf.overwatch.ui.modal.MenuCheck
+import com.garulf.overwatch.ui.modal.MenuRow
+import com.garulf.overwatch.ui.modal.MenuScrim
+import com.garulf.overwatch.ui.modal.MenuTitle
+import com.garulf.overwatch.ui.modal.menuFade
+import com.garulf.overwatch.ui.modal.menuPosition
+import com.garulf.overwatch.ui.modal.menuShadow
+import com.garulf.overwatch.ui.modal.menuWidth
+import com.garulf.overwatch.ui.modal.noIntrinsicWidth
+import com.garulf.overwatch.ui.modal.rememberMenuFade
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.OverwatchColors
-
-private val PanelFill = Color(0xFF1F252C)
-private val PanelBorder = OverwatchColors.Segment
 
 const val OFF_SUBTITLE_ID = 0L
 
@@ -51,6 +42,9 @@ fun subtitleOptions(subtitles: List<PlexStream>): List<Pair<Long?, String>> =
 fun selectedSubtitleId(subtitles: List<PlexStream>): Long = subtitles.firstOrNull { it.selected }?.id ?: OFF_SUBTITLE_ID
 
 fun selectedAudioId(audio: List<PlexStream>): Long? = (audio.firstOrNull { it.selected } ?: audio.firstOrNull())?.id
+
+private val MenuSpacing = 24.dp
+private const val MENU_WIDTH_FRACTION = 0.35f
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -67,22 +61,23 @@ fun AudioSubtitlePicker(
     val firstRow = remember { FocusRequester() }
     LaunchedEffect(Unit) { firstRow.requestFocusIfAttached() }
     BackHandler(onBack = onClose)
+    val fade = rememberMenuFade()
 
-    Box(modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxSize().background(MenuScrim), contentAlignment = Alignment.Center) {
         Row(
-            Modifier.background(PanelFill).border(1.dp, PanelBorder).padding(16.dp)
+            Modifier.menuPosition().menuFade(fade)
                 .focusProperties { exit = { FocusRequester.Cancel } }.focusGroup(),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            horizontalArrangement = Arrangement.spacedBy(MenuSpacing),
         ) {
-            StreamColumn(
-                title = "AUDIO",
+            StreamMenu(
+                title = "Audio",
                 options = audio.map { it.id to it.label },
                 selected = currentAudio,
                 onChoose = { onChoose(it, currentSubtitle); onClose() },
                 firstRow = firstRow,
             )
-            StreamColumn(
-                title = "SUBTITLES",
+            StreamMenu(
+                title = "Subtitles",
                 options = subtitleOptions(subtitles),
                 selected = currentSubtitle,
                 onChoose = { onChoose(currentAudio, it); onClose() },
@@ -93,36 +88,25 @@ fun AudioSubtitlePicker(
 }
 
 @Composable
-private fun StreamColumn(
+private fun StreamMenu(
     title: String,
     options: List<Pair<Long?, String>>,
     selected: Long?,
     onChoose: (Long?) -> Unit,
     firstRow: FocusRequester?,
 ) {
-    Column(Modifier.width(220.dp)) {
-        Text(title, color = OverwatchColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
-        options.forEachIndexed { index, (id, label) ->
-            val requester = if (index == 0 && firstRow != null) Modifier.focusRequester(firstRow) else Modifier
-            StreamRow(label, checked = id == selected, onClick = { onChoose(id) }, modifier = requester.testTag("${title.lowercase()}-row-${id}"))
+    Column(Modifier.menuWidth(MENU_WIDTH_FRACTION)) {
+        MenuTitle(title, Modifier.noIntrinsicWidth().fillMaxWidth())
+        Column(Modifier.fillMaxWidth().menuShadow()) {
+            options.forEachIndexed { index, (id, label) ->
+                val requester = if (index == 0 && firstRow != null) Modifier.focusRequester(firstRow) else Modifier
+                MenuRow(
+                    label,
+                    onClick = { onChoose(id) },
+                    check = if (id == selected) MenuCheck.CHECKED else MenuCheck.UNCHECKED,
+                    modifier = requester.testTag("${title.lowercase()}-row-${id}"),
+                )
+            }
         }
-    }
-}
-
-@Composable
-private fun StreamRow(label: String, checked: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    val color = if (focused) RowFocusText else OverwatchColors.Soft
-    Row(
-        modifier
-            .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
-            .background(if (focused) RowFocusFill else Color.Transparent)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(if (checked) "✓" else "", color = color, fontSize = 11.sp, modifier = Modifier.width(12.dp))
-        Text(label, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

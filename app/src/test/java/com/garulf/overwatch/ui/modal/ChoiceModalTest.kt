@@ -6,16 +6,11 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isFocused
-import com.garulf.overwatch.ui.theme.color
-import com.garulf.overwatch.profile.AccentColor
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -36,7 +31,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -187,7 +181,7 @@ class ChoiceModalTest {
         val checkColumn = bounds("Moonlight").left - bounds("Cancel").left
         assertEquals(bounds("Steam Link").left, bounds("Moonlight").left)
         assertNotEquals(0f, checkColumn.value)
-        assertEquals(18f, checkColumn.value, 0.5f)
+        assertEquals(19.5f, checkColumn.value, 0.5f)
     }
 
     @Test
@@ -248,32 +242,5 @@ class ChoiceModalTest {
         }
         collect(focused)
         assertFalse("focus landed on the scrim: $labels", "Steam Link" in labels && "Cancel" in labels)
-    }
-
-    @Test
-    fun checkmarkIsTheAccentOnAnUnfocusedRow() {
-        assertEquals(AccentColor.YELLOW.color, checkmarkColor(AccentColor.YELLOW.color, focused = false))
-    }
-
-    @Test
-    fun focusedCheckmarkReachesThreeToOneOnTheFocusedRowForEveryAccent() {
-        AccentColor.entries.forEach { accent ->
-            val check = checkmarkColor(accent.color, focused = true)
-            assertTrue("${accent.name} ${contrast(check, RowFocusFill)}", contrast(check, RowFocusFill) >= 3f)
-        }
-    }
-
-    @Test
-    fun focusedCheckmarkStaysCloseToTheAccent() {
-        AccentColor.entries.forEach { accent ->
-            val check = checkmarkColor(accent.color, focused = true)
-            val shift = maxOf(abs(check.red - accent.color.red), abs(check.green - accent.color.green), abs(check.blue - accent.color.blue))
-            assertTrue("${accent.name} shifted $shift", shift <= 0.4f)
-        }
-    }
-
-    private fun contrast(a: Color, b: Color): Float {
-        val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending()
-        return (hi + 0.05f) / (lo + 0.05f)
     }
 }

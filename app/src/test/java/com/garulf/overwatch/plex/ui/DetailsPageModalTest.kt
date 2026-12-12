@@ -119,8 +119,8 @@ class DetailsPageModalTest {
         compose.onNodeWithText("Audio and subtitles...").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertDoesNotExist()
-        compose.onNodeWithText("AUDIO").assertExists()
-        compose.onNodeWithText("SUBTITLES").assertExists()
+        compose.onNodeWithText("Audio").assertExists()
+        compose.onNodeWithText("Subtitles").assertExists()
     }
 
     @Test

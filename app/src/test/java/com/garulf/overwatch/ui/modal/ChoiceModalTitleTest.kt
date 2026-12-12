@@ -29,7 +29,7 @@ class ChoiceModalTitleTest {
             title.value = text
             compose.waitForIdle()
             val bounds = compose.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
-            assertTrue("title wider than the column: $bounds", (bounds.right - bounds.left).value <= 208f)
+            assertTrue("title wider than the column: $bounds", (bounds.right - bounds.left).value <= MenuMinWidth.value)
             (bounds.bottom - bounds.top).value
         }
     }
