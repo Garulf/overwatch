@@ -16,7 +16,11 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
+import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameLibrary
+import com.garulf.overwatch.gamestream.HostApp
+import com.garulf.overwatch.ui.footer.WithFooter
+import kotlinx.coroutines.flow.flowOf
 import com.garulf.overwatch.games.play.GameLauncher
 import com.garulf.overwatch.games.play.PackageCheck
 import com.garulf.overwatch.games.ui.FakeDefaults
@@ -59,6 +63,7 @@ class GameScreenshotTest {
     @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private val art = FakeArtBook(
+        host = mapOf("42" to FakeArt(0xFF194D69.toInt(), "DESKTOP", colorBottom = 0xFF407FA3.toInt())),
         steam = mapOf(
             SteamArt(APP_ID, SteamArtKind.HERO) to FakeArt(0xFF4A6B8C.toInt(), "", colorBottom = 0xFFC98A5E.toInt()),
             SteamArt(APP_ID, SteamArtKind.LOGO) to FakeArt(0x00000000, "TEAM FORTRESS 2"),
@@ -161,17 +166,35 @@ class GameScreenshotTest {
         capture("game-options")
     }
 
-    private fun render(host: FakeHost, moonlight: Boolean = true, steamLink: Boolean = true, steam: FakeSteam = FakeSteam(listOf(game))) {
+    @Test
+    fun moonlightDesktop() {
+        val host = FakeHost(
+            HostState.Awake(info.copy(currentGame = "7"), paired = true),
+            initialApps = listOf(HostApp("42", "Desktop", true), HostApp("7", game.name, false)),
+        )
+        render(host, key = "hostapp:desktop")
+        focusMain()
+        capture("game-moonlight")
+    }
+
+    private fun render(
+        host: FakeHost,
+        moonlight: Boolean = true,
+        steamLink: Boolean = true,
+        steam: FakeSteam = FakeSteam(listOf(game)),
+        key: String = "steam:$APP_ID",
+    ) {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.ofEpochMilli(NOW) })
         val packages = PackageCheck { if (it == "com.limelight") moonlight else steamLink }
         val viewModel = GameViewModel(
-            "steam:$APP_ID", ProfileId("owner"), GameLibrary(steam, host), host, FakeDefaults(), launcher, packages,
+            key, ProfileId("owner"), GameLibrary(steam, host), host, FakeDefaults(), launcher, packages,
             compute = kotlinx.coroutines.Dispatchers.Unconfined,
+            launchStats = flowOf(listOf(LaunchStat("owner", key, NOW - 2 * HOUR, 12))),
         )
         compose.setContent {
-            OverwatchTheme { GamePage(viewModel, fakeImageLoader(context, art), now = { Instant.ofEpochMilli(NOW) }) }
+            OverwatchTheme { WithFooter { GamePage(viewModel, fakeImageLoader(context, art), now = { Instant.ofEpochMilli(NOW) }) } }
         }
         compose.waitUntil(WAIT_MS) { compose.onAllNodesWithTag(SPLIT_MAIN_TAG).fetchSemanticsNodes().isNotEmpty() }
         settle()

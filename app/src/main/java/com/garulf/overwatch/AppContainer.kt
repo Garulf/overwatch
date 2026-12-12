@@ -839,6 +839,7 @@ class AppContainer(val context: Context) {
         GameViewModel(
             key = key,
             profile = profile,
+            launchStats = database.launchDao().observe(profile.value),
             library = gameLibrary,
             host = gameHost,
             defaults = gameDefaults,

@@ -2,6 +2,9 @@ package com.garulf.overwatch.games.ui
 
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.gamesBySameDeveloper
+import com.garulf.overwatch.games.isBigPictureApp
+import com.garulf.overwatch.games.normalizeTitle
+import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.games.similarGames
 import com.garulf.overwatch.steam.ControllerSupport
 import com.garulf.overwatch.steam.SteamStoreInfo
@@ -16,7 +19,7 @@ const val MORE_LIKE_THIS_IN_LIBRARY = "More like this in your library"
 private const val SHOWN_TAGS = 4
 private val DATE_FORMAT = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
-/** A row of owned games under a game page's first screen. */
+/** A row of games available in the library or on the paired PC. */
 data class GameSection(val key: String, val title: String, val entries: List<GameEntry>)
 
 fun gameDetailRows(info: SteamStoreInfo?, tagNames: Map<Int, String>, zone: ZoneId = ZoneId.systemDefault()): List<DetailRow> {
@@ -48,4 +51,29 @@ fun gameSections(entry: GameEntry, info: SteamStoreInfo, library: List<GameEntry
         similar.takeIf { it.isNotEmpty() }?.let { GameSection("similar", MORE_LIKE_THIS_IN_LIBRARY, it) },
         sameDeveloper.takeIf { it.isNotEmpty() }?.let { GameSection("developer", "Also by ${info.developers.first()}", it) },
     )
+}
+
+internal fun otherHostApps(entry: GameEntry, library: List<GameEntry>): List<GameSection> {
+    if (entry.steam != null || entry.hostApp == null) return emptyList()
+    val others = library.filter { it.key != entry.key && it.hostApp != null }
+    return if (others.isEmpty()) emptyList() else listOf(GameSection("host", "More on this PC", others))
+}
+
+internal fun sessionSummary(entry: GameEntry, state: GameUiState): String? {
+    val app = entry.hostApp ?: return null
+    val pc = state.hostName
+    return when (val host = state.host) {
+        HostState.Checking -> "Checking whether $pc is available."
+        HostState.Waking -> "Waiting for $pc to wake up."
+        HostState.Asleep -> "Moonlight needs $pc to be awake to start a stream."
+        HostState.NotSetUp -> null
+        is HostState.Awake -> when {
+            !host.paired -> null
+            host.info.currentGame == app.appId -> "${app.title} is running on $pc. Resume to reconnect to the current session."
+            host.info.currentGame != null -> "${state.runningTitle ?: "Another app"} is running on $pc. Switching apps may end that session."
+            isBigPictureApp(app) -> "Open Steam Big Picture on $pc and choose a game with your controller."
+            normalizeTitle(app.title) == "desktop" -> "Stream the desktop of $pc to access its apps and files from this TV."
+            else -> "No active session on $pc."
+        }
+    }
 }

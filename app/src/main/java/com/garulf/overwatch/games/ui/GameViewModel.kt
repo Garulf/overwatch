@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.ArtPin
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.GameLibrary
@@ -40,8 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -73,6 +73,8 @@ data class GameUiState(
     val waking: Boolean,
     val message: String?,
     val showProperties: Boolean,
+    val lastLaunch: LaunchStat? = null,
+    val runningTitle: String? = null,
     val store: SteamStoreInfo? = null,
     val tagNames: Map<Int, String> = emptyMap(),
     val sections: List<GameSection> = emptyList(),
@@ -113,6 +115,7 @@ class GameViewModel(
     pairedHostId: Flow<String?> = flowOf(null),
     private val compute: CoroutineDispatcher = Dispatchers.Default,
     private val notices: NoticePoster = NoticePoster.None,
+    launchStats: Flow<List<LaunchStat>> = flowOf(emptyList()),
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
     private val installed = MutableStateFlow(readInstalled())
@@ -150,21 +153,30 @@ class GameViewModel(
 
     private val stored: Flow<GameOption?> = defaults.observe(profile.value, key)
 
-    private val steamAppId: Flow<Int?> = lookup.map { (it as? Lookup.Found)?.entry?.steam?.appId }.distinctUntilChanged()
+    private val lastLaunch = launchStats.map { stats -> stats.firstOrNull { it.itemKey == key } }.onStart { emit(null) }
+
+    private val steamAppId = lookup.map { (it as? Lookup.Found)?.entry?.artAppId }.distinctUntilChanged()
 
     private val storeInfo: Flow<SteamStoreInfo?> =
-        steamAppId.flatMapLatest { id -> if (id == null) flowOf(null) else library.storeInfo(id) }
+        steamAppId.flatMapLatest { id ->
+            if (id == null) return@flatMapLatest flowOf(null)
+            channelFlow {
+                launch { library.refreshStoreInfo(id) }
+                library.storeInfo(id).collect { send(it) }
+            }
+        }
 
     private val extras: Flow<StoreExtras> =
         combine(library.games(profile), storeInfo, library.tagNames(), ::Triple).mapLatest { (games, info, names) ->
             val entry = games?.firstOrNull { it.key == key }
-            val sections = if (entry == null || info == null) {
-                emptyList()
-            } else {
-                val all = games.orEmpty()
-                gameSections(entry, info, all, library.storeInfos(all.mapNotNull { it.steam?.appId }))
+            if (entry == null) return@mapLatest NO_EXTRAS
+            val store = info?.takeIf { it.appId == entry.artAppId }
+            val all = games.orEmpty()
+            val sections = if (store == null) emptyList() else {
+                val owned = all.filter { it.steam != null && it.steam.appId != store.appId }
+                gameSections(entry, store, owned, library.storeInfos(owned.mapNotNull { it.steam?.appId }))
             }
-            StoreExtras(info, names, sections)
+            StoreExtras(store, names, sections.ifEmpty { otherHostApps(entry, all) })
         }
             .flowOn(compute)
             .onStart { emit(NO_EXTRAS) }
@@ -194,16 +206,21 @@ class GameViewModel(
         }
 
     val state: StateFlow<GameUiState> =
-        combine(baseState, extras) { base, extra -> base.copy(store = extra.info, tagNames = extra.tagNames, sections = extra.sections) }
-            .stateIn(
+        combine(baseState, extras, lastLaunch, host.apps) { base, extra, launch, apps ->
+            val current = (base.host as? HostState.Awake)?.info?.currentGame
+            val matches = extra.info == null || extra.info.appId == base.entry?.artAppId
+            base.copy(
+                lastLaunch = launch,
+                runningTitle = apps?.firstOrNull { it.appId == current }?.title,
+                store = extra.info.takeIf { matches },
+                tagNames = extra.tagNames,
+                sections = if (matches) extra.sections else emptyList(),
+            )
+        }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
             GameUiState(null, null, HostState.Checking, NO_HOST_NAME, null, waking = false, message = null, showProperties = false),
         )
-
-    init {
-        viewModelScope.launch { steamAppId.filterNotNull().first().let { library.refreshStoreInfo(it) } }
-    }
 
     fun play() {
         val current = state.value

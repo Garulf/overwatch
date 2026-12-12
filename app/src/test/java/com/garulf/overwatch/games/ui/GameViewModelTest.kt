@@ -1,7 +1,10 @@
 package com.garulf.overwatch.games.ui
 
 import androidx.lifecycle.viewModelScope
+import com.garulf.overwatch.data.LaunchStat
+import com.garulf.overwatch.games.ArtMatches
 import com.garulf.overwatch.games.GameLibrary
+import com.garulf.overwatch.games.NoArtMatches
 import com.garulf.overwatch.games.play.GameAction
 import com.garulf.overwatch.games.play.GameDefaultStore
 import com.garulf.overwatch.games.play.GameIntentStarter
@@ -31,6 +34,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -73,8 +77,10 @@ class GameViewModelTest {
         host: FakeHost = FakeHost(awake),
         steam: FakeSteam = FakeSteam(listOf(tf2)),
         key: String = "steam:440",
+        matches: ArtMatches = NoArtMatches,
+        launches: List<LaunchStat> = emptyList(),
     ): GameViewModel {
-        val library = GameLibrary(steam, host, Dispatchers.Unconfined)
+        val library = GameLibrary(steam, host, Dispatchers.Unconfined, matches)
         val launcher = GameLauncher(
             host,
             starter,
@@ -92,6 +98,7 @@ class GameViewModelTest {
         val viewModel = GameViewModel(
             key, profile, library, host, defaults, launcher, packages,
             compute = UnconfinedTestDispatcher(testScheduler), notices = { posted += it },
+            launchStats = flowOf(launches),
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         created += viewModel
@@ -437,7 +444,51 @@ class GameViewModelTest {
     }
 
     @Test
-    fun hostOnlyAppsHaveNoStoreRows() = runTest {
+    fun moonlightMatchesFollowTheSteamIdWithoutChangingLaunchTargets() = runTest {
+        val ids = MutableStateFlow(mapOf("team fortress 2" to 440))
+        val matches = object : ArtMatches by NoArtMatches { override val matches = ids }
+        val steam = FakeSteam(listOf(portalGame))
+        val tags = listOf(com.garulf.overwatch.steam.SteamTagWeight(1, 100))
+        steam.infos.value = mapOf(
+            440 to com.garulf.overwatch.steam.SteamStoreInfo(440, description = "Hats", tags = tags),
+            620 to com.garulf.overwatch.steam.SteamStoreInfo(620, description = "Portals", tags = tags),
+        )
+        val vm = viewModel(steam = steam, key = "hostapp:team-fortress-2", matches = matches)
+        testScheduler.advanceUntilIdle()
+        val matched = vm.state.value
+        assertEquals("Hats", matched.store?.description)
+        assertEquals(listOf("steam:620"), matched.sections.single().entries.map { it.key })
+        assertEquals(GameOption.MOONLIGHT, matched.model?.ui?.default)
+        assertNull(matched.entry?.steam)
+        ids.value = mapOf("team fortress 2" to 620)
+        testScheduler.advanceUntilIdle()
+        assertEquals("Portals", vm.state.value.store?.description)
+        assertTrue(vm.state.value.sections.isEmpty())
+        ids.value = emptyMap()
+        testScheduler.advanceUntilIdle()
+        assertNull(vm.state.value.store)
+        assertEquals(listOf(440, 620), steam.storeRefreshes)
+    }
+
+    @Test
+    fun moonlightShowsTheCurrentSessionAndThisAppsHistory() = runTest {
+        val desktop = HostApp("42", "Desktop", true)
+        val host = FakeHost(HostState.Awake(info.copy(currentGame = "7"), paired = true), initialApps = listOf(desktop, tf2App))
+        val history = LaunchStat("owner", "hostapp:desktop", 1000L, 4)
+        val vm = viewModel(host, key = history.itemKey, launches = listOf(history.copy(itemKey = "steam:440"), history))
+        testScheduler.advanceUntilIdle()
+        val state = vm.state.value
+        assertEquals(history, state.lastLaunch)
+        assertEquals("Team Fortress 2", state.runningTitle)
+        assertTrue(sessionSummary(state.entry!!, state)!!.contains("Team Fortress 2"))
+        assertEquals(listOf("steam:440"), state.sections.single().entries.map { it.key })
+        host.hostState.value = HostState.Awake(info.copy(currentGame = "42"), paired = true)
+        testScheduler.advanceUntilIdle()
+        assertTrue(sessionSummary(state.entry, vm.state.value)!!.contains("Resume"))
+    }
+
+    @Test
+    fun unmatchedHostAppSkipsStoreLookup() = runTest {
         val steam = FakeSteam(emptyList())
         val viewModel = viewModel(steam = steam, key = "hostapp:team-fortress-2")
         testScheduler.advanceUntilIdle()

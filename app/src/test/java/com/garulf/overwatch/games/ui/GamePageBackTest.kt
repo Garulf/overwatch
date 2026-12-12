@@ -5,6 +5,7 @@ import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -20,7 +21,10 @@ import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.play.GameAction
 import com.garulf.overwatch.games.play.GameLauncher
 import com.garulf.overwatch.games.play.PackageCheck
+import com.garulf.overwatch.gamestream.HostApp
 import com.garulf.overwatch.gamestream.HostState
+import com.garulf.overwatch.ui.PAGE_MORE_TAG
+import com.garulf.overwatch.ui.pageTileTag
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.modal.CHOICE_MODAL_TAG
 import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
@@ -51,13 +55,13 @@ class GamePageBackTest {
     private var pops = 0
     private lateinit var viewModel: GameViewModel
 
-    private fun render(host: FakeHost, packages: PackageCheck = PackageCheck { true }) {
+    private fun render(host: FakeHost, packages: PackageCheck = PackageCheck { true }, key: String = "steam:440") {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
         val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.EPOCH })
         viewModel = GameViewModel(
-            "steam:440", ProfileId("owner"), GameLibrary(FakeSteam(listOf(tf2)), host), host, FakeDefaults(), launcher, packages,
+            key, ProfileId("owner"), GameLibrary(FakeSteam(listOf(tf2)), host), host, FakeDefaults(), launcher, packages,
         )
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent {
@@ -167,6 +171,22 @@ class GamePageBackTest {
         compose.onNodeWithTag(PROPERTIES_CLOSE_TAG).assertIsFocused()
         back()
         compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
+    }
+
+    @Test
+    fun moonlightShowsSessionInfoAndDownOpensOtherHostApps() {
+        val desktop = HostApp("42", "Desktop", true)
+        render(FakeHost(awake, initialApps = listOf(tf2App, desktop)), key = "hostapp:desktop")
+        compose.waitUntil(5000) { viewModel.state.value.sections.isNotEmpty() }
+        compose.onNodeWithText("Moonlight session").assertIsDisplayed()
+        compose.onNodeWithText("Supported by app").assertIsDisplayed()
+        compose.onNodeWithTag(PAGE_MORE_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).requestFocus()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithTag(pageTileTag("host", "steam:440")).assertIsFocused()
+        back()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
+        assertEquals(0, pops)
     }
 
     @Test

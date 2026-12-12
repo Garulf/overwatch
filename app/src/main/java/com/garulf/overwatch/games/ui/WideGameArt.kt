@@ -147,6 +147,12 @@ private fun BoxScope.LogoOverlay(appId: Int, logo: SteamArt, title: String, imag
  */
 @Composable
 internal fun BoxScope.BlurredPortraitArt(entry: GameEntry, hostId: String, imageLoader: ImageLoader) {
+    HostPortrait(entry, hostId, imageLoader, Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 60.dp))
+    GameHeroTitle(entry.title)
+}
+
+@Composable
+internal fun HostPortrait(entry: GameEntry, hostId: String, imageLoader: ImageLoader, portrait: Modifier) {
     Box(Modifier.fillMaxSize().background(GameCardColor))
     entry.hostApp?.let { app ->
         val art = remember(hostId, app.appId) { HostAppArt(hostId, app.appId) }
@@ -165,10 +171,9 @@ internal fun BoxScope.BlurredPortraitArt(entry: GameEntry, hostId: String, image
             contentDescription = entry.title,
             imageLoader = imageLoader,
             contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 60.dp),
+            modifier = portrait,
         )
     }
-    GameHeroTitle(entry.title)
 }
 
 @Composable

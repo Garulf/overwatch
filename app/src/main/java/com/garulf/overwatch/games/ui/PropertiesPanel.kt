@@ -87,8 +87,8 @@ fun PropertiesPanel(
 }
 
 /**
- * The Steam app whose art stands for a host app Steam did not match by name; [initial] is the id in use, blank for none.
- * A blank field is the automatic match and 0 turns Steam art off.
+ * The Steam app supplying art and details for a host app Steam did not match by name; [initial] is the id in use, blank for none.
+ * A blank field is the automatic match and 0 turns Steam art and details off.
  */
 class SteamArtField(val initial: String, val onSave: (SteamIdInput) -> Unit)
 
@@ -109,7 +109,7 @@ private fun SteamArtRow(field: SteamArtField) {
         if (!invalid) field.onSave(input)
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Art from Steam app", color = OverwatchColors.Muted, fontSize = 11.sp, modifier = Modifier.width(LABEL_WIDTH))
+        Text("Steam art and details", color = OverwatchColors.Muted, fontSize = 11.sp, modifier = Modifier.width(LABEL_WIDTH))
         BasicTextField(
             value = text,
             onValueChange = { text = it; invalid = false },
@@ -129,9 +129,9 @@ private fun SteamArtRow(field: SteamArtField) {
                 .testTag(STEAM_ART_FIELD_TAG),
         )
     }
-    if (invalid) Text("Digits only, for example 1145360. 0 means no Steam art.", color = Color.White, fontSize = 10.sp)
+    if (invalid) Text("Digits only, for example 1145360. 0 disables Steam art and details.", color = Color.White, fontSize = 10.sp)
     ActionRow("Save app id", save)
-    ActionRow("No Steam art", { invalid = false; field.onSave(SteamIdInput.None) })
+    ActionRow("Disable Steam art and details", { invalid = false; field.onSave(SteamIdInput.None) })
     ActionRow("Use automatic match", { invalid = false; field.onSave(SteamIdInput.Clear) })
 }
 
