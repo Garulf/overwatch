@@ -14,7 +14,9 @@ enum class SteamArtKind(val file: String, val decode: ArtSize?) {
     CAPSULE("library_600x900.jpg", ArtSize(240, 360)),
     HEADER("header.jpg", ArtSize(774, 362)),
     HERO("library_hero.jpg", ArtSize(1280, 413)),
-    LOGO("logo.png", null),
+    TILE_HERO("library_hero.jpg", ArtSize(920, 430)),
+    CAPSULE_WIDE("capsule_616x353.jpg", ArtSize(616, 353)),
+    LOGO("logo.png", ArtSize(600, 240)),
 }
 
 data class SteamArt(val appId: Int, val kind: SteamArtKind) : DecodeSized {
@@ -24,7 +26,8 @@ data class SteamArt(val appId: Int, val kind: SteamArtKind) : DecodeSized {
 private fun SteamAssets.urlFor(kind: SteamArtKind): String? = when (kind) {
     SteamArtKind.CAPSULE -> capsule
     SteamArtKind.HEADER -> header
-    SteamArtKind.HERO -> hero
+    SteamArtKind.HERO, SteamArtKind.TILE_HERO -> hero
+    SteamArtKind.CAPSULE_WIDE -> null
     SteamArtKind.LOGO -> logo
 }
 
