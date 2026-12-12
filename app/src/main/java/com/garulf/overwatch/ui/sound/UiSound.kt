@@ -8,7 +8,6 @@ private const val MENU_OR_MODAL = 4
 private const val PAGE = 5
 private const val LAUNCH = 6
 
-/** Big Picture's gamepad UI sounds, ranked so the more specific sound wins an action. */
 enum class UiSound(val file: String, internal val rank: Int) {
     BASIC_NAV("deck_ui_misc_10", NAVIGATION),
     FAILED_NAV("deck_ui_bumper_end_02", NAVIGATION),

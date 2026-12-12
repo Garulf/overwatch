@@ -19,7 +19,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Stands in for Choreographer: [pass] runs whatever was waiting for the action to settle. */
 class ManualFrames {
     private val waiting = mutableListOf<() -> Unit>()
 

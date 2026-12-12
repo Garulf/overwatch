@@ -67,7 +67,6 @@ enum class DialogRole { PRIMARY, SECONDARY, DESTRUCTIVE }
 @Composable
 internal fun SettingsOverlay(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, scrimAlpha = 0f)) {
-        ModalSound()
         Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) { content() }
     }
 }
@@ -80,6 +79,7 @@ internal fun SettingsDialogFrame(
     body: @Composable ColumnScope.() -> Unit,
 ) {
     SettingsOverlay(onDismiss) {
+        ModalSound()
         val fade = rememberMenuFade()
         Box(Modifier.fillMaxSize().background(MenuScrim), contentAlignment = Alignment.Center) {
             Column(
