@@ -63,7 +63,11 @@ class PickerViewModelTest {
     private fun profile(id: ProfileId, name: String, pin: Boolean) =
         Profile(id, name, AvatarArt.ORBIT, AccentColor.BLUE, if (pin) hash else null, null)
 
-    private fun viewModel(readyTimeoutMs: Long = 800) = PickerViewModel(
+    private fun viewModel(
+        readyTimeoutMs: Long = 800,
+        androidSwitch: suspend (ProfileId) -> Boolean = { false },
+    ) = PickerViewModel(
+        switchAndroidUser = androidSwitch,
         profiles = profiles,
         active = active,
         pins = pins,
@@ -77,6 +81,37 @@ class PickerViewModelTest {
 
     private fun PickerViewModel.enter(vararg digits: Int) {
         digits.forEach { digit(it); settle() }
+    }
+
+    @Test
+    fun managedSwitchRequiresPinAndLeavesPrimaryAtLockedPicker() {
+        val requests = mutableListOf<ProfileId>()
+        val vm = viewModel { requests += it; true }
+        vm.open()
+        vm.pick(kid.id)
+        checkResult = { PinCheck.Wrong }
+        vm.enter(1, 2, 3, 4)
+        assertTrue(requests.isEmpty())
+        checkResult = { PinCheck.Ok }
+        vm.enter(4, 3, 2, 1)
+        assertEquals(listOf(kid.id), requests)
+        assertTrue(switched.isEmpty())
+        vm.back()
+        assertEquals(PickerState.Choosing(false, kid.id), vm.state.value)
+    }
+
+    @Test
+    fun failedManagedSwitchDoesNotFallBackToSharedApps() {
+        val vm = viewModel { error("Android user unavailable") }
+        vm.open()
+        vm.pick(person.id)
+        vm.settle()
+        vm.back()
+        val state = vm.state.value as PickerState.Choosing
+        assertFalse(state.dismissible)
+        assertEquals(person.id, state.focus)
+        assertTrue(state.message!!.contains("switch"))
+        assertTrue(switched.isEmpty())
     }
 
     @Test

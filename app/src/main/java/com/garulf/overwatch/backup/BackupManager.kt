@@ -23,6 +23,7 @@ class BackupManager(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val codec: CoroutineDispatcher = Dispatchers.Default,
     private val notices: NoticePoster = NoticePoster.None,
+    private val profileImportAllowed: () -> Boolean = { true },
 ) {
     val folderPath: String get() = folder.dir.path
 
@@ -51,8 +52,11 @@ class BackupManager(
     suspend fun importDecoded(decoded: DecodeResult): ImportResult =
         applyDecoded(decoded).also { notices.post(it.toEvent()) }
 
-    private suspend fun applyDecoded(decoded: DecodeResult): ImportResult =
-        when (decoded) {
+    private suspend fun applyDecoded(decoded: DecodeResult): ImportResult {
+        if (decoded is DecodeResult.Ok && decoded.backup.schemaVersion >= 5 && !profileImportAllowed()) {
+            return ImportResult.Invalid("Profile imports are unavailable while using separate Android users.")
+        }
+        return when (decoded) {
             is DecodeResult.TooNew -> ImportResult.TooNew(decoded.version)
             is DecodeResult.Invalid -> ImportResult.Invalid(decoded.reason)
             is DecodeResult.Ok -> {
@@ -62,6 +66,7 @@ class BackupManager(
                 ImportResult.Applied(undoName)
             }
         }
+    }
 }
 
 private fun ImportResult.toEvent() = when (this) {

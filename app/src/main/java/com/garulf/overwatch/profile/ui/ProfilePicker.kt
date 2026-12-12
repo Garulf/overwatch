@@ -131,7 +131,12 @@ fun ProfilePicker(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(6.dp))
-                Text("Select a profile or add someone new", color = OverwatchColors.MenuIdle, fontSize = 12.sp)
+                val hint = when (state) {
+                    is PickerState.Switching -> "Switching profiles…"
+                    is PickerState.Choosing -> state.message
+                    else -> null
+                }
+                Text(hint ?: "Select a profile or add someone new", color = OverwatchColors.MenuIdle, fontSize = 12.sp)
                 Spacer(Modifier.height(TILE_GAP))
                 Row(horizontalArrangement = Arrangement.spacedBy(TILE_GAP), verticalAlignment = Alignment.Top) {
                     profiles.forEach { profile ->

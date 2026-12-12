@@ -28,7 +28,7 @@ enum class AfterPick { HOME, ADD_PERSON }
 
 sealed interface PickerState {
     data object Hidden : PickerState
-    data class Choosing(val dismissible: Boolean, val focus: ProfileId?) : PickerState
+    data class Choosing(val dismissible: Boolean, val focus: ProfileId?, val message: String? = null) : PickerState
     data class EnteringPin(
         val profile: Profile,
         val digits: Int,
@@ -50,6 +50,7 @@ class PickerViewModel(
     private val pickCompleted: suspend () -> Unit = {},
     private val clock: () -> Long,
     private val readyTimeoutMs: Long = 800,
+    private val switchAndroidUser: suspend (ProfileId) -> Boolean = { false },
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<PickerState>(PickerState.Hidden)
     val state: StateFlow<PickerState> = mutableState
@@ -178,7 +179,7 @@ class PickerViewModel(
         countDownLock(untilMs, clock) { message ->
             val entering = mutableState.value as? PickerState.EnteringPin
             val stillOpen = entering != null && entering.profile.id == profile
-            if (stillOpen) mutableState.value = entering!!.copy(message = message)
+            if (stillOpen) mutableState.value = entering.copy(message = message)
             stillOpen
         }
     }
@@ -192,11 +193,18 @@ class PickerViewModel(
         mutableState.value = PickerState.Switching(target, then)
         viewModelScope.launch {
             try {
+                if (switchAndroidUser(target)) {
+                    mutableState.value = PickerState.Choosing(false, target)
+                    return@launch
+                }
                 switchTo(target)
                 mutableSwitched.tryEmit(target)
                 withTimeoutOrNull(readyTimeoutMs) { ready.await() }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
+                android.util.Log.w("ProfilePicker", "Profile switch failed", e)
+                mutableState.value = PickerState.Choosing(false, target, "Couldn’t switch profiles. Try again or choose another person.")
+                return@launch
             }
             if (mutableState.value is PickerState.Switching) finish(then)
         }

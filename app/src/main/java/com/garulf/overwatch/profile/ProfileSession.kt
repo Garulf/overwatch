@@ -106,6 +106,10 @@ class ProfileSession(
         return show
     }
 
+    suspend fun requirePicker() {
+        dataStore.edit { it[SessionKeys.PICKER_OWED] = true }
+    }
+
     suspend fun pickCompleted() {
         dataStore.edit { it.remove(SessionKeys.PICKER_OWED) }
     }

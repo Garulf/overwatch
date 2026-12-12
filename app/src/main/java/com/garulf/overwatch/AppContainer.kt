@@ -110,6 +110,7 @@ import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.play.currentMachineId
 import com.garulf.overwatch.plex.play.RoomPlayDefaultStore
+import com.garulf.overwatch.profile.ManagedUsers
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.PinGate
 import com.garulf.overwatch.profile.PinHasher
@@ -291,6 +292,8 @@ class AppContainer(val context: Context) {
 
     val secretStore = SecretStore(context.secretsDataStore)
 
+    val managedUsers by lazy { ManagedUsers(context) }
+
     val profileSession = ProfileSession(context.profileSessionDataStore, settingsStore.profiles, applicationScope)
 
     val screenWatch = ScreenWatch(profileSession::markScreenOff, applicationScope, System::currentTimeMillis)
@@ -316,6 +319,7 @@ class AppContainer(val context: Context) {
             active = profileSession.active,
             pins = pinGate,
             switchTo = profileRepository::switchTo,
+            switchAndroidUser = { managedUsers.switchIfLinked(it, profileSession) },
             wake = ::checkWake,
             pickCompleted = profileSession::pickCompleted,
             clock = lockClock,
@@ -361,6 +365,7 @@ class AppContainer(val context: Context) {
 
     val backupManager by lazy {
         BackupManager(
+            profileImportAllowed = { managedUsers.linked.value.isEmpty() && !managedUsers.secondary },
             service = BackupService(
                 settingsStore, secretStore, database.appPrefDao(), playDefaults, profileEraser, deviceName, Instant::now, artMatches,
             ),

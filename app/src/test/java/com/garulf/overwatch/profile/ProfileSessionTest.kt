@@ -16,6 +16,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -113,6 +114,16 @@ class ProfileSessionTest {
         session.markScreenOff(100)
         session.clearWakeMarks(bootCount = 7)
         assertEquals(WakeMarks(screenOffAt = null, bootCount = 7), session.wakeMarks())
+    }
+
+    @Test
+    fun managedReturnRequiresPickingEvenAfterProcessRestart() = runBlocking {
+        session().requirePicker()
+        val recreated = session()
+        assertTrue(recreated.settleWake(1) { false })
+        assertTrue(recreated.settleWake(1) { false })
+        recreated.pickCompleted()
+        assertFalse(recreated.settleWake(1) { false })
     }
 
     @Test

@@ -98,6 +98,7 @@ import com.garulf.overwatch.settings.ui.SteamActions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.garulf.overwatch.settings.ui.AndroidProfileActions
 import com.garulf.overwatch.profile.ui.AfterPick
 import com.garulf.overwatch.profile.ui.LocalLockClock
 import com.garulf.overwatch.profile.ui.PickerState
@@ -267,7 +268,7 @@ class MainActivity : ComponentActivity() {
                         overlayOpen = overlayOpen,
                         onShellEvent = shell::dispatch,
                         profile = person,
-                        onOpenProfiles = { pickerViewModel.open() },
+                        onOpenProfiles = { openProfiles() },
                         onShelfReady = {
                             onShelfReady()
                             pickerViewModel.homeReady()
@@ -356,7 +357,7 @@ class MainActivity : ComponentActivity() {
                         imageLoader = container.imageLoader,
                         overlayOpen = overlayOpen,
                         onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
-                        onPickProfile = { id -> pickerViewModel.open(dismissible = true, focus = id) },
+                        onPickProfile = { id -> openProfiles(id) },
                     )
                 },
                 pickerOpen = pickerOpen,
@@ -513,11 +514,45 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openProfiles(focus: ProfileId? = null) {
+        val users = container.managedUsers
+        if (!users.secondary) {
+            pickerViewModel.open(focus = focus)
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                users.logout()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                settingsMessage.show("Couldn’t return to the profile picker. Try again.")
+            }
+        }
+    }
+
     private fun profilesActions(profile: ProfileId, openAddOnStart: Boolean): ProfilesActions {
         val repository = container.profileRepository
         val store = container.settingsStore
         val linker = container.plexHomeLinker
+        val users = container.managedUsers
         return ProfilesActions(
+            androidUsers = if (users.primary || users.linked.value.isNotEmpty()) AndroidProfileActions(
+                linked = users.linked,
+                create = { person ->
+                    check(container.profileSession.current() == OWNER_SEED.id)
+                    check(store.profiles.first().any { it.id == person.id })
+                    users.create(person)
+                },
+                remove = { id ->
+                    check(container.profileSession.current() == OWNER_SEED.id)
+                    users.remove(id)
+                },
+                release = {
+                    users.release()
+                    recreate()
+                },
+            ) else null,
+            returnToPicker = if (users.secondary) ({ openProfiles() }) else null,
             profiles = store.profiles,
             active = profile,
             add = repository::add,

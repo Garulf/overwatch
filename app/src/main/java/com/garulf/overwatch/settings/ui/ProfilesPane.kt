@@ -61,6 +61,15 @@ private fun rememberRefocus(): RowRefocus {
 
 @Composable
 internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
+    actions.returnToPicker?.let { returnToPicker ->
+        SectionHeader("Separate app sign-ins", first = true)
+        SettingRow(
+            title = "Switch person",
+            subtitle = "Return to the main profile picker. Your apps will stay signed in.",
+            onClick = returnToPicker,
+        )
+        return
+    }
     val profiles by actions.profiles.collectAsState(listOf(OWNER_SEED))
     val rule by actions.pickerRule.collectAsState(PickerRule.AFTER_30_MIN)
     val scope = rememberCoroutineScope()
@@ -133,7 +142,22 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
         label = { it.label },
         onPick = actions.setPickerRule,
     )
-    InfoRow(PICKER_NOTE)
+    val androidUsers = actions.androidUsers
+    if (androidUsers == null) {
+        InfoRow(PICKER_NOTE)
+    } else {
+        InfoRow("Profiles share app sign-ins unless you set up a separate Android user for that person.")
+        val linked by androidUsers.linked.collectAsState()
+        if (linked.isEmpty() && actions.active.isOwner) {
+            ManagementRow(
+                title = "Stop managing this TV",
+                subtitle = "Remove Overwatch’s Device Owner role.",
+                prompt = "Setting up separate Android users again will require enrolling this TV again without any accounts.",
+                confirm = "Stop managing",
+                action = androidUsers.release,
+            )
+        }
+    }
 }
 
 private enum class AfterCurrentPin { CHANGE, REMOVE }
@@ -316,7 +340,16 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
         }
     }
     if (unlocked && !profile.id.isOwner) {
-        SettingRow(title = "Remove ${profile.name}", onClick = { confirmRemove = true })
+        val users = actions.androidUsers
+        val linked = users?.linked?.collectAsState()?.value?.contains(profile.id) == true
+        if (users != null) {
+            if (actions.active.isOwner) {
+                AndroidProfileRow(profile, users, linked)
+            } else {
+                InfoRow("Switch to the owner profile to manage separate sign-ins.")
+            }
+        }
+        if (!linked) SettingRow(title = "Remove ${profile.name}", onClick = { confirmRemove = true })
     }
     if (confirmRemovePin) {
         ConfirmDialog(

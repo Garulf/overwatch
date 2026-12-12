@@ -50,6 +50,17 @@ class BackupManagerTest {
     )
 
     @Test
+    fun managedUsersRejectProfileReplacementBeforeWritingChanges() = runBlocking {
+        val protected = BackupManager(
+            BackupService(store, secrets, prefs, FakePlayDefaultStore(), RecordingEraser(), { "tv" }, clock),
+            folder, { "tv" }, profileImportAllowed = { false },
+        )
+        val backup = protected.exportText(includeSecrets = false)
+        assertTrue(protected.importText(backup) is ImportResult.Invalid)
+        assertTrue(folder.list().isEmpty())
+    }
+
+    @Test
     fun importAppliedPostsBackupImported() = runBlocking {
         manager.importText(incoming("youtube"))
 
