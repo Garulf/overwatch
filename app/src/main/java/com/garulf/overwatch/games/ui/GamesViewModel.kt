@@ -62,7 +62,7 @@ private class HostInfo(val state: HostState, val name: String?, val canWake: Boo
 
 class GamesViewModel(
     private val profile: ProfileId,
-    library: GameLibrary,
+    private val library: GameLibrary,
     private val steam: SteamLibrary,
     private val host: GameHost,
     private val launcher: GameLauncher,
@@ -72,6 +72,7 @@ class GamesViewModel(
     private val filter = MutableStateFlow(GameFilter.ALL)
     private val message = TransientMessage(viewModelScope)
     private var wakeJob: Job? = null
+    private var lookupJob: Job? = null
 
     private val listing: Flow<Listing> = combine(library.games(profile), filter) { all, filter ->
         Listing(
@@ -133,10 +134,16 @@ class GamesViewModel(
     fun onResume() {
         host.startPolling(this)
         viewModelScope.launch { guarded("Steam refresh") { steam.refresh(profile, GAMES_OPEN_MAX_AGE_MS) } }
-        if (host.state.value is HostState.Awake) viewModelScope.launch { guarded("host app refresh") { host.refreshApps() } }
+        if (host.state.value is HostState.Awake) {
+            lookupJob = viewModelScope.launch {
+                guarded("host app refresh") { host.refreshApps() }
+                guarded("host art lookup") { library.matchHostArt(profile) }
+            }
+        }
     }
 
     fun onPause() {
+        lookupJob?.cancel()
         host.stopPolling(this)
     }
 

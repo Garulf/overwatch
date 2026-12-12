@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.garulf.overwatch.games.ArtPin
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.play.GameAction
@@ -82,7 +83,7 @@ fun emptyPageMessage(steam: SteamStatus, host: HostState): String? = when {
 class GameViewModel(
     private val key: String,
     private val profile: ProfileId,
-    library: GameLibrary,
+    private val library: GameLibrary,
     private val host: GameHost,
     private val defaults: GameDefaultStore,
     private val launcher: GameLauncher,
@@ -94,6 +95,7 @@ class GameViewModel(
     private val waking = MutableStateFlow(false)
     private val showProperties = MutableStateFlow(false)
     private var job: Job? = null
+    private var lookupJob: Job? = null
 
     private val ownerLoaded: Flow<Boolean> =
         if (key.startsWith(HOST_APP_PREFIX)) host.apps.map { it != null } else library.steamStatus(profile).map { it == SteamStatus.Ready }
@@ -191,12 +193,13 @@ class GameViewModel(
     fun onResume() {
         installed.value = readInstalled()
         host.startPolling(this)
-        if (host.state.value is HostState.Awake) viewModelScope.launch { refreshHostApps() }
+        if (host.state.value is HostState.Awake) lookupJob = viewModelScope.launch { refreshHostApps() }
     }
 
     private suspend fun refreshHostApps() {
         try {
             host.refreshApps()
+            library.matchHostArt(profile)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -204,7 +207,21 @@ class GameViewModel(
         }
     }
 
+    fun pinSteamApp(pin: ArtPin) {
+        val title = state.value.entry?.title ?: return
+        viewModelScope.launch {
+            try {
+                library.pinSteamApp(title, pin)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not save the Steam app id: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
     fun onPause() {
+        lookupJob?.cancel()
         host.stopPolling(this)
     }
 

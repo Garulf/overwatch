@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +31,16 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,7 +58,12 @@ const val PROPERTIES_CLOSE_TAG = "properties-close"
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun PropertiesPanel(rows: List<Pair<String, String>>, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun PropertiesPanel(
+    rows: List<Pair<String, String>>,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    steamArt: SteamArtField? = null,
+) {
     val closeFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { closeFocus.requestFocusIfAttached() }
     BackHandler(onBack = onClose)
@@ -62,9 +80,59 @@ fun PropertiesPanel(rows: List<Pair<String, String>>, onClose: () -> Unit, modif
         ) {
             Text("PROPERTIES", color = OverwatchColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
             rows.forEach { (label, value) -> PropertyRow(label, value) }
+            steamArt?.let { SteamArtRow(it) }
             CloseRow(onClose, Modifier.padding(top = 10.dp).focusRequester(closeFocus))
         }
     }
+}
+
+/**
+ * The Steam app whose art stands for a host app Steam did not match by name; [initial] is the id in use, blank for none.
+ * A blank field is the automatic match and 0 turns Steam art off.
+ */
+class SteamArtField(val initial: String, val onSave: (SteamIdInput) -> Unit)
+
+private val OPEN_KEYBOARD_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+
+const val STEAM_ART_FIELD_TAG = "steam-art-field"
+
+@Composable
+private fun SteamArtRow(field: SteamArtField) {
+    var text by remember { mutableStateOf(field.initial) }
+    var focused by remember { mutableStateOf(false) }
+    var invalid by remember { mutableStateOf(false) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val save = {
+        keyboard?.hide()
+        val input = parseSteamIdInput(text)
+        invalid = input == SteamIdInput.Invalid
+        if (!invalid) field.onSave(input)
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Art from Steam app", color = OverwatchColors.Muted, fontSize = 11.sp, modifier = Modifier.width(LABEL_WIDTH))
+        BasicTextField(
+            value = text,
+            onValueChange = { text = it; invalid = false },
+            singleLine = true,
+            textStyle = TextStyle(color = if (focused) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+            cursorBrush = SolidColor(if (focused) Color.Black else Color.White),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { save() }),
+            modifier = Modifier
+                .weight(1f)
+                .onFocusChanged { focused = it.isFocused }
+                .onPreviewKeyEvent { event ->
+                    if (event.key in OPEN_KEYBOARD_KEYS) true.also { if (event.type == KeyEventType.KeyDown) keyboard?.show() } else false
+                }
+                .background(if (focused) Color.White else Color.White.copy(alpha = 0.1f))
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .testTag(STEAM_ART_FIELD_TAG),
+        )
+    }
+    if (invalid) Text("Digits only, for example 1145360. 0 means no Steam art.", color = Color.White, fontSize = 10.sp)
+    ActionRow("Save app id", save)
+    ActionRow("No Steam art", { invalid = false; field.onSave(SteamIdInput.None) })
+    ActionRow("Use automatic match", { invalid = false; field.onSave(SteamIdInput.Clear) })
 }
 
 @Composable
@@ -76,10 +144,13 @@ private fun PropertyRow(label: String, value: String) {
 }
 
 @Composable
-private fun CloseRow(onClick: () -> Unit, modifier: Modifier) {
+private fun CloseRow(onClick: () -> Unit, modifier: Modifier) = ActionRow("Close", onClick, modifier.testTag(PROPERTIES_CLOSE_TAG))
+
+@Composable
+private fun ActionRow(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     Text(
-        "Close",
+        label,
         color = if (focused) RowFocusText else OverwatchColors.Soft,
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
@@ -88,7 +159,6 @@ private fun CloseRow(onClick: () -> Unit, modifier: Modifier) {
             .onFocusChanged { focused = it.isFocused }
             .background(if (focused) RowFocusFill else Color.Transparent)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 4.dp)
-            .testTag(PROPERTIES_CLOSE_TAG),
+            .padding(horizontal = 9.dp, vertical = 4.dp),
     )
 }

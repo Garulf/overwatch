@@ -273,7 +273,7 @@ private fun ResultArt(result: SearchResult, hostId: String, imageLoader: ImageLo
 }
 
 private fun gameHeader(entry: GameEntry, hostId: String): Any? = when {
-    entry.steam != null -> SteamArt(entry.steam.appId, SteamArtKind.HEADER)
+    entry.artAppId != null -> SteamArt(entry.artAppId, SteamArtKind.HEADER)
     entry.hostApp != null -> HostAppArt(hostId, entry.hostApp.appId)
     else -> null
 }

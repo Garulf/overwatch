@@ -16,6 +16,7 @@ import coil3.fetch.ImageFetchResult
 import coil3.request.Options
 import com.garulf.overwatch.apps.AppArtKey
 import com.garulf.overwatch.apps.ArtKind
+import com.garulf.overwatch.gamestream.HostAppArt
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
@@ -31,6 +32,7 @@ class FakeArtBook(
     val plex: Map<String, FakeArt> = emptyMap(),
     val steam: Map<SteamArt, FakeArt> = emptyMap(),
     val youtube: Map<String, FakeArt> = emptyMap(),
+    val host: Map<String, FakeArt> = emptyMap(),
 )
 
 fun fakeImageLoader(context: Context, book: FakeArtBook): ImageLoader =
@@ -41,6 +43,7 @@ fun fakeImageLoader(context: Context, book: FakeArtBook): ImageLoader =
             add(PlexArtFetcherFactory(book), PlexArt::class)
             add(SteamArtFetcherFactory(book), SteamArt::class)
             add(YouTubeThumbFetcherFactory(book), YouTubeThumb::class)
+            add(HostArtFetcherFactory(book), HostAppArt::class)
         }
         .build()
 
@@ -68,9 +71,18 @@ private class SteamArtFetcherFactory(private val book: FakeArtBook) : Fetcher.Fa
         val (width, height) = when (data.kind) {
             SteamArtKind.LOGO -> 600 to 240
             SteamArtKind.CAPSULE -> 240 to 360
+            SteamArtKind.TILE_HERO -> 920 to 430
+            SteamArtKind.CAPSULE_WIDE -> 616 to 353
             else -> 1280 to 413
         }
         result(draw(art, width, height))
+    }
+}
+
+private class HostArtFetcherFactory(private val book: FakeArtBook) : Fetcher.Factory<HostAppArt> {
+    override fun create(data: HostAppArt, options: Options, imageLoader: ImageLoader): Fetcher = Fetcher {
+        val art = book.host[data.appId] ?: throw NoSuchElementException("No host art for ${data.appId}")
+        result(draw(art, 628, 888))
     }
 }
 

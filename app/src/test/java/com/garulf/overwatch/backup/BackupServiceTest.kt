@@ -4,6 +4,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.PlayDefaultEntity
+import com.garulf.overwatch.games.NoSteamArtPins
+import com.garulf.overwatch.games.SteamArtPin
+import com.garulf.overwatch.games.SteamArtPinStore
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlayDefaultEntry
 import com.garulf.overwatch.gamestream.GameHostConfig
@@ -63,8 +66,9 @@ class BackupServiceTest {
         secrets: SecretStore = secretStore(dataStore(folder.root, "unused-secrets")),
         playDefaults: PlayDefaultStore = FakePlayDefaultStore(),
         eraser: RecordingEraser = RecordingEraser(),
+        artPins: SteamArtPinStore = NoSteamArtPins,
     ) =
-        BackupService(store, secrets, prefs, playDefaults, eraser, deviceName = { "Test TV" }, clock = { Instant.parse("2026-12-08T18:05:00Z") })
+        BackupService(store, secrets, prefs, playDefaults, eraser, deviceName = { "Test TV" }, clock = { Instant.parse("2026-12-08T18:05:00Z") }, artPins = artPins)
 
     private val person = "p00000001"
     private val otherPerson = "p00000002"
@@ -118,6 +122,33 @@ class BackupServiceTest {
         assertEquals(AppOrder.MOST_USED, restored.appsOrder)
         assertEquals(originalPrefs.toSet(), prefs.prefs.toSet())
         assertEquals(originalDefaults, defaults.defaults)
+    }
+
+    private class FakeArtPins(var pins: List<SteamArtPin>) : SteamArtPinStore {
+        override suspend fun pins() = pins
+        override suspend fun replacePins(pins: List<SteamArtPin>) { this.pins = pins }
+    }
+
+    @Test
+    fun steamArtPinsRoundTripIncludingNoArt() = runBlocking {
+        val saved = listOf(SteamArtPin("doom", 2280), SteamArtPin("quake", null))
+        val pins = FakeArtPins(saved)
+        val service = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore(), artPins = pins)
+        val text = BackupCodec.encode(service.snapshot(includeSecrets = false))
+        val decoded = (BackupCodec.decode(text) as DecodeResult.Ok).backup
+        pins.pins = emptyList()
+        service.apply(decoded)
+        assertEquals(saved, pins.pins)
+    }
+
+    @Test
+    fun aBackupFromBeforeSteamArtPinsLeavesTheCurrentOnesAlone() = runBlocking {
+        val pins = FakeArtPins(listOf(SteamArtPin("doom", 2280)))
+        val service = service(settingsStore(dataStore(folder.root, "a")), FakeAppPrefStore(), artPins = pins)
+        val old = service.snapshot(includeSecrets = false).copy(steamArtPins = null)
+        val withoutTheKey = BackupCodec.encode(old).replace(Regex(",\\s*\"steamArtPins\": null"), "")
+        service.apply((BackupCodec.decode(withoutTheKey) as DecodeResult.Ok).backup)
+        assertEquals(listOf(SteamArtPin("doom", 2280)), pins.pins)
     }
 
     @Test

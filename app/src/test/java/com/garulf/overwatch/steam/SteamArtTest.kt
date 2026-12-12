@@ -50,6 +50,27 @@ class SteamArtTest {
     }
 
     @Test
+    fun tileHeroDoesNotFallBackToHeaderSoTheTileCanChooseItsOwnChain() {
+        assertEquals(
+            listOf("$fixed/620/library_hero.jpg"),
+            steamArtCandidates(SteamArt(620, SteamArtKind.TILE_HERO), null),
+        )
+    }
+
+    @Test
+    fun wideCapsuleIsAFixedPath() {
+        val hashed = assets.copy(hero = "${STEAM_CDN_BASE}steam/apps/3768760/h/library_hero.jpg")
+        assertEquals(
+            listOf("$fixed/3768760/capsule_616x353.jpg"),
+            steamArtCandidates(SteamArt(3768760, SteamArtKind.CAPSULE_WIDE), hashed),
+        )
+        assertEquals(
+            listOf("${STEAM_CDN_BASE}steam/apps/3768760/h/library_hero.jpg", "$fixed/3768760/library_hero.jpg"),
+            steamArtCandidates(SteamArt(3768760, SteamArtKind.TILE_HERO), hashed),
+        )
+    }
+
+    @Test
     fun heroFallsBackToHeader() {
         assertEquals(
             listOf("$fixed/620/library_hero.jpg", "$fixed/620/header.jpg"),
@@ -85,7 +106,9 @@ class SteamArtTest {
         assertEquals(ArtSize(240, 360), SteamArtKind.CAPSULE.decode)
         assertEquals(ArtSize(774, 362), SteamArtKind.HEADER.decode)
         assertEquals(ArtSize(1280, 413), SteamArtKind.HERO.decode)
-        assertNull(SteamArtKind.LOGO.decode)
+        assertEquals(ArtSize(600, 240), SteamArtKind.LOGO.decode)
+        assertEquals(ArtSize(920, 430), SteamArtKind.TILE_HERO.decode)
+        assertEquals(ArtSize(616, 353), SteamArtKind.CAPSULE_WIDE.decode)
     }
 
     @Test
@@ -98,8 +121,8 @@ class SteamArtTest {
     }
 
     @Test
-    fun interceptorLeavesLogoAndOtherModelsAlone() {
-        listOf(SteamArt(440, SteamArtKind.LOGO), "https://example.test/a.png").forEach { data ->
+    fun interceptorLeavesOtherModelsAlone() {
+        listOf("https://example.test/a.png").forEach { data ->
             val chain = RecordingChain(data)
             runBlocking { DecodeSizeInterceptor().intercept(chain) }
             assertSame(chain.originalSize, chain.sizeAtProceed)

@@ -1,5 +1,6 @@
 package com.garulf.overwatch.backup
 
+import com.garulf.overwatch.games.SteamArtPin
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.plex.PlexProfileTokens
 import com.garulf.overwatch.plex.PlexServerConfig
@@ -21,6 +22,8 @@ data class BackupFile(
     val profiles: List<ProfileSection>,
     val integrations: IntegrationsSection = IntegrationsSection(),
     val secrets: SecretsSection? = null,
+    /** Manual Steam art choices for host apps; null in a backup from before they existed, which leaves the current ones alone. */
+    val steamArtPins: List<SteamArtPin>? = null,
 )
 
 @Serializable
