@@ -372,7 +372,9 @@ fun MessageBar(message: String?, modifier: Modifier) {
         ToastBar(message, modifier)
         return
     }
-    DisposableEffect(layer, message) {
+    if (message == null) return
+    DisposableEffect(layer, message, modifier) {
+        layer.modifier = modifier
         layer.message = message
         onDispose { if (layer.message == message) layer.message = null }
     }
