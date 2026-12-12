@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +31,7 @@ import com.garulf.overwatch.home.ToastBar
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.LocalToastLayer
 import com.garulf.overwatch.ui.ToastLayer
+import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
 import com.garulf.overwatch.ui.footer.Footer
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.FooterLevel
@@ -101,6 +103,7 @@ fun ShellScreen(
                     Box(
                         Modifier
                             .fillMaxSize()
+                            .padding(bottom = FOOTER_HEIGHT)
                             .focusRequester(contentFocus)
                             .focusProperties { onEnter = { if (overlayOpen) cancelFocusChange() } }
                             .focusGroup(),

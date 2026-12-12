@@ -3,31 +3,36 @@ package com.garulf.overwatch.settings.ui
 import android.app.Application
 import android.view.View
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onChildren
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import coil3.ImageLoader
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
-import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
+import com.garulf.overwatch.shell.MenuItem
+import com.garulf.overwatch.shell.ShellEvent
+import com.garulf.overwatch.shell.ShellScreen
+import com.garulf.overwatch.shell.ShellViewModel
+import com.garulf.overwatch.ui.footer.FOOTER_TAG
 import com.garulf.overwatch.ui.modal.CHOICE_MODAL_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -35,6 +40,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+
+private const val MAX_ROW_MOVES = 40
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
@@ -46,7 +53,7 @@ class SettingsBigPictureTest {
     private val profiles = MutableStateFlow(listOf(OWNER_SEED))
     private val accents = mutableListOf<Pair<ProfileId, AccentColor>>()
 
-    private fun render(category: SettingsCategory, unit: TemperatureUnit = TemperatureUnit.CELSIUS) {
+    private fun render(category: SettingsCategory, unit: TemperatureUnit = TemperatureUnit.CELSIUS, inShell: Boolean = false) {
         leaveTouchMode()
         val actions = SettingsActions(
             setUnit = { units += it }, setLocation = {}, setLowEffects = {}, searchPlaces = { emptyList() },
@@ -56,15 +63,25 @@ class SettingsBigPictureTest {
                 setAccent = { id, color -> accents += id to color },
             ),
         )
+        val settings = @Composable {
+            SettingsScreen(
+                settings = LauncherSettings(null, unit, lowEffects = false),
+                hiddenApps = emptyList(),
+                imageLoader = ImageLoader.Builder(compose.activity).build(),
+                actions = actions,
+                initialCategory = category,
+            )
+        }
+        val shell = ShellViewModel(flowOf(false)).apply { dispatch(ShellEvent.Choose(MenuItem.SETTINGS)) }
         compose.setContent {
             OverwatchTheme {
-                SettingsScreen(
-                    settings = LauncherSettings(null, unit, lowEffects = false),
-                    hiddenApps = emptyList(),
-                    imageLoader = ImageLoader.Builder(compose.activity).build(),
-                    actions = actions,
-                    initialCategory = category,
-                )
+                if (inShell) {
+                    ShellScreen(
+                        viewModel = shell, home = {}, apps = {}, settings = { settings() }, quickAccess = {}, search = {}, power = {},
+                    )
+                } else {
+                    settings()
+                }
             }
         }
         compose.waitForIdle()
@@ -182,15 +199,22 @@ class SettingsBigPictureTest {
     }
 
     @Test
-    fun theLastRowScrollsClearOfTheFooter() {
-        render(SettingsCategory.INTEGRATIONS)
-        val pane = compose.onAllNodes(hasScrollAction()).onFirst()
-        pane.performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy -> scrollBy(0f, 100_000f) }
+    fun movingDownTheRowsKeepsTheFocusedRowAboveTheFooter() {
+        render(SettingsCategory.INTEGRATIONS, inShell = true)
+        compose.onNodeWithText("Temperature unit").requestFocus()
         compose.waitForIdle()
-
-        val rootBottom = compose.onRoot().getBoundsInRoot().bottom
-        val lastRowBottom = pane.onChildren().fetchSemanticsNodes().maxOf { it.boundsInRoot.bottom }
-        val footerTop = with(compose.density) { rootBottom.toPx() - FOOTER_HEIGHT.toPx() }
-        assertTrue("last row ends at $lastRowBottom, footer starts at $footerTop", lastRowBottom <= footerTop)
+        var moves = 0
+        while (moves < MAX_ROW_MOVES) {
+            moves++
+            val before = compose.onNode(isFocused()).fetchSemanticsNode().id
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+            compose.waitForIdle()
+            val focused = compose.onNode(isFocused())
+            if (focused.fetchSemanticsNode().id == before) break
+            val footerTop = compose.onNodeWithTag(FOOTER_TAG).getBoundsInRoot().top
+            val bottom = focused.getBoundsInRoot().bottom
+            assertTrue("focused row ends at $bottom, the footer starts at $footerTop", bottom <= footerTop)
+        }
+        assertTrue("walked past at least a screen of rows", moves > 3)
     }
 }

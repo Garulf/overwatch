@@ -29,6 +29,7 @@ import com.garulf.overwatch.plex.ui.ShowPage
 import com.garulf.overwatch.plex.ui.ShowViewModel
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.ui.footer.WithFooter
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.Instant
 import org.junit.Rule

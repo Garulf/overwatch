@@ -6,7 +6,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
@@ -22,9 +24,15 @@ import coil3.ImageLoader
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.play.plexItem
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.shell.MenuItem
+import com.garulf.overwatch.shell.ShellEvent
+import com.garulf.overwatch.shell.ShellScreen
+import com.garulf.overwatch.shell.ShellViewModel
+import com.garulf.overwatch.ui.footer.FOOTER_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -50,7 +58,7 @@ class LibraryScreenFocusTest {
         compose.runOnUiThread { viewModel.viewModelScope.cancel() }
     }
 
-    private fun render(continuing: List<com.garulf.overwatch.plex.PlexItem> = emptyList()) {
+    private fun render(continuing: List<com.garulf.overwatch.plex.PlexItem> = emptyList(), inShell: Boolean = false) {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
@@ -60,9 +68,19 @@ class LibraryScreenFocusTest {
         }
         viewModel = LibraryViewModel(PlexKind.MOVIE, ProfileId("owner"), library, sortDispatcher = Dispatchers.Unconfined)
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
+        val shell = ShellViewModel(flowOf(false)).apply { dispatch(ShellEvent.Choose(MenuItem.MOVIES)) }
         compose.setContent {
             OverwatchTheme {
-                LibraryScreen(PlexKind.MOVIE, viewModel, loader, overlayOpen = false, onOpenMenu = {}, onOpenPage = {}, onSignIn = {})
+                if (inShell) {
+                    ShellScreen(
+                        viewModel = shell, home = {}, apps = {}, settings = {}, quickAccess = {}, search = {}, power = {},
+                        library = { kind, overlayOpen ->
+                            LibraryScreen(kind, viewModel, loader, overlayOpen, onOpenMenu = {}, onOpenPage = {}, onSignIn = {})
+                        },
+                    )
+                } else {
+                    LibraryScreen(PlexKind.MOVIE, viewModel, loader, overlayOpen = false, onOpenMenu = {}, onOpenPage = {}, onSignIn = {})
+                }
             }
         }
         compose.waitForIdle()
@@ -123,5 +141,28 @@ class LibraryScreenFocusTest {
         val title = texts[1].getUnclippedBoundsInRoot()
         val artAndRoom = title.top - kind.bottom
         assertTrue("label to title is $artAndRoom", artAndRoom >= 107.dp + 18.dp)
+    }
+
+    @Test
+    fun movingDownTheGridKeepsTheFocusedPosterAboveTheFooter() {
+        render(inShell = true)
+        compose.onNodeWithTag(posterTag("1")).requestFocus()
+        compose.waitForIdle()
+        val footerTop = compose.onNodeWithTag(FOOTER_TAG).getBoundsInRoot().top
+        repeat(4) { step ->
+            val focused = compose.onNode(isFocused()).getBoundsInRoot()
+            assertTrue("row ${step + 1} ends at ${focused.bottom}, the footer starts at $footerTop", focused.bottom <= footerTop)
+            press(Key.DirectionDown)
+        }
+    }
+
+    @Test
+    fun theLibraryOffersSearchAndOpensAFocusedPoster() {
+        render(inShell = true)
+        compose.onNodeWithText("SEARCH").assertExists()
+        compose.onNodeWithTag(posterTag("1")).requestFocus()
+        compose.waitForIdle()
+        compose.onNodeWithText("OPEN").assertExists()
+        compose.onNodeWithText("BACK").assertExists()
     }
 }
