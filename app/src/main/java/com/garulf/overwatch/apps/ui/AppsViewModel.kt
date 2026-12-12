@@ -45,6 +45,12 @@ class AppsViewModel(
     private val chosenOrder = MutableStateFlow<AppOrder?>(null)
     private var saveJob: Job? = null
 
+    init {
+        viewModelScope.launch {
+            storedOrder.collect { stored -> if (stored == chosenOrder.value) chosenOrder.value = null }
+        }
+    }
+
     val order: StateFlow<AppOrder> =
         combine(storedOrder, chosenOrder) { stored, chosen -> chosen ?: stored }.share(AppOrder.A_TO_Z)
 
