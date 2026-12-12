@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.plex.PlexStream
@@ -44,7 +45,7 @@ fun selectedSubtitleId(subtitles: List<PlexStream>): Long = subtitles.firstOrNul
 fun selectedAudioId(audio: List<PlexStream>): Long? = (audio.firstOrNull { it.selected } ?: audio.firstOrNull())?.id
 
 private val MenuSpacing = 24.dp
-private const val MENU_WIDTH_FRACTION = 0.35f
+private const val PAIR_WIDTH_FRACTION = 0.7f
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -62,6 +63,8 @@ fun AudioSubtitlePicker(
     LaunchedEffect(Unit) { firstRow.requestFocusIfAttached() }
     BackHandler(onBack = onClose)
     val fade = rememberMenuFade()
+    val screenWidth = LocalConfiguration.current.screenWidthDp
+    val menuFraction = (PAIR_WIDTH_FRACTION * screenWidth - MenuSpacing.value) / (2 * screenWidth)
 
     Box(modifier.fillMaxSize().background(MenuScrim), contentAlignment = Alignment.Center) {
         Row(
@@ -74,6 +77,7 @@ fun AudioSubtitlePicker(
                 options = audio.map { it.id to it.label },
                 selected = currentAudio,
                 onChoose = { onChoose(it, currentSubtitle); onClose() },
+                widthFraction = menuFraction,
                 firstRow = firstRow,
             )
             StreamMenu(
@@ -81,6 +85,7 @@ fun AudioSubtitlePicker(
                 options = subtitleOptions(subtitles),
                 selected = currentSubtitle,
                 onChoose = { onChoose(currentAudio, it); onClose() },
+                widthFraction = menuFraction,
                 firstRow = null,
             )
         }
@@ -93,9 +98,10 @@ private fun StreamMenu(
     options: List<Pair<Long?, String>>,
     selected: Long?,
     onChoose: (Long?) -> Unit,
+    widthFraction: Float,
     firstRow: FocusRequester?,
 ) {
-    Column(Modifier.menuWidth(MENU_WIDTH_FRACTION)) {
+    Column(Modifier.menuWidth(widthFraction)) {
         MenuTitle(title, Modifier.noIntrinsicWidth().fillMaxWidth())
         Column(Modifier.fillMaxWidth().menuShadow()) {
             options.forEachIndexed { index, (id, label) ->

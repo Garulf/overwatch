@@ -39,6 +39,8 @@ import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -57,9 +59,9 @@ internal val RowFocusText = OverwatchColors.Deep
 private val RowCurrentFill = OverwatchColors.Segment
 internal val MenuCheckColor = Color(0xFF1A9FFF)
 
-val MenuScrim = Color.Black.copy(alpha = 0.85f)
-val MenuMinWidth = 210.dp
-const val MENU_MAX_WIDTH_FRACTION = 0.7f
+internal val MenuScrim = Color.Black.copy(alpha = 0.85f)
+internal val MenuMinWidth = 210.dp
+internal const val MENU_MAX_WIDTH_FRACTION = 0.7f
 const val MENU_CHECK_TAG = "menu-check"
 
 private val RowHeight = 36.dp
@@ -75,7 +77,6 @@ private val MenuShadow = RectShadow(Color.Black.copy(alpha = 0.5f), blurRadius =
 
 enum class MenuCheck { NONE, UNCHECKED, CHECKED }
 
-/** Starts at 0 and fades to 1 the way Steam's context menus open; low effects starts at 1. */
 @Composable
 fun rememberMenuFade(): Animatable<Float, AnimationVector1D> {
     val skip = LocalLowEffects.current
@@ -89,7 +90,6 @@ fun Modifier.menuFade(fade: Animatable<Float, AnimationVector1D>): Modifier = gr
     compositingStrategy = CompositingStrategy.ModulateAlpha
 }
 
-/** Lifts a centred menu about 15 dp above centre, as Steam's larger bottom margin does. */
 fun Modifier.menuPosition(): Modifier = padding(bottom = CentreBottomMargin)
 
 /** At least [MenuMinWidth], as wide as the widest row's content, at most [maxFraction] of the screen. */
@@ -170,6 +170,7 @@ fun MenuRow(
             }
             .background(fill)
             .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .then(if (check == MenuCheck.NONE) Modifier else Modifier.semantics { selected = check == MenuCheck.CHECKED })
             .padding(horizontal = RowPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LabelGap),
