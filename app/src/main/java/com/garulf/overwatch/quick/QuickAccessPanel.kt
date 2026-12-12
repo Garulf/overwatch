@@ -33,9 +33,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -72,6 +75,7 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamFocusEasing
 import com.garulf.overwatch.weather.WeatherKind
 import com.garulf.overwatch.weather.WeatherState
+import kotlinx.coroutines.delay
 
 val QUICK_PANEL_WIDTH = 261.dp
 private val RailWidth = 36.dp
@@ -85,6 +89,7 @@ private const val TAB_ICON_SCALE = 1.1f
 private const val ICON_SCALE_MS = 320
 
 private const val SLIDE_MS = 250
+private const val NOTICE_TICK_MS = 30_000L
 private val SlideEasing = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
 private const val SWITCH_IN_MS = 320
 private const val SWITCH_IN_DELAY_MS = 80
@@ -285,9 +290,10 @@ private fun TabBody(
             )
             when (shown) {
                 QuickTab.NOTIFICATIONS -> {
-                    val openedAt = remember { now() }
-                    LaunchedEffect(Unit) { notifications.onOpened() }
-                    NotificationsTab(notifications.notices, openedAt, notifications.onOpen, onEmptied = notifications.onEmptied)
+                    val shownAt by rememberTicker(now)
+                    val keys = notifications.notices.map { it.key }
+                    LaunchedEffect(keys) { notifications.onOpened() }
+                    NotificationsTab(notifications.notices, shownAt, notifications.onOpen, onEmptied = notifications.onEmptied)
                 }
                 QuickTab.QUICK_SETTINGS -> QuickSettingsTab(lowEffects, onLowEffects, onLaunch)
                 QuickTab.WEATHER -> WeatherTab(weather, now(), onOpenSettings)
@@ -303,6 +309,17 @@ private fun AnimatedContentTransitionScope<QuickTab>.tabSwitch(): ContentTransfo
     val exit = fadeOut(tween(SWITCH_OUT_MS, easing = SwitchOutEasing)) +
         slideOutVertically(tween(SWITCH_OUT_MS, easing = SwitchOutEasing)) { (-direction * SWITCH_OUT_SHIFT * it).toInt() }
     return enter togetherWith exit using null
+}
+
+@Composable
+private fun rememberTicker(now: () -> Long): State<Long> {
+    val currentNow by rememberUpdatedState(now)
+    return produceState(now()) {
+        while (true) {
+            delay(NOTICE_TICK_MS)
+            value = currentNow()
+        }
+    }
 }
 
 private class NotificationsBody(

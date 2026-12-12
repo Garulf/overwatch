@@ -174,6 +174,55 @@ class NotificationsTabTest {
         assertEquals(2, opened)
     }
 
+    @Test
+    fun arrivalsWhileShowingAreMarkedSeen() {
+        var opened = 0
+        var notices by mutableStateOf(listOf(notice("a", "First made-up")))
+        compose.setContent {
+            OverwatchTheme { panel(notices, now = { NOW }, onOpened = { opened++ }) }
+        }
+        compose.waitForIdle()
+        assertEquals(1, opened)
+
+        compose.runOnIdle { notices = notices.map { it.copy(firstSeenAt = NOW) } }
+        compose.waitForIdle()
+        assertEquals(1, opened)
+
+        compose.runOnIdle { notices = listOf(notice("b", "Second made-up")) + notices }
+        compose.waitForIdle()
+        assertEquals(2, opened)
+    }
+
+    @Test
+    fun timesAndNewDotAgeWhileShowing() {
+        var clock = NOW
+        compose.setContent {
+            OverwatchTheme { panel(listOf(notice("a", "Aging made-up", firstSeenAt = NOW - 590_000)), now = { clock }) }
+        }
+        compose.onNodeWithText("5 MIN AGO").assertExists()
+        assertEquals(1, compose.onAllNodesWithTag(NEW_DOT_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+
+        clock = NOW + 60_000
+        compose.mainClock.advanceTimeBy(31_000)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("6 MIN AGO").assertExists()
+        assertEquals(0, compose.onAllNodesWithTag(NEW_DOT_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun panel(notices: List<Notice>, now: () -> Long, onOpened: () -> Unit = {}) = QuickAccessPanel(
+        initialTab = QuickTab.NOTIFICATIONS,
+        weather = WeatherState(null, null, TemperatureUnit.CELSIUS),
+        lowEffects = false,
+        onLowEffects = {},
+        onOpenSettings = {},
+        onLaunchSettings = {},
+        now = now,
+        notices = notices,
+        onNotificationsOpened = onOpened,
+    )
+
     private fun focusRow(title: String) {
         compose.onNodeWithText(title).requestFocus()
         compose.onNodeWithText(title).assertIsFocused()
