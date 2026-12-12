@@ -35,7 +35,7 @@ class TopBarBadgeTest {
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
     }
 
-    private fun render(badgeCount: Int) = compose.setContent {
+    private fun render(badgeCount: Int, remote: RemoteStatus? = null) = compose.setContent {
         TopBar(
             weather = WeatherState(null, null, TemperatureUnit.CELSIUS),
             network = NetworkKind.WIFI,
@@ -51,7 +51,26 @@ class TopBarBadgeTest {
             profile = null,
             onProfiles = {},
             badgeCount = badgeCount,
+            remote = remote,
         )
+    }
+
+    @Test
+    fun describesReportedRemoteBattery() {
+        render(0, RemoteStatus(true, 78))
+        compose.onNodeWithContentDescription("Remote connected, battery 78%").assertExists()
+    }
+
+    @Test
+    fun missingReadingShowsConnectionOnly() {
+        render(0, RemoteStatus(true))
+        compose.onNodeWithContentDescription("Remote connected").assertExists()
+    }
+
+    @Test
+    fun disconnectedRemoteIsDistinctFromAnUnknownBattery() {
+        render(0, RemoteStatus(false))
+        compose.onNodeWithContentDescription("Remote disconnected").assertExists()
     }
 
     @Test

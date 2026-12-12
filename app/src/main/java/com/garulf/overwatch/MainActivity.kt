@@ -270,9 +270,11 @@ class MainActivity : ComponentActivity() {
             ShellScreen(
                 viewModel = shell,
                 home = { overlayOpen ->
+                    val remote by container.remoteStatus.collectAsStateWithLifecycle(initialValue = null)
                     HomeScreen(
                         viewModel = viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage, openHousehold)),
                         network = container.network,
+                        remote = remote,
                         imageLoader = container.imageLoader,
                         backdropLoader = container.backdropArtLoader,
                         overlayOpen = overlayOpen,

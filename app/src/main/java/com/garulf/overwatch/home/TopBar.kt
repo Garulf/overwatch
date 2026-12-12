@@ -92,6 +92,7 @@ fun TopBar(
     profileFocus: FocusRequester = remember { FocusRequester() },
     focusable: Boolean = true,
     badgeCount: Int = 0,
+    remote: RemoteStatus? = null,
 ) {
     val down = Modifier.focusProperties {
         this.down = downFocus
@@ -117,6 +118,9 @@ fun TopBar(
                 opensMenu
             }
         TopBarItem(onClick = onSearch, modifier = search) { focused -> Glyph(searchIcon, focused, "Search") }
+        if (remote != null) {
+            RemoteIndicator(remote, Modifier.padding(horizontal = ITEM_PADDING).size(GLYPH_SIZE))
+        }
         TopBarItem(onClick = onNotifications, modifier = down.focusRequester(notificationsFocus)) { focused ->
             Box {
                 Glyph(bellIcon, focused, bellDescription(badgeCount), BELL_SIZE)

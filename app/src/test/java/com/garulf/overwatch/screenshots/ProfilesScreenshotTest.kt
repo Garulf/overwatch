@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.home.NetworkKind
+import com.garulf.overwatch.home.RemoteStatus
 import com.garulf.overwatch.home.TopBar
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.AvatarArt
@@ -74,7 +75,16 @@ class ProfilesScreenshotTest {
     @Test
     fun topBarPink() = topBar("profiles-topbar-pink", person(AvatarArt.CITY, AccentColor.PINK, "Test Kid"))
 
-    private fun topBar(name: String, profile: Profile) {
+    @Test
+    fun remoteBattery() = topBar("remote-battery", person(AvatarArt.ORBIT, AccentColor.BLUE, "Owner"), RemoteStatus(true, 74))
+
+    @Test
+    fun remoteLow() = topBar("remote-low", person(AvatarArt.ORBIT, AccentColor.BLUE, "Owner"), RemoteStatus(true, 9))
+
+    @Test
+    fun remoteOffline() = topBar("remote-offline", person(AvatarArt.ORBIT, AccentColor.BLUE, "Owner"), RemoteStatus(false))
+
+    private fun topBar(name: String, profile: Profile, remote: RemoteStatus = RemoteStatus(true)) {
         compose.setContent {
             OverwatchTheme {
                 CompositionLocalProvider(LocalAccent provides profile.accent.color) {
@@ -82,6 +92,7 @@ class ProfilesScreenshotTest {
                         TopBar(
                             weather = WeatherState(null, null, TemperatureUnit.CELSIUS),
                             network = NetworkKind.WIFI,
+                            remote = remote,
                             now = Instant.parse("2026-12-10T20:41:00Z"),
                             searchFocus = FocusRequester(),
                             notificationsFocus = FocusRequester(),

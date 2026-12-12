@@ -119,6 +119,7 @@ fun HomeScreen(
     onOpenProfiles: () -> Unit,
     onShelfReady: () -> Unit = {},
     noticeCount: Int = 0,
+    remote: RemoteStatus? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val networkKind by network.collectAsStateWithLifecycle()
@@ -326,6 +327,7 @@ fun HomeScreen(
             TopBar(
                 weather = state.weather,
                 network = networkKind,
+                remote = remote,
                 now = now,
                 searchFocus = searchFocus,
                 focusable = shelf != null,
