@@ -24,3 +24,8 @@ repos:
         language: system
         pass_filenames: false
         stages: [pre-push]
+  - repo: https://github.com/Garulf/readwright
+    rev: v0.5.0
+    hooks:
+      - id: readwright-check
+        stages: [pre-push]
