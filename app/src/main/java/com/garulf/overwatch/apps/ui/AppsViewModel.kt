@@ -16,7 +16,10 @@ import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.shelf.sortApps
 import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
 import com.garulf.overwatch.ui.TransientMessage
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -24,6 +27,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+const val ORDER_SAVE_DEBOUNCE_MS = 500L
 
 class AppsViewModel(
     apps: Flow<List<LaunchableApp>?>,
@@ -37,7 +42,11 @@ class AppsViewModel(
 ) : ViewModel() {
     private val transientMessage = TransientMessage(viewModelScope)
 
-    val order: StateFlow<AppOrder> = storedOrder.share(AppOrder.A_TO_Z)
+    private val chosenOrder = MutableStateFlow<AppOrder?>(null)
+    private var saveJob: Job? = null
+
+    val order: StateFlow<AppOrder> =
+        combine(storedOrder, chosenOrder) { stored, chosen -> chosen ?: stored }.share(AppOrder.A_TO_Z)
 
     val apps: StateFlow<List<LaunchableApp>?> =
         combine(apps, launchStats, appPrefs, order) { appList, stats, prefs, order ->
@@ -51,7 +60,12 @@ class AppsViewModel(
     val message: StateFlow<String?> = transientMessage.text
 
     fun setOrder(order: AppOrder) {
-        viewModelScope.launch { saveOrder(order) }
+        chosenOrder.value = order
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(ORDER_SAVE_DEBOUNCE_MS)
+            saveOrder(order)
+        }
     }
 
     fun launch(app: LaunchableApp) {

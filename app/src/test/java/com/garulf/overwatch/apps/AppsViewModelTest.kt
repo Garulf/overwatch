@@ -1,6 +1,7 @@
 package com.garulf.overwatch.apps
 
 import com.garulf.overwatch.apps.ui.AppsViewModel
+import com.garulf.overwatch.apps.ui.ORDER_SAVE_DEBOUNCE_MS
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.shelf.AppOrder
@@ -73,9 +74,31 @@ class AppsViewModelTest {
 
         vm.setOrder(AppOrder.MOST_USED)
         runCurrent()
+        assertEquals(AppOrder.MOST_USED, vm.order.value)
+        assertEquals(AppOrder.A_TO_Z, storedOrder.value)
+
+        advanceTimeBy(ORDER_SAVE_DEBOUNCE_MS + 1)
+        runCurrent()
 
         assertEquals(AppOrder.MOST_USED, storedOrder.value)
         assertEquals(AppOrder.MOST_USED, vm.order.value)
+    }
+
+    @Test
+    fun passingOverSeveralOrdersSavesOnlyTheLastOne() = runTest {
+        val saved = mutableListOf<AppOrder>()
+        val vm = subscribed(
+            AppsViewModel(apps, stats, prefs, storedOrder, { saved += it; storedOrder.value = it }, {}, { launchResult }, "owner"),
+        )
+
+        vm.setOrder(AppOrder.MOST_USED)
+        advanceTimeBy(ORDER_SAVE_DEBOUNCE_MS / 2)
+        vm.setOrder(AppOrder.A_TO_Z)
+        advanceTimeBy(ORDER_SAVE_DEBOUNCE_MS + 1)
+        runCurrent()
+
+        assertEquals(listOf(AppOrder.A_TO_Z), saved)
+        assertEquals(AppOrder.A_TO_Z, vm.order.value)
     }
 
     @Test
