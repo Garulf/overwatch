@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,7 +97,7 @@ fun PinPad(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             repeat(PIN_LENGTH) { index -> Dot(filled > index) }
         }
-        Box(Modifier.height(messageSlot), contentAlignment = Alignment.Center) {
+        Box(Modifier.heightIn(min = messageSlot), contentAlignment = Alignment.Center) {
             if (message != null) PinMessage(message)
         }
         Spacer(Modifier.height(4.dp))
@@ -151,7 +152,7 @@ private fun PadButton(label: String, tag: String, modifier: Modifier, onClick: (
 private fun PinMessage(message: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Image(warningIcon, contentDescription = null, modifier = Modifier.size(warningSize))
-        Text(message, color = messageColor, fontSize = 13.5.sp)
+        Text(message, color = messageColor, fontSize = 13.5.sp, modifier = Modifier.weight(1f, fill = false))
     }
 }
 

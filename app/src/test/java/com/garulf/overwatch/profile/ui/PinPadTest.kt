@@ -1,8 +1,11 @@
 package com.garulf.overwatch.profile.ui
 
 import android.app.Application
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -10,8 +13,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,6 +46,22 @@ class PinPadTest {
             compose.onRoot().performKeyInput { pressKey(key) }
             compose.waitForIdle()
         }
+    }
+
+    @Test
+    fun aLongMessageInANarrowPadWrapsAboveTheKeys() {
+        compose.setContent {
+            OverwatchTheme {
+                PinPad(
+                    "Enter Test Person's PIN", 0, "Too many tries. Try again in 30 s.", true, {}, {},
+                    Modifier.width(150.dp),
+                )
+            }
+        }
+        compose.waitForIdle()
+        val message = compose.onNodeWithText("Too many tries. Try again in 30 s.").getBoundsInRoot()
+        val firstKey = compose.onNodeWithTag("pin:1").getBoundsInRoot()
+        assertTrue("message $message overlaps key $firstKey", message.bottom <= firstKey.top)
     }
 
     @Test

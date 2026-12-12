@@ -23,7 +23,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Names are checked by their drawn pixels, so a name hidden by opacity would fail. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
@@ -58,7 +57,6 @@ class ProfilePickerLookTest {
         }
     }
 
-    /** The brightest pixel of the drawn name stands in for its text colour. */
     private fun brightestNamePixel(profile: Profile): Color {
         val name = compose.onNodeWithTag(profileNameTag(profile.id), useUnmergedTree = true)
         name.assertIsDisplayed()
