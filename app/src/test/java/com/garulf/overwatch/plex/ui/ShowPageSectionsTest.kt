@@ -15,6 +15,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,6 +36,7 @@ import com.garulf.overwatch.plex.play.plexDetail
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.ui.LocalRecomposeProbe
+import com.garulf.overwatch.ui.PAGE_TOP_TAG
 import com.garulf.overwatch.ui.pageSectionTag
 import com.garulf.overwatch.ui.pageTileTag
 import com.garulf.overwatch.ui.split.SPLIT_MAIN_TAG
@@ -129,6 +131,20 @@ class ShowPageSectionsTest {
         assertEquals(12.dp, topOf(pageSectionTag(ABOUT_KEY)))
         press(Key.DirectionUp)
         compose.onNodeWithTag(episodeTag("101")).assertIsFocused()
+    }
+
+    @Test
+    fun aboutAloneIsStillReachable() {
+        library.relatedRows = emptyList()
+        library.onRefreshItem = { ItemRefresh.Ok(plexDetail(show).copy(rich = PlexRichDetail(network = "Apple TV+"))) }
+        render()
+        compose.onNodeWithTag(episodeTag("101")).requestFocus()
+        settle()
+        press(Key.DirectionDown)
+        assertEquals(12.dp, topOf(pageSectionTag(ABOUT_KEY)))
+        compose.onNodeWithTag(episodeTag("101")).assertIsNotFocused()
+        press(Key.DirectionUp)
+        assertEquals(0.dp, topOf(PAGE_TOP_TAG))
     }
 
     @Test

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -86,7 +87,7 @@ sealed interface PageSection {
     val title: String
 }
 
-/** A section with nothing to focus, such as a show's About block; it is revealed with the row under it. */
+/** A section with nothing to focus, such as a show's About block; it is revealed with the row under it, or focused when no row follows. */
 class PageBlock(override val key: String, override val title: String, val content: @Composable () -> Unit) : PageSection
 
 /** A focusable row of tiles that remembers its last tile, also across a page opened from it. */
@@ -172,16 +173,17 @@ fun PageBody(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     firstRowUp: FocusRequester? = playFocus,
+    backEnabled: Boolean = true,
     top: @Composable (heroHeight: Dp) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val lowEffects = LocalLowEffects.current
     val landing = with(LocalDensity.current) { (SECTION_LANDING - SECTION_TOP_GAP).roundToPx() }
     val scroller = remember(listState, scope) { PageScroller(listState, scope) }
-    var inSections by remember { mutableStateOf(false) }
+    var focusedSection by remember { mutableStateOf<String?>(null) }
     val rowSpec = LocalBringIntoViewSpec.current
 
-    BackHandler(enabled = inSections) {
+    BackHandler(enabled = backEnabled && focusedSection != null) {
         scope.launch {
             listState.scrollToItem(0)
             repeat(FOCUS_ATTEMPTS) {
@@ -204,7 +206,7 @@ fun PageBody(
                             .heightIn(min = viewport)
                             .onFocusChanged {
                                 if (it.hasFocus) {
-                                    inSections = false
+                                    focusedSection = null
                                     scroller.toTop(animate = !lowEffects)
                                 }
                             },
@@ -223,8 +225,10 @@ fun PageBody(
                             .padding(top = SECTION_TOP_GAP, bottom = if (last) SECTION_LAST_PADDING else 0.dp)
                             .onFocusChanged {
                                 if (it.hasFocus) {
-                                    inSections = true
+                                    focusedSection = section.key
                                     scroller.toSection(anchor, landing, animate = !lowEffects)
+                                } else if (focusedSection == section.key) {
+                                    focusedSection = null
                                 }
                             },
                     ) {
@@ -232,7 +236,11 @@ fun PageBody(
                         SectionHeader(section.title)
                         CompositionLocalProvider(LocalBringIntoViewSpec provides rowSpec) {
                             when (section) {
-                                is PageBlock -> Box(Modifier.padding(top = SECTION_HEADER_GAP)) { section.content() }
+                                is PageBlock -> Box(
+                                    Modifier
+                                        .padding(top = SECTION_HEADER_GAP)
+                                        .then(if (rowFollows(sections, index)) Modifier else Modifier.focusable()),
+                                ) { section.content() }
                                 is PageRow<*> -> SectionRow(
                                     section,
                                     restore,
@@ -252,6 +260,8 @@ private fun anchorOf(sections: List<PageSection>, index: Int): Int {
     while (anchor > 0 && sections[anchor - 1] is PageBlock) anchor--
     return anchor
 }
+
+private fun rowFollows(sections: List<PageSection>, index: Int) = sections.drop(index + 1).any { it is PageRow<*> }
 
 private fun firstRowIndex(sections: List<PageSection>) = sections.indexOfFirst { it is PageRow<*> }
 

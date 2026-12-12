@@ -84,7 +84,7 @@ fun GamePage(
             val hostId = state.hostId
             val sections = remember(state.sections, hostId, imageLoader) { state.sections.map { it.toPageRow(hostId, imageLoader, onOpenPage) } }
             val rows = remember(state.store, state.tagNames) { gameDetailRows(state.store, state.tagNames) }
-            PageBody(sections, playFocus, restore) { heroHeight ->
+            PageBody(sections, playFocus, restore, backEnabled = !state.waking && !state.showProperties) { heroHeight ->
                 Column {
                     PageHero(
                         art = art.hero,
