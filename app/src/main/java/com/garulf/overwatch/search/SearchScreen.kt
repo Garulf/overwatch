@@ -262,7 +262,6 @@ private val SearchResult.typeIcon: ImageVector
         is SearchResult.Video -> MenuItem.YOUTUBE.icon
     }
 
-/** The result's landscape art, or its name on the card colour when there is none. */
 @Composable
 private fun ResultArt(result: SearchResult, hostId: String, imageLoader: ImageLoader) {
     when (result) {

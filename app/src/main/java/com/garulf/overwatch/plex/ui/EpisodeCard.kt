@@ -105,7 +105,6 @@ fun EpisodeCard(
     }
 }
 
-/** Steam's "new" banner: bold uppercase on blue, centred on the top edge. */
 @Composable
 private fun NewBanner(modifier: Modifier) {
     Box(

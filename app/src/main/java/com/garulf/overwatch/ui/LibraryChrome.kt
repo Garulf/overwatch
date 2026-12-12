@@ -58,7 +58,6 @@ private const val TAB_EXIT_SHIFT = 0.1f
 private val TabEnterEasing = CubicBezierEasing(0f, 0f, 0.1f, 1f)
 private val TabExitEasing = CubicBezierEasing(0.6f, 0f, 1f, 1f)
 
-/** Steam's library background: an ellipse from near black in the top-left corner out to `#0E141B`. */
 fun Modifier.libraryBackground(): Modifier = drawWithCache {
     val glow = Brush.radialGradient(listOf(BackgroundCorner, OverwatchColors.Deep), center = Offset.Zero, radius = size.height)
     val stretch = BACKGROUND_WIDTH_RADIUS * size.width / size.height
@@ -143,7 +142,6 @@ private fun tabTransition(forward: Boolean): ContentTransform {
     return ContentTransform(enter, exit, sizeTransform = SizeTransform(clip = false))
 }
 
-/** Steam's grid section header: thin uppercase text and a faint line fading out to the right. */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -165,7 +163,6 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** A muted status line under the pill row (sync notes, errors). */
 @Composable
 fun LibraryNote(text: String, modifier: Modifier = Modifier) {
     Text(

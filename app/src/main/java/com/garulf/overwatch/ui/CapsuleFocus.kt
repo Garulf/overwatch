@@ -76,7 +76,6 @@ val LibraryCapsule = CapsuleLook(
     extras = true,
 )
 
-/** Steam's search result tile: a 1.03 scale and a shadow, nothing else. */
 val SearchTile = CapsuleLook(
     focusedScale = 1.03f,
     scaleInMs = 600,
@@ -146,7 +145,6 @@ fun rememberCapsuleFocus(focused: Boolean, look: CapsuleLook = LibraryCapsule): 
     return state
 }
 
-/** The capsule's focus scale, applied in its layer from the centre. */
 fun Modifier.capsuleScale(state: CapsuleFocusState): Modifier = graphicsLayer {
     val scale = state.scale.value
     scaleX = scale

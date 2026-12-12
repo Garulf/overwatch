@@ -51,7 +51,6 @@ fun hostStripText(state: HostState, hostName: String?, titleOf: (String) -> Stri
     return "$name$SEPARATOR$status"
 }
 
-/** The host's compact status at the right end of the Games pill row: a dot, a short line and, while it sleeps, Wake PC. */
 @Composable
 fun HostStrip(
     state: HostState,
