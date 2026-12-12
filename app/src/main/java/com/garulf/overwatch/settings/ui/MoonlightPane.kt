@@ -3,7 +3,6 @@ package com.garulf.overwatch.settings.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,7 +28,6 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.gamestream.PairingState
 import com.garulf.overwatch.gamestream.displayName
-import com.garulf.overwatch.ui.RowDescription
 import com.garulf.overwatch.ui.RowLabel
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -98,7 +96,7 @@ internal fun pinPrompt(hostName: String) =
     "Enter this PIN on $hostName, on Moonshine's Clients page or in its pairing notification."
 
 internal fun forgetPrompt(hostName: String) =
-    "Forget the pairing with $hostName on this TV? Also remove Overwatch from Moonshine's Clients page."
+    "This TV forgets its pairing with $hostName. Also remove Overwatch from Moonshine's Clients page."
 
 private enum class FocusTarget { PAIR, FORGET }
 

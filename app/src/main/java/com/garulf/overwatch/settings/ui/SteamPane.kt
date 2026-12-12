@@ -28,7 +28,7 @@ private const val TAG = "SteamPane"
 private const val INVALID_KEY = "A Steam Web API key is 32 letters and numbers."
 private const val INVALID_STEAM_ID = "A SteamID64 is 17 digits starting with 7656119."
 private const val KEY_HELP = "Get a key at steamcommunity.com/dev/apikey"
-private const val REMOVE_KEY_PROMPT = "Remove the Steam key from this TV?"
+private const val REMOVE_KEY_PROMPT = "The saved key is deleted from this TV. You can add it again later."
 
 data class SteamActions(
     val status: Flow<SteamStatus>,
@@ -174,7 +174,7 @@ internal fun SteamIntegration(actions: SteamActions) {
     if (keySet) SettingRow(title = "Remove key", onClick = { confirmingRemove = true })
     if (confirmingRemove) {
         ConfirmDialog(
-            title = "Remove API key?",
+            title = "Remove Steam key?",
             prompt = REMOVE_KEY_PROMPT,
             confirmLabel = "Remove",
             onConfirm = {

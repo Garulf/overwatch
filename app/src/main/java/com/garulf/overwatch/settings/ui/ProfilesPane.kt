@@ -321,7 +321,7 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
     if (confirmRemovePin) {
         ConfirmDialog(
             title = "Remove PIN?",
-            prompt = "Remove ${profile.name}'s PIN?",
+            prompt = "${profile.name}'s profile will open without a PIN.",
             confirmLabel = "Remove",
             onConfirm = {
                 confirmRemovePin = false
@@ -337,8 +337,7 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
     if (confirmRemove) {
         ConfirmDialog(
             title = "Remove ${profile.name}?",
-            prompt = "Remove ${profile.name}? Their shelf, pins and links on this TV are deleted. " +
-                "Their accounts in other apps are untouched.",
+            prompt = "Their shelf, pins and links on this TV are deleted. Their accounts in other apps are untouched.",
             confirmLabel = "Remove",
             onConfirm = {
                 confirmRemove = false

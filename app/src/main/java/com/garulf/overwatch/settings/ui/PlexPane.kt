@@ -214,7 +214,7 @@ private fun LinkQr() {
 private fun SignOutConfirm(onConfirm: () -> Unit, onCancel: () -> Unit) {
     ConfirmDialog(
         title = "Sign out of Plex?",
-        prompt = "Sign out of Plex on this TV?",
+        prompt = "This TV forgets the Plex account and clears the Plex lists it saved. You can sign in again later.",
         confirmLabel = "Sign out",
         onConfirm = onConfirm,
         onCancel = onCancel,

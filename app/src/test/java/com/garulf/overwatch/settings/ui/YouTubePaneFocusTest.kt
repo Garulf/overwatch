@@ -66,7 +66,7 @@ class YouTubePaneFocusTest {
         render()
         compose.onNodeWithText("Test Channel One").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Remove Test Channel One from this TV?").assertExists()
+        compose.onNodeWithText("Test Channel One is taken off the channel list for this profile.").assertExists()
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
         assertEquals(emptyList<ChannelId>(), removed)

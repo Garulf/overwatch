@@ -177,7 +177,7 @@ class ProfilesPaneTest {
         render(actions())
         compose.onNodeWithText("Test Kid").performClick()
         compose.onNodeWithText("Remove Test Kid").performClick()
-        waitForText("Remove Test Kid? Their shelf, pins and links on this TV are deleted. Their accounts in other apps are untouched.")
+        waitForText("Their shelf, pins and links on this TV are deleted. Their accounts in other apps are untouched.")
         assertTrue(removed.isEmpty())
         compose.onNodeWithText("Remove").performClick()
         compose.waitUntil(5_000) { removed == listOf("p00000002") }
