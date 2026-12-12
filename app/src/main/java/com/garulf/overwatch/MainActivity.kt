@@ -23,6 +23,7 @@ import com.garulf.overwatch.power.PowerController
 import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.QuickAccessPanel
 import com.garulf.overwatch.shell.MenuItem
+import com.garulf.overwatch.shell.NoticeToastHost
 import com.garulf.overwatch.notify.NOTICE_GONE_MESSAGE
 import com.garulf.overwatch.notify.Notice
 import com.garulf.overwatch.notify.NoticeTarget
@@ -291,6 +292,14 @@ class MainActivity : ComponentActivity() {
                     )
                 },
                 power = { PowerMenu(powerController, onClose = { shell.dispatch(ShellEvent.Back) }) },
+                noticeToast = { screenToastShowing ->
+                    NoticeToastHost(
+                        arrivals = container.notificationCenter.arrivals,
+                        enabled = true,
+                        screenToastShowing = screenToastShowing || message != null,
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                },
                 page = { page -> PageHost(profile, page) },
                 library = { kind, overlayOpen ->
                     LibraryScreen(

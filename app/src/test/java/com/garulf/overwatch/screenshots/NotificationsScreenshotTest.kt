@@ -1,6 +1,9 @@
 package com.garulf.overwatch.screenshots
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -12,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
@@ -19,6 +24,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.home.NetworkKind
+import com.garulf.overwatch.home.ToastBar
+import com.garulf.overwatch.home.ToastContent
 import com.garulf.overwatch.home.TopBar
 import com.garulf.overwatch.notify.Notice
 import com.garulf.overwatch.notify.NoticeFamily
@@ -107,6 +114,28 @@ class NotificationsScreenshotTest {
         capture("notifications-bell-badge")
     }
 
+    @Test
+    fun noticeToast() {
+        leaveTouchMode()
+        compose.setContent {
+            OverwatchTheme {
+                Box(Modifier.fillMaxSize()) {
+                    StandInPage()
+                    ToastBar(
+                        ToastContent(
+                            body = "Are we still on for the board game night on Friday? I can bring snacks.",
+                            title = "Sam Example",
+                            icon = madeUpIcon(),
+                        ),
+                        Modifier.align(Alignment.BottomEnd),
+                    )
+                }
+            }
+        }
+        settle()
+        capture("notifications-toast")
+    }
+
     private fun press(key: Key) {
         compose.onRoot().performKeyInput { pressKey(key) }
         settle()
@@ -137,6 +166,15 @@ private fun StandInPage() {
             .fillMaxSize()
             .background(Brush.linearGradient(listOf(Color(0xFF3B6E9C), Color(0xFF1B2838), Color(0xFF9C6A3B)))),
     )
+}
+
+private fun madeUpIcon(): ImageBitmap {
+    val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    canvas.drawColor(android.graphics.Color.rgb(0x2E, 0x8B, 0x57))
+    val paint = Paint().apply { color = android.graphics.Color.WHITE; isAntiAlias = true }
+    canvas.drawCircle(48f, 48f, 26f, paint)
+    return bitmap.asImageBitmap()
 }
 
 private val madeUpNotices = listOf(
