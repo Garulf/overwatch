@@ -65,7 +65,7 @@ import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.notify.NotificationAccess
 import com.garulf.overwatch.notify.hostNoticeId
-import com.garulf.overwatch.notify.hostNotices
+import com.garulf.overwatch.notify.hostTransitionEvent
 import com.garulf.overwatch.notify.packageNotices
 import com.garulf.overwatch.notify.NotificationCenter
 import com.garulf.overwatch.notify.SystemNoticeActions
@@ -550,7 +550,14 @@ class AppContainer(val context: Context) {
             clock = System::currentTimeMillis,
             scope = applicationScope,
             io = Dispatchers.IO,
+            onPollChange = ::postHostChange,
         )
+    }
+
+    private fun postHostChange(previous: HostState, current: HostState) {
+        val config = gameHost.config.value
+        val name = config?.displayName()?.takeIf { it.isNotBlank() } ?: "Your PC"
+        hostTransitionEvent(previous, current, name, hostNoticeId(config))?.let(notificationCenter::post)
     }
 
     val pairingFlow by lazy {
@@ -704,13 +711,6 @@ class AppContainer(val context: Context) {
     private fun postOwnEvents() {
         applicationScope.launch {
             packageNotices(appRepository.packageEvents, ::launchableAppLabel).collect { notificationCenter.post(it) }
-        }
-        applicationScope.launch {
-            hostNotices(
-                state = gameHost.state,
-                hostName = { gameHost.config.value?.displayName()?.takeIf { it.isNotBlank() } ?: "Your PC" },
-                hostId = { hostNoticeId(gameHost.config.value) },
-            ).collect { notificationCenter.post(it) }
         }
     }
 

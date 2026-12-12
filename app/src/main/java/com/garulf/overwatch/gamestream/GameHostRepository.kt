@@ -83,6 +83,7 @@ class GameHostRepository(
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
     private val pollMs: Long = 10_000,
+    private val onPollChange: (previous: HostState, current: HostState) -> Unit = { _, _ -> },
 ) : GameHost {
     override val config: StateFlow<GameHostConfig?> = config.stateIn(scope, SharingStarted.Eagerly, null)
 
@@ -361,8 +362,13 @@ class GameHostRepository(
     }
 
     private suspend fun pollLoop() {
+        var baseline: HostState? = null
         while (true) {
-            logFailures("Host poll failed") { check() }
+            logFailures("Host poll failed") {
+                val result = check()
+                baseline?.takeIf { it != result }?.let { onPollChange(it, result) }
+                baseline = result
+            }
             delay(pollMs)
         }
     }

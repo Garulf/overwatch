@@ -7,13 +7,14 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OwnEventSourcesTest {
     private val awake = HostState.Awake(ServerInfo("pc", "host-1", "7.1", 47984, null, true, null), paired = true)
 
-    private suspend fun hostEvents(vararg states: HostState) =
-        hostNotices(flowOf(*states), hostName = { "Made-up PC" }, hostId = { "host-1" }).toList()
+    private fun change(previous: HostState, current: HostState) =
+        hostTransitionEvent(previous, current, hostName = "Made-up PC", hostId = "host-1")
 
     @Test
     fun installedAppPostsAppInstalledWithLabel() = runTest {
@@ -42,27 +43,26 @@ class OwnEventSourcesTest {
     }
 
     @Test
-    fun hostAsleepToAwakePostsOnline() = runTest {
+    fun hostAsleepOrWakingToAwakePostsOnline() {
         val expected = OwnEvent(NoticeFamily.GAME_HOST, "host-1", "Made-up PC is online", "Ready to stream.", NoticeTarget.Games)
 
-        assertEquals(listOf(expected), hostEvents(HostState.Asleep, awake))
-        assertEquals(listOf(expected), hostEvents(HostState.Asleep, HostState.Waking, awake))
+        assertEquals(expected, change(HostState.Asleep, awake))
+        assertEquals(expected, change(HostState.Waking, awake))
     }
 
     @Test
-    fun hostAwakeToAsleepPostsOffline() = runTest {
+    fun hostAwakeToAsleepPostsOffline() {
         val expected = OwnEvent(NoticeFamily.GAME_HOST, "host-1", "Made-up PC is offline", null, NoticeTarget.Games)
 
-        assertEquals(listOf(expected), hostEvents(awake, HostState.Asleep))
-        assertEquals(listOf(expected), hostEvents(awake, HostState.Checking, HostState.Asleep))
+        assertEquals(expected, change(awake, HostState.Asleep))
     }
 
     @Test
-    fun firstStateAndCheckingPostNothing() = runTest {
-        assertEquals(emptyList<OwnEvent>(), hostEvents(awake))
-        assertEquals(emptyList<OwnEvent>(), hostEvents(HostState.Checking, awake))
-        assertEquals(emptyList<OwnEvent>(), hostEvents(HostState.Asleep, HostState.Checking, HostState.Asleep))
-        assertEquals(emptyList<OwnEvent>(), hostEvents(HostState.Asleep, HostState.NotSetUp, awake))
-        assertEquals(emptyList<OwnEvent>(), hostEvents(awake, HostState.Waking))
+    fun otherChangesPostNothing() {
+        assertNull(change(HostState.Checking, awake))
+        assertNull(change(HostState.Checking, HostState.Asleep))
+        assertNull(change(HostState.NotSetUp, awake))
+        assertNull(change(awake, HostState.Waking))
+        assertNull(change(awake, HostState.Checking))
     }
 }
