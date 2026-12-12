@@ -151,6 +151,7 @@ class SettingsScreenshotTest {
         show(SettingsCategory.INTEGRATIONS, actions = youtube(null, code))
         press("YouTube")
         press("Google account")
+        focusRow("Cancel")
         capture("settings-youtube-signin-code")
     }
 
@@ -159,7 +160,8 @@ class SettingsScreenshotTest {
         val account = YouTubeAccount("unused", "Test Channel", lastSync, lastSync)
         show(SettingsCategory.INTEGRATIONS, actions = youtube(account, YouTubeSignInState.Idle))
         press("YouTube")
-        focusRow("Google account")
+        focusRow("Test Channel Two")
+        focusRow("Sync now")
         capture("settings-youtube-pane")
     }
 
