@@ -141,39 +141,37 @@ private fun BoxScope.LogoOverlay(appId: Int, logo: SteamArt, title: String, imag
     }
 }
 
-/**
- * No Steam art: the host's portrait over a darkened copy of itself that fills the tile. The copy is decoded
- * at a few pixels and stretched, so the blur costs one tiny bitmap rather than a per-frame filter.
- */
 @Composable
 internal fun BoxScope.BlurredPortraitArt(entry: GameEntry, hostId: String, imageLoader: ImageLoader) {
-    HostPortrait(entry, hostId, imageLoader, Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 60.dp))
-    GameHeroTitle(entry.title)
-}
-
-@Composable
-internal fun HostPortrait(entry: GameEntry, hostId: String, imageLoader: ImageLoader, portrait: Modifier) {
-    Box(Modifier.fillMaxSize().background(GameCardColor))
-    entry.hostApp?.let { app ->
-        val art = remember(hostId, app.appId) { HostAppArt(hostId, app.appId) }
-        val context = LocalContext.current
-        val tiny = remember(art) { ImageRequest.Builder(context).data(art).size(Size(BLUR_SOURCE_PX, BLUR_SOURCE_PX)).build() }
-        AsyncImage(
-            model = tiny,
-            contentDescription = null,
-            imageLoader = imageLoader,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)))
+    val art = entry.hostApp?.let { HostAppArt(hostId, it.appId) }
+    HostBackdrop(art, imageLoader)
+    if (art != null) {
         AsyncImage(
             model = art,
             contentDescription = entry.title,
             imageLoader = imageLoader,
             contentScale = ContentScale.Fit,
-            modifier = portrait,
+            modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 60.dp),
         )
     }
+    GameHeroTitle(entry.title)
+}
+
+/** Stretch a tiny decode to blur the backdrop without a per-frame filter. */
+@Composable
+internal fun HostBackdrop(art: HostAppArt?, imageLoader: ImageLoader) {
+    Box(Modifier.fillMaxSize().background(GameCardColor))
+    if (art == null) return
+    val context = LocalContext.current
+    val tiny = remember(context, art) { ImageRequest.Builder(context).data(art).size(Size(BLUR_SOURCE_PX, BLUR_SOURCE_PX)).build() }
+    AsyncImage(
+        model = tiny,
+        contentDescription = null,
+        imageLoader = imageLoader,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize(),
+    )
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)))
 }
 
 @Composable

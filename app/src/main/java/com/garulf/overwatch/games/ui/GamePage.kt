@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +29,7 @@ import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.play.GAME_CHOICES_TITLE
+import com.garulf.overwatch.gamestream.HostAppArt
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamArt
@@ -86,7 +86,7 @@ fun GamePage(
             GameTabs(state, entry, imageLoader, modals.mainFocus, restore, onOpenPage, currentTime, maxHeight) {
                 val appId = entry.artAppId
                 if (appId == null && entry.hostApp != null) {
-                    HostHero(entry, hostId.orEmpty(), imageLoader, heroModifier)
+                    HostHero(entry.title, hostId?.let { HostAppArt(it, entry.hostApp.appId) }, imageLoader, heroModifier)
                 } else {
                     PageHero(
                         art = remember(appId) { appId?.let { SteamArt(it, SteamArtKind.HERO) } },
@@ -117,17 +117,14 @@ fun GamePage(
 private val HostShade = Brush.horizontalGradient(listOf(OverwatchColors.Deep, Color.Transparent))
 
 @Composable
-private fun HostHero(entry: GameEntry, hostId: String, imageLoader: ImageLoader, modifier: Modifier) {
+private fun HostHero(title: String, art: HostAppArt?, imageLoader: ImageLoader, modifier: Modifier) {
     Box(modifier.fillMaxWidth()) {
-        HostPortrait(
-            entry, hostId, imageLoader,
-            Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.34f).fillMaxHeight().padding(vertical = 16.dp),
-        )
+        HostBackdrop(art, imageLoader)
         Box(Modifier.fillMaxSize().background(HostShade))
-        Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.66f).padding(start = PAGE_EDGE)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = PAGE_EDGE, vertical = 16.dp)) {
             Text("MOONLIGHT", color = OverwatchColors.AccentLight, fontSize = 12.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
             Text(
-                entry.title,
+                title,
                 color = Color.White,
                 fontSize = 44.sp,
                 fontWeight = FontWeight.ExtraBold,

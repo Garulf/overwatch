@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -202,6 +203,8 @@ class GamePageBackTest {
         val desktop = HostApp("42", "Desktop", true)
         render(FakeHost(awake, initialApps = listOf(tf2App, desktop)), key = "hostapp:desktop")
         compose.waitUntil(5000) { viewModel.state.value.sections.isNotEmpty() }
+        compose.onNodeWithText("Desktop").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Desktop").assertDoesNotExist()
         compose.onNodeWithText("Moonlight session").assertIsDisplayed()
         compose.onNodeWithText("Supported by app").assertIsDisplayed()
         compose.onNodeWithTag(PAGE_MORE_TAG).assertDoesNotExist()
