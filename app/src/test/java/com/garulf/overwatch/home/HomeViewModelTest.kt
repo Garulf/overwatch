@@ -142,6 +142,56 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun appsRowFollowsStatsAndPrefs() = runTest {
+        val vm = viewModel()
+        backgroundScope.launch(Dispatchers.Main) { vm.appsRow.collect {} }
+        runCurrent()
+        assertEquals(listOf(plex, termux), vm.appsRow.value)
+
+        stats.value = listOf(LaunchStat("owner", termux.itemKey, 10L, 4), LaunchStat("owner", plex.itemKey, 20L, 1))
+        runCurrent()
+        assertEquals(listOf(termux, plex), vm.appsRow.value)
+
+        prefs.value = listOf(AppPref("owner", plex.packageName, pinned = true, hidden = false, pinOrder = 0))
+        runCurrent()
+        assertEquals(listOf(plex, termux), vm.appsRow.value)
+
+        prefs.value = prefs.value + AppPref("owner", termux.packageName, pinned = false, hidden = true, pinOrder = 0)
+        runCurrent()
+        assertEquals(listOf(plex), vm.appsRow.value)
+    }
+
+    @Test
+    fun appsRowIsEmptyWhileAppsLoad() = runTest {
+        apps.value = null
+        val vm = viewModel()
+        backgroundScope.launch(Dispatchers.Main) { vm.appsRow.collect {} }
+        runCurrent()
+        assertEquals(emptyList<LaunchableApp>(), vm.appsRow.value)
+    }
+
+    @Test
+    fun openAppLaunchesIt() = runTest {
+        val vm = subscribed(viewModel())
+        var started = 0
+        vm.openApp(termux) { started++ }
+        runCurrent()
+        assertEquals(1, launched)
+        assertEquals(1, started)
+    }
+
+    @Test
+    fun openAppNotFoundShowsMessage() = runTest {
+        launchResult = LaunchResult.NotFound
+        val vm = subscribed(viewModel())
+        var started = 0
+        vm.openApp(termux) { started++ }
+        runCurrent()
+        assertEquals(0, started)
+        assertEquals(APP_NOT_INSTALLED_MESSAGE, vm.state.value.message)
+    }
+
+    @Test
     fun onStartedRunsOnlyWhenTheAppStarts() = runTest {
         val vm = subscribed(viewModel())
         val entry = ShelfEntry(termux, lastLaunchedAt = null, pinned = false)

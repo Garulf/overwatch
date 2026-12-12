@@ -25,6 +25,7 @@ import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.shelf.VideoShelfEntry
 import com.garulf.overwatch.shelf.formatMediaStat
+import com.garulf.overwatch.shelf.homeAppsRow
 import com.garulf.overwatch.shelf.formatVideoStat
 import com.garulf.overwatch.shelf.videoShelfEntries
 import com.garulf.overwatch.youtube.YouTubeVideo
@@ -220,6 +221,13 @@ class HomeViewModel(
         }.flowOn(computeDispatcher)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), LOADING_BAND)
 
+    val appsRow: StateFlow<List<LaunchableApp>> =
+        combine(apps, launchStats, appPrefs) { appList, stats, prefs -> homeAppsRow(appList.orEmpty(), stats, prefs) }
+            .flowOn(computeDispatcher)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), emptyList())
+
+    fun openApp(app: LaunchableApp, onStarted: () -> Unit = {}) = launch(app, onStarted)
+
     fun open(target: BandTarget, onStarted: () -> Unit = {}) {
         when (target) {
             is BandTarget.Open -> openPage(target.page)
@@ -230,7 +238,7 @@ class HomeViewModel(
 
     fun open(item: ShelfItem, onStarted: () -> Unit = {}) {
         when (item) {
-            is ShelfEntry -> launch(item, onStarted)
+            is ShelfEntry -> launch(item.app, onStarted)
             is MediaShelfEntry -> openPage(Page.Details(item.item.ratingKey))
             is GameShelfEntry -> openPage(Page.Game(item.entry.key))
             is VideoShelfEntry -> play(item.video, onStarted)
@@ -252,9 +260,9 @@ class HomeViewModel(
         }
     }
 
-    private fun launch(entry: ShelfEntry, onStarted: () -> Unit) {
+    private fun launch(app: LaunchableApp, onStarted: () -> Unit) {
         viewModelScope.launch {
-            when (launchApp(entry.app)) {
+            when (launchApp(app)) {
                 LaunchResult.Started -> onStarted()
                 LaunchResult.NotFound -> message.show(APP_NOT_INSTALLED_MESSAGE)
             }
