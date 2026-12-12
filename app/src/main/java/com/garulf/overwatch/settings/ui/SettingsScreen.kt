@@ -274,7 +274,7 @@ private fun CategoryItem(
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(
-            Modifier.graphicsLayer {
+            Modifier.fillMaxWidth().graphicsLayer {
                 scaleX = scale
                 scaleY = scale
                 transformOrigin = CategoryScaleOrigin

@@ -25,10 +25,6 @@ private const val ENTER_SHIFT = 0.12f
 private val ExitEasing = CubicBezierEasing(0.6f, 0f, 1f, 1f)
 private val EnterEasing = CubicBezierEasing(0f, 0f, 0.1f, 1f)
 
-/**
- * Steam's settings page change: the old pane fades out, then the new one fades in while sliding
- * 12% of its height from the direction of travel. [shown] lags the selection by the 80 ms exit.
- */
 @Stable
 internal class PageChange(initial: SettingsCategory, private val scope: CoroutineScope) {
     var shown by mutableStateOf(initial)
@@ -37,7 +33,11 @@ internal class PageChange(initial: SettingsCategory, private val scope: Coroutin
     val shift = Animatable(0f)
 
     suspend fun run(target: SettingsCategory, instant: Boolean) {
-        if (shown == target) return
+        if (shown == target) {
+            alpha.snapTo(1f)
+            shift.snapTo(0f)
+            return
+        }
         if (instant) return finish(target)
         val down = target.ordinal > shown.ordinal
         alpha.animateTo(0f, tween(EXIT_MS, easing = ExitEasing))
@@ -49,7 +49,6 @@ internal class PageChange(initial: SettingsCategory, private val scope: Coroutin
         }
     }
 
-    /** Shows [target] at once, cutting short a change in progress. */
     fun finish(target: SettingsCategory) {
         shown = target
         scope.launch {
