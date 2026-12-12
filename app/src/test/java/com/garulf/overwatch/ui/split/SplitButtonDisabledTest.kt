@@ -1,5 +1,10 @@
 package com.garulf.overwatch.ui.split
 
+import com.garulf.overwatch.ui.footer.footerGlyphTag
+import com.garulf.overwatch.ui.footer.WithFooter
+import com.garulf.overwatch.ui.footer.FooterButton
+import androidx.compose.ui.test.requestFocus
+import android.view.View
 import android.app.Application
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -75,5 +80,30 @@ class SplitButtonDisabledTest {
         compose.waitForIdle()
         compose.onNodeWithText("Play from").assertDoesNotExist()
         assertEquals(0, parentBacks)
+    }
+
+    private fun renderWithFooter(enabled: Boolean) {
+        val decor = compose.activity.window.decorView
+        val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
+        attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
+        compose.setContent {
+            WithFooter { SplitButton(ui(enabled), onPlay = { plays++ }, modals = rememberSplitModalState()) }
+        }
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).requestFocus()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun theFocusedPlayButtonNamesItsActionInTheFooter() {
+        renderWithFooter(enabled = true)
+        compose.onNodeWithText("WAKING TESTHOST...").assertExists()
+        compose.onNodeWithText("SELECT").assertDoesNotExist()
+    }
+
+    @Test
+    fun aDisabledPlayButtonOffersNoOkHint() {
+        renderWithFooter(enabled = false)
+        compose.onNodeWithTag(footerGlyphTag(FooterButton.Ok)).assertDoesNotExist()
+        compose.onNodeWithText("BACK").assertExists()
     }
 }

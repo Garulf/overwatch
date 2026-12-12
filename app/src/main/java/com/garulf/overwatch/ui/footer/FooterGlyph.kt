@@ -14,14 +14,17 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private val GlyphHeight = 18.75.dp
+
+/** In dp, not sp: the glyph box is a fixed 18.75 dp, so a larger system font scale must not push "OK" out of it. */
+private val OkTextHeight = 7.dp
 private val HoldRingGap = 1.5.dp
 private val HoldRingStroke = 1.dp
 private val InkStroke = 1.5.dp
@@ -49,7 +52,8 @@ fun FooterGlyph(button: FooterButton, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         if (button == FooterButton.Ok || button == FooterButton.HoldOk) {
-            Text("OK", color = GlyphInk, fontSize = 7.sp, lineHeight = 7.sp, fontWeight = FontWeight.Bold)
+            val okSize = with(LocalDensity.current) { OkTextHeight.toSp() }
+            Text("OK", color = GlyphInk, fontSize = okSize, lineHeight = okSize, fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -1,5 +1,11 @@
 package com.garulf.overwatch.apps
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.onNodeWithTag
+import com.garulf.overwatch.ui.footer.footerGlyphTag
+import com.garulf.overwatch.ui.footer.FooterButton
+import com.garulf.overwatch.ui.footer.WithFooter
 import android.app.Application
 import android.view.View
 import androidx.compose.ui.input.key.Key
@@ -62,7 +68,7 @@ class AppsScreenFocusTest {
             profileId = "owner",
         )
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
-        compose.setContent { OverwatchTheme { AppsScreen(viewModel, loader, overlayOpen = false, onOpenMenu = {}) } }
+        compose.setContent { OverwatchTheme { WithFooter { AppsScreen(viewModel, loader, overlayOpen = false, onOpenMenu = {}) } } }
         compose.waitForIdle()
     }
 
@@ -91,5 +97,21 @@ class AppsScreenFocusTest {
         press(Key.DirectionUp)
         compose.onNodeWithText("MOST USED").assertIsFocused()
         assertEquals(AppOrder.MOST_USED, viewModel.order.value)
+    }
+
+    @Test
+    fun onlyAnAppTileOffersHoldOkOptions() {
+        render()
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))[0].requestFocus()
+        compose.waitForIdle()
+        compose.onNodeWithText("SEARCH").assertExists()
+        compose.onNodeWithText("LAUNCH").assertExists()
+        compose.onNodeWithText("OPTIONS").assertExists()
+        compose.onNodeWithTag(footerGlyphTag(FooterButton.HoldOk)).assertExists()
+
+        compose.onNodeWithText("MOST USED").requestFocus()
+        compose.waitForIdle()
+        compose.onNodeWithText("OPTIONS").assertDoesNotExist()
+        compose.onNodeWithText("SELECT").assertExists()
     }
 }

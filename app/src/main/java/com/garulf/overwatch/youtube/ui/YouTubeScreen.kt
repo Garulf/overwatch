@@ -186,7 +186,7 @@ private fun Uploads(
                             onClick = { restorePoint.id = key; viewModel.play(card.video) },
                             onFocused = { lastFocusedKey = key },
                             modifier = Modifier
-                                .footerHints(FooterHint.ok("Open"))
+                                .footerHints(FooterHint.ok("Play"))
                                 .then(if (active && key == target) Modifier.focusRequester(restoreFocus) else Modifier)
                                 .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
                                 .onPreviewKeyEvent { consumeLeft(it, openMenu.takeIf { isFirstColumn(index, grid.columns) }) },
