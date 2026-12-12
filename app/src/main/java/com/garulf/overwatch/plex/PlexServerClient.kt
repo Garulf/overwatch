@@ -22,11 +22,15 @@ interface PlexServerApi {
     suspend fun sessions(): List<PlexSession>
     suspend fun setWatched(ratingKey: String, watched: Boolean)
     suspend fun selectStreams(partId: Long, audioStreamId: Long?, subtitleStreamId: Long?)
+    suspend fun relatedHubs(ratingKey: String, count: Int = RELATED_COUNT): List<PlexHub>
+    suspend fun hubItems(key: String): List<PlexItem>
+    suspend fun sectionFiltered(sectionKey: String, filter: String, kind: PlexKind): List<PlexItem>
 }
 
 internal const val RECENT_EPISODES_PAGE_SIZE = 100
 internal const val RECENT_MOVIES_PAGE_SIZE = 40
 internal const val UNWATCHED_PAGE_SIZE = 60
+internal const val FILTERED_PAGE_SIZE = 24
 private const val LIBRARY_IDENTIFIER = "com.plexapp.plugins.library"
 
 class PlexServerClient(
@@ -111,6 +115,40 @@ class PlexServerClient(
             subtitleStreamId?.let { put("subtitleStreamID", it.toString()) }
         }
         execute(request("library/parts/$partId", query).put(EMPTY), allowNotFound = false)
+    }
+
+    override suspend fun relatedHubs(ratingKey: String, count: Int): List<PlexHub> {
+        val query = mapOf("count" to count.toString())
+        val body = fetchOrNull("hubs/metadata/$ratingKey/related", query)
+            ?: fetchOrNull("library/metadata/$ratingKey/related", query)
+            ?: return emptyList()
+        return parsing { parseHubs(body) }
+    }
+
+    override suspend fun hubItems(key: String): List<PlexItem> {
+        val url = sameServerUrl(key) ?: return emptyList()
+        val body = execute(headers().applyTo(Request.Builder().url(url), token), allowNotFound = true) ?: return emptyList()
+        return parsing { parsePlexItems(body) }
+    }
+
+    override suspend fun sectionFiltered(sectionKey: String, filter: String, kind: PlexKind): List<PlexItem> {
+        val name = filter.substringBefore('=')
+        val value = filter.substringAfter('=', missingDelimiterValue = "")
+        if (name.isBlank() || value.isBlank()) return emptyList()
+        val body = fetch(
+            "library/sections/$sectionKey/all",
+            query = mapOf("type" to kind.typeNumber.toString(), name to value),
+            pageStart = 0,
+            pageSize = FILTERED_PAGE_SIZE,
+        )
+        return parsing { parsePlexItems(body) }
+    }
+
+    /** Hub keys come from the server; only paths on this server may receive the token header. */
+    private fun sameServerUrl(key: String): HttpUrl? {
+        if (!key.startsWith("/") || key.startsWith("//")) return null
+        val url = base.resolve(key) ?: return null
+        return url.takeIf { it.scheme == base.scheme && it.host == base.host && it.port == base.port }
     }
 
     private suspend fun request(

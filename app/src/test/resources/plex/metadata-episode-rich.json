@@ -1,0 +1,10 @@
+{"MediaContainer":{"size":1,"Metadata":[
+{"ratingKey":"302","type":"episode","title":"Second","index":2,"parentIndex":1,"parentRatingKey":"211","grandparentRatingKey":"201","grandparentTitle":"Delta Show","duration":2700000,"librarySectionID":2,
+"summary":"The second episode.","contentRating":"TV-MA","originallyAvailableAt":"2010-01-24",
+"rating":7.9,"ratingImage":"imdb://image.rating",
+"Director":[{"id":401,"filter":"director=401","tag":"Cleo Park"}],
+"Writer":[{"id":402,"filter":"writer=402","tag":"Dev Rao"}],
+"Role":[{"id":403,"filter":"actor=403","tag":"Guest Star","role":"Visitor"}],
+"Media":[{"id":502,"videoResolution":"1080","Part":[{"id":602,"Stream":[
+{"id":20,"streamType":1,"codec":"hevc","colorTrc":"arib-std-b67","displayTitle":"1080p HLG (HEVC Main 10)"},
+{"id":21,"streamType":2,"displayTitle":"English (EAC3 5.1)"}]}]}]}]}}

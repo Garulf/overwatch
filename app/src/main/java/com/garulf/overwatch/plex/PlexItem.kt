@@ -49,6 +49,32 @@ data class PlexDetail(
     val versionCount: Int,
     val onDeck: PlexItem?,
     val clearLogo: String? = null,
+    val rich: PlexRichDetail? = null,
+)
+
+data class PlexTag(val id: String?, val name: String)
+
+data class PlexPerson(val id: String?, val name: String, val role: String?, val thumb: String?)
+
+enum class RatingSource { IMDB, ROTTEN_TOMATOES, TMDB }
+
+data class PlexRating(val source: RatingSource, val critic: Boolean, val value: Double)
+
+/** The details call's extra metadata: what the page shows below and beside the summary. */
+data class PlexRichDetail(
+    val tagline: String? = null,
+    val studio: String? = null,
+    val network: String? = null,
+    val contentRating: String? = null,
+    val releaseDate: String? = null,
+    val genres: List<String> = emptyList(),
+    val collection: PlexTag? = null,
+    val cast: List<PlexPerson> = emptyList(),
+    val directors: List<PlexPerson> = emptyList(),
+    val writers: List<PlexPerson> = emptyList(),
+    val ratings: List<PlexRating> = emptyList(),
+    val video: String? = null,
+    val audio: String? = null,
 )
 
 data class PlexSection(val key: String, val kind: PlexKind, val title: String)

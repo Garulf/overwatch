@@ -1,0 +1,18 @@
+{"MediaContainer":{"size":1,"Metadata":[
+{"ratingKey":"58683","type":"movie","title":"Zoolander","year":2001,"summary":"Clueless but good-looking male model Derek Zoolander is brainwashed to kill the prime minister.","duration":5400000,"librarySectionID":1,
+"tagline":"3% Body Fat. 1% Brain Activity.","studio":"Paramount Pictures","contentRating":"PG-13","originallyAvailableAt":"2001-09-28","originalTitle":"Zoolander","primaryExtraKey":"/library/metadata/1073",
+"rating":6.4,"ratingImage":"rottentomatoes://image.rating.ripe","audienceRating":7.8,"audienceRatingImage":"rottentomatoes://image.rating.upright",
+"Rating":[{"image":"imdb://image.rating","value":6.5,"type":"audience"},{"image":"rottentomatoes://image.rating.ripe","value":6.4,"type":"critic"},{"image":"rottentomatoes://image.rating.upright","value":7.8,"type":"audience"},{"image":"themoviedb://image.rating","value":6.2,"type":"audience"}],
+"Genre":[{"id":1,"filter":"genre=1","tag":"Comedy"}],
+"Country":[{"id":2,"filter":"country=2","tag":"United States of America"},{"id":3,"filter":"country=3","tag":"Germany"}],
+"Collection":[{"id":44,"filter":"collection=44","tag":"Zoolander"}],
+"Director":[{"id":252,"filter":"director=252","tag":"Ben Stiller","tagKey":"5d7768265af944001f1f6d17","thumb":"https://metadata-static.plex.tv/people/ben.jpg"}],
+"Writer":[{"id":253,"filter":"writer=253","tag":"Drake Sather"},{"id":254,"filter":"writer=254","tag":"Ben Stiller"}],
+"Role":[{"id":252,"filter":"actor=252","tag":"Ben Stiller","role":"Derek Zoolander","tagKey":"5d7768265af944001f1f6d17","thumb":"https://metadata-static.plex.tv/people/ben.jpg"},{"id":255,"filter":"actor=255","tag":"Owen Wilson","role":"Hansel","thumb":"https://metadata-static.plex.tv/people/owen.jpg"},{"id":256,"filter":"actor=256","tag":"Christine Taylor","role":"Matilda Jeffries"}],
+"UltraBlurColors":{"topLeft":"3f2a1c","topRight":"6b4a2e","bottomLeft":"1c140e","bottomRight":"2e2018"},
+"Image":[{"alt":"Zoolander","type":"clearLogo","url":"/library/metadata/58683/clearLogo/1"}],
+"Media":[{"id":501,"videoResolution":"4k","videoCodec":"hevc","audioCodec":"truehd","Part":[{"id":601,"Stream":[
+{"id":10,"streamType":1,"codec":"hevc","colorTrc":"smpte2084","DOVIPresent":true,"DOVIProfile":8,"displayTitle":"4K DoVi/HDR10 (HEVC Main 10)"},
+{"id":11,"streamType":2,"displayTitle":"English (TrueHD 7.1)","selected":true},
+{"id":12,"streamType":2,"displayTitle":"French (AC3 5.1)"},
+{"id":13,"streamType":3,"displayTitle":"English (SRT)"}]}]}]}]}}

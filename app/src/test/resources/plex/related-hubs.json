@@ -1,0 +1,5 @@
+{"MediaContainer":{"size":2,"Hub":[
+{"hubIdentifier":"movie.similar","title":"Related Movies","type":"movie","context":"hub.movie.similar","style":"shelf","size":2,"more":false,"key":"/library/metadata/58683/similar","hubKey":"/library/metadata/146,37",
+"Metadata":[{"ratingKey":"146","type":"movie","title":"Dodgeball","year":2004,"thumb":"/library/metadata/146/thumb/1"},{"ratingKey":"37","type":"movie","title":"Tropic Thunder","year":2008,"thumb":"/library/metadata/37/thumb/1"}]},
+{"hubIdentifier":"movie.by.actor.or.director.1.252","title":"Top Movies by Ben Stiller","type":"movie","size":3,"more":true,"key":"/library/sections/1/all?director=252&sort=audienceRating:desc","hubKey":"/library/metadata/38,39,40"}
+]}}
