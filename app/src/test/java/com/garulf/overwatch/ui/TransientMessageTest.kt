@@ -107,6 +107,36 @@ class TransientMessageTest {
     }
 
     @Test
+    fun replaceSwapsTheShowingMessageAtOnce() = runTest {
+        val message = TransientMessage(this, durationMs = 1_000)
+        message.show("Switched to A")
+        runCurrent()
+        advanceTimeBy(300)
+        message.replace("Switched to B")
+        runCurrent()
+        assertEquals("Switched to B", message.text.value)
+        advanceTimeBy(999)
+        assertEquals("Switched to B", message.text.value)
+        advanceTimeBy(2)
+        assertNull(message.text.value)
+    }
+
+    @Test
+    fun replaceDropsWaitingMessages() = runTest {
+        val message = TransientMessage(this, durationMs = 1_000)
+        val shown = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            message.text.filterNotNull().collect { shown += it }
+        }
+        message.show("first")
+        runCurrent()
+        message.show("waiting")
+        message.replace("newest")
+        advanceUntilIdle()
+        assertEquals(listOf("first", "newest"), shown)
+    }
+
+    @Test
     fun toastsLastFiveSecondsByDefault() = runTest {
         val message = TransientMessage(this)
         message.show("hello")

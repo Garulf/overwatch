@@ -24,6 +24,13 @@ class TransientMessage(private val scope: CoroutineScope, private val durationMs
         if (worker?.isActive != true) worker = scope.launch { drain() }
     }
 
+    fun replace(message: String) {
+        waiting.clear()
+        worker?.cancel()
+        waiting.addLast(message)
+        worker = scope.launch { drain() }
+    }
+
     private suspend fun drain() {
         while (waiting.isNotEmpty()) {
             current.value = waiting.removeFirst()

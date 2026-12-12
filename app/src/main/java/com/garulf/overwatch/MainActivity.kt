@@ -201,7 +201,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showSwitched(id: ProfileId) {
         val name = pickerViewModel.profiles.value.firstOrNull { it.id == id }?.name ?: return
-        settingsMessage.show(switchedMessage(name))
+        settingsMessage.replace(switchedMessage(name))
     }
 
     override fun onStart() {
