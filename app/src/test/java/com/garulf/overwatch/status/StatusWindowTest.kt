@@ -24,7 +24,7 @@ class StatusWindowTest {
         window.attach {
             OverwatchTheme {
                 StatusStrip(StatusSettings(enabled = true), emptyList(), VisibleItems(system = setOf(SystemItem.CLOCK)),
-                    NetworkKind.WIFI, null, 0)
+                    SystemReadings(NetworkKind.WIFI))
             }
         }
         val view = window.view

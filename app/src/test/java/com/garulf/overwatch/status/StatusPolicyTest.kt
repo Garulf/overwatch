@@ -59,7 +59,21 @@ class StatusPolicyTest {
     @Test fun configuredOrderKeepsNewItemsAndRemovesDuplicates() {
         val config = settings.copy(indicatorOrder = listOf("alarm"), systemOrder = listOf(SystemItem.CLOCK, SystemItem.CLOCK))
         assertEquals(listOf(alarm, door), config.ordered(listOf(door, alarm)))
-        assertEquals(SystemItem.CLOCK, config.systemItems.first())
-        assertEquals(SystemItem.entries.size, config.systemItems.size)
+        assertEquals(SystemItem.entries.toList(), config.systemItems)
+    }
+
+    @Test fun savedOrderGainsRemoteAndProfileBesideTheirDefaultNeighbours() {
+        val saved = listOf(SystemItem.CLOCK, SystemItem.WEATHER, SystemItem.NETWORK, SystemItem.NOTIFICATIONS)
+        assertEquals(
+            listOf(SystemItem.REMOTE, SystemItem.CLOCK, SystemItem.PROFILE, SystemItem.WEATHER, SystemItem.NETWORK, SystemItem.NOTIFICATIONS),
+            settings.copy(systemOrder = saved).systemItems,
+        )
+    }
+
+    @Test fun defaultOrderMatchesTheTopBar() {
+        assertEquals(
+            listOf(SystemItem.REMOTE, SystemItem.NOTIFICATIONS, SystemItem.NETWORK, SystemItem.WEATHER, SystemItem.CLOCK, SystemItem.PROFILE),
+            settings.systemItems,
+        )
     }
 }

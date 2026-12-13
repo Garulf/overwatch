@@ -18,9 +18,12 @@ import android.provider.Settings
 import android.util.Log
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.garulf.overwatch.notify.OverwatchNotificationListener
+import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.settings.SettingsStore
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -33,7 +36,9 @@ class StatusRuntime(
     private val store: SettingsStore,
     val apps: com.garulf.overwatch.apps.AppRepository,
     private val scope: CoroutineScope,
+    profile: Flow<Profile?> = flowOf(null),
 ) {
+    val profile = profile.stateIn(scope, SharingStarted.Eagerly, null)
     val settings = store.settings.map { it.statusBar }
         .stateIn(scope, SharingStarted.Eagerly, StatusSettings())
     val paused = MutableStateFlow(false)

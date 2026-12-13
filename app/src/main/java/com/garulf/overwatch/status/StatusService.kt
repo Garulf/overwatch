@@ -161,11 +161,14 @@ class StatusService : Service() {
         val network by container.network.collectAsState()
         val weather by container.weatherRepository.state.collectAsState()
         val count by container.notificationCenter.unseenCount.collectAsState()
+        val remote by remember { container.accessories.remoteStatus }.collectAsState(null)
+        val profile by runtime.profile.collectAsState()
+        val readings = SystemReadings(network, weather, count, remote, profile)
         CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
             OverwatchTheme {
                 Column {
                     Spacer(Modifier.height((config.screenHeightDp * margin).dp))
-                    StatusStrip(settings, items, shown, network, weather, count, config.screenWidthDp * margin)
+                    StatusStrip(settings, items, shown, readings, config.screenWidthDp * margin)
                 }
             }
         }

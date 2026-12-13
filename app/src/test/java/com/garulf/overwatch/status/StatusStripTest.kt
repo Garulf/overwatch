@@ -8,6 +8,9 @@ import androidx.compose.ui.test.onNodeWithText
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import com.garulf.overwatch.home.RemoteStatus
+import com.garulf.overwatch.profile.OWNER_SEED
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,7 +30,7 @@ class StatusStripTest {
         val count = mutableStateOf(2)
         compose.setContent {
             OverwatchTheme {
-                StatusStrip(StatusSettings(enabled = true), listOf(door, alarm), visible.value, NetworkKind.WIFI, null, count.value)
+                StatusStrip(StatusSettings(enabled = true), listOf(door, alarm), visible.value, SystemReadings(NetworkKind.WIFI, unread = count.value))
             }
         }
         fun doorBounds() = compose.onNodeWithContentDescription("Back door").fetchSemanticsNode().boundsInRoot
@@ -43,5 +46,39 @@ class StatusStripTest {
         compose.runOnIdle { visible.value = all }
         compose.onNodeWithText("9+").assertExists()
         assertEquals(initial, doorBounds())
+    }
+
+    @Test fun showsRemoteAndProfileInTopBarOrder() {
+        val readings = SystemReadings(
+            NetworkKind.WIFI,
+            remote = RemoteStatus(connected = true, batteryPercent = 80),
+            profile = OWNER_SEED.copy(name = "Zed"),
+        )
+        compose.setContent {
+            OverwatchTheme {
+                StatusStrip(StatusSettings(enabled = true), emptyList(), VisibleItems(system = SystemItem.entries.toSet()), readings)
+            }
+        }
+        fun left(node: androidx.compose.ui.test.SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInRoot.left
+        val remote = left(compose.onNodeWithContentDescription("Remote connected, battery 80%"))
+        val bell = left(compose.onNodeWithContentDescription("Notifications"))
+        val avatar = left(compose.onNodeWithText("Z"))
+        assertTrue(remote < bell)
+        assertTrue(bell < avatar)
+    }
+
+    @Test fun neverShownItemsLeaveNoGap() {
+        val readings = SystemReadings(NetworkKind.WIFI, profile = OWNER_SEED)
+        val settings = mutableStateOf(StatusSettings(enabled = true))
+        compose.setContent {
+            OverwatchTheme {
+                StatusStrip(settings.value, emptyList(), VisibleItems(system = SystemItem.entries.toSet() - SystemItem.PROFILE), readings)
+            }
+        }
+        fun bellRight() = compose.onNodeWithContentDescription("Notifications").fetchSemanticsNode().boundsInRoot.right
+        val reserved = bellRight()
+        compose.runOnIdle { settings.value = StatusSettings(enabled = true, visibility = mapOf(SystemItem.PROFILE to Visibility.NEVER)) }
+        compose.waitForIdle()
+        assertTrue(bellRight() > reserved)
     }
 }

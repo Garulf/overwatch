@@ -293,13 +293,18 @@ class AppContainer(val context: Context) {
         defaultUnit = defaultUnitFor(Locale.getDefault()),
     )
 
-    val statusRuntime = com.garulf.overwatch.status.StatusRuntime(context, settingsStore, appRepository, applicationScope)
-
     val secretStore = SecretStore(context.secretsDataStore)
 
     val managedUsers by lazy { ManagedUsers(context) }
 
     val profileSession = ProfileSession(context.profileSessionDataStore, settingsStore.profiles, applicationScope)
+
+    val statusRuntime = com.garulf.overwatch.status.StatusRuntime(
+        context, settingsStore, appRepository, applicationScope,
+        profile = combine(profileSession.active, settingsStore.profiles) { id, profiles ->
+            id?.let { profiles.firstOrNull { it.id == id } ?: com.garulf.overwatch.profile.OWNER_SEED }
+        },
+    )
 
     val screenWatch = ScreenWatch(profileSession::markScreenOff, applicationScope, System::currentTimeMillis)
 

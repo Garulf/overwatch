@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.garulf.overwatch.backup.share.lanIpv4
 import com.garulf.overwatch.home.NetworkKind
+import com.garulf.overwatch.home.RemoteStatus
 import com.garulf.overwatch.status.Indicator
 import com.garulf.overwatch.status.IndicatorOptions
 import com.garulf.overwatch.status.LocalStatusRuntime
@@ -28,6 +29,7 @@ import com.garulf.overwatch.status.StatusRuntime
 import com.garulf.overwatch.status.StatusSettings
 import com.garulf.overwatch.status.StatusStrip
 import com.garulf.overwatch.status.SystemItem
+import com.garulf.overwatch.status.SystemReadings
 import com.garulf.overwatch.status.Visibility
 import com.garulf.overwatch.status.VisibleItems
 
@@ -40,6 +42,7 @@ internal fun StatusBarPane(actions: SettingsActions) {
     val error by runtime.error.collectAsStateWithLifecycle()
     val access by actions.notifications.access.collectAsStateWithLifecycle()
     val items by runtime.indicators.collectAsStateWithLifecycle()
+    val profile by runtime.profile.collectAsStateWithLifecycle()
     val context = LocalContext.current
     Column(Modifier.padding(horizontal = PaneSidePadding)) {
         SectionHeader("Status bar")
@@ -65,7 +68,7 @@ internal fun StatusBarPane(actions: SettingsActions) {
         Column(Modifier.background(Brush.horizontalGradient(listOf(Color(0xff152738), Color(0xff986346), Color(0xff427699))))) {
             StatusStrip(
                 config, sample, VisibleItems(sample.mapTo(mutableSetOf()) { it.id }, SystemItem.entries.toSet()),
-                NetworkKind.WIFI, null, 3,
+                SystemReadings(NetworkKind.WIFI, unread = 3, remote = RemoteStatus(connected = true, batteryPercent = 80), profile = profile),
             )
         }
     }

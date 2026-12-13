@@ -53,6 +53,7 @@ import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ui.AvatarTile
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.weather.CurrentWeather
 import com.garulf.overwatch.weather.WeatherState
 import com.garulf.overwatch.weather.weatherKind
 import java.time.Instant
@@ -68,6 +69,7 @@ private val ITEM_PADDING = 7.5.dp
 internal val OVERSCAN_END_INSET = 12.dp
 private val GLYPH_SIZE = 18.dp
 private val BELL_SIZE = 13.5.dp
+private val NETWORK_SIZE = 13.5.dp
 private val AVATAR_SIZE = 24.dp
 private const val BACKDROP_MS = 200
 private val BackdropColor = Color.Black.copy(alpha = 0.5f)
@@ -128,18 +130,49 @@ fun TopBar(
             }
         }
         TopBarItem(onClick = onNotifications, modifier = down.focusRequester(notificationsFocus)) { focused ->
-            Box {
-                Glyph(bellIcon, focused, bellDescription(badgeCount), BELL_SIZE)
-                if (badgeCount > 0) NoticeBadge(badgeCount, Modifier.align(Alignment.TopEnd))
-            }
+            BellGlyph(badgeCount, focused)
         }
-        Box(Modifier.fillMaxHeight().padding(horizontal = ITEM_PADDING), contentAlignment = Alignment.Center) {
-            Glyph(networkIcon(network), focused = false, size = 13.5.dp)
-        }
+        TopBarSlot { NetworkGlyph(network) }
         WeatherItem(weather, onWeather, down.focusRequester(weatherFocus))
-        Clock(now, Modifier.padding(end = if (profile == null) ITEM_PADDING else 0.dp))
+        Clock(now, Modifier.padding(end = clockEndPadding(last = profile == null)))
         if (profile != null) Avatar(profile, onProfiles, down.focusRequester(profileFocus))
     }
+}
+
+internal fun clockEndPadding(last: Boolean): Dp = if (last) ITEM_PADDING else 0.dp
+
+@Composable
+internal fun BellGlyph(count: Int, focused: Boolean) {
+    Box {
+        Glyph(bellIcon, focused, bellDescription(count), BELL_SIZE)
+        if (count > 0) NoticeBadge(count, Modifier.align(Alignment.TopEnd))
+    }
+}
+
+@Composable
+internal fun NetworkGlyph(kind: NetworkKind) {
+    Glyph(networkIcon(kind), focused = false, size = NETWORK_SIZE)
+}
+
+@Composable
+internal fun RowScope.WeatherReading(current: CurrentWeather, focused: Boolean) {
+    WeatherGlyph(
+        weatherKind(current.code),
+        current.isDay,
+        Modifier.size(GLYPH_SIZE),
+        colorFilter = if (focused) focusedTint else null,
+    )
+    Text(
+        text = "${current.temperature.roundToInt()}°",
+        color = contentColor(focused),
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+    )
+}
+
+@Composable
+internal fun ProfileAvatar(profile: Profile) {
+    AvatarTile(profile, AVATAR_SIZE, shape = RectangleShape)
 }
 
 private fun bellDescription(count: Int) = if (count > 0) "Notifications, $count new" else "Notifications"
@@ -185,18 +218,7 @@ private fun WeatherItem(weather: WeatherState, onClick: () -> Unit, modifier: Mo
             Text("Set location", color = contentColor(focused), fontSize = 11.sp, fontWeight = FontWeight.Medium)
         }
         forecast != null -> TopBarItem(onClick = onClick, modifier = modifier) { focused ->
-            WeatherGlyph(
-                weatherKind(forecast.current.code),
-                forecast.current.isDay,
-                Modifier.size(GLYPH_SIZE),
-                colorFilter = if (focused) focusedTint else null,
-            )
-            Text(
-                text = "${forecast.current.temperature.roundToInt()}°",
-                color = contentColor(focused),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-            )
+            WeatherReading(forecast.current, focused)
         }
     }
 }
@@ -207,7 +229,7 @@ private fun Avatar(profile: Profile, onClick: () -> Unit, modifier: Modifier) {
         onClick = onClick,
         modifier = modifier.semantics { contentDescription = "Profile: ${profile.name}" },
     ) {
-        AvatarTile(profile, AVATAR_SIZE, shape = RectangleShape)
+        ProfileAvatar(profile)
     }
 }
 
@@ -216,18 +238,24 @@ private fun contentColor(focused: Boolean): Color = if (focused) FocusedContent 
 @Composable
 private fun TopBarItem(onClick: () -> Unit, modifier: Modifier, content: @Composable RowScope.(focused: Boolean) -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    Row(
-        modifier = modifier
-            .fillMaxHeight()
+    TopBarSlot(
+        modifier
             .onFocusChanged { focused = it.isFocused }
             .background(if (focused) Color.White else Color.Transparent)
-            .clickable(interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = ITEM_PADDING),
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+            .clickable(interactionSource = null, indication = null, onClick = onClick),
     ) {
         content(focused)
     }
+}
+
+@Composable
+internal fun TopBarSlot(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = modifier.fillMaxHeight().padding(horizontal = ITEM_PADDING),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 }
 
 @Composable

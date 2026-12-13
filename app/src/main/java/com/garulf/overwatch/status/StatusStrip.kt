@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -34,67 +33,78 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.R
+import com.garulf.overwatch.home.BellGlyph
 import com.garulf.overwatch.home.Clock
+import com.garulf.overwatch.home.NetworkGlyph
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.home.OVERSCAN_END_INSET
+import com.garulf.overwatch.home.ProfileAvatar
+import com.garulf.overwatch.home.RemoteIndicator
+import com.garulf.overwatch.home.RemoteStatus
 import com.garulf.overwatch.home.TOP_BAR_HEIGHT
-import com.garulf.overwatch.home.WeatherGlyph
+import com.garulf.overwatch.home.TopBarSlot
+import com.garulf.overwatch.home.WeatherReading
 import com.garulf.overwatch.home.bellIcon
+import com.garulf.overwatch.home.clockEndPadding
 import com.garulf.overwatch.home.fill
-import com.garulf.overwatch.home.networkIcon
 import com.garulf.overwatch.home.rememberMinuteTick
+import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.weather.WeatherState
-import com.garulf.overwatch.weather.weatherKind
-import kotlin.math.roundToInt
+
+data class SystemReadings(
+    val network: NetworkKind,
+    val weather: WeatherState? = null,
+    val unread: Int = 0,
+    val remote: RemoteStatus? = null,
+    val profile: Profile? = null,
+)
 
 @Composable
 internal fun StatusStrip(
     settings: StatusSettings,
     items: List<Indicator>,
     visible: VisibleItems,
-    network: NetworkKind,
-    weather: WeatherState?,
-    unread: Int,
+    readings: SystemReadings,
     inset: Float = 0f,
 ) {
-    val system = if (weather?.forecast == null) visible.system - SystemItem.WEATHER else visible.system
+    val current = readings.weather?.forecast?.current
+    val system = if (current == null) visible.system - SystemItem.WEATHER else visible.system
     val any = system.isNotEmpty() || visible.indicators.isNotEmpty()
     val opacity by animateFloatAsState(if (any) settings.opacity / 100f else 0f, tween(200))
+    val slots = settings.systemItems.filter { settings.canShow(it, readings) }
     Row(
         Modifier.fillMaxWidth().height(TOP_BAR_HEIGHT)
             .background(Color(0xFF080F17).copy(alpha = opacity))
-            .padding(horizontal = inset.dp + OVERSCAN_END_INSET),
+            .padding(start = inset.dp, end = inset.dp + OVERSCAN_END_INSET),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.End,
     ) {
         IndicatorRow(settings, items, visible.indicators, Modifier.weight(1f))
-        if (items.isNotEmpty()) {
-            Box(Modifier.fade(visible.indicators.isNotEmpty() && system.isNotEmpty())
-                .padding(horizontal = 5.dp).width(1.dp).height(13.dp).background(Color.White.copy(alpha = 0.35f)))
-        }
-        settings.systemItems.forEach { item ->
+        slots.forEachIndexed { index, item ->
             key(item) {
-                Box(Modifier.fade(item in system).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
-                    when (item) {
-                        SystemItem.NETWORK -> Image(networkIcon(network), null, Modifier.size(16.dp))
-                        SystemItem.CLOCK -> Box(Modifier.width(60.dp), contentAlignment = Alignment.CenterEnd) {
-                            Clock(rememberMinuteTick().value)
-                        }
-                        SystemItem.NOTIFICATIONS -> Row(Modifier.width(34.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Image(bellIcon, null, Modifier.size(15.dp))
-                            if (unread > 0) Label(if (unread > 9) "9+" else unread.toString())
-                        }
-                        SystemItem.WEATHER -> Row(Modifier.width(52.dp), verticalAlignment = Alignment.CenterVertically) {
-                            weather?.forecast?.current?.let {
-                                WeatherGlyph(weatherKind(it.code), it.isDay, Modifier.size(17.dp))
-                                Label("${it.temperature.roundToInt()}°")
-                            }
-                        }
-                    }
+                val shown = Modifier.fade(item in system)
+                when (item) {
+                    SystemItem.REMOTE -> TopBarSlot(shown) { readings.remote?.let { RemoteIndicator(it, focused = false) } }
+                    SystemItem.NOTIFICATIONS -> TopBarSlot(shown) { BellGlyph(readings.unread, focused = false) }
+                    SystemItem.NETWORK -> TopBarSlot(shown) { NetworkGlyph(readings.network) }
+                    SystemItem.WEATHER -> TopBarSlot(shown) { current?.let { WeatherReading(it, focused = false) } }
+                    SystemItem.CLOCK -> Clock(
+                        rememberMinuteTick().value,
+                        shown.padding(end = clockEndPadding(last = index == slots.lastIndex)),
+                    )
+                    SystemItem.PROFILE -> TopBarSlot(shown) { readings.profile?.let { ProfileAvatar(it) } }
                 }
             }
         }
     }
+}
+
+private fun StatusSettings.canShow(item: SystemItem, readings: SystemReadings): Boolean = when {
+    visibility[item] == Visibility.NEVER -> false
+    item == SystemItem.WEATHER -> readings.weather?.forecast != null
+    item == SystemItem.REMOTE -> readings.remote != null
+    item == SystemItem.PROFILE -> readings.profile != null
+    else -> true
 }
 
 @Composable

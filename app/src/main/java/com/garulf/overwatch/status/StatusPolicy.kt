@@ -9,7 +9,17 @@ enum class Visibility(val label: String) {
 }
 
 enum class SystemItem(val label: String) {
-    NOTIFICATIONS("Notifications"), NETWORK("Network"), WEATHER("Weather"), CLOCK("Clock"),
+    REMOTE("Remote"), NOTIFICATIONS("Notifications"), NETWORK("Network"), WEATHER("Weather"), CLOCK("Clock"), PROFILE("Profile"),
+}
+
+internal fun withNewItems(saved: List<SystemItem>): List<SystemItem> {
+    val order = saved.distinct().toMutableList()
+    SystemItem.entries.forEachIndexed { index, item ->
+        if (item in order) return@forEachIndexed
+        val before = SystemItem.entries.take(index).lastOrNull { it in order }
+        order.add(before?.let { order.indexOf(it) + 1 } ?: 0, item)
+    }
+    return order
 }
 
 @Serializable
@@ -30,7 +40,7 @@ data class StatusSettings(
     val indicatorOrder: List<String> = emptyList(),
     val overrides: Map<String, IndicatorOptions> = emptyMap(),
 ) {
-    val systemItems get() = (systemOrder + SystemItem.entries).distinct()
+    val systemItems get() = withNewItems(systemOrder)
 
     fun normalized() = copy(
         opacity = opacity.coerceIn(0, 100),
