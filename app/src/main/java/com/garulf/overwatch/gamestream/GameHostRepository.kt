@@ -69,6 +69,9 @@ interface GameHost {
     suspend fun forgetApps()
 
     suspend fun appArt(hostId: String, appId: String): ByteArray?
+
+    /** Ends the app running on the paired host, then rechecks it. False when there is no pairing or the host refused. */
+    suspend fun stopGame(): Boolean
 }
 
 class GameHostRepository(
@@ -265,6 +268,14 @@ class GameHostRepository(
                 null
             }
         }
+    }
+
+    override suspend fun stopGame(): Boolean {
+        val host = source.first() ?: return false
+        val paired = pairing.first() ?: return false
+        val stopped = api.cancel(host, paired)
+        check()
+        return stopped
     }
 
     override suspend fun forgetApps() {

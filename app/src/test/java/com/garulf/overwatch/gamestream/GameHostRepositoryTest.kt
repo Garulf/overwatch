@@ -57,6 +57,8 @@ class GameHostRepositoryTest {
         val infoPairings = mutableListOf<Pairing?>()
         var appListCalls = 0
         val assetCalls = mutableListOf<String>()
+        val cancels = mutableListOf<Pairing>()
+        var cancelResult = true
         val calls get() = infoPairings.size + appListCalls + assetCalls.size
 
         override suspend fun serverInfo(host: GameHostConfig, pairing: Pairing?): ServerInfo {
@@ -83,6 +85,11 @@ class GameHostRepositoryTest {
             httpsWith: Pairing?,
             waitForPin: Boolean,
         ): PairResponse = error("the host status never pairs")
+
+        override suspend fun cancel(host: GameHostConfig, pairing: Pairing): Boolean {
+            cancels += pairing
+            return cancelResult
+        }
     }
 
     private class Sends : DatagramSender {
@@ -207,6 +214,32 @@ class GameHostRepositoryTest {
         assertTrue(s.repo.state.value is HostState.Awake)
         s.api.infoGate!!.complete(Unit)
         second.await()
+    }
+
+    @Test
+    fun stopGameCancelsOnThePairedHostThenRechecks() = runTest {
+        val s = setup(paired = true)
+        s.api.onInfo = { info(currentGame = if (s.api.cancels.isEmpty()) "7" else null) }
+        assertEquals("7", (s.repo.check() as HostState.Awake).info.currentGame)
+        assertTrue(s.repo.stopGame())
+        assertEquals(listOf(pairing), s.api.cancels)
+        assertEquals(null, (s.repo.state.value as HostState.Awake).info.currentGame)
+    }
+
+    @Test
+    fun stopGameRefusedByTheHostIsFalse() = runTest {
+        val s = setup(paired = true)
+        s.awake(paired = true)
+        s.api.cancelResult = false
+        assertFalse(s.repo.stopGame())
+    }
+
+    @Test
+    fun stopGameNeedsAPairing() = runTest {
+        val s = setup()
+        s.awake()
+        assertFalse(s.repo.stopGame())
+        assertTrue(s.api.cancels.isEmpty())
     }
 
     @Test

@@ -83,6 +83,7 @@ class GamesFocusTest {
         override fun stopPolling(owner: Any) = Unit
         override suspend fun forgetApps() = Unit
         override suspend fun appArt(hostId: String, appId: String): ByteArray? = null
+        override suspend fun stopGame() = false
     }
 
     private val games = (1..16).map { SteamGame(it, "Game %02d".format(it), playtimeForeverMin = 0, playtime2WeeksMin = 0, lastPlayedAt = null) }

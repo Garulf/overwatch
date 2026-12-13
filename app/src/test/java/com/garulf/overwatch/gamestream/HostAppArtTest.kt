@@ -93,6 +93,7 @@ class HostAppArtTest {
             httpsWith: Pairing?,
             waitForPin: Boolean,
         ): PairResponse = hit()
+        override suspend fun cancel(host: GameHostConfig, pairing: Pairing): Boolean = hit()
     }
 
     @Test

@@ -49,6 +49,8 @@ class FakePairingHost(
 
     override suspend fun appAsset(host: GameHostConfig, pairing: Pairing, appId: String): ByteArray = error("unused")
 
+    override suspend fun cancel(host: GameHostConfig, pairing: Pairing): Boolean = error("unused")
+
     override suspend fun pair(
         host: GameHostConfig,
         params: List<Pair<String, String>>,

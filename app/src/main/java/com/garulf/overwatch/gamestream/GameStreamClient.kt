@@ -27,6 +27,7 @@ import kotlin.coroutines.resumeWithException
 private const val DEVICE_NAME = "Overwatch"
 private const val LIST_READ_SECONDS = 5L
 private const val PIN_READ_SECONDS = 180L
+private const val CANCEL_READ_SECONDS = 15L
 private const val ASSET_TYPE_BOX_ART = "2"
 
 interface GameStreamApi {
@@ -42,6 +43,9 @@ interface GameStreamApi {
         httpsWith: Pairing? = null,
         waitForPin: Boolean = false,
     ): PairResponse
+
+    /** Ends the host's running app, as Moonlight's "Quit session" does. False when the host says it did not. */
+    suspend fun cancel(host: GameHostConfig, pairing: Pairing): Boolean
 }
 
 class GameStreamClient(
@@ -81,6 +85,9 @@ class GameStreamClient(
         )
         return parseBody(clientFor(httpsWith, readSeconds), request, ::parsePair)
     }
+
+    override suspend fun cancel(host: GameHostConfig, pairing: Pairing): Boolean =
+        parseBody(clientFor(pairing, CANCEL_READ_SECONDS), request(host, pairing, "cancel"), ::parseCancel)
 
     private suspend fun request(
         host: GameHostConfig,

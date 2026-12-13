@@ -54,6 +54,7 @@ private class FakeHost(
     override fun stopPolling(owner: Any) = Unit
     override suspend fun forgetApps() = Unit
     override suspend fun appArt(hostId: String, appId: String): ByteArray? = null
+    override suspend fun stopGame() = false
 }
 
 private class RecordingStarter(private val result: Boolean = true) : GameIntentStarter {

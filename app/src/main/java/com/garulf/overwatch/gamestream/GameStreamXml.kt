@@ -60,6 +60,8 @@ fun parsePair(xml: String): PairResponse {
     return PairResponse(paired = fields["paired"] == "1", fields = fields)
 }
 
+fun parseCancel(xml: String): Boolean = parseRoot(xml).fields()["cancel"] == "1"
+
 private fun parseRoot(xml: String): Element {
     val root = try {
         parseSafeXml(xml).documentElement

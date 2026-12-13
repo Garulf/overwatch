@@ -99,6 +99,18 @@ class GameStreamClientTest {
     }
 
     @Test
+    fun cancelGoesToThePinnedHost() = runBlocking {
+        val serverCert = HeldCertificate.Builder().commonName("testhost").build()
+        startTls(serverCert)
+        server.enqueue(MockResponse().setBody("""<root status_code="200"><cancel>1</cancel></root>"""))
+        val pairing = Pairing("11111111-2222-3333-4444-555555555555", serverCert.certificatePem())
+        assertTrue(client().cancel(host(), pairing))
+        val request = server.takeRequest()
+        assertEquals("/cancel", request.requestUrl!!.encodedPath)
+        assertNotNull(request.handshake)
+    }
+
+    @Test
     fun unpinnedServerCertRejected() = runBlocking {
         val serverCert = HeldCertificate.Builder().commonName("testhost").build()
         val other = HeldCertificate.Builder().commonName("testhost").build()

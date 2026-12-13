@@ -83,4 +83,20 @@ class GameStreamXmlTest {
         } catch (_: java.io.IOException) {
         }
     }
+
+    @Test
+    fun cancelReadsWhetherTheHostStopped() {
+        assertTrue(parseCancel("""<root status_code="200"><cancel>1</cancel></root>"""))
+        assertFalse(parseCancel("""<root status_code="200"><cancel>0</cancel></root>"""))
+    }
+
+    @Test
+    fun cancelRefusedByStatusIsAStatusError() {
+        try {
+            parseCancel("""<root status_code="503" status_message="busy"/>""")
+            fail("expected a status error")
+        } catch (e: GameStreamStatusException) {
+            assertEquals(503, e.code)
+        }
+    }
 }

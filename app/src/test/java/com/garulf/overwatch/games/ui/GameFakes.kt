@@ -26,6 +26,7 @@ internal val portalGame = SteamGame(620, "Portal 2", playtimeForeverMin = 60, pl
 internal val tf2App = HostApp("7", "Team Fortress 2", false)
 internal val info = ServerInfo("testhost", "11111111-2222-3333-4444-555555555555", "7.1", 47984, null, true, null)
 internal val awake = HostState.Awake(info, paired = true)
+internal val tf2Running = HostState.Awake(info.copy(currentGame = tf2App.appId), paired = true)
 
 internal class FakeSteam(initial: List<SteamGame>?, initialStatus: SteamStatus = SteamStatus.Ready) : SteamLibrary {
     val owned = MutableStateFlow(initial)
@@ -93,6 +94,18 @@ internal class FakeHost(
     override fun stopPolling(owner: Any) { pollers += "stop" }
     override suspend fun forgetApps() = Unit
     override suspend fun appArt(hostId: String, appId: String): ByteArray? = null
+
+    var stopGate: CompletableDeferred<Unit>? = null
+    var stopFailure: Exception? = null
+    var stopResult = true
+    var stopCalls = 0
+    override suspend fun stopGame(): Boolean {
+        stopCalls++
+        stopGate?.await()
+        stopFailure?.let { throw it }
+        if (stopResult) hostState.value = awake
+        return stopResult
+    }
 }
 
 internal class FakeDefaults : GameDefaultStore {

@@ -39,6 +39,7 @@ private class RecordingHost(initial: GameHostConfig?, val pairingPresent: suspen
     override fun stopPolling(owner: Any) = Unit
     override suspend fun forgetApps() { events += "forgetApps(pairingPresent=${pairingPresent()})" }
     override suspend fun appArt(hostId: String, appId: String): ByteArray? = null
+    override suspend fun stopGame() = false
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
