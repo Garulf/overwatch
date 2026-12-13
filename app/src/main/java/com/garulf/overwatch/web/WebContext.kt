@@ -1,0 +1,20 @@
+package com.garulf.overwatch.web
+
+import com.garulf.overwatch.backup.DecodeResult
+import com.garulf.overwatch.backup.ImportResult
+import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.web.registry.EntryContext
+import kotlinx.coroutines.flow.Flow
+
+class WebContext(
+    val tvName: () -> String,
+    val activeProfile: Flow<ProfileId>,
+    val profiles: Flow<List<Profile>>,
+    val contextFor: (person: ProfileId, client: String) -> EntryContext,
+    val exportBackup: suspend (includeSecrets: Boolean) -> String,
+    val backupFileName: () -> String,
+    val previewBackup: suspend (String) -> DecodeResult,
+    val importBackup: suspend (DecodeResult) -> ImportResult,
+    val ownerPinChanges: Flow<Unit>,
+)

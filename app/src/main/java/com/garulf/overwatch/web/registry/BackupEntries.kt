@@ -53,7 +53,7 @@ private suspend fun <T> attempt(failure: String, block: suspend () -> T): Result
         Result.failure(IllegalStateException(failure))
     }
 
-private fun previewJson(decoded: DecodeResult): JsonObject = when (decoded) {
+internal fun previewJson(decoded: DecodeResult): JsonObject = when (decoded) {
     is DecodeResult.Ok -> {
         val summary = summarize(decoded.backup)
         buildJsonObject {

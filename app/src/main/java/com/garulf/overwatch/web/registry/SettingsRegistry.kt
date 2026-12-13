@@ -21,6 +21,8 @@ class SettingsRegistry(val entries: List<SettingEntry>) {
 
     fun entry(id: String): SettingEntry? = byId[id]
 
+    fun nextRevision(): Long = revision.incrementAndGet()
+
     fun snapshot(ctx: (Scope) -> EntryContext): Flow<RegistrySnapshot> = flow {
         val contexts = Scope.entries.associateWith(ctx)
         val reads = entries.map { entry -> entry.read(contexts.getValue(entry.scope)).distinctUntilChanged().safely(entry.id) }
