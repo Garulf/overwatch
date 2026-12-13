@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.garulf.overwatch.home.MessageBar
-import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.garulf.overwatch.power.OverwatchAdminReceiver
@@ -39,7 +38,6 @@ import com.garulf.overwatch.notify.openUnlistedApp
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.search.SearchScreen
@@ -66,15 +64,8 @@ import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.status.LocalStatusRuntime
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.remember
-import com.garulf.overwatch.apps.setHidden
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
@@ -90,30 +81,12 @@ import androidx.compose.runtime.key
 import com.garulf.overwatch.quick.SETTINGS_UNAVAILABLE_MESSAGE
 import com.garulf.overwatch.quick.launchSettings
 import com.garulf.overwatch.ui.TransientMessage
-import com.garulf.overwatch.settings.ui.BackupActions
-import com.garulf.overwatch.settings.ui.HiddenApp
 import com.garulf.overwatch.backup.share.lanIpv4
-import com.garulf.overwatch.backup.share.shareServiceName
-import com.garulf.overwatch.settings.ui.SettingsActions
-import com.garulf.overwatch.settings.ui.CopyFromTvActions
-import com.garulf.overwatch.settings.ui.ShareActions
-import com.garulf.overwatch.settings.ui.ShareIdentity
-import com.garulf.overwatch.settings.ui.YouTubeActions
-import com.garulf.overwatch.settings.ui.YouTubeAccountActions
-import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 import com.garulf.overwatch.settings.ui.SettingsScreen
-import com.garulf.overwatch.settings.ui.NotificationActions
 import com.garulf.overwatch.settings.ui.SettingsCategory
-import com.garulf.overwatch.settings.ui.PlexActions
-import com.garulf.overwatch.settings.ui.ProfilesActions
-import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
-import com.garulf.overwatch.settings.ui.MoonlightActions
-import com.garulf.overwatch.settings.ui.GridActions
-import com.garulf.overwatch.settings.ui.SteamActions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import com.garulf.overwatch.settings.ui.AndroidProfileActions
 import com.garulf.overwatch.profile.ui.AfterPick
 import com.garulf.overwatch.profile.ui.LocalLockClock
 import com.garulf.overwatch.profile.ui.PickerState
@@ -126,6 +99,7 @@ import com.garulf.overwatch.ui.sound.uiSoundKeys
 import com.garulf.overwatch.ui.LocalProfilePickerOpen
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 class MainActivity : ComponentActivity() {
