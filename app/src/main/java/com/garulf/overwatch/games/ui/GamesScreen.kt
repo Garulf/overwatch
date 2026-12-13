@@ -41,7 +41,12 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.gamestream.HostState
+import com.garulf.overwatch.steam.SteamStatus
+import com.garulf.overwatch.ui.TabPill
 import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.LibraryGame
+import com.garulf.overwatch.games.NativeGame
 import com.garulf.overwatch.games.GameFilter
 import com.garulf.overwatch.ui.RestorePoint
 import com.garulf.overwatch.ui.consumeLeft
@@ -88,12 +93,12 @@ fun GamesScreen(
         if (showsSignedOut(state.games, state.steam, state.host)) {
             SignedOut(onSetUpSteam, onOpenMenu)
         } else {
-            Games(state, viewModel, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
+            Games(state, viewModel, imageLoader, overlayOpen, onOpenMenu, onOpenPage, onSetUpSteam)
         }
     }
 }
 
-private data class GamesTab(val filter: GameFilter, val games: List<GameEntry>)
+private data class GamesTab(val filter: GameFilter, val games: List<LibraryGame>)
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -104,8 +109,11 @@ private fun Games(
     overlayOpen: Boolean,
     onOpenMenu: () -> Unit,
     onOpenPage: (Page) -> Unit,
+    onSetUpSteam: () -> Unit,
 ) {
     val games = state.games.orEmpty()
+    val nativeOnly = state.steam == SteamStatus.NotSetUp && state.host == HostState.NotSetUp &&
+        state.counts.getOrDefault(GameFilter.INSTALLED, 0) > 0 && state.total == state.counts[GameFilter.INSTALLED]
     val restorePoint = rememberSaveable(saver = RestorePoint.Saver) { RestorePoint(null) }
     var lastFocusedKey by remember { mutableStateOf<String?>(null) }
     val restoreFocus = remember { FocusRequester() }
@@ -149,7 +157,7 @@ private fun Games(
                 .focusGroup(),
         ) {
             LibraryTabs(
-                tabs = GameFilter.entries,
+                tabs = if (nativeOnly && state.filter != GameFilter.STREAMS) GameFilter.entries - GameFilter.STREAMS else GameFilter.entries,
                 selected = state.filter,
                 label = { it.label },
                 onSelect = viewModel::setFilter,
@@ -161,7 +169,14 @@ private fun Games(
                         .focusProperties { down = gridEntry }
                 },
             ) {
-                HostStrip(
+                if (nativeOnly) {
+                    TabPill(
+                        label = SET_UP_STEAM_LABEL,
+                        selected = false,
+                        onClick = onSetUpSteam,
+                        modifier = Modifier.testTag(SET_UP_STEAM_TAG).focusProperties { down = gridEntry },
+                    )
+                } else HostStrip(
                     state = state.host,
                     hostName = state.hostName,
                     canWake = state.canWake,
@@ -178,6 +193,9 @@ private fun Games(
                 )
             }
             headerNotes(state.steam, state.total, state.message).forEach { LibraryNote(it) }
+            if (state.filter == GameFilter.INSTALLED && state.games?.isEmpty() == true) {
+                LibraryNote("No Android games available for this profile.")
+            }
             TabContent(
                 state = GamesTab(state.filter, games),
                 key = { it.filter },
@@ -202,10 +220,16 @@ private fun Games(
                             width = grid.itemWidth,
                             hostId = state.hostId,
                             imageLoader = imageLoader,
-                            onClick = { restorePoint.id = game.key; onOpenPage(Page.Game(game.key)) },
+                            onClick = {
+                                restorePoint.id = game.key
+                                when (game) {
+                                    is NativeGame -> viewModel.play(game)
+                                    is GameEntry -> onOpenPage(Page.Game(game.key))
+                                }
+                            },
                             onFocused = { lastFocusedKey = game.key },
                             modifier = Modifier
-                                .footerHints(FooterHint.ok("Open"))
+                                .footerHints(FooterHint.ok(if (game is NativeGame) "Play" else "Open"))
                                 .then(if (active && game.key == target) Modifier.focusRequester(restoreFocus) else Modifier)
                                 .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
                                 .onPreviewKeyEvent { consumeLeft(it, openMenu.takeIf { isFirstColumn(index, grid.columns) }) },

@@ -1,5 +1,6 @@
 package com.garulf.overwatch.games
 
+import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.gamestream.HostApp
 import com.garulf.overwatch.steam.SteamGame
 
@@ -9,15 +10,25 @@ sealed interface StreamTarget {
     data object None : StreamTarget
 }
 
+sealed interface LibraryGame {
+    val key: String
+    val title: String
+}
+
+data class NativeGame(val app: LaunchableApp, val lastPlayedAt: Long? = null) : LibraryGame {
+    override val key get() = app.itemKey
+    override val title get() = app.label
+}
+
 data class GameEntry(
-    val key: String,
-    val title: String,
+    override val key: String,
+    override val title: String,
     val steam: SteamGame?,
     val hostApp: HostApp?,
     val target: StreamTarget,
     /** The Steam app whose store art stands for this game: the owned game, else a matched or pinned id for a host-only app. */
     val artAppId: Int? = steam?.appId,
-)
+) : LibraryGame
 
 val GameEntry.targetApp: HostApp?
     get() = when (val t = target) {

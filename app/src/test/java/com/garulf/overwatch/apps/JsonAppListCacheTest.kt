@@ -12,7 +12,7 @@ class JsonAppListCacheTest {
     val folder = TemporaryFolder()
 
     private val file get() = File(folder.root, "apps.json")
-    private val apps = listOf(LaunchableApp("a", "a.Main", "A", true, 5), LaunchableApp("b", "b.Main", "B", false))
+    private val apps = listOf(LaunchableApp("a", "a.Main", "A", true, 5, isGame = true), LaunchableApp("b", "b.Main", "B", false))
 
     @Test
     fun missingFileReadsAsNull() {
@@ -24,6 +24,12 @@ class JsonAppListCacheTest {
         val cache = JsonAppListCache(file)
         cache.write(apps)
         assertEquals(apps, JsonAppListCache(file).read())
+    }
+
+    @Test
+    fun olderEntriesDefaultToNonGameUntilPackageRefresh() {
+        file.writeText("""[{"packageName":"b","activityName":"b.Main","label":"B","isLeanback":false}]""")
+        assertEquals(listOf(apps.last()), JsonAppListCache(file).read())
     }
 
     @Test

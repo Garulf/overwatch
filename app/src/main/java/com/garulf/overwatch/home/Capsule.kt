@@ -45,6 +45,7 @@ import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.ui.GameCapsuleArt
+import com.garulf.overwatch.games.ui.MoonlightBadge
 import com.garulf.overwatch.games.ui.WideGameArt
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
@@ -122,6 +123,7 @@ fun GameCapsule(
             !style.hero -> GameCapsuleArt(entry, imageLoader, Modifier.fillMaxSize(), hostId)
             else -> WideGameArt(entry, hostId, imageLoader)
         }
+        MoonlightBadge(entry)
         tag?.let { NewTag(it, Modifier.align(Alignment.TopCenter)) }
     }
 }
@@ -253,7 +255,7 @@ private fun CapsuleFrame(
 
 /** An app has no portrait art: its banner (or icon) and label sit centred on the card. */
 @Composable
-private fun PortraitAppArt(app: LaunchableApp, imageLoader: ImageLoader) {
+internal fun PortraitAppArt(app: LaunchableApp, imageLoader: ImageLoader) {
     var bannerFailed by remember(app.packageName) { mutableStateOf(false) }
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),

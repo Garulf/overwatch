@@ -1,5 +1,10 @@
 package com.garulf.overwatch.games
 
+import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.data.AppPref
+import com.garulf.overwatch.data.LaunchStat
+import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
+import com.garulf.overwatch.games.play.STEAM_LINK_PACKAGE
 import com.garulf.overwatch.gamestream.HostApp
 import com.garulf.overwatch.steam.SteamGame
 import org.junit.Assert.assertEquals
@@ -29,6 +34,28 @@ class GameFiltersTest {
     @Test
     fun recentSortedByLastPlayed() {
         assertEquals(listOf("steam:2", "steam:1"), filterGames(games, GameFilter.RECENT).map { it.key })
+    }
+
+    @Test
+    fun localGamesUseProfileVisibilityAndExcludeStreamingClients() {
+        val game = LaunchableApp("doom", "Main", "Doom Eternal", true, isGame = true)
+        val apps = listOf(
+            game, game.copy(packageName = "hidden"), game.copy(packageName = "app", isGame = false),
+            game.copy(packageName = MOONLIGHT_PACKAGE), game.copy(packageName = STEAM_LINK_PACKAGE),
+        )
+        val prefs = listOf(AppPref("owner", "hidden", false, true, 0))
+        val stats = listOf(LaunchStat("owner", game.itemKey, 6000L, 1))
+        val native = nativeGames(apps, prefs, stats)
+        assertEquals(listOf(NativeGame(game, 6000L)), native)
+        val all = libraryGames(games, native)!!
+        assertEquals(5, all.size)
+        assertEquals(setOf("app:doom", "steam:1"), all.filter { it.title == "Doom Eternal" }.map { it.key }.toSet())
+        assertEquals(native, filterGames(all, GameFilter.INSTALLED))
+        assertEquals(listOf("app:doom", "steam:2", "steam:1"), filterGames(all, GameFilter.RECENT, 7000L).map { it.key })
+        assertEquals(2, filterCounts(all, 7000L)[GameFilter.STREAMS])
+        assertEquals(2, filterCounts(all, 15 * 86_400_000L)[GameFilter.RECENT])
+        assertEquals(native, libraryGames(null, native))
+        assertEquals(null, libraryGames(null, emptyList()))
     }
 
     @Test

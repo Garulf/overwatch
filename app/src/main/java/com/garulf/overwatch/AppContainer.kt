@@ -37,6 +37,7 @@ import java.security.SecureRandom
 import com.garulf.overwatch.data.OverwatchDatabase
 import com.garulf.overwatch.games.play.AndroidGameIntentStarter
 import com.garulf.overwatch.games.GameLibrary
+import com.garulf.overwatch.games.nativeGames
 import com.garulf.overwatch.games.RoomArtMatches
 import com.garulf.overwatch.games.play.AndroidPackageCheck
 import com.garulf.overwatch.games.ui.GameViewModel
@@ -869,6 +870,13 @@ class AppContainer(val context: Context) {
             launcher = gameLauncher,
             pairedHostId = pairingStore.pairing.map { it?.hostUniqueId },
             notices = notificationCenter,
+            installed = combine(
+                appRepository.apps,
+                database.appPrefDao().observe(profile.value),
+                database.launchDao().observe(profile.value),
+                ::nativeGames,
+            ),
+            launchApp = { appLauncher.launch(it, profile) },
         )
     }
 

@@ -8,6 +8,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -16,6 +18,11 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
+import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.games.NativeGame
+import com.garulf.overwatch.gamestream.HostApp
+import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.steam.SteamStatus
 import com.garulf.overwatch.games.GameFilter
 import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.play.GameLauncher
@@ -25,6 +32,7 @@ import com.garulf.overwatch.ui.theme.OverwatchTheme
 import java.time.Instant
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -48,13 +56,22 @@ class GamesScreenFocusTest {
         compose.runOnUiThread { viewModel.viewModelScope.cancel() }
     }
 
-    private fun render() {
+    private val played = mutableListOf<String>()
+    private val local = NativeGame(LaunchableApp("local.portal", "Main", "Portal 2", true, isGame = true))
+
+    private fun render(
+        installed: List<NativeGame> = emptyList(),
+        steam: FakeSteam = FakeSteam(listOf(tf2, portalGame)),
+    ) {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
-        val steam = FakeSteam(listOf(tf2, portalGame))
         val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.EPOCH })
-        viewModel = GamesViewModel(ProfileId("owner"), GameLibrary(steam, host), steam, host, launcher)
+        viewModel = GamesViewModel(
+            ProfileId("owner"), GameLibrary(steam, host), steam, host, launcher,
+            installed = flowOf(installed),
+            launchApp = { played += it.packageName; LaunchResult.Started },
+        )
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent {
             OverwatchTheme {
@@ -137,6 +154,36 @@ class GamesScreenFocusTest {
         press(Key.DirectionUp)
         compose.onNodeWithText(GameFilter.RECENT.label).assertIsFocused()
         assertEquals(GameFilter.RECENT, viewModel.state.value.filter)
+    }
+
+    @Test
+    fun installedGameIsPlayableWithNoSteamOrGamingPc() {
+        host = FakeHost(HostState.NotSetUp, initialApps = null)
+        render(listOf(local), FakeSteam(null, SteamStatus.NotSetUp))
+        compose.onNodeWithTag(gameTag(local.key)).assertExists()
+        compose.onNodeWithTag(SET_UP_STEAM_TAG).assertExists()
+        compose.onNodeWithText(GameFilter.STREAMS.label).assertDoesNotExist()
+        compose.onNodeWithText(GameFilter.INSTALLED.label).requestFocus()
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(gameTag(local.key)).assertIsFocused()
+        compose.onNodeWithText("PLAY").assertExists()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("local.portal"), played)
+        assertEquals(0, host.wakeCalls)
+        compose.onNodeWithText("Moonlight").assertDoesNotExist()
+    }
+
+    @Test
+    fun onlyDirectStreamsHaveBadgesEvenWhenUnfocused() {
+        host = FakeHost(awake, initialApps = listOf(tf2App, HostApp("8", "Steam Big Picture", false), HostApp("9", "Doom", false)))
+        render(listOf(local))
+        compose.onNodeWithTag(gameTag(local.key)).requestFocus()
+        compose.onNodeWithTag(gameTag("steam:620")).assertExists()
+        compose.onNodeWithTag(gameTag("steam:440")).assertExists()
+        compose.onAllNodesWithText("Moonlight").assertCountEquals(3)
+        compose.onNodeWithTag(gameTag("steam:440")).requestFocus()
+        compose.onAllNodesWithText("Moonlight").assertCountEquals(3)
     }
 
     @Test
