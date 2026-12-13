@@ -16,6 +16,8 @@ import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.request.Options
 import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.GridKind
+import com.garulf.overwatch.games.SteamGridArt
 import com.garulf.overwatch.games.StreamTarget
 import com.garulf.overwatch.gamestream.HostApp
 import com.garulf.overwatch.gamestream.HostAppArt
@@ -122,6 +124,37 @@ class WideGameArtTest {
         assertEquals(listOf(SteamArt(1145360, SteamArtKind.HERO), SteamArt(1145360, SteamArtKind.LOGO)), requested)
     }
 
+    @Test
+    fun aShortcutWithGridEnabledGetsAWideHeaderInsteadOfThePortrait() {
+        show(unmatched.copy(gridEnabled = true)) { true }
+        assertEquals(listOf(SteamGridArt(app.title, GridKind.HEADER)), requested)
+        assertTrue(compose.onAllNodesWithText(app.title).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun onlyMissingSteamArtFallsThroughToGrid() {
+        show(matched.copy(gridEnabled = true)) { it is SteamGridArt }
+        assertEquals(listOf(SteamArt(1145360, SteamArtKind.HEADER), SteamGridArt(app.title, GridKind.HEADER, 1145360)), requested)
+    }
+
+    @Test
+    fun aShortcutPageRequestsOnlyTheGridHeroAndLogo() {
+        val loader = recordingLoader { true }
+        compose.setContent { GameHero(unmatched.copy(gridEnabled = true), loader, Modifier.size(460.dp, 215.dp)) }
+        settle()
+        assertEquals(listOf(SteamGridArt(app.title, GridKind.HERO), SteamGridArt(app.title, GridKind.LOGO)), requested)
+    }
+
+    @Test
+    fun aFailedGridLogoKeepsThePageTitle() {
+        val loader = recordingLoader { it is SteamGridArt && it.kind == GridKind.HERO }
+        compose.setContent { GameHero(matched.copy(gridEnabled = true), loader, Modifier.size(460.dp, 215.dp)) }
+        settle()
+        assertEquals(1, compose.onAllNodesWithText(app.title).fetchSemanticsNodes().size)
+        assertTrue(requested.contains(SteamGridArt(app.title, GridKind.HERO, 1145360)))
+        assertTrue(requested.contains(SteamGridArt(app.title, GridKind.LOGO, 1145360)))
+    }
+
     private val onScreen = mutableStateOf(true)
 
     private fun comeBack() {
@@ -144,6 +177,7 @@ class WideGameArtTest {
         return ImageLoader.Builder(context)
             .coroutineContext(Dispatchers.Unconfined)
             .components {
+                add(recording<SteamGridArt>(requested, serves), SteamGridArt::class)
                 add(recording<SteamArt>(requested, serves), SteamArt::class)
                 add(recording<HostAppArt>(requested, serves), HostAppArt::class)
             }

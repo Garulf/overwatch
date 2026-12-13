@@ -285,6 +285,7 @@ class BackupServiceTest {
         Pair(SecretKeys.PLEX_ACCOUNT_TOKEN, "test-account-token"),
         Pair(SecretKeys.PLEX_SERVER_TOKEN, "test-server-token"),
         Pair(SecretKeys.STEAM_API_KEY, zeroKey),
+        Pair(SecretKeys.GRID_API_KEY, "tv-only-grid-key"),
         Pair(
             SecretKeys.PLEX_PROFILE_TOKENS_JSON,
             Json.encodeToString(
@@ -379,7 +380,9 @@ class BackupServiceTest {
         service(settingsStore(dataStore(folder.root, "y")), FakeAppPrefStore(), secretStore(b)).apply(snapshot)
 
         val copied = b.data.first()
-        SecretKeys.all.forEach { key -> assertEquals(key.name, secretSamples[key], copied[key]) }
+        assertFalse(BackupCodec.encode(snapshot).contains("tv-only-grid-key"))
+        assertNull(copied[SecretKeys.GRID_API_KEY])
+        (SecretKeys.all - SecretKeys.GRID_API_KEY).forEach { key -> assertEquals(key.name, secretSamples[key], copied[key]) }
     }
 
     @Test

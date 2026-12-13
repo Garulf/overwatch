@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.garulf.overwatch.games.GridKey
 import com.garulf.overwatch.plex.PlexProfileTokens
 import com.garulf.overwatch.steam.SteamApiKey
 import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
@@ -22,6 +23,7 @@ object SecretKeys {
     val PLEX_SERVER_TOKEN = stringPreferencesKey("plex_server_token")
 
     val STEAM_API_KEY = stringPreferencesKey("steam_api_key")
+    val GRID_API_KEY = stringPreferencesKey("steamgriddb_api_key")
 
     val PLEX_PROFILE_TOKENS_JSON = stringPreferencesKey("plex_profile_tokens_json")
 
@@ -29,7 +31,7 @@ object SecretKeys {
     val YOUTUBE_PROFILE_TOKENS_JSON = stringPreferencesKey("youtube_profile_tokens_json")
 
     val all: List<Preferences.Key<*>> = listOf(
-        PLEX_ACCOUNT_TOKEN, PLEX_SERVER_TOKEN, STEAM_API_KEY, PLEX_PROFILE_TOKENS_JSON, YOUTUBE_OAUTH_CLIENT_JSON,
+        PLEX_ACCOUNT_TOKEN, PLEX_SERVER_TOKEN, STEAM_API_KEY, GRID_API_KEY, PLEX_PROFILE_TOKENS_JSON, YOUTUBE_OAUTH_CLIENT_JSON,
         YOUTUBE_PROFILE_TOKENS_JSON,
     )
 }
@@ -59,6 +61,16 @@ class SecretStore(private val dataStore: DataStore<Preferences>) {
                 prefs[SecretKeys.PLEX_ACCOUNT_TOKEN] = secrets.accountToken
                 prefs[SecretKeys.PLEX_SERVER_TOKEN] = secrets.serverToken
             }
+        }
+    }
+
+    internal val gridApiKey: Flow<GridKey?> = dataStore.data
+        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .map { it[SecretKeys.GRID_API_KEY]?.let(::GridKey) }
+
+    internal suspend fun setGridApiKey(key: GridKey?) {
+        dataStore.edit { prefs ->
+            if (key == null) prefs.remove(SecretKeys.GRID_API_KEY) else prefs[SecretKeys.GRID_API_KEY] = key.value
         }
     }
 

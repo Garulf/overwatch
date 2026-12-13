@@ -31,6 +31,8 @@ import androidx.tv.material3.Text
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import coil3.network.HttpException
+import com.garulf.overwatch.games.GridKind
+import com.garulf.overwatch.games.gridArt
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.StreamTarget
 import com.garulf.overwatch.steam.SteamArt
@@ -71,7 +73,7 @@ internal fun BoxScope.WideGameArt(entry: GameEntry, imageLoader: ImageLoader) {
     var stage by remember(stages) { mutableIntStateOf(0) }
     val current = stages.getOrNull(stage)
     if (current == null) {
-        if (direct) DefaultHeader(entry.title) else GameHeroTitle(entry.title)
+        if (direct) MoonlightHeader(entry, imageLoader) else GameHeroTitle(entry.title)
         return
     }
     AsyncImage(
@@ -86,6 +88,23 @@ internal fun BoxScope.WideGameArt(entry: GameEntry, imageLoader: ImageLoader) {
         modifier = Modifier.fillMaxSize(),
     )
     current.logo?.let { LogoOverlay(it, entry.title, imageLoader) }
+}
+
+@Composable
+private fun MoonlightHeader(entry: GameEntry, imageLoader: ImageLoader) {
+    val header = entry.gridArt(GridKind.HEADER)
+    var loaded by remember(header) { mutableStateOf(false) }
+    if (!loaded) DefaultHeader(entry.title)
+    if (header != null) {
+        AsyncImage(
+            model = header,
+            contentDescription = entry.title,
+            imageLoader = imageLoader,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+            onSuccess = { loaded = true },
+        )
+    }
 }
 
 private fun isMissing(error: Throwable): Boolean =

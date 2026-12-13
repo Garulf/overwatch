@@ -35,6 +35,10 @@ import com.garulf.overwatch.backup.share.TvFinder
 import com.garulf.overwatch.backup.share.DeviceIdentity as ShareDeviceIdentity
 import java.security.SecureRandom
 import com.garulf.overwatch.data.OverwatchDatabase
+import com.garulf.overwatch.games.GridKey
+import com.garulf.overwatch.games.SteamGridDb
+import com.garulf.overwatch.games.SteamGridFetcher
+import com.garulf.overwatch.games.SteamGridKeyer
 import com.garulf.overwatch.games.play.AndroidGameIntentStarter
 import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.nativeGames
@@ -266,6 +270,8 @@ class AppContainer(val context: Context) {
             add(PlexArtGate({ plexRepository }, { deviceIdentity.plexClientId() }))
             add(PlexArtMapper { plexRepository.serverUri.value })
             add(DecodeSizeInterceptor())
+            add(SteamGridKeyer())
+            add(SteamGridFetcher { steamGridDb })
             add(SteamArtKeyer())
             add(SteamArtFetcher.Factory({ steamRepository }))
             add(HostAppArtKeyer())
@@ -680,7 +686,14 @@ class AppContainer(val context: Context) {
 
     private val artMatches by lazy { RoomArtMatches(database.hostAppSteamMatchDao(), steamStoreSearch, System::currentTimeMillis) }
 
-    val gameLibrary by lazy { GameLibrary(steamRepository, gameHost, artMatches = artMatches) }
+    internal val steamGridDb by lazy {
+        SteamGridDb(secretStore.gridApiKey, File(context.cacheDir, "steamgriddb"), httpClient)
+    }
+    val gridEnabled = secretStore.gridApiKey.map { it != null }.distinctUntilChanged()
+
+    val gameLibrary by lazy {
+        GameLibrary(steamRepository, gameHost, artMatches = artMatches, gridEnabled = gridEnabled)
+    }
 
     val gameDefaults: GameDefaultStore by lazy { RoomGameDefaultStore(database.playDefaultDao()) }
 
@@ -738,6 +751,21 @@ class AppContainer(val context: Context) {
         store = { settingsStore.setSteamId(profile, it) },
         refresh = { steamRepository.refresh(profile, 0) },
     )
+
+    fun setGridKey(text: String?): String? {
+        val key = text?.trim()
+        if (key != null && (key.isEmpty() || key.any { it !in '!'..'~' })) return "Enter a SteamGridDB API key."
+        applicationScope.launch {
+            try {
+                secretStore.setGridApiKey(key?.let(::GridKey))
+                steamGridDb.rejected.value = false
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w("AppContainer", "Could not update the SteamGridDB key")
+            }
+        }
+        return null
+    }
 
     fun clearSteamKey() {
         applicationScope.launch {

@@ -20,6 +20,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.games.GridKind
+import com.garulf.overwatch.games.gridArt
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.play.GAME_CHOICES_TITLE
 import com.garulf.overwatch.home.MessageBar
@@ -118,6 +120,8 @@ internal fun GameHero(entry: GameEntry, imageLoader: ImageLoader, modifier: Modi
     PageHero(
         art = appId?.let { SteamArt(it, SteamArtKind.HERO) },
         logo = appId?.let { SteamArt(it, SteamArtKind.LOGO) },
+        fallbackArt = entry.gridArt(GridKind.HERO),
+        fallbackLogo = entry.gridArt(GridKind.LOGO),
         title = entry.title,
         kicker = null,
         imageLoader = imageLoader,

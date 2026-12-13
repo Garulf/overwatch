@@ -53,6 +53,7 @@ class MoonlightArtScreenshotTest {
         steam = mapOf(
             SteamArt(HADES, SteamArtKind.HEADER) to FakeArt(0xFF7A3C4F.toInt(), "HADES", colorBottom = 0xFF2A1520.toInt()),
         ),
+        grid = mapOf("grids" to FakeArt(0xFF9B353A.toInt(), "SMASH", colorBottom = 0xFF361526.toInt())),
         host = mapOf(
             "3" to FakeArt(0xFF7A3C4F.toInt(), "HADES"),
             "4" to FakeArt(0xFF3C6E8A.toInt(), "SMASH", colorBottom = 0xFF1B2F3D.toInt()),
@@ -61,6 +62,9 @@ class MoonlightArtScreenshotTest {
 
     @Test
     fun matchedGame() = render(matched, "moonlight-art-matched")
+
+    @Test
+    fun gridHeader() = render(unmatched.copy(gridEnabled = true), "moonlight-art-grid")
 
     @Test
     fun unmatchedHostApp() = render(unmatched, "moonlight-art-unmatched")

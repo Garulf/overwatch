@@ -104,6 +104,7 @@ data class SettingsActions(
     val backup: BackupActions = BackupActions.Unavailable,
     val plex: PlexActions = PlexActions.Unavailable,
     val steam: SteamActions = SteamActions.Unavailable,
+    val grid: GridActions = GridActions(),
     val moonlight: MoonlightActions = MoonlightActions.Unavailable,
     val youtube: YouTubeActions = YouTubeActions.Unavailable,
     val profiles: ProfilesActions = ProfilesActions.Unavailable,
@@ -415,6 +416,7 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
     PlexIntegration(actions.plex)
     YouTubeIntegration(actions.youtube)
     MoonlightIntegration(actions.moonlight)
+    SteamGridIntegration(actions.grid)
     StatusIntegration()
 }
 

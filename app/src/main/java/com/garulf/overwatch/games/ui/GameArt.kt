@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import com.garulf.overwatch.games.GridKind
+import com.garulf.overwatch.games.gridArt
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.gamestream.HostAppArt
 import com.garulf.overwatch.home.BackdropSource
@@ -46,7 +48,7 @@ fun GameEntry.capsuleModel(hostId: String): Any? = when {
 
 fun gameBackdrop(entry: GameEntry, hostId: String): BackdropSource? = when {
     entry.artAppId != null -> ImageBackdrop(SteamArt(entry.artAppId, SteamArtKind.HEADER))
-    entry.hostApp != null -> ImageBackdrop(HostAppArt(hostId, entry.hostApp.appId))
+    entry.hostApp != null -> ImageBackdrop(entry.gridArt(GridKind.HERO) ?: HostAppArt(hostId, entry.hostApp.appId))
     else -> null
 }
 

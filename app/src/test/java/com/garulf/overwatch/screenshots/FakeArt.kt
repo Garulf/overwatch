@@ -16,6 +16,7 @@ import coil3.fetch.ImageFetchResult
 import coil3.request.Options
 import com.garulf.overwatch.apps.AppArtKey
 import com.garulf.overwatch.apps.ArtKind
+import com.garulf.overwatch.games.SteamGridArt
 import com.garulf.overwatch.gamestream.HostAppArt
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.steam.SteamArt
@@ -33,6 +34,7 @@ class FakeArtBook(
     val steam: Map<SteamArt, FakeArt> = emptyMap(),
     val youtube: Map<String, FakeArt> = emptyMap(),
     val host: Map<String, FakeArt> = emptyMap(),
+    val grid: Map<String, FakeArt> = emptyMap(),
 )
 
 fun fakeImageLoader(context: Context, book: FakeArtBook): ImageLoader =
@@ -44,6 +46,7 @@ fun fakeImageLoader(context: Context, book: FakeArtBook): ImageLoader =
             add(SteamArtFetcherFactory(book), SteamArt::class)
             add(YouTubeThumbFetcherFactory(book), YouTubeThumb::class)
             add(HostArtFetcherFactory(book), HostAppArt::class)
+            add(GridArtFetcherFactory(book), SteamGridArt::class)
         }
         .build()
 
@@ -76,6 +79,13 @@ private class SteamArtFetcherFactory(private val book: FakeArtBook) : Fetcher.Fa
             else -> 1280 to 413
         }
         result(draw(art, width, height))
+    }
+}
+
+private class GridArtFetcherFactory(private val book: FakeArtBook) : Fetcher.Factory<SteamGridArt> {
+    override fun create(data: SteamGridArt, options: Options, imageLoader: ImageLoader): Fetcher = Fetcher {
+        val art = book.grid[data.kind.path] ?: throw NoSuchElementException("No grid art for $data")
+        result(draw(art, data.decodeSize.width, data.decodeSize.height))
     }
 }
 

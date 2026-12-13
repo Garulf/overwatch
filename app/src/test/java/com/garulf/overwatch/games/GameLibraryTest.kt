@@ -74,6 +74,19 @@ private class FakeArtMatches : ArtMatches {
 @OptIn(ExperimentalCoroutinesApi::class)
 class GameLibraryTest {
     @Test
+    fun gridLookupFollowsTheTvSettingWithoutRequiringASteamAccount() = runTest {
+        val game = HostApp("3", "Super Smash Bros. Ultimate", false)
+        val enabled = MutableStateFlow(false)
+        val library = GameLibrary(FakeSteam(null), FakeHost(listOf(game)), gridEnabled = enabled)
+        suspend fun header() = library.games(OWNER_PROFILE).first()!!.single().gridArt(GridKind.HEADER)
+        assertNull(header())
+        enabled.value = true
+        assertEquals(SteamGridArt(game.title, GridKind.HEADER), header())
+        enabled.value = false
+        assertNull(header())
+    }
+
+    @Test
     fun onlyHostAppsWithoutAnOwnedGameAreLookedUp() = runTest {
         val art = FakeArtMatches()
         val host = FakeHost(listOf(HostApp("2", "Portal 2", false), HostApp("3", "Hades", false), HostApp("4", "Desktop", false), bigPicture))

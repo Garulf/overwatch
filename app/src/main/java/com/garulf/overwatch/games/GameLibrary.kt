@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
@@ -49,6 +50,7 @@ class GameLibrary(
     private val host: GameHost,
     private val compute: CoroutineDispatcher = Dispatchers.Default,
     private val artMatches: ArtMatches = NoArtMatches,
+    private val gridEnabled: Flow<Boolean> = flowOf(false),
 ) {
     fun steamStatus(profile: ProfileId): Flow<SteamStatus> = steam.status(profile)
 
@@ -58,10 +60,15 @@ class GameLibrary(
             host.apps,
             host.state.map { it is HostState.Awake && !it.paired }.distinctUntilChanged(),
             artMatches.matches,
-        ) { owned, apps, unpaired, matches ->
+            gridEnabled,
+        ) { owned, apps, unpaired, matches, useGrid ->
             val usableApps = apps.takeUnless { unpaired }
             if (owned == null && usableApps == null) null
-            else mergeGames(owned.orEmpty(), usableApps.orEmpty(), matches)
+            else mergeGames(owned.orEmpty(), usableApps.orEmpty(), matches).let { games ->
+                if (!useGrid) games else games.map { game ->
+                    if (game.target is StreamTarget.PerGame) game.copy(gridEnabled = true) else game
+                }
+            }
         }.flowOn(compute)
 
     /** Looks up Steam art for the host apps no owned game covers. Needs the network, so callers choose when. */

@@ -105,6 +105,7 @@ import com.garulf.overwatch.settings.ui.PlexActions
 import com.garulf.overwatch.settings.ui.ProfilesActions
 import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
 import com.garulf.overwatch.settings.ui.MoonlightActions
+import com.garulf.overwatch.settings.ui.GridActions
 import com.garulf.overwatch.settings.ui.SteamActions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.Lifecycle
@@ -528,6 +529,7 @@ class MainActivity : ComponentActivity() {
                     saveSteamId = { text -> container.saveSteamId(profile, text) },
                     clearKey = container::clearSteamKey,
                 ),
+                grid = GridActions(container.gridEnabled, container.steamGridDb.rejected, container::setGridKey),
                 moonlight = MoonlightActions(
                     config = container.gameHost.config,
                     paired = container.pairingStore.pairing.map { it != null },

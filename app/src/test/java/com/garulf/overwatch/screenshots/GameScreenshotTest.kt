@@ -63,6 +63,10 @@ class GameScreenshotTest {
     @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private val art = FakeArtBook(
+        grid = mapOf(
+            "heroes" to FakeArt(0xFFBF463B.toInt(), "", colorBottom = 0xFF351527.toInt()),
+            "logos" to FakeArt(0, "SMASH"),
+        ),
         host = mapOf(
             "42" to FakeArt(0xFF194D69.toInt(), "DESKTOP", colorBottom = 0xFF407FA3.toInt()),
             "43" to FakeArt(0xFF8E3130.toInt(), "SMASH", colorBottom = 0xFF332C44.toInt()),
@@ -185,6 +189,14 @@ class GameScreenshotTest {
     }
 
     @Test
+    fun moonlightGridHero() {
+        val app = HostApp("43", "Super Smash Bros. Ultimate", false)
+        render(FakeHost(awake, initialApps = listOf(app)), key = "hostapp:super-smash-bros-ultimate", grid = true)
+        focusMain()
+        capture("game-moonlight-grid")
+    }
+
+    @Test
     fun moonlightGameWithLongTitle() {
         val app = HostApp("43", "Super Smash Bros. Ultimate", false)
         render(FakeHost(awake, initialApps = listOf(app)), key = "hostapp:super-smash-bros-ultimate")
@@ -198,13 +210,14 @@ class GameScreenshotTest {
         steamLink: Boolean = true,
         steam: FakeSteam = FakeSteam(listOf(game)),
         key: String = "steam:$APP_ID",
+        grid: Boolean = false,
     ) {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.ofEpochMilli(NOW) })
         val packages = PackageCheck { if (it == "com.limelight") moonlight else steamLink }
         val viewModel = GameViewModel(
-            key, ProfileId("owner"), GameLibrary(steam, host), host, FakeDefaults(), launcher, packages,
+            key, ProfileId("owner"), GameLibrary(steam, host, gridEnabled = flowOf(grid)), host, FakeDefaults(), launcher, packages,
             compute = kotlinx.coroutines.Dispatchers.Unconfined,
             launchStats = flowOf(listOf(LaunchStat("owner", key, NOW - 2 * HOUR, 12))),
         )

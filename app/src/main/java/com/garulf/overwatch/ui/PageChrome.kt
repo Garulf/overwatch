@@ -70,11 +70,15 @@ fun PageHero(
     kicker: String?,
     imageLoader: ImageLoader,
     modifier: Modifier = Modifier,
+    fallbackArt: Any? = null,
+    fallbackLogo: Any? = null,
 ) {
-    var logoFailed by remember(logo) { mutableStateOf(false) }
+    var picture by remember(art, fallbackArt) { mutableStateOf(art ?: fallbackArt) }
+    var mark by remember(logo, fallbackLogo) { mutableStateOf(logo ?: fallbackLogo) }
     Box(modifier.fillMaxWidth().fillMaxHeight(HERO_FRACTION)) {
         AsyncImage(
-            model = art,
+            model = picture,
+            onError = { picture = fallbackArt },
             contentDescription = null,
             imageLoader = imageLoader,
             contentScale = ContentScale.Crop,
@@ -82,14 +86,14 @@ fun PageHero(
         )
         Box(Modifier.fillMaxWidth().height(TOP_SHADE_HEIGHT).background(TopShade))
         Column(Modifier.align(Alignment.BottomStart).padding(start = LOGO_START, bottom = LOGO_BOTTOM)) {
-            if (logo != null && !logoFailed) {
+            if (mark != null) {
                 AsyncImage(
-                    model = logo,
+                    model = mark,
                     contentDescription = title,
                     imageLoader = imageLoader,
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.BottomStart,
-                    onError = { logoFailed = true },
+                    onError = { mark = fallbackLogo.takeUnless { it == mark } },
                     modifier = Modifier.sizeIn(maxWidth = LOGO_MAX_WIDTH, maxHeight = LOGO_MAX_HEIGHT),
                 )
             } else {
