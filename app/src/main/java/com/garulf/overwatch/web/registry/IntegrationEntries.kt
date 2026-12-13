@@ -3,6 +3,7 @@ package com.garulf.overwatch.web.registry
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.displayLabel
 import com.garulf.overwatch.settings.ui.SettingsCategory
+import com.garulf.overwatch.settings.ui.SYNCED_CHANNEL_PROMPT
 import com.garulf.overwatch.settings.ui.addChannelOrLog
 import com.garulf.overwatch.settings.ui.checkClientId
 import com.garulf.overwatch.settings.ui.checkClientSecret
@@ -14,6 +15,7 @@ import com.garulf.overwatch.youtube.parseChannelId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -105,7 +107,7 @@ private fun weatherLocationEntry(): SettingEntry {
         id = "weather.location",
         label = "Location",
         kind = Kind.Flow,
-        covers = setOf("searchPlaces", "setLocation", "location"),
+        covers = setOf("searchPlaces", "setLocation", "settings.location"),
         read = { ctx ->
             ctx.settings.json { settings ->
                 buildJsonObject { put("label", settings.location?.displayLabel()) }
@@ -123,7 +125,7 @@ private fun plexEntry() = integration(
     id = "plex.account",
     label = "Plex",
     kind = Kind.Flow,
-    covers = setOf("plex.state", "plex.status", "plex.serverName", "plex.start", "plex.cancel", "plex.choose", "plex.signOut", "plexServer"),
+    covers = setOf("plex.state", "plex.status", "plex.serverName", "plex.start", "plex.cancel", "plex.choose", "plex.signOut", "settings.plexServer"),
     read = { ctx ->
         val plex = ctx.actions.plex
         combine(plex.state, plex.status, plex.serverName) { state, status, server ->
@@ -164,7 +166,7 @@ private fun steamEntries() = listOf(
         id = "steam.id",
         label = "SteamID64",
         kind = Kind.Text(""),
-        covers = setOf("steam.steamId", "steam.saveSteamId", "steamIds"),
+        covers = setOf("steam.steamId", "steam.saveSteamId", "settings.steamIds"),
         scope = Scope.PERSON,
         read = { ctx -> ctx.actions.steam.steamId.json { JsonPrimitive(it.orEmpty()) } },
         write = textWrite { ctx, text -> errorOrOk(ctx.actions.steam.saveSteamId(text)) },
@@ -175,7 +177,6 @@ private fun steamEntries() = listOf(
         kind = Kind.Info,
         covers = setOf("steam.status"),
         scope = Scope.PERSON,
-        gate = Gate.NONE,
         read = { ctx ->
             val steam = ctx.actions.steam
             combine(steam.status, steam.keySet, steam.steamId) { status, keySet, id ->
@@ -207,7 +208,7 @@ private fun moonlightEntries() = listOf(
         id = "moonlight.host",
         label = "Gaming PC",
         kind = Kind.Text("IP address or host name, for example 10.0.0.80"),
-        covers = setOf("moonlight.config", "moonlight.setAddress", "gameHost"),
+        covers = setOf("moonlight.config", "moonlight.setAddress", "settings.gameHost"),
         read = { ctx -> ctx.actions.moonlight.config.json { JsonPrimitive(it?.address.orEmpty()) } },
         write = textWrite { ctx, text ->
             val error = gamingPcAddressError(text)
@@ -243,13 +244,13 @@ private fun youtubeEntries() = listOf(
         id = "youtube.channels",
         label = "Channels",
         kind = Kind.ListOf(listOf("remove")),
-        covers = setOf("youtube.channels", "youtube.addChannel", "youtube.removeChannel", "youtube.refresh", "youtube.status", "youtube.youtubeInstalled", "youtubeChannels", "youtubeAccountChannels"),
+        covers = setOf("youtube.channels", "youtube.addChannel", "youtube.removeChannel", "youtube.refresh", "youtube.status", "youtube.youtubeInstalled", "settings.youtubeChannels", "settings.youtubeAccountChannels"),
         scope = Scope.PERSON,
         read = { ctx ->
             ctx.actions.youtube.channels.json { channels ->
                 buildJsonArray {
                     channels.forEach { info ->
-                        add(buildJsonObject { put("id", info.id.value); put("title", info.title ?: info.id.value) })
+                        add(buildJsonObject { put("id", info.id.value); put("title", info.title ?: info.id.value); put("synced", info.synced) })
                     }
                 }
             }
@@ -264,8 +265,15 @@ private fun youtubeEntries() = listOf(
                 if (id == null) {
                     ActionResult.Invalid("Pick a channel from the list.")
                 } else {
-                    ctx.actions.youtube.removeChannel(id)
-                    ActionResult.Ok()
+                    val known = ctx.actions.youtube.channels.first().firstOrNull { it.id == id }
+                    when {
+                        known == null -> ActionResult.Stale
+                        known.synced -> ActionResult.Invalid(SYNCED_CHANNEL_PROMPT)
+                        else -> {
+                            ctx.actions.youtube.removeChannel(id)
+                            ActionResult.Ok()
+                        }
+                    }
                 }
             },
             "refresh" to plainAction { it.actions.youtube.refresh() },
@@ -333,7 +341,7 @@ private fun statusReceiverEntry() = integration(
     label = "Receive status indicators",
     subtitle = "Accept Perch status updates on this network. Use only on a trusted LAN.",
     kind = Kind.Toggle,
-    covers = setOf("statusReceiver.enabled"),
+    covers = emptySet(),
     read = { ctx ->
         val status = ctx.status
         if (status == null) {

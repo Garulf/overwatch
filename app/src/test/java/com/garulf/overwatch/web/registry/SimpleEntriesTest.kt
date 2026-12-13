@@ -30,6 +30,33 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SimpleEntriesTest {
+    @Test
+    fun revisionIsMonotonicAcrossCollectors() = runTest(UnconfinedTestDispatcher()) {
+        val small = SettingsRegistry(simpleEntries("1.2.3").take(2))
+        val first = mutableListOf<Long>()
+        val second = mutableListOf<Long>()
+        backgroundScope.launch { small.snapshot { context() }.collect { first += it.revision } }
+        backgroundScope.launch { small.snapshot { context() }.collect { second += it.revision } }
+        runCurrent()
+        val all = first + second
+        assertEquals(all.size, all.toSet().size)
+        assertTrue(second.min() > first.min())
+    }
+
+    @Test
+    fun failingReadDoesNotStopOthers() = runTest(UnconfinedTestDispatcher()) {
+        val good = simpleEntries("1.2.3").first { it.id == "about.version" }
+        val bad = SettingEntry(
+            "bad", good.category, "Bad", gate = Gate.NONE, scope = Scope.DEVICE, kind = Kind.Info,
+            covers = emptySet(), read = { kotlinx.coroutines.flow.flow { error("boom") } },
+        )
+        val seen = mutableListOf<RegistrySnapshot>()
+        backgroundScope.launch { SettingsRegistry(listOf(bad, good)).snapshot { context() }.collect { seen += it } }
+        runCurrent()
+        assertEquals(kotlinx.serialization.json.JsonNull, seen.last().values.getValue("bad"))
+        assertEquals("Version 1.2.3", seen.last().values.getValue("about.version").jsonPrimitive.content)
+    }
+
     private val calls = mutableListOf<String>()
     private val kid = Profile(ProfileId("kid"), "Kid", AvatarArt.ORBIT, AccentColor.GREEN, pinHash = null, plexUser = null)
     private val settings = MutableStateFlow(LauncherSettings(null, TemperatureUnit.CELSIUS, lowEffects = false))
@@ -52,7 +79,7 @@ class SimpleEntriesTest {
         ),
     )
 
-    private fun context(person: ProfileId = OWNER_PROFILE) = EntryContext(person, actions, settings, status = null)
+    private fun context(person: ProfileId = OWNER_PROFILE) = EntryContext(person, actions, settings, status = null, client = "", activeProfile = flowOf(OWNER_PROFILE))
 
     private fun entry(id: String) = registry.entry(id) ?: error("no entry $id")
 

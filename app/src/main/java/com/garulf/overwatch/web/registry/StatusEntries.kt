@@ -254,8 +254,8 @@ private fun overlayIntent() = Intent(
 private fun secondsEntry(): SettingEntry {
     val options = StatusSettings.durations.map { Kind.Option(it.toString(), "$it seconds") }
     return statusEntry(
-        "statusBar.seconds", "Show changes for", Kind.Choice(options), setOf("statusBar.seconds"),
-        read = { status -> status.settings.json { JsonPrimitive(it.seconds) } },
+        "statusBar.seconds", "Show changes for", Kind.Choice(options), setOf("settings.statusBar.seconds"),
+        read = { status -> status.settings.json { JsonPrimitive(it.seconds.toString()) } },
         write = statusWrite { status, value ->
             val seconds = (value as? JsonPrimitive)?.content?.toIntOrNull()
             if (seconds == null || seconds !in StatusSettings.durations) {
@@ -269,7 +269,7 @@ private fun secondsEntry(): SettingEntry {
 }
 
 private fun opacityEntry() = statusEntry(
-    "statusBar.opacity", "Background opacity", Kind.Slider(0, 100, 1, null), setOf("statusBar.opacity"),
+    "statusBar.opacity", "Background opacity", Kind.Slider(0, 100, 1, null), setOf("settings.statusBar.opacity"),
     read = { status -> status.settings.json { JsonPrimitive(it.opacity) } },
     write = statusWrite { status, value ->
         val opacity = value.asInt()
@@ -284,12 +284,12 @@ private fun opacityEntry() = statusEntry(
 
 private fun listEntries(): List<SettingEntry> = listOf(
     statusEntry(
-        "statusBar.visibility", "Overwatch", Kind.ListOf(listOf("set")), setOf("statusBar.visibility"),
+        "statusBar.visibility", "Overwatch", Kind.ListOf(listOf("set")), setOf("settings.statusBar.visibility"),
         read = { status -> status.settings.json(::visibilityRows) },
         actions = mapOf("set" to setVisibility),
     ),
     statusEntry(
-        "statusBar.systemOrder", "Overwatch order", Kind.ListOf(listOf("move")), setOf("statusBar.systemOrder"),
+        "statusBar.systemOrder", "Overwatch order", Kind.ListOf(listOf("move")), setOf("settings.statusBar.systemOrder"),
         read = { status -> status.settings.json(::systemOrderRows) },
         actions = mapOf(
             "move" to orderMove(
@@ -299,7 +299,7 @@ private fun listEntries(): List<SettingEntry> = listOf(
         ),
     ),
     statusEntry(
-        "statusBar.indicatorOrder", "Indicator order", Kind.ListOf(listOf("move")), setOf("statusBar.indicatorOrder"),
+        "statusBar.indicatorOrder", "Indicator order", Kind.ListOf(listOf("move")), setOf("settings.statusBar.indicatorOrder"),
         read = { status -> combine(status.settings, status.indicators, ::indicatorOrderRows).json { it } },
         actions = mapOf(
             "move" to orderMove(
@@ -309,12 +309,12 @@ private fun listEntries(): List<SettingEntry> = listOf(
         ),
     ),
     statusEntry(
-        "statusBar.indicators", "Home Assistant", Kind.ListOf(listOf("set", "reset")), setOf("statusBar.overrides"),
+        "statusBar.indicators", "Home Assistant", Kind.ListOf(listOf("set", "reset")), setOf("settings.statusBar.overrides"),
         read = { status -> combine(status.settings, status.indicators, ::indicatorRows).json { it } },
         actions = mapOf("set" to setIndicatorField, "reset" to resetIndicator),
     ),
     statusEntry(
-        "statusBar.excluded", "Hide in apps", Kind.ListOf(listOf("set")), setOf("statusBar.excluded"),
+        "statusBar.excluded", "Hide in apps", Kind.ListOf(listOf("set")), setOf("settings.statusBar.excluded"),
         subtitle = "Hide everything, including changes and always-visible items.",
         read = { status -> combine(status.settings, status.launchableApps, ::excludedRows).json { it } },
         actions = mapOf("set" to setExcluded),
@@ -324,7 +324,7 @@ private fun listEntries(): List<SettingEntry> = listOf(
 fun statusEntries(openOnTv: OpenOnTv): List<SettingEntry> = listOf(
     toggleStatusEntry(
         "statusBar.enabled", "Show over other apps", "Hide temporarily from Quick Access.",
-        covers = setOf("statusBar.enabled"),
+        covers = setOf("settings.statusBar.enabled"),
         read = { it.enabled },
         apply = { settings, on -> settings.copy(enabled = on) },
     ),

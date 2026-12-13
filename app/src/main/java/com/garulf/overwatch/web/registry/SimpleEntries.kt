@@ -7,6 +7,7 @@ import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.ui.SettingsCategory
+import com.garulf.overwatch.settings.ui.familyRows
 import com.garulf.overwatch.shelf.AppOrder
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.JsonNull
@@ -62,35 +63,28 @@ private fun sliderEntry(
 private inline fun <reified E : Enum<E>> enumOptions(label: (E) -> String): List<Kind.Option> =
     enumValues<E>().map { Kind.Option(it.name, label(it)) }
 
-private val familyLabels = mapOf(
-    NoticeFamily.SYSTEM to "Other apps",
-    NoticeFamily.APPS to "App installs and updates",
-    NoticeFamily.GAME_HOST to "Game PC status",
-    NoticeFamily.BACKUP to "Backups",
-)
-
 private fun displayEntries() = listOf(
     toggleEntry(
         "display.autoUiScale", SettingsCategory.DISPLAY, "Automatically scale user interface",
-        covers = setOf("setAutoUiScale", "display.autoUiScale"),
+        covers = setOf("setAutoUiScale", "settings.display.autoUiScale"),
         read = { it.display.autoUiScale },
         write = { ctx, on -> ctx.actions.setAutoUiScale(on) },
     ),
     sliderEntry(
         "display.uiScale", "UI scale", DisplaySettings.uiScales, "display.autoUiScale",
-        covers = setOf("setUiScale", "display.uiScale"),
+        covers = setOf("setUiScale", "settings.display.uiScale"),
         read = { it.uiScale },
         write = { ctx, value -> ctx.actions.setUiScale(value) },
     ),
     toggleEntry(
         "display.autoScreenSize", SettingsCategory.DISPLAY, "Automatically scale image",
-        covers = setOf("setAutoScreenSize", "display.autoScreenSize"),
+        covers = setOf("setAutoScreenSize", "settings.display.autoScreenSize"),
         read = { it.display.autoScreenSize },
         write = { ctx, on -> ctx.actions.setAutoScreenSize(on) },
     ),
     sliderEntry(
         "display.screenSize", "Image scale", DisplaySettings.screenSizes, "display.autoScreenSize",
-        covers = setOf("setScreenSize", "display.screenSize"),
+        covers = setOf("setScreenSize", "settings.display.screenSize"),
         read = { it.screenSize },
         write = { ctx, value -> ctx.actions.setScreenSize(value) },
     ),
@@ -103,13 +97,13 @@ private fun appearanceEntries(): List<SettingEntry> {
         toggleEntry(
             "appearance.lowEffects", SettingsCategory.APPEARANCE, "Low effects",
             subtitle = "Swaps the app art backdrop on Home for a plain gradient, which is smoother on slower hardware",
-            covers = setOf("setLowEffects", "lowEffects"),
+            covers = setOf("setLowEffects", "settings.lowEffects"),
             read = { it.lowEffects },
             write = { ctx, on -> ctx.actions.setLowEffects(on) },
         ),
         toggleEntry(
             "appearance.uiSounds", SettingsCategory.APPEARANCE, "UI sounds",
-            covers = setOf("setUiSounds", "uiSounds"),
+            covers = setOf("setUiSounds", "settings.uiSounds"),
             read = { it.uiSounds },
             write = { ctx, on -> ctx.actions.setUiSounds(on) },
         ),
@@ -120,7 +114,7 @@ private fun appearanceEntries(): List<SettingEntry> {
             gate = Gate.NONE,
             scope = Scope.DEVICE,
             kind = Kind.Toggle,
-            covers = setOf("setNavigationSounds", "navigationSounds"),
+            covers = setOf("setNavigationSounds", "settings.navigationSounds"),
             read = { ctx ->
                 ctx.settings.json {
                     buildJsonObject {
@@ -156,7 +150,7 @@ private fun appearanceEntries(): List<SettingEntry> {
             gate = Gate.NONE,
             scope = Scope.DEVICE,
             kind = Kind.Choice(orderOptions),
-            covers = setOf("setAppsOrder", "appsOrder"),
+            covers = setOf("setAppsOrder", "settings.appsOrder"),
             read = { ctx -> ctx.settings.json { JsonPrimitive(it.appsOrder.name) } },
             write = choiceWrite(orderOptions) { ctx, choice -> ctx.actions.setAppsOrder(AppOrder.valueOf(choice)) },
         ),
@@ -176,7 +170,7 @@ private fun weatherUnitEntry(): SettingEntry {
         gate = Gate.OWNER,
         scope = Scope.DEVICE,
         kind = Kind.Choice(options),
-        covers = setOf("setUnit", "unit"),
+        covers = setOf("setUnit", "settings.unit"),
         read = { ctx -> ctx.settings.json { JsonPrimitive(it.unit.name) } },
         write = choiceWrite(options) { ctx, choice -> ctx.actions.setUnit(TemperatureUnit.valueOf(choice)) },
     )
@@ -185,14 +179,14 @@ private fun weatherUnitEntry(): SettingEntry {
 private fun notificationEntries(): List<SettingEntry> {
     val toasts = toggleEntry(
         "notifications.showToasts", SettingsCategory.NOTIFICATIONS, "Show toasts",
-        covers = setOf("notifications.setShowToasts", "showToasts"),
+        covers = setOf("notifications.setShowToasts", "settings.showToasts"),
         read = { it.showToasts },
         write = { ctx, on -> ctx.actions.notifications.setShowToasts(on) },
     )
     val families = NoticeFamily.entries.map { family ->
         toggleEntry(
-            "notifications.family.${family.name}", SettingsCategory.NOTIFICATIONS, familyLabels.getValue(family),
-            covers = setOf("notifications.setFamily", "noticeFamilies"),
+            "notifications.family.${family.name}", SettingsCategory.NOTIFICATIONS, familyRows.toMap().getValue(family),
+            covers = setOf("notifications.setFamily", "settings.noticeFamilies"),
             read = { family in it.noticeFamilies },
             write = { ctx, on -> ctx.actions.notifications.setFamily(family, on) },
         )
@@ -210,7 +204,7 @@ private fun profileAndAboutEntries(version: String): List<SettingEntry> {
             gate = Gate.OWNER,
             scope = Scope.DEVICE,
             kind = Kind.Choice(rules),
-            covers = setOf("profiles.setPickerRule", "profiles.pickerRule", "pickerRule"),
+            covers = setOf("profiles.setPickerRule", "profiles.pickerRule", "settings.pickerRule"),
             read = { ctx -> ctx.settings.json { JsonPrimitive(it.pickerRule.name) } },
             write = choiceWrite(rules) { ctx, choice -> ctx.actions.profiles.setPickerRule(PickerRule.valueOf(choice)) },
         ),

@@ -19,6 +19,7 @@ import com.garulf.overwatch.settings.ui.YouTubeActions
 import com.garulf.overwatch.status.Indicator
 import com.garulf.overwatch.status.StatusSettings
 import com.garulf.overwatch.steam.SteamStatus
+import com.garulf.overwatch.settings.ui.SYNCED_CHANNEL_PROMPT
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.ChannelInfo
 import com.garulf.overwatch.youtube.SyncResult
@@ -61,6 +62,8 @@ class IntegrationEntriesTest {
         "paris" to listOf(GeoLocation("Paris", "Ile-de-France", "France", 48.85, 2.35)),
         "rome" to listOf(GeoLocation("Rome", "Lazio", "Italy", 41.9, 12.5)),
     )
+    private val channels = MutableStateFlow(listOf(ChannelInfo(ChannelId("UC" + "a".repeat(22)), "Chan", null, null, false)))
+    private val removedChannels = mutableListOf<ChannelId>()
     private val settings = MutableStateFlow(LauncherSettings(null, TemperatureUnit.CELSIUS, lowEffects = false))
 
     private val actions = SettingsActions(
@@ -97,9 +100,9 @@ class IntegrationEntriesTest {
         ),
         youtube = YouTubeActions(
             status = flowOf(YouTubeStatus.NotSetUp),
-            channels = flowOf(listOf(ChannelInfo(ChannelId("UC" + "a".repeat(22)), "Chan", null, null, false))),
+            channels = channels,
             addChannel = { addError },
-            removeChannel = {},
+            removeChannel = { removedChannels += it },
             refresh = {},
             youtubeInstalled = { true },
             account = YouTubeAccountActions(
@@ -132,7 +135,7 @@ class IntegrationEntriesTest {
     private val registry = SettingsRegistry(integrationEntries())
 
     private fun context(client: String = "", status: StatusControls? = null) =
-        EntryContext(OWNER_PROFILE, actions, settings, status, client)
+        EntryContext(OWNER_PROFILE, actions, settings, status, client, flowOf(OWNER_PROFILE))
 
     private fun entry(id: String) = registry.entry(id) ?: error("no entry $id")
 
@@ -256,6 +259,25 @@ class IntegrationEntriesTest {
         assertEquals(setOf("enabled", "needsStatusBar"), json.keys)
         assertEquals("true", json.getValue("needsStatusBar").jsonPrimitive.content)
         assertEquals(setOf("enabled", "needsStatusBar"), (read("statusReceiver.enabled", context(status = FakeStatus(true))) as JsonObject).keys)
+    }
+
+    @Test
+    fun removeSyncedChannelIsInvalid() {
+        val synced = "UC" + "s".repeat(22)
+        channels.value = listOf(
+            ChannelInfo(ChannelId("UC" + "a".repeat(22)), "Chan", null, null, false),
+            ChannelInfo(ChannelId(synced), "Sub", null, null, false, synced = true),
+        )
+        val rows = read("youtube.channels").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("false", "true"), rows.map { it.getValue("synced").jsonPrimitive.content })
+        assertEquals(
+            ActionResult.Invalid(SYNCED_CHANNEL_PROMPT),
+            act("youtube.channels", "remove", buildJsonObject { put("id", synced) }),
+        )
+        assertEquals(ActionResult.Stale, act("youtube.channels", "remove", buildJsonObject { put("id", "UC" + "z".repeat(22)) }))
+        assertEquals(emptyList<String>(), removedChannels)
+        assertEquals(ActionResult.Ok(), act("youtube.channels", "remove", buildJsonObject { put("id", "UC" + "a".repeat(22)) }))
+        assertEquals(1, removedChannels.size)
     }
 
     @Test

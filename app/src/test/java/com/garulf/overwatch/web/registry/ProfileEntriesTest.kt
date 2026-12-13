@@ -2,6 +2,7 @@ package com.garulf.overwatch.web.registry
 
 import com.garulf.overwatch.plex.HomeUsersResult
 import com.garulf.overwatch.plex.LinkResult
+import com.garulf.overwatch.plex.PlexHomeUser
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.AvatarArt
 import com.garulf.overwatch.profile.OWNER_PROFILE
@@ -64,7 +65,7 @@ class ProfileEntriesTest {
         ),
     )
 
-    private fun context(person: ProfileId = OWNER_PROFILE) = EntryContext(person, actions, settings, null)
+    private fun context(person: ProfileId = OWNER_PROFILE) = EntryContext(person, actions, settings, null, "phone", flowOf(OWNER_PROFILE))
 
     private fun entry(id: String) = registry.entry(id) ?: error("no entry $id")
 
@@ -93,6 +94,32 @@ class ProfileEntriesTest {
         assertEquals(ActionResult.Invalid("Choose a 4-digit PIN."), result)
         act("profiles.list", "setPin", buildJsonObject { put("id", "kid"); put("pin", "1234") })
         assertEquals(listOf(kid.id to "1234"), pins)
+    }
+
+    @Test
+    fun protectedPlexUserNeedsPin() = runBlocking {
+        val linked = mutableListOf<String?>()
+        val withPlex = SettingsActions(
+            {}, {}, {}, { emptyList() }, {}, {}, {},
+            profiles = profiles.copy(
+                plexUsers = { HomeUsersResult.Ok(listOf(PlexHomeUser(1, "u1", "Sam", protected = true))) },
+                linkPlex = { _, _, pin -> linked += pin; LinkResult.Linked },
+            ),
+        )
+        val ctx = EntryContext(OWNER_PROFILE, withPlex, settings, null, "phone", flowOf(OWNER_PROFILE))
+        val link = entry("profiles.list").actions.getValue("linkPlex")
+        val args = buildJsonObject { put("id", "kid"); put("userId", "u1") }
+        assertTrue(link(ctx, args) is ActionResult.Invalid)
+        assertTrue(linked.isEmpty())
+        assertEquals(ActionResult.Ok(), link(ctx, buildJsonObject { put("id", "kid"); put("userId", "u1"); put("pin", "1234") }))
+        assertEquals(listOf<String?>("1234"), linked)
+    }
+
+    @Test
+    fun activeComesFromTheFlow() = runBlocking {
+        val ctx = EntryContext(OWNER_PROFILE, actions, settings, null, "phone", flowOf(kid.id))
+        val rows = entry("profiles.list").read(ctx).first().jsonArray.map { it.jsonObject }
+        assertEquals(listOf("false", "true"), rows.map { it.getValue("active").jsonPrimitive.content })
     }
 
     @Test

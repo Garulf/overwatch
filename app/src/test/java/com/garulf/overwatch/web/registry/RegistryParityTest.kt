@@ -76,7 +76,7 @@ class RegistryParityTest {
         assertTrue("No registry entry mapped for settings: $unmapped", unmapped.isEmpty())
         val broken = settingsFieldEntries.filter { (path, id) ->
             val entry = registry.entry(id)
-            entry == null || !isCovered(path, entry.covers)
+            entry == null || !isCovered("settings.$path", entry.covers)
         }
         assertTrue("These settings are not covered by their entry: ${broken.keys}", broken.isEmpty())
     }
@@ -92,6 +92,15 @@ class RegistryParityTest {
         val paths = actionPaths(SettingsActions::class.java).toSet()
         val stale = TV_ONLY_ACTIONS.keys.filter { key -> paths.none { it == key || it.startsWith("$key.") } }
         assertTrue("TV_ONLY keys that match no field: $stale", stale.isEmpty())
+    }
+
+    @Test
+    fun everyCoversKeyIsReal() {
+        val real = actionPaths(SettingsActions::class.java) + settingPaths().map { "settings.$it" }
+        val bogus = registry.entries.flatMap { entry ->
+            entry.covers.filter { key -> real.none { it == key || it.startsWith("$key.") } }.map { "${entry.id}: $it" }
+        }
+        assertTrue("covers keys that match no action or setting: $bogus", bogus.isEmpty())
     }
 
     @Test

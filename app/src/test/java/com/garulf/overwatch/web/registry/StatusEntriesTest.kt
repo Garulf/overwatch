@@ -12,6 +12,7 @@ import com.garulf.overwatch.status.Visibility
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -52,7 +53,7 @@ class StatusEntriesTest {
     private val actions = SettingsActions({}, {}, {}, { emptyList() }, {}, {}, {})
 
     private fun context(withStatus: Boolean = true) =
-        EntryContext(OWNER_PROFILE, actions, settings, if (withStatus) status else null)
+        EntryContext(OWNER_PROFILE, actions, settings, if (withStatus) status else null, "", flowOf(OWNER_PROFILE))
 
     private fun entry(id: String) = registry.entry(id) ?: error("no entry $id")
 
@@ -62,6 +63,7 @@ class StatusEntriesTest {
     @Test
     fun statusSecondsRejectsUnlistedDuration() = runBlocking {
         val seconds = entry("statusBar.seconds")
+        assertEquals(JsonPrimitive("5"), runBlocking { seconds.read(context()).first() })
         assertTrue(seconds.write!!(context(), JsonPrimitive(7)) is WriteResult.Invalid)
         assertEquals(5, status.state.value.seconds)
         assertEquals(WriteResult.Ok, seconds.write!!(context(), JsonPrimitive(10)))

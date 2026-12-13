@@ -12,6 +12,7 @@ import com.garulf.overwatch.settings.ui.HiddenApp
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.settings.ui.plexUserValue
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
@@ -139,6 +140,7 @@ private val linkPlex = profileAction { ctx, profile, args ->
         users == HomeUsersResult.NotSignedIn -> ActionResult.Invalid(NO_PLEX_SIGN_IN)
         users == HomeUsersResult.Unreachable -> ActionResult.Invalid(PLEX_UNREACHABLE)
         user == null -> ActionResult.Invalid("That Plex user is not on this account.")
+        user.protected && !user.admin && args.text("pin").isNullOrBlank() -> ActionResult.Invalid("Enter ${user.title}'s Plex PIN.")
         else -> when (ctx.actions.profiles.linkPlex(profile.id, user, args.text("pin"))) {
             LinkResult.Linked -> ActionResult.Ok()
             LinkResult.WrongPin -> ActionResult.Invalid("Plex didn't accept that PIN.")
@@ -163,13 +165,13 @@ private fun profileListEntry() = SettingEntry(
         listOf("add", "rename", "avatar", "accent", "setPin", "removePin", "remove", "plexUsers", "linkPlex", "unlinkPlex"),
     ),
     covers = setOf(
-        "profiles", "profiles.profiles", "profiles.add", "profiles.rename", "profiles.setAvatar", "profiles.setAccent",
+        "settings.profiles", "profiles.profiles", "profiles.add", "profiles.rename", "profiles.setAvatar", "profiles.setAccent",
         "profiles.setPin", "profiles.removePin", "profiles.remove", "profiles.plexUsers", "profiles.linkPlex", "profiles.unlinkPlex",
     ),
     read = { ctx ->
-        ctx.actions.profiles.profiles.json { people ->
-            buildJsonArray { people.forEach { add(profileJson(it, ctx.actions.profiles.active)) } }
-        }
+        combine(ctx.actions.profiles.profiles, ctx.activeProfile) { people, active ->
+            buildJsonArray { people.forEach { add(profileJson(it, active)) } }
+        }.json { it }
     },
     actions = mapOf(
         "add" to addProfile,

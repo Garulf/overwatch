@@ -1,5 +1,6 @@
 package com.garulf.overwatch.web.registry
 
+import android.util.Log
 import com.garulf.overwatch.backup.CopyResult
 import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -47,6 +49,7 @@ private suspend fun <T> attempt(failure: String, block: suspend () -> T): Result
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
+        Log.w("BackupEntries", failure, e)
         Result.failure(IllegalStateException(failure))
     }
 
@@ -72,6 +75,14 @@ private fun previewJson(decoded: DecodeResult): JsonObject = when (decoded) {
     is DecodeResult.TooNew -> buildJsonObject { put("ok", false); put("message", TOO_NEW_MESSAGE) }
     is DecodeResult.Invalid -> buildJsonObject { put("ok", false); put("message", INVALID_MESSAGE) }
 }
+
+private sealed interface ImportAttempt {
+    data class Imported(val result: ImportResult) : ImportAttempt
+    data class Refused(val decoded: DecodeResult) : ImportAttempt
+}
+
+private fun refusalMessage(decoded: DecodeResult): String =
+    if (decoded is DecodeResult.TooNew) TOO_NEW_MESSAGE else INVALID_MESSAGE
 
 private fun importOutcome(result: ImportResult): ActionResult {
     val message = importResultMessage(result)
@@ -105,10 +116,19 @@ private fun backupFilesEntry(): SettingEntry {
         )
     }
     val import: BackupBody = { ctx, args ->
-        attempt(IMPORT_FAILED) { knownFile(ctx, args)?.let { ctx.actions.backup.import(it) } }.fold(
+        attempt(IMPORT_FAILED) {
+            knownFile(ctx, args)?.let { name ->
+                val decoded = ctx.actions.backup.preview(name)
+                if (decoded is DecodeResult.Ok) ImportAttempt.Imported(ctx.actions.backup.import(name)) else ImportAttempt.Refused(decoded)
+            }
+        }.fold(
             onSuccess = { result ->
                 refresh.update { it + 1 }
-                if (result == null) ActionResult.Stale else importOutcome(result)
+                when (result) {
+                    null -> ActionResult.Stale
+                    is ImportAttempt.Refused -> ActionResult.Invalid(refusalMessage(result.decoded))
+                    is ImportAttempt.Imported -> importOutcome(result.result)
+                }
             },
             onFailure = { ActionResult.Invalid(it.message ?: IMPORT_FAILED) },
         )
@@ -126,7 +146,14 @@ private fun backupFilesEntry(): SettingEntry {
         read = { ctx ->
             refresh.flatMapLatest {
                 flow<JsonElement> {
-                    val files = runCatching { ctx.actions.backup.list() }.getOrDefault(emptyList())
+                    val files = try {
+                        ctx.actions.backup.list()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w("BackupEntries", "Listing backups failed", e)
+                        emptyList()
+                    }
                     emit(
                         buildJsonObject {
                             put("folder", ctx.actions.backup.folderPath)
@@ -147,28 +174,32 @@ private fun backupFilesEntry(): SettingEntry {
     )
 }
 
-private class CopySession {
-    data class State(
-        val tvs: List<FoundTv> = emptyList(),
-        val searching: Boolean = false,
-        val decoded: DecodeResult? = null,
-    )
+private data class CopyState(
+    val tvs: List<FoundTv> = emptyList(),
+    val searching: Boolean = false,
+    val decoded: DecodeResult? = null,
+)
 
-    val state = MutableStateFlow(State())
+private class CopySessions {
+    private val byClient = ConcurrentHashMap<String, MutableStateFlow<CopyState>>()
+
+    fun of(ctx: EntryContext): MutableStateFlow<CopyState> = byClient.getOrPut(ctx.client) { MutableStateFlow(CopyState()) }
 }
 
 private fun copyFromTvEntry(findWindowMs: Long): SettingEntry {
-    val session = CopySession()
+    val sessions = CopySessions()
     val find: BackupBody = { ctx, _ ->
-        session.state.value = CopySession.State(searching = true)
+        val session = sessions.of(ctx)
+        session.value = CopyState(searching = true)
         withTimeoutOrNull(findWindowMs) {
-            ctx.actions.backup.copy.findTvs().collect { found -> session.state.update { it.copy(tvs = found) } }
+            ctx.actions.backup.copy.findTvs().collect { found -> session.update { it.copy(tvs = found) } }
         }
-        session.state.update { it.copy(searching = false) }
+        session.update { it.copy(searching = false) }
         ActionResult.Ok()
     }
     val download: BackupBody = { ctx, args ->
-        val tv = session.state.value.tvs.firstOrNull { it.serviceName == args.text("tvId") }
+        val session = sessions.of(ctx)
+        val tv = session.value.tvs.firstOrNull { it.serviceName == args.text("tvId") }
         val code = args.text("code").orEmpty()
         val copy = ctx.actions.backup.copy
         when {
@@ -177,7 +208,7 @@ private fun copyFromTvEntry(findWindowMs: Long): SettingEntry {
             else -> when (val result = copy.download(tv, code)) {
                 is CopyResult.Ok -> {
                     val decoded = copy.preview(result.text)
-                    session.state.update { it.copy(decoded = decoded) }
+                    session.update { it.copy(decoded = decoded) }
                     ActionResult.Ok(previewJson(decoded))
                 }
                 CopyResult.WrongCode -> ActionResult.Invalid(WRONG_COPY_CODE)
@@ -188,13 +219,16 @@ private fun copyFromTvEntry(findWindowMs: Long): SettingEntry {
         }
     }
     val import: BackupBody = { ctx, _ ->
-        val decoded = session.state.value.decoded
+        val session = sessions.of(ctx)
+        val decoded = session.value.decoded
         if (decoded == null) {
             ActionResult.Invalid(DOWNLOAD_FIRST)
+        } else if (decoded !is DecodeResult.Ok) {
+            ActionResult.Invalid(refusalMessage(decoded))
         } else {
             attempt(IMPORT_FAILED) { ctx.actions.backup.copy.import(decoded) }.fold(
                 onSuccess = { result ->
-                    session.state.update { it.copy(decoded = null) }
+                    session.update { it.copy(decoded = null) }
                     importOutcome(result)
                 },
                 onFailure = { ActionResult.Invalid(it.message ?: IMPORT_FAILED) },
@@ -212,8 +246,8 @@ private fun copyFromTvEntry(findWindowMs: Long): SettingEntry {
         covers = setOf(
             "backup.copy.findTvs", "backup.copy.download", "backup.copy.preview", "backup.copy.import",
         ),
-        read = {
-            session.state.map { state ->
+        read = { ctx ->
+            sessions.of(ctx).map { state ->
                 buildJsonObject {
                     put("searching", state.searching)
                     put(
