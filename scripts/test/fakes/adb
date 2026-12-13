@@ -27,6 +27,10 @@ case "$1" in
       "dumpsys power") echo "  mWakefulness=${FAKE_WAKE:-Awake}" ;;
       "dumpsys activity activities")
         top="${FAKE_TOP-com.spocky.projengmenu}"
+        if [[ -f "$FAKE_STATE/away-$host" ]]; then
+          top=other.app
+          rm "$FAKE_STATE/away-$host"
+        fi
         [[ -z "$top" ]] || echo "    topResumedActivity=ActivityRecord{3458320 u0 $top/.MainActivity t1861}"
         ;;
       "dumpsys package com.garulf.overwatch")
@@ -34,6 +38,8 @@ case "$1" in
         [[ -z "$version" ]] || echo "    versionName=$version"
         ;;
       "dumpsys media_session")
+        [[ "${FAKE_NO_MEDIA:-0}" != 1 ]] || exit 1
+        echo "MEDIA SESSION SERVICE (dumpsys media_session)"
         [[ "${FAKE_PLAYING:-0}" != 1 ]] || echo "      state=PlaybackState {state=PLAYING(3), position=1236330}"
         echo "      state=PlaybackState {state=ERROR(7), position=0}"
         ;;

@@ -6,6 +6,7 @@ DEPLOY="$BATS_TEST_DIRNAME/../deploy.sh"
 
 setup() {
   setup_fakes
+  export OVERWATCH_TVS_FILE="$BATS_TEST_TMPDIR/tvs"
   export FAKE_VERSION="0.18.0"
 }
 
@@ -66,6 +67,7 @@ refute_touches_the_tv() {
 }
 
 @test "downloads a tag given with or without v" {
+  export FAKE_NEW_VERSION=0.20.0
   run "$DEPLOY" --release 0.20.0 tv
   [ "$status" -eq 0 ]
   run "$DEPLOY" --release v0.20.0 tv
@@ -151,4 +153,60 @@ refute_touches_the_tv() {
   FAKE_SHELL_FAIL=1 run "$DEPLOY" --force tv
   [ "$status" -eq 0 ]
   grep -q install-multiple "$FAKE_LOG"
+}
+
+@test "all TVs get the pinned version and ready TVs go before a busy one" {
+  printf '# TVs\nden\nbedroom:5556\n' >"$OVERWATCH_TVS_FILE"
+  touch "$FAKE_STATE/away-den:5555"
+  mkdir "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\nexit 0\n' >"$BATS_TEST_TMPDIR/bin/sleep"
+  chmod +x "$BATS_TEST_TMPDIR/bin/sleep"
+  FAKE_TOP=com.garulf.overwatch PATH="$BATS_TEST_TMPDIR/bin:$PATH" run "$DEPLOY" --release v0.19.0 --all --wait-for-home 60
+  [ "$status" -eq 0 ]
+  [ "$(grep -c install-multiple "$FAKE_LOG")" -eq 2 ]
+  [[ "$(grep install-multiple "$FAKE_LOG" | head -1)" == 'adb -s bedroom:5556 '* ]]
+  [ "$(grep -c 'gh release download' "$FAKE_LOG")" -eq 1 ]
+  refute_touches_the_tv
+}
+
+@test "wait mode leaves playback and unreadable media alone even at Home" {
+  FAKE_TOP=com.garulf.overwatch FAKE_PLAYING=1 run "$DEPLOY" --wait-for-home 1 den
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"timed out"* ]]
+  FAKE_TOP=com.garulf.overwatch FAKE_NO_MEDIA=1 run "$DEPLOY" --wait-for-home 1 den
+  [ "$status" -eq 1 ]
+  refute_call install-multiple
+  refute_touches_the_tv
+}
+
+@test "waiting allows sleep immediately and never forces a TV" {
+  FAKE_WAKE=Asleep run "$DEPLOY" --wait-for-home 1 den
+  [ "$status" -eq 0 ]
+  grep -q install-multiple "$FAKE_LOG"
+  run "$DEPLOY" --wait-for-home 1 --force den
+  [ "$status" -eq 2 ]
+  refute_touches_the_tv
+}
+
+@test "all requires a valid, nonempty, unambiguous inventory" {
+  for contents in '' 'den bedroom' 'den\nden:5555'; do
+    printf '%b\n' "$contents" >"$OVERWATCH_TVS_FILE"
+    run "$DEPLOY" --all
+    [ "$status" -eq 1 ]
+  done
+  run "$DEPLOY" --all den
+  [ "$status" -eq 2 ]
+  refute_call '^adb |^gh '
+}
+
+@test "a pinned install must report the requested version" {
+  run "$DEPLOY" --release 0.22.0 den
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"could not verify"* ]]
+}
+
+@test "a signing conflict stops the rollout before touching another TV" {
+  FAKE_INSTALL_FAIL=INSTALL_FAILED_UPDATE_INCOMPATIBLE run "$DEPLOY" den bedroom
+  [ "$status" -eq 1 ]
+  refute_call 'adb connect bedroom'
 }
