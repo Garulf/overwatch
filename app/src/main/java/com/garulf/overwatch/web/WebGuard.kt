@@ -7,7 +7,9 @@ import java.net.InetAddress
 
 private const val COOKIE_NAME = "ow_phone"
 private const val WRITE_HEADER = "x-overwatch"
+private val READ_METHODS = setOf("GET", "HEAD")
 private val PUBLIC_PATHS = setOf("/", "/pair", "/app.js", "/app.css", "/api/pair")
+private val PORT_SUFFIX = Regex("""(:\d{1,5})?""")
 private val IPV4_HOST = Regex("""\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?""")
 
 internal sealed interface Guarded {
@@ -25,8 +27,8 @@ internal class WebGuard(
         if (!fromHomeNetwork(request.remote)) {
             return reject(403, "Only devices on your home network can use this page.")
         }
-        if (!hostIsAddress(request.headers["host"])) return reject(421, "Open this page by the TV's address.")
-        if (request.method == "POST" && request.headers[WRITE_HEADER] != "1") return reject(403, "Request not allowed.")
+        if (!hostIsAddress(request.headers["host"])) return reject(421, "Open this page using the TV's address.")
+        if (request.method !in READ_METHODS && request.headers[WRITE_HEADER] != "1") return reject(403, "Request not allowed.")
         if (isPublicPath(request.path)) return Guarded.Ok(null, null)
         val token = cookieValue(request.headers["cookie"], COOKIE_NAME) ?: return pairFirst()
         val phone = verify(token) ?: return pairFirst()
@@ -40,7 +42,7 @@ internal class WebGuard(
         if (host == null) return false
         if (IPV4_HOST.matches(host)) return true
         val own = ownAddress() ?: return false
-        return host == own || host.substringBeforeLast(':', "") == own && host.substringAfterLast(':').all { it.isDigit() }
+        return host.startsWith(own) && PORT_SUFFIX.matches(host.removePrefix(own))
     }
 
     private fun cookieValue(header: String?, name: String): String? =

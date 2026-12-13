@@ -15,7 +15,7 @@ internal class OwnerUnlocks(
 
     suspend fun unlock(phoneId: String, pin: String): PinCheck {
         val result = pins.check(OWNER_SEED.id, pin)
-        if (result is PinCheck.Ok) lastActivity[phoneId] = clock()
+        if (result is PinCheck.Ok && ownerHasPin()) lastActivity[phoneId] = clock()
         return result
     }
 
@@ -24,6 +24,10 @@ internal class OwnerUnlocks(
         val now = clock()
         val kept = lastActivity.computeIfPresent(phoneId) { _, last -> if (now - last <= idleMs) now else null }
         return kept != null
+    }
+
+    fun lockAll() {
+        lastActivity.clear()
     }
 
     fun lock(phoneId: String) {

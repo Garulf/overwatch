@@ -11,6 +11,7 @@ import java.util.Base64
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -39,9 +40,9 @@ class PhonePairings(
 
     val currentOffer: StateFlow<PairingOffer?> = offerFlow
 
-    val phones: Flow<List<PairedPhone>> = dataStore.data.map { prefs -> decode(prefs).map { it.toPhone() } }
+    val phones: Flow<List<PairedPhone>> = dataStore.data.map { prefs -> decode(prefs).map { it.toPhone() } }.distinctUntilChanged()
 
-    val enabled: Flow<Boolean> = dataStore.data.map { it[ENABLED] ?: true }
+    val enabled: Flow<Boolean> = dataStore.data.map { it[ENABLED] ?: true }.distinctUntilChanged()
 
     fun offer(): PairingOffer = synchronized(offerLock) {
         val offer = PairingOffer(newCode(), clock() + OFFER_LIFETIME_MS)
@@ -62,7 +63,7 @@ class PhonePairings(
         val hash = sha256Hex(token)
         val now = clock()
         val stored = StoredPhone(hash.take(ID_LENGTH), hash, phoneName(userAgent), now, now)
-        dataStore.edit { it[PHONES] = encode(decode(it) + stored) }
+        dataStore.edit { it[PHONES] = encode(decodeForWrite(it) + stored) }
         return RedeemResult.Paired(token, stored.toPhone())
     }
 
@@ -72,13 +73,13 @@ class PhonePairings(
         val now = clock()
         if (now - found.lastSeen < LAST_SEEN_INTERVAL_MS) return found.toPhone()
         dataStore.edit { prefs ->
-            prefs[PHONES] = encode(decode(prefs).map { if (it.id == found.id) it.copy(lastSeen = now) else it })
+            prefs[PHONES] = encode(decodeForWrite(prefs).map { if (it.id == found.id) it.copy(lastSeen = now) else it })
         }
         return found.copy(lastSeen = now).toPhone()
     }
 
     suspend fun forget(id: String) {
-        dataStore.edit { prefs -> prefs[PHONES] = encode(decode(prefs).filterNot { it.id == id }) }
+        dataStore.edit { prefs -> prefs[PHONES] = encode(decodeForWrite(prefs).filterNot { it.id == id }) }
     }
 
     suspend fun forgetAll() {
@@ -137,10 +138,15 @@ class PhonePairings(
         const val TOKEN_BYTES = 32
         const val ID_LENGTH = 8
 
-        fun decode(prefs: Preferences): List<StoredPhone> =
-            prefs[PHONES]?.let { runCatching { Json.decodeFromString(LIST, it) }.getOrNull() } ?: emptyList()
+        val JSON = Json { ignoreUnknownKeys = true }
 
-        fun encode(phones: List<StoredPhone>): String = Json.encodeToString(LIST, phones)
+        fun decode(prefs: Preferences): List<StoredPhone> =
+            prefs[PHONES]?.let { runCatching { JSON.decodeFromString(LIST, it) }.getOrNull() } ?: emptyList()
+
+        fun decodeForWrite(prefs: Preferences): List<StoredPhone> =
+            prefs[PHONES]?.let { JSON.decodeFromString(LIST, it) } ?: emptyList()
+
+        fun encode(phones: List<StoredPhone>): String = JSON.encodeToString(LIST, phones)
 
         fun matches(expected: String, actual: String): Boolean =
             MessageDigest.isEqual(expected.toByteArray(), actual.toByteArray())

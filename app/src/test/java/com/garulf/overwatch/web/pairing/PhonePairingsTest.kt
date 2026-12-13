@@ -1,6 +1,7 @@
 package com.garulf.overwatch.web.pairing
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
 import com.garulf.overwatch.backup.BackupService
 import com.garulf.overwatch.backup.FakeAppPrefStore
 import com.garulf.overwatch.backup.FakePlayDefaultStore
@@ -15,7 +16,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -224,5 +227,52 @@ class PhonePairingsTest {
         val text = com.garulf.overwatch.backup.BackupCodec.encode(runBlocking { service.snapshot(includeSecrets = true) })
 
         assertFalse(text.contains("phone", ignoreCase = true))
+    }
+
+    private val phonesKey = androidx.datastore.preferences.core.stringPreferencesKey("paired_phones")
+
+    private fun seedStore(raw: String) = runBlocking {
+        val store = PreferenceDataStoreFactory.create(scope = scope, produceFile = { file })
+        store.edit { it[phonesKey] = raw }
+        store
+    }
+
+    @Test
+    fun lastSeenBumpDoesNotReemitEnabled() = runBlocking {
+        val first = paired()
+        val emissions = mutableListOf<Boolean>()
+        val job = scope.launch { pairings.enabled.collect { emissions += it } }
+        while (emissions.isEmpty()) delay(10)
+        now += 120_000
+        pairings.verify(first.deviceToken)
+        delay(300)
+        job.cancel()
+        assertEquals(listOf(true), emissions)
+    }
+
+    @Test
+    fun unknownFieldsAreIgnored() = runBlocking {
+        val store = seedStore("""[{"id":"abcd1234","hash":"h","name":"Pixel","pairedAt":1,"lastSeen":2,"extra":true}]""")
+        val reread = PhonePairings(store, SecureRandom(), { now })
+        assertEquals(listOf("abcd1234"), reread.phones.first().map { it.id })
+    }
+
+    @Test
+    fun corruptListIsNotOverwritten() = runBlocking {
+        val store = seedStore("not json")
+        val reread = PhonePairings(store, SecureRandom(), { now })
+        assertTrue(reread.phones.first().isEmpty())
+        val offer = reread.offer()
+        try {
+            reread.redeem(offer.code, null)
+            org.junit.Assert.fail("redeem should fail on a corrupt list")
+        } catch (_: Exception) {
+        }
+        try {
+            reread.forget("x")
+            org.junit.Assert.fail("forget should fail on a corrupt list")
+        } catch (_: Exception) {
+        }
+        assertEquals("not json", store.data.first()[phonesKey])
     }
 }

@@ -93,4 +93,23 @@ class OwnerUnlocksTest {
         repeat(5) { unlocks.unlock("ph1", "0000") }
         assertTrue(gate.check(OWNER_SEED.id, "1234") is PinCheck.Locked)
     }
+
+    @Test
+    fun unlockWithoutOwnerPinRecordsNothing() = runBlocking {
+        val unlocks = unlocks()
+        ownerHasPin = false
+        unlocks.unlock("ph1", "1234")
+        ownerHasPin = true
+        assertFalse(unlocks.isUnlocked("ph1"))
+    }
+
+    @Test
+    fun lockAllLocksEveryPhone() = runBlocking {
+        val unlocks = unlocks()
+        unlocks.unlock("ph1", "1234")
+        unlocks.unlock("ph2", "1234")
+        unlocks.lockAll()
+        assertFalse(unlocks.isUnlocked("ph1"))
+        assertFalse(unlocks.isUnlocked("ph2"))
+    }
 }

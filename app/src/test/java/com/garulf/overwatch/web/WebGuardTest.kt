@@ -89,4 +89,28 @@ class WebGuardTest {
     fun missingRemoteIs403() {
         assertEquals(403, check(request(remote = null)).status())
     }
+
+    @Test
+    fun putWithoutHeaderIs403() {
+        assertEquals(403, check(request(method = "PUT")).status())
+        assertEquals(403, check(request(method = "DELETE")).status())
+    }
+
+    @Test
+    fun lookalikeHostsAre421() {
+        listOf("1.2.3.4.evil.com", "1.2.3.4.", "192.168.1.20:", "192.168.1.20:\u0663").forEach {
+            assertEquals(it, 421, check(request(headers = mapOf("host" to it, "cookie" to "ow_phone=good"))).status())
+        }
+    }
+
+    @Test
+    fun cgnatSourceIs403() {
+        assertEquals(403, check(request(remote = InetAddress.getByName("100.64.0.1"))).status())
+    }
+
+    @Test
+    fun duplicateCookieWithUnknownFirstIs401() {
+        val headers = mapOf("host" to "192.168.1.20", "cookie" to "ow_phone=bad; ow_phone=good")
+        assertEquals(401, check(request(headers = headers)).status())
+    }
 }
