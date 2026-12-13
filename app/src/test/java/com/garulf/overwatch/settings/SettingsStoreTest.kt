@@ -1,5 +1,6 @@
 package com.garulf.overwatch.settings
 
+import com.garulf.overwatch.status.StatusSettings
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -42,6 +43,15 @@ class SettingsStoreTest {
     }
 
     private fun store() = SettingsStore(profilesDataStore, TemperatureUnit.FAHRENHEIT)
+
+    @Test
+    fun statusBarSurvivesReloadAndInvalidPreferences() = runBlocking {
+        store().updateStatusBar { it.copy(opacity = 0, seconds = 10, excluded = setOf("player")) }
+        store().updateStatusBar { it.copy(enabled = true) }
+        assertEquals(StatusSettings(enabled = true, opacity = 0, seconds = 10, excluded = setOf("player")), store().settings.first().statusBar)
+        profilesDataStore.edit { it[SettingsKeys.STATUS_BAR] = "broken" }
+        assertEquals(StatusSettings(), store().settings.first().statusBar)
+    }
 
     @Test
     fun defaultsApplyWhenEmpty() = runBlocking {
@@ -284,11 +294,11 @@ class SettingsStoreTest {
                 "steam_ids_json", "game_host_json", "youtube_channels_json", "profiles_json", "picker_rule",
                 "ui_sounds", "navigation_sounds",
                 "youtube_account_channels_json",
-                "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size",
+                "status_bar", "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertTrue(SettingsKeys.all.size == 19)
+        assertTrue(SettingsKeys.all.size == 20)
     }
 
     @Test

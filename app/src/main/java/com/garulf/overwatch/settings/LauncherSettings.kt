@@ -1,5 +1,6 @@
 package com.garulf.overwatch.settings
 
+import com.garulf.overwatch.status.StatusSettings
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.plex.PlexServerConfig
@@ -60,6 +61,7 @@ data class LauncherSettings(
     val youtubeAccountChannels: Map<String, List<String>> = emptyMap(),
     val showToasts: Boolean = true,
     val noticeFamilies: Set<NoticeFamily> = NoticeFamily.entries.toSet(),
+    val statusBar: StatusSettings = StatusSettings(),
     val display: DisplaySettings = DisplaySettings(),
 )
 

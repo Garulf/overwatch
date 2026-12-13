@@ -1,5 +1,6 @@
 package com.garulf.overwatch.settings
 
+import com.garulf.overwatch.status.StatusSettings
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.MutablePreferences
@@ -38,6 +39,7 @@ object SettingsKeys {
     val LOW_EFFECTS = booleanPreferencesKey("low_effects")
     val AUTO_UI_SCALE = booleanPreferencesKey("auto_ui_scale")
     val AUTO_SCREEN_SIZE = booleanPreferencesKey("auto_screen_size")
+    val STATUS_BAR = stringPreferencesKey("status_bar")
     val UI_SCALE = intPreferencesKey("ui_scale")
     val SCREEN_SIZE = intPreferencesKey("screen_size")
 
@@ -62,7 +64,7 @@ object SettingsKeys {
     val all: List<Preferences.Key<*>> = listOf(
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, STEAM_IDS_JSON, GAME_HOST_JSON,
         YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
-        SHOW_TOASTS, MUTED_NOTICE_FAMILIES, UI_SCALE, SCREEN_SIZE, AUTO_UI_SCALE, AUTO_SCREEN_SIZE,
+        SHOW_TOASTS, MUTED_NOTICE_FAMILIES, STATUS_BAR, UI_SCALE, SCREEN_SIZE, AUTO_UI_SCALE, AUTO_SCREEN_SIZE,
     )
 }
 
@@ -87,6 +89,7 @@ class SettingsStore(
             location = prefs[SettingsKeys.LOCATION_JSON]?.let(::decodeLocation),
             unit = prefs[SettingsKeys.TEMPERATURE_UNIT]?.let(::decodeUnit) ?: defaultUnit,
             lowEffects = prefs[SettingsKeys.LOW_EFFECTS] ?: false,
+            statusBar = prefs.readStatusBar(),
             display = DisplaySettings(
                 autoUiScale = prefs[SettingsKeys.AUTO_UI_SCALE] ?: true,
                 autoScreenSize = prefs[SettingsKeys.AUTO_SCREEN_SIZE] ?: true,
@@ -166,6 +169,21 @@ class SettingsStore(
         dataStore.edit { prefs ->
             val muted = decodeMutedFamilies(prefs[SettingsKeys.MUTED_NOTICE_FAMILIES])
             prefs.writeMutedFamilies(if (enabled) muted - family else muted + family)
+        }
+    }
+
+    private fun Preferences.readStatusBar(): StatusSettings {
+        val text = this[SettingsKeys.STATUS_BAR] ?: return StatusSettings()
+        return try {
+            Json.decodeFromString(StatusSettings.serializer(), text).normalized()
+        } catch (_: IllegalArgumentException) {
+            StatusSettings()
+        }
+    }
+
+    suspend fun updateStatusBar(transform: (StatusSettings) -> StatusSettings) {
+        dataStore.edit { prefs ->
+            prefs[SettingsKeys.STATUS_BAR] = Json.encodeToString(StatusSettings.serializer(), transform(prefs.readStatusBar()).normalized())
         }
     }
 
@@ -262,6 +280,7 @@ class SettingsStore(
         screenSize: Int? = null,
         autoUiScale: Boolean? = null,
         autoScreenSize: Boolean? = null,
+        statusBar: StatusSettings? = null,
     ) {
         dataStore.edit { prefs ->
             if (location == null) {
@@ -272,6 +291,9 @@ class SettingsStore(
             prefs[SettingsKeys.TEMPERATURE_UNIT] = unit.name
             prefs[SettingsKeys.LOW_EFFECTS] = lowEffects
             prefs.writeDisplay(uiScale, screenSize)
+            if (statusBar != null) {
+                prefs[SettingsKeys.STATUS_BAR] = Json.encodeToString(StatusSettings.serializer(), statusBar.normalized())
+            }
             if (autoUiScale != null) prefs[SettingsKeys.AUTO_UI_SCALE] = autoUiScale
             if (autoScreenSize != null) prefs[SettingsKeys.AUTO_SCREEN_SIZE] = autoScreenSize
             prefs[SettingsKeys.APPS_ORDER] = appsOrder.name

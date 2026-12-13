@@ -1,5 +1,6 @@
 package com.garulf.overwatch.backup
 
+import com.garulf.overwatch.status.StatusSettings
 import com.garulf.overwatch.games.SteamArtPin
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.plex.PlexProfileTokens
@@ -43,6 +44,7 @@ data class LauncherSection(
     val screenSize: Int? = null,
     val autoUiScale: Boolean? = null,
     val autoScreenSize: Boolean? = null,
+    val statusBar: StatusSettings? = null,
 )
 
 @Serializable

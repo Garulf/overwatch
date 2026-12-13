@@ -1,5 +1,6 @@
 package com.garulf.overwatch.backup
 
+import com.garulf.overwatch.status.StatusSettings
 import com.garulf.overwatch.notify.NoticeFamily
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -261,6 +262,7 @@ class BackupServiceTest {
         Pair(SettingsKeys.LOCATION_JSON, Json.encodeToString(GeoLocation.serializer(), chicago)),
         Pair(SettingsKeys.TEMPERATURE_UNIT, TemperatureUnit.CELSIUS.name),
         Pair(SettingsKeys.LOW_EFFECTS, true),
+        Pair(SettingsKeys.STATUS_BAR, Json.encodeToString(StatusSettings.serializer(), StatusSettings(opacity = 60))),
         Pair(SettingsKeys.UI_SCALE, 105),
         Pair(SettingsKeys.AUTO_UI_SCALE, false),
         Pair(SettingsKeys.AUTO_SCREEN_SIZE, false),
