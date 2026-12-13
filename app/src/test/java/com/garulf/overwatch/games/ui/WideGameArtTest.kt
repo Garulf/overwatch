@@ -15,8 +15,6 @@ import coil3.decode.DataSource
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.request.Options
-import coil3.size.Dimension
-import coil3.size.Size
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.StreamTarget
 import com.garulf.overwatch.gamestream.HostApp
@@ -47,7 +45,6 @@ class WideGameArtTest {
     private val unmatched = matched.copy(artAppId = null)
     private val steamOnly = matched.copy(hostApp = null, target = StreamTarget.None)
     private val requested = Collections.synchronizedList(mutableListOf<Any>())
-    private val sizes = Collections.synchronizedList(mutableListOf<Pair<Any, Size>>())
 
     @Before
     fun forgetWhatWasLearned() = missingWideArt.clear()
@@ -109,16 +106,20 @@ class WideGameArtTest {
     }
 
     @Test
-    fun theGamePageRequestsTheHostCoverAtDisplaySize() {
-        val cover = HostAppArt("host", "42")
+    fun theGamePageNeverUsesTheHostPortraitAsLandscapeArt() {
         val loader = recordingLoader { true }
-        compose.setContent {
-            HostHero("Super Smash Bros. Ultimate", cover, loader, Modifier.size(460.dp, 215.dp))
-        }
+        compose.setContent { GameHero(unmatched, loader, Modifier.size(460.dp, 215.dp)) }
         settle()
-        val (model, size) = sizes.single()
-        assertEquals(cover, model)
-        assertEquals(with(compose.density) { 183.dp.roundToPx() }, (size.height as Dimension.Pixels).px)
+        assertTrue(requested.isEmpty())
+        assertEquals(1, compose.onAllNodesWithText(app.title).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun aMatchedGamePageUsesTheSteamHeroAndLogo() {
+        val loader = recordingLoader { true }
+        compose.setContent { GameHero(matched, loader, Modifier.size(460.dp, 215.dp)) }
+        settle()
+        assertEquals(listOf(SteamArt(1145360, SteamArtKind.HERO), SteamArt(1145360, SteamArtKind.LOGO)), requested)
     }
 
     private val onScreen = mutableStateOf(true)
@@ -143,8 +144,8 @@ class WideGameArtTest {
         return ImageLoader.Builder(context)
             .coroutineContext(Dispatchers.Unconfined)
             .components {
-                add(recording<SteamArt>(requested, sizes, serves), SteamArt::class)
-                add(recording<HostAppArt>(requested, sizes, serves), HostAppArt::class)
+                add(recording<SteamArt>(requested, serves), SteamArt::class)
+                add(recording<HostAppArt>(requested, serves), HostAppArt::class)
             }
             .build()
     }
@@ -159,11 +160,10 @@ class WideGameArtTest {
     }
 }
 
-private fun <T : Any> recording(requested: MutableList<Any>, sizes: MutableList<Pair<Any, Size>>, serves: (Any) -> Boolean): Fetcher.Factory<T> =
+private fun <T : Any> recording(requested: MutableList<Any>, serves: (Any) -> Boolean): Fetcher.Factory<T> =
     object : Fetcher.Factory<T> {
         override fun create(data: T, options: Options, imageLoader: ImageLoader): Fetcher = Fetcher {
             requested += data
-            sizes += data to options.size
             if (!serves(data)) throw NoSuchElementException("not served")
             ImageFetchResult(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).asImage(), false, DataSource.MEMORY)
         }
