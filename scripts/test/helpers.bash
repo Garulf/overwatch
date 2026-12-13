@@ -34,6 +34,8 @@ make_repo() {
   git init -q -b main "$REPO"
   mkdir -p "$REPO/app" "$REPO/scripts" "$REPO/app/src/main/assets/sfx"
   cp "$real_root/app/build.gradle.kts" "$REPO/app/"
+  # The tests expect 0.18.0 (code 21) whatever version the real file is at after a release.
+  sed -i -e 's/^\( *versionCode = \).*/\121/' -e 's/^\( *versionName = \).*/\1"0.18.0"/' "$REPO/app/build.gradle.kts"
   {
     echo '#!/usr/bin/env bash'
     sed -n '/^readonly SOUNDS=(/,/^)/p' "$real_root/scripts/fetch-steam-sounds.sh"
