@@ -90,6 +90,7 @@ class GamePageBackTest {
                 }
             }
         }
+        compose.waitUntil(5000) { viewModel.state.value.entry != null }
         compose.waitForIdle()
     }
 
