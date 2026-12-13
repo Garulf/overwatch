@@ -210,7 +210,7 @@ private fun profileAndAboutEntries(version: String): List<SettingEntry> {
             gate = Gate.OWNER,
             scope = Scope.DEVICE,
             kind = Kind.Choice(rules),
-            covers = setOf("profiles.setPickerRule", "pickerRule"),
+            covers = setOf("profiles.setPickerRule", "profiles.pickerRule", "pickerRule"),
             read = { ctx -> ctx.settings.json { JsonPrimitive(it.pickerRule.name) } },
             write = choiceWrite(rules) { ctx, choice -> ctx.actions.profiles.setPickerRule(PickerRule.valueOf(choice)) },
         ),

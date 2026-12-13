@@ -1,5 +1,9 @@
 package com.garulf.overwatch.web.registry
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import com.garulf.overwatch.BuildConfig
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.status.Indicator
 import com.garulf.overwatch.status.IndicatorOptions
@@ -233,10 +237,18 @@ private fun accessEntry(
     id: String,
     label: String,
     subtitle: String?,
+    openOnTv: OpenOnTv,
+    intent: () -> Intent,
     granted: (StatusControls) -> Flow<Boolean>,
 ) = statusEntry(
     id, label, Kind.OnTv, covers = emptySet(), subtitle = subtitle,
     read = { status -> granted(status).json { buildJsonObject { put("granted", it) } } },
+    actions = mapOf("open" to openAction(openOnTv, intent)),
+)
+
+private fun overlayIntent() = Intent(
+    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+    Uri.parse("package:${BuildConfig.APPLICATION_ID}"),
 )
 
 private fun secondsEntry(): SettingEntry {
@@ -309,7 +321,7 @@ private fun listEntries(): List<SettingEntry> = listOf(
     ),
 )
 
-fun statusEntries(): List<SettingEntry> = listOf(
+fun statusEntries(openOnTv: OpenOnTv): List<SettingEntry> = listOf(
     toggleStatusEntry(
         "statusBar.enabled", "Show over other apps", "Hide temporarily from Quick Access.",
         covers = setOf("statusBar.enabled"),
@@ -319,6 +331,9 @@ fun statusEntries(): List<SettingEntry> = listOf(
     opacityEntry(),
     secondsEntry(),
 ) + listEntries() + listOf(
-    accessEntry("statusBar.overlayAccess", "Display over other apps", null) { it.overlayGranted },
-    accessEntry("statusBar.usageAccess", "Usage access", "Detect games and excluded apps.") { it.usageGranted },
+    accessEntry("statusBar.overlayAccess", "Display over other apps", null, openOnTv, ::overlayIntent) { it.overlayGranted },
+    accessEntry(
+        "statusBar.usageAccess", "Usage access", "Detect games and excluded apps.", openOnTv,
+        { Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS) },
+    ) { it.usageGranted },
 )

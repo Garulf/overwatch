@@ -1,0 +1,131 @@
+package com.garulf.overwatch.web.registry
+
+import com.garulf.overwatch.plex.HomeUsersResult
+import com.garulf.overwatch.plex.LinkResult
+import com.garulf.overwatch.profile.AccentColor
+import com.garulf.overwatch.profile.AvatarArt
+import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.PickerRule
+import com.garulf.overwatch.profile.PinCheck
+import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.profile.ProfileChange
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.LauncherSettings
+import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.settings.ui.HiddenApp
+import com.garulf.overwatch.settings.ui.ProfilesActions
+import com.garulf.overwatch.settings.ui.SettingsActions
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProfileEntriesTest {
+    private val kid = Profile(ProfileId("kid"), "Kid", AvatarArt.SUN, AccentColor.ORANGE, pinHash = "SECRET-HASH", plexUser = null)
+    private val people = MutableStateFlow(listOf(OWNER_SEED, kid))
+    private val removed = mutableListOf<ProfileId>()
+    private val pins = mutableListOf<Pair<ProfileId, String>>()
+    private val unhidden = mutableListOf<Pair<ProfileId, String>>()
+
+    private val profiles = ProfilesActions(
+        profiles = people,
+        active = OWNER_PROFILE,
+        add = { ProfileChange.Invalid("Pick a different name.") },
+        rename = { _, _ -> ProfileChange.Invalid("") },
+        setAvatar = { _, _ -> },
+        setAccent = { _, _ -> },
+        setPin = { id, pin -> pins += id to pin },
+        removePin = {},
+        remove = { removed += it },
+        checkPin = { _, _ -> PinCheck.Wrong },
+        pickerRule = flowOf(PickerRule.AFTER_30_MIN),
+        setPickerRule = {},
+        plexUsers = { HomeUsersResult.NotSignedIn },
+        linkPlex = { _, _, _ -> LinkResult.NotSignedIn },
+        unlinkPlex = {},
+    )
+    private val actions = SettingsActions({}, {}, {}, { emptyList() }, {}, {}, {}, profiles = profiles)
+    private val settings = MutableStateFlow(LauncherSettings(null, TemperatureUnit.CELSIUS, lowEffects = false))
+    private val registry = SettingsRegistry(
+        profileEntries(
+            hiddenApps = { flowOf(listOf(HiddenApp("tv.hidden", null))) },
+            unhide = { person, pkg -> unhidden += person to pkg },
+        ),
+    )
+
+    private fun context(person: ProfileId = OWNER_PROFILE) = EntryContext(person, actions, settings, null)
+
+    private fun entry(id: String) = registry.entry(id) ?: error("no entry $id")
+
+    private suspend fun act(id: String, action: String, args: JsonObject) =
+        entry(id).actions.getValue(action)(context(), args)
+
+    @Test
+    fun profilesReadHasNoPinHash() = runBlocking {
+        val read = entry("profiles.list").read(context()).first()
+        assertFalse(read.toString().contains("SECRET-HASH"))
+        val row = read.jsonArray.first { it.jsonObject["id"]?.jsonPrimitive?.content == "kid" }.jsonObject
+        assertEquals("true", row.getValue("hasPin").jsonPrimitive.content)
+        assertEquals("false", row.getValue("active").jsonPrimitive.content)
+    }
+
+    @Test
+    fun staleProfileWriteIs409() = runBlocking {
+        val result = act("profiles.list", "setPin", buildJsonObject { put("id", "gone"); put("pin", "1234") })
+        assertEquals(ActionResult.Stale, result)
+        assertTrue(pins.isEmpty())
+    }
+
+    @Test
+    fun pinMustBeFourDigits() = runBlocking {
+        val result = act("profiles.list", "setPin", buildJsonObject { put("id", "kid"); put("pin", "12") })
+        assertEquals(ActionResult.Invalid("Choose a 4-digit PIN."), result)
+        act("profiles.list", "setPin", buildJsonObject { put("id", "kid"); put("pin", "1234") })
+        assertEquals(listOf(kid.id to "1234"), pins)
+    }
+
+    @Test
+    fun addReportsTheTvMessage() = runBlocking {
+        val result = act("profiles.list", "add", buildJsonObject { put("name", "Kid") })
+        assertEquals(ActionResult.Invalid("Pick a different name."), result)
+    }
+
+    @Test
+    fun ownerCannotBeRemoved() = runBlocking {
+        val result = act("profiles.list", "remove", buildJsonObject { put("id", "owner") })
+        assertTrue(result is ActionResult.Invalid)
+        assertTrue(removed.isEmpty())
+        assertEquals(ActionResult.Ok(), act("profiles.list", "remove", buildJsonObject { put("id", "kid") }))
+        assertEquals(listOf(kid.id), removed)
+    }
+
+    @Test
+    fun editingForOtherPersonNeedsUnlock() {
+        val hidden = entry("homeRows.hidden")
+        assertTrue(requiresUnlock(hidden, person = ProfileId("kid"), active = OWNER_PROFILE))
+        assertFalse(requiresUnlock(hidden, person = OWNER_PROFILE, active = OWNER_PROFILE))
+        assertFalse(requiresUnlock(entry("profiles.list"), person = ProfileId("kid"), active = OWNER_PROFILE))
+    }
+
+    @Test
+    fun unhideCallsWithPackage() = runBlocking {
+        val kidContext = context(kid.id)
+        val result = entry("homeRows.hidden").actions.getValue("unhide")(kidContext, buildJsonObject { put("package", "tv.hidden") })
+        assertEquals(ActionResult.Ok(), result)
+        assertEquals(listOf(kid.id to "tv.hidden"), unhidden)
+        val read = entry("homeRows.hidden").read(kidContext).first().jsonArray.first().jsonObject
+        assertEquals("tv.hidden", read.getValue("package").jsonPrimitive.content)
+        assertTrue(entry("homeRows.hidden").actions.getValue("unhide")(kidContext, buildJsonObject { }) is ActionResult.Invalid)
+    }
+}

@@ -47,7 +47,7 @@ class StatusEntriesTest {
     }
 
     private val status = FakeStatus()
-    private val registry = SettingsRegistry(statusEntries())
+    private val registry = SettingsRegistry(statusEntries { ActionResult.Ok() })
     private val settings = MutableStateFlow(LauncherSettings(null, TemperatureUnit.CELSIUS, lowEffects = false))
     private val actions = SettingsActions({}, {}, {}, { emptyList() }, {}, {}, {})
 

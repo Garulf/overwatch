@@ -64,6 +64,7 @@ sealed interface WriteResult {
 sealed interface ActionResult {
     data class Ok(val result: JsonElement = JsonNull) : ActionResult
     data class Invalid(val message: String) : ActionResult
+    data object Stale : ActionResult
 }
 
 class EntryContext(
