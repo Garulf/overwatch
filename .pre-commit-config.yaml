@@ -18,6 +18,12 @@ repos:
       - id: check-xml
   - repo: local
     hooks:
+      - id: readwright-check
+        name: check generated README
+        entry: readwright check
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
       - id: gradle-unit-tests
         name: gradle unit tests
         entry: ./gradlew :app:testDebugUnitTest

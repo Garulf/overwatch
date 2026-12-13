@@ -38,6 +38,36 @@ To go back to Projectivy:
 adb shell cmd role add-role-holder android.app.role.HOME com.spocky.projengmenu
 ```
 
+## Status bar
+
+Turn on **Settings > Display > Status bar > Show over other apps**. Allow display over other apps on the TV. The foreground app keeps control of the remote. Overwatch resumes the overlay after a reboot. Quick Access can hide the whole overlay temporarily.
+
+- Grant **Usage access** for game detection and **Hide in apps**. Excluded apps suppress everything, even changes. If exclusions are set and Overwatch cannot identify the foreground app, it hides the bar.
+- Grant **Notification access** for media sessions and notifications from other apps. Audio activity also hides the bar.
+- Set each Overwatch item to always show, hide during media and games, or never show. The full-width background starts at 36% opacity. Hidden items keep their places.
+
+If the TV omits the Android permission screens, the equivalent adb commands are
+
+```sh
+adb shell appops set com.garulf.overwatch SYSTEM_ALERT_WINDOW allow
+adb shell appops set com.garulf.overwatch GET_USAGE_STATS allow
+adb shell cmd notification allow_listener com.garulf.overwatch/.notify.OverwatchNotificationListener
+```
+
+### Home Assistant
+
+With the status bar enabled, turn on **Settings > Integrations > Home Assistant > Receive status indicators**. Open **Connection details** and add a TV in the Perch integration with that host, port 8092 and token. Select this TV explicitly for status pills and the original Perch target for toasts and cameras. An empty target list can send to both. The receiver uses plain HTTP on the local network. Keep it on a trusted LAN. The token and receiver switch stay on this TV.
+
+To send a status directly, set `TV_IP` and `TOKEN` locally and use a stable ID.
+
+```sh
+curl "http://$TV_IP:8092/notify" -H "X-Token: $TOKEN" -H "Content-Type: application/json" \
+  -d '{"id":"door","type":"status","title":"Back door","message":"locked","icon":"mdi:lock","hideOnMedia":true}'
+curl -X DELETE "http://$TV_IP:8092/notify/door" -H "X-Token: $TOKEN"
+```
+
+An update with the same ID replaces the indicator in place. Set `hideOnMedia` to true to hide an indicator during playback and games. A change to the message, icon or color can reveal it during playback for five seconds. Identical refreshes leave the timer alone. Set `hideTitle` for icon-only display or `showChanges` to false to suppress reveals. Override these options per indicator in Display. Use `severity` of `warning` or `critical` for amber or red, or supply `color` as `#RRGGBB`. The [bundled icons](app/src/main/res/values/status_icons.xml) work offline. Unknown names use a bell.
+
 ## Backups
 
 Exports are written to `/sdcard/Android/data/com.garulf.overwatch/files/backups/`.
