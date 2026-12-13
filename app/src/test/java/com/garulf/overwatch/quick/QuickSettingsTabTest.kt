@@ -13,6 +13,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import com.garulf.overwatch.home.AccessoryKind
+import com.garulf.overwatch.home.ConnectedAccessory
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.home.RemoteStatus
 import com.garulf.overwatch.settings.TemperatureUnit
@@ -20,8 +22,9 @@ import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
-import kotlinx.coroutines.flow.flowOf
 import com.garulf.overwatch.weather.WeatherState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -161,6 +164,29 @@ class QuickSettingsTabTest {
         assertEquals(listOf(false), uiSounds)
         assertEquals(1, launcherSettingsOpened)
         assertEquals(0, lockedTaps)
+    }
+
+    @Test
+    fun guestCanScrollConnectedDevicesAndSeeBatteryUpdatesWithoutOpeningSettings() {
+        val remote = ConnectedAccessory("Living room remote", AccessoryKind.REMOTE, 41, active = true)
+        val headset = ConnectedAccessory("Headset", AccessoryKind.HEADPHONES)
+        val devices = MutableStateFlow(listOf(remote, headset))
+        show(QuickSystemState(ownerLocked = true, remote = RemoteStatus(true, 41), devices = devices))
+        compose.onNodeWithText("Remote 41%").assertDoesNotExist()
+        compose.onNodeWithText("41%").assertExists()
+        compose.onNodeWithText("Active").assertExists()
+        compose.onNodeWithContentDescription("Headphones").assertExists()
+        repeat(6) { press(Key.DirectionDown) }
+        compose.onNodeWithText("Living room remote").assertIsFocused()
+        compose.runOnIdle { devices.value = listOf(remote.copy(batteryPercent = 40)) }
+        compose.onNodeWithText("Headset").assertDoesNotExist()
+        compose.onNodeWithText("40%").assertExists()
+        compose.onNodeWithText("Living room remote").assertIsFocused()
+        press(Key.DirectionDown)
+        compose.onNodeWithText("Accessories").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(1, lockedTaps)
+        assertEquals(emptyList<String>(), launched)
     }
 
     @Test

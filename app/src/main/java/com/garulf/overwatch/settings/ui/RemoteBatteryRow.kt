@@ -29,9 +29,9 @@ internal fun RemoteBatteryRow(launch: (Intent) -> Unit) {
         onPauseOrDispose {}
     }
     SettingRow(
-        title = "Remote battery",
+        title = "Bluetooth devices",
         subtitle = if (allowed || denied) "Manage Nearby devices in app permissions."
-            else "Allow Nearby devices to read the connected remote’s battery when Android has no level.",
+            else "Allow Nearby devices to show connected accessories and read their battery levels.",
         value = if (allowed) "Allowed" else "Off",
     ) {
         if (allowed || denied) {

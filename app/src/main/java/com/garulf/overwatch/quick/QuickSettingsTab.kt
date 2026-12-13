@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import com.garulf.overwatch.ui.sound.LocalUiSounds
 import com.garulf.overwatch.ui.sound.UiSound
@@ -22,13 +25,23 @@ internal fun QuickSettingsTab(
     system: QuickSystemState,
     actions: QuickSystemActions,
 ) {
+    val devices by system.devices.collectAsStateWithLifecycle(initialValue = emptyList())
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        quickGroups(system, lowEffects).forEach { group ->
+        quickGroups(system, lowEffects, devices).forEach { group ->
             QuickSection(group.header) {
-                group.items.forEach { item -> QuickItemRow(item, onLowEffects, onLaunch, actions) }
+                group.items.forEach { item ->
+                    key(item.rowKey()) { QuickItemRow(item, onLowEffects, onLaunch, actions) }
+                }
             }
         }
     }
+}
+
+private fun QuickItem.rowKey(): Any = when (this) {
+    is QuickItem.Device -> device.kind to device.name
+    is QuickItem.System -> link
+    is QuickItem.Toggle -> toggle
+    else -> javaClass
 }
 
 @Composable
@@ -44,6 +57,7 @@ private fun QuickItemRow(
         actions.onOwnerLocked()
     }
     when (item) {
+        is QuickItem.Device -> AccessoryRow(item.device)
         is QuickItem.Volume -> QuickSliderRow(VOLUME_LABEL, item.level, actions.setVolume)
         is QuickItem.Toggle -> QuickToggleRow(item.toggle.label, item.on, onToggle = { on ->
             sounds.play(toggleSound(on))

@@ -1,12 +1,16 @@
 package com.garulf.overwatch.quick
 
 import android.content.Intent
+import com.garulf.overwatch.home.AccessoryKind
+import com.garulf.overwatch.home.ConnectedAccessory
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.home.RemoteStatus
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 const val OWNER_ONLY_MESSAGE = "Only the owner can change system settings"
 const val OWNER_ONLY_STATE = "Owner only"
@@ -19,6 +23,7 @@ data class QuickSystemState(
     val volume: VolumeLevel? = null,
     val network: NetworkKind? = null,
     val remote: RemoteStatus? = null,
+    val devices: Flow<List<ConnectedAccessory>> = emptyFlow(),
     val uiSounds: Boolean = true,
     val ownerLocked: Boolean = false,
     val availableLinks: Set<SystemLink> = SystemLink.entries.toSet(),
@@ -47,6 +52,7 @@ enum class QuickToggle(val label: String) {
 }
 
 sealed interface QuickItem {
+    data class Device(val device: ConnectedAccessory) : QuickItem
     data class Volume(val level: VolumeLevel) : QuickItem
     data class Toggle(val toggle: QuickToggle, val on: Boolean) : QuickItem
     data class System(val link: SystemLink, val status: String?, val locked: Boolean) : QuickItem
@@ -58,10 +64,14 @@ data class QuickGroup(val header: String, val items: List<QuickItem>)
 
 const val LAUNCHER_SETTINGS_LABEL = "Overwatch settings"
 
-fun quickGroups(state: QuickSystemState, lowEffects: Boolean): List<QuickGroup> {
+fun quickGroups(
+    state: QuickSystemState,
+    lowEffects: Boolean,
+    devices: List<ConnectedAccessory> = emptyList(),
+): List<QuickGroup> {
     fun system(link: SystemLink, status: String? = null) =
         if (link in state.availableLinks) QuickItem.System(link, status, state.ownerLocked) else null
-    val remote = state.remote?.let(::remoteLabel)
+    val remote = state.remote?.takeUnless { devices.any { it.kind == AccessoryKind.REMOTE } }?.let(::remoteLabel)
     return listOf(
         QuickGroup(
             "Audio",
@@ -81,10 +91,11 @@ fun quickGroups(state: QuickSystemState, lowEffects: Boolean): List<QuickGroup> 
         ),
         QuickGroup(
             "Connections",
-            listOfNotNull(
-                system(SystemLink.NETWORK, state.network?.let(::networkLabel)),
-                system(SystemLink.ACCESSORIES, remote) ?: QuickItem.DeviceSettings(remote, state.ownerLocked),
-            ),
+            buildList {
+                system(SystemLink.NETWORK, state.network?.let(::networkLabel))?.let { add(it) }
+                devices.mapTo(this, QuickItem::Device)
+                add(system(SystemLink.ACCESSORIES, remote) ?: QuickItem.DeviceSettings(remote, state.ownerLocked))
+            },
         ),
         QuickGroup("System", listOfNotNull(QuickItem.LauncherSettings, system(SystemLink.ALL_SETTINGS))),
     )

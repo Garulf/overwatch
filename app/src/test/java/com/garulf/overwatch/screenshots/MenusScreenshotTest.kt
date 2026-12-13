@@ -19,6 +19,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.home.AccessoryKind
+import com.garulf.overwatch.home.ConnectedAccessory
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.home.RemoteStatus
@@ -137,6 +139,11 @@ class MenusScreenshotTest {
                                 volume = VolumeLevel(9, 15),
                                 remote = RemoteStatus(connected = true, batteryPercent = 74),
                                 network = NetworkKind.WIFI,
+                                devices = flowOf(listOf(
+                                    ConnectedAccessory("Onn-Remote", AccessoryKind.REMOTE, 74, active = true),
+                                    ConnectedAccessory("Wireless Controller", AccessoryKind.CONTROLLER, 13),
+                                    ConnectedAccessory("Studio Headphones", AccessoryKind.HEADPHONES),
+                                )),
                                 availableLinks = setOf(SystemLink.SOUND, SystemLink.NETWORK, SystemLink.ALL_SETTINGS),
                             ),
                         )

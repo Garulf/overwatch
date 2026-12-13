@@ -74,7 +74,7 @@ import com.garulf.overwatch.notify.NotificationCenter
 import com.garulf.overwatch.notify.SystemNoticeActions
 import com.garulf.overwatch.notify.SystemNoticeBridge
 import com.garulf.overwatch.home.networkStatus
-import com.garulf.overwatch.home.remoteStatus
+import com.garulf.overwatch.home.AccessoryMonitor
 import com.garulf.overwatch.household.HouseholdRepository
 import com.garulf.overwatch.plex.refreshRecentForHome
 import com.garulf.overwatch.household.LastLaunch
@@ -800,7 +800,7 @@ class AppContainer(val context: Context) {
     val backdropArtLoader = BackdropArtLoader(context, imageLoader)
 
     val network by lazy { networkStatus(context, applicationScope) }
-    val remoteStatus by lazy { remoteStatus(context) }
+    internal val accessories by lazy { AccessoryMonitor(context, applicationScope) }
 
     fun startBackgroundWork() {
         applicationScope.launch(Dispatchers.Default) {

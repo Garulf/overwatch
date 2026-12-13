@@ -1,60 +1,125 @@
 package com.garulf.overwatch.home
 
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.input.InputManager
 import android.os.Handler
 import android.os.Looper
 import android.view.InputDevice
+import androidx.core.content.ContextCompat
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 
 data class RemoteStatus(val connected: Boolean, val batteryPercent: Int? = null)
 
+private data class Inputs(val physical: List<PhysicalInput>, val gatt: List<BluetoothDevice>)
+
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-internal fun remoteStatus(context: Context): Flow<RemoteStatus> {
-    val input = requireNotNull(context.getSystemService(InputManager::class.java))
-    val battery = RemoteBattery(context::canReadRemoteBattery, read = context::readConnectedBattery)
+internal class AccessoryMonitor(context: Context, scope: CoroutineScope) {
+    private val lastRemote = MutableStateFlow<Int?>(null)
+    private val battery = RemoteBattery(context::canReadRemoteBattery, read = context::readConnectedBattery)
+    private val inputs = context.inputUpdates().flowOn(Dispatchers.IO)
+        .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+
+    fun onKey(device: InputDevice?) {
+        if (device != null && device.isPhysical() && isTvRemote(device.name, device.sources, device.keyboardType)) {
+            lastRemote.value = device.id
+        }
+    }
+
+    val remoteStatus: Flow<RemoteStatus> = combine(inputs, lastRemote) { snapshot, last ->
+        val input = snapshot.physical.activeRemote(last)
+        val info = if (input != null && input.battery == null) {
+            matchAccessories(snapshot.physical, gattInfo(snapshot.gatt))
+                .firstOrNull { it.input == input && it.info.canReadBattery }?.info
+        } else null
+        Triple(input, info, snapshot.physical.any { it.kind == AccessoryKind.REMOTE })
+    }.transformLatest { (input, info, connected) ->
+        if (input == null) {
+            emit(RemoteStatus(connected))
+        } else {
+            val level = input.battery ?: info?.let {
+                emit(RemoteStatus(true, battery.cachedLevels()[it.address]))
+                battery.levelFor(it.address)
+            }
+            emit(RemoteStatus(true, level))
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    val devices: Flow<List<ConnectedAccessory>> = combine(inputs, context.audioProfiles()) { snapshot, profiles ->
+        val matches = matchAccessories(snapshot.physical, context.accessoryInfo(snapshot.gatt, profiles))
+        snapshot.physical to matches
+    }.transformLatest { (physical, matches) ->
+        emit(Triple(physical, matches, battery.cachedLevels()))
+        for ((info, input) in matches) {
+            if (!info.canReadBattery || input?.battery != null) continue
+            battery.levelFor(info.address)
+            emit(Triple(physical, matches, battery.cachedLevels()))
+        }
+    }.combine(lastRemote) { (physical, matches, levels), last ->
+        matches.displayDevices(physical.activeRemote(last)?.id, levels)
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
+}
+
+private fun InputDevice.isPhysical() = isEnabled && isExternal && !isVirtual
+
+private fun Context.inputUpdates(): Flow<Inputs> {
+    val input = requireNotNull(getSystemService(InputManager::class.java))
     return callbackFlow {
         val listener = object : InputManager.InputDeviceListener {
             override fun onInputDeviceAdded(deviceId: Int) { trySend(Unit) }
             override fun onInputDeviceRemoved(deviceId: Int) { trySend(Unit) }
             override fun onInputDeviceChanged(deviceId: Int) { trySend(Unit) }
         }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) { trySend(Unit) }
+        }
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+        }
+        ContextCompat.registerReceiver(this@inputUpdates, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         input.registerInputDeviceListener(listener, Handler(Looper.getMainLooper()))
-        // Android can update a remote's battery without sending an input-device change.
         launch {
             while (true) {
                 send(Unit)
                 delay(30_000)
             }
         }
-        awaitClose { input.unregisterInputDeviceListener(listener) }
-    }.conflate().transformLatest {
-        val device = input.remote()
-        if (device == null) {
-            emit(RemoteStatus(false))
-        } else {
-            val level = device.nativeBatteryPercent() ?: battery.levelFor(device.id, device.name) {
-                emit(RemoteStatus(true))
-            }
-            emit(RemoteStatus(true, level))
+        awaitClose {
+            input.unregisterInputDeviceListener(listener)
+            unregisterReceiver(receiver)
         }
-    }.distinctUntilChanged().flowOn(Dispatchers.IO)
-}
-
-private fun InputManager.remote(): InputDevice? =
-    inputDeviceIds.asSequence().mapNotNull(::getInputDevice).firstOrNull {
-        it.isEnabled && it.isExternal && !it.isVirtual && isTvRemote(it.name, it.sources, it.keyboardType)
+    }.conflate().map {
+        val physical = input.inputDeviceIds.asIterable().mapNotNull { id ->
+            val device = input.getInputDevice(id)?.takeIf { it.isPhysical() } ?: return@mapNotNull null
+            val kind = inputKind(device.name, device.sources, device.keyboardType)
+            PhysicalInput(id, device.name, kind, device.nativeBatteryPercent())
+        }
+        Inputs(physical, connectedGatt())
     }
+}
 
 private fun InputDevice.nativeBatteryPercent(): Int? =
     try {

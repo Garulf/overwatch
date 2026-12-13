@@ -268,7 +268,7 @@ class MainActivity : ComponentActivity() {
         val shell = viewModel
         val openPage = remember(shell) { { page: Page -> shell.dispatch(ShellEvent.OpenPage(page)) } }
         val openHousehold = remember(shell) { { shell.dispatch(ShellEvent.Choose(MenuItem.HOUSEHOLD)) } }
-        val remote by container.remoteStatus.collectAsStateWithLifecycle(initialValue = null)
+        val remote by container.accessories.remoteStatus.collectAsStateWithLifecycle(initialValue = null)
         val message by settingsMessage.text.collectAsStateWithLifecycle()
         val shellState by shell.state.collectAsStateWithLifecycle()
         val unseenNotices by container.notificationCenter.unseenCount.collectAsStateWithLifecycle()
@@ -328,6 +328,7 @@ class MainActivity : ComponentActivity() {
                             volume = volume,
                             network = network,
                             remote = remote,
+                            devices = container.accessories.devices,
                             uiSounds = uiSounds,
                             ownerLocked = systemLocked,
                             availableLinks = links,
@@ -664,6 +665,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) viewModel.dispatch(ShellEvent.HomeIntent)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            container.accessories.onKey(event.device)
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {

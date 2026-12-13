@@ -24,13 +24,6 @@ private val BATTERY_LEVEL = UUID.fromString("00002a19-0000-1000-8000-00805f9b34f
 internal fun Context.canReadRemoteBattery(): Boolean =
     checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
-internal fun matchingRemote(inputName: String, deviceNames: List<String?>): Int? {
-    // The Onn input device is "Onn-Remote Keyboard", while its paired BLE name is "Onn-Remote".
-    val name = inputName.trim().removeSuffix(" Keyboard")
-    if (name.isBlank()) return null
-    return deviceNames.indices.singleOrNull { name.equals(deviceNames[it]?.trim(), ignoreCase = true) }
-}
-
 internal fun remoteBatteryLevel(bytes: ByteArray?): Int? =
     bytes?.singleOrNull()?.toInt()?.takeIf { it in 0..100 }
 
@@ -40,35 +33,37 @@ internal class RemoteBattery(
     private val read: suspend (String) -> Int?,
 ) {
     private val mutex = Mutex()
-    private var deviceId: Int? = null
-    private var level: Int? = null
-    private var nextRead = 0L
+    private data class Reading(val level: Int?, val expires: Long)
+    @Volatile private var readings = emptyMap<String, Reading>()
 
-    suspend fun levelFor(id: Int, name: String, onConnecting: suspend () -> Unit = {}): Int? = mutex.withLock {
+    fun cachedLevels(): Map<String, Int> = if (!allowed()) emptyMap() else
+        readings.mapNotNull { (address, reading) -> reading.level?.let { address to it } }.toMap()
+
+    suspend fun levelFor(address: String): Int? = mutex.withLock {
         if (!allowed()) {
-            deviceId = null
+            readings = emptyMap()
             return null
         }
-        if (deviceId == id && clock() < nextRead) return level
-        if (deviceId != id) onConnecting()
-        val reading = read(name)
-        deviceId = id
-        level = reading
-        nextRead = clock() + if (reading == null) 60_000L else 600_000L
-        reading
+        val cached = readings[address]
+        if (cached != null && clock() < cached.expires) return cached.level
+        val level = read(address)
+        val reading = Reading(level, clock() + if (level == null) 60_000L else 600_000L)
+        readings = readings.filterValues { it.expires > clock() } + (address to reading)
+        level
     }
 }
 
 @SuppressLint("MissingPermission")
-internal suspend fun Context.readConnectedBattery(inputName: String): Int? {
+internal suspend fun Context.readConnectedBattery(address: String): Int? {
     if (!canReadRemoteBattery()) return null
     return try {
         val manager = getSystemService(BluetoothManager::class.java) ?: return null
-        val paired = manager.getConnectedDevices(BluetoothProfile.GATT).filter { it.bondState == BluetoothDevice.BOND_BONDED }
-        val index = matchingRemote(inputName, paired.map { it.name }) ?: return null
+        val device = manager.getConnectedDevices(BluetoothProfile.GATT).firstOrNull {
+            it.address == address && it.bondState == BluetoothDevice.BOND_BONDED
+        } ?: return null
         val result = CompletableDeferred<Int?>()
         val callback = BatteryCallback(result)
-        val gatt = paired[index].connectGatt(this, false, callback, BluetoothDevice.TRANSPORT_LE) ?: return null
+        val gatt = device.connectGatt(this, false, callback, BluetoothDevice.TRANSPORT_LE) ?: return null
         try {
             withTimeoutOrNull(6_000) { result.await() }
         } finally {
