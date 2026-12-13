@@ -162,7 +162,7 @@ If a step fails, fix the cause and run the same command again. Finished steps ar
 
 ## Signing key
 
-Every build is signed with `~/.android/debug.keystore` on the build machine. Back that file up. Android only updates an app with a build signed by the same key, so a build from another machine fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. The only way past that is uninstalling Overwatch, which deletes its settings, profiles and sign-ins, so export a backup first and import it afterwards. `release.sh` compares the APK's signer with the key's SHA-256 so a wrong key can't reach a release. If the key ever changes on purpose, set `SIGNER_SHA256` to the new one.
+Every build is signed with the debug keystore that Gradle finds on the build machine: `$XDG_CONFIG_HOME/.android/debug.keystore` when that file exists, otherwise `~/.android/debug.keystore` (`ANDROID_USER_HOME` overrides both). Back that file up. Android only updates an app with a build signed by the same key, so a build from another machine fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. The only way past that is uninstalling Overwatch, which deletes its settings, profiles and sign-ins, so export a backup first and import it afterwards. `release.sh` compares the APK's signer with the key's SHA-256 so a wrong key can't reach a release. If the key ever changes on purpose, set `SIGNER_SHA256` to the new one.
 
 ## Later
 

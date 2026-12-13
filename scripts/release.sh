@@ -10,7 +10,7 @@ readonly APK_OUT="app/build/outputs/apk/release/app-release.apk"
 readonly DM_OUT="app/build/outputs/apk/release/baselineProfiles/0/app-release.dm"
 # SHA-256 of the debug key that signed every build on the TVs. A build signed by
 # any other key cannot update them without an uninstall that wipes their data.
-readonly SIGNER_SHA256="${SIGNER_SHA256:-5fbe3f5f179714217f066223643fe3a6eea13903004b34571cc02cfa83873bcb}"
+readonly SIGNER_SHA256="${SIGNER_SHA256:-f23f6ac7284493f6ec58d709b98c2313327f37e8a73a6a9fa7ebf27c6b03cd2c}"
 
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -47,11 +47,24 @@ origin_tag_commit() {
   git ls-remote origin "refs/tags/v$1^{}" | cut -f1
 }
 
+# The debug keystore Gradle signs with: ANDROID_USER_HOME, then XDG_CONFIG_HOME/.android, then ~/.android.
+keystore_path() {
+  local xdg="${XDG_CONFIG_HOME:-$HOME/.config}/.android/debug.keystore"
+  if [[ -n "${KEYSTORE:-}" ]]; then
+    echo "$KEYSTORE"
+  elif [[ -n "${ANDROID_USER_HOME:-}" ]]; then
+    echo "$ANDROID_USER_HOME/debug.keystore"
+  elif [[ -f "$xdg" ]]; then
+    echo "$xdg"
+  else
+    echo "$HOME/.android/debug.keystore"
+  fi
+}
+
 check_ready() {
   local version="$1" resuming="$2" tagged
   gh auth status >/dev/null 2>&1 || fail "gh is not signed in; run gh auth login"
-  [[ -f "${KEYSTORE:-$HOME/.android/debug.keystore}" ]] ||
-    fail "signing keystore ${KEYSTORE:-$HOME/.android/debug.keystore} is missing; restore it from backup"
+  [[ -f "$(keystore_path)" ]] || fail "signing keystore $(keystore_path) is missing; restore it from backup"
   [[ "$(git branch --show-current)" == main ]] || fail "releases are cut from main"
   [[ -z "$(git status --porcelain)" ]] || fail "the working tree must be clean"
 

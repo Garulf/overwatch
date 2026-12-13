@@ -75,6 +75,26 @@ refute_released() {
   refute_released
 }
 
+@test "finds the keystore under XDG_CONFIG_HOME like Gradle does" {
+  mkdir -p "$BATS_TEST_TMPDIR/config/.android"
+  mv "$KEYSTORE" "$BATS_TEST_TMPDIR/config/.android/debug.keystore"
+  KEYSTORE="" XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config" HOME="$BATS_TEST_TMPDIR/home" ANDROID_USER_HOME="" \
+    run "$RELEASE" 0.19.0 --dry-run
+  [ "$status" -eq 0 ]
+}
+
+@test "names the keystore it looked for" {
+  KEYSTORE="" XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config" HOME="$BATS_TEST_TMPDIR/home" ANDROID_USER_HOME="" \
+    run "$RELEASE" 0.19.0 --dry-run
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"$BATS_TEST_TMPDIR/home/.android/debug.keystore"* ]]
+}
+
+@test "pins the key that signed the builds on the TVs" {
+  run grep -c 'f23f6ac7284493f6ec58d709b98c2313327f37e8a73a6a9fa7ebf27c6b03cd2c' "$RELEASE"
+  [ "$output" -ge 1 ]
+}
+
 @test "refuses when gh is not signed in" {
   FAKE_GH_AUTH_EXIT=1 run "$RELEASE" 0.19.0
   [ "$status" -eq 1 ]

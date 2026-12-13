@@ -2,4 +2,4 @@
 # Stands in for apksigner: reports the signer digest from FAKE_SIGNER, the pinned debug key by default.
 echo "apksigner $*" >>"$FAKE_LOG"
 echo "Signer #1 certificate DN: C=US, O=Android, CN=Android Debug"
-echo "Signer #1 certificate SHA-256 digest: ${FAKE_SIGNER:-5fbe3f5f179714217f066223643fe3a6eea13903004b34571cc02cfa83873bcb}"
+echo "Signer #1 certificate SHA-256 digest: ${FAKE_SIGNER:-f23f6ac7284493f6ec58d709b98c2313327f37e8a73a6a9fa7ebf27c6b03cd2c}"
