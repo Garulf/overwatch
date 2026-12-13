@@ -2,6 +2,12 @@
 
 Overwatch is a personal Android TV launcher in the style of SteamOS Big Picture, written in Kotlin with Compose for TV (package `com.garulf.overwatch`, modules `:app`, `:baselineprofile` and `:ownertrial`). It runs on the owner's onn 4K Google TV sticks. Source lives in `app/src/main/java/com/garulf/overwatch/`.
 
+## Request, review and rollout
+
+Follow [the release workflow](docs/release-workflow.md). Work on a feature branch, test, commit, push and open a PR with `gh`. Wait for the owner to merge. Merge on their behalf only when explicitly requested, checking the reviewed head SHA. Keep the checkout unchanged while push hooks run.
+
+After merge, run the requested release from clean, updated main with `scripts/ship.sh <pr-number> <version>`. It builds on Albedo when free, signs on the key holder, publishes and deploys that tag to the entire local TV inventory. Game Mode, ComfyUI work or Moonshine streaming mean busy. Retry later on exit 75. Do not stop those workloads.
+
 ## Build and test
 
 ```sh
@@ -24,9 +30,11 @@ Use `scripts/deploy.sh` and nothing else to install on a TV:
 ```sh
 scripts/deploy.sh <tv-ip>                 # the latest GitHub release
 scripts/deploy.sh --local <tv-ip>         # this checkout's release build
+scripts/deploy.sh --release <tag> --all  # all TVs in the local inventory
+scripts/deploy.sh --release <tag> --all --wait-for-home 3600
 ```
 
-The script reads the TV's state with `dumpsys`, refuses when Overwatch is on screen, and installs the APK together with its baseline profile. Don't pass `--force` unless the owner asked for it. If it reports a signature mismatch, stop and tell the owner: the fix is an uninstall that wipes the app's data.
+The script reads the TV's state with `dumpsys`, normally refuses when Overwatch is on screen, and installs the APK together with its baseline profile. The optional `--wait-for-home <seconds>` mode permits a launcher restart when the TV returns to Overwatch without playback, or installs when asleep. Don't pass `--force` unless the owner asked for it. If it reports a signature mismatch, stop and tell the owner: the fix is an uninstall that wipes the app's data.
 
 The TVs are real TVs in use by a family:
 
@@ -38,7 +46,7 @@ The TVs are real TVs in use by a family:
 
 ## Releases
 
-Only cut a release when the owner asks for one. `scripts/release.sh <version> --dry-run` is always safe; without `--dry-run` it commits, pushes `main` and the tag, and uploads to GitHub Releases. The README's Release and Signing key sections describe the steps.
+Only cut a release when the owner asks for one. Let the release script bump the version once after merge. `scripts/ship.sh <pr-number> <version> --dry-run` checks the release build without publishing or installing it. The README's Release and Signing key sections describe the steps.
 
 ## Conventions
 

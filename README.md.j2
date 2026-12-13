@@ -31,9 +31,13 @@ From a checkout, `scripts/deploy.sh <tv-ip>` does all of step 2, for one TV or s
 scripts/deploy.sh <tv-ip> [<tv-ip>...]        # the latest release
 scripts/deploy.sh --release v0.19.0 <tv-ip>   # a specific release
 scripts/deploy.sh --local <tv-ip>             # your own release build
+scripts/deploy.sh --release <tag> --all       # every TV in the inventory
+scripts/deploy.sh --release <tag> --all --wait-for-home 3600
 ```
 
-The script only reads the TV's state and installs. It doesn't wake the TV, open Overwatch or change the Home app. It skips a TV that has Overwatch on screen, because installing would close it in front of someone. `--force` installs anyway. Other apps keep playing. Settings, profiles and sign-ins survive an update.
+The script only reads the TV's state and installs. It doesn't wake the TV, open Overwatch or change the Home app. By default it skips a TV that has Overwatch on screen, because installing would close it in front of someone. `--force` installs anyway. Other apps keep playing. Settings, profiles and sign-ins survive an update.
+
+With `--wait-for-home`, sleeping TVs update immediately. Other TVs wait up to the given number of seconds for Overwatch to be in front and playback to stop. This permits the launcher to restart on screen. See the [TV inventory and retry instructions](docs/release-workflow.md#deploy-every-tv).
 
 Without the script, the `adb install-multiple -r` command from Install updates in place.
 
@@ -143,14 +147,22 @@ A build without the sounds runs silently. The release build is signed with the s
 
 ## Release
 
-Releases are built on the machine that holds the signing key and uploaded with `gh`. There's no CI because Actions minutes are limited on a private repository.
+Follow the [request, PR and release workflow](docs/release-workflow.md). After the owner merges the PR, a requested rollout builds on Albedo, signs on the machine holding the TV key, uploads with `gh` and deploys the exact tag to every TV.
+
+```sh
+scripts/albedo-build.sh --check
+scripts/ship.sh <pr-number> <version> --dry-run
+scripts/ship.sh <pr-number> <version> --wait-for-home 3600
+```
+
+To build and publish separately, use the release script. Add `--albedo` for an idle remote builder. The default builds on the signing machine.
 
 ```sh
 scripts/release.sh 0.19.0 --dry-run   # checks and build only
 scripts/release.sh 0.19.0
 ```
 
-The script:
+The release script performs these steps.
 
 - refuses unless you're on a clean `main` that isn't behind `origin/main`, the version is newer than the current one, and its tag doesn't exist yet
 - sets `versionName` and adds one to `versionCode` in `app/build.gradle.kts`, then commits `chore(release): <version>`
@@ -162,7 +174,7 @@ If a step fails, fix the cause and run the same command again. Finished steps ar
 
 ## Signing key
 
-Every build is signed with the debug keystore that Gradle finds on the build machine: `$XDG_CONFIG_HOME/.android/debug.keystore` when that file exists, otherwise `~/.android/debug.keystore` (`ANDROID_USER_HOME` overrides both). Back that file up. Android only updates an app with a build signed by the same key, so a build from another machine fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. The only way past that is uninstalling Overwatch, which deletes its settings, profiles and sign-ins, so export a backup first and import it afterwards. `release.sh` compares the APK's signer with the key's SHA-256 so a wrong key can't reach a release. If the key ever changes on purpose, set `SIGNER_SHA256` to the new one.
+Published builds use the debug keystore on the signing machine, selected from `$XDG_CONFIG_HOME/.android/debug.keystore` when that file exists, otherwise `~/.android/debug.keystore` (`ANDROID_USER_HOME` overrides both). Back that file up. Android only updates an app with a build signed by the same key, so a build from another machine fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. The only way past that is uninstalling Overwatch, which deletes its settings, profiles and sign-ins, so export a backup first and import it afterwards. `release.sh` compares the APK's signer with the key's SHA-256 so a wrong key can't reach a release. If the key ever changes on purpose, set `SIGNER_SHA256` to the new one.
 
 ## Later
 
