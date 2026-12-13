@@ -24,6 +24,12 @@ download() {
 case "$1 $2" in
   "release download") shift 2; download "$@" ;;
   "auth status") exit "${FAKE_GH_AUTH_EXIT:-0}" ;;
-  "release create") exit "${FAKE_GH_CREATE_EXIT:-0}" ;;
+  "release create")
+    while (($#)); do
+      [[ "$1" != --notes-file ]] || cp "$2" "$FAKE_STATE/notes.md"
+      shift
+    done
+    exit "${FAKE_GH_CREATE_EXIT:-0}"
+    ;;
   *) exit 0 ;;
 esac

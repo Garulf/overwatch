@@ -7,7 +7,8 @@ set -euo pipefail
 readonly PACKAGE="com.garulf.overwatch"
 readonly DEFAULT_PORT=5555
 
-repo_root="${OVERWATCH_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+# shellcheck source=scripts/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 usage() {
   cat >&2 <<'EOF'
@@ -19,23 +20,6 @@ usage: scripts/deploy.sh [--release <tag> | --local] [--force] <tv>[:port]...
   --force          install even if Overwatch is on screen
 EOF
   exit 2
-}
-
-fail() {
-  echo "deploy: $*" >&2
-  exit 1
-}
-
-gh_repo() {
-  if [[ -n "${OVERWATCH_GH_REPO:-}" ]]; then
-    echo "$OVERWATCH_GH_REPO"
-    return
-  fi
-  local url
-  url="$(git -C "$repo_root" remote get-url origin 2>/dev/null)" ||
-    fail "no origin remote in $repo_root; set OVERWATCH_GH_REPO=owner/name"
-  url="${url%.git}"
-  echo "${url#*github.com[:/]}"
 }
 
 fetch_release() {

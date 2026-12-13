@@ -18,3 +18,44 @@ refute_call() {
     return 1
   fi
 }
+
+make_repo() {
+  local real_root="$BATS_TEST_DIRNAME/../.."
+  REPO="$BATS_TEST_TMPDIR/repo"
+  ORIGIN="$BATS_TEST_TMPDIR/origin.git"
+  git init -q --bare -b main "$ORIGIN"
+  git init -q -b main "$REPO"
+  mkdir -p "$REPO/app" "$REPO/scripts" "$REPO/app/src/main/assets/sfx"
+  cp "$real_root/app/build.gradle.kts" "$REPO/app/"
+  {
+    echo '#!/usr/bin/env bash'
+    sed -n '/^readonly SOUNDS=(/,/^)/p' "$real_root/scripts/fetch-steam-sounds.sh"
+    # shellcheck disable=SC2016
+    echo 'echo "fetch-sounds" >>"$FAKE_LOG"'
+    # shellcheck disable=SC2016
+    echo 'for s in "${SOUNDS[@]}"; do touch "$OVERWATCH_ROOT/app/src/main/assets/sfx/$s.ogg"; done'
+  } >"$REPO/scripts/fetch-steam-sounds.sh"
+  chmod +x "$REPO/scripts/fetch-steam-sounds.sh"
+  sed -n 's/^ *\(deck_ui_[a-z0-9_]*\)$/\1/p' "$REPO/scripts/fetch-steam-sounds.sh" |
+    while IFS= read -r sound; do touch "$REPO/app/src/main/assets/sfx/$sound.ogg"; done
+  printf 'build/\napp/build/\napp/src/main/assets/sfx/\n' >"$REPO/.gitignore"
+  git -C "$REPO" add -A
+  git -C "$REPO" commit -q -m "feat: first"
+  git -C "$REPO" remote add origin "$ORIGIN"
+  git -C "$REPO" push -q origin main
+  touch "$BATS_TEST_TMPDIR/debug.keystore"
+  export OVERWATCH_ROOT="$REPO"
+  export KEYSTORE="$BATS_TEST_TMPDIR/debug.keystore"
+  export GRADLEW="$BATS_TEST_DIRNAME/fakes/gradlew"
+  export APKSIGNER="$BATS_TEST_DIRNAME/fakes/apksigner"
+}
+
+commit_in_repo() {
+  echo "$1" >>"$REPO/changes.txt"
+  git -C "$REPO" add changes.txt
+  git -C "$REPO" commit -q -m "$1"
+}
+
+gradle_field() {
+  sed -n "s/^ *$1 = \"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" "$REPO/app/build.gradle.kts"
+}
