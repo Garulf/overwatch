@@ -74,6 +74,7 @@ fun AppContainer.settingsActions(
         setLowEffects = { on -> scope.launch { container.settingsStore.setLowEffects(on) } },
         setUiSounds = { on -> scope.launch { container.settingsStore.setUiSounds(on) } },
         setNavigationSounds = { on -> scope.launch { container.settingsStore.setNavigationSounds(on) } },
+        setAppsOrder = { order -> scope.launch { container.settingsStore.setAppsOrder(order) } },
         notifications = NotificationActions(
             access = container.notificationAccess.enabled,
             openAccess = { hooks.openSettings(container.notificationAccess.settingsIntent()) },

@@ -1,0 +1,231 @@
+package com.garulf.overwatch.web.registry
+
+import com.garulf.overwatch.notify.NoticeFamily
+import com.garulf.overwatch.profile.AccentColor
+import com.garulf.overwatch.profile.PickerRule
+import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.settings.LauncherSettings
+import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.settings.ui.SettingsCategory
+import com.garulf.overwatch.shelf.AppOrder
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+private fun toggleEntry(
+    id: String,
+    category: SettingsCategory,
+    label: String,
+    covers: Set<String>,
+    subtitle: String? = null,
+    gate: Gate = Gate.NONE,
+    read: (LauncherSettings) -> Boolean,
+    write: suspend (EntryContext, Boolean) -> Unit,
+) = SettingEntry(
+    id = id,
+    category = category,
+    label = label,
+    subtitle = subtitle,
+    gate = gate,
+    scope = Scope.DEVICE,
+    kind = Kind.Toggle,
+    covers = covers,
+    read = { ctx -> ctx.settings.json { JsonPrimitive(read(it)) } },
+    write = toggleWrite(write),
+)
+
+private fun sliderEntry(
+    id: String,
+    label: String,
+    values: List<Int>,
+    autoId: String,
+    covers: Set<String>,
+    read: (DisplaySettings) -> Int,
+    write: (EntryContext, Int) -> Unit,
+): SettingEntry {
+    val step = values[1] - values[0]
+    return SettingEntry(
+        id = id,
+        category = SettingsCategory.DISPLAY,
+        label = label,
+        gate = Gate.NONE,
+        scope = Scope.DEVICE,
+        kind = Kind.Slider(values.first(), values.last(), step, autoId),
+        covers = covers,
+        read = { ctx -> ctx.settings.json { JsonPrimitive(read(it.display)) } },
+        write = sliderWrite(values.first(), values.last(), step) { ctx, value -> write(ctx, value) },
+    )
+}
+
+private inline fun <reified E : Enum<E>> enumOptions(label: (E) -> String): List<Kind.Option> =
+    enumValues<E>().map { Kind.Option(it.name, label(it)) }
+
+private val familyLabels = mapOf(
+    NoticeFamily.SYSTEM to "Other apps",
+    NoticeFamily.APPS to "App installs and updates",
+    NoticeFamily.GAME_HOST to "Game PC status",
+    NoticeFamily.BACKUP to "Backups",
+)
+
+private fun displayEntries() = listOf(
+    toggleEntry(
+        "display.autoUiScale", SettingsCategory.DISPLAY, "Automatically scale user interface",
+        covers = setOf("setAutoUiScale", "display.autoUiScale"),
+        read = { it.display.autoUiScale },
+        write = { ctx, on -> ctx.actions.setAutoUiScale(on) },
+    ),
+    sliderEntry(
+        "display.uiScale", "UI scale", DisplaySettings.uiScales, "display.autoUiScale",
+        covers = setOf("setUiScale", "display.uiScale"),
+        read = { it.uiScale },
+        write = { ctx, value -> ctx.actions.setUiScale(value) },
+    ),
+    toggleEntry(
+        "display.autoScreenSize", SettingsCategory.DISPLAY, "Automatically scale image",
+        covers = setOf("setAutoScreenSize", "display.autoScreenSize"),
+        read = { it.display.autoScreenSize },
+        write = { ctx, on -> ctx.actions.setAutoScreenSize(on) },
+    ),
+    sliderEntry(
+        "display.screenSize", "Image scale", DisplaySettings.screenSizes, "display.autoScreenSize",
+        covers = setOf("setScreenSize", "display.screenSize"),
+        read = { it.screenSize },
+        write = { ctx, value -> ctx.actions.setScreenSize(value) },
+    ),
+)
+
+private fun appearanceEntries(): List<SettingEntry> {
+    val accentOptions = enumOptions<AccentColor> { it.label }
+    val orderOptions = listOf(Kind.Option(AppOrder.A_TO_Z.name, "A to Z"), Kind.Option(AppOrder.MOST_USED.name, "Most used"))
+    return listOf(
+        toggleEntry(
+            "appearance.lowEffects", SettingsCategory.APPEARANCE, "Low effects",
+            subtitle = "Swaps the app art backdrop on Home for a plain gradient, which is smoother on slower hardware",
+            covers = setOf("setLowEffects", "lowEffects"),
+            read = { it.lowEffects },
+            write = { ctx, on -> ctx.actions.setLowEffects(on) },
+        ),
+        toggleEntry(
+            "appearance.uiSounds", SettingsCategory.APPEARANCE, "UI sounds",
+            covers = setOf("setUiSounds", "uiSounds"),
+            read = { it.uiSounds },
+            write = { ctx, on -> ctx.actions.setUiSounds(on) },
+        ),
+        SettingEntry(
+            id = "appearance.navigationSounds",
+            category = SettingsCategory.APPEARANCE,
+            label = "Navigation sounds",
+            gate = Gate.NONE,
+            scope = Scope.DEVICE,
+            kind = Kind.Toggle,
+            covers = setOf("setNavigationSounds", "navigationSounds"),
+            read = { ctx ->
+                ctx.settings.json {
+                    buildJsonObject {
+                        put("value", it.navigationSounds)
+                        put("enabled", it.uiSounds)
+                    }
+                }
+            },
+            write = toggleWrite { ctx, on -> ctx.actions.setNavigationSounds(on) },
+        ),
+        SettingEntry(
+            id = "appearance.accent",
+            category = SettingsCategory.APPEARANCE,
+            label = "Accent color",
+            gate = Gate.NONE,
+            scope = Scope.PERSON,
+            kind = Kind.Choice(accentOptions),
+            covers = setOf("profiles.setAccent"),
+            read = { ctx ->
+                ctx.actions.profiles.profiles.json { people ->
+                    val accent = people.firstOrNull { it.id == ctx.person }?.accent
+                    accent?.let { JsonPrimitive(it.name) } ?: JsonNull
+                }
+            },
+            write = choiceWrite(accentOptions) { ctx, choice ->
+                ctx.actions.profiles.setAccent(ctx.person, AccentColor.valueOf(choice))
+            },
+        ),
+        SettingEntry(
+            id = "apps.order",
+            category = SettingsCategory.APPEARANCE,
+            label = "Apps order",
+            gate = Gate.NONE,
+            scope = Scope.DEVICE,
+            kind = Kind.Choice(orderOptions),
+            covers = setOf("setAppsOrder", "appsOrder"),
+            read = { ctx -> ctx.settings.json { JsonPrimitive(it.appsOrder.name) } },
+            write = choiceWrite(orderOptions) { ctx, choice -> ctx.actions.setAppsOrder(AppOrder.valueOf(choice)) },
+        ),
+        weatherUnitEntry(),
+    )
+}
+
+private fun weatherUnitEntry(): SettingEntry {
+    val options = listOf(
+        Kind.Option(TemperatureUnit.FAHRENHEIT.name, "Fahrenheit"),
+        Kind.Option(TemperatureUnit.CELSIUS.name, "Celsius"),
+    )
+    return SettingEntry(
+        id = "weather.unit",
+        category = SettingsCategory.INTEGRATIONS,
+        label = "Temperature unit",
+        gate = Gate.OWNER,
+        scope = Scope.DEVICE,
+        kind = Kind.Choice(options),
+        covers = setOf("setUnit", "unit"),
+        read = { ctx -> ctx.settings.json { JsonPrimitive(it.unit.name) } },
+        write = choiceWrite(options) { ctx, choice -> ctx.actions.setUnit(TemperatureUnit.valueOf(choice)) },
+    )
+}
+
+private fun notificationEntries(): List<SettingEntry> {
+    val toasts = toggleEntry(
+        "notifications.showToasts", SettingsCategory.NOTIFICATIONS, "Show toasts",
+        covers = setOf("notifications.setShowToasts", "showToasts"),
+        read = { it.showToasts },
+        write = { ctx, on -> ctx.actions.notifications.setShowToasts(on) },
+    )
+    val families = NoticeFamily.entries.map { family ->
+        toggleEntry(
+            "notifications.family.${family.name}", SettingsCategory.NOTIFICATIONS, familyLabels.getValue(family),
+            covers = setOf("notifications.setFamily", "noticeFamilies"),
+            read = { family in it.noticeFamilies },
+            write = { ctx, on -> ctx.actions.notifications.setFamily(family, on) },
+        )
+    }
+    return listOf(toasts) + families
+}
+
+private fun profileAndAboutEntries(version: String): List<SettingEntry> {
+    val rules = enumOptions<PickerRule> { it.label }
+    return listOf(
+        SettingEntry(
+            id = "profiles.pickerRule",
+            category = SettingsCategory.PROFILES,
+            label = "Show the profile picker",
+            gate = Gate.OWNER,
+            scope = Scope.DEVICE,
+            kind = Kind.Choice(rules),
+            covers = setOf("profiles.setPickerRule", "pickerRule"),
+            read = { ctx -> ctx.settings.json { JsonPrimitive(it.pickerRule.name) } },
+            write = choiceWrite(rules) { ctx, choice -> ctx.actions.profiles.setPickerRule(PickerRule.valueOf(choice)) },
+        ),
+        SettingEntry(
+            id = "about.version",
+            category = SettingsCategory.ABOUT,
+            label = "Overwatch",
+            gate = Gate.NONE,
+            scope = Scope.DEVICE,
+            kind = Kind.Info,
+            covers = emptySet(),
+            read = { flowOf(JsonPrimitive("Version $version")) },
+        ),
+    )
+}
+
+fun simpleEntries(version: String): List<SettingEntry> =
+    displayEntries() + appearanceEntries() + notificationEntries() + profileAndAboutEntries(version)

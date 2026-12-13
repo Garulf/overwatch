@@ -64,6 +64,7 @@ import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.displayLabel
+import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.SettingsListFill
 import com.garulf.overwatch.ui.SettingsPaneFill
@@ -115,6 +116,7 @@ data class SettingsActions(
     val setUiSounds: (Boolean) -> Unit = {},
     val setNavigationSounds: (Boolean) -> Unit = {},
     val notifications: NotificationActions = NotificationActions.Unavailable,
+    val setAppsOrder: (AppOrder) -> Unit = {},
 )
 
 @Composable
