@@ -39,6 +39,7 @@ import com.garulf.overwatch.ui.pageTileTag
 import com.garulf.overwatch.ui.split.SPLIT_CHEVRON_TAG
 import com.garulf.overwatch.ui.split.SPLIT_GEAR_TAG
 import com.garulf.overwatch.ui.split.SPLIT_MAIN_TAG
+import com.garulf.overwatch.ui.split.SPLIT_STOP_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -302,5 +303,56 @@ class GamePageBackTest {
         compose.onNodeWithTag(SPLIT_MAIN_TAG).assertExists()
         compose.onNodeWithTag(SPLIT_CHEVRON_TAG).assertDoesNotExist()
         compose.onNodeWithTag(SPLIT_GEAR_TAG).assertExists()
+    }
+
+    @Test
+    fun idleGameHasNoStopButton() {
+        render(FakeHost(awake))
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SPLIT_STOP_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun stopButtonAsksThenStopsAndFocusFallsBackToTheButton() {
+        val host = FakeHost(tf2Running)
+        render(host)
+        compose.onNodeWithText("Resume").assertIsDisplayed()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).requestFocus()
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(SPLIT_STOP_TAG).assertIsFocused()
+        compose.onNodeWithTag(SPLIT_STOP_TAG).performClick()
+        compose.onNodeWithText("Exit game?").assertIsDisplayed()
+        compose.onNodeWithText("Unsaved game data may be lost.").assertIsDisplayed()
+        compose.onNodeWithText("Confirm").performClick()
+        compose.waitForIdle()
+        assertEquals(1, host.stopCalls)
+        compose.onNodeWithText("Exit game?").assertDoesNotExist()
+        compose.onNodeWithTag(SPLIT_STOP_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
+    }
+
+    @Test
+    fun cancellingTheExitQuestionKeepsTheGame() {
+        val host = FakeHost(tf2Running)
+        render(host)
+        compose.onNodeWithTag(SPLIT_STOP_TAG).performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Exit game?").assertDoesNotExist()
+        assertEquals(0, host.stopCalls)
+        compose.onNodeWithTag(SPLIT_STOP_TAG).assertIsDisplayed()
+        assertEquals(0, pops)
+    }
+
+    @Test
+    fun gameEndingElsewhereMovesFocusOffTheStopButton() {
+        val host = FakeHost(tf2Running)
+        render(host)
+        compose.onNodeWithTag(SPLIT_STOP_TAG).requestFocus()
+        compose.onNodeWithTag(SPLIT_STOP_TAG).assertIsFocused()
+        host.hostState.value = awake
+        compose.waitForIdle()
+        compose.onNodeWithTag(SPLIT_STOP_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
     }
 }

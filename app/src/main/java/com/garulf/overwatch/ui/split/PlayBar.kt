@@ -36,6 +36,7 @@ fun <P, A> PlayBar(
     modals: SplitModalState,
     playFocus: FocusRequester,
     modifier: Modifier = Modifier,
+    onStop: () -> Unit = {},
     info: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -48,7 +49,7 @@ fun <P, A> PlayBar(
         horizontalArrangement = Arrangement.spacedBy(BUTTON_TO_INFO),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (ui != null) SplitButton(ui, onPlay, modals, Modifier.focusRequester(playFocus))
+        if (ui != null) SplitButton(ui, onPlay, modals, Modifier.focusRequester(playFocus), onStop)
         Row(horizontalArrangement = Arrangement.spacedBy(INFO_GAP), verticalAlignment = Alignment.CenterVertically) {
             val howItem = if (ui != null && how != null) howInfo(how, ui.enabled) else null
             howItem?.let { InfoItem(it.label, it.value) }

@@ -64,6 +64,10 @@ private const val TAG = "GameViewModel"
 
 fun wakeFailedMessage(hostName: String) = "$hostName didn't wake. Check its power and Wake-on-LAN."
 
+fun stopFailedMessage(title: String) = "Couldn't stop $title. Try again."
+
+private enum class StopStep { IDLE, CONFIRMING, STOPPING }
+
 data class GameUiState(
     val entry: GameEntry?,
     val model: GameButtonModel?,
@@ -78,6 +82,7 @@ data class GameUiState(
     val store: SteamStoreInfo? = null,
     val tagNames: Map<Int, String> = emptyMap(),
     val sections: List<GameSection> = emptyList(),
+    val confirmingStop: Boolean = false,
 )
 
 private data class StoreExtras(val info: SteamStoreInfo?, val tagNames: Map<Int, String>, val sections: List<GameSection>)
@@ -121,6 +126,7 @@ class GameViewModel(
     private val installed = MutableStateFlow(readInstalled())
     private val waking = MutableStateFlow(false)
     private val showProperties = MutableStateFlow(false)
+    private val stopStep = MutableStateFlow(StopStep.IDLE)
     private var job: Job? = null
     private var lookupJob: Job? = null
 
@@ -190,18 +196,21 @@ class GameViewModel(
             }
         }
 
+    private val busy: Flow<Pair<Boolean, StopStep>> = combine(waking, stopStep, ::Pair)
+
     private val baseState: Flow<GameUiState> =
-        combine(core, stored, waking, shownMessage, showProperties) { core, stored, waking, shown, properties ->
+        combine(core, stored, busy, shownMessage, showProperties) { core, stored, (waking, stop), shown, properties ->
             val entry = (core.lookup as? Lookup.Found)?.entry
             GameUiState(
                 entry = entry,
-                model = entry?.let { gameButtonModel(it, core.context, stored, waking) },
+                model = entry?.let { gameButtonModel(it, core.context, stored, waking, stopping = stop == StopStep.STOPPING) },
                 host = core.context.host,
                 hostName = core.context.hostName,
                 hostId = core.hostId,
                 waking = waking,
                 message = shown,
                 showProperties = properties,
+                confirmingStop = stop == StopStep.CONFIRMING,
             )
         }
 
@@ -246,6 +255,29 @@ class GameViewModel(
             GameAction.WAKE_PC -> runGuarded(isWaking = true) { if (!launcher.wakeOnly()) showWakeFailed() }
             GameAction.OPEN_MOONLIGHT -> runGuarded(isWaking = false) { if (!launcher.openMoonlight()) message.show(MOONLIGHT_MISSING) }
             GameAction.PROPERTIES -> showProperties.value = true
+        }
+    }
+
+    /** The stop (X) button: Steam asks "Exit game?" before it ends anything. */
+    fun askStop() {
+        if (state.value.model?.ui?.stoppable == true) stopStep.value = StopStep.CONFIRMING
+    }
+
+    fun dismissStop() {
+        stopStep.compareAndSet(StopStep.CONFIRMING, StopStep.IDLE)
+    }
+
+    fun confirmStop() {
+        if (!stopStep.compareAndSet(StopStep.CONFIRMING, StopStep.IDLE)) return
+        val title = state.value.entry?.title ?: return
+        val failed = stopFailedMessage(title)
+        runGuarded(isWaking = false, failure = failed) {
+            stopStep.value = StopStep.STOPPING
+            try {
+                if (!host.stopGame()) message.show(failed)
+            } finally {
+                stopStep.value = StopStep.IDLE
+            }
         }
     }
 
@@ -315,7 +347,7 @@ class GameViewModel(
         runGuarded(isWaking = needsWake) { show(launcher.launch(entry, option, profile)) }
     }
 
-    private fun runGuarded(isWaking: Boolean, block: suspend () -> Unit) {
+    private fun runGuarded(isWaking: Boolean, failure: String = LAUNCH_FAILED_MESSAGE, block: suspend () -> Unit) {
         if (job?.isActive == true) return
         job = viewModelScope.launch {
             waking.value = isWaking
@@ -324,8 +356,8 @@ class GameViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Launch failed: ${e.javaClass.simpleName}")
-                message.show(LAUNCH_FAILED_MESSAGE)
+                Log.w(TAG, "Game action failed: ${e.javaClass.simpleName}")
+                message.show(failure)
             } finally {
                 waking.value = false
             }

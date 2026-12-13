@@ -198,4 +198,38 @@ class GameButtonModelTest {
         assertFalse(model.ui.enabled)
         assertEquals("", model.how)
     }
+
+    @Test
+    fun runningGameCanBeStopped() {
+        assertTrue(gameButtonModel(perGame(), ctx(host = awake(currentGame = "7")), null, false).ui.stoppable)
+    }
+
+    @Test
+    fun idleOrOtherGameCannotBeStopped() {
+        assertFalse(gameButtonModel(perGame(), ctx(), null, false).ui.stoppable)
+        assertFalse(gameButtonModel(perGame(), ctx(host = awake(currentGame = "9")), null, false).ui.stoppable)
+    }
+
+    @Test
+    fun bigPictureSessionIsNotThisGameSoItCannotBeStoppedHere() {
+        assertFalse(gameButtonModel(bigPicture(), ctx(host = awake(currentGame = "1")), null, false).ui.stoppable)
+    }
+
+    @Test
+    fun stoppingReadsStoppingAndWaits() {
+        val model = gameButtonModel(perGame(), ctx(host = awake(currentGame = "7")), null, waking = false, stopping = true)
+        assertEquals("Stopping...", model.ui.label)
+        assertEquals(SplitTone.NEUTRAL, model.ui.tone)
+        assertFalse(model.ui.enabled)
+        assertFalse(model.ui.stoppable)
+        assertEquals("on testhost via Moonlight", model.how)
+    }
+
+    @Test
+    fun runningGameResumesThroughMoonlightOverASteamLinkDefault() {
+        val model = gameButtonModel(perGame(), ctx(host = awake(currentGame = "7"), steamLink = true), GameOption.STEAM_LINK, false)
+        assertEquals("Resume", model.ui.label)
+        assertEquals(GameOption.MOONLIGHT, model.ui.default)
+        assertTrue(model.ui.stoppable)
+    }
 }

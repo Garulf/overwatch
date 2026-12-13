@@ -346,6 +346,67 @@ class GameViewModelTest {
     }
 
     @Test
+    fun stopAsksFirstThenStopsTheRunningGame() = runTest {
+        val host = FakeHost(tf2Running).apply { stopGate = CompletableDeferred() }
+        val viewModel = viewModel(host)
+        assertTrue(viewModel.await { it.model?.ui?.label == "Resume" }.model!!.ui.stoppable)
+        viewModel.askStop()
+        assertTrue(viewModel.await { it.confirmingStop }.confirmingStop)
+        assertEquals(0, host.stopCalls)
+        viewModel.confirmStop()
+        val stopping = viewModel.await { it.model?.ui?.label == "Stopping..." }
+        assertFalse(stopping.confirmingStop)
+        assertEquals(1, host.stopCalls)
+        host.stopGate?.complete(Unit)
+        val done = viewModel.await { it.model?.ui?.label == "Play" }
+        assertFalse(done.model!!.ui.stoppable)
+        assertNull(done.message)
+    }
+
+    @Test
+    fun dismissingTheExitQuestionLeavesTheGameRunning() = runTest {
+        val host = FakeHost(tf2Running)
+        val viewModel = viewModel(host)
+        viewModel.await { it.model?.ui?.stoppable == true }
+        viewModel.askStop()
+        viewModel.await { it.confirmingStop }
+        viewModel.dismissStop()
+        assertFalse(viewModel.await { !it.confirmingStop }.confirmingStop)
+        viewModel.confirmStop()
+        assertEquals(0, host.stopCalls)
+    }
+
+    @Test
+    fun askStopDoesNothingWhenNothingRuns() = runTest {
+        val viewModel = viewModel()
+        viewModel.await { it.model != null }
+        viewModel.askStop()
+        assertFalse(viewModel.state.value.confirmingStop)
+    }
+
+    @Test
+    fun hostRefusingToStopSaysSo() = runTest {
+        val host = FakeHost(tf2Running).apply { stopResult = false }
+        val viewModel = viewModel(host)
+        viewModel.await { it.model?.ui?.stoppable == true }
+        viewModel.askStop()
+        viewModel.confirmStop()
+        val state = viewModel.await { it.message != null }
+        assertEquals("Couldn't stop Team Fortress 2. Try again.", state.message)
+        assertEquals("Resume", state.model?.ui?.label)
+    }
+
+    @Test
+    fun unreachableHostWhileStoppingSaysSo() = runTest {
+        val host = FakeHost(tf2Running).apply { stopFailure = java.io.IOException("down") }
+        val viewModel = viewModel(host)
+        viewModel.await { it.model?.ui?.stoppable == true }
+        viewModel.askStop()
+        viewModel.confirmStop()
+        assertEquals("Couldn't stop Team Fortress 2. Try again.", viewModel.await { it.message != null }.message)
+    }
+
+    @Test
     fun packagesRecheckedOnResume() = runTest {
         moonlight = false
         steamLink = false

@@ -16,6 +16,7 @@ data class SplitButtonUi<P, A>(
     val default: P?,
     val rows: List<SplitRow<P, A>>,
     val enabled: Boolean = true,
+    val stoppable: Boolean = false,
 )
 
 fun <P, A> SplitButtonUi<P, A>.pickRows(): List<ModalRow<P>> =

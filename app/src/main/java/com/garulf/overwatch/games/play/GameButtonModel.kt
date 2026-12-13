@@ -25,13 +25,22 @@ data class GameContext(
 
 data class GameButtonModel(val ui: SplitButtonUi<GameOption, GameAction>, val how: String)
 
-fun gameButtonModel(entry: GameEntry, ctx: GameContext, stored: GameOption?, waking: Boolean): GameButtonModel {
+fun gameButtonModel(
+    entry: GameEntry,
+    ctx: GameContext,
+    stored: GameOption?,
+    waking: Boolean,
+    stopping: Boolean = false,
+): GameButtonModel {
     val picks = picks(entry, ctx)
-    val default = picks.firstOrNull { it == stored } ?: picks.firstOrNull()
+    val running = GameOption.MOONLIGHT in picks && isRunning(entry, ctx.host)
+    val default = if (running) GameOption.MOONLIGHT else picks.firstOrNull { it == stored } ?: picks.firstOrNull()
     val rows = rows(picks, ctx)
     return when {
         waking || ctx.host is HostState.Waking ->
             model("Waking ${ctx.hostName}...", SplitTone.NEUTRAL, default, rows, how = "", enabled = false)
+        stopping -> model("Stopping...", SplitTone.NEUTRAL, default, rows, moonlightHow(entry, ctx), enabled = false)
+        running -> model("Resume", SplitTone.RESUME, default, rows, moonlightHow(entry, ctx), stoppable = true)
         default == GameOption.MOONLIGHT -> moonlightModel(entry, ctx, rows)
         default == GameOption.STEAM_LINK -> model("Stream", SplitTone.PLAY, default, rows, "via Steam Link")
         else -> model("Can't stream", SplitTone.NEUTRAL, null, rows, cantStreamHow(entry, ctx), enabled = false)
@@ -54,16 +63,13 @@ private fun rows(picks: List<GameOption>, ctx: GameContext): List<SplitRow<GameO
 }
 
 private fun moonlightModel(entry: GameEntry, ctx: GameContext, rows: List<SplitRow<GameOption, GameAction>>): GameButtonModel {
-    val how = when (entry.target) {
-        is StreamTarget.BigPicture -> "Steam Big Picture on ${ctx.hostName} via Moonlight"
-        else -> "on ${ctx.hostName} via Moonlight"
-    }
-    val (label, tone) = when {
-        isRunning(entry, ctx.host) -> "Resume" to SplitTone.RESUME
-        ctx.host == HostState.Asleep && ctx.canWake -> "Wake & Play" to SplitTone.PLAY
-        else -> "Play" to SplitTone.PLAY
-    }
-    return model(label, tone, GameOption.MOONLIGHT, rows, how)
+    val label = if (ctx.host == HostState.Asleep && ctx.canWake) "Wake & Play" else "Play"
+    return model(label, SplitTone.PLAY, GameOption.MOONLIGHT, rows, moonlightHow(entry, ctx))
+}
+
+private fun moonlightHow(entry: GameEntry, ctx: GameContext): String = when (entry.target) {
+    is StreamTarget.BigPicture -> "Steam Big Picture on ${ctx.hostName} via Moonlight"
+    else -> "on ${ctx.hostName} via Moonlight"
 }
 
 private fun isRunning(entry: GameEntry, host: HostState): Boolean =
@@ -83,6 +89,7 @@ private fun model(
     rows: List<SplitRow<GameOption, GameAction>>,
     how: String,
     enabled: Boolean = true,
-) = GameButtonModel(SplitButtonUi(label, tone, default, rows, enabled), how)
+    stoppable: Boolean = false,
+) = GameButtonModel(SplitButtonUi(label, tone, default, rows, enabled, stoppable), how)
 
 fun pairHow(hostName: String) = "Pair with $hostName in Settings to stream it."

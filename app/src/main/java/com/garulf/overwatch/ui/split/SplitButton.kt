@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.footer.FooterButton
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.footerHints
@@ -48,6 +51,8 @@ private val CONTENT_PADDING = 12.dp
 private val ICON_BOX = 18.dp
 private val PLAY_TRIANGLE_HEIGHT = 13.5.dp
 private val CHEVRON_ICON = 9.dp
+private val STOP_GLYPH = 13.5.dp
+private val STOP_STROKE = 2.25.dp
 private const val TRIANGLE_ASPECT = 0.866f
 
 val SplitContainer = Color(0x2BDCDEDF)
@@ -55,6 +60,8 @@ val SplitDisabledFocused = Color(0xFF3D4450)
 private val GreenShine = Color(0xFFBDE5B3)
 private val BlueShine = Color(0xFFB3DFFF)
 private const val DISABLED_LABEL_ALPHA = 0.5f
+private val StopFill = Color(0x24ACB2C9)
+private val StopGlyphIdle = Color.White.copy(alpha = 0.5f)
 
 fun toneColor(tone: SplitTone): Color = when (tone) {
     SplitTone.PLAY -> OverwatchColors.Green
@@ -75,6 +82,7 @@ fun mainSegmentContent(enabled: Boolean, focused: Boolean): Color =
 
 const val SPLIT_MAIN_TAG = "split-main"
 const val SPLIT_CHEVRON_TAG = "split-chevron"
+const val SPLIT_STOP_TAG = "split-stop"
 
 @Composable
 fun <P, A> SplitButton(
@@ -82,18 +90,24 @@ fun <P, A> SplitButton(
     onPlay: () -> Unit,
     modals: SplitModalState,
     modifier: Modifier = Modifier,
+    onStop: () -> Unit = {},
 ) {
+    var stopFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(ui.stoppable) {
+        if (!ui.stoppable && stopFocused) modals.mainFocus.requestFocusIfAttached()
+    }
     Row(modifier.height(SPLIT_BUTTON_HEIGHT).background(SplitContainer, RoundedCornerShape(SPLIT_CORNER)).focusGroup()) {
         val hasChoices = ui.hasChoices()
-        MainSegment(ui, modals.mainFocus, hasChoices, if (ui.enabled) onPlay else ({}))
+        MainSegment(ui, modals.mainFocus, squareEnd = hasChoices || ui.stoppable, if (ui.enabled) onPlay else ({}))
+        if (ui.stoppable) StopSegment(onFocused = { stopFocused = it }, onStop = onStop)
         if (hasChoices) ChevronSegment(modals.chevronFocus) { modals.open(SplitModal.CHOICES) }
     }
 }
 
 @Composable
-private fun MainSegment(ui: SplitButtonUi<*, *>, focusRequester: FocusRequester, hasChevron: Boolean, onPlay: () -> Unit) {
+private fun MainSegment(ui: SplitButtonUi<*, *>, focusRequester: FocusRequester, squareEnd: Boolean, onPlay: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val shape = if (hasChevron) {
+    val shape = if (squareEnd) {
         RoundedCornerShape(topStart = SPLIT_CORNER, bottomStart = SPLIT_CORNER)
     } else {
         RoundedCornerShape(SPLIT_CORNER)
@@ -138,6 +152,36 @@ private fun PlayGlyph(color: Color, modifier: Modifier) {
             close()
         }
         drawPath(triangle, color)
+    }
+}
+
+/** Steam's stop (X) beside Resume: a grey square that turns white with a black X when focused. */
+@Composable
+private fun StopSegment(onFocused: (Boolean) -> Unit, onStop: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        Modifier
+            .size(SPLIT_BUTTON_HEIGHT)
+            .footerHints(FooterHint.ok("Stop"))
+            .onFocusChanged {
+                focused = it.isFocused
+                onFocused(it.isFocused)
+            }
+            .background(if (focused) Color.White else StopFill, RoundedCornerShape(SPLIT_CORNER))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onStop)
+            .testTag(SPLIT_STOP_TAG),
+        contentAlignment = Alignment.Center,
+    ) {
+        StopGlyph(if (focused) Color.Black else StopGlyphIdle, Modifier.size(STOP_GLYPH))
+    }
+}
+
+@Composable
+private fun StopGlyph(color: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val stroke = STOP_STROKE.toPx()
+        drawLine(color, Offset(0f, 0f), Offset(size.width, size.height), stroke)
+        drawLine(color, Offset(size.width, 0f), Offset(0f, size.height), stroke)
     }
 }
 

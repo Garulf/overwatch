@@ -31,6 +31,7 @@ import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.play.GAME_CHOICES_TITLE
 import com.garulf.overwatch.gamestream.HostAppArt
 import com.garulf.overwatch.home.MessageBar
+import com.garulf.overwatch.settings.ui.ConfirmDialog
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
@@ -64,7 +65,12 @@ fun GamePage(
     val entry = state.entry
     val modals = rememberSplitModalState()
     val pickerOpen = LocalProfilePickerOpen.current
-    LaunchedEffect(pickerOpen) { if (pickerOpen) viewModel.closeProperties() }
+    LaunchedEffect(pickerOpen) {
+        if (pickerOpen) {
+            viewModel.closeProperties()
+            viewModel.dismissStop()
+        }
+    }
 
     // Registered before the modal's own handler, so an open modal takes Back first.
     BackHandler(enabled = state.showProperties || state.waking) {
@@ -110,8 +116,21 @@ fun GamePage(
             val steamArt = remember(entry) { steamArtField(entry, viewModel::pinSteamApp) }
             PropertiesPanel(rows, onClose = viewModel::closeProperties, modifier = Modifier.zIndex(2f), steamArt = steamArt)
         }
+        if (state.confirmingStop && !pickerOpen) ExitGameDialog(onConfirm = viewModel::confirmStop, onCancel = viewModel::dismissStop)
         SplitModalLayer(state.model?.ui, GAME_CHOICES_TITLE, entry?.title, modals, onPick = viewModel::pick, onAction = viewModel::runAction)
     }
+}
+
+/** Steam's wording for ending a running game (`GameAction_ConfirmExitGameTitle`, `AppOverlay_UnsavedDataWarning`). */
+@Composable
+private fun ExitGameDialog(onConfirm: () -> Unit, onCancel: () -> Unit) {
+    ConfirmDialog(
+        title = "Exit game?",
+        prompt = "Unsaved game data may be lost.",
+        confirmLabel = "Confirm",
+        onConfirm = onConfirm,
+        onCancel = onCancel,
+    )
 }
 
 private val HostShade = Brush.horizontalGradient(listOf(OverwatchColors.Deep, Color.Transparent))
@@ -138,7 +157,7 @@ private fun HostHero(title: String, art: HostAppArt?, imageLoader: ImageLoader, 
 @Composable
 private fun Bar(state: GameUiState, entry: GameEntry, viewModel: GameViewModel, playFocus: FocusRequester, modals: SplitModalState, now: Instant) {
     val model = state.model
-    PlayBar(model?.ui, model?.how, viewModel::play, modals, playFocus) {
+    PlayBar(model?.ui, model?.how, viewModel::play, modals, playFocus, onStop = viewModel::askStop) {
         val game = entry.steam
         InfoItem("LAST PLAYED", lastPlayedStat(game, now, ZoneId.systemDefault()))
         InfoItem("PLAY TIME", game?.playtimeForeverMin?.let(::formatPlayTime))
