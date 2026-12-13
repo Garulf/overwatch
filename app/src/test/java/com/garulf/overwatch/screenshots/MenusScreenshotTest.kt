@@ -19,10 +19,17 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.home.AccessoryKind
+import com.garulf.overwatch.home.ConnectedAccessory
 import com.garulf.overwatch.home.MessageBar
+import com.garulf.overwatch.home.NetworkKind
+import com.garulf.overwatch.home.RemoteStatus
 import com.garulf.overwatch.power.PowerController
 import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.QuickAccessPanel
+import com.garulf.overwatch.quick.QuickSystemState
+import com.garulf.overwatch.quick.SystemLink
+import com.garulf.overwatch.quick.VolumeLevel
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shell.MenuItem
@@ -128,6 +135,17 @@ class MenusScreenshotTest {
                             onOpenSettings = {},
                             onLaunchSettings = {},
                             now = { NOW },
+                            system = QuickSystemState(
+                                volume = VolumeLevel(9, 15),
+                                remote = RemoteStatus(connected = true, batteryPercent = 74),
+                                network = NetworkKind.WIFI,
+                                devices = flowOf(listOf(
+                                    ConnectedAccessory("Onn-Remote", AccessoryKind.REMOTE, 74, active = true),
+                                    ConnectedAccessory("Wireless Controller", AccessoryKind.CONTROLLER, 13),
+                                    ConnectedAccessory("Studio Headphones", AccessoryKind.HEADPHONES),
+                                )),
+                                availableLinks = setOf(SystemLink.SOUND, SystemLink.NETWORK, SystemLink.ALL_SETTINGS),
+                            ),
                         )
                     },
                     search = {},

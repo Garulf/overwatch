@@ -21,8 +21,15 @@ import androidx.lifecycle.lifecycleScope
 import com.garulf.overwatch.power.OverwatchAdminReceiver
 import com.garulf.overwatch.power.PowerController
 import com.garulf.overwatch.power.PowerMenu
+import com.garulf.overwatch.quick.DeviceVolume
+import com.garulf.overwatch.quick.OWNER_ONLY_MESSAGE
 import com.garulf.overwatch.quick.QuickAccessPanel
+import com.garulf.overwatch.quick.QuickSystemActions
+import com.garulf.overwatch.quick.QuickSystemState
+import com.garulf.overwatch.quick.SystemLink
+import com.garulf.overwatch.quick.ownerLocked
 import com.garulf.overwatch.shell.MenuItem
+import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.shell.NoticeToastHost
 import com.garulf.overwatch.notify.Notice
 import com.garulf.overwatch.notify.NoticeTarget
@@ -102,6 +109,7 @@ import com.garulf.overwatch.settings.ui.SteamActions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.garulf.overwatch.settings.ui.AndroidProfileActions
 import com.garulf.overwatch.profile.ui.AfterPick
 import com.garulf.overwatch.profile.ui.LocalLockClock
 import com.garulf.overwatch.profile.ui.PickerState
@@ -131,6 +139,7 @@ class MainActivity : ComponentActivity() {
     internal var pendingAddPerson by mutableStateOf(false)
 
     private val settingsMessage by lazy { TransientMessage(lifecycleScope) }
+    private val deviceVolume by lazy { DeviceVolume(this) }
 
     private val powerController by lazy {
         val dpm = getSystemService(DevicePolicyManager::class.java)
@@ -202,7 +211,7 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.fillMaxSize().background(OverwatchColors.Background))
         } else {
             ProfileChangeEffect(profile, ::onProfileChanged)
-            val profiles by container.settingsStore.profiles.collectAsStateWithLifecycle(listOf(OWNER_SEED))
+            val profiles by container.settingsStore.profiles.collectAsStateWithLifecycle(emptyList())
             val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
             val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
             val pickerProfiles by pickerViewModel.profiles.collectAsStateWithLifecycle()
@@ -216,15 +225,18 @@ class MainActivity : ComponentActivity() {
                         LocalProfilePickerOpen provides (pickerState !is PickerState.Hidden),
                     ) {
                         DisposableEffect(profile) { onDispose { profileStores.release(profile) } }
-                        ProfileContent(profile, person, pickerOpen = pickerState !is PickerState.Hidden)
+                        ProfileContent(profile, person, ownerLocked(profile, profiles), pickerOpen = pickerState !is PickerState.Hidden)
                     }
                 }
                 if (pickerState !is PickerState.Hidden) {
                     ModalSound()
+                    val pickerActive by pickerViewModel.active.collectAsStateWithLifecycle()
                     ProfilePicker(
                         state = pickerState,
                         profiles = pickerProfiles,
-                        active = profile,
+                        active = pickerActive,
+                        canAdd = pickerViewModel.canAdd,
+                        needsPin = pickerViewModel::needsPin,
                         onPick = pickerViewModel::pick,
                         onAdd = pickerViewModel::addPerson,
                         onDigit = pickerViewModel::digit,
@@ -254,6 +266,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        lifecycleScope.launch(Dispatchers.IO) { container.managedUsers.restoreTvKeyboard() }
         container.notificationAccess.refresh()
         container.statusRuntime.refreshAccess()
     }
@@ -270,10 +283,11 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ProfileContent(profile: ProfileId, person: Profile, pickerOpen: Boolean) {
+    private fun ProfileContent(profile: ProfileId, person: Profile, systemLocked: Boolean, pickerOpen: Boolean) {
         val shell = viewModel
         val openPage = remember(shell) { { page: Page -> shell.dispatch(ShellEvent.OpenPage(page)) } }
         val openHousehold = remember(shell) { { shell.dispatch(ShellEvent.Choose(MenuItem.HOUSEHOLD)) } }
+        val remote by container.accessories.remoteStatus.collectAsStateWithLifecycle(initialValue = null)
         val message by settingsMessage.text.collectAsStateWithLifecycle()
         val shellState by shell.state.collectAsStateWithLifecycle()
         val unseenNotices by container.notificationCenter.unseenCount.collectAsStateWithLifecycle()
@@ -286,12 +300,13 @@ class MainActivity : ComponentActivity() {
                     HomeScreen(
                         viewModel = viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage, openHousehold)),
                         network = container.network,
+                        remote = remote,
                         imageLoader = container.imageLoader,
                         backdropLoader = container.backdropArtLoader,
                         overlayOpen = overlayOpen,
                         onShellEvent = shell::dispatch,
                         profile = person,
-                        onOpenProfiles = { pickerViewModel.open() },
+                        onOpenProfiles = { openProfiles() },
                         onShelfReady = {
                             onShelfReady()
                             pickerViewModel.homeReady()
@@ -312,9 +327,18 @@ class MainActivity : ComponentActivity() {
                     val weather by container.weatherRepository.state.collectAsStateWithLifecycle()
                     val lowEffects by shell.lowEffects.collectAsStateWithLifecycle()
                     val notices by container.notificationCenter.notices.collectAsStateWithLifecycle()
+                    val volume by deviceVolume.level.collectAsStateWithLifecycle(initialValue = remember { deviceVolume.read() })
+                    val links = remember {
+                        SystemLink.entries.filterTo(mutableSetOf()) { it.intent().resolveActivity(packageManager) != null }
+                    }
+                    val network by container.network.collectAsStateWithLifecycle()
+                    val uiSounds by remember { container.settingsStore.settings.map { it.uiSounds } }.collectAsStateWithLifecycle(true)
+                    val status by container.statusRuntime.settings.collectAsStateWithLifecycle()
+                    val paused by container.statusRuntime.paused.collectAsStateWithLifecycle()
                     QuickAccessPanel(
                         onLaunchSettings = ::openSettings,
                         initialTab = tab,
+                        focusConnections = tab == QuickTab.QUICK_SETTINGS,
                         weather = weather,
                         lowEffects = lowEffects,
                         onLowEffects = { enabled -> lifecycleScope.launch { container.settingsStore.setLowEffects(enabled) } },
@@ -322,6 +346,24 @@ class MainActivity : ComponentActivity() {
                         notices = notices,
                         onNotificationsOpened = { lifecycleScope.launch { container.notificationCenter.markAllSeen() } },
                         onOpenNotice = { openNotice(profile, it) },
+                        system = QuickSystemState(
+                            volume = volume,
+                            network = network,
+                            remote = remote,
+                            devices = container.accessories.devices,
+                            uiSounds = uiSounds,
+                            ownerLocked = systemLocked,
+                            availableLinks = links,
+                            statusBarHidden = paused.takeIf { status.enabled },
+                        ),
+                        systemActions = QuickSystemActions(
+                            setVolume = deviceVolume::set,
+                            setStatusBarHidden = { container.statusRuntime.paused.value = it },
+                            setUiSounds = { on -> lifecycleScope.launch { container.settingsStore.setUiSounds(on) } },
+                            openLauncherSettings = { openSettingsCategory(SettingsCategory.PROFILES) },
+                            openDeviceSettings = { openSettingsCategory(SettingsCategory.DEVICE) },
+                            onOwnerLocked = { settingsMessage.show(OWNER_ONLY_MESSAGE) },
+                        ),
                     )
                 },
                 search = {
@@ -380,7 +422,7 @@ class MainActivity : ComponentActivity() {
                         imageLoader = container.imageLoader,
                         overlayOpen = overlayOpen,
                         onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
-                        onPickProfile = { id -> pickerViewModel.open(dismissible = true, focus = id) },
+                        onPickProfile = { id -> openProfiles(id) },
                     )
                 },
                 pickerOpen = pickerOpen,
@@ -541,11 +583,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openProfiles(focus: ProfileId? = null) {
+        pickerViewModel.open(focus = focus)
+    }
+
     private fun profilesActions(profile: ProfileId, openAddOnStart: Boolean): ProfilesActions {
         val repository = container.profileRepository
         val store = container.settingsStore
         val linker = container.plexHomeLinker
+        val users = container.managedUsers
         return ProfilesActions(
+            androidUsers = if (users.primary || users.linked.value.isNotEmpty()) AndroidProfileActions(
+                linked = users.linked,
+                create = { person ->
+                    check(container.profileSession.current() == OWNER_SEED.id)
+                    check(store.profiles.first().any { it.id == person.id })
+                    users.create(person)
+                },
+                remove = { id ->
+                    check(container.profileSession.current() == OWNER_SEED.id)
+                    users.remove(id)
+                },
+                release = {
+                    users.release()
+                    recreate()
+                },
+            ) else null,
+            returnToPicker = if (users.secondary) ({ openProfiles() }) else null,
             profiles = store.profiles,
             active = profile,
             add = repository::add,
@@ -625,6 +689,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) viewModel.dispatch(ShellEvent.HomeIntent)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            container.accessories.onKey(event.device)
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {

@@ -4,7 +4,12 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.games.LibraryGame
+import com.garulf.overwatch.games.NativeGame
+import com.garulf.overwatch.games.libraryGames
+import com.garulf.overwatch.home.APP_NOT_INSTALLED_MESSAGE
+import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.games.GameFilter
 import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.filterCounts
@@ -40,7 +45,7 @@ const val GAMES_OPEN_MAX_AGE_MS = 15 * 60_000L
 private const val TAG = "GamesViewModel"
 
 data class GamesUiState(
-    val games: List<GameEntry>?,
+    val games: List<LibraryGame>?,
     val filter: GameFilter,
     val counts: Map<GameFilter, Int>,
     val total: Int?,
@@ -54,7 +59,7 @@ data class GamesUiState(
 )
 
 private class Listing(
-    val shown: List<GameEntry>?,
+    val shown: List<LibraryGame>?,
     val filter: GameFilter,
     val counts: Map<GameFilter, Int>,
     val total: Int?,
@@ -72,19 +77,27 @@ class GamesViewModel(
     pairedHostId: Flow<String?> = flowOf(null),
     workDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val notices: NoticePoster = NoticePoster.None,
+    installed: Flow<List<NativeGame>> = flowOf(emptyList()),
+    private val launchApp: suspend (LaunchableApp) -> LaunchResult = { LaunchResult.NotFound },
 ) : ViewModel() {
     private val filter = MutableStateFlow(GameFilter.ALL)
     private val message = TransientMessage(viewModelScope)
     private var wakeJob: Job? = null
     private var lookupJob: Job? = null
 
-    private val listing: Flow<Listing> = combine(library.games(profile), filter) { all, filter ->
+    private val catalog = combine(library.games(profile), installed) { remote, native ->
+        val titles = remote.orEmpty().mapNotNull { entry -> entry.targetApp?.let { it.appId to it.title } }.toMap()
+        libraryGames(remote, native) to titles
+    }
+
+    private val listing: Flow<Listing> = combine(catalog, filter) { (all, titles), filter ->
+        val now = System.currentTimeMillis()
         Listing(
-            shown = all?.let { filterGames(it, filter) },
+            shown = all?.let { filterGames(it, filter, now) },
             filter = filter,
-            counts = all?.let(::filterCounts).orEmpty(),
+            counts = all?.let { filterCounts(it, now) }.orEmpty(),
             total = all?.size,
-            titles = all.orEmpty().mapNotNull { entry -> entry.targetApp?.let { it.appId to it.title } }.toMap(),
+            titles = titles,
         )
     }.flowOn(workDispatcher)
 
@@ -119,6 +132,12 @@ class GamesViewModel(
 
     fun setFilter(filter: GameFilter) {
         this.filter.value = filter
+    }
+
+    fun play(game: NativeGame) {
+        viewModelScope.launch {
+            if (launchApp(game.app) == LaunchResult.NotFound) message.show(APP_NOT_INSTALLED_MESSAGE)
+        }
     }
 
     fun wakePc() {
@@ -185,7 +204,7 @@ fun steamNote(status: SteamStatus, hasCache: Boolean): String? = when {
 }
 
 /** The signed-out state: chosen from the statuses, never from a null list alone, so loading never reads as signed out. */
-fun showsSignedOut(games: List<GameEntry>?, steam: SteamStatus, host: HostState): Boolean =
+fun showsSignedOut(games: List<LibraryGame>?, steam: SteamStatus, host: HostState): Boolean =
     games == null && steam == SteamStatus.NotSetUp && host != HostState.Checking && host != HostState.Waking && host !is HostState.Awake
 
 /** The lines under the header: the Steam note (judged against the unfiltered total) and any transient message. */

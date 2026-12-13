@@ -423,5 +423,6 @@ private fun DevicePane(launch: (Intent) -> Unit) {
     SettingRow("Wi-Fi", onClick = { launch(SettingsIntents.wifi()) })
     SettingRow("Display", onClick = { launch(SettingsIntents.display()) })
     SettingRow("Sound", onClick = { launch(SettingsIntents.sound()) })
+    RemoteBatteryRow(launch)
     SettingRow("All settings", onClick = { launch(SettingsIntents.all()) })
 }

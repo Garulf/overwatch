@@ -37,6 +37,7 @@ import java.security.SecureRandom
 import com.garulf.overwatch.data.OverwatchDatabase
 import com.garulf.overwatch.games.play.AndroidGameIntentStarter
 import com.garulf.overwatch.games.GameLibrary
+import com.garulf.overwatch.games.nativeGames
 import com.garulf.overwatch.games.RoomArtMatches
 import com.garulf.overwatch.games.play.AndroidPackageCheck
 import com.garulf.overwatch.games.ui.GameViewModel
@@ -74,6 +75,7 @@ import com.garulf.overwatch.notify.NotificationCenter
 import com.garulf.overwatch.notify.SystemNoticeActions
 import com.garulf.overwatch.notify.SystemNoticeBridge
 import com.garulf.overwatch.home.networkStatus
+import com.garulf.overwatch.home.AccessoryMonitor
 import com.garulf.overwatch.household.HouseholdRepository
 import com.garulf.overwatch.plex.refreshRecentForHome
 import com.garulf.overwatch.household.LastLaunch
@@ -110,6 +112,8 @@ import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.play.currentMachineId
 import com.garulf.overwatch.plex.play.RoomPlayDefaultStore
+import com.garulf.overwatch.profile.ManagedPickerClient
+import com.garulf.overwatch.profile.ManagedUsers
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.PinGate
 import com.garulf.overwatch.profile.PinHasher
@@ -293,6 +297,8 @@ class AppContainer(val context: Context) {
 
     val secretStore = SecretStore(context.secretsDataStore)
 
+    val managedUsers by lazy { ManagedUsers(context) }
+
     val profileSession = ProfileSession(context.profileSessionDataStore, settingsStore.profiles, applicationScope)
 
     val screenWatch = ScreenWatch(profileSession::markScreenOff, applicationScope, System::currentTimeMillis)
@@ -316,8 +322,11 @@ class AppContainer(val context: Context) {
         PickerViewModel(
             profiles = settingsStore.profiles,
             active = profileSession.active,
+            managedPicker = if (managedUsers.secondary) ManagedPickerClient(context) else null,
+            acceptedSelections = profileSession.acceptedSelections,
             pins = pinGate,
             switchTo = profileRepository::switchTo,
+            switchAndroidUser = { managedUsers.switchIfLinked(it, profileSession) },
             wake = ::checkWake,
             pickCompleted = profileSession::pickCompleted,
             clock = lockClock,
@@ -363,6 +372,7 @@ class AppContainer(val context: Context) {
 
     val backupManager by lazy {
         BackupManager(
+            profileImportAllowed = { managedUsers.linked.value.isEmpty() && !managedUsers.secondary },
             service = BackupService(
                 settingsStore, secretStore, database.appPrefDao(), playDefaults, profileEraser, deviceName, Instant::now, artMatches,
             ),
@@ -793,6 +803,7 @@ class AppContainer(val context: Context) {
     val backdropArtLoader = BackdropArtLoader(context, imageLoader)
 
     val network by lazy { networkStatus(context, applicationScope) }
+    internal val accessories by lazy { AccessoryMonitor(context, applicationScope) }
 
     fun startBackgroundWork() {
         applicationScope.launch(Dispatchers.Default) {
@@ -861,6 +872,13 @@ class AppContainer(val context: Context) {
             launcher = gameLauncher,
             pairedHostId = pairingStore.pairing.map { it?.hostUniqueId },
             notices = notificationCenter,
+            installed = combine(
+                appRepository.apps,
+                database.appPrefDao().observe(profile.value),
+                database.launchDao().observe(profile.value),
+                ::nativeGames,
+            ),
+            launchApp = { appLauncher.launch(it, profile) },
         )
     }
 

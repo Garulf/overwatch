@@ -13,6 +13,8 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -104,6 +106,22 @@ class ProfileSession(
             if (show) it[SessionKeys.PICKER_OWED] = true
         }
         return show
+    }
+
+    private val accepted = MutableSharedFlow<ProfileId>(extraBufferCapacity = 1)
+    val acceptedSelections = accepted.asSharedFlow()
+
+    suspend fun acceptSelection(id: ProfileId) {
+        dataStore.edit {
+            it[SessionKeys.ACTIVE_PROFILE_ID] = id.value
+            it.remove(SessionKeys.PICKER_OWED)
+            it.remove(SessionKeys.SCREEN_OFF_AT)
+        }
+        accepted.emit(id)
+    }
+
+    suspend fun requirePicker() {
+        dataStore.edit { it[SessionKeys.PICKER_OWED] = true }
     }
 
     suspend fun pickCompleted() {

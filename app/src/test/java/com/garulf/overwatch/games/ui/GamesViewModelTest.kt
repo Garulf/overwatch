@@ -87,7 +87,7 @@ class GamesViewModelTest {
         viewModel.setFilter(GameFilter.RECENT)
         val state = viewModel.await { it.filter == GameFilter.RECENT && it.games != null }
         assertEquals(3, state.total)
-        assertEquals(mapOf(GameFilter.ALL to 3, GameFilter.STREAMS to 2, GameFilter.RECENT to 1), state.counts)
+        assertEquals(mapOf(GameFilter.ALL to 3, GameFilter.INSTALLED to 0, GameFilter.STREAMS to 2, GameFilter.RECENT to 1), state.counts)
     }
 
     @Test

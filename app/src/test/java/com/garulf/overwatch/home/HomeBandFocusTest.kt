@@ -94,7 +94,7 @@ import org.robolectric.annotation.Config
 
 private val NOW = Instant.parse("2026-12-10T15:00:00Z").toEpochMilli()
 private const val DAY = 24 * 60 * 60_000L
-private val UNSLID_PILL_TOP = 72.dp + 215.dp + 60.dp
+private val UNSLID_PILL_TOP = 73.5.dp + 193.5.dp + 73.5.dp
 private val SLID_PILL_TOP = TOP_BAR_HEIGHT + 30.dp
 
 private fun profile(id: String, name: String) =
@@ -148,6 +148,16 @@ class HomeBandFocusTest {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
+    }
+
+    @Test
+    fun recentHeadingHidesAfterEightSecondsAndReturnsOnShelfNavigation() {
+        render()
+        compose.onNodeWithText("Recent").assertExists()
+        compose.mainClock.advanceTimeBy(8_600)
+        compose.onNodeWithText("Recent").assertDoesNotExist()
+        press(Key.DirectionRight)
+        compose.onNodeWithText("Recent").assertExists()
     }
 
     @Test

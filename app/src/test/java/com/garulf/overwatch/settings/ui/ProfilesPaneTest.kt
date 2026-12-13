@@ -119,6 +119,38 @@ class ProfilesPaneTest {
     }
 
     @Test
+    fun creatingAndDeletingSeparateAppDataRequireConfirmation() {
+        profiles.value = listOf(OWNER_SEED, person)
+        val ids = MutableStateFlow(emptySet<ProfileId>())
+        val users = AndroidProfileActions(ids, { ids.value += it.id }, { ids.value -= it }, {})
+        render(actions().copy(androidUsers = users))
+        compose.onNodeWithText(person.name).performClick()
+        compose.onNodeWithText("Separate app sign-ins").performClick()
+        assertTrue(ids.value.isEmpty())
+        compose.onNodeWithText("Create user").performClick()
+        waitForText("Delete separate app data")
+        assertEquals(setOf(person.id), ids.value)
+        assertEquals(0, count("Remove Test Person"))
+        compose.onNodeWithText("Delete separate app data").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        assertEquals(setOf(person.id), ids.value)
+        compose.onNodeWithText("Delete separate app data").performClick()
+        compose.onNodeWithText("Delete data").performClick()
+        waitForText("Separate app sign-ins")
+        assertTrue(ids.value.isEmpty())
+    }
+
+    @Test
+    fun managedSecondaryOffersOnlyReturnToPicker() {
+        var returned = false
+        render(actions().copy(returnToPicker = { returned = true }))
+        assertEquals(0, count("Add a person"))
+        compose.onNodeWithText("Switch person").performClick()
+        assertTrue(returned)
+    }
+
+    @Test
     fun addPersonShowsInList() {
         render(actions())
         compose.onNodeWithText("Add a person").performClick()

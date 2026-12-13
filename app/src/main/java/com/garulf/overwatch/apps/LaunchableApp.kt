@@ -9,6 +9,7 @@ data class LaunchableApp(
     val label: String,
     val isLeanback: Boolean,
     val lastUpdateTime: Long = 0,
+    val isGame: Boolean = false,
 ) {
     val itemKey: String get() = "app:$packageName"
 

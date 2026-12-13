@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -38,12 +39,12 @@ import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.shelf.VideoShelfEntry
 import com.garulf.overwatch.ui.RecomposeProbe
-import com.garulf.overwatch.ui.theme.FOCUS_MS
+import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SnapEasing
 
 private const val EMPTY_CAPSULE_KEY = "empty"
-private val DIVIDER_COLOR = Color.White.copy(alpha = 0.25f)
+private val dividerBrush = Brush.verticalGradient(listOf(Color.Transparent, Color(0xEEBBBBBB), Color.Transparent))
 
 @Composable
 fun RecentShelfRow(
@@ -65,8 +66,8 @@ fun RecentShelfRow(
     RecomposeProbe("shelf")
     var focusedKey by remember { mutableStateOf<String?>(null) }
     val scroll by animateDpAsState(
-        targetValue = layout.scroll(selectedIndex),
-        animationSpec = tween(FOCUS_MS, easing = SnapEasing),
+        targetValue = layout.scroll(selectedIndex, shelf.size),
+        animationSpec = tween(if (LocalLowEffects.current) 0 else 120, easing = SnapEasing),
         label = "shelfScroll",
     )
 
@@ -82,6 +83,7 @@ fun RecentShelfRow(
             .wrapContentWidth(Alignment.Start, unbounded = true)
             .offset { IntOffset(-scroll.roundToPx(), 0) },
         horizontalArrangement = Arrangement.spacedBy(layout.gap),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         if (shelf.isEmpty()) {
             EmptyCapsule(
@@ -144,10 +146,10 @@ fun RecentShelfRow(
 private fun ShelfDivider(layout: ShelfLayout) {
     Box(
         Modifier
-            .padding(horizontal = layout.dividerGap - layout.gap)
+            .padding(horizontal = layout.dividerPadding)
             .width(ShelfLayout.DIVIDER_WIDTH)
-            .height(layout.height)
-            .background(DIVIDER_COLOR),
+            .height(layout.dividerHeight)
+            .background(dividerBrush),
     )
 }
 

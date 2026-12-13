@@ -16,8 +16,8 @@ android {
         applicationId = "com.garulf.overwatch"
         minSdk = 31
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.12.0"
+        versionCode = 21
+        versionName = "0.18.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
@@ -25,6 +25,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("managedTrial").isPresent) {
+                applicationIdSuffix = ".managedtrial"
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -40,6 +45,7 @@ android {
     }
 
     buildFeatures {
+        aidl = true
         compose = true
         buildConfig = true
     }

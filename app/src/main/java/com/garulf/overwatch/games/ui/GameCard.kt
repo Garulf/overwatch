@@ -3,6 +3,7 @@ package com.garulf.overwatch.games.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,7 +20,11 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import coil3.ImageLoader
+import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.LibraryGame
+import com.garulf.overwatch.games.NativeGame
+import com.garulf.overwatch.home.PortraitAppArt
 import com.garulf.overwatch.games.StreamTarget
 import com.garulf.overwatch.ui.CapsuleBadge
 import com.garulf.overwatch.ui.LocalLowEffects
@@ -34,7 +39,7 @@ fun gameTag(key: String) = "game-$key"
 
 @Composable
 fun GameCard(
-    entry: GameEntry,
+    entry: LibraryGame,
     width: Dp,
     hostId: String?,
     imageLoader: ImageLoader,
@@ -43,7 +48,11 @@ fun GameCard(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val glow = rememberArtGlow(entry.capsuleModel(hostId.orEmpty()), imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
+    val model = when (entry) {
+        is NativeGame -> entry.app.artKey(ArtKind.ICON)
+        is GameEntry -> entry.capsuleModel(hostId.orEmpty())
+    }
+    val glow = rememberArtGlow(model, imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     Box(
         modifier
             .testTag(gameTag(entry.key))
@@ -57,9 +66,19 @@ fun GameCard(
             .background(OverwatchColors.Card)
             .clickable(interactionSource = null, indication = null, onClick = onClick),
     ) {
-        GameCapsuleArt(entry, imageLoader, Modifier.fillMaxSize(), hostId = hostId.orEmpty())
-        if (focused && entry.target is StreamTarget.PerGame) {
-            CapsuleBadge("PC", OverwatchColors.AccentLight, Modifier.align(Alignment.BottomEnd).padding(CAPSULE_BADGE_INSET))
+        when (entry) {
+            is NativeGame -> PortraitAppArt(entry.app, imageLoader)
+            is GameEntry -> {
+                GameCapsuleArt(entry, imageLoader, Modifier.fillMaxSize(), hostId = hostId.orEmpty())
+                MoonlightBadge(entry)
+            }
         }
+    }
+}
+
+@Composable
+internal fun BoxScope.MoonlightBadge(game: GameEntry) {
+    if (game.target is StreamTarget.PerGame) {
+        CapsuleBadge("Moonlight", OverwatchColors.AccentLight, Modifier.align(Alignment.BottomEnd).padding(CAPSULE_BADGE_INSET))
     }
 }

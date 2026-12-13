@@ -4,7 +4,14 @@ import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import com.garulf.overwatch.quick.QuickSystemActions
+import com.garulf.overwatch.quick.QuickSystemState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -54,13 +61,22 @@ class StatusSettingsTest {
 
     @Test fun displaySettingsAndQuickAccessControlTheSameBar() {
         val actions = SettingsActions({}, {}, {}, { emptyList() }, {}, {}, {})
+        val quickAccess = mutableStateOf(false)
         apps.refresh()
         compose.setContent {
             CompositionLocalProvider(LocalStatusRuntime provides runtime) {
                 OverwatchTheme {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        StatusBarPane(actions)
-                        QuickSettingsTab(false, {}, {})
+                    if (quickAccess.value) {
+                        val settings by runtime.settings.collectAsState()
+                        val paused by runtime.paused.collectAsState()
+                        QuickSettingsTab(
+                            false, {}, {},
+                            QuickSystemState(statusBarHidden = paused.takeIf { settings.enabled }),
+                            QuickSystemActions(setStatusBarHidden = { runtime.paused.value = it }),
+                            remember { FocusRequester() },
+                        )
+                    } else {
+                        Column(Modifier.verticalScroll(rememberScrollState())) { StatusBarPane(actions) }
                     }
                 }
             }
@@ -73,7 +89,9 @@ class StatusSettingsTest {
         compose.onNodeWithText("Hide in apps").performScrollTo().performClick()
         compose.onNodeWithText("Test player").performScrollTo().performClick()
         compose.waitUntil(5000) { runtime.settings.value.excluded == setOf("test.app") }
-        compose.onNodeWithText("Hide status bar").performScrollTo().performClick()
+        compose.runOnIdle { quickAccess.value = true }
+        compose.onNodeWithText("Hide status bar").requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
         assertTrue(runtime.paused.value)
         assertTrue(runtime.settings.value.enabled)
     }

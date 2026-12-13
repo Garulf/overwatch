@@ -8,42 +8,49 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ShelfLayoutTest {
-    private val layout = ShelfLayout(height = 210.dp, gap = 10.dp, dividerGap = 14.dp)
+    private val layout = ShelfLayout(960.dp, 540.dp)
 
     private fun assertDp(expected: Dp, actual: Dp) = assertEquals(expected.value, actual.value, 0.01f)
 
     @Test
-    fun onlyTheFirstItemIsTheHero() {
+    fun wideScreenUsesTheBigPictureFeaturedAspectAndPortraitDimensions() {
         assertTrue(layout.isHero(0))
         assertFalse(layout.isHero(1))
-        assertFalse(layout.isHero(7))
+        assertDp(414.dp, layout.width(0))
+        assertDp(129.dp, layout.width(1))
+        assertDp(193.5.dp, layout.height)
+        assertDp(26.88.dp, layout.inset)
     }
 
     @Test
-    fun heroIsLandscapeAndPortraitsAreTwoByThreeAtTheRowHeight() {
-        assertDp(449.4.dp, layout.width(0))
-        assertDp(140.dp, layout.width(1))
-        assertDp(140.dp, layout.width(5))
+    fun portraitBreakpointsFollowViewportWidthAndShortScreenOverride() {
+        assertDp(82.5.dp, ShelfLayout(639.75.dp, 540.dp).portraitWidth)
+        assertDp(100.5.dp, ShelfLayout(640.dp, 540.dp).portraitWidth)
+        assertDp(100.5.dp, ShelfLayout(959.dp, 540.dp).portraitWidth)
+        assertDp(82.5.dp, ShelfLayout(960.dp, 375.dp).portraitWidth)
+        assertDp(129.dp, ShelfLayout(960.dp, 376.dp).portraitWidth)
     }
 
     @Test
-    fun dividerGapSeparatesTheHeroFromThePortraits() {
+    fun dividerAndGapsAreIncludedInScrollGeometry() {
         assertDp(0.dp, layout.x(0))
-        assertDp(449.4.dp + 29.dp, layout.x(1))
-        assertDp(449.4.dp + 29.dp + 150.dp * 2, layout.x(3))
+        assertDp(439.5.dp, layout.x(1))
+        assertDp(715.5.dp, layout.x(3))
+        assertDp(172.5.dp, layout.dividerHeight)
     }
 
     @Test
-    fun rowStaysPutForTheHeroAndFirstPortrait() {
-        assertDp(0.dp, layout.scroll(0))
-        assertDp(0.dp, layout.scroll(1))
+    fun shortRowsAndTheFirstItemStayAtTheLeadingEdge() {
+        assertDp(0.dp, layout.scroll(0, 0))
+        assertDp(0.dp, layout.scroll(0, 8))
+        assertDp(0.dp, layout.scroll(2, 3))
+        assertDp(layout.inset, layout.selectedX(0, 8))
     }
 
     @Test
-    fun laterPortraitsSlideIntoTheFirstPortraitSlot() {
-        assertDp(150.dp, layout.scroll(2))
-        assertDp(450.dp, layout.scroll(4))
-        for (index in 1..6) assertDp(layout.x(1), layout.selectedX(index))
-        assertDp(0.dp, layout.selectedX(0))
+    fun selectionCentersUntilTheLastCoverReachesTheEndInset() {
+        for (index in 1..4) assertDp(480.dp, layout.selectedX(index, 8) + layout.portraitWidth / 2)
+        assertDp(960.dp - layout.inset, layout.selectedX(7, 8) + layout.portraitWidth)
+        assertDp(layout.scroll(6, 8), layout.scroll(7, 8))
     }
 }

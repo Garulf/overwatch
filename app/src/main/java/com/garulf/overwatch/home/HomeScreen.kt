@@ -2,11 +2,15 @@ package com.garulf.overwatch.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -49,7 +53,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -71,6 +74,7 @@ import com.garulf.overwatch.games.ui.gameBackdrop
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.ui.FlatCrossfade
+import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.LocalToastLayer
 import com.garulf.overwatch.ui.launcherScreenSize
 import com.garulf.overwatch.ui.RectShadow
@@ -85,6 +89,7 @@ import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.SteamFocusEasing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -93,15 +98,12 @@ import com.garulf.overwatch.ui.sound.UiSound
 
 private enum class FocusZone { SHELF, TOP_BAR, BAND, APPS }
 
-private val SHELF_X = 27.dp
-private val HEADING_Y = 36.dp
-private val SHELF_Y = 72.dp
-private val NOW_LINE_GAP = 9.dp
+private val HEADING_Y = 40.5.dp
+private val SHELF_Y = 73.5.dp
+private val NOW_LINE_GAP = 7.5.dp
+private const val RECENT_VISIBLE_MS = 8_000L
 private const val NOW_LINE_FADE_MS = 140
-private val BAND_Y = SHELF_Y + HomeShelf.height + 60.dp
 private val BAND_TOP_WHEN_SLID = TOP_BAR_HEIGHT + 30.dp
-private val BAND_SLIDE = BAND_Y - BAND_TOP_WHEN_SLID
-private val APPS_Y = BAND_Y + BAND_HEIGHT + 27.dp
 private const val APPS_ARM_DELAY_MS = 1_000L
 
 internal fun shelfAlpha(slideFraction: Float): Float = (1f - 2f * slideFraction).coerceIn(0f, 1f)
@@ -119,6 +121,7 @@ fun HomeScreen(
     onOpenProfiles: () -> Unit,
     onShelfReady: () -> Unit = {},
     noticeCount: Int = 0,
+    remote: RemoteStatus? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val networkKind by network.collectAsStateWithLifecycle()
@@ -131,6 +134,7 @@ fun HomeScreen(
     var shelfFocusRequests by remember { mutableIntStateOf(0) }
     val capsuleFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
+    val remoteFocus = remember { FocusRequester() }
     val notificationsFocus = remember { FocusRequester() }
     val profileFocus = remember { FocusRequester() }
     val weatherFocus = remember { FocusRequester() }
@@ -140,16 +144,28 @@ fun HomeScreen(
     var appsArmed by rememberSaveable { mutableStateOf(false) }
     val appsDownFocus = remember { { appsFocus.destination() } }
     val inBand = zone == FocusZone.BAND || zone == FocusZone.APPS
+    val screen = launcherScreenSize()
+    val layout = remember(screen) { ShelfLayout(screen.width, screen.height) }
+    val bandY = SHELF_Y + layout.height + 73.5.dp
+    val bandSlide = bandY - BAND_TOP_WHEN_SLID
+    val appsY = bandY + BAND_HEIGHT + 27.dp
+    var showHeading by remember { mutableStateOf(true) }
+    LaunchedEffect(showHeading) {
+        if (showHeading) {
+            delay(RECENT_VISIBLE_MS)
+            showHeading = false
+        }
+    }
     val slide by animateDpAsState(
         targetValue = when (zone) {
-            FocusZone.APPS -> maxOf(BAND_SLIDE, APPS_Y + APPS_ROW_HEIGHT + FOOTER_HEIGHT - launcherScreenSize().height)
-            FocusZone.BAND -> BAND_SLIDE
+            FocusZone.APPS -> maxOf(bandSlide, appsY + APPS_ROW_HEIGHT + FOOTER_HEIGHT - screen.height)
+            FocusZone.BAND -> bandSlide
             else -> 0.dp
         },
         animationSpec = tween(SLIDE_MS, easing = FastOutSlowInEasing),
         label = "bandSlide",
     )
-    val shelfFade = Modifier.graphicsLayer { alpha = shelfAlpha(slide / BAND_SLIDE) }
+    val shelfFade = Modifier.graphicsLayer { alpha = shelfAlpha(slide / bandSlide) }
     var overlayOpener by remember { mutableStateOf<FocusRequester?>(null) }
     val openFromTopBar = { opener: FocusRequester, event: ShellEvent ->
         overlayOpener = opener
@@ -260,15 +276,13 @@ fun HomeScreen(
                         }
                         .offset { IntOffset(0, -slide.roundToPx()) },
                 ) {
-                    Text(
-                        text = "Recent",
-                        style = headingStyle,
-                        modifier = Modifier.offset(x = SHELF_X, y = HEADING_Y).then(shelfFade),
-                    )
+                    RecentHeading(showHeading, Modifier.offset(x = layout.inset, y = HEADING_Y).then(shelfFade))
                     RecentShelfRow(
                         shelf = shelf,
+                        layout = layout,
                         selectedIndex = currentIndex,
                         onSelect = {
+                            showHeading = true
                             selectedIndex = it
                             selectedKey = shelf.getOrNull(it)?.itemKey
                         },
@@ -284,15 +298,15 @@ fun HomeScreen(
                         onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
                         onOpenApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
                         modifier = Modifier
-                            .offset(x = SHELF_X, y = SHELF_Y)
+                            .offset(x = layout.inset, y = SHELF_Y)
                             .then(shelfFade)
                             .onFocusChanged { if (it.hasFocus) zone = FocusZone.SHELF }
                             .focusGroup(),
                     )
                     NowLine(
-                        target = selectedEntry?.let { NowLineTarget(it, SHELF_X + HomeShelf.selectedX(currentIndex)) },
+                        target = selectedEntry?.let { NowLineTarget(it, layout.selectedX(currentIndex, shelf.size)) },
                         statLine = { viewModel.statLine(it, now) },
-                        modifier = Modifier.offset(y = SHELF_Y + HomeShelf.height + NOW_LINE_GAP).then(shelfFade),
+                        modifier = Modifier.offset(y = SHELF_Y + layout.height + NOW_LINE_GAP).then(shelfFade),
                     )
                     LowerBand(
                         band = viewModel.band,
@@ -304,7 +318,7 @@ fun HomeScreen(
                         isActive = { zone == FocusZone.BAND && !overlayOpenNow },
                         downFocus = appsDownFocus,
                         modifier = Modifier
-                            .offset(y = BAND_Y)
+                            .offset(y = bandY)
                             .onFocusChanged { if (it.hasFocus) zone = FocusZone.BAND },
                     )
                     AppsRow(
@@ -318,7 +332,7 @@ fun HomeScreen(
                         onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
                         isActive = { zone == FocusZone.APPS && !overlayOpenNow },
                         modifier = Modifier
-                            .offset(y = APPS_Y)
+                            .offset(y = appsY)
                             .onFocusChanged { if (it.hasFocus) zone = FocusZone.APPS },
                     )
                 }
@@ -326,6 +340,9 @@ fun HomeScreen(
             TopBar(
                 weather = state.weather,
                 network = networkKind,
+                remote = remote,
+                remoteFocus = remoteFocus,
+                onRemote = { openFromTopBar(remoteFocus, ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS)) },
                 now = now,
                 searchFocus = searchFocus,
                 focusable = shelf != null,
@@ -376,10 +393,25 @@ private fun backdropSourceOf(item: ShelfItem, hostId: String): BackdropSource? =
 }
 
 private val headingStyle = TextStyle(
-    color = OverwatchColors.Soft.copy(alpha = 0.85f),
-    fontSize = 20.sp,
-    fontWeight = FontWeight.Medium,
+    color = Color.White.copy(alpha = 0.7f),
+    fontSize = 16.5.sp,
+    lineHeight = 21.sp,
+    fontWeight = FontWeight.Bold,
 )
+
+@Composable
+private fun RecentHeading(visible: Boolean, modifier: Modifier) {
+    val duration = if (LocalLowEffects.current) 0 else 500
+    val ease = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(tween(duration, easing = ease)) + slideInVertically(tween(duration, easing = ease)) { it / 28 },
+        exit = fadeOut(tween(duration, easing = ease)) + slideOutVertically(tween(duration, easing = ease)) { -it / 28 },
+    ) {
+        Text("Recent", style = headingStyle)
+    }
+}
 
 private fun nowTitle(item: ShelfItem): String = when (item) {
     is ShelfEntry -> item.app.label
@@ -393,29 +425,42 @@ private data class NowLineTarget(val entry: ShelfItem, val x: Dp)
 
 @Composable
 private fun NowLine(target: NowLineTarget?, statLine: (ShelfItem) -> String, modifier: Modifier) {
-    FlatCrossfade(targetState = target, durationMillis = NOW_LINE_FADE_MS, modifier = modifier) {
+    val instant = LocalLowEffects.current
+    FlatCrossfade(targetState = target, durationMillis = if (instant) 0 else NOW_LINE_FADE_MS, modifier = modifier) {
         if (it == null) return@FlatCrossfade
-        Column(Modifier.offset(x = it.x)) {
+        val reveal = remember(instant) { Animatable(if (instant) 1f else 0f) }
+        LaunchedEffect(reveal) {
+            if (!instant) reveal.animateTo(1f, tween(500, delayMillis = NOW_LINE_FADE_MS, easing = SteamFocusEasing))
+        }
+        Column(
+            Modifier.padding(start = it.x, end = 12.dp).graphicsLayer {
+                alpha = reveal.value
+                translationY = (1f - reveal.value) * 6.dp.toPx()
+            },
+        ) {
             Text(
                 text = nowTitle(it.entry),
                 color = OverwatchColors.Text,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 13.5.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Row(
-                modifier = Modifier.padding(top = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.5.dp),
             ) {
-                Image(imageVector = playTriangle, contentDescription = null, modifier = Modifier.size(8.dp))
+                Image(imageVector = playTriangle, contentDescription = null, modifier = Modifier.size(9.dp))
                 Text(
                     text = statLine(it.entry),
-                    color = OverwatchColors.Muted,
+                    color = Color.White.copy(alpha = 0.5f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.12.em,
+                    lineHeight = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.375.sp,
                 )
             }
         }

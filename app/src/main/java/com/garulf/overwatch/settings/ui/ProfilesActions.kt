@@ -31,6 +31,8 @@ data class ProfilesActions(
     val linkPlex: suspend (ProfileId, PlexHomeUser, String?) -> LinkResult,
     val unlinkPlex: (ProfileId) -> Unit,
     val openAddOnStart: Boolean = false,
+    val androidUsers: AndroidProfileActions? = null,
+    val returnToPicker: (() -> Unit)? = null,
 ) {
     companion object {
         val Unavailable = ProfilesActions(

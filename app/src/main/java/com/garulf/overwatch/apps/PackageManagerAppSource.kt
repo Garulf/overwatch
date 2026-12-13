@@ -2,6 +2,7 @@ package com.garulf.overwatch.apps
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 
@@ -25,6 +26,7 @@ class PackageManagerAppSource(private val context: Context) : AppSource {
         label = loadLabel(packageManager).toString(),
         isLeanback = isLeanback,
         lastUpdateTime = lastUpdateTime(activityInfo.packageName),
+        isGame = activityInfo.applicationInfo.isGameApp(),
     )
 
     private fun lastUpdateTime(packageName: String): Long =
@@ -34,3 +36,7 @@ class PackageManagerAppSource(private val context: Context) : AppSource {
             0L
         }
 }
+
+@Suppress("DEPRECATION")
+internal fun ApplicationInfo.isGameApp(): Boolean =
+    category == ApplicationInfo.CATEGORY_GAME || flags and ApplicationInfo.FLAG_IS_GAME != 0

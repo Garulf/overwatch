@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
+import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.games.NativeGame
 import com.garulf.overwatch.games.GameFilter
 import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.play.GameLauncher
@@ -73,7 +75,10 @@ class GamesScreenshotTest {
     }
     private val hostApps = titles.filterIndexed { i, _ -> i % 3 == 0 }.mapIndexed { n, title -> HostApp("$n", title, false) }
 
+    private val local = NativeGame(LaunchableApp("local.arcade", "Main", "Arcade Runner", true, isGame = true))
+
     private val art = FakeArtBook(
+        banners = mapOf(local.app.packageName to FakeArt(0xFF296B71.toInt(), "ARCADE RUNNER")),
         steam = games.associate { SteamArt(it.appId, SteamArtKind.CAPSULE) to FakeArt(palette[it.appId % palette.size], it.name.uppercase()) },
     )
 
@@ -82,6 +87,12 @@ class GamesScreenshotTest {
         render(FakeHost(awake, initialApps = hostApps), SteamStatus.Ready)
         focus(games[3])
         capture("games-all")
+    }
+
+    @Test
+    fun installed() {
+        render(FakeHost(HostState.NotSetUp, initialApps = null), SteamStatus.NotSetUp, listOf(), GameFilter.INSTALLED)
+        capture("games-installed")
     }
 
     @Test
@@ -111,6 +122,7 @@ class GamesScreenshotTest {
         val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.ofEpochMilli(NOW) })
         val viewModel = GamesViewModel(
             ProfileId("owner"), GameLibrary(steam, host), steam, host, launcher, workDispatcher = Dispatchers.Unconfined,
+            installed = kotlinx.coroutines.flow.flowOf(if (owned == null) emptyList() else listOf(local)),
         )
         viewModel.setFilter(filter)
         compose.setContent {

@@ -93,6 +93,9 @@ fun TopBar(
     profileFocus: FocusRequester = remember { FocusRequester() },
     focusable: Boolean = true,
     badgeCount: Int = 0,
+    remote: RemoteStatus? = null,
+    remoteFocus: FocusRequester = remember { FocusRequester() },
+    onRemote: () -> Unit = {},
 ) {
     val down = Modifier.focusProperties {
         this.down = downFocus
@@ -119,6 +122,11 @@ fun TopBar(
                 opensMenu
             }
         TopBarItem(onClick = onSearch, modifier = search) { focused -> Glyph(searchIcon, focused, "Search") }
+        if (remote != null) {
+            TopBarItem(onClick = onRemote, modifier = down.focusRequester(remoteFocus)) { focused ->
+                RemoteIndicator(remote, focused)
+            }
+        }
         TopBarItem(onClick = onNotifications, modifier = down.focusRequester(notificationsFocus)) { focused ->
             Box {
                 Glyph(bellIcon, focused, bellDescription(badgeCount), BELL_SIZE)
@@ -126,7 +134,7 @@ fun TopBar(
             }
         }
         Box(Modifier.fillMaxHeight().padding(horizontal = ITEM_PADDING), contentAlignment = Alignment.Center) {
-            Glyph(networkIcon(network), focused = false)
+            Glyph(networkIcon(network), focused = false, size = 13.5.dp)
         }
         WeatherItem(weather, onWeather, down.focusRequester(weatherFocus))
         Clock(now, Modifier.padding(end = if (profile == null) ITEM_PADDING else 0.dp))

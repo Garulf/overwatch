@@ -47,7 +47,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
@@ -99,6 +103,8 @@ fun ProfilePicker(
     onDigit: (Int) -> Unit,
     onDelete: () -> Unit,
     onBack: () -> Unit,
+    canAdd: Boolean = true,
+    needsPin: (Profile) -> Boolean = { it.hasPin },
 ) {
     BackHandler(enabled = state !is PickerState.Hidden) { onBack() }
     val entering = state as? PickerState.EnteringPin
@@ -131,17 +137,45 @@ fun ProfilePicker(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(6.dp))
-                Text("Select a profile or add someone new", color = OverwatchColors.MenuIdle, fontSize = 12.sp)
+                val hint = when (state) {
+                    is PickerState.Switching -> "Switching profiles…"
+                    is PickerState.Choosing -> state.message
+                    else -> null
+                }
+                val current = profiles.firstOrNull { it.id == active }
+                Text(
+                    buildAnnotatedString {
+                        when {
+                            hint != null -> append(hint)
+                            current != null -> {
+                                append("Signed in as ")
+                                withStyle(SpanStyle(color = Color.White)) { append(current.name) }
+                            }
+                            canAdd -> append("Select a profile or add someone new")
+                            else -> append("Select a profile")
+                        }
+                    },
+                    color = OverwatchColors.MenuIdle,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Spacer(Modifier.height(TILE_GAP))
                 Row(horizontalArrangement = Arrangement.spacedBy(TILE_GAP), verticalAlignment = Alignment.Top) {
                     profiles.forEach { profile ->
                         androidx.compose.runtime.key(profileTag(profile.id)) {
                             val requester = remember { FocusRequester() }
                             focusTargets[profile.id] = requester
-                            ProfileTile(profile, selectable = entering == null, requester) { onPick(profile.id) }
+                            ProfileTile(
+                                profile = profile,
+                                locked = needsPin(profile),
+                                signedIn = profile.id == active,
+                                selectable = entering == null,
+                                requester = requester,
+                            ) { onPick(profile.id) }
                         }
                     }
-                    if (profiles.size < MAX_PROFILES) {
+                    if (canAdd && profiles.size < MAX_PROFILES) {
                         androidx.compose.runtime.key(ADD_TAG) { AddTile(selectable = entering == null, onAdd) }
                     }
                 }
@@ -180,13 +214,21 @@ private fun backWorks(state: PickerState) = when (state) {
 }
 
 @Composable
-private fun ProfileTile(profile: Profile, selectable: Boolean, requester: FocusRequester, onClick: () -> Unit) {
+private fun ProfileTile(
+    profile: Profile,
+    locked: Boolean,
+    signedIn: Boolean,
+    selectable: Boolean,
+    requester: FocusRequester,
+    onClick: () -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
     val lift = focusProgress(focused)
     Column(
         modifier = Modifier
             .width(AVATAR_SIZE)
             .testTag(profileTag(profile.id))
+            .semantics { if (signedIn) stateDescription = "Signed in" }
             .focusProperties { canFocus = selectable }
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused }
@@ -203,7 +245,7 @@ private fun ProfileTile(profile: Profile, selectable: Boolean, requester: FocusR
             contentAlignment = Alignment.Center,
         ) {
             AvatarTile(profile, AVATAR_SIZE - BORDER * 2, shape = RectangleShape)
-            if (profile.hasPin) LockBadge(Modifier.align(Alignment.BottomEnd).padding(4.dp))
+            if (locked) LockBadge(Modifier.align(Alignment.BottomEnd).padding(4.dp))
         }
         Spacer(Modifier.height(NAME_GAP))
         Text(

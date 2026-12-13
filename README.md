@@ -64,6 +64,36 @@ curl -X DELETE "http://$TV_IP:8092/notify/door" -H "X-Token: $TOKEN"
 
 An update with the same ID replaces the indicator in place. Set `hideOnMedia` to true to hide an indicator during playback and games. A change to the message, icon or color can reveal it during playback for five seconds. Identical refreshes leave the timer alone. Set `hideTitle` for icon-only display or `showChanges` to false to suppress reveals. Override these options per indicator in Display. Use `severity` of `warning` or `critical` for amber or red, or supply `color` as `#RRGGBB`. The [bundled icons](app/src/main/res/values/status_icons.xml) work offline. Unknown names use a bell.
 
+## Separate app sign-ins
+
+Profiles normally share the apps on the TV. On a dedicated Android TV, Overwatch can give each person their own Android user with separate YouTube history, app storage and sign-ins. This changes the whole Android session. A launcher PIN protects the picker only.
+
+### Enroll the TV
+
+Use a TV with no accounts, extra users or existing management. Back up the TV first. Removing the last Google TV profile can factory reset some devices. Keep a working copy of the signed APK and a way to administer the TV. Device Owner grants persistent management privileges and can prevent uninstallation.
+
+Install the release APK, select the correct TV with `ANDROID_SERIAL`, then run these commands before signing into Google.
+
+```sh
+adb shell dpm set-device-owner --user 0 com.garulf.overwatch/.profile.ProfileAdmin
+adb shell dpm list-owners
+```
+
+The profile admin is separate from the optional Sleep admin. Enrollment leaves the primary user's Home selection alone.
+
+### Set up a person
+
+1. Open **Settings > Profiles** as the owner. Select another person or add one, then choose **Separate app sign-ins > Create user**.
+2. Wait for the new user to finish setting up. Open the profile picker from the avatar, select that person and enter their PIN if prompted.
+3. Sign into apps inside the new user. Existing launcher preferences and credentials stay with the original Android user. Some apps may need installing again.
+4. Select the avatar or **Settings > Profiles > Switch person** to open the picker in your current session. Back or selecting yourself closes it. Android switches only after you choose someone else and enter their PIN if required. To add a person, use the main user’s picker.
+
+### Remove management
+
+**Delete separate app data** permanently removes that person's Android user and its local files. Export anything needed from that user first. Once no separate users remain, choose **Settings > Profiles > Stop managing this TV** from the owner profile before uninstalling Overwatch. Re-enrollment requires an account-free TV.
+
+Profile links are local to the TV. Overwatch blocks profile-replacing imports while using separate Android users.
+
 ## Backups
 
 Exports are written to `/sdcard/Android/data/com.garulf.overwatch/files/backups/`.
