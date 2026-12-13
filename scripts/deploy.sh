@@ -10,14 +10,21 @@ readonly DEFAULT_PORT=5555
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
+# shellcheck source=scripts/tvs.sh
+source "$(dirname "${BASH_SOURCE[0]}")/tvs.sh"
+
 usage() {
   cat >&2 <<'EOF'
-usage: scripts/deploy.sh [--release <tag> | --local] [--force] <tv>[:port]...
+usage: scripts/deploy.sh [--release <tag> | --local] [--force | --wait-for-home <seconds>] (--all | <tv>[:port]...)
 
   (default)        install the latest GitHub release
   --release <tag>  install that release, e.g. v0.19.0 or 0.19.0
   --local          install app/build/outputs/apk/release from this checkout
+  --all            read the TV list from the local Overwatch inventory
   --force          install even if Overwatch is on screen
+  --wait-for-home <seconds>
+                   install when asleep or when Overwatch is in front with no playback
+                   (restarts the foreground launcher, incompatible with --force)
 EOF
   exit 2
 }
@@ -87,7 +94,7 @@ explain_install_failure() {
 }
 
 install_on() {
-  local tv old wake top out
+  local tv old wake top out media installed
   tv="$(with_port "$1")"
   if ! connect "$tv"; then
     echo "deploy: $tv: could not connect; is network debugging on?" >&2
@@ -98,16 +105,35 @@ install_on() {
   top="$(resumed_package "$tv")"
   old="$(installed_version "$tv")"
 
-  if [[ "$force" != 1 ]] && [[ -z "$wake" || ("$wake" == Awake && -z "$top") ]]; then
-    echo "deploy: $tv: could not read whether Overwatch is on screen; not installing (--force overrides)" >&2
-    return 1
-  fi
-  if [[ "$wake" == Awake && "$top" == "$PACKAGE" && "$force" != 1 ]]; then
-    echo "deploy: $tv: Overwatch is on screen, so installing would close it under someone; not installing (--force overrides)" >&2
-    return 1
-  fi
-  if [[ -n "$top" && "$top" != "$PACKAGE" ]] && is_playing "$tv"; then
-    echo "$tv: $top is playing; installing anyway, it is left alone"
+  if ((wait_seconds)); then
+    case "$wake" in
+      Asleep) ;;
+      Awake)
+        if [[ "$top" != "$PACKAGE" ]]; then
+          echo "$tv: waiting for Overwatch or sleep"
+          return 75
+        fi
+        media="$(tv_read "$tv" "dumpsys media_session")"
+        if [[ "${media,,}" != *"media session service"* && "$media" != *"PlaybackState"* ]] ||
+          grep -Eq 'state=(PLAYING|BUFFERING|CONNECTING|[368][,)])' <<<"$media"; then
+          echo "$tv: waiting for playback to stop or media state to become available"
+          return 75
+        fi
+        ;;
+      *) echo "$tv: waiting for a known power state"; return 75 ;;
+    esac
+  else
+    if [[ "$force" != 1 ]] && [[ -z "$wake" || ("$wake" == Awake && -z "$top") ]]; then
+      echo "deploy: $tv: could not read whether Overwatch is on screen; not installing (--force overrides)" >&2
+      return 1
+    fi
+    if [[ "$wake" == Awake && "$top" == "$PACKAGE" && "$force" != 1 ]]; then
+      echo "deploy: $tv: Overwatch is on screen, so installing would close it under someone; not installing (--force overrides)" >&2
+      return 1
+    fi
+    if [[ -n "$top" && "$top" != "$PACKAGE" ]] && is_playing "$tv"; then
+      echo "$tv: $top is playing; installing anyway, it is left alone"
+    fi
   fi
 
   if ! out="$(adb -s "$tv" install-multiple -r "$apk" "$dm" 2>&1)"; then
@@ -115,13 +141,19 @@ install_on() {
     local line
     while IFS= read -r line; do echo "  $line" >&2; done <<<"$out"
     explain_install_failure "$out"
+    [[ "$out" != *INSTALL_FAILED_UPDATE_INCOMPATIBLE* ]] || return 65
     return 1
   fi
-  echo "$tv: Overwatch ${old:-not installed} -> $(installed_version "$tv")"
+  installed="$(installed_version "$tv")"
+  echo "$tv: Overwatch ${old:-not installed} -> ${installed:-unknown}"
+  if [[ -n "$tag" && "$installed" != "${tag#v}" ]]; then
+    echo "$tv: could not verify installed version ${tag#v}" >&2
+    return 1
+  fi
 }
 
 main() {
-  local source=latest tag="" force=0
+  local source=latest tag="" force=0 all=0 wait_seconds=0
   local tvs=()
   while (($#)); do
     case "$1" in
@@ -136,10 +168,21 @@ main() {
         shift
         ;;
       --force) force=1; shift ;;
+      --all) all=1; shift ;;
+      --wait-for-home)
+        [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]{0,5}$ ]] || usage
+        wait_seconds="$2"
+        shift 2
+        ;;
       -h | --help | -*) usage ;;
       *) tvs+=("$1"); shift ;;
     esac
   done
+  ((force == 0 || wait_seconds == 0)) || usage
+  if ((all)); then
+    ((${#tvs[@]} == 0)) || usage
+    load_tvs
+  fi
   ((${#tvs[@]})) || usage
 
   apk="" dm=""
@@ -151,9 +194,26 @@ main() {
     fetch_release "$tag" "$work"
   fi
 
-  local status=0 tv
-  for tv in "${tvs[@]}"; do
-    install_on "$tv" || status=1
+  local status=0 tv code remaining deadline=$((SECONDS + wait_seconds))
+  local pending=()
+  while :; do
+    pending=()
+    for tv in "${tvs[@]}"; do
+      if install_on "$tv"; then continue; else code=$?; fi
+      case "$code" in
+        75) pending+=("$tv") ;;
+        65) return 1 ;;
+        *) status=1 ;;
+      esac
+    done
+    ((${#pending[@]})) || break
+    remaining=$((deadline - SECONDS))
+    if ((remaining <= 0)); then
+      echo "deploy: timed out waiting for ${pending[*]}" >&2
+      return 1
+    fi
+    sleep "$((remaining < 30 ? remaining : 30))"
+    tvs=("${pending[@]}")
   done
   return "$status"
 }
