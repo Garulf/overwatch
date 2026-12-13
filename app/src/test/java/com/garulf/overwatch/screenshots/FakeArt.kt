@@ -71,7 +71,7 @@ private class SteamArtFetcherFactory(private val book: FakeArtBook) : Fetcher.Fa
         val (width, height) = when (data.kind) {
             SteamArtKind.LOGO -> 600 to 240
             SteamArtKind.CAPSULE -> 240 to 360
-            SteamArtKind.TILE_HERO -> 920 to 430
+            SteamArtKind.HEADER, SteamArtKind.TILE_HERO -> 920 to 430
             SteamArtKind.CAPSULE_WIDE -> 616 to 353
             else -> 1280 to 413
         }

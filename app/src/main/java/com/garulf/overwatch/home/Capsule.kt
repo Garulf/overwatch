@@ -121,7 +121,7 @@ fun GameCapsule(
     CapsuleFrame(style, onClick, modifier) {
         when {
             !style.hero -> GameCapsuleArt(entry, imageLoader, Modifier.fillMaxSize(), hostId)
-            else -> WideGameArt(entry, hostId, imageLoader)
+            else -> WideGameArt(entry, imageLoader)
         }
         MoonlightBadge(entry)
         tag?.let { NewTag(it, Modifier.align(Alignment.TopCenter)) }

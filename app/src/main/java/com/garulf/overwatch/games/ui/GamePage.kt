@@ -2,9 +2,10 @@ package com.garulf.overwatch.games.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,6 +29,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import coil3.compose.AsyncImage
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.play.GAME_CHOICES_TITLE
 import com.garulf.overwatch.gamestream.HostAppArt
@@ -133,14 +136,15 @@ private fun ExitGameDialog(onConfirm: () -> Unit, onCancel: () -> Unit) {
     )
 }
 
-private val HostShade = Brush.horizontalGradient(listOf(OverwatchColors.Deep, Color.Transparent))
+private val HostShade = Brush.horizontalGradient(listOf(OverwatchColors.Deep, OverwatchColors.Card))
 
 @Composable
-private fun HostHero(title: String, art: HostAppArt?, imageLoader: ImageLoader, modifier: Modifier) {
-    Box(modifier.fillMaxWidth()) {
-        HostBackdrop(art, imageLoader)
-        Box(Modifier.fillMaxSize().background(HostShade))
-        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = PAGE_EDGE, vertical = 16.dp)) {
+internal fun HostHero(title: String, art: HostAppArt?, imageLoader: ImageLoader, modifier: Modifier) {
+    Row(
+        modifier.fillMaxWidth().background(HostShade).padding(horizontal = PAGE_EDGE, vertical = 16.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Column(Modifier.weight(1f)) {
             Text("MOONLIGHT", color = OverwatchColors.AccentLight, fontSize = 12.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
             Text(
                 title,
@@ -149,6 +153,16 @@ private fun HostHero(title: String, art: HostAppArt?, imageLoader: ImageLoader, 
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (art != null) {
+            AsyncImage(
+                model = art,
+                contentDescription = null,
+                imageLoader = imageLoader,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.CenterEnd,
+                modifier = Modifier.fillMaxWidth(0.35f).fillMaxHeight().padding(start = PAGE_EDGE),
             )
         }
     }

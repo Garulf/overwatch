@@ -63,7 +63,10 @@ class GameScreenshotTest {
     @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private val art = FakeArtBook(
-        host = mapOf("42" to FakeArt(0xFF194D69.toInt(), "DESKTOP", colorBottom = 0xFF407FA3.toInt())),
+        host = mapOf(
+            "42" to FakeArt(0xFF194D69.toInt(), "DESKTOP", colorBottom = 0xFF407FA3.toInt()),
+            "43" to FakeArt(0xFF8E3130.toInt(), "SMASH", colorBottom = 0xFF332C44.toInt()),
+        ),
         steam = mapOf(
             SteamArt(APP_ID, SteamArtKind.HERO) to FakeArt(0xFF4A6B8C.toInt(), "", colorBottom = 0xFFC98A5E.toInt()),
             SteamArt(APP_ID, SteamArtKind.LOGO) to FakeArt(0x00000000, "TEAM FORTRESS 2"),
@@ -179,6 +182,14 @@ class GameScreenshotTest {
         render(host, key = "hostapp:desktop")
         focusMain()
         capture("game-moonlight")
+    }
+
+    @Test
+    fun moonlightGameWithLongTitle() {
+        val app = HostApp("43", "Super Smash Bros. Ultimate", false)
+        render(FakeHost(awake, initialApps = listOf(app)), key = "hostapp:super-smash-bros-ultimate")
+        focusMain()
+        capture("game-moonlight-long-title")
     }
 
     private fun render(

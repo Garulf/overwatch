@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.StreamTarget
+import com.garulf.overwatch.games.ui.missingWideArt
 import com.garulf.overwatch.gamestream.HostApp
 import com.garulf.overwatch.home.CapsuleStyle
 import com.garulf.overwatch.home.GameCapsule
@@ -44,18 +45,17 @@ class MoonlightArtScreenshotTest {
     @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private val hadesApp = HostApp("3", "Hades", false)
-    private val desktopApp = HostApp("4", "Desktop", false)
+    private val smash = HostApp("4", "Super Smash Bros. Ultimate", false)
     private val matched = GameEntry("hostapp:hades", "Hades", null, hadesApp, StreamTarget.PerGame(hadesApp), HADES)
-    private val unmatched = GameEntry("hostapp:desktop", "Desktop", null, desktopApp, StreamTarget.PerGame(desktopApp))
+    private val unmatched = GameEntry("hostapp:super-smash-bros-ultimate", smash.title, null, smash, StreamTarget.PerGame(smash))
 
     private val art = FakeArtBook(
         steam = mapOf(
-            SteamArt(HADES, SteamArtKind.TILE_HERO) to FakeArt(0xFF7A3C4F.toInt(), "", colorBottom = 0xFF2A1520.toInt()),
-            SteamArt(HADES, SteamArtKind.LOGO) to FakeArt(0x00000000, "HADES"),
+            SteamArt(HADES, SteamArtKind.HEADER) to FakeArt(0xFF7A3C4F.toInt(), "HADES", colorBottom = 0xFF2A1520.toInt()),
         ),
         host = mapOf(
             "3" to FakeArt(0xFF7A3C4F.toInt(), "HADES"),
-            "4" to FakeArt(0xFF3C6E8A.toInt(), "DESKTOP", colorBottom = 0xFF1B2F3D.toInt()),
+            "4" to FakeArt(0xFF3C6E8A.toInt(), "SMASH", colorBottom = 0xFF1B2F3D.toInt()),
         ),
     )
 
@@ -66,21 +66,10 @@ class MoonlightArtScreenshotTest {
     fun unmatchedHostApp() = render(unmatched, "moonlight-art-unmatched")
 
     @Test
-    fun matchedWithoutLogoShowsTheTitle() {
-        val noLogo = FakeArtBook(steam = art.steam - SteamArt(HADES, SteamArtKind.LOGO), host = art.host)
-        render(matched, "moonlight-art-no-logo", noLogo)
-    }
-
-    @Test
-    fun heroMissingFallsToTheCapsule() {
-        val capsuleOnly = FakeArtBook(
-            steam = mapOf(SteamArt(HADES, SteamArtKind.CAPSULE_WIDE) to FakeArt(0xFF5C4A8C.toInt(), "HADES")),
-            host = art.host,
-        )
-        render(matched, "moonlight-art-capsule", capsuleOnly)
-    }
+    fun missingHeaderShowsTheTitle() = render(matched, "moonlight-art-no-header", FakeArtBook(host = art.host))
 
     private fun render(entry: GameEntry, name: String, book: FakeArtBook = art) {
+        missingWideArt.clear()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val loader = fakeImageLoader(context, book)
         compose.setContent {
