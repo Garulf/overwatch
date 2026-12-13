@@ -15,11 +15,14 @@ readonly SIGNER_SHA256="${SIGNER_SHA256:-f23f6ac7284493f6ec58d709b98c2313327f37e
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 usage() {
   cat >&2 <<'EOF'
-usage: scripts/release.sh <version> [--dry-run]
+usage: scripts/release.sh <version> [--albedo] [--dry-run]
 
   <version>  the new version, e.g. 0.19.0 (a leading v is fine)
+  --albedo   build on idle Albedo, then sign and verify on this machine
   --dry-run  run the checks and the build, then stop before committing,
              tagging, pushing or uploading
 EOF
@@ -112,7 +115,18 @@ build() {
   local version="$1" log="build/release-$1.log"
   mkdir -p build
   echo "Building $version (log: $log)"
-  if ! "${GRADLEW:-./gradlew}" :app:assembleRelease >"$log" 2>&1; then
+  if ((albedo)); then
+    local signer
+    signer="$(apksigner_path)"
+    [[ -n "$signer" ]] || fail "apksigner not found"
+    "$scripts/albedo-build.sh" --build >"$log" 2>&1 || {
+      local code=$?
+      tail -n 30 "$log" >&2
+      exit "$code"
+    }
+    "$signer" sign --ks "$(keystore_path)" --ks-key-alias androiddebugkey \
+      --ks-pass pass:android --key-pass pass:android "$APK_OUT"
+  elif ! "${GRADLEW:-./gradlew}" :app:assembleRelease >"$log" 2>&1; then
     tail -n 30 "$log" >&2
     fail "the build failed; full log in $log"
   fi
@@ -184,10 +198,11 @@ publish() {
 }
 
 main() {
-  local version="" dry_run=0 resuming=0
+  local version="" dry_run=0 resuming=0 albedo=0
   while (($#)); do
     case "$1" in
       --dry-run) dry_run=1 ;;
+      --albedo) albedo=1 ;;
       -*) usage ;;
       *) [[ -z "$version" ]] || usage; version="${1#v}" ;;
     esac
@@ -199,6 +214,7 @@ main() {
   if release_already_committed "$version"; then resuming=1; fi
   check_ready "$version" "$resuming"
 
+  if ((albedo)); then "$scripts/albedo-build.sh" --check; fi
   if [[ "$dry_run" == 0 && "$resuming" == 0 ]]; then bump_version "$version"; fi
   ensure_sounds
   build "$version"

@@ -22,6 +22,8 @@ download() {
 }
 
 case "$1 $2" in
+  "repo view") echo "${FAKE_VISIBILITY:-PRIVATE}" ;;
+  "pr view") echo "${FAKE_PR_STATE:-MERGED} main ${FAKE_MERGE:-}" ;;
   "release download") shift 2; download "$@" ;;
   "auth status") exit "${FAKE_GH_AUTH_EXIT:-0}" ;;
   "release create")
