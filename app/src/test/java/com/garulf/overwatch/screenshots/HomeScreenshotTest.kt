@@ -221,6 +221,13 @@ class HomeScreenshotTest {
     }
 
     @Test
+    fun lastItemFocused() {
+        renderHome()
+        focusShelfItem(6)
+        capture("home-last-focused")
+    }
+
+    @Test
     fun bandWhatsNew() {
         renderBand()
         focusShelfItem(0)

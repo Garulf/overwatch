@@ -3,45 +3,43 @@ package com.garulf.overwatch.home
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private const val HERO_ASPECT = 2.14f
-private const val PORTRAIT_ASPECT = 2f / 3f
+// Big Picture lays out the TV viewport in CSS pixels at 1280 x 720.
+private const val CSS_TO_DP = 0.75f
 
-/**
- * Geometry of the Recent shelf: the first item is a fixed landscape hero, every other item a
- * portrait capsule of the same height, and a divider sits in the wider gap after the hero.
- */
-class ShelfLayout(
-    val height: Dp,
-    val gap: Dp,
-    val dividerGap: Dp,
-) {
-    val heroWidth: Dp = height * HERO_ASPECT
-    val portraitWidth: Dp = height * PORTRAIT_ASPECT
-
-    /** Horizontal space the divider takes, gaps included, between the hero and the first portrait. */
-    val dividerSpan: Dp get() = dividerGap * 2 + DIVIDER_WIDTH
+class ShelfLayout(viewportWidth: Dp, viewportHeight: Dp) {
+    val inset = viewportWidth * 0.028f
+    private val visibleWidth = viewportWidth - inset * 2
+    private val portraitPixels = when {
+        viewportWidth <= 853.dp * CSS_TO_DP || viewportHeight <= 500.dp * CSS_TO_DP -> 110
+        viewportWidth >= 1280.dp * CSS_TO_DP -> 172
+        else -> 134
+    }
+    val portraitWidth = portraitPixels.dp * CSS_TO_DP
+    val height = portraitWidth * 1.5f
+    val heroWidth = height * (460f / 215f)
+    val gap = 12.dp * CSS_TO_DP
+    val dividerPadding = 4.dp * CSS_TO_DP
+    val dividerHeight = minOf(height, 230.dp * CSS_TO_DP)
+    private val dividerSpan = (gap + dividerPadding) * 2 + DIVIDER_WIDTH
 
     fun isHero(index: Int): Boolean = index == 0
 
     fun width(index: Int): Dp = if (isHero(index)) heroWidth else portraitWidth
 
-    /** Left edge of item [index] in the unscrolled row. */
     fun x(index: Int): Dp =
         if (isHero(index)) 0.dp else heroWidth + dividerSpan + (portraitWidth + gap) * (index - 1)
 
-    /**
-     * How far the row slides left with [selectedIndex] selected: the hero and the first portrait
-     * stay put, and later portraits are brought into the first portrait's slot, so the hero
-     * scrolls off to the left.
-     */
-    fun scroll(selectedIndex: Int): Dp = if (selectedIndex <= 1) 0.dp else x(selectedIndex) - x(1)
+    fun scroll(index: Int, count: Int): Dp {
+        if (count <= 1 || index <= 0) return 0.dp
+        val end = (x(count - 1) + portraitWidth - visibleWidth).coerceAtLeast(0.dp)
+        return (x(index) + portraitWidth / 2 - visibleWidth / 2).coerceIn(0.dp, end)
+    }
 
-    /** Left edge of the selected item on screen, relative to the row's start. */
-    fun selectedX(selectedIndex: Int): Dp = x(selectedIndex) - scroll(selectedIndex)
+    fun selectedX(index: Int, count: Int): Dp = inset + x(index) - scroll(index, count)
 
     companion object {
-        val DIVIDER_WIDTH = 1.dp
+        val DIVIDER_WIDTH = 2.dp * CSS_TO_DP
     }
 }
 
-val HomeShelf = ShelfLayout(height = 215.dp, gap = 10.dp, dividerGap = 14.dp)
+val HomeShelf = ShelfLayout(960.dp, 540.dp)
