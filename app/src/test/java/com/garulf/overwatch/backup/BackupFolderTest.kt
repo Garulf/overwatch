@@ -40,7 +40,7 @@ class BackupFolderTest {
         val folder = folder()
         repeat(12) { minute ->
             now = now.plusSeconds(60L * minute)
-            folder.write(folder.beforeImportName(), "{}")
+            folder.write(folder.beforeImportName(), "{}").setLastModified(1_000L + minute)
         }
         val names = folder.list().map { it.name }
         assertEquals(10, names.size)

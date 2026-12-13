@@ -2,6 +2,7 @@ package com.garulf.overwatch.gamestream
 
 import com.garulf.overwatch.backup.dataStore
 import java.io.IOException
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
@@ -60,7 +61,7 @@ class GameStreamClientTest {
     }
 
     private fun host(httpPort: Int = server.port, httpsPort: Int = server.port) =
-        GameHostConfig("localhost", "testhost", httpPort = httpPort, httpsPort = httpsPort)
+        GameHostConfig(InetAddress.getLoopbackAddress().hostAddress, "testhost", httpPort = httpPort, httpsPort = httpsPort)
 
     private fun startTls(serverCert: HeldCertificate) {
         val handshake = HandshakeCertificates.Builder()

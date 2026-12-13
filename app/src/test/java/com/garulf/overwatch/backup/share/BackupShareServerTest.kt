@@ -138,7 +138,10 @@ class BackupShareServerTest {
     }
 
     private fun runUnderNode(steps: String): String {
-        val node = listOf("/usr/local/bin/node", "/usr/bin/node").firstOrNull { java.io.File(it).canExecute() }
+        val node = System.getenv("PATH").orEmpty().split(java.io.File.pathSeparator)
+            .filter { it.isNotBlank() }
+            .map { java.io.File(it, "node") }
+            .firstOrNull { it.isFile && it.canExecute() }?.absolutePath
         org.junit.Assume.assumeTrue("node not installed", node != null)
         val script = SHARE_PAGE_HTML.substringAfter("<script>").substringBefore("</script>")
         val dir = java.nio.file.Files.createTempDirectory("share-page").toFile()
