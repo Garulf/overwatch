@@ -43,6 +43,7 @@ import com.garulf.overwatch.ui.split.SPLIT_STOP_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flowOf
 import org.junit.After
@@ -78,7 +79,8 @@ class GamePageBackTest {
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
         val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.EPOCH })
         viewModel = GameViewModel(
-            key, ProfileId("owner"), GameLibrary(steam, host), host, FakeDefaults(), launcher, packages,
+            key, ProfileId("owner"), GameLibrary(steam, host, Dispatchers.Unconfined), host, FakeDefaults(), launcher, packages,
+            compute = Dispatchers.Unconfined,
             launchStats = flowOf(launches),
         )
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
