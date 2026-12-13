@@ -59,6 +59,9 @@ import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
 import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.settings.SettingsHooks
+import com.garulf.overwatch.settings.settingsActions
+import com.garulf.overwatch.settings.hiddenApps
 import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.status.LocalStatusRuntime
@@ -476,108 +479,21 @@ class MainActivity : ComponentActivity() {
             pendingAddPerson = false
         }
         val settings by container.settingsStore.settings.collectAsStateWithLifecycle(initialValue = null)
-        val hiddenApps by remember(profile) { hiddenAppsFlow(profile) }.collectAsStateWithLifecycle(emptyList())
+        val hiddenApps by remember(profile) { container.hiddenApps(profile) }.collectAsStateWithLifecycle(emptyList())
         val current = settings ?: return
         val actions = remember(profile, onOpenMenu, openAddOnStart) {
-            val share = ShareActions(
-                lanIp = { lanIpv4(this@MainActivity) },
-                exportText = container.backupManager::exportText,
-                fileName = container.backupManager::exportFileName,
-                preview = container.backupManager::preview,
-                import = container.backupManager::importDecoded,
-                showMessage = settingsMessage::show,
-                addChannels = { container.youtubeRepository.addChannels(profile, it) },
-                advertiser = container.shareAdvertiser,
-                identity = {
-                    withContext(Dispatchers.IO) { ShareIdentity(shareServiceName(container.deviceName()), container.shareIdentity.id()) }
-                },
-            )
-            SettingsActions(
-                setUnit = { unit -> lifecycleScope.launch { container.settingsStore.setUnit(unit) } },
-                setLocation = { place -> lifecycleScope.launch { container.settingsStore.setLocation(place) } },
-                setAutoUiScale = { on -> lifecycleScope.launch { container.settingsStore.setAutoUiScale(on) } },
-                setAutoScreenSize = { on -> lifecycleScope.launch { container.settingsStore.setAutoScreenSize(on) } },
-                setUiScale = { percent -> lifecycleScope.launch { container.settingsStore.setUiScale(percent) } },
-                setScreenSize = { percent -> lifecycleScope.launch { container.settingsStore.setScreenSize(percent) } },
-                setLowEffects = { on -> lifecycleScope.launch { container.settingsStore.setLowEffects(on) } },
-                setUiSounds = { on -> lifecycleScope.launch { container.settingsStore.setUiSounds(on) } },
-                setNavigationSounds = { on -> lifecycleScope.launch { container.settingsStore.setNavigationSounds(on) } },
-                notifications = NotificationActions(
-                    access = container.notificationAccess.enabled,
-                    openAccess = { openSettings(container.notificationAccess.settingsIntent()) },
-                    setShowToasts = { on -> lifecycleScope.launch { container.settingsStore.setShowToasts(on) } },
-                    setFamily = { family, on -> lifecycleScope.launch { container.settingsStore.setNoticeFamily(family, on) } },
-                ),
-                searchPlaces = container.weatherClient::searchPlaces,
-                unhide = { entry -> unhide(profile, entry) },
-                launchSettings = ::openSettings,
-                openMenu = onOpenMenu,
-                plex = PlexActions(
-                    state = container.plexSignIn.state,
-                    status = container.plexRepository.status,
-                    serverName = container.plexAccount.map { it?.server?.name },
-                    start = container.plexSignIn::start,
-                    cancel = container.plexSignIn::cancel,
-                    choose = container.plexSignIn::choose,
-                    signOut = container::signOutOfPlex,
-                ),
-                steam = SteamActions(
-                    status = container.steamRepository.status(profile),
-                    keySet = container.secretStore.steamApiKey.map { it != null },
-                    steamId = container.settingsStore.settings.map { it.steamIds[profile.value] },
-                    saveKey = { text -> container.saveSteamKey(profile, text) },
-                    saveSteamId = { text -> container.saveSteamId(profile, text) },
-                    clearKey = container::clearSteamKey,
-                ),
-                grid = GridActions(container.gridEnabled, container.steamGridDb.rejected, container::setGridKey),
-                moonlight = MoonlightActions(
-                    config = container.gameHost.config,
-                    paired = container.pairingStore.pairing.map { it != null },
-                    pairing = container.pairingFlow.state,
-                    moonlightInstalled = { container.packageCheck.installed(MOONLIGHT_PACKAGE) },
-                    setAddress = container::setGamingPcAddress,
-                    start = container.pairingFlow::start,
-                    cancel = container.pairingFlow::cancel,
-                    forget = { container.pairingFlow.forget() },
-                ),
-                youtube = YouTubeActions(
-                    status = container.youtubeRepository.status(profile),
-                    channels = container.youtubeRepository.channels(profile),
-                    addChannel = { text -> container.addYouTubeChannel(profile, text) },
-                    removeChannel = { id -> container.removeYouTubeChannel(profile, id) },
-                    refresh = { container.refreshYouTubeNow(profile) },
-                    youtubeInstalled = { container.packageCheck.installed(YOUTUBE_TV_PACKAGE) },
-                    share = share,
-                    account = YouTubeAccountActions(
-                        clientSet = container.secretStore.youtubeClient.map { it != null },
-                        saveClient = container::saveYouTubeClient,
-                        clearClient = container::clearYouTubeClient,
-                        account = container.secretStore.youtubeAccounts.map { it[profile.value] },
-                        syncedCount = container.settingsStore.settings.map { it.youtubeAccountChannels[profile.value].orEmpty().size },
-                        signIn = container.youtubeSignIn.state,
-                        start = { container.youtubeSignIn.start(profile) },
-                        cancel = container.youtubeSignIn::cancel,
-                        syncNow = { container.syncYouTubeNow(profile) },
-                        signOut = { container.signOutOfYouTube(profile) },
-                    ),
-                ),
-                profiles = profilesActions(profile, openAddOnStart),
-                backup = BackupActions(
-                    folderPath = container.backupManager.folderPath,
-                    export = { includeSecrets -> container.backupManager.exportToFolder(includeSecrets).name },
-                    list = container.backupManager::listBackups,
-                    preview = container.backupManager::previewFile,
-                    import = container.backupManager::importFile,
+            container.settingsActions(
+                profile,
+                SettingsHooks(
+                    openSettings = ::openSettings,
+                    openMenu = onOpenMenu,
                     showMessage = settingsMessage::show,
-                    share = share,
-                    copy = CopyFromTvActions(
-                        findTvs = { flow { emitAll(container.tvFinder.find(container.shareIdentity.id())) }.flowOn(Dispatchers.IO) },
-                        download = container.copyFromTv::download,
-                        preview = container.backupManager::preview,
-                        import = container.backupManager::importDecoded,
-                        showMessage = settingsMessage::show,
-                    ),
+                    lanIp = { lanIpv4(this) },
+                    openAddOnStart = openAddOnStart,
+                    restartUi = ::recreate,
+                    returnToPicker = if (container.managedUsers.secondary) ({ openProfiles() }) else null,
                 ),
+                lifecycleScope,
             )
         }
         key(requests) {
@@ -587,57 +503,6 @@ class MainActivity : ComponentActivity() {
 
     private fun openProfiles(focus: ProfileId? = null) {
         pickerViewModel.open(focus = focus)
-    }
-
-    private fun profilesActions(profile: ProfileId, openAddOnStart: Boolean): ProfilesActions {
-        val repository = container.profileRepository
-        val store = container.settingsStore
-        val linker = container.plexHomeLinker
-        val users = container.managedUsers
-        return ProfilesActions(
-            androidUsers = if (users.primary || users.linked.value.isNotEmpty()) AndroidProfileActions(
-                linked = users.linked,
-                create = { person ->
-                    check(container.profileSession.current() == OWNER_SEED.id)
-                    check(store.profiles.first().any { it.id == person.id })
-                    users.create(person)
-                },
-                remove = { id ->
-                    check(container.profileSession.current() == OWNER_SEED.id)
-                    users.remove(id)
-                },
-                release = {
-                    users.release()
-                    recreate()
-                },
-            ) else null,
-            returnToPicker = if (users.secondary) ({ openProfiles() }) else null,
-            profiles = store.profiles,
-            active = profile,
-            add = repository::add,
-            rename = repository::rename,
-            setAvatar = { id, art -> lifecycleScope.launch { repository.setAvatar(id, art) } },
-            setAccent = { id, color -> lifecycleScope.launch { repository.setAccent(id, color) } },
-            setPin = repository::setPin,
-            removePin = { id -> lifecycleScope.launch { repository.removePin(id) } },
-            remove = { id -> lifecycleScope.launch { repository.remove(id) } },
-            checkPin = container.pinGate::check,
-            pickerRule = store.settings.map { it.pickerRule },
-            setPickerRule = { rule -> lifecycleScope.launch { store.setPickerRule(rule) } },
-            plexUsers = linker::users,
-            linkPlex = linker::link,
-            unlinkPlex = { id -> lifecycleScope.launch { linker.unlink(id) } },
-            openAddOnStart = openAddOnStart,
-        )
-    }
-
-    private fun hiddenAppsFlow(profile: ProfileId): Flow<List<HiddenApp>> = combine(
-        container.database.appPrefDao().observe(profile.value),
-        container.appRepository.apps,
-    ) { prefs, apps ->
-        val byPackage = apps.orEmpty().associateBy { it.packageName }
-        prefs.filter { it.hidden }.map { HiddenApp(it.packageName, byPackage[it.packageName]) }
-            .sortedBy { it.label.lowercase() }
     }
 
     private fun openSettingsCategory(category: SettingsCategory) {
@@ -678,14 +543,6 @@ class MainActivity : ComponentActivity() {
 
     private fun openSettings(intent: Intent) {
         if (!launchSettings(intent)) settingsMessage.show(SETTINGS_UNAVAILABLE_MESSAGE)
-    }
-
-    private fun unhide(profile: ProfileId, entry: HiddenApp) {
-        val dao = container.database.appPrefDao()
-        lifecycleScope.launch {
-            val prefs = dao.observe(profile.value).first()
-            dao.upsertAll(setHidden(prefs, entry.packageName, hidden = false, profile.value))
-        }
     }
 
     override fun onNewIntent(intent: Intent) {

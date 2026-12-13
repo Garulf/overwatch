@@ -215,6 +215,7 @@ private const val IMAGE_DISK_CACHE_BYTES = 128L * 1024 * 1024
 
 class AppContainer(val context: Context) {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val appScope: CoroutineScope get() = applicationScope
 
     val appRepository = AppRepository(
         source = PackageManagerAppSource(context),
