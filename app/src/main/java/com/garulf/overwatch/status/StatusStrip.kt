@@ -41,6 +41,7 @@ import com.garulf.overwatch.home.OVERSCAN_END_INSET
 import com.garulf.overwatch.home.ProfileAvatar
 import com.garulf.overwatch.home.RemoteIndicator
 import com.garulf.overwatch.home.RemoteStatus
+import com.garulf.overwatch.home.SearchGlyph
 import com.garulf.overwatch.home.TOP_BAR_HEIGHT
 import com.garulf.overwatch.home.TopBarSlot
 import com.garulf.overwatch.home.WeatherReading
@@ -84,6 +85,7 @@ internal fun StatusStrip(
             key(item) {
                 val shown = Modifier.fade(item in system)
                 when (item) {
+                    SystemItem.SEARCH -> TopBarSlot(shown) { SearchGlyph(focused = false) }
                     SystemItem.REMOTE -> TopBarSlot(shown) { readings.remote?.let { RemoteIndicator(it, focused = false) } }
                     SystemItem.NOTIFICATIONS -> TopBarSlot(shown) { BellGlyph(readings.unread, focused = false) }
                     SystemItem.NETWORK -> TopBarSlot(shown) { NetworkGlyph(readings.network) }

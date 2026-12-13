@@ -62,17 +62,20 @@ class StatusPolicyTest {
         assertEquals(SystemItem.entries.toList(), config.systemItems)
     }
 
-    @Test fun savedOrderGainsRemoteAndProfileBesideTheirDefaultNeighbours() {
+    @Test fun savedOrderGainsNewItemsBesideTheirDefaultNeighbours() {
         val saved = listOf(SystemItem.CLOCK, SystemItem.WEATHER, SystemItem.NETWORK, SystemItem.NOTIFICATIONS)
         assertEquals(
-            listOf(SystemItem.REMOTE, SystemItem.CLOCK, SystemItem.PROFILE, SystemItem.WEATHER, SystemItem.NETWORK, SystemItem.NOTIFICATIONS),
+            listOf(SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.CLOCK, SystemItem.PROFILE, SystemItem.WEATHER, SystemItem.NETWORK, SystemItem.NOTIFICATIONS),
             settings.copy(systemOrder = saved).systemItems,
         )
     }
 
     @Test fun defaultOrderMatchesTheTopBar() {
         assertEquals(
-            listOf(SystemItem.REMOTE, SystemItem.NOTIFICATIONS, SystemItem.NETWORK, SystemItem.WEATHER, SystemItem.CLOCK, SystemItem.PROFILE),
+            listOf(
+                SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.NOTIFICATIONS, SystemItem.NETWORK,
+                SystemItem.WEATHER, SystemItem.CLOCK, SystemItem.PROFILE,
+            ),
             settings.systemItems,
         )
     }

@@ -48,7 +48,7 @@ class StatusStripTest {
         assertEquals(initial, doorBounds())
     }
 
-    @Test fun showsRemoteAndProfileInTopBarOrder() {
+    @Test fun showsSearchRemoteAndProfileInTopBarOrder() {
         val readings = SystemReadings(
             NetworkKind.WIFI,
             remote = RemoteStatus(connected = true, batteryPercent = 80),
@@ -60,9 +60,11 @@ class StatusStripTest {
             }
         }
         fun left(node: androidx.compose.ui.test.SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInRoot.left
+        val search = left(compose.onNodeWithContentDescription("Search"))
         val remote = left(compose.onNodeWithContentDescription("Remote connected, battery 80%"))
         val bell = left(compose.onNodeWithContentDescription("Notifications"))
         val avatar = left(compose.onNodeWithText("Z"))
+        assertTrue(search < remote)
         assertTrue(remote < bell)
         assertTrue(bell < avatar)
     }

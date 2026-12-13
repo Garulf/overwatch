@@ -123,7 +123,7 @@ fun TopBar(
                 if (opensMenu && event.type == KeyEventType.KeyDown) onOpenMenu()
                 opensMenu
             }
-        TopBarItem(onClick = onSearch, modifier = search) { focused -> Glyph(searchIcon, focused, "Search") }
+        TopBarItem(onClick = onSearch, modifier = search) { focused -> SearchGlyph(focused) }
         if (remote != null) {
             TopBarItem(onClick = onRemote, modifier = down.focusRequester(remoteFocus)) { focused ->
                 RemoteIndicator(remote, focused)
@@ -140,6 +140,11 @@ fun TopBar(
 }
 
 internal fun clockEndPadding(last: Boolean): Dp = if (last) ITEM_PADDING else 0.dp
+
+@Composable
+internal fun SearchGlyph(focused: Boolean) {
+    Glyph(searchIcon, focused, "Search")
+}
 
 @Composable
 internal fun BellGlyph(count: Int, focused: Boolean) {
