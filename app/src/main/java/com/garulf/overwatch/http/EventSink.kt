@@ -4,7 +4,7 @@ import java.io.IOException
 import java.io.OutputStream
 
 internal interface EventSink {
-    /** Returns false once the client is gone. */
+    /** Blocking socket I/O: never call on the main thread. Returns false once the client is gone. */
     fun send(event: String, data: String): Boolean
 
     fun isOpen(): Boolean

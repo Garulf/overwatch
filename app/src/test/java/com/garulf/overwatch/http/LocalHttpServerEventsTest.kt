@@ -118,7 +118,8 @@ class LocalHttpServerEventsTest {
         assertEquals(-1, first.read())
         assertFalse(sinks[0].isOpen())
         assertTrue(sinks[4].isOpen())
-        assertTrue(others.isNotEmpty())
+        assertEquals(4, others.size)
+        (1..4).forEach { assertTrue(sinks[it].isOpen()) }
     }
 
     @Test
@@ -170,6 +171,26 @@ class LocalHttpServerEventsTest {
         }
         assertFalse(alive)
         assertFalse(sinks[0].isOpen())
+    }
+
+    @Test
+    fun resetDuringStreamStartDoesNotLeakTheSocket() {
+        val port = start()
+        repeat(5) {
+            val socket = Socket("127.0.0.1", port)
+            socket.setSoLinger(true, 0)
+            socket.getOutputStream().apply {
+                write("GET /events HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray())
+                flush()
+            }
+            socket.close()
+        }
+        val deadline = System.currentTimeMillis() + 5000
+        while (server!!.openSocketCount > 0 && System.currentTimeMillis() < deadline) {
+            sinks.forEach { it.send("x", "y") }
+            Thread.sleep(20)
+        }
+        assertEquals(0, server!!.openSocketCount)
     }
 
     @Test

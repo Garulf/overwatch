@@ -41,6 +41,8 @@ internal class LocalHttpServer(
 ) {
     private var socket: ServerSocket? = null
 
+    internal val openSocketCount: Int get() = open.size
+
     internal val listeningSocket: ServerSocket? get() = socket
 
     @Volatile
@@ -137,8 +139,8 @@ internal class LocalHttpServer(
             val streamOpener = reply.stream
             if (streamOpener != null) {
                 deadline.cancel(false)
-                handedOff = true
                 startStream(client, streamOpener)
+                handedOff = true
                 return
             }
             client.getOutputStream().apply {
@@ -155,6 +157,7 @@ internal class LocalHttpServer(
 
     private fun startStream(client: Socket, open: (EventSink) -> Unit) {
         client.soTimeout = 0
+        client.keepAlive = true
         val output = client.getOutputStream()
         output.write(EVENT_STREAM_HEAD)
         output.flush()
@@ -168,7 +171,12 @@ internal class LocalHttpServer(
             sink.close()
             return
         }
-        Thread({ runStream(sink, open) }, "share-stream").apply { isDaemon = true }.start()
+        try {
+            Thread({ runStream(sink, open) }, "share-stream").apply { isDaemon = true }.start()
+        } catch (e: Throwable) {
+            sink.close()
+            throw e
+        }
     }
 
     private fun runStream(sink: SocketEventSink, open: (EventSink) -> Unit) {
@@ -176,7 +184,7 @@ internal class LocalHttpServer(
         sink.onClose { ended.countDown() }
         try {
             open(sink)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             sink.close()
         }
         while (!ended.await(heartbeatMs, TimeUnit.MILLISECONDS)) {
@@ -195,6 +203,7 @@ internal class LocalHttpServer(
         val stream: ((EventSink) -> Unit)? = null,
     ) {
         companion object {
+            /** [open] must register the sink and return promptly; heartbeats start after it returns. */
             fun events(open: (EventSink) -> Unit): Reply = Reply(Response(200, ""), 0, open)
         }
     }
