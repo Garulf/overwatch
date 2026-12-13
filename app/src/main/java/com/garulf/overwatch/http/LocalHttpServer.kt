@@ -4,6 +4,7 @@ import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -125,7 +126,7 @@ internal class LocalHttpServer(
             client.soTimeout = SOCKET_TIMEOUT_MS
             val input = BufferedInputStream(client.getInputStream())
             val reply = try {
-                val request = readHead(input) ?: throw BadRequest("bad request line")
+                val request = readHead(input, client.inetAddress) ?: throw BadRequest("bad request line")
                 route(request, input)
             } catch (e: BadRequest) {
                 Reply(Response(400, "Bad request"), 0)
@@ -208,7 +209,7 @@ internal class LocalHttpServer(
         }
     }
 
-    private fun readHead(input: InputStream): Request? {
+    private fun readHead(input: InputStream, remote: InetAddress?): Request? {
         val requestLine = readLine(input) ?: return null
         val parts = requestLine.split(' ')
         if (parts.size < 2) return null
@@ -223,7 +224,7 @@ internal class LocalHttpServer(
             if (colon > 0) headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
         }
         val target = parts[1]
-        return Request(parts[0], target.substringBefore('?').decoded(), parseQuery(target.substringAfter('?', "")), headers)
+        return Request(parts[0], target.substringBefore('?').decoded(), parseQuery(target.substringAfter('?', "")), headers, remote)
     }
 
     private fun String.decoded(): String =
@@ -277,6 +278,7 @@ internal class LocalHttpServer(
         val path: String,
         val query: Map<String, String>,
         val headers: Map<String, String>,
+        val remote: InetAddress? = null,
     )
 
     class Response(
@@ -304,9 +306,11 @@ internal class LocalHttpServer(
             202 -> "Accepted"
             400 -> "Bad Request"
             411 -> "Length Required"
+            401 -> "Unauthorized"
             403 -> "Forbidden"
             404 -> "Not Found"
             413 -> "Payload Too Large"
+            421 -> "Misdirected Request"
             423 -> "Locked"
             503 -> "Service Unavailable"
             else -> "Error"
