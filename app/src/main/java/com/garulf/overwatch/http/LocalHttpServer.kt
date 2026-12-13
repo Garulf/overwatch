@@ -11,7 +11,9 @@ import java.net.URLDecoder
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
@@ -20,6 +22,13 @@ private const val AFTER_REPLY_DRAIN_TIMEOUT_MS = 1_000
 private const val MAX_HEADER_BYTES = 16 * 1024
 private const val MAX_DRAIN_BYTES = 16L * 1024 * 1024
 
+private val EVENT_STREAM_HEAD = (
+    "HTTP/1.1 200 OK\r\n" +
+        "Content-Type: text/event-stream\r\n" +
+        "Cache-Control: no-store\r\n" +
+        "Connection: close\r\n\r\n"
+    ).toByteArray(Charsets.ISO_8859_1)
+
 private class BadRequest(message: String) : Exception(message)
 
 internal class LocalHttpServer(
@@ -27,6 +36,8 @@ internal class LocalHttpServer(
     private val maxWorkers: Int = 4,
     private val queueSize: Int = 4,
     private val requestDeadlineMs: Long = 20_000,
+    private val maxStreams: Int = 4,
+    private val heartbeatMs: Long = 15_000,
 ) {
     private var socket: ServerSocket? = null
 
@@ -36,6 +47,7 @@ internal class LocalHttpServer(
     var stopped = false
         private set
     private val open: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
+    private val streams = ArrayDeque<SocketEventSink>()
     private val workers = ThreadPoolExecutor(
         maxWorkers,
         maxWorkers,
@@ -71,6 +83,7 @@ internal class LocalHttpServer(
         socket?.close()
         socket = null
         open.forEach { closeQuietly(it) }
+        closeAllStreams()
         workers.shutdownNow()
         watchdog.shutdownNow()
     }
@@ -89,8 +102,8 @@ internal class LocalHttpServer(
     private fun admit(client: Socket) {
         open += client
         try {
-            watchdog.schedule({ closeQuietly(client) }, requestDeadlineMs, TimeUnit.MILLISECONDS)
-            workers.execute { serve(client) }
+            val deadline = watchdog.schedule({ closeQuietly(client) }, requestDeadlineMs, TimeUnit.MILLISECONDS)
+            workers.execute { serve(client, deadline) }
         } catch (_: RejectedExecutionException) {
             closeQuietly(client)
         }
@@ -104,7 +117,8 @@ internal class LocalHttpServer(
         }
     }
 
-    private fun serve(client: Socket) {
+    private fun serve(client: Socket, deadline: ScheduledFuture<*>) {
+        var handedOff = false
         try {
             client.soTimeout = SOCKET_TIMEOUT_MS
             val input = BufferedInputStream(client.getInputStream())
@@ -120,6 +134,13 @@ internal class LocalHttpServer(
             } catch (e: OutOfMemoryError) {
                 Reply(Response(500, "Something went wrong."), 0)
             }
+            val streamOpener = reply.stream
+            if (streamOpener != null) {
+                deadline.cancel(false)
+                handedOff = true
+                startStream(client, streamOpener)
+                return
+            }
             client.getOutputStream().apply {
                 write(reply.response.toBytes())
                 flush()
@@ -128,11 +149,55 @@ internal class LocalHttpServer(
             drain(input, minOf(reply.unreadBody, MAX_DRAIN_BYTES))
         } catch (_: IOException) {
         } finally {
-            closeQuietly(client)
+            if (!handedOff) closeQuietly(client)
         }
     }
 
-    class Reply(val response: Response, val unreadBody: Long)
+    private fun startStream(client: Socket, open: (EventSink) -> Unit) {
+        client.soTimeout = 0
+        val output = client.getOutputStream()
+        output.write(EVENT_STREAM_HEAD)
+        output.flush()
+        val sink = SocketEventSink(output, { closeQuietly(client) }, { synchronized(streams) { streams -= it } })
+        val evicted = synchronized(streams) {
+            streams += sink
+            if (streams.size > maxStreams) streams.removeFirst() else null
+        }
+        evicted?.close()
+        if (stopped) {
+            sink.close()
+            return
+        }
+        Thread({ runStream(sink, open) }, "share-stream").apply { isDaemon = true }.start()
+    }
+
+    private fun runStream(sink: SocketEventSink, open: (EventSink) -> Unit) {
+        val ended = CountDownLatch(1)
+        sink.onClose { ended.countDown() }
+        try {
+            open(sink)
+        } catch (_: Exception) {
+            sink.close()
+        }
+        while (!ended.await(heartbeatMs, TimeUnit.MILLISECONDS)) {
+            if (!sink.sendHeartbeat()) return
+        }
+    }
+
+    private fun closeAllStreams() {
+        val all = synchronized(streams) { streams.toList() }
+        all.forEach { it.close() }
+    }
+
+    class Reply(
+        val response: Response,
+        val unreadBody: Long,
+        val stream: ((EventSink) -> Unit)? = null,
+    ) {
+        companion object {
+            fun events(open: (EventSink) -> Unit): Reply = Reply(Response(200, ""), 0, open)
+        }
+    }
 
     private fun readHead(input: InputStream): Request? {
         val requestLine = readLine(input) ?: return null
