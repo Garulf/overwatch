@@ -289,6 +289,8 @@ class AppContainer(val context: Context) {
         defaultUnit = defaultUnitFor(Locale.getDefault()),
     )
 
+    val statusRuntime = com.garulf.overwatch.status.StatusRuntime(context, settingsStore, appRepository, applicationScope)
+
     val secretStore = SecretStore(context.secretsDataStore)
 
     val profileSession = ProfileSession(context.profileSessionDataStore, settingsStore.profiles, applicationScope)

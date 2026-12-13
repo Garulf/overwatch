@@ -82,6 +82,7 @@ internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions) {
         ScaleSlider("Image Scale", "SMALLER", "LARGER", DisplaySettings.screenSizes, display.screenSize, actions.setScreenSize)
     }
     Divider()
+    StatusBarPane(actions)
 }
 
 @Composable
@@ -111,13 +112,14 @@ private fun AutomaticScale(title: String, on: Boolean, onToggle: (Boolean) -> Un
 }
 
 @Composable
-private fun ScaleSlider(
+internal fun ScaleSlider(
     title: String,
     left: String,
     right: String,
     options: List<Int>,
     value: Int,
     onChange: (Int) -> Unit,
+    reset: Int = 100,
 ) {
     val index = options.indexOf(value)
     val sounds = LocalUiSounds.current
@@ -150,7 +152,7 @@ private fun ScaleSlider(
                 progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), options.first().toFloat()..options.last().toFloat(), options.size - 2)
                 setProgress { target -> select(options.minBy { abs(it - target) }) }
             }
-            .clickable(onClickLabel = "Reset") { select(100) }
+            .clickable(onClickLabel = "Reset") { select(reset) }
             .padding(horizontal = PaneSidePadding, vertical = 6.dp),
     ) {
         val accent = LocalAccent.current
@@ -162,7 +164,7 @@ private fun ScaleSlider(
             val start = Offset(2.25.dp.toPx(), y)
             drawLine(Color.White.copy(alpha = 0.1f), start, Offset(size.width - start.x, y), 4.5.dp.toPx(), StrokeCap.Round)
             drawLine(accent, start, thumb, 4.5.dp.toPx(), StrokeCap.Round)
-            val marker = position(options.indexOf(100))
+            val marker = position(options.indexOf(reset))
             drawPath(Path().apply {
                 moveTo(marker - 4.5.dp.toPx(), 0f)
                 lineTo(marker + 4.5.dp.toPx(), 0f)

@@ -415,6 +415,7 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
     PlexIntegration(actions.plex)
     YouTubeIntegration(actions.youtube)
     MoonlightIntegration(actions.moonlight)
+    StatusIntegration()
 }
 
 @Composable

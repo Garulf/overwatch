@@ -1,5 +1,6 @@
 package com.garulf.overwatch.home
 
+import com.garulf.overwatch.status.HomeIndicators
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -108,6 +109,7 @@ fun TopBar(
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        HomeIndicators()
         val search = down
             .focusProperties { left = FocusRequester.Cancel }
             .focusRequester(searchFocus)
@@ -265,7 +267,7 @@ private val offlineIcon = icon24 {
     stroke("M4 3l16 18", Color.White, width = 2.2f)
 }
 
-private fun networkIcon(kind: NetworkKind): ImageVector = when (kind) {
+internal fun networkIcon(kind: NetworkKind): ImageVector = when (kind) {
     NetworkKind.WIFI -> wifiIcon
     NetworkKind.ETHERNET -> ethernetIcon
     NetworkKind.NONE -> offlineIcon

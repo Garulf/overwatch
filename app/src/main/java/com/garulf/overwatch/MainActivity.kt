@@ -54,6 +54,8 @@ import com.garulf.overwatch.shell.ShellViewModel
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.status.LocalStatusRuntime
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -170,12 +172,21 @@ class MainActivity : ComponentActivity() {
                 container.screenWatch.screenOn.collect { pickerViewModel.checkWake() }
             }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                container.settingsStore.settings.map { it.statusBar.enabled }.distinctUntilChanged()
+                    .collect(container.statusRuntime::syncService)
+            }
+        }
         setContent {
             val display by remember { container.settingsStore.settings.map { it.display } }
                 .collectAsStateWithLifecycle(DisplaySettings())
             LauncherDisplay(display) {
                 OverwatchTheme {
-                    CompositionLocalProvider(LocalUiSounds provides container.uiSounds) {
+                    CompositionLocalProvider(
+                        LocalUiSounds provides container.uiSounds,
+                        LocalStatusRuntime provides container.statusRuntime,
+                    ) {
                         Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) { Root() }
                     }
                 }
@@ -232,12 +243,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        container.statusRuntime.homeVisible.value = true
         pickerViewModel.checkWake()
+    }
+
+    override fun onStop() {
+        container.statusRuntime.homeVisible.value = false
+        super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
         container.notificationAccess.refresh()
+        container.statusRuntime.refreshAccess()
     }
 
     private fun onProfileChanged() {
