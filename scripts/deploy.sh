@@ -98,6 +98,10 @@ install_on() {
   top="$(resumed_package "$tv")"
   old="$(installed_version "$tv")"
 
+  if [[ "$force" != 1 ]] && [[ -z "$wake" || ("$wake" == Awake && -z "$top") ]]; then
+    echo "deploy: $tv: could not read whether Overwatch is on screen; not installing (--force overrides)" >&2
+    return 1
+  fi
   if [[ "$wake" == Awake && "$top" == "$PACKAGE" && "$force" != 1 ]]; then
     echo "deploy: $tv: Overwatch is on screen, so installing would close it under someone; not installing (--force overrides)" >&2
     return 1

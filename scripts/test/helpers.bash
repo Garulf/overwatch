@@ -1,4 +1,11 @@
+# A pre-push hook in a git worktree exports GIT_DIR, which would point every git call
+# in a fixture at the repository being pushed.
+isolate_from_outer_repo() {
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
+}
+
 setup_fakes() {
+  isolate_from_outer_repo
   export PATH="$BATS_TEST_DIRNAME/fakes:$PATH"
   export FAKE_LOG="$BATS_TEST_TMPDIR/calls.log"
   export FAKE_STATE="$BATS_TEST_TMPDIR/state"

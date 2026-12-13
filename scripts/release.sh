@@ -38,8 +38,9 @@ is_newer() {
   [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" == "$1" ]]
 }
 
-head_is_release_of() {
-  [[ "$(git log -1 --format=%s)" == "chore(release): $1" && "$(current_version)" == "$1" ]]
+release_already_committed() {
+  [[ "$(current_version)" == "$1" ]] &&
+    git log -F --grep="chore(release): $1" --format=%s | grep -xF "chore(release): $1" >/dev/null
 }
 
 origin_tag_commit() {
@@ -182,7 +183,7 @@ main() {
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || usage
 
   cd "$repo_root"
-  if head_is_release_of "$version"; then resuming=1; fi
+  if release_already_committed "$version"; then resuming=1; fi
   check_ready "$version" "$resuming"
 
   if [[ "$dry_run" == 0 && "$resuming" == 0 ]]; then bump_version "$version"; fi

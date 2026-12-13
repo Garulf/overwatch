@@ -107,6 +107,17 @@ refute_released() {
   [ "$(git -C "$REPO" log --format=%s | grep -c 'chore(release): 0.19.0')" -eq 1 ]
 }
 
+@test "rerun after a fix committed on top of the release commit" {
+  FAKE_BUILD_EXIT=1 run "$RELEASE" 0.19.0
+  [ "$status" -eq 1 ]
+  commit_in_repo "fix: the build"
+  run "$RELEASE" 0.19.0
+  [ "$status" -eq 0 ]
+  [ "$(gradle_field versionCode)" = "22" ]
+  [ "$(git -C "$REPO" log --format=%s | grep -c 'chore(release): 0.19.0')" -eq 1 ]
+  [ "$(git -C "$ORIGIN" rev-parse 'v0.19.0^{commit}')" = "$(git -C "$REPO" rev-parse HEAD)" ]
+}
+
 @test "rerun after a failed upload finishes the release" {
   FAKE_GH_CREATE_EXIT=1 run "$RELEASE" 0.19.0
   [ "$status" -eq 1 ]

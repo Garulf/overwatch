@@ -132,3 +132,23 @@ refute_touches_the_tv() {
   run "$DEPLOY" --local --release v1.0.0 tv
   [ "$status" -eq 2 ]
 }
+
+@test "refuses when the TV's state cannot be read" {
+  FAKE_SHELL_FAIL=1 run "$DEPLOY" tv
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"could not read"* ]]
+  refute_call install-multiple
+}
+
+@test "refuses when the TV is awake but the app in front is unknown" {
+  FAKE_TOP="" run "$DEPLOY" tv
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"could not read"* ]]
+  refute_call install-multiple
+}
+
+@test "--force installs even when the state cannot be read" {
+  FAKE_SHELL_FAIL=1 run "$DEPLOY" --force tv
+  [ "$status" -eq 0 ]
+  grep -q install-multiple "$FAKE_LOG"
+}

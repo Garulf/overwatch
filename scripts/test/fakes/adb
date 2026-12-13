@@ -19,10 +19,15 @@ shift 2
 
 case "$1" in
   shell)
+    if [[ "${FAKE_SHELL_FAIL:-0}" == 1 ]]; then
+      echo "error: device unauthorized." >&2
+      exit 1
+    fi
     case "$2" in
       "dumpsys power") echo "  mWakefulness=${FAKE_WAKE:-Awake}" ;;
       "dumpsys activity activities")
-        echo "    topResumedActivity=ActivityRecord{3458320 u0 ${FAKE_TOP:-com.spocky.projengmenu}/.MainActivity t1861}"
+        top="${FAKE_TOP-com.spocky.projengmenu}"
+        [[ -z "$top" ]] || echo "    topResumedActivity=ActivityRecord{3458320 u0 $top/.MainActivity t1861}"
         ;;
       "dumpsys package com.garulf.overwatch")
         version="$(cat "$FAKE_STATE/version-$host" 2>/dev/null || echo "${FAKE_VERSION:-}")"
