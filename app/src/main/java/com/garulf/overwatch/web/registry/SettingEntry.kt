@@ -71,6 +71,7 @@ class EntryContext(
     val actions: SettingsActions,
     val settings: Flow<LauncherSettings>,
     val status: StatusControls?,
+    val client: String = "",
 )
 
 class SettingEntry(

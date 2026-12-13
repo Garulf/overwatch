@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 
-private const val PLEX_LINK_URL = "https://plex.tv/link"
+internal const val PLEX_LINK_URL = "https://plex.tv/link"
 
 data class PlexActions(
     val state: StateFlow<SignInState>,
