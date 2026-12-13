@@ -7,24 +7,35 @@
 {% block usage %}
 Overwatch is a personal Android TV launcher in the style of SteamOS Big Picture. It replaces Projectivy on onn 4K sticks.
 
-## Build
-
-```sh
-./gradlew :app:assembleDebug
-./gradlew :app:assembleRelease          # minified, signed with the shared debug key
-./gradlew :app:testDebugUnitTest        # unit tests
-./gradlew :app:connectedDebugAndroidTest  # needs a TV or emulator attached over adb
-scripts/fetch-steam-sounds.sh          # Steam's UI sounds into app/src/main/assets/sfx/, kept out of git
-```
-
-The release build is signed with the same debug key as the debug build, so `adb install -r` updates a debug install in place.
-
 ## Install
 
+Overwatch needs Android TV 12 or later. Each release on the [Releases page](https://github.com/Garulf/overwatch/releases) has the APK, a baseline profile (`.dm`) that keeps the first launches fast, and `SHA256SUMS`.
+
+1. On the TV, open **Settings > System > About** and select **Android TV OS build** seven times to unlock Developer options. Then turn on **Settings > System > Developer options > Network debugging**.
+2. Download the release, check it, and install both files:
+
+   ```sh
+   gh release download --repo Garulf/overwatch --pattern 'overwatch-*' --pattern SHA256SUMS
+   sha256sum -c SHA256SUMS
+   adb connect <tv-ip>:5555
+   adb install-multiple -r overwatch-<version>.apk overwatch-<version>.dm
+   ```
+
+   The first connection asks for permission on the TV. Allow it.
+
+From a checkout, `scripts/deploy.sh <tv-ip>` does all of step 2, for one TV or several.
+
+## Update
+
 ```sh
-adb connect <tv-ip>:5555
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+scripts/deploy.sh <tv-ip> [<tv-ip>...]        # the latest release
+scripts/deploy.sh --release v0.19.0 <tv-ip>   # a specific release
+scripts/deploy.sh --local <tv-ip>             # your own release build
 ```
+
+The script only reads the TV's state and installs. It doesn't wake the TV, open Overwatch or change the Home app. It skips a TV that has Overwatch on screen, because installing would close it in front of someone. `--force` installs anyway. Other apps keep playing. Settings, profiles and sign-ins survive an update.
+
+Without the script, the `adb install-multiple -r` command from Install updates in place.
 
 ## Make it Home
 
@@ -116,6 +127,42 @@ Remove the admin before uninstalling, otherwise Android refuses to uninstall the
 adb shell dpm remove-active-admin com.garulf.overwatch/.power.OverwatchAdminReceiver
 adb uninstall com.garulf.overwatch
 ```
+
+## Build
+
+```sh
+scripts/fetch-steam-sounds.sh             # Steam's UI sounds into app/src/main/assets/sfx/, kept out of git
+./gradlew :app:assembleDebug
+./gradlew :app:assembleRelease            # minified, signed with the debug key (see Signing key)
+./gradlew :app:testDebugUnitTest          # unit tests
+./gradlew :app:connectedDebugAndroidTest  # needs a TV or emulator attached over adb
+bats scripts/test                         # tests for the release and deploy scripts
+```
+
+A build without the sounds runs silently. The release build is signed with the same key as the debug build, so either one updates the other in place.
+
+## Release
+
+Releases are built on the machine that holds the signing key and uploaded with `gh`. There's no CI because Actions minutes are limited on a private repository.
+
+```sh
+scripts/release.sh 0.19.0 --dry-run   # checks and build only
+scripts/release.sh 0.19.0
+```
+
+The script:
+
+- refuses unless you're on a clean `main` that isn't behind `origin/main`, the version is newer than the current one, and its tag doesn't exist yet
+- sets `versionName` and adds one to `versionCode` in `app/build.gradle.kts`, then commits `chore(release): <version>`
+- fetches the UI sounds if any are missing, builds the release, and checks that it's signed with the key on the TVs
+- pushes `main` (the pre-push hook runs the tests) and the tag `v<version>`
+- uploads `overwatch-<version>.apk`, `overwatch-<version>.dm` and `SHA256SUMS`, with notes grouped from the commit subjects
+
+If a step fails, fix the cause and run the same command again. Finished steps are skipped. Release APKs contain Valve's UI sounds, so keep the repository and its releases private.
+
+## Signing key
+
+Every build is signed with `~/.android/debug.keystore` on the build machine. Back that file up. Android only updates an app with a build signed by the same key, so a build from another machine fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. The only way past that is uninstalling Overwatch, which deletes its settings, profiles and sign-ins, so export a backup first and import it afterwards. `release.sh` compares the APK's signer with the key's SHA-256 so a wrong key can't reach a release. If the key ever changes on purpose, set `SIGNER_SHA256` to the new one.
 
 ## Later
 
