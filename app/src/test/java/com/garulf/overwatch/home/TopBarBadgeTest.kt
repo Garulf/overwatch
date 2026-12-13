@@ -3,6 +3,7 @@ package com.garulf.overwatch.home
 import android.app.Application
 import android.view.View
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -11,9 +12,13 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.weather.WeatherState
 import java.time.Instant
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -35,7 +40,7 @@ class TopBarBadgeTest {
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
     }
 
-    private fun render(badgeCount: Int, remote: RemoteStatus? = null) = compose.setContent {
+    private fun render(badgeCount: Int, remote: RemoteStatus? = null, onRemote: () -> Unit = {}) = compose.setContent {
         TopBar(
             weather = WeatherState(null, null, TemperatureUnit.CELSIUS),
             network = NetworkKind.WIFI,
@@ -52,7 +57,21 @@ class TopBarBadgeTest {
             onProfiles = {},
             badgeCount = badgeCount,
             remote = remote,
+            onRemote = onRemote,
         )
+    }
+
+    @Test
+    fun remoteShortcutIsBetweenSearchAndBell() {
+        var opens = 0
+        render(0, RemoteStatus(true, 95)) { opens++ }
+        compose.runOnIdle { bellFocus.requestFocus() }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        compose.onNodeWithContentDescription("Remote connected, battery 95%").assertIsFocused()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.runOnIdle { assertEquals(1, opens) }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        compose.onNodeWithContentDescription("Search").assertIsFocused()
     }
 
     @Test

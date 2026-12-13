@@ -52,12 +52,17 @@ class QuickSettingsTabTest {
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
     }
 
-    private fun show(state: QuickSystemState, initialTab: QuickTab = QuickTab.QUICK_SETTINGS) {
+    private fun show(
+        state: QuickSystemState,
+        initialTab: QuickTab = QuickTab.QUICK_SETTINGS,
+        focusConnections: Boolean = false,
+    ) {
         val shell = ShellViewModel(flowOf(false))
         compose.setContent {
             ShellScreen(viewModel = shell, home = {}, apps = {}, settings = {}, search = {}, power = {}, quickAccess = { tab ->
                 QuickAccessPanel(
                     initialTab = tab,
+                    focusConnections = focusConnections,
                     weather = WeatherState(null, null, TemperatureUnit.CELSIUS),
                     lowEffects = false,
                     onLowEffects = {},
@@ -164,6 +169,33 @@ class QuickSettingsTabTest {
         assertEquals(listOf(false), uiSounds)
         assertEquals(1, launcherSettingsOpened)
         assertEquals(0, lockedTaps)
+    }
+
+    @Test
+    fun remoteShortcutTargetsConnectionsAsDevicesLoad() {
+        val devices = MutableStateFlow(emptyList<ConnectedAccessory>())
+        show(QuickSystemState(volume = VolumeLevel(5, 15), devices = devices, availableLinks = emptySet()), focusConnections = true)
+        compose.onNodeWithText("Device settings").assertIsFocused()
+        compose.runOnIdle { devices.value = listOf(ConnectedAccessory("TV remote", AccessoryKind.REMOTE, 74, active = true)) }
+        compose.onNodeWithText("Device settings").assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithText("TV remote").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(1, deviceSettingsOpened)
+        assertEquals(emptyList<Int>(), volumes)
+    }
+
+    @Test
+    fun remoteShortcutPreservesOwnerGateOnNativeAccessoriesScreen() {
+        val devices = flowOf(listOf(ConnectedAccessory("Gamepad", AccessoryKind.CONTROLLER)))
+        show(QuickSystemState(ownerLocked = true, devices = devices), focusConnections = true)
+        compose.onNodeWithText("Accessories").assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithText("Gamepad").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(1, lockedTaps)
+        assertEquals(0, deviceSettingsOpened)
+        assertEquals(emptyList<String>(), launched)
     }
 
     @Test

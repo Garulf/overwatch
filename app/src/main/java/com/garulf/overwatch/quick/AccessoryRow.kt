@@ -1,7 +1,7 @@
 package com.garulf.overwatch.quick
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,34 +23,36 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.home.AccessoryKind
 import com.garulf.overwatch.home.ConnectedAccessory
 import com.garulf.overwatch.home.stroke
+import com.garulf.overwatch.ui.BatteryGauge
+import com.garulf.overwatch.ui.BatteryPlacement
 import com.garulf.overwatch.ui.focusFlash
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 @Composable
-internal fun AccessoryRow(device: ConnectedAccessory) {
+internal fun AccessoryRow(device: ConnectedAccessory, locked: Boolean, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val tint = if (device.active) LocalAccent.current else OverwatchColors.MenuIcon
+    val tint = if (device.active) LocalAccent.current else Color.White
     QuickRowFrame(
         separator = !focused,
         modifier = Modifier
             .onFocusChanged { focused = it.isFocused }
-            .focusFlash(focused, Color.White.copy(alpha = 0.25f), Color.White.copy(alpha = 0.15f))
-            .semantics(mergeDescendants = true) {}
-            .focusable(),
+            .focusFlash(focused, RowFlash, RowSettle)
+            .semantics { if (locked) stateDescription = OWNER_ONLY_STATE }
+            .clickable(interactionSource = null, indication = null, onClick = onClick),
     ) {
         Image(
             imageVector = remember(device.kind) { accessoryIcon(device.kind) },
             contentDescription = device.kind.label,
-            modifier = Modifier.size(15.dp),
+            modifier = Modifier.size(18.dp),
             colorFilter = ColorFilter.tint(tint),
         )
         Text(
             device.name,
-            modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+            modifier = Modifier.weight(1f).padding(start = 4.5.dp, end = 6.dp),
             fontSize = QuickRowText,
             lineHeight = 15.sp,
-            color = if (focused) Color.White else OverwatchColors.MenuLabel,
+            color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -57,10 +60,11 @@ internal fun AccessoryRow(device: ConnectedAccessory) {
             Text("Active", color = tint, fontSize = 10.5.sp, modifier = Modifier.padding(end = 6.dp))
         }
         device.batteryPercent?.let { level ->
-            Text(
-                "$level%",
-                color = if (level <= 15) Color(0xFFFF635B) else OverwatchColors.MenuIcon,
-                fontSize = 10.5.sp,
+            Text("$level%", color = Color.White, fontSize = QuickRowText, lineHeight = 15.sp)
+            BatteryGauge(
+                level,
+                BatteryPlacement.ACCESSORY,
+                Modifier.padding(start = 4.dp).size(21.dp, 12.dp),
             )
         }
     }

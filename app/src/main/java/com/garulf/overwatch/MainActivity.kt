@@ -29,6 +29,7 @@ import com.garulf.overwatch.quick.QuickSystemState
 import com.garulf.overwatch.quick.SystemLink
 import com.garulf.overwatch.quick.ownerLocked
 import com.garulf.overwatch.shell.MenuItem
+import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.shell.NoticeToastHost
 import com.garulf.overwatch.notify.Notice
 import com.garulf.overwatch.notify.NoticeTarget
@@ -317,6 +318,7 @@ class MainActivity : ComponentActivity() {
                     QuickAccessPanel(
                         onLaunchSettings = ::openSettings,
                         initialTab = tab,
+                        focusConnections = tab == QuickTab.QUICK_SETTINGS,
                         weather = weather,
                         lowEffects = lowEffects,
                         onLowEffects = { enabled -> lifecycleScope.launch { container.settingsStore.setLowEffects(enabled) } },

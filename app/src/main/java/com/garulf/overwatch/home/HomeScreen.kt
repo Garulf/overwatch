@@ -132,6 +132,7 @@ fun HomeScreen(
     var shelfFocusRequests by remember { mutableIntStateOf(0) }
     val capsuleFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
+    val remoteFocus = remember { FocusRequester() }
     val notificationsFocus = remember { FocusRequester() }
     val profileFocus = remember { FocusRequester() }
     val weatherFocus = remember { FocusRequester() }
@@ -328,6 +329,8 @@ fun HomeScreen(
                 weather = state.weather,
                 network = networkKind,
                 remote = remote,
+                remoteFocus = remoteFocus,
+                onRemote = { openFromTopBar(remoteFocus, ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS)) },
                 now = now,
                 searchFocus = searchFocus,
                 focusable = shelf != null,

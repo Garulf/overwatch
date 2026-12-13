@@ -1,5 +1,8 @@
 package com.garulf.overwatch.quick
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -43,7 +46,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import com.garulf.overwatch.ui.SwitchThumb
+import com.garulf.overwatch.ui.SettingsToggle
+import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.drawKnob
 import com.garulf.overwatch.ui.focusFlash
 import com.garulf.overwatch.ui.sound.LocalUiSounds
 import com.garulf.overwatch.ui.theme.LocalAccent
@@ -54,15 +59,15 @@ internal val QuickInset = 12.dp
 private val RowPadding = 7.5.dp
 private val Separator = 0.75.dp
 private val SeparatorColor = Color.White.copy(alpha = 0.1f)
-private val RowFlash = Color.White.copy(alpha = 0.25f)
-private val RowSettle = Color.White.copy(alpha = 0.15f)
+internal val RowFlash = Color.White.copy(alpha = 0.25f)
+internal val RowSettle = Color.White.copy(alpha = 0.15f)
 private val HeaderColor = Color.White.copy(alpha = 0.7f)
 internal val QuickRowText = 12.sp
 private val QuickStatusText = 10.5.sp
-private val SliderHeight = 15.dp
-private val SliderKnob = 13.5.dp
+private val SliderHeight = 18.dp
+private val SliderKnob = 18.dp
 private val SliderTrack = 4.5.dp
-private val SliderRail = Color.White.copy(alpha = 0.1f)
+private val SliderRail = Color.White.copy(alpha = 0.15f)
 
 @Composable
 internal fun QuickSection(header: String?, content: @Composable ColumnScope.() -> Unit) {
@@ -98,7 +103,7 @@ internal fun QuickRow(
         interaction = Modifier
             .semantics { stateLabel?.let { stateDescription = it } }
             .clickable(interactionSource = null, indication = null, onClick = onClick),
-        trailing = trailing,
+        trailing = { trailing() },
     )
 }
 
@@ -115,7 +120,7 @@ internal fun QuickToggleRow(label: String, on: Boolean, onToggle: (Boolean) -> U
             role = Role.Switch,
             onValueChange = onToggle,
         ),
-    ) { SwitchThumb(on, offTrack = OverwatchColors.MenuRaised) }
+    ) { focused -> SettingsToggle(on, rowFocused = focused) }
 }
 
 @Composable
@@ -129,7 +134,7 @@ private fun QuickFocusRow(
     dimmed: Boolean,
     modifier: Modifier,
     interaction: Modifier,
-    trailing: @Composable () -> Unit,
+    trailing: @Composable (Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     val idleLabel = if (dimmed) OverwatchColors.MenuIdle else OverwatchColors.MenuLabel
@@ -149,7 +154,7 @@ private fun QuickFocusRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false).padding(end = 6.dp),
         )
-        trailing()
+        trailing(focused)
     }
 }
 
@@ -201,6 +206,14 @@ internal fun QuickSliderRow(label: String, level: VolumeLevel, onChange: (Int) -
             QuickStatus("${shown.percent}%")
         }
         val accent = LocalAccent.current
+        val instant = LocalLowEffects.current
+        val pop = remember { Animatable(1f) }
+        LaunchedEffect(focused, instant) {
+            if (focused && !instant) {
+                pop.snapTo(1.4f)
+                pop.animateTo(1f, tween(200, easing = LinearOutSlowInEasing))
+            } else pop.snapTo(1f)
+        }
         Canvas(Modifier.fillMaxWidth().padding(top = 6.dp).height(SliderHeight)) {
             val radius = SliderKnob.toPx() / 2
             val y = size.height / 2
@@ -211,8 +224,8 @@ internal fun QuickSliderRow(label: String, level: VolumeLevel, onChange: (Int) -
             val track = SliderTrack.toPx()
             drawLine(SliderRail, Offset(start, y), Offset(end, y), track, StrokeCap.Round)
             drawLine(accent, Offset(start, y), thumb, track, StrokeCap.Round)
-            if (focused) drawCircle(accent.copy(alpha = 0.4f), radius + 2.dp.toPx(), thumb)
-            drawCircle(Color.White, radius, thumb)
+            if (focused) drawCircle(SliderRail, (radius + 2.25.dp.toPx()) * pop.value, thumb)
+            drawKnob(thumb, radius * pop.value, ring = false)
         }
     }
 }

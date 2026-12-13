@@ -116,11 +116,14 @@ fun QuickAccessPanel(
     onOpenNotice: (Notice) -> Unit = {},
     system: QuickSystemState = QuickSystemState(),
     systemActions: QuickSystemActions = QuickSystemActions(),
+    focusConnections: Boolean = false,
 ) {
     var tab by remember(initialTab) { mutableStateOf(initialTab) }
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
     val tabRequesters = remember { QuickTab.entries.associateWith { FocusRequester() } }
     val bodyRequester = remember { FocusRequester() }
+    val connectionsRequester = remember { FocusRequester() }
+    var enterConnections by remember(initialTab) { mutableStateOf(focusConnections && initialTab == QuickTab.QUICK_SETTINGS) }
 
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -134,7 +137,11 @@ fun QuickAccessPanel(
                     .fillMaxHeight()
                     .background(OverwatchColors.Deep)
                     .focusProperties {
-                        onEnter = { if (!bodyRequester.requestFocus()) tabRequesters.getValue(tab).requestFocus() }
+                        onEnter = {
+                            val target = if (enterConnections) connectionsRequester else bodyRequester
+                            enterConnections = false
+                            if (!target.requestFocus()) tabRequesters.getValue(tab).requestFocus()
+                        }
                     }
                     .focusGroup(),
             ) {
@@ -153,6 +160,7 @@ fun QuickAccessPanel(
                     onLaunch = onLaunchSettings,
                     system = system,
                     systemActions = systemActions,
+                    connectionsRequester = connectionsRequester,
                     now = now,
                     notifications = NotificationsBody(
                         notices = notices,
@@ -226,7 +234,7 @@ private fun RailTab(tab: QuickTab, selected: Boolean, onFocused: () -> Unit, mod
                 focused = focused,
                 flash = TabFlash,
                 settle = TabSettle,
-                idle = if (selected) OverwatchColors.MenuRaised else Color.Transparent,
+                idle = if (selected) Color.White.copy(alpha = 0.2f) else Color.Transparent,
             )
             .semantics { contentDescription = tab.title() }
             .focusable(),
@@ -277,6 +285,7 @@ private fun TabBody(
     onLaunch: (Intent) -> Unit,
     system: QuickSystemState,
     systemActions: QuickSystemActions,
+    connectionsRequester: FocusRequester,
     now: () -> Long,
     notifications: NotificationsBody,
     modifier: Modifier,
@@ -308,7 +317,7 @@ private fun TabBody(
                     LaunchedEffect(keys) { notifications.onOpened() }
                     NotificationsTab(notifications.notices, shownAt, notifications.onOpen, onEmptied = notifications.onEmptied)
                 }
-                QuickTab.QUICK_SETTINGS -> QuickSettingsTab(lowEffects, onLowEffects, onLaunch, system, systemActions)
+                QuickTab.QUICK_SETTINGS -> QuickSettingsTab(lowEffects, onLowEffects, onLaunch, system, systemActions, connectionsRequester)
                 QuickTab.WEATHER -> WeatherTab(weather, now(), onOpenSettings)
             }
         }

@@ -5,15 +5,11 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -99,7 +95,7 @@ private fun DrawScope.drawHalo() {
     )
 }
 
-private fun DrawScope.drawKnob(centre: Offset, radius: Float, ring: Boolean) {
+internal fun DrawScope.drawKnob(centre: Offset, radius: Float, ring: Boolean) {
     val blur = KnobShadowBlur.toPx()
     drawCircle(
         Brush.radialGradient(
@@ -116,20 +112,5 @@ private fun DrawScope.drawKnob(centre: Offset, radius: Float, ring: Boolean) {
     if (ring) {
         val width = KnobRingWidth.toPx()
         drawCircle(KnobRing, radius - width / 2, centre, style = Stroke(width))
-    }
-}
-
-private val SwitchOff = Color(0xFF9AA4AE)
-
-@Composable
-fun SwitchThumb(on: Boolean, offTrack: Color = OverwatchColors.Deep) {
-    Box(
-        modifier = Modifier
-            .size(width = 28.dp, height = 15.dp)
-            .background(if (on) LocalAccent.current else offTrack, CircleShape)
-            .padding(2.dp),
-        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Box(Modifier.size(11.dp).background(if (on) Color.White else SwitchOff, CircleShape))
     }
 }
