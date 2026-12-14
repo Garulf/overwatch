@@ -183,7 +183,7 @@ class ReleaseFeedTest {
         serve(latestPath, resource("latest.json"))
         feed.latest(UpdateChannel.STABLE)
         val request = server.takeRequest()
-        assertTrue(request.getHeader("User-Agent")!!.isNotBlank())
+        assertEquals("Overwatch-updater", request.getHeader("User-Agent"))
         assertEquals("application/vnd.github+json", request.getHeader("Accept"))
     }
 }

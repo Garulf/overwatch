@@ -103,7 +103,7 @@ class UpdateDownloader(
     }
 
     private inline fun <T> get(asset: Asset, read: (okhttp3.ResponseBody) -> T): T {
-        val request = Request.Builder().url(asset.url).header("User-Agent", USER_AGENT).build()
+        val request = Request.Builder().url(asset.url).header("User-Agent", UPDATER_USER_AGENT).build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code} for ${asset.name}")
             return read(response.body)
@@ -128,6 +128,5 @@ class UpdateDownloader(
 
     private companion object {
         const val CHUNK_BYTES = 64L * 1024
-        const val USER_AGENT = "Overwatch-Updater"
     }
 }

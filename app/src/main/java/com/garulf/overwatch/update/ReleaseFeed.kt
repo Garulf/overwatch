@@ -60,7 +60,7 @@ class ReleaseFeed(
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", USER_AGENT)
+            .header("User-Agent", UPDATER_USER_AGENT)
             .apply { cached?.let { header("If-None-Match", it.etag) } }
             .build()
         try {
@@ -72,7 +72,7 @@ class ReleaseFeed(
                         val body = response.body.string()
                         val result = parse(body)
                         val etag = response.header("ETag")
-                        if (result !is FeedResult.Failed && etag != null) cache.put(cacheKey, etag, body)
+                        if (result !is FeedResult.Failed && etag != null) runCatching { cache.put(cacheKey, etag, body) }
                         result
                     }
                     response.isRateLimited() -> FeedResult.Failed(UpdateError.RATE_LIMITED)
@@ -100,7 +100,6 @@ class ReleaseFeed(
         const val LATEST_KEY = "latest"
         const val PREVIEW_KEY = "preview"
         const val PREVIEW_TAG = "release-preview"
-        const val USER_AGENT = "Overwatch-Updater"
     }
 }
 
@@ -142,3 +141,5 @@ private data class AssetDto(
 ) {
     fun toAsset(): Asset? = url.toHttpUrlOrNull()?.let { Asset(name, it, size) }
 }
+
+internal const val UPDATER_USER_AGENT = "Overwatch-updater"
