@@ -279,6 +279,7 @@ class MainActivity : ComponentActivity() {
         container.statusRuntime.homeVisible.value = true
         pickerViewModel.checkWake()
         WebControl.apply(this, container, container.phoneAccess.rowOpen.value)
+        if (mainUser) container.appScope.launch { container.updates.recheckGate() }
     }
 
     override fun onStop() {

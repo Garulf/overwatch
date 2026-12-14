@@ -1,5 +1,6 @@
 package com.garulf.overwatch.settings.ui
 
+import com.garulf.overwatch.ui.modal.RegisterModal
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ internal fun minutesLeft(expiresAt: Long, now: Long): Long =
 
 @Composable
 internal fun DeviceCodePanel(code: String, prompt: String, url: String, expiresAt: Long) {
+    RegisterModal()
     val now by produceState(System.currentTimeMillis(), expiresAt) {
         while (true) {
             delay(CLOCK_TICK_MS)
