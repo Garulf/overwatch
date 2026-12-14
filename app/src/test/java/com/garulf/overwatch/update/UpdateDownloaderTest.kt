@@ -27,6 +27,7 @@ class UpdateDownloaderTest {
 
     private val server = MockWebServer()
     private val routes = mutableMapOf<String, MockResponse>()
+    private val requested = mutableListOf<String>()
     private lateinit var root: File
     private var signerMatches = true
 
@@ -39,8 +40,10 @@ class UpdateDownloaderTest {
     fun setUp() {
         root = temp.newFolder("updates")
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest) =
-                routes[request.path] ?: MockResponse().setResponseCode(404)
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requested += request.path.orEmpty()
+                return routes[request.path] ?: MockResponse().setResponseCode(404)
+            }
         }
         server.start()
     }
@@ -80,6 +83,34 @@ class UpdateDownloaderTest {
         assertEquals(sha256(apkBytes), sha256(result.apk.readBytes()))
         assertEquals(sha256(dmBytes), sha256(result.dm.readBytes()))
         assertTrue(leftovers().none { it.name.endsWith(".part") })
+    }
+
+    @Test
+    fun reusesAVerifiedFolderWithoutDownloading() = runTest {
+        serveAll()
+        downloader().download(release()) { _, _ -> }
+        requested.clear()
+        val reports = mutableListOf<Pair<Long, Long>>()
+
+        val result = downloader().download(release()) { bytes, total -> reports += bytes to total }
+
+        assertTrue(result is DownloadResult.Verified)
+        assertEquals(listOf("/sums"), requested)
+        val total = (apkBytes.size + dmBytes.size).toLong()
+        assertEquals(listOf(total to total), reports)
+    }
+
+    @Test
+    fun redownloadsWhenTheCachedFileNoLongerMatches() = runTest {
+        serveAll()
+        val first = downloader().download(release()) { _, _ -> } as DownloadResult.Verified
+        first.apk.writeText("tampered")
+        requested.clear()
+
+        val result = downloader().download(release()) { _, _ -> } as DownloadResult.Verified
+
+        assertEquals(sha256(apkBytes), sha256(result.apk.readBytes()))
+        assertEquals(listOf("/sums", "/sums", "/apk", "/dm"), requested)
     }
 
     @Test

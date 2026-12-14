@@ -25,7 +25,7 @@ class UpdateWorkerTest {
     private fun infos(name: String): List<WorkInfo> =
         WorkManager.getInstance(app).getWorkInfosForUniqueWork(name).get()
 
-    @Test fun schedulesOnePeriodicCheckEverySixHoursOnAnyNetwork() {
+    @Test fun schedulesOnePeriodicCheckEverySixHoursOnceConnected() {
         UpdateWorker.schedule(app)
         UpdateWorker.schedule(app)
         val info = infos("overwatch-update").single()

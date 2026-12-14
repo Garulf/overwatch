@@ -238,7 +238,7 @@ class UpdateRepository(
     }
 
     private suspend fun gateWaitingBuild() {
-        val waiting = build ?: return
+        val waiting = build ?: return runCheck(manual = false)
         val state = _state.value
         if (state is UpdateState.Ready || state is UpdateState.RestartRequired) gate(waiting)
     }

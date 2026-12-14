@@ -9,9 +9,12 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okio.Buffer
 import okio.HashingSink
+import okio.HashingSource
+import okio.blackholeSink
 import okio.Sink
 import okio.buffer
 import okio.sink
+import okio.source
 import kotlin.coroutines.coroutineContext
 
 sealed interface DownloadResult {
@@ -37,6 +40,10 @@ class UpdateDownloader(
             removeOtherFolders(keep = folder)
             var verified = false
             try {
+                reuseVerified(release, folder, progress)?.let {
+                    verified = true
+                    return@withContext it
+                }
                 folder.deleteRecursively()
                 folder.mkdirs()
                 fetchAndVerify(release, folder, progress).also { verified = it is DownloadResult.Verified }
@@ -50,6 +57,25 @@ class UpdateDownloader(
     override fun clear() {
         root.listFiles()?.forEach { it.deleteRecursively() }
     }
+
+    private fun reuseVerified(release: Release, folder: File, progress: (Long, Long) -> Unit): DownloadResult.Verified? {
+        val apk = File(folder, release.apk.name)
+        val dm = File(folder, release.dm.name)
+        if (!apk.isFile || !dm.isFile) return null
+        val sums = parseSums(fetchText(release.sums))
+        val matches = sums[release.apk.name] == sha256Of(apk) && sums[release.dm.name] == sha256Of(dm) &&
+            signer.matchesInstalled(apk)
+        if (!matches) return null
+        val total = release.apk.size + release.dm.size
+        progress(total, total)
+        return DownloadResult.Verified(apk, dm)
+    }
+
+    private fun sha256Of(file: File): String =
+        HashingSource.sha256(file.source()).use { hashing ->
+            hashing.buffer().readAll(blackholeSink())
+            hashing.hash.hex()
+        }
 
     private suspend fun fetchAndVerify(
         release: Release,

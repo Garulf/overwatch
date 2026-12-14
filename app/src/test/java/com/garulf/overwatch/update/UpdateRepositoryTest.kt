@@ -160,6 +160,20 @@ class UpdateRepositoryTest {
     }
 
     @Test
+    fun gateRetryInAFreshProcessReinstallsTheWaitingBuild() = runTest {
+        awake(systemUser = false)
+        feed.found = stable
+        repository().check(manual = false)
+        assertTrue(sessions.commits.isEmpty())
+
+        val freshProcess = repository()
+        tvState = tvState.copy(screenOn = false)
+        freshProcess.recheckGate()
+
+        assertEquals(listOf(Commit(stable.version, personInitiated = false)), sessions.commits)
+    }
+
+    @Test
     fun autoOffShowsAvailableAndNotifiesWeekly() = runTest {
         store.setAutoInstall(false)
         feed.found = stable
