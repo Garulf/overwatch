@@ -82,6 +82,12 @@ class UpdateRepository(
         startPipeline(replaceRunning = false) { gateWaitingBuild() }?.join()
     }
 
+    suspend fun retryWaitingBuild() {
+        startPipeline(replaceRunning = false) {
+            if (build == null) runCheck(manual = false) else gateWaitingBuild()
+        }?.join()
+    }
+
     fun apply(onTv: Boolean) {
         recoverStaleInstall()
         val release = _state.value.applicableRelease() ?: return
@@ -238,7 +244,7 @@ class UpdateRepository(
     }
 
     private suspend fun gateWaitingBuild() {
-        val waiting = build ?: return runCheck(manual = false)
+        val waiting = build ?: return
         val state = _state.value
         if (state is UpdateState.Ready || state is UpdateState.RestartRequired) gate(waiting)
     }

@@ -101,6 +101,18 @@ class UpdateDownloaderTest {
     }
 
     @Test
+    fun keepsTheCachedFolderWhenSumsCannotBeFetched() = runTest {
+        serveAll()
+        val first = downloader().download(release()) { _, _ -> } as DownloadResult.Verified
+        routes.remove("/sums")
+
+        val result = downloader().download(release()) { _, _ -> }
+
+        assertEquals(DownloadResult.Failed(UpdateError.NETWORK, retryable = true), result)
+        assertTrue(first.apk.isFile && first.dm.isFile)
+    }
+
+    @Test
     fun redownloadsWhenTheCachedFileNoLongerMatches() = runTest {
         serveAll()
         val first = downloader().download(release()) { _, _ -> } as DownloadResult.Verified

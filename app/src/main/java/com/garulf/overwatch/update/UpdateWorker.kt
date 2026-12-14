@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val updates = (applicationContext as OverwatchApp).container.updates
-        if (inputData.getBoolean(GATE_ONLY, false)) updates.recheckGate() else updates.check(manual = false)
+        if (inputData.getBoolean(GATE_ONLY, false)) updates.retryWaitingBuild() else updates.check(manual = false)
         return Result.success()
     }
 

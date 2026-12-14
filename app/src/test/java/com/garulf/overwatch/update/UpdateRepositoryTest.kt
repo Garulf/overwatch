@@ -168,9 +168,21 @@ class UpdateRepositoryTest {
 
         val freshProcess = repository()
         tvState = tvState.copy(screenOn = false)
-        freshProcess.recheckGate()
+        freshProcess.retryWaitingBuild()
 
         assertEquals(listOf(Commit(stable.version, personInitiated = false)), sessions.commits)
+    }
+
+    @Test
+    fun screenOffRecheckInAFreshProcessMakesNoFeedRequest() = runTest {
+        feed.found = stable
+        val freshProcess = repository()
+        feed.channels.clear()
+
+        freshProcess.recheckGate()
+
+        assertTrue(feed.channels.isEmpty())
+        assertTrue(sessions.commits.isEmpty())
     }
 
     @Test

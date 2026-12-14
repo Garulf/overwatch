@@ -38,24 +38,32 @@ class UpdateDownloader(
         withContext(Dispatchers.IO) {
             val folder = File(root, release.version.name)
             removeOtherFolders(keep = folder)
-            var verified = false
+            var keepFolder = false
             try {
-                reuseVerified(release, folder, progress)?.let {
-                    verified = true
+                cachedBuild(release, folder, progress)?.let {
+                    keepFolder = true
                     return@withContext it
                 }
                 folder.deleteRecursively()
                 folder.mkdirs()
-                fetchAndVerify(release, folder, progress).also { verified = it is DownloadResult.Verified }
+                fetchAndVerify(release, folder, progress).also { keepFolder = it is DownloadResult.Verified }
             } catch (e: IOException) {
                 failureFor(e)
             } finally {
-                if (!verified) folder.deleteRecursively()
+                if (!keepFolder) folder.deleteRecursively()
             }
         }
 
     override fun clear() {
         root.listFiles()?.forEach { it.deleteRecursively() }
+    }
+
+    private fun cachedBuild(release: Release, folder: File, progress: (Long, Long) -> Unit): DownloadResult? {
+        return try {
+            reuseVerified(release, folder, progress)
+        } catch (e: IOException) {
+            failureFor(e)
+        }
     }
 
     private fun reuseVerified(release: Release, folder: File, progress: (Long, Long) -> Unit): DownloadResult.Verified? {
