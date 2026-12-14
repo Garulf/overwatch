@@ -9,7 +9,7 @@ permissions:
 
 env:
   PREVIEW_TAG: release-preview
-  RELEASE_BRANCH: release-please--branches--main
+  RELEASE_BRANCH: release-please--branches--main--components--overwatch
 
 jobs:
   release-please:
