@@ -1,0 +1,13 @@
+{
+  "tag_name": "v0.23.0",
+  "name": "Overwatch 0.23.0",
+  "body": "### Features\n\n* faster shelf scrolling",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-14T18:02:11Z",
+  "assets": [
+    {"name": "overwatch-0.23.0.apk", "size": 31457280, "browser_download_url": "https://github.com/Garulf/overwatch/releases/download/v0.23.0/overwatch-0.23.0.apk"},
+    {"name": "overwatch-0.23.0.dm", "size": 2097152, "browser_download_url": "https://github.com/Garulf/overwatch/releases/download/v0.23.0/overwatch-0.23.0.dm"},
+    {"name": "SHA256SUMS", "size": 180, "browser_download_url": "https://github.com/Garulf/overwatch/releases/download/v0.23.0/SHA256SUMS"}
+  ]
+}
