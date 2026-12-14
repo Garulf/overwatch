@@ -14,6 +14,8 @@ import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import com.garulf.overwatch.web.PhoneAccess
+import com.garulf.overwatch.web.pairing.PhonePairings
 import com.garulf.overwatch.apps.AppArtFetcher
 import com.garulf.overwatch.apps.AppArtKeyer
 import com.garulf.overwatch.apps.AppRepository
@@ -207,6 +209,7 @@ private val Context.plexStateDataStore by preferencesDataStore(name = "plex_stat
 private val Context.gameStreamPairingDataStore by preferencesDataStore(name = "gamestream_pairing", corruptionHandler = resetOnCorruption())
 private val Context.profileSessionDataStore by preferencesDataStore(name = "profile_session", corruptionHandler = resetOnCorruption())
 private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache", corruptionHandler = resetOnCorruption())
+private val Context.phoneAccessDataStore by preferencesDataStore(name = "phone_access", corruptionHandler = resetOnCorruption())
 
 private val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
 
@@ -215,6 +218,7 @@ private const val IMAGE_DISK_CACHE_BYTES = 128L * 1024 * 1024
 
 class AppContainer(val context: Context) {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val appScope: CoroutineScope get() = applicationScope
 
     val appRepository = AppRepository(
         source = PackageManagerAppSource(context),
@@ -638,6 +642,10 @@ class AppContainer(val context: Context) {
     val pairingStore by lazy {
         PairingStore(context.gameStreamPairingDataStore, create = { newClientIdentity(System.currentTimeMillis()) })
     }
+
+    val phonePairings by lazy { PhonePairings(context.phoneAccessDataStore, SecureRandom(), System::currentTimeMillis) }
+
+    internal val phoneAccess by lazy { PhoneAccess(this) }
 
     val gameStreamApi: GameStreamApi by lazy { GameStreamClient(httpClient = { gameStreamHttp }, store = pairingStore) }
 

@@ -1,0 +1,25 @@
+package com.garulf.overwatch.web.registry
+
+private const val TV_NAVIGATION = "TV navigation"
+private const val SHARE_SCREEN = "Share over network is a TV screen"
+private const val PAGE_SHOWS_RESULTS = "the page shows its own results"
+
+val TV_ONLY_ACTIONS: Map<String, String> = mapOf(
+    "openMenu" to TV_NAVIGATION,
+    "profiles.openAddOnStart" to TV_NAVIGATION,
+    "profiles.returnToPicker" to TV_NAVIGATION,
+    "profiles.active" to "the page uses Editing for",
+    "profiles.checkPin" to "owner unlock uses PinGate directly",
+    "profiles.androidUsers" to "creates Android users and restarts the UI on the TV",
+    "backup.showMessage" to PAGE_SHOWS_RESULTS,
+    "backup.copy.showMessage" to PAGE_SHOWS_RESULTS,
+    "youtube.share" to SHARE_SCREEN,
+    "backup.share" to SHARE_SCREEN,
+)
+
+val TV_ONLY_ROWS: Map<String, String> = mapOf(
+    "device.remoteBattery" to "runtime permission prompt on the TV",
+    "statusReceiver.connectionDetails" to "shows the receiver token",
+)
+
+val TV_ONLY: Map<String, String> = TV_ONLY_ACTIONS + TV_ONLY_ROWS

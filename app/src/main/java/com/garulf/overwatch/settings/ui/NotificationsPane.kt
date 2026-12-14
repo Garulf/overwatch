@@ -20,7 +20,7 @@ data class NotificationActions(
     }
 }
 
-private val familyRows = listOf(
+internal val familyRows = listOf(
     NoticeFamily.SYSTEM to "Other apps",
     NoticeFamily.APPS to "App installs and updates",
     NoticeFamily.GAME_HOST to "Game PC status",

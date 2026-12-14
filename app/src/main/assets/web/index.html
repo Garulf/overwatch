@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0e141b">
+<meta name="referrer" content="no-referrer">
+<title>Overwatch settings</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="offline" class="offline" role="status" hidden></div>
+
+<section id="pairing" class="pairing" hidden>
+  <div class="pairing-card">
+    <h1>Overwatch settings</h1>
+    <p class="muted">On the TV, open Settings, then Device, then Phone access. Type the 6-digit code here.</p>
+    <form id="pair-form" autocomplete="off">
+      <label for="pair-code" class="field-label">Pairing code</label>
+      <input id="pair-code" class="code-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="000000" aria-describedby="pair-message">
+      <button id="pair-submit" class="btn primary" type="submit">Pair this phone</button>
+      <p id="pair-message" class="message" role="status"></p>
+    </form>
+  </div>
+</section>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="top-inner">
+      <div class="top-line">
+        <h1 id="tv-name">Overwatch</h1>
+        <button id="lock-button" class="lock" type="button" hidden></button>
+      </div>
+      <label class="editing" for="editing-for">
+        <span>Editing for</span>
+        <select id="editing-for"></select>
+      </label>
+    </div>
+  </header>
+  <main id="categories"></main>
+</div>
+
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-backdrop" id="sheet-backdrop"></div>
+  <form id="pin-form" class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="pin-title" autocomplete="off">
+    <h2 id="pin-title">Enter the owner PIN</h2>
+    <p class="muted">Unlocks the owner settings on this phone until it sits idle for 10 minutes.</p>
+    <input id="pin-input" class="code-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" aria-label="Owner PIN" aria-describedby="pin-message">
+    <p id="pin-message" class="message" role="status"></p>
+    <div class="sheet-actions">
+      <button id="pin-cancel" class="btn" type="button">Cancel</button>
+      <button id="pin-submit" class="btn primary" type="submit">Unlock</button>
+    </div>
+  </form>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/app.js" defer></script>
+</body>
+</html>
