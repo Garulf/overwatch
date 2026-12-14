@@ -40,7 +40,13 @@ class TopBarBadgeTest {
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
     }
 
-    private fun render(badgeCount: Int, remote: RemoteStatus? = null, onRemote: () -> Unit = {}) = compose.setContent {
+    private fun render(
+        badgeCount: Int,
+        remote: RemoteStatus? = null,
+        updatePending: Boolean = false,
+        onUpdate: () -> Unit = {},
+        onRemote: () -> Unit = {},
+    ) = compose.setContent {
         TopBar(
             weather = WeatherState(null, null, TemperatureUnit.CELSIUS),
             network = NetworkKind.WIFI,
@@ -58,6 +64,8 @@ class TopBarBadgeTest {
             badgeCount = badgeCount,
             remote = remote,
             onRemote = onRemote,
+            updatePending = updatePending,
+            onUpdate = onUpdate,
         )
     }
 
@@ -126,5 +134,22 @@ class TopBarBadgeTest {
         bell.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Focused))
         compose.runOnIdle { bellFocus.requestFocus() }
         bell.assertIsFocused()
+    }
+
+    @Test
+    fun badgeOnlyWhenPending() {
+        render(0)
+        compose.onNodeWithContentDescription("Update Available").assertDoesNotExist()
+    }
+
+    @Test
+    fun badgeOpensSystemSettings() {
+        var opens = 0
+        render(0, updatePending = true, onUpdate = { opens++ })
+        compose.runOnIdle { bellFocus.requestFocus() }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        compose.onNodeWithContentDescription("Update Available").assertIsFocused()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.runOnIdle { assertEquals(1, opens) }
     }
 }

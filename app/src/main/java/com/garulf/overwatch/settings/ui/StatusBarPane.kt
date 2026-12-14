@@ -68,7 +68,13 @@ internal fun StatusBarPane(actions: SettingsActions) {
         Column(Modifier.background(Brush.horizontalGradient(listOf(Color(0xff152738), Color(0xff986346), Color(0xff427699))))) {
             StatusStrip(
                 config, sample, VisibleItems(sample.mapTo(mutableSetOf()) { it.id }, SystemItem.entries.toSet()),
-                SystemReadings(NetworkKind.WIFI, unread = 3, remote = RemoteStatus(connected = true, batteryPercent = 80), profile = profile),
+                SystemReadings(
+                    NetworkKind.WIFI,
+                    unread = 3,
+                    remote = RemoteStatus(connected = true, batteryPercent = 80),
+                    profile = profile,
+                    updatePending = true,
+                ),
             )
         }
     }

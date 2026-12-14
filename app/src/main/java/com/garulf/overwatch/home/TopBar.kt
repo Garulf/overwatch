@@ -59,6 +59,8 @@ import com.garulf.overwatch.weather.weatherKind
 import java.time.Instant
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import com.garulf.overwatch.update.ui.UPDATE_AVAILABLE
+import com.garulf.overwatch.update.ui.UpdateBadgeIcon
 
 val TOP_BAR_HEIGHT = 30.dp
 const val TOP_BAR_TAG = "top-bar"
@@ -70,6 +72,7 @@ internal val OVERSCAN_END_INSET = 12.dp
 private val GLYPH_SIZE = 18.dp
 private val BELL_SIZE = 13.5.dp
 private val NETWORK_SIZE = 13.5.dp
+private val UPDATE_SIZE = 15.dp
 private val AVATAR_SIZE = 24.dp
 private const val BACKDROP_MS = 200
 private val BackdropColor = Color.Black.copy(alpha = 0.5f)
@@ -98,6 +101,8 @@ fun TopBar(
     remote: RemoteStatus? = null,
     remoteFocus: FocusRequester = remember { FocusRequester() },
     onRemote: () -> Unit = {},
+    updatePending: Boolean = false,
+    onUpdate: () -> Unit = {},
 ) {
     val down = Modifier.focusProperties {
         this.down = downFocus
@@ -129,6 +134,7 @@ fun TopBar(
                 RemoteIndicator(remote, focused)
             }
         }
+        if (updatePending) TopBarItem(onClick = onUpdate, modifier = down) { focused -> UpdateGlyph(focused) }
         TopBarItem(onClick = onNotifications, modifier = down.focusRequester(notificationsFocus)) { focused ->
             BellGlyph(badgeCount, focused)
         }
@@ -152,6 +158,11 @@ internal fun BellGlyph(count: Int, focused: Boolean) {
         Glyph(bellIcon, focused, bellDescription(count), BELL_SIZE)
         if (count > 0) NoticeBadge(count, Modifier.align(Alignment.TopEnd))
     }
+}
+
+@Composable
+internal fun UpdateGlyph(focused: Boolean) {
+    UpdateBadgeIcon(contentColor(focused), Modifier.size(UPDATE_SIZE), UPDATE_AVAILABLE)
 }
 
 @Composable

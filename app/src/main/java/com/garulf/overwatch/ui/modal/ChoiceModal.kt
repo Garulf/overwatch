@@ -71,6 +71,7 @@ fun <T> ChoiceModal(
     }
     BackHandler { settle(Choice.Dismiss) }
     ModalSound()
+    RegisterModal()
     FooterScreenHints(ChoiceFooterHints, FooterLevel.Modal)
 
     val shown = groups.filter { it.isNotEmpty() }.map { group -> group.map { Choice.Value(it.value) to it } }

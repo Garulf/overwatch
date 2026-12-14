@@ -51,6 +51,7 @@ import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.home.rememberMinuteTick
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.weather.WeatherState
+import com.garulf.overwatch.home.UpdateGlyph
 
 data class SystemReadings(
     val network: NetworkKind,
@@ -58,6 +59,7 @@ data class SystemReadings(
     val unread: Int = 0,
     val remote: RemoteStatus? = null,
     val profile: Profile? = null,
+    val updatePending: Boolean = false,
 )
 
 @Composable
@@ -87,6 +89,7 @@ internal fun StatusStrip(
                 when (item) {
                     SystemItem.SEARCH -> TopBarSlot(shown) { SearchGlyph(focused = false) }
                     SystemItem.REMOTE -> TopBarSlot(shown) { readings.remote?.let { RemoteIndicator(it, focused = false) } }
+                    SystemItem.UPDATE -> TopBarSlot(shown) { UpdateGlyph(focused = false) }
                     SystemItem.NOTIFICATIONS -> TopBarSlot(shown) { BellGlyph(readings.unread, focused = false) }
                     SystemItem.NETWORK -> TopBarSlot(shown) { NetworkGlyph(readings.network) }
                     SystemItem.WEATHER -> TopBarSlot(shown) { current?.let { WeatherReading(it, focused = false) } }
@@ -106,6 +109,7 @@ private fun StatusSettings.canShow(item: SystemItem, readings: SystemReadings): 
     item == SystemItem.WEATHER -> readings.weather?.forecast != null
     item == SystemItem.REMOTE -> readings.remote != null
     item == SystemItem.PROFILE -> readings.profile != null
+    item == SystemItem.UPDATE -> readings.updatePending
     else -> true
 }
 

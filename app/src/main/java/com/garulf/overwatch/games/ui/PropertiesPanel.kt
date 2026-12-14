@@ -50,6 +50,7 @@ import com.garulf.overwatch.ui.modal.RowFocusFill
 import com.garulf.overwatch.ui.modal.RowFocusText
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.modal.RegisterModal
 
 private val PanelFill = Color(0xFF1F252C)
 private val LABEL_WIDTH = 150.dp
@@ -67,6 +68,7 @@ fun PropertiesPanel(
     val closeFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { closeFocus.requestFocusIfAttached() }
     BackHandler(onBack = onClose)
+    RegisterModal()
 
     Box(modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
         Column(

@@ -122,6 +122,8 @@ fun HomeScreen(
     onShelfReady: () -> Unit = {},
     noticeCount: Int = 0,
     remote: RemoteStatus? = null,
+    updatePending: Boolean = false,
+    onUpdate: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val networkKind by network.collectAsStateWithLifecycle()
@@ -356,6 +358,8 @@ fun HomeScreen(
                 },
                 onWeather = { openFromTopBar(weatherFocus, ShellEvent.OpenQuickAccess(QuickTab.WEATHER)) },
                 badgeCount = noticeCount,
+                updatePending = updatePending,
+                onUpdate = onUpdate,
                 profile = profile,
                 profileFocus = profileFocus,
                 onProfiles = {

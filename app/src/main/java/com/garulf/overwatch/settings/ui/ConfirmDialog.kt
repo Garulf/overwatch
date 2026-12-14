@@ -12,13 +12,14 @@ internal fun ConfirmDialog(
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
     role: DialogRole = DialogRole.DESTRUCTIVE,
+    cancelLabel: String = "Cancel",
 ) {
     SettingsDialog(
         title = title,
         onDismiss = onCancel,
         buttons = { first ->
             DialogButton(confirmLabel, onConfirm, Modifier.focusRequester(first), role)
-            DialogButton("Cancel", onCancel)
+            DialogButton(cancelLabel, onCancel)
         },
     ) {
         DialogText(prompt, last = true)

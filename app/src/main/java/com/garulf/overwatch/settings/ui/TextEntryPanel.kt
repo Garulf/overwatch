@@ -42,6 +42,7 @@ import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.modal.RegisterModal
 
 private val EditHint = FooterHint.ok("Edit")
 
@@ -64,6 +65,7 @@ internal fun TextEntryPanel(
     val focusManager = LocalFocusManager.current
 
     BackHandler(onBack = onClose)
+    RegisterModal()
     LaunchedEffect(Unit) {
         withFrameNanos {}
         fieldFocus.requestFocusIfAttached()

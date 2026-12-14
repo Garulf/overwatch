@@ -53,6 +53,7 @@ import com.garulf.overwatch.ui.focusFlash
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamFocusEasing
+import com.garulf.overwatch.update.ui.UpdateBadgeIcon
 
 val SIDE_MENU_WIDTH = 180.dp
 private val RowHeight = 36.dp
@@ -73,6 +74,7 @@ fun SideMenu(
     onChoose: (MenuItem) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    settingsBadge: Boolean = false,
 ) {
     val initialFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { initialFocus.requestFocusIfAttached() }
@@ -99,6 +101,7 @@ fun SideMenu(
             MenuRow(
                 item = item,
                 current = item == current,
+                badged = settingsBadge && item == MenuItem.SETTINGS,
                 onClick = { onChoose(item) },
                 modifier = Modifier
                     .then(if (item == current) Modifier.focusRequester(initialFocus) else Modifier)
@@ -136,7 +139,7 @@ internal fun menuRowLook(focused: Boolean, current: Boolean): MenuRowLook = when
 }
 
 @Composable
-private fun MenuRow(item: MenuItem, current: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun MenuRow(item: MenuItem, current: Boolean, badged: Boolean, onClick: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val look = menuRowLook(focused, current)
     val scale by animateFloatAsState(
@@ -160,10 +163,16 @@ private fun MenuRow(item: MenuItem, current: Boolean, onClick: () -> Unit, modif
             .padding(start = 18.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(item.icon, contentDescription = null, modifier = Modifier.size(IconSize), colorFilter = ColorFilter.tint(look.content))
+        MenuIcon(item, badged, look.content)
         Spacer(Modifier.width(12.dp))
         Text(text = item.label, color = look.content, fontSize = 13.5.sp, maxLines = 1)
     }
+}
+
+@Composable
+private fun MenuIcon(item: MenuItem, badged: Boolean, tint: Color) {
+    val size = Modifier.size(IconSize)
+    if (badged) UpdateBadgeIcon(tint, size) else Image(item.icon, contentDescription = null, modifier = size, colorFilter = ColorFilter.tint(tint))
 }
 
 private fun Modifier.currentPageBar(): Modifier = drawBehind {
