@@ -117,9 +117,10 @@ internal fun SettingsDialog(
     title: String,
     onDismiss: () -> Unit,
     buttons: @Composable RowScope.(first: FocusRequester) -> Unit,
+    footerHints: List<FooterHint> = DialogFooterHints,
     body: @Composable ColumnScope.() -> Unit,
 ) {
-    SettingsDialogFrame(title, onDismiss) {
+    SettingsDialogFrame(title, onDismiss, footerHints) {
         val first = remember { FocusRequester() }
         LaunchedEffect(Unit) { first.requestFocusIfAttached() }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = body)

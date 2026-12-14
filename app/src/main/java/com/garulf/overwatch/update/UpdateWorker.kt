@@ -15,10 +15,13 @@ import androidx.work.WorkerParameters
 import com.garulf.overwatch.OverwatchApp
 import java.util.concurrent.TimeUnit
 
+private const val GATE_ONLY = "gate_only"
+private const val MANUAL = "manual"
+
 class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val updates = (applicationContext as OverwatchApp).container.updates
-        if (inputData.getBoolean(GATE_ONLY, false)) updates.retryWaitingBuild() else updates.check(manual = false)
+        runUpdateWork(inputData, check = { updates.check(it) }, retryWaitingBuild = { updates.retryWaitingBuild() })
         return Result.success()
     }
 
@@ -28,7 +31,6 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         const val GATE_NAME = "overwatch-update-gate"
         const val CHECK_INTERVAL_HOURS = 6L
         const val GATE_RETRY_MINUTES = 15L
-        private const val GATE_ONLY = "gate_only"
 
         private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
@@ -41,11 +43,15 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 .enqueueUniquePeriodicWork(PERIODIC_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
         }
 
-        fun checkNow(context: Context) {
+        fun checkNow(context: Context, manual: Boolean) {
             if (!isSystemUser(context)) return
-            val request = OneTimeWorkRequestBuilder<UpdateWorker>().setConstraints(online).build()
-            WorkManager.getInstance(context).enqueueUniqueWork(NOW_NAME, ExistingWorkPolicy.KEEP, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(NOW_NAME, ExistingWorkPolicy.KEEP, checkNowRequest(manual))
         }
+
+        internal fun checkNowRequest(manual: Boolean) = OneTimeWorkRequestBuilder<UpdateWorker>()
+            .setConstraints(online)
+            .setInputData(Data.Builder().putBoolean(MANUAL, manual).build())
+            .build()
 
         fun retryGateLater(context: Context) {
             if (!isSystemUser(context)) return
@@ -56,6 +62,14 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             WorkManager.getInstance(context).enqueueUniqueWork(GATE_NAME, ExistingWorkPolicy.REPLACE, request)
         }
     }
+}
+
+internal suspend fun runUpdateWork(
+    input: Data,
+    check: suspend (manual: Boolean) -> Unit,
+    retryWaitingBuild: suspend () -> Unit,
+) {
+    if (input.getBoolean(GATE_ONLY, false)) retryWaitingBuild() else check(input.getBoolean(MANUAL, false))
 }
 
 fun isSystemUser(context: Context): Boolean =

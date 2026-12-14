@@ -3,6 +3,7 @@ package com.garulf.overwatch.settings.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import com.garulf.overwatch.ui.footer.FooterHint
 
 @Composable
 internal fun ConfirmDialog(
@@ -21,6 +22,7 @@ internal fun ConfirmDialog(
             DialogButton(confirmLabel, onConfirm, Modifier.focusRequester(first), role)
             DialogButton(cancelLabel, onCancel)
         },
+        footerHints = listOf(FooterHint.back(cancelLabel)),
     ) {
         DialogText(prompt, last = true)
     }

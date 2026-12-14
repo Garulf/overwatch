@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import com.garulf.overwatch.home.homeFooterHints
 import com.garulf.overwatch.profile.AccentColor
@@ -98,6 +99,18 @@ class ScreenFooterHintsTest {
         compose.onNodeWithText("CANCEL").assertExists()
         compose.onNodeWithText("SEARCH").assertDoesNotExist()
         compose.onAllNodesWithTag(FOOTER_TAG).assertCountEquals(1)
+    }
+
+    @Test
+    fun aConfirmDialogsFooterNamesItsCancelButton() {
+        compose.setContent {
+            WithFooter {
+                ConfirmDialog("Update Ready", "Restart?", "Restart Now", onConfirm = {}, onCancel = {}, cancelLabel = "Later")
+            }
+        }
+
+        compose.onAllNodesWithText("LATER").assertCountEquals(1)
+        compose.onNodeWithText("CANCEL").assertDoesNotExist()
     }
 
     @Test

@@ -7,6 +7,7 @@ import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Before
@@ -34,11 +35,27 @@ class UpdateWorkerTest {
     }
 
     @Test fun checkNowQueuesOneOffUniqueWork() {
-        UpdateWorker.checkNow(app)
-        UpdateWorker.checkNow(app)
+        UpdateWorker.checkNow(app, manual = true)
+        UpdateWorker.checkNow(app, manual = false)
         val info = infos("overwatch-update-now").single()
         assertEquals(NetworkType.CONNECTED, info.constraints.requiredNetworkType)
         assertEquals(null, info.periodicityInfo)
+    }
+
+    @Test fun checkNowCarriesWhetherAPersonAskedToTheCheck() = runTest {
+        val checks = mutableListOf<Boolean>()
+        val run: suspend (Boolean) -> Unit = { manual ->
+            runUpdateWork(
+                UpdateWorker.checkNowRequest(manual).workSpec.input,
+                check = { checks += it },
+                retryWaitingBuild = { error("no gate retry expected") },
+            )
+        }
+
+        run(true)
+        run(false)
+
+        assertEquals(listOf(true, false), checks)
     }
 
     @Test fun gateRetryWaitsFifteenMinutesAndReplacesThePreviousOne() {

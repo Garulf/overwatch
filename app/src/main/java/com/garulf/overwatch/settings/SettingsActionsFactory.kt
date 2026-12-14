@@ -158,13 +158,16 @@ fun AppContainer.settingsActions(
     )
 }
 
-internal fun AppContainer.updateActions(hooks: SettingsHooks): UpdateActions {
+internal fun AppContainer.updateActions(hooks: SettingsHooks): UpdateActions =
+    if (isSystemUser(context)) ownerUpdateActions(hooks) else UpdateActions.Unavailable
+
+private fun AppContainer.ownerUpdateActions(hooks: SettingsHooks): UpdateActions {
     val repository = updates
     return UpdateActions(
         state = repository.state,
         prefs = updatePrefs,
         installAccess = installAccess.granted,
-        checkNow = { UpdateWorker.checkNow(context) },
+        checkNow = { UpdateWorker.checkNow(context, manual = true) },
         apply = { repository.apply(onTv = true) },
         applyFromPhone = { repository.apply(onTv = false) },
         restartNow = repository::restartNow,
@@ -174,7 +177,7 @@ internal fun AppContainer.updateActions(hooks: SettingsHooks): UpdateActions {
         autoRestart = repository.autoRestart,
         dismissError = repository::dismissError,
         openInstallAccess = { hooks.openSettings(installAccess.settingsIntent()) },
-        mainUser = isSystemUser(context),
+        mainUser = true,
     )
 }
 
