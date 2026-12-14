@@ -11,7 +11,7 @@ case "$2" in
   'bash -s -- build release.0123456789')
     cat >/dev/null
     cd "$FAKE_STATE/remote"
-    [[ -f app/src/main/assets/sfx/deck_ui_misc_10.ogg && ! -d .git && ! -f local.properties ]]
+    [[ ! -e app/src/main/assets/sfx && ! -d .git && ! -f local.properties ]]
     grep versionName app/build.gradle.kts >"$FAKE_STATE/version"
     echo android >app-release.apk
     echo profile >app-release.dm

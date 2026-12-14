@@ -26,8 +26,6 @@ enum class UiSound(val file: String, internal val rank: Int) {
     ;
 
     val isNavigation: Boolean get() = rank == NAVIGATION
-
-    val assetPath: String get() = "sfx/$file.ogg"
 }
 
 fun toggleSound(on: Boolean): UiSound = if (on) UiSound.TOGGLE_ON else UiSound.TOGGLE_OFF

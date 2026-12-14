@@ -25,7 +25,7 @@ A closed, unmerged PR ends the workflow. When the PR is merged, continue from a 
 
 ## Build and publish
 
-Run the release stage for a requested rollout. Use the machine holding the original TV signing key, authenticated `gh`, Android build tools, Git hooks, adb and SSH access to the builder. Set `pr` and `version` to the merged PR number and the next version. The private release includes the UI sounds.
+Run the release stage for a requested rollout. Use the machine holding the original TV signing key, authenticated `gh`, Android build tools, Git hooks, adb and SSH access to the builder. Set `pr` and `version` to the merged PR number and the next version.
 
 ```sh
 git switch main
@@ -35,11 +35,11 @@ scripts/ship.sh "$pr" "$version" --dry-run
 scripts/ship.sh "$pr" "$version" --wait-for-home 3600
 ```
 
-The dry run builds and verifies the current version. It makes no commit, tag, upload or TV install. The real command verifies the private repository, merged PR, local and remote main revisions, and TV inventory. It stops if another change reached main after the PR. Review that newer change before choosing a release target.
+The dry run builds and verifies the current version. It makes no commit, tag, upload or TV install. The real command verifies the merged PR, local and remote main revisions, and TV inventory. It stops if another change reached main after the PR. Review that newer change before choosing a release target.
 
 `scripts/release.sh --albedo` checks availability before bumping the version and again under a build lock. Game Mode on, running or queued ComfyUI jobs, or an active Moonshine session mean Albedo is busy. An ordinary desktop session and idle services are fine. Exit 75 means retry later, including when a required status cannot be read. Leave games, services and streams alone.
 
-The builder uses the `albedo` SSH alias, configurable with `OVERWATCH_BUILDER`. It needs Bash, tar, flock, jq, curl, the host's game-mode and systemd commands, JDK 21 and the Android SDK under `ANDROID_HOME` or `~/overwatch-build/android-sdk`. The offline Gradle cache must be populated. `OVERWATCH_SSH` can point to a runner accepting a host and remote command. Only the committed tree and the listed UI sounds go to a temporary build directory. The return archive contains the APK, baseline profile and checksums.
+The builder uses the `albedo` SSH alias, configurable with `OVERWATCH_BUILDER`. It needs Bash, tar, flock, jq, curl, the host's game-mode and systemd commands, JDK 21 and the Android SDK under `ANDROID_HOME` or `~/overwatch-build/android-sdk`. The offline Gradle cache must be populated. `OVERWATCH_SSH` can point to a runner accepting a host and remote command. Only the committed tree goes to a temporary build directory. The return archive contains the APK, baseline profile and checksums.
 
 The signing machine verifies the transfer, signs locally, checks the pinned certificate, pushes the release commit and tag, and publishes the assets on GitHub. The keystore stays on that machine. Check `build/release-<version>.log` if the build fails. Retry the same command and version after a failed build or upload. After publication retry only deployment.
 

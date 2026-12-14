@@ -32,21 +32,10 @@ make_repo() {
   ORIGIN="$BATS_TEST_TMPDIR/origin.git"
   git init -q --bare -b main "$ORIGIN"
   git init -q -b main "$REPO"
-  mkdir -p "$REPO/app" "$REPO/scripts" "$REPO/app/src/main/assets/sfx"
+  mkdir -p "$REPO/app" "$REPO/scripts"
   cp "$real_root/app/build.gradle.kts" "$REPO/app/"
   # The tests expect 0.18.0 (code 21) whatever version the real file is at after a release.
   sed -i -e 's/^\( *versionCode = \).*/\121/' -e 's/^\( *versionName = \).*/\1"0.18.0"/' "$REPO/app/build.gradle.kts"
-  {
-    echo '#!/usr/bin/env bash'
-    sed -n '/^readonly SOUNDS=(/,/^)/p' "$real_root/scripts/fetch-steam-sounds.sh"
-    # shellcheck disable=SC2016
-    echo 'echo "fetch-sounds" >>"$FAKE_LOG"'
-    # shellcheck disable=SC2016
-    echo 'for s in "${SOUNDS[@]}"; do touch "$OVERWATCH_ROOT/app/src/main/assets/sfx/$s.ogg"; done'
-  } >"$REPO/scripts/fetch-steam-sounds.sh"
-  chmod +x "$REPO/scripts/fetch-steam-sounds.sh"
-  sed -n 's/^ *\(deck_ui_[a-z0-9_]*\)$/\1/p' "$REPO/scripts/fetch-steam-sounds.sh" |
-    while IFS= read -r sound; do touch "$REPO/app/src/main/assets/sfx/$sound.ogg"; done
   printf 'build/\napp/build/\napp/src/main/assets/sfx/\n' >"$REPO/.gitignore"
   git -C "$REPO" add -A
   git -C "$REPO" commit -q -m "feat: first"

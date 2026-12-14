@@ -31,7 +31,6 @@ done
 cd "$repo_root"
 repo="$(gh_repo)"
 [[ "$(git branch --show-current)" == main && -z "$(git status --porcelain)" ]] || fail "start on a clean main"
-[[ "$(gh repo view "$repo" --json visibility --jq .visibility)" == PRIVATE ]] || fail "releases require a private repository"
 info="$(gh pr view "$pr" --repo "$repo" --json state,baseRefName,mergeCommit --jq '[.state,.baseRefName,.mergeCommit.oid] | @tsv')"
 read -r state base merged <<<"$info"
 [[ "$state" == MERGED && "$base" == main && "$merged" =~ ^[a-f0-9]{40}$ ]] || fail "PR #$pr must be merged into main first"

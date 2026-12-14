@@ -33,11 +33,6 @@ work="$(mktemp -d)"
 trap cleanup EXIT
 mkdir "$work/src"
 git archive HEAD | tar -xf - -C "$work/src"
-sounds=app/src/main/assets/sfx
-mkdir -p "$work/src/$sounds"
-while read -r sound; do
-  cp "$sounds/$sound.ogg" "$work/src/$sounds/"
-done < <(sed -n 's/^ *\(deck_ui_[a-z0-9_]*\)$/\1/p' scripts/fetch-steam-sounds.sh)
 run="$(remote 'cd ~/overwatch-build && mktemp -d release.XXXXXXXXXX')"
 [[ "$run" =~ ^release\.[a-zA-Z0-9]{10}$ ]] || fail "unexpected scratch directory"
 tar -cf - -C "$work/src" . | remote "cd ~/overwatch-build/$run && tar -xf -"

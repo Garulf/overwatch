@@ -207,11 +207,11 @@ refute_released() {
   [ "$(cat "$FAKE_STATE/notes.md")" = "First tagged release." ]
 }
 
-@test "fetches sounds only when one is missing" {
+@test "refuses to build while Valve's sounds sit in the assets" {
+  mkdir -p "$REPO/app/src/main/assets/sfx"
+  touch "$REPO/app/src/main/assets/sfx/deck_ui_toast.ogg"
   run "$RELEASE" 0.19.0 --dry-run
-  refute_call fetch-sounds
-  rm "$REPO/app/src/main/assets/sfx/deck_ui_toast.ogg"
-  run "$RELEASE" 0.19.0 --dry-run
-  [ "$status" -eq 0 ]
-  grep -q fetch-sounds "$FAKE_LOG"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"app/src/main/assets/sfx"* ]]
+  refute_call '^gradlew '
 }

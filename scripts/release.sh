@@ -5,7 +5,7 @@
 set -euo pipefail
 
 readonly GRADLE_FILE="app/build.gradle.kts"
-readonly SOUNDS_DIR="app/src/main/assets/sfx"
+readonly LEGACY_SOUNDS_DIR="app/src/main/assets/sfx"
 readonly APK_OUT="app/build/outputs/apk/release/app-release.apk"
 readonly DM_OUT="app/build/outputs/apk/release/baselineProfiles/0/app-release.dm"
 # SHA-256 of the debug key that signed every build on the TVs. A build signed by
@@ -98,17 +98,9 @@ bump_version() {
   git commit -q -m "chore(release): $version"
 }
 
-ensure_sounds() {
-  local sounds sound
-  sounds="$(sed -n 's/^ *\(deck_ui_[a-z0-9_]*\)$/\1/p' scripts/fetch-steam-sounds.sh)"
-  [[ -n "$sounds" ]] || fail "could not read the sound list from scripts/fetch-steam-sounds.sh"
-  for sound in $sounds; do
-    if [[ ! -f "$SOUNDS_DIR/$sound.ogg" ]]; then
-      echo "Fetching Steam's UI sounds"
-      scripts/fetch-steam-sounds.sh
-      return
-    fi
-  done
+refuse_bundled_sounds() {
+  [[ ! -e "$LEGACY_SOUNDS_DIR" ]] ||
+    fail "delete $LEGACY_SOUNDS_DIR first: Valve's UI sounds must not ship in a public release, the TVs download them"
 }
 
 build() {
@@ -213,10 +205,10 @@ main() {
   cd "$repo_root"
   if release_already_committed "$version"; then resuming=1; fi
   check_ready "$version" "$resuming"
+  refuse_bundled_sounds
 
   if ((albedo)); then "$scripts/albedo-build.sh" --check; fi
   if [[ "$dry_run" == 0 && "$resuming" == 0 ]]; then bump_version "$version"; fi
-  ensure_sounds
   build "$version"
   verify_signer
 

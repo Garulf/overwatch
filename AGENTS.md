@@ -11,7 +11,6 @@ After merge, run the requested release from clean, updated main with `scripts/sh
 ## Build and test
 
 ```sh
-scripts/fetch-steam-sounds.sh        # once per checkout; the sounds stay out of git
 ./gradlew :app:assembleDebug
 ./gradlew :app:assembleRelease       # what goes on the TVs
 ./gradlew :app:testDebugUnitTest     # focused: --tests '*Name*'

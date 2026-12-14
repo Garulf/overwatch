@@ -13,10 +13,8 @@ setup() {
   printf 'den\nbedroom\n' >"$OVERWATCH_TVS_FILE"
 }
 
-@test "an open PR, unrelated tip or public repository never reaches the builder" {
+@test "an open PR or unrelated tip never reaches the builder" {
   FAKE_PR_STATE=OPEN run "$SHIP" 7 0.19.0
-  [ "$status" -eq 1 ]
-  FAKE_VISIBILITY=PUBLIC run "$SHIP" 7 0.19.0
   [ "$status" -eq 1 ]
   commit_in_repo "fix: unrelated"
   run "$SHIP" 7 0.19.0

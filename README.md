@@ -21,6 +21,8 @@ Overwatch needs Android TV 12 or later. Each release on the [Releases page](http
 
 From a checkout, `scripts/deploy.sh <tv-ip>` does all of step 2, for one TV or several.
 
+The UI sounds are Valve's, so they aren't in the APK. On first start each TV downloads Steam's sound package from Valve's update CDN, checks its SHA-256 and keeps the sounds it uses. Until then the launcher is silent, and it retries in the background while the TV is offline.
+
 ## Update
 
 ```sh
@@ -137,7 +139,6 @@ adb uninstall com.garulf.overwatch
 ## Build
 
 ```sh
-scripts/fetch-steam-sounds.sh             # Steam's UI sounds into app/src/main/assets/sfx/, kept out of git
 ./gradlew :app:assembleDebug
 ./gradlew :app:assembleRelease            # minified, signed with the debug key (see Signing key)
 ./gradlew :app:testDebugUnitTest          # unit tests
@@ -145,7 +146,7 @@ scripts/fetch-steam-sounds.sh             # Steam's UI sounds into app/src/main/
 bats scripts/test                         # tests for the release and deploy scripts
 ```
 
-A build without the sounds runs silently. The release build is signed with the same key as the debug build, so either one updates the other in place.
+The release build is signed with the same key as the debug build, so either one updates the other in place.
 
 ## Release
 
@@ -168,11 +169,11 @@ The release script performs these steps.
 
 - refuses unless you're on a clean `main` that isn't behind `origin/main`, the version is newer than the current one, and its tag doesn't exist yet
 - sets `versionName` and adds one to `versionCode` in `app/build.gradle.kts`, then commits `chore(release): <version>`
-- fetches the UI sounds if any are missing, builds the release, and checks that it's signed with the key on the TVs
+- refuses while an old `app/src/main/assets/sfx/` would put Valve's sounds in the APK, then builds the release and checks that it's signed with the key on the TVs
 - pushes `main` (the pre-push hook runs the tests) and the tag `v<version>`
 - uploads `overwatch-<version>.apk`, `overwatch-<version>.dm` and `SHA256SUMS`, with notes grouped from the commit subjects
 
-If a step fails, fix the cause and run the same command again. Finished steps are skipped. Release APKs contain Valve's UI sounds, so keep the repository and its releases private.
+If a step fails, fix the cause and run the same command again. Finished steps are skipped.
 
 ## Signing key
 
