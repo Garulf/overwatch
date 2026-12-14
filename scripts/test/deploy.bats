@@ -217,3 +217,44 @@ refute_touches_the_tv() {
   [ "$status" -eq 1 ]
   refute_call 'adb connect bedroom'
 }
+
+@test "allow-updates grants the app-op after install" {
+  run "$DEPLOY" --allow-updates tv
+  [ "$status" -eq 0 ]
+  grep -qx 'adb -s tv:5555 shell appops set --user 0 com.garulf.overwatch REQUEST_INSTALL_PACKAGES allow' "$FAKE_LOG"
+  [[ "$output" == *"deploy: tv:5555: updates can install without asking"* ]]
+  refute_touches_the_tv
+}
+
+@test "allow-updates is not run when the install failed" {
+  FAKE_INSTALL_FAIL=INSTALL_FAILED_INTERNAL_ERROR run "$DEPLOY" --allow-updates tv
+  [ "$status" -eq 1 ]
+  refute_call appops
+}
+
+@test "allow-updates is not run when Overwatch was on screen" {
+  FAKE_TOP=com.garulf.overwatch run "$DEPLOY" --allow-updates tv
+  [ "$status" -eq 1 ]
+  refute_call appops
+}
+
+@test "allow-updates works with --all and while asleep" {
+  printf 'den\nbedroom\n' >"$OVERWATCH_TVS_FILE"
+  FAKE_WAKE=Asleep run "$DEPLOY" --allow-updates --all
+  [ "$status" -eq 0 ]
+  grep -q 'adb -s den:5555 shell appops set' "$FAKE_LOG"
+  grep -q 'adb -s bedroom:5555 shell appops set' "$FAKE_LOG"
+  refute_call 'wakeup|keyevent'
+}
+
+@test "deploy does not grant install access without --allow-updates" {
+  run "$DEPLOY" tv
+  [ "$status" -eq 0 ]
+  refute_call appops
+}
+
+@test "usage lists --allow-updates" {
+  run "$DEPLOY"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--allow-updates"* ]]
+}
