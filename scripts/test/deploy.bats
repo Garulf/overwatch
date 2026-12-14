@@ -76,6 +76,13 @@ refute_touches_the_tv() {
   grep -q 'overwatch-0.20.0.apk' "$FAKE_LOG"
 }
 
+@test "--preview downloads the release-preview pre-release" {
+  FAKE_NEW_VERSION=0.20.0-rc.3 run "$DEPLOY" --preview tv
+  [ "$status" -eq 0 ]
+  grep -q 'gh release download release-preview ' "$FAKE_LOG"
+  grep -q 'overwatch-0.20.0-rc.3.apk' "$FAKE_LOG"
+}
+
 @test "downloads the latest release by default" {
   run "$DEPLOY" tv
   [ "$status" -eq 0 ]

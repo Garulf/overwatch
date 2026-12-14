@@ -1,9 +1,8 @@
 package com.garulf.overwatch.ui.sound
 
-import android.content.res.AssetManager
 import android.media.AudioAttributes
 import android.media.SoundPool
-import java.io.IOException
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 const val UI_SOUND_GAIN = 0.6f
@@ -57,7 +56,7 @@ class SoundBank(private val pool: SamplePool) : SoundPlayer {
     }
 }
 
-class AndroidSamplePool(private val assets: AssetManager) : SamplePool {
+class AndroidSamplePool(private val fileOf: (UiSound) -> File) : SamplePool {
     private val pool = SoundPool.Builder()
         .setMaxStreams(MAX_STREAMS)
         .setAudioAttributes(
@@ -68,11 +67,8 @@ class AndroidSamplePool(private val assets: AssetManager) : SamplePool {
         )
         .build()
 
-    override fun load(sound: UiSound): Int? = try {
-        assets.openFd(sound.assetPath).use { pool.load(it, NORMAL_PRIORITY) }
-    } catch (_: IOException) {
-        null
-    }
+    override fun load(sound: UiSound): Int? =
+        fileOf(sound).takeIf { it.isFile }?.let { pool.load(it.path, NORMAL_PRIORITY) }
 
     override fun play(id: Int, gain: Float) {
         pool.play(id, gain, gain, NORMAL_PRIORITY, NO_LOOP, NORMAL_RATE)

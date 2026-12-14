@@ -158,6 +158,7 @@ import com.garulf.overwatch.youtube.play.AndroidVideoStarter
 import com.garulf.overwatch.youtube.play.VideoLauncher
 import com.garulf.overwatch.ui.sound.AndroidSamplePool
 import com.garulf.overwatch.ui.sound.SoundBank
+import com.garulf.overwatch.ui.sound.SoundInstaller
 import com.garulf.overwatch.ui.sound.SoundSettings
 import com.garulf.overwatch.ui.sound.UiSounds
 import com.garulf.overwatch.ui.sound.afterChoreographerFrames
@@ -232,7 +233,9 @@ class AppContainer(val context: Context) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private val soundBank by lazy { SoundBank(AndroidSamplePool(context.assets)) }
+    private val soundInstaller by lazy { SoundInstaller(httpClient, File(context.filesDir, "sfx")) }
+
+    private val soundBank by lazy { SoundBank(AndroidSamplePool(soundInstaller::file)) }
 
     private val soundSettings: StateFlow<SoundSettings> by lazy {
         settingsStore.settings.map { SoundSettings(it.uiSounds, it.navigationSounds) }.readSoundSettings(applicationScope)
@@ -241,7 +244,10 @@ class AppContainer(val context: Context) {
     val uiSounds: UiSounds by lazy { UiSounds(soundBank, { soundSettings.value }, ::afterChoreographerFrames) }
 
     fun loadUiSounds() {
-        applicationScope.launch(Dispatchers.IO) { soundBank.loadAll() }
+        applicationScope.launch(Dispatchers.IO) {
+            soundInstaller.installEventually()
+            soundBank.loadAll()
+        }
     }
 
     private val launchSounds = LaunchSounds(

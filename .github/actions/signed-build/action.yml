@@ -1,0 +1,25 @@
+name: Signed build setup
+description: JDK, Gradle and the TV signing key where Gradle's debug signing config looks for it.
+
+inputs:
+  keystore:
+    description: The TV signing keystore, base64 encoded
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: "21"
+    - uses: gradle/actions/setup-gradle@v6
+    - name: Restore the TV signing key
+      shell: bash
+      env:
+        KEYSTORE_BASE64: ${{ inputs.keystore }}
+      run: |
+        [[ -n "$KEYSTORE_BASE64" ]] || { echo "::error::the release environment has no TV_SIGNING_KEYSTORE secret"; exit 1; }
+        mkdir -p "$RUNNER_TEMP/android"
+        base64 -d <<<"$KEYSTORE_BASE64" >"$RUNNER_TEMP/android/debug.keystore"
+        echo "ANDROID_USER_HOME=$RUNNER_TEMP/android" >>"$GITHUB_ENV"

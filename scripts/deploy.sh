@@ -15,10 +15,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/tvs.sh"
 
 usage() {
   cat >&2 <<'EOF'
-usage: scripts/deploy.sh [--release <tag> | --local] [--force | --wait-for-home <seconds>] (--all | <tv>[:port]...)
+usage: scripts/deploy.sh [--release <tag> | --preview | --local] [--force | --wait-for-home <seconds>] (--all | <tv>[:port]...)
 
   (default)        install the latest GitHub release
   --release <tag>  install that release, e.g. v0.19.0 or 0.19.0
+  --preview        install the release-preview pre-release built from the open release PR
   --local          install app/build/outputs/apk/release from this checkout
   --all            read the TV list from the local Overwatch inventory
   --force          install even if Overwatch is on screen
@@ -32,7 +33,11 @@ EOF
 fetch_release() {
   local tag="$1" dir="$2"
   local args=(release download)
-  [[ -z "$tag" ]] || args+=("v${tag#v}")
+  if [[ "$tag" == release-preview ]]; then
+    args+=("$tag")
+  elif [[ -n "$tag" ]]; then
+    args+=("v${tag#v}")
+  fi
   gh "${args[@]}" --repo "$(gh_repo)" --dir "$dir" \
     --pattern 'overwatch-*.apk' --pattern 'overwatch-*.dm' --pattern SHA256SUMS ||
     fail "could not download ${tag:-the latest release}"
@@ -40,6 +45,8 @@ fetch_release() {
     fail "checksum mismatch in the downloaded release"
   apk="$(echo "$dir"/overwatch-*.apk)"
   dm="$(echo "$dir"/overwatch-*.dm)"
+  expected="$(basename "$apk" .apk)"
+  expected="${expected#overwatch-}"
 }
 
 use_local_build() {
@@ -146,8 +153,8 @@ install_on() {
   fi
   installed="$(installed_version "$tv")"
   echo "$tv: Overwatch ${old:-not installed} -> ${installed:-unknown}"
-  if [[ -n "$tag" && "$installed" != "${tag#v}" ]]; then
-    echo "$tv: could not verify installed version ${tag#v}" >&2
+  if [[ -n "$tag" && "$installed" != "$expected" ]]; then
+    echo "$tv: could not verify installed version $expected" >&2
     return 1
   fi
 }
@@ -161,6 +168,11 @@ main() {
         [[ $# -ge 2 && "$source" == latest ]] || usage
         source=release tag="$2"
         shift 2
+        ;;
+      --preview)
+        [[ "$source" == latest ]] || usage
+        source=release tag=release-preview
+        shift
         ;;
       --local)
         [[ "$source" == latest ]] || usage
@@ -185,7 +197,7 @@ main() {
   fi
   ((${#tvs[@]})) || usage
 
-  apk="" dm=""
+  apk="" dm="" expected=""
   if [[ "$source" == local ]]; then
     use_local_build
   else
