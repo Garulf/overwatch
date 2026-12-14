@@ -3,12 +3,15 @@ package com.garulf.overwatch.profile
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.PersistableBundle
 import android.os.UserHandle
 import android.os.UserManager
 import android.provider.Settings
 import android.util.Log
 import android.view.inputmethod.InputMethodManager
+import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
+import com.garulf.overwatch.plex.play.PLEX_PACKAGE
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -25,6 +28,11 @@ internal const val MANAGED_ACCENT = "profileAccent"
 
 private const val REMOTE_BRIDGE = "com.google.android.tv.remote.service/.ImeBridgeService"
 private const val GBOARD = "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME"
+
+private const val JELLYFIN_PACKAGE = "org.jellyfin.androidtv"
+private val SHARED_APPS = listOf(PLEX_PACKAGE, JELLYFIN_PACKAGE, MOONLIGHT_PACKAGE)
+
+internal fun sharedAppsMissing(installed: (String) -> Boolean) = SHARED_APPS.filterNot(installed)
 
 internal fun tvKeyboardFor(selected: String?, enabled: () -> List<String>): String? {
     if (selected != REMOTE_BRIDGE) return null
@@ -59,6 +67,25 @@ class ManagedUsers(private val context: Context) {
         } catch (e: RuntimeException) {
             Log.w("ManagedUsers", "Could not restore the TV keyboard", e)
         }
+    }
+
+    // Apps installed by the user exist only for the user that installed them; affiliated users copy them in.
+    fun installSharedApps() {
+        if (!(primary || secondary) || !users.isUserUnlocked || !policy.isAffiliatedUser) return
+        for (pkg in sharedAppsMissing(::installedHere)) {
+            try {
+                if (!policy.installExistingPackage(admin, pkg)) Log.i("ManagedUsers", "$pkg is not on this TV")
+            } catch (e: RuntimeException) {
+                Log.w("ManagedUsers", "Could not install $pkg for this user", e)
+            }
+        }
+    }
+
+    private fun installedHere(pkg: String) = try {
+        context.packageManager.getPackageInfo(pkg, 0)
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
     }
 
     private fun requirePrimary() {

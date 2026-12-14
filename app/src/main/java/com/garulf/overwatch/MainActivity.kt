@@ -250,7 +250,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         container.phoneAccess.appInFront = true
-        lifecycleScope.launch(Dispatchers.IO) { container.managedUsers.restoreTvKeyboard() }
+        lifecycleScope.launch(Dispatchers.IO) {
+            container.managedUsers.restoreTvKeyboard()
+            container.managedUsers.installSharedApps()
+        }
         container.notificationAccess.refresh()
         container.statusRuntime.refreshAccess()
     }
