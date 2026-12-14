@@ -1324,7 +1324,9 @@ async function copyText(text) {
   } catch (_) {
     /* fall through to the old way */
   }
-  const area = h("textarea", { readonly: true, style: "position:fixed;opacity:0" }, text);
+  const area = h("textarea", { readonly: true }, text);
+  area.style.position = "fixed";
+  area.style.opacity = "0";
   document.body.append(area);
   area.select();
   let copied = false;

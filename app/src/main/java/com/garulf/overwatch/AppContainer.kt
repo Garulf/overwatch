@@ -14,6 +14,7 @@ import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import com.garulf.overwatch.web.PhoneAccess
 import com.garulf.overwatch.web.pairing.PhonePairings
 import com.garulf.overwatch.apps.AppArtFetcher
 import com.garulf.overwatch.apps.AppArtKeyer
@@ -643,6 +644,8 @@ class AppContainer(val context: Context) {
     }
 
     val phonePairings by lazy { PhonePairings(context.phoneAccessDataStore, SecureRandom(), System::currentTimeMillis) }
+
+    internal val phoneAccess by lazy { PhoneAccess(this) }
 
     val gameStreamApi: GameStreamApi by lazy { GameStreamClient(httpClient = { gameStreamHttp }, store = pairingStore) }
 

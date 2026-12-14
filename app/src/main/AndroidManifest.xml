@@ -137,6 +137,15 @@
         </service>
 
         <service
+            android:name=".web.WebControlService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Lets the owner change this launcher's settings from a phone on the home network" />
+        </service>
+
+        <service
             android:name=".notify.OverwatchNotificationListener"
             android:exported="true"
             android:label="@string/app_name"

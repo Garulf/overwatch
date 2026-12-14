@@ -58,6 +58,9 @@ import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.SettingsHooks
+import com.garulf.overwatch.settings.ui.LocalPhoneAccess
+import com.garulf.overwatch.settings.ui.PhoneAccessControls
+import com.garulf.overwatch.web.WebControl
 import com.garulf.overwatch.settings.settingsActions
 import com.garulf.overwatch.settings.hiddenApps
 import com.garulf.overwatch.ui.LauncherDisplay
@@ -173,6 +176,7 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(
                         LocalUiSounds provides container.uiSounds,
                         LocalStatusRuntime provides container.statusRuntime,
+                        LocalPhoneAccess provides phoneAccessControls,
                     ) {
                         Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) { Root() }
                     }
@@ -235,6 +239,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         container.statusRuntime.homeVisible.value = true
         pickerViewModel.checkWake()
+        WebControl.apply(this, container, container.phoneAccess.rowOpen.value)
     }
 
     override fun onStop() {
@@ -244,9 +249,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        container.phoneAccess.appInFront = true
         lifecycleScope.launch(Dispatchers.IO) { container.managedUsers.restoreTvKeyboard() }
         container.notificationAccess.refresh()
         container.statusRuntime.refreshAccess()
+    }
+
+    override fun onPause() {
+        container.phoneAccess.appInFront = false
+        super.onPause()
+    }
+
+    private val phoneAccessControls by lazy {
+        PhoneAccessControls(container.phonePairings, container.phoneAccess.address) { rowOpen ->
+            WebControl.apply(this, container, rowOpen)
+        }
     }
 
     private fun onProfileChanged() {
