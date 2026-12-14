@@ -6,7 +6,7 @@ Overwatch is a personal Android TV launcher in the style of SteamOS Big Picture,
 
 Follow [the release workflow](docs/release-workflow.md). Work on a feature branch, test, commit, push and open a PR with `gh`. Wait for the owner to merge. Merge on their behalf only when explicitly requested, checking the reviewed head SHA. Keep the checkout unchanged while push hooks run.
 
-After merge, run the requested release from clean, updated main with `scripts/ship.sh <pr-number> <version>`. It builds on Albedo when free, signs on the key holder, publishes and deploys that tag to the entire local TV inventory. Game Mode, ComfyUI work or Moonshine streaming mean busy. Retry later on exit 75. Do not stop those workloads.
+GitHub Actions runs the unit tests, script tests and pre-commit on every PR. release-please keeps a release PR open on `main`. Merging it is how the owner asks for a release: CI then builds, signs and publishes the APK, and you deploy that tag to the whole TV inventory from the home network with `scripts/deploy.sh --release <version> --all --wait-for-home 3600`.
 
 ## Build and test
 
@@ -45,7 +45,7 @@ The TVs are real TVs in use by a family:
 
 ## Releases
 
-Only cut a release when the owner asks for one. Let the release script bump the version once after merge. `scripts/ship.sh <pr-number> <version> --dry-run` checks the release build without publishing or installing it. The README's Release and Signing key sections describe the steps.
+Only the owner cuts a release, by merging the release-please PR. Never bump `versionName`, `version.txt` or `CHANGELOG.md` by hand; the commit type decides the next version. While that PR is open, the `release-preview` pre-release has its build, and `scripts/deploy.sh --preview <tv>` installs it. The README's Release and Signing key sections describe the steps.
 
 ## Conventions
 

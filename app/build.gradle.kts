@@ -6,6 +6,19 @@ plugins {
     alias(libs.plugins.androidx.baselineprofile)
 }
 
+val previewNumber: Int? = providers.gradleProperty("previewNumber").map(String::toInt).orNull
+
+// The TVs only install a higher versionCode. Stable a.b.c gets (a*10000 + b*100 + c)*1000;
+// preview N of a.b.c sits just below it and above every earlier stable version.
+fun versionCodeOf(version: String, preview: Int?): Int {
+    val (major, minor, patch) = version.split('.').map(String::toInt)
+    require(minor < 100 && patch < 100) { "versionCode has room for minor and patch up to 99, not $version" }
+    val stable = (major * 10_000 + minor * 100 + patch) * 1_000
+    if (preview == null) return stable
+    require(preview in 1..999) { "preview number $preview is outside 1..999" }
+    return stable - 1_000 + preview
+}
+
 android {
     namespace = "com.garulf.overwatch"
     compileSdk {
@@ -16,8 +29,9 @@ android {
         applicationId = "com.garulf.overwatch"
         minSdk = 31
         targetSdk = 35
-        versionCode = 26
-        versionName = "0.22.0"
+        versionName = "0.22.0" // x-release-please-version
+        versionCode = versionCodeOf(versionName!!, previewNumber)
+        previewNumber?.let { versionNameSuffix = "-rc.$it" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")

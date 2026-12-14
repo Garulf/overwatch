@@ -28,6 +28,7 @@ The UI sounds are Valve's, so they aren't in the APK. On first start each TV dow
 ```sh
 scripts/deploy.sh <tv-ip> [<tv-ip>...]        # the latest release
 scripts/deploy.sh --release v0.19.0 <tv-ip>   # a specific release
+scripts/deploy.sh --preview <tv-ip>           # the release PR's preview build
 scripts/deploy.sh --local <tv-ip>             # your own release build
 scripts/deploy.sh --release <tag> --all       # every TV in the inventory
 scripts/deploy.sh --release <tag> --all --wait-for-home 3600
@@ -150,34 +151,29 @@ The release build is signed with the same key as the debug build, so either one 
 
 ## Release
 
-Follow the [request, PR and release workflow](docs/release-workflow.md). After the owner merges the PR, a requested rollout builds on Albedo, signs on the machine holding the TV key, uploads with `gh` and deploys the exact tag to every TV.
+Releases come from [release-please](https://github.com/googleapis/release-please). Every push to `main` updates a release PR named `chore(release): <version>` that bumps `versionName` in `app/build.gradle.kts`, `version.txt` and `CHANGELOG.md` from the Conventional Commit types since the last tag. Merging that PR tags `v<version>` and creates the GitHub release, and the Release workflow then builds the APK and baseline profile, signs them with the TV key, checks the signer and attaches `overwatch-<version>.apk`, `overwatch-<version>.dm` and `SHA256SUMS`. GitHub Actions can't reach the TVs, so roll out from the home network with `scripts/deploy.sh --release <version> --all`.
+
+While a release PR is open, each update to it also refreshes one pre-release tagged `release-preview`, titled `Overwatch <version>-rc.<n> (preview)`. It installs over the last stable release, and the stable release installs over it. Try it on one TV before merging:
 
 ```sh
-scripts/albedo-build.sh --check
-scripts/ship.sh <pr-number> <version> --dry-run
-scripts/ship.sh <pr-number> <version> --wait-for-home 3600
+scripts/deploy.sh --preview <tv-ip>
 ```
 
-To build and publish separately, use the release script. Add `--albedo` for an idle remote builder. The default builds on the signing machine.
+`versionCode` follows from `versionName`: `a.b.c` gets `(a*10000 + b*100 + c)*1000`, and preview `n` of `a.b.c` gets 1000 less plus `n`. Never edit either by hand.
+
+`scripts/release.sh` is the build step the workflow runs. Run it by hand to retry a failed upload from a checkout of the tag:
 
 ```sh
-scripts/release.sh 0.19.0 --dry-run   # checks and build only
-scripts/release.sh 0.19.0
+scripts/release.sh 0.23.0             # build, check the signer and stage under build/release/0.23.0/
+scripts/release.sh 0.23.0 --upload    # also attach the assets to release v0.23.0
+scripts/release.sh 0.23.0 --preview 4 # build 0.23.0-rc.4
 ```
 
-The release script performs these steps.
-
-- refuses unless you're on a clean `main` that isn't behind `origin/main`, the version is newer than the current one, and its tag doesn't exist yet
-- sets `versionName` and adds one to `versionCode` in `app/build.gradle.kts`, then commits `chore(release): <version>`
-- refuses while an old `app/src/main/assets/sfx/` would put Valve's sounds in the APK, then builds the release and checks that it's signed with the key on the TVs
-- pushes `main` (the pre-push hook runs the tests) and the tag `v<version>`
-- uploads `overwatch-<version>.apk`, `overwatch-<version>.dm` and `SHA256SUMS`, with notes grouped from the commit subjects
-
-If a step fails, fix the cause and run the same command again. Finished steps are skipped.
+It refuses a version other than the checkout's, a missing keystore, and an old `app/src/main/assets/sfx/` that would put Valve's sounds in the APK.
 
 ## Signing key
 
-Published builds use the debug keystore on the signing machine, selected from `$XDG_CONFIG_HOME/.android/debug.keystore` when that file exists, otherwise `~/.android/debug.keystore` (`ANDROID_USER_HOME` overrides both). Back that file up. Android only updates an app with a build signed by the same key, so a build from another machine fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. The only way past that is uninstalling Overwatch, which deletes its settings, profiles and sign-ins, so export a backup first and import it afterwards. `release.sh` compares the APK's signer with the key's SHA-256 so a wrong key can't reach a release. If the key ever changes on purpose, set `SIGNER_SHA256` to the new one.
+Release builds are signed with the debug keystore that signed every build on the TVs. CI reads it from the `TV_SIGNING_KEYSTORE` secret (the base64-encoded keystore) in the `release` environment, which only `main` can use. On a machine, Gradle uses `$ANDROID_USER_HOME/debug.keystore`, then `$XDG_CONFIG_HOME/.android/debug.keystore`, then `~/.android/debug.keystore`. Keep an offline backup. Android only updates an app with a build signed by the same key, so a build signed by another key fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. The only way past that is uninstalling Overwatch, which deletes its settings, profiles and sign-ins, so export a backup first and import it afterwards. `release.sh` compares the APK's signer with the key's SHA-256 so a wrong key can't reach a release. If the key ever changes on purpose, set `SIGNER_SHA256` to the new one.
 
 ## Later
 

@@ -16,7 +16,7 @@ setup() {
   git -C "$outer" commit -q -m "feat: real"
   before="$(git -C "$outer" rev-parse HEAD)"
   run env GIT_DIR="$outer/.git" GIT_WORK_TREE="$outer" \
-    bats "$BATS_TEST_DIRNAME/release.bats" -f 'bumps both fields'
+    bats "$BATS_TEST_DIRNAME/release.bats" -f 'stages three assets'
   [ "$status" -eq 0 ]
   [ "$(git -C "$outer" rev-parse HEAD)" = "$before" ]
 }

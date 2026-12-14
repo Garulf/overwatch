@@ -34,8 +34,8 @@ make_repo() {
   git init -q -b main "$REPO"
   mkdir -p "$REPO/app" "$REPO/scripts"
   cp "$real_root/app/build.gradle.kts" "$REPO/app/"
-  # The tests expect 0.18.0 (code 21) whatever version the real file is at after a release.
-  sed -i -e 's/^\( *versionCode = \).*/\121/' -e 's/^\( *versionName = \).*/\1"0.18.0"/' "$REPO/app/build.gradle.kts"
+  # The tests expect 0.18.0 whatever version the real file is at after a release.
+  sed -i 's/^\( *versionName = \)"[^"]*"/\1"0.18.0"/' "$REPO/app/build.gradle.kts"
   printf 'build/\napp/build/\napp/src/main/assets/sfx/\n' >"$REPO/.gitignore"
   git -C "$REPO" add -A
   git -C "$REPO" commit -q -m "feat: first"
@@ -46,14 +46,4 @@ make_repo() {
   export KEYSTORE="$BATS_TEST_TMPDIR/debug.keystore"
   export GRADLEW="$BATS_TEST_DIRNAME/fakes/gradlew"
   export APKSIGNER="$BATS_TEST_DIRNAME/fakes/apksigner"
-}
-
-commit_in_repo() {
-  echo "$1" >>"$REPO/changes.txt"
-  git -C "$REPO" add changes.txt
-  git -C "$REPO" commit -q -m "$1"
-}
-
-gradle_field() {
-  sed -n "s/^ *$1 = \"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" "$REPO/app/build.gradle.kts"
 }
