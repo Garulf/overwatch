@@ -44,6 +44,21 @@ With `--wait-for-home`, sleeping TVs update immediately. Other TVs wait up to th
 
 Without the script, the `adb install-multiple -r` command from Install updates in place.
 
+### Software updates
+
+Overwatch also updates itself from GitHub releases. Open Settings > System > Software Updates to see the installed version, check now, and pick a channel. Stable follows the latest release. Beta follows the `release-preview` pre-release, so it gets the build before the release PR is merged. Leaving Beta waits for the next stable release, because Android won't downgrade an app.
+
+The TV checks every 6 hours. Auto-install is on by default. It installs while the TV sleeps or another app is in front. When Overwatch is on screen it shows an Update Ready dialog instead, with Restart Now and Later, so nothing closes under someone watching. Changing the channel or turning auto-install off asks for the owner PIN.
+
+Installing without a prompt needs the Install unknown apps permission for Overwatch. Without it, Android asks for confirmation on the TV for each update. Grant it once per TV from a checkout:
+
+```sh
+scripts/deploy.sh --allow-updates <tv-ip>
+scripts/deploy.sh --release <tag> --all --allow-updates
+```
+
+`--allow-updates` runs after the install, or when the TV already has that version. It works on a sleeping TV and skips any TV whose install failed or was skipped because Overwatch was on screen.
+
 ## Make it Home
 
 ```sh

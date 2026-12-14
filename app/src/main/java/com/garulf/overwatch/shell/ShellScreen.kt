@@ -62,6 +62,7 @@ fun ShellScreen(
     youtube: @Composable (overlayOpen: Boolean) -> Unit = {},
     household: @Composable (overlayOpen: Boolean) -> Unit = {},
     pickerOpen: Boolean = false,
+    settingsBadge: Boolean = false,
     noticeToast: @Composable BoxScope.(screenToastShowing: Boolean) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -150,6 +151,7 @@ fun ShellScreen(
                         current = state.section.toMenuItem(),
                         onChoose = { viewModel.dispatch(ShellEvent.Choose(it)) },
                         onClose = { viewModel.dispatch(ShellEvent.Back) },
+                        settingsBadge = settingsBadge,
                     )
                 }
                 if (state.overlay.hasOwnFocusContainer()) {

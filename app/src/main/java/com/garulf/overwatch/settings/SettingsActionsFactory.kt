@@ -22,6 +22,9 @@ import com.garulf.overwatch.settings.ui.ShareIdentity
 import com.garulf.overwatch.settings.ui.SteamActions
 import com.garulf.overwatch.settings.ui.YouTubeAccountActions
 import com.garulf.overwatch.settings.ui.YouTubeActions
+import com.garulf.overwatch.update.UpdateWorker
+import com.garulf.overwatch.update.isSystemUser
+import com.garulf.overwatch.update.ui.UpdateActions
 import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -135,6 +138,7 @@ fun AppContainer.settingsActions(
             ),
         ),
         profiles = container.profilesActions(profile, hooks, scope),
+        updates = container.updateActions(hooks),
         backup = BackupActions(
             folderPath = container.backupManager.folderPath,
             export = { includeSecrets -> container.backupManager.exportToFolder(includeSecrets).name },
@@ -151,6 +155,29 @@ fun AppContainer.settingsActions(
                 showMessage = hooks.showMessage,
             ),
         ),
+    )
+}
+
+internal fun AppContainer.updateActions(hooks: SettingsHooks): UpdateActions =
+    if (isSystemUser(context)) ownerUpdateActions(hooks) else UpdateActions.Unavailable
+
+private fun AppContainer.ownerUpdateActions(hooks: SettingsHooks): UpdateActions {
+    val repository = updates
+    return UpdateActions(
+        state = repository.state,
+        prefs = updatePrefs,
+        installAccess = installAccess.granted,
+        checkNow = { UpdateWorker.checkNow(context, manual = true) },
+        apply = { repository.apply(onTv = true) },
+        applyFromPhone = { repository.apply(onTv = false) },
+        restartNow = repository::restartNow,
+        setChannel = repository::setChannel,
+        setAutoInstall = repository::setAutoInstall,
+        setAutoRestart = repository::setAutoRestart,
+        autoRestart = repository.autoRestart,
+        dismissError = repository::dismissError,
+        openInstallAccess = { hooks.openSettings(installAccess.settingsIntent()) },
+        mainUser = true,
     )
 }
 

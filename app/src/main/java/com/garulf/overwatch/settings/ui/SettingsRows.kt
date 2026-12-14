@@ -3,6 +3,7 @@ package com.garulf.overwatch.settings.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,15 +93,21 @@ internal fun SettingRow(
     leading: @Composable () -> Unit = {},
     trailing: @Composable (focused: Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val press = if (onLongClick == null) {
+        Modifier.clickable(interactionSource = null, indication = null, onClick = onClick)
+    } else {
+        Modifier.combinedClickable(interactionSource = null, indication = null, onClick = onClick, onLongClick = onLongClick)
+    }
     RowLayout(
         modifier = modifier
             .padding(top = RowGap)
             .onFocusChanged { focused = it.isFocused }
             .settingsRowCard(focused)
-            .clickable(interactionSource = null, indication = null, onClick = onClick),
+            .then(press),
         title = title,
         subtitle = subtitle,
         focused = focused,

@@ -9,7 +9,8 @@ enum class Visibility(val label: String) {
 }
 
 enum class SystemItem(val label: String) {
-    SEARCH("Search"), REMOTE("Remote"), NOTIFICATIONS("Notifications"), NETWORK("Network"), WEATHER("Weather"), CLOCK("Clock"), PROFILE("Profile"),
+    SEARCH("Search"), REMOTE("Remote"), UPDATE("Update"), NOTIFICATIONS("Notifications"), NETWORK("Network"),
+    WEATHER("Weather"), CLOCK("Clock"), PROFILE("Profile"),
 }
 
 internal fun withNewItems(saved: List<SystemItem>): List<SystemItem> {

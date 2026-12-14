@@ -48,7 +48,7 @@ class NotificationCenter(
                 dao.upsert(event.toEntity(postedAt = clock()))
                 reloadOwn()
             }
-            loaded.firstOrNull { it.key == event.key }?.let(::announce)
+            if (event.toast) loaded.firstOrNull { it.key == event.key }?.let(::announce)
         }
     }
 
@@ -138,11 +138,13 @@ private fun OwnEventEntity.toNotice(): Notice? {
 private const val APP_PREFIX = "app:"
 private const val GAMES = "games"
 private const val BACKUP = "backup"
+private const val SOFTWARE_UPDATES = "software_updates"
 
 private fun NoticeTarget.encode(): String = when (this) {
     is NoticeTarget.OpenApp -> APP_PREFIX + packageName
     NoticeTarget.Games -> GAMES
     NoticeTarget.Backup -> BACKUP
+    NoticeTarget.SoftwareUpdates -> SOFTWARE_UPDATES
     is NoticeTarget.SystemIntent -> error("Only Overwatch's own events are stored")
 }
 
@@ -150,5 +152,6 @@ private fun decodeTarget(encoded: String): NoticeTarget? = when {
     encoded.startsWith(APP_PREFIX) -> NoticeTarget.OpenApp(encoded.removePrefix(APP_PREFIX))
     encoded == GAMES -> NoticeTarget.Games
     encoded == BACKUP -> NoticeTarget.Backup
+    encoded == SOFTWARE_UPDATES -> NoticeTarget.SoftwareUpdates
     else -> null
 }

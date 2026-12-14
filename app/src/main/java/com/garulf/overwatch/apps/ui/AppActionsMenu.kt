@@ -29,6 +29,7 @@ import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.FooterLevel
 import com.garulf.overwatch.ui.footer.FooterScreenHints
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.modal.RegisterModal
 
 private val MenuFooterHints = listOf(FooterHint.back("Cancel"))
 
@@ -49,6 +50,7 @@ fun AppActionsMenu(
         onDismiss()
     }
 
+    RegisterModal()
     LauncherDialog(onDismissRequest = onDismiss) {
         ModalSound()
         FooterScreenHints(MenuFooterHints, FooterLevel.Modal)

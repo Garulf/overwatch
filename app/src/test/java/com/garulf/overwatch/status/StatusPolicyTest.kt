@@ -65,7 +65,10 @@ class StatusPolicyTest {
     @Test fun savedOrderGainsNewItemsBesideTheirDefaultNeighbours() {
         val saved = listOf(SystemItem.CLOCK, SystemItem.WEATHER, SystemItem.NETWORK, SystemItem.NOTIFICATIONS)
         assertEquals(
-            listOf(SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.CLOCK, SystemItem.PROFILE, SystemItem.WEATHER, SystemItem.NETWORK, SystemItem.NOTIFICATIONS),
+            listOf(
+                SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.CLOCK, SystemItem.PROFILE,
+                SystemItem.WEATHER, SystemItem.NETWORK, SystemItem.NOTIFICATIONS,
+            ),
             settings.copy(systemOrder = saved).systemItems,
         )
     }
@@ -73,10 +76,29 @@ class StatusPolicyTest {
     @Test fun defaultOrderMatchesTheTopBar() {
         assertEquals(
             listOf(
-                SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.NOTIFICATIONS, SystemItem.NETWORK,
+                SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.NOTIFICATIONS, SystemItem.NETWORK,
                 SystemItem.WEATHER, SystemItem.CLOCK, SystemItem.PROFILE,
             ),
             settings.systemItems,
         )
+    }
+
+    @Test fun savedOrderGetsUpdateItem() {
+        val saved = listOf(
+            SystemItem.CLOCK, SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.NOTIFICATIONS,
+            SystemItem.NETWORK, SystemItem.WEATHER, SystemItem.PROFILE,
+        )
+        assertEquals(
+            listOf(
+                SystemItem.CLOCK, SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.NOTIFICATIONS,
+                SystemItem.NETWORK, SystemItem.WEATHER, SystemItem.PROFILE,
+            ),
+            withNewItems(saved),
+        )
+    }
+
+    @Test fun updateItemFollowsTheOtherSystemItems() {
+        assertTrue(SystemItem.UPDATE in policy.evaluate(settings, Scene(), emptyList(), 0).system)
+        assertEquals("Update", SystemItem.UPDATE.label)
     }
 }

@@ -56,7 +56,9 @@ private val householdIcon = lineIcon {
     line("M15.5 14.4A4.75 4.75 0 0 1 21 19")
 }
 
-private val settingsIcon = lineIcon {
+private val settingsIcon = lineIcon { settingsGear() }
+
+internal fun ImageVector.Builder.settingsGear() {
     line(circle(12f, 12f, 6f))
     line(circle(12f, 12f, 2.25f))
     val teeth = (0 until GEAR_TEETH).joinToString("") { index ->

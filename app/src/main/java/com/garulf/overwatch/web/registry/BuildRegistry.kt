@@ -31,7 +31,8 @@ fun buildRegistry(
             integrationEntries() +
             profileEntries(hiddenApps, unhide) +
             deviceEntries(openOnTv) +
-            backupEntries(),
+            backupEntries() +
+            updateEntries(),
     )
 }
 

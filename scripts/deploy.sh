@@ -15,7 +15,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/tvs.sh"
 
 usage() {
   cat >&2 <<'EOF'
-usage: scripts/deploy.sh [--release <tag> | --preview | --local] [--force | --wait-for-home <seconds>] (--all | <tv>[:port]...)
+usage: scripts/deploy.sh [--release <tag> | --preview | --local] [--force | --wait-for-home <seconds>] [--allow-updates] (--all | <tv>[:port]...)
 
   (default)        install the latest GitHub release
   --release <tag>  install that release, e.g. v0.19.0 or 0.19.0
@@ -26,6 +26,8 @@ usage: scripts/deploy.sh [--release <tag> | --preview | --local] [--force | --wa
   --wait-for-home <seconds>
                    install when asleep or when Overwatch is in front with no playback
                    (restarts the foreground launcher, incompatible with --force)
+  --allow-updates  after a TV's install, let Overwatch install its own updates without asking
+                   (grants the Install unknown apps app-op; works while the TV sleeps)
 EOF
   exit 2
 }
@@ -100,6 +102,14 @@ explain_install_failure() {
   esac
 }
 
+allow_updates_on() {
+  adb -s "$1" shell "appops set --user 0 $PACKAGE REQUEST_INSTALL_PACKAGES allow" >/dev/null 2>&1 || {
+    echo "deploy: $1: could not grant install access for updates" >&2
+    return 1
+  }
+  echo "deploy: $1: updates can install without asking"
+}
+
 install_on() {
   local tv old wake top out media installed
   tv="$(with_port "$1")"
@@ -157,10 +167,11 @@ install_on() {
     echo "$tv: could not verify installed version $expected" >&2
     return 1
   fi
+  ((allow_updates == 0)) || allow_updates_on "$tv"
 }
 
 main() {
-  local source=latest tag="" force=0 all=0 wait_seconds=0
+  local source=latest tag="" force=0 all=0 wait_seconds=0 allow_updates=0
   local tvs=()
   while (($#)); do
     case "$1" in
@@ -181,6 +192,7 @@ main() {
         ;;
       --force) force=1; shift ;;
       --all) all=1; shift ;;
+      --allow-updates) allow_updates=1; shift ;;
       --wait-for-home)
         [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]{0,5}$ ]] || usage
         wait_seconds="$2"

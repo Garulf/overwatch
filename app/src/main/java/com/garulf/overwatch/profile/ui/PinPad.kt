@@ -40,6 +40,7 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.modal.RegisterModal
 
 const val PIN_LENGTH = 4
 private val dotSize = 7.dp
@@ -80,6 +81,7 @@ fun PinPad(
 ) {
     val firstKey = remember { FocusRequester() }
     LaunchedEffect(Unit) { firstKey.requestFocusIfAttached() }
+    RegisterModal()
     Column(
         modifier = modifier.onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false

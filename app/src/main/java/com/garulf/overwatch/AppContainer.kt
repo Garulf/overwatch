@@ -1,6 +1,20 @@
 package com.garulf.overwatch
 
 import android.os.Handler
+import android.os.PowerManager
+import android.os.UserManager
+import com.garulf.overwatch.update.FeedCache
+import com.garulf.overwatch.update.InstallAccess
+import com.garulf.overwatch.update.PackageInstallerSessions
+import com.garulf.overwatch.update.PackageSignerCheck
+import com.garulf.overwatch.update.ReleaseFeed
+import com.garulf.overwatch.update.TvState
+import com.garulf.overwatch.update.UpdateDownloader
+import com.garulf.overwatch.update.UpdatePrefs
+import com.garulf.overwatch.update.UpdateRepository
+import com.garulf.overwatch.update.UpdateStore
+import com.garulf.overwatch.update.UpdateTriggers
+import com.garulf.overwatch.update.UpdateWorker
 import android.os.Looper
 import android.util.Log
 import android.content.Context
@@ -202,6 +216,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.garulf.overwatch.update.isSystemUser
+import com.garulf.overwatch.update.pending
+import kotlinx.coroutines.flow.flowOf
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings", corruptionHandler = resetOnCorruption())
 private val Context.secretsDataStore by preferencesDataStore(name = "secrets", corruptionHandler = resetOnCorruption())
@@ -211,6 +228,7 @@ private val Context.gameStreamPairingDataStore by preferencesDataStore(name = "g
 private val Context.profileSessionDataStore by preferencesDataStore(name = "profile_session", corruptionHandler = resetOnCorruption())
 private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache", corruptionHandler = resetOnCorruption())
 private val Context.phoneAccessDataStore by preferencesDataStore(name = "phone_access", corruptionHandler = resetOnCorruption())
+private val Context.updatesDataStore by preferencesDataStore(name = "updates", corruptionHandler = resetOnCorruption())
 
 private val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
 
@@ -262,6 +280,7 @@ class AppContainer(val context: Context) {
     val systemNoticeBridge = SystemNoticeBridge(notificationCenter, systemNoticeActions, context.packageName, ::installedAppLabel)
 
     val notificationAccess = NotificationAccess(context)
+    val installAccess by lazy { InstallAccess(context) }
 
     val appLauncher = AppLauncher(
         starter = launchSounds.wrap(PackageManagerIntentStarter(context)),
@@ -410,6 +429,38 @@ class AppContainer(val context: Context) {
     val playDefaults: PlayDefaultStore by lazy { RoomPlayDefaultStore(database.playDefaultDao()) }
 
     private val httpClient by lazy { OkHttpClient() }
+
+    private val updateStore by lazy { UpdateStore(context.updatesDataStore) }
+
+    val updatePrefs: StateFlow<UpdatePrefs> by lazy {
+        updateStore.prefs.stateIn(applicationScope, SharingStarted.Eagerly, UpdatePrefs())
+    }
+
+    val updates: UpdateRepository by lazy {
+        val power = requireNotNull(context.getSystemService(PowerManager::class.java))
+        val users = requireNotNull(context.getSystemService(UserManager::class.java))
+        val updateCache = File(context.cacheDir, "update")
+        UpdateRepository(
+            feed = ReleaseFeed(httpClient, FeedCache(File(updateCache, "feed"))),
+            downloader = UpdateDownloader(httpClient, File(updateCache, "builds"), PackageSignerCheck(context)),
+            sessions = PackageInstallerSessions(context),
+            store = updateStore,
+            tv = { TvState(power.isInteractive, users.isUserForeground, statusRuntime.homeVisible.value) },
+            notices = notificationCenter,
+            clock = System::currentTimeMillis,
+            installedCode = BuildConfig.VERSION_CODE,
+            scope = applicationScope,
+            installAccess = { installAccess.run { refresh(); granted.value } },
+            retryGateLater = { UpdateWorker.retryGateLater(context) },
+        )
+    }
+
+    /** The badge's source; secondary users never see it, as the updater only runs in the owner's profile. */
+    val updatePending: Flow<Boolean> by lazy {
+        if (isSystemUser(context)) updates.state.map { it.pending }.distinctUntilChanged() else flowOf(false)
+    }
+
+    private val updateTriggers by lazy { UpdateTriggers(context, updates, applicationScope) }
 
     val weatherClient: WeatherClient = object : WeatherClient {
         private val delegate by lazy { OpenMeteoClient(httpClient, clock = System::currentTimeMillis) }
@@ -857,13 +908,22 @@ class AppContainer(val context: Context) {
             appRepository.watchPackages(context)
             postOwnEvents()
             followNoticeFamilies()
-            WeatherRefreshWorker.enqueue(context)
-            PlexRefreshWorker.enqueue(context)
-            SteamRefreshWorker.enqueue(context)
-            YouTubeRefreshWorker.enqueue(context)
-            YouTubeSubscriptionsWorker.enqueue(context)
+            scheduleWorkers()
         }
+        updateTriggers.start()
     }
+
+    internal fun scheduleWorkers() = scheduleEach(
+        context,
+        listOf(
+            { WeatherRefreshWorker.enqueue(it) },
+            { PlexRefreshWorker.enqueue(it) },
+            { SteamRefreshWorker.enqueue(it) },
+            { YouTubeRefreshWorker.enqueue(it) },
+            { YouTubeSubscriptionsWorker.enqueue(it) },
+            { UpdateWorker.schedule(it) },
+        ),
+    )
 
     private fun followNoticeFamilies() {
         applicationScope.launch {
@@ -1003,5 +1063,15 @@ class AppContainer(val context: Context) {
             refreshRecent = { force -> plexRepository.refreshRecentForHome(profile, force) },
             openHousehold = openHousehold,
         )
+    }
+}
+
+internal fun scheduleEach(context: Context, schedules: List<(Context) -> Unit>) {
+    schedules.forEach { schedule ->
+        try {
+            schedule(context)
+        } catch (e: IllegalStateException) {
+            Log.w("AppContainer", "Could not schedule background work", e)
+        }
     }
 }

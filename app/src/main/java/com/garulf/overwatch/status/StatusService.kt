@@ -163,7 +163,8 @@ class StatusService : Service() {
         val count by container.notificationCenter.unseenCount.collectAsState()
         val remote by remember { container.accessories.remoteStatus }.collectAsState(null)
         val profile by runtime.profile.collectAsState()
-        val readings = SystemReadings(network, weather, count, remote, profile)
+        val updatePending by remember { container.updatePending }.collectAsState(false)
+        val readings = SystemReadings(network, weather, count, remote, profile, updatePending)
         CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
             OverwatchTheme {
                 Column {

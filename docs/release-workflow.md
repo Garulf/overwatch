@@ -31,6 +31,8 @@ Before the merge, the `release-preview` pre-release holds the same version as `<
 
 ## Deploy every TV
 
+TVs with install access update themselves within 6 hours of a release, so a rollout is only needed sooner than that. `scripts/deploy.sh` stays for first installs, recovery and TVs that don't have install access yet. Add `--allow-updates` to grant that access when deploying to a TV.
+
 Keep the inventory at `$XDG_CONFIG_HOME/overwatch/tvs`, defaulting to `~/.config/overwatch/tvs`. Override it with `OVERWATCH_TVS_FILE`. Use one host or host:port per line, with comments on their own lines. The default port is 5555. Include every TV, even if one is often asleep.
 
 ```text

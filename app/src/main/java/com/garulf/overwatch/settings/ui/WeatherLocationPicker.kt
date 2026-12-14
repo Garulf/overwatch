@@ -30,6 +30,7 @@ import com.garulf.overwatch.settings.displayLabel
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import com.garulf.overwatch.ui.modal.RegisterModal
 
 private const val SEARCH_DEBOUNCE_MS = 400L
 private const val MIN_QUERY_LENGTH = 2
@@ -79,6 +80,7 @@ internal fun WeatherLocationPicker(
     val focusManager = LocalFocusManager.current
 
     BackHandler(onBack = onClose)
+    RegisterModal()
     LaunchedEffect(Unit) {
         withFrameNanos {}
         fieldFocus.requestFocusIfAttached()

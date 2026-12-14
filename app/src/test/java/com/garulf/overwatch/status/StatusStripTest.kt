@@ -83,4 +83,24 @@ class StatusStripTest {
         compose.waitForIdle()
         assertTrue(bellRight() > reserved)
     }
+
+    @Test fun stripShowsUpdateSlotWhenPending() {
+        val readings = mutableStateOf(SystemReadings(NetworkKind.WIFI))
+        compose.setContent {
+            OverwatchTheme {
+                StatusStrip(StatusSettings(enabled = true), emptyList(), VisibleItems(system = SystemItem.entries.toSet()), readings.value)
+            }
+        }
+        fun searchRight() = compose.onNodeWithContentDescription("Search").fetchSemanticsNode().boundsInRoot.right
+        val withoutUpdate = searchRight()
+        compose.onNodeWithContentDescription("Update Available").assertDoesNotExist()
+        compose.runOnIdle { readings.value = SystemReadings(NetworkKind.WIFI, updatePending = true) }
+        compose.waitForIdle()
+        val search = searchRight()
+        val update = compose.onNodeWithContentDescription("Update Available").fetchSemanticsNode().boundsInRoot.left
+        val bell = compose.onNodeWithContentDescription("Notifications").fetchSemanticsNode().boundsInRoot.left
+        assertTrue(search < withoutUpdate)
+        assertTrue(search <= update)
+        assertTrue(update < bell)
+    }
 }

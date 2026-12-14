@@ -32,6 +32,7 @@ android {
         versionName = "0.22.0" // x-release-please-version
         versionCode = versionCodeOf(versionName!!, previewNumber)
         previewNumber?.let { versionNameSuffix = "-rc.$it" }
+        buildConfigField("String", "UPDATE_REPO", "\"Garulf/overwatch\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")

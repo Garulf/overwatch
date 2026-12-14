@@ -38,6 +38,8 @@ import com.garulf.overwatch.notify.openUnlistedApp
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import com.garulf.overwatch.update.isSystemUser
+import com.garulf.overwatch.update.InstallOutcome
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.search.SearchScreen
@@ -62,6 +64,7 @@ import com.garulf.overwatch.settings.ui.LocalPhoneAccess
 import com.garulf.overwatch.settings.ui.PhoneAccessControls
 import com.garulf.overwatch.web.WebControl
 import com.garulf.overwatch.settings.settingsActions
+import com.garulf.overwatch.settings.ui.settingsCategoryFor
 import com.garulf.overwatch.settings.hiddenApps
 import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
@@ -104,6 +107,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import android.content.ActivityNotFoundException
+import android.util.Log
+import com.garulf.overwatch.ui.modal.LocalModalTracker
+import com.garulf.overwatch.ui.modal.ModalTracker
+import com.garulf.overwatch.update.ui.UpdateReadyPrompt
 
 class MainActivity : ComponentActivity() {
     private val container get() = (application as OverwatchApp).container
@@ -135,6 +143,10 @@ class MainActivity : ComponentActivity() {
     private val pageStores = PageStores()
 
     private var fullyDrawnReported = false
+
+    private val modalTracker = ModalTracker()
+
+    private val mainUser by lazy { isSystemUser(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -168,6 +180,11 @@ class MainActivity : ComponentActivity() {
                     .collect(container.statusRuntime::syncService)
             }
         }
+        if (mainUser) {
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) { container.updates.confirm.collect(::startInstallConfirm) }
+            }
+        }
         setContent {
             val display by remember { container.settingsStore.settings.map { it.display } }
                 .collectAsStateWithLifecycle(DisplaySettings())
@@ -177,6 +194,7 @@ class MainActivity : ComponentActivity() {
                         LocalUiSounds provides container.uiSounds,
                         LocalStatusRuntime provides container.statusRuntime,
                         LocalPhoneAccess provides phoneAccessControls,
+                        LocalModalTracker provides modalTracker,
                     ) {
                         Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) { Root() }
                     }
@@ -226,7 +244,30 @@ class MainActivity : ComponentActivity() {
                         onBack = pickerViewModel::back,
                     )
                 }
+                if (mainUser) UpdatePrompt(pickerOpen = pickerState !is PickerState.Hidden)
             }
+        }
+    }
+
+    @Composable
+    private fun UpdatePrompt(pickerOpen: Boolean) {
+        val updates = container.updates
+        val asking by updates.askToRestart.collectAsStateWithLifecycle()
+        val shellState by viewModel.state.collectAsStateWithLifecycle()
+        UpdateReadyPrompt(
+            release = asking,
+            overlayOpen = pickerOpen || shellState.overlay != null,
+            onRestartNow = updates::restartNow,
+            onLater = updates::declineRestart,
+        )
+    }
+
+    private fun startInstallConfirm(request: InstallOutcome.NeedsUser) {
+        try {
+            startActivity(request.confirm)
+        } catch (e: ActivityNotFoundException) {
+            Log.w("Updates", "No activity confirms the install", e)
+            container.updates.confirmUnavailable(request)
         }
     }
 
@@ -240,10 +281,12 @@ class MainActivity : ComponentActivity() {
         container.statusRuntime.homeVisible.value = true
         pickerViewModel.checkWake()
         WebControl.apply(this, container, container.phoneAccess.rowOpen.value)
+        if (mainUser) container.appScope.launch { container.updates.recheckGate() }
     }
 
     override fun onStop() {
         container.statusRuntime.homeVisible.value = false
+        if (mainUser) container.appScope.launch { container.updates.recheckGate() }
         super.onStop()
     }
 
@@ -255,6 +298,7 @@ class MainActivity : ComponentActivity() {
             container.managedUsers.installSharedApps()
         }
         container.notificationAccess.refresh()
+        container.installAccess.refresh()
         container.statusRuntime.refreshAccess()
     }
 
@@ -290,6 +334,7 @@ class MainActivity : ComponentActivity() {
         val shellState by shell.state.collectAsStateWithLifecycle()
         val unseenNotices by container.notificationCenter.unseenCount.collectAsStateWithLifecycle()
         val showToasts by remember { container.settingsStore.settings.map { it.showToasts } }.collectAsStateWithLifecycle(true)
+        val updatePending by container.updatePending.collectAsStateWithLifecycle(false)
         LaunchedEffect(shellState.pages) { pageStores.retain(shellState.pages) }
         Box(Modifier.fillMaxSize()) {
             ShellScreen(
@@ -310,6 +355,8 @@ class MainActivity : ComponentActivity() {
                             pickerViewModel.homeReady()
                         },
                         noticeCount = unseenNotices,
+                        updatePending = updatePending,
+                        onUpdate = { openSettingsCategory(SettingsCategory.SYSTEM) },
                     )
                 },
                 apps = { overlayOpen ->
@@ -424,6 +471,7 @@ class MainActivity : ComponentActivity() {
                     )
                 },
                 pickerOpen = pickerOpen,
+                settingsBadge = updatePending,
             )
             MessageBar(message, Modifier.align(Alignment.BottomEnd))
         }
@@ -510,7 +558,7 @@ class MainActivity : ComponentActivity() {
             is NoticeTarget.SystemIntent -> openSystemNotice(target.key)
             is NoticeTarget.OpenApp -> openApp(profile, target.packageName)
             NoticeTarget.Games -> viewModel.dispatch(ShellEvent.Choose(MenuItem.GAMES))
-            NoticeTarget.Backup -> openSettingsCategory(SettingsCategory.BACKUP)
+            NoticeTarget.Backup, NoticeTarget.SoftwareUpdates -> settingsCategoryFor(target)?.let(::openSettingsCategory)
         }
     }
 

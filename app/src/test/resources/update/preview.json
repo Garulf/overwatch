@@ -1,0 +1,13 @@
+{
+  "tag_name": "release-preview",
+  "name": "Overwatch 0.24.0-rc.2",
+  "body": "### Features\n\n* update screen",
+  "draft": false,
+  "prerelease": true,
+  "published_at": "2026-12-15T09:30:00Z",
+  "assets": [
+    {"name": "overwatch-0.24.0-rc.2.apk", "size": 31457280, "browser_download_url": "https://github.com/Garulf/overwatch/releases/download/release-preview/overwatch-0.24.0-rc.2.apk"},
+    {"name": "overwatch-0.24.0-rc.2.dm", "size": 2097152, "browser_download_url": "https://github.com/Garulf/overwatch/releases/download/release-preview/overwatch-0.24.0-rc.2.dm"},
+    {"name": "SHA256SUMS", "size": 180, "browser_download_url": "https://github.com/Garulf/overwatch/releases/download/release-preview/SHA256SUMS"}
+  ]
+}

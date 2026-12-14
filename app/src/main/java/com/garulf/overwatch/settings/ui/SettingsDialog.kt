@@ -49,6 +49,7 @@ import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.sound.ModalSound
 import com.garulf.overwatch.ui.sound.uiSoundKeys
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.modal.RegisterModal
 
 const val SETTINGS_DIALOG_TAG = "settings-dialog"
 
@@ -69,6 +70,7 @@ enum class DialogRole { PRIMARY, SECONDARY, DESTRUCTIVE }
 
 @Composable
 internal fun SettingsOverlay(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    RegisterModal()
     LauncherDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, scrimAlpha = 0f)) {
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) { content() }
@@ -115,9 +117,10 @@ internal fun SettingsDialog(
     title: String,
     onDismiss: () -> Unit,
     buttons: @Composable RowScope.(first: FocusRequester) -> Unit,
+    footerHints: List<FooterHint> = DialogFooterHints,
     body: @Composable ColumnScope.() -> Unit,
 ) {
-    SettingsDialogFrame(title, onDismiss) {
+    SettingsDialogFrame(title, onDismiss, footerHints) {
         val first = remember { FocusRequester() }
         LaunchedEffect(Unit) { first.requestFocusIfAttached() }
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = body)

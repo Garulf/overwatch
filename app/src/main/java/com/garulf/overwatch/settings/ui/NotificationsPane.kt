@@ -25,6 +25,7 @@ internal val familyRows = listOf(
     NoticeFamily.APPS to "App installs and updates",
     NoticeFamily.GAME_HOST to "Game PC status",
     NoticeFamily.BACKUP to "Backups",
+    NoticeFamily.UPDATES to "Overwatch updates",
 )
 
 @Composable

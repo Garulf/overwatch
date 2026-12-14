@@ -131,6 +131,20 @@ class NotificationCenterTest {
     }
 
     @Test
+    fun restartRequiredNoticeDoesNotToast() = runTest {
+        val center = center()
+        val arrivals = mutableListOf<Notice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { center.arrivals.collect { arrivals += it } }
+
+        postAndSettle(center, restartRequiredEvent())
+        postAndSettle(center, updatedEvent("0.24.0"))
+
+        assertEquals(listOf("Overwatch updated"), arrivals.map { it.title })
+        assertEquals(NoticeTarget.SoftwareUpdates, center.notices.value.single().target)
+        assertEquals(NoticeFamily.UPDATES, center.notices.value.single().family)
+    }
+
+    @Test
     fun disabledFamilyHiddenFromNoticesAndCount() = runTest {
         val center = center()
         postAndSettle(center, installed("com.a"))
