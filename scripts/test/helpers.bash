@@ -2,6 +2,9 @@
 # in a fixture at the repository being pushed.
 isolate_from_outer_repo() {
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
+  # Fixture commits must not depend on the machine having a git identity, as CI runners don't.
+  export GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.invalid
+  export GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.invalid
 }
 
 setup_fakes() {
