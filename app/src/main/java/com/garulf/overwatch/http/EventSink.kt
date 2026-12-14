@@ -11,6 +11,9 @@ internal interface EventSink {
 
     /** Runs [block] once when the stream ends, or immediately if it already has. */
     fun onClose(block: () -> Unit)
+
+    /** Ends the stream and closes its socket; the client sees the connection end. */
+    fun close()
 }
 
 internal class SocketEventSink(
@@ -40,7 +43,7 @@ internal class SocketEventSink(
         if (runNow) block()
     }
 
-    fun close() {
+    override fun close() {
         val listeners = synchronized(closeLock) {
             if (!open) return
             open = false

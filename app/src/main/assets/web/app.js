@@ -13,6 +13,9 @@ const S = {
   local: {},
   phones: [],
   events: null,
+  eventsOpenedAt: 0,
+  eventsRetryMs: 0,
+  eventsTimer: null,
   offline: false,
   retrying: false,
   unlocking: false,
@@ -38,6 +41,9 @@ const LABELS = {
 const WIFI_NOTE = "Sent over your home Wi-Fi without encryption.";
 const OPEN_KEY = "ow-open";
 const MAX_BACKOFF_MS = 15000;
+const EVENTS_RETRY_MIN_MS = 3000;
+const EVENTS_RETRY_MAX_MS = 60000;
+const EVENTS_STABLE_MS = 60000;
 
 class Stop extends Error {}
 
@@ -211,6 +217,16 @@ function whenLocked() {
 function closeEvents() {
   if (S.events) S.events.close();
   S.events = null;
+  clearTimeout(S.eventsTimer);
+  S.eventsTimer = null;
+}
+
+function nextEventsRetry() {
+  const stable = S.eventsOpenedAt && Date.now() - S.eventsOpenedAt >= EVENTS_STABLE_MS;
+  const wait = stable || !S.eventsRetryMs ? EVENTS_RETRY_MIN_MS : S.eventsRetryMs;
+  S.eventsRetryMs = Math.min(wait * 2, EVENTS_RETRY_MAX_MS);
+  S.eventsOpenedAt = 0;
+  return wait;
 }
 
 function connectEvents() {
@@ -228,14 +244,19 @@ function connectEvents() {
     applyValues(data.values || {});
   });
   source.onopen = () => {
+    S.eventsOpenedAt = Date.now();
     if (!S.offline) return;
     setOffline(false);
     quietly(refetchState);
   };
   source.onerror = () => {
     if (S.events !== source) return;
+    closeEvents();
     setOffline(true);
-    if (source.readyState === EventSource.CLOSED) reconnectLoop();
+    S.eventsTimer = setTimeout(() => {
+      S.eventsTimer = null;
+      reconnectLoop();
+    }, nextEventsRetry());
   };
 }
 
@@ -1669,6 +1690,15 @@ async function boot() {
 }
 
 document.addEventListener("DOMContentLoaded", boot);
+window.addEventListener("pagehide", () => {
+  if (!S.state || !S.state.ownerHasPin || !S.state.unlocked) return;
+  fetch("/api/lock", {
+    method: "POST",
+    keepalive: true,
+    headers: { "X-Overwatch": "1" },
+    credentials: "same-origin",
+  }).catch(() => {});
+});
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !$("sheet").hidden) closePin();
 });

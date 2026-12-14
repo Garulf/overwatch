@@ -38,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -50,6 +51,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,7 +92,15 @@ class WebControlServerTest {
     private val registry = SettingsRegistry(
         listOf(
             entry("about.version", SettingsCategory.ABOUT, Kind.Info, read = { flowOf(JsonPrimitive("Version 1.0")) }),
-            toggle("integrations.toggle", SettingsCategory.INTEGRATIONS, Gate.OWNER, ownerToggle),
+            toggle(
+                "integrations.toggle", SettingsCategory.INTEGRATIONS, Gate.OWNER, ownerToggle,
+                actions = mapOf(
+                    "reset" to { _, _ ->
+                        ownerToggle.value = false
+                        ActionResult.Ok()
+                    },
+                ),
+            ),
             toggle("appearance.lowEffects", SettingsCategory.APPEARANCE, Gate.NONE, lowEffects),
             entry(
                 "profiles.nickname", SettingsCategory.PROFILES, Kind.Text("Nickname"), scope = Scope.PERSON,
@@ -98,6 +109,12 @@ class WebControlServerTest {
                     nicknames.update { it + (ctx.person.value to value.jsonPrimitive.content) }
                     WriteResult.Ok
                 },
+                actions = mapOf(
+                    "clear" to { ctx, _ ->
+                        nicknames.update { it - ctx.person.value }
+                        ActionResult.Ok()
+                    },
+                ),
             ),
             entry(
                 "appearance.flow", SettingsCategory.APPEARANCE, Kind.Flow, read = { flowOf(JsonPrimitive("idle")) },
@@ -105,6 +122,10 @@ class WebControlServerTest {
                     "fail" to { _, _ -> ActionResult.Invalid("Nope.") },
                     "gone" to { _, _ -> ActionResult.Stale },
                     "echo" to { _, args -> ActionResult.Ok(args) },
+                    "slow" to { _, _ ->
+                        delay(5_000)
+                        ActionResult.Ok()
+                    },
                 ),
             ),
         ),
@@ -127,8 +148,14 @@ class WebControlServerTest {
         actions: Map<String, suspend (EntryContext, kotlinx.serialization.json.JsonObject) -> ActionResult> = emptyMap(),
     ) = SettingEntry(id, category, id, null, gate, scope, kind, emptySet(), read, write, actions)
 
-    private fun toggle(id: String, category: SettingsCategory, gate: Gate, state: MutableStateFlow<Boolean>) = entry(
-        id, category, Kind.Toggle, gate = gate,
+    private fun toggle(
+        id: String,
+        category: SettingsCategory,
+        gate: Gate,
+        state: MutableStateFlow<Boolean>,
+        actions: Map<String, suspend (EntryContext, kotlinx.serialization.json.JsonObject) -> ActionResult> = emptyMap(),
+    ) = entry(
+        id, category, Kind.Toggle, gate = gate, actions = actions,
         read = { state.map { JsonPrimitive(it) } },
         write = { _, value ->
             state.value = value.jsonPrimitive.boolean
@@ -136,7 +163,7 @@ class WebControlServerTest {
         },
     )
 
-    private fun newServer(): WebControlServer {
+    private fun newServer(requestDeadlineMs: Long = 20_000): WebControlServer {
         val unlocks = OwnerUnlocks(
             pins = PinChecker { _, pin -> if (pin == "1234") PinCheck.Ok else PinCheck.Wrong },
             ownerHasPin = { profiles.value.first { it.id == OWNER_PROFILE }.hasPin },
@@ -165,6 +192,7 @@ class WebControlServerTest {
         val assets = mapOf("index.html" to "<html>Overwatch</html>", "app.js" to "go()")
         return WebControlServer(
             registry, pairings, WebGuard(pairings::verify) { null }, unlocks, context, assets::get, scope,
+            requestDeadlineMs = requestDeadlineMs,
         ).also { servers += it }
     }
 
@@ -263,7 +291,7 @@ class WebControlServerTest {
         assertEquals("toggle", gated["kind"]!!.jsonPrimitive.content)
         assertFalse(byId.getValue("appearance.lowEffects").jsonObject["readOnly"]!!.jsonPrimitive.boolean)
         assertEquals("Nickname", byId.getValue("profiles.nickname").jsonObject["placeholder"]!!.jsonPrimitive.content)
-        assertEquals(listOf("fail", "gone", "echo"), byId.getValue("appearance.flow").jsonObject["actions"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("fail", "gone", "echo", "slow"), byId.getValue("appearance.flow").jsonObject["actions"]!!.jsonArray.map { it.jsonPrimitive.content })
     }
 
     @Test
@@ -462,5 +490,81 @@ class WebControlServerTest {
             val port = newServer().start(taken, attempts = 6)
             assertTrue("bound $port", port in (taken + 1)..(taken + 5))
         }
+    }
+
+    private fun myPhoneId(): String =
+        kotlinx.serialization.json.Json.parseToJsonElement(http.get("/api/phones").body).jsonArray
+            .map { it.jsonObject }.first { it["current"]!!.jsonPrimitive.boolean }["id"]!!.jsonPrimitive.content
+
+    @Test
+    fun streamEndsAfterApiForget() {
+        http.pair(pairings)
+        unlock()
+        val id = myPhoneId()
+        http.events("/api/events").use { events ->
+            assertTrue(events.next() != null)
+            assertFalse(events.awaitEnd(300))
+            assertEquals(200, http.post("/api/forget", """{"id":"$id"}""").code)
+            assertTrue("stream still open after forget", events.awaitEnd(3_000))
+        }
+    }
+
+    @Test
+    fun streamEndsWhenPhoneForgottenOnTv() {
+        http.pair(pairings)
+        val id = myPhoneId()
+        http.events("/api/events").use { events ->
+            assertTrue(events.next() != null)
+            assertFalse(events.awaitEnd(300))
+            runBlocking { pairings.forget(id) }
+            assertTrue("stream still open after forget", events.awaitEnd(3_000))
+        }
+    }
+
+    @Test
+    fun slowActionIs503() {
+        val quick = WebHttp(newServer(requestDeadlineMs = 2_000).start(0))
+        quick.pair(pairings)
+        val started = System.currentTimeMillis()
+        val reply = quick.post("/api/action", """{"id":"appearance.flow","action":"slow"}""")
+        assertEquals(503, reply.code)
+        assertEquals("The TV took too long. Try again.", reply.json["error"]!!.jsonPrimitive.content)
+        assertTrue(System.currentTimeMillis() - started < 2_000)
+    }
+
+    @Test
+    fun gatedActionIs403WhileLocked() {
+        http.pair(pairings)
+        ownerToggle.value = true
+        val locked = http.post("/api/action", """{"id":"integrations.toggle","action":"reset"}""")
+        assertEquals(403, locked.code)
+        assertEquals("locked", locked.json["error"]!!.jsonPrimitive.content)
+        assertTrue(ownerToggle.value)
+        unlock()
+        assertEquals(200, http.post("/api/action", """{"id":"integrations.toggle","action":"reset"}""").code)
+        assertFalse(ownerToggle.value)
+    }
+
+    @Test
+    fun otherPersonActionIs403WhileLocked() {
+        http.pair(pairings)
+        nicknames.value = mapOf("owner" to "Boss", "kid" to "Ace")
+        val locked = http.post("/api/action", """{"id":"profiles.nickname","person":"kid","action":"clear"}""")
+        assertEquals(403, locked.code)
+        assertEquals(mapOf("owner" to "Boss", "kid" to "Ace"), nicknames.value)
+        assertEquals(200, http.post("/api/action", """{"id":"profiles.nickname","action":"clear"}""").code)
+        assertEquals(mapOf("kid" to "Ace"), nicknames.value)
+    }
+
+    @Test
+    fun postWithoutHeaderIs403() {
+        http.pair(pairings)
+        val client = okhttp3.OkHttpClient()
+        val request = okhttp3.Request.Builder().url(http.url("/api/set"))
+            .header("Cookie", http.cookie!!)
+            .post("""{"id":"appearance.lowEffects","value":true}""".toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { assertEquals(403, it.code) }
+        assertFalse(lowEffects.value)
     }
 }

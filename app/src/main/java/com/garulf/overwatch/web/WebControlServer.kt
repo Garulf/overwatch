@@ -3,7 +3,6 @@ package com.garulf.overwatch.web
 import android.util.Log
 import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
-import com.garulf.overwatch.http.EventSink
 import com.garulf.overwatch.http.LocalHttpServer
 import com.garulf.overwatch.http.LocalHttpServer.Reply
 import com.garulf.overwatch.http.LocalHttpServer.Request
@@ -32,14 +31,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -51,7 +51,7 @@ private const val PORT_ATTEMPTS = 6
 private const val API_BODY_LIMIT = 65_536L
 private const val BACKUP_BODY_LIMIT = 1_048_576L
 private const val READ_TIMEOUT_MS = 10_000L
-private const val STATE_EVENT = "state"
+private const val REPLY_MARGIN_MS = 1_000L
 private const val GET = "GET"
 private const val POST = "POST"
 
@@ -66,6 +66,7 @@ private const val NOT_WRITABLE = "That setting can't be changed here."
 private const val UNKNOWN_ACTION = "That action isn't available."
 private const val PERSON_GONE = "That person is no longer on this TV."
 private const val TV_BUSY = "The TV didn't answer in time. Try again."
+private const val TOO_SLOW = "The TV took too long. Try again."
 private const val WRONG_CODE = "Wrong code."
 private const val CODE_LOCKED = "Too many wrong codes. Show a new code on the TV."
 private const val CODE_EXPIRED = "That code has expired. Show a new code on the TV."
@@ -76,6 +77,7 @@ private val PAGE_HEADERS = mapOf(
     "X-Content-Type-Options" to "nosniff",
     "X-Frame-Options" to "DENY",
     "Referrer-Policy" to "no-referrer",
+    "Content-Security-Policy" to "default-src 'self'; img-src 'self' data:; style-src 'self'",
 )
 
 private class Refused(val response: Response) : Exception(null, null, false, false)
@@ -106,9 +108,12 @@ internal class WebControlServer(
     private val assets: (String) -> String?,
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val requestDeadlineMs: Long = 20_000,
 ) {
-    private val server = LocalHttpServer(::route)
+    private val server = LocalHttpServer(::route, requestDeadlineMs = requestDeadlineMs)
+    private val handlerBudgetMs = (requestDeadlineMs - REPLY_MARGIN_MS).coerceAtLeast(requestDeadlineMs / 2)
     private val previews = ConcurrentHashMap<String, DecodeResult.Ok>()
+    private val streams = LiveStreams(registry, pairings, scope)
     private var pinWatch: Job? = null
 
     fun start(preferredPort: Int = DEFAULT_PORT, attempts: Int = PORT_ATTEMPTS): Int {
@@ -143,7 +148,10 @@ internal class WebControlServer(
         val exchange = Exchange(request, input)
         return runBlocking(Dispatchers.IO) {
             try {
-                dispatch(exchange)
+                withTimeout(handlerBudgetMs) { dispatch(exchange) }
+            } catch (e: TimeoutCancellationException) {
+                Log.w(TAG, "${request.method} ${request.path} took too long")
+                exchange.reply(errorResponse(503, TOO_SLOW))
             } catch (e: Refused) {
                 exchange.reply(e.response)
             } catch (e: IOException) {
@@ -237,21 +245,7 @@ internal class WebControlServer(
     private suspend fun events(request: Request, phone: PairedPhone): Reply {
         val view = viewing(request.query["person"], phone) ?: return Reply(errorResponse(404, PERSON_GONE), 0)
         val ctx = context.contextFor(view.person, phone.id)
-        return Reply.events { sink -> stream(sink, ctx) }
-    }
-
-    private fun stream(sink: EventSink, ctx: EntryContext) {
-        val job = scope.launch(Dispatchers.IO) {
-            var sent: Map<String, JsonElement>? = null
-            registry.snapshot { ctx }
-                .catch { Log.w(TAG, "Live updates failed", it) }
-                .collect { snapshot ->
-                    val changed = changedValues(sent, snapshot.values)
-                    if (sent == null || changed.isNotEmpty()) sink.send(STATE_EVENT, eventJson(snapshot.revision, changed))
-                    sent = snapshot.values
-                }
-        }
-        sink.onClose { job.cancel() }
+        return Reply.events { sink -> streams.open(sink, ctx, phone.id) }
     }
 
     private suspend fun target(body: JsonObject, phone: PairedPhone): Target {

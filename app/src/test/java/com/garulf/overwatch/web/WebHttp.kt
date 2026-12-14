@@ -1,6 +1,7 @@
 package com.garulf.overwatch.web
 
 import com.garulf.overwatch.web.pairing.PhonePairings
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.Json
@@ -20,6 +21,7 @@ class HttpReply(val code: Int, val body: String, val headers: okhttp3.Headers) {
 
 class WebHttp(private val port: Int) {
     private val client = OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build()
+    private val streamClient = client.newBuilder().readTimeout(0, TimeUnit.SECONDS).build()
     var cookie: String? = null
 
     fun url(path: String) = "http://127.0.0.1:$port$path"
@@ -44,7 +46,7 @@ class WebHttp(private val port: Int) {
     }
 
     fun events(path: String): EventReader {
-        val call = client.newCall(Request.Builder().url(url(path)).withCookie().build())
+        val call = streamClient.newCall(Request.Builder().url(url(path)).withCookie().build())
         return EventReader(call)
     }
 
@@ -56,6 +58,7 @@ class WebHttp(private val port: Int) {
 
 class EventReader(private val call: Call) : AutoCloseable {
     private val events = LinkedBlockingQueue<String>()
+    private val ended = CountDownLatch(1)
     private val response: Response = call.execute()
     val code: Int = response.code
     val contentType: String? = response.header("Content-Type")
@@ -66,6 +69,8 @@ class EventReader(private val call: Call) : AutoCloseable {
 
     fun next(timeoutMs: Long = 5_000): JsonObject? =
         events.poll(timeoutMs, TimeUnit.MILLISECONDS)?.let { Json.parseToJsonElement(it).jsonObject }
+
+    fun awaitEnd(timeoutMs: Long): Boolean = ended.await(timeoutMs, TimeUnit.MILLISECONDS)
 
     fun drainRaw(): List<String> = mutableListOf<String>().also { events.drainTo(it) }
 
@@ -84,6 +89,8 @@ class EventReader(private val call: Call) : AutoCloseable {
                 }
             }
         } catch (_: Exception) {
+        } finally {
+            ended.countDown()
         }
     }
 
