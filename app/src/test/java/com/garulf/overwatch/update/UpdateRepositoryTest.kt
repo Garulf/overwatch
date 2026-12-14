@@ -50,8 +50,9 @@ class UpdateRepositoryTest {
     private var now = 1_000_000L
     private var gateRetries = 0
     private var onTvRead: () -> Unit = {}
+    private var installAccess = true
 
-    private fun TestScope.repository() = UpdateRepository(
+    private fun TestScope.repository(installedCode: Int = installed.code) = UpdateRepository(
         feed = feed,
         downloader = downloader,
         sessions = sessions,
@@ -59,9 +60,10 @@ class UpdateRepositoryTest {
         tv = { onTvRead(); tvState },
         notices = NoticePoster { posted += it },
         clock = { now },
-        installedCode = installed.code,
+        installedCode = installedCode,
         installedName = installed.name,
         scope = this,
+        installAccess = { installAccess },
         retryGateLater = { gateRetries++ },
         io = StandardTestDispatcher(testScheduler),
     ).also { advanceUntilIdle() }
@@ -283,7 +285,7 @@ class UpdateRepositoryTest {
         advanceUntilIdle()
 
         assertEquals(listOf(Commit(stable.version, personInitiated = true)), sessions.commits)
-        assertEquals(stable.version.code, store.personInstallCode())
+        assertEquals(stable.version.code, store.personInstall()?.code)
     }
 
     @Test
@@ -322,26 +324,82 @@ class UpdateRepositoryTest {
     fun needsUserWhenAutomaticGoesToAvailable() = runTest {
         feed.found = stable
         val repo = repository()
-        val confirms = mutableListOf<Intent>()
+        val confirms = mutableListOf<InstallOutcome.NeedsUser>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { repo.confirm.collect { confirms += it } }
         repo.check(manual = false)
 
-        repo.onInstallResult(InstallOutcome.NeedsUser(Intent()), personInitiated = false)
+        repo.onInstallResult(InstallOutcome.NeedsUser(Intent(), sessionId = 7), personInitiated = false)
         advanceUntilIdle()
 
         assertEquals(UpdateState.Available(stable), repo.state.value)
         assertTrue(confirms.isEmpty())
         assertEquals("Update Available", posted.single().title)
+        assertEquals(listOf(7), sessions.abandoned)
 
         repo.apply(onTv = true)
         advanceUntilIdle()
         assertEquals(1, downloader.downloads.size)
         assertEquals(Commit(stable.version, personInitiated = true), sessions.commits.last())
 
-        val confirm = Intent()
-        repo.onInstallResult(InstallOutcome.NeedsUser(confirm), personInitiated = true)
+        val confirm = InstallOutcome.NeedsUser(Intent(), sessionId = 8)
+        repo.onInstallResult(confirm, personInitiated = true)
         advanceUntilIdle()
         assertEquals(listOf(confirm), confirms)
+        assertEquals(listOf(7), sessions.abandoned)
+    }
+
+    @Test
+    fun withoutInstallAccessAnAutomaticCheckStopsAtAvailable() = runTest {
+        installAccess = false
+        feed.found = stable
+        val repo = repository()
+
+        repo.check(manual = false)
+
+        assertEquals(UpdateState.Available(stable), repo.state.value)
+        assertTrue(downloader.downloads.isEmpty())
+        assertTrue(sessions.commits.isEmpty())
+        assertEquals("Update Available", posted.single().title)
+
+        repo.apply(onTv = true)
+        advanceUntilIdle()
+        assertEquals(listOf(Commit(stable.version, personInitiated = true)), sessions.commits)
+    }
+
+    @Test
+    fun withoutInstallAccessAWaitingBuildIsNotCommittedAutomatically() = runTest {
+        awake(systemUser = false)
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+        assertEquals(UpdateState.Ready(stable), repo.state.value)
+
+        installAccess = false
+        tvState = tvState.copy(screenOn = false)
+        repo.recheckGate()
+
+        assertEquals(UpdateState.Available(stable), repo.state.value)
+        assertTrue(sessions.commits.isEmpty())
+    }
+
+    @Test
+    fun confirmUnavailableClearsThePersonFlagAndShowsAvailable() = runTest {
+        awake(overwatchVisible = true)
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+        repo.restartNow()
+        advanceUntilIdle()
+        val request = InstallOutcome.NeedsUser(Intent(), sessionId = 9)
+        repo.onInstallResult(request, personInitiated = true)
+        advanceUntilIdle()
+
+        repo.confirmUnavailable(request)
+        advanceUntilIdle()
+
+        assertNull(store.personInstall())
+        assertEquals(UpdateState.Available(stable), repo.state.value)
+        assertEquals(listOf(9), sessions.abandoned)
     }
 
     @Test
@@ -492,24 +550,24 @@ class UpdateRepositoryTest {
 
     @Test
     fun failedResultInAFreshProcessClearsThePersonFlag() = runTest {
-        store.setPersonInstallCode(stable.version.code)
+        store.setPersonInstall(PersonInstall(stable.version.code, now))
         val repo = repository()
 
         repo.onInstallResult(InstallOutcome.Failed("gone"), personInitiated = true)
         advanceUntilIdle()
 
-        assertNull(store.personInstallCode())
+        assertNull(store.personInstall()?.code)
     }
 
     @Test
     fun abortedResultInAFreshProcessClearsThePersonFlag() = runTest {
-        store.setPersonInstallCode(stable.version.code)
+        store.setPersonInstall(PersonInstall(stable.version.code, now))
         val repo = repository()
 
         repo.onInstallResult(InstallOutcome.Aborted, personInitiated = true)
         advanceUntilIdle()
 
-        assertNull(store.personInstallCode())
+        assertNull(store.personInstall()?.code)
     }
 
     @Test
@@ -526,7 +584,7 @@ class UpdateRepositoryTest {
 
         assertEquals(UpdateState.RestartRequired(stable), repo.state.value)
         assertEquals(stable.version.code, store.declinedCode())
-        assertNull(store.personInstallCode())
+        assertNull(store.personInstall()?.code)
         assertEquals(listOf("Restart Required"), posted.map { it.title })
     }
 
@@ -552,17 +610,19 @@ class UpdateRepositoryTest {
         repo.check(manual = false)
         repo.restartNow()
         advanceUntilIdle()
-        val confirm = Intent()
+        val confirm = InstallOutcome.NeedsUser(Intent(), sessionId = 3)
 
-        repo.onInstallResult(InstallOutcome.NeedsUser(confirm), personInitiated = true)
+        repo.onInstallResult(confirm, personInitiated = true)
         advanceUntilIdle()
 
         assertSame(confirm, repo.confirm.first())
-        assertEquals(stable.version.code, store.personInstallCode())
+        assertEquals(stable.version.code, store.personInstall()?.code)
+        assertTrue(sessions.abandoned.isEmpty())
     }
 
     @Test
-    fun unresolvedPersonInstallRecoversAfterTwoMinutes() = runTest {
+    fun unresolvedPersonInstallRecoversAfterTenMinutes() = runTest {
+        assertEquals(10L * 60 * 1000, STALE_INSTALL_MS)
         awake(overwatchVisible = true)
         feed.found = stable
         val repo = repository()
@@ -655,12 +715,12 @@ class UpdateRepositoryTest {
 
     @Test
     fun replacedClearsFlagAndCache() = runTest {
-        store.setPersonInstallCode(installed.code)
+        store.setPersonInstall(PersonInstall(installed.code, now))
         val repo = repository()
 
         assertTrue(repo.onReplaced())
 
-        assertNull(store.personInstallCode())
+        assertNull(store.personInstall()?.code)
         assertEquals(1, downloader.clears)
         val notice = posted.single()
         assertEquals("Overwatch updated", notice.title)
@@ -670,10 +730,61 @@ class UpdateRepositoryTest {
 
     @Test
     fun replacedAfterAutomaticInstallDoesNotReopen() = runTest {
-        store.setPersonInstallCode(stable.version.code)
+        awake(overwatchVisible = true)
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+        repo.restartNow()
+        advanceUntilIdle()
+        assertEquals(stable.version.code, store.personInstall()?.code)
+
+        now += STALE_INSTALL_MS
+        tvState = tvState.copy(screenOn = false)
+        repo.check(manual = false)
+        assertEquals(Commit(stable.version, personInitiated = false), sessions.commits.last())
+        assertNull(store.personInstall())
+
+        assertFalse(repository(installedCode = stable.version.code).onReplaced())
+    }
+
+    @Test
+    fun replacedLongAfterThePressDoesNotReopen() = runTest {
+        store.setPersonInstall(PersonInstall(installed.code, now))
+        now += STALE_INSTALL_MS
         val repo = repository()
 
         assertFalse(repo.onReplaced())
+    }
+
+    @Test
+    fun settingTheSameChannelChangesNothing() = runTest {
+        awake(systemUser = false)
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+        val requests = feed.channels.size
+
+        repo.setChannel(UpdateChannel.STABLE)
+        advanceUntilIdle()
+
+        assertEquals(UpdateState.Ready(stable), repo.state.value)
+        assertEquals(requests, feed.channels.size)
+        assertEquals(0, downloader.clears)
+    }
+
+    @Test
+    fun applyNeverRetriesASignerRejectedBuild() = runTest {
+        feed.found = stable
+        downloader.result = DownloadResult.Failed(UpdateError.SIGNATURE, retryable = false)
+        val repo = repository()
+        repo.check(manual = false)
+
+        repo.apply(onTv = true)
+        repo.apply(onTv = false)
+        advanceUntilIdle()
+
+        assertEquals(1, downloader.downloads.size)
+        assertEquals(UpdateState.Failed(UpdateError.SIGNATURE, stable), repo.state.value)
     }
 
     @Test
@@ -765,12 +876,17 @@ class UpdateRepositoryTest {
 
     private inner class FakeSessions : InstallSessions {
         val commits = mutableListOf<Commit>()
+        val abandoned = mutableListOf<Int>()
         var personCodeAtCommit: Int? = null
 
         override fun commit(apk: File, dm: File, personInitiated: Boolean) {
             val version = parseVersionName(apk.name.removeSuffix(".apk"))!!
-            personCodeAtCommit = runBlocking { store.personInstallCode() }
+            personCodeAtCommit = runBlocking { store.personInstall()?.code }
             commits += Commit(version, personInitiated)
+        }
+
+        override fun abandon(sessionId: Int) {
+            abandoned += sessionId
         }
     }
 }

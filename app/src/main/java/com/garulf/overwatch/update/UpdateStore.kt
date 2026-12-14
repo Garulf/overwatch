@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.map
 
 data class Rejection(val code: Int, val error: UpdateError)
 
+data class PersonInstall(val code: Int, val pressedAt: Long)
+
 data class UpdatePrefs(val channel: UpdateChannel = UpdateChannel.STABLE, val autoInstall: Boolean = true)
 
 private val CHANNEL = stringPreferencesKey("channel")
@@ -22,6 +24,7 @@ private val LAST_CHECKED = longPreferencesKey("last_checked")
 private val AVAILABLE_NOTIFIED = stringSetPreferencesKey("available_notified")
 private val DECLINED_CODE = intPreferencesKey("declined_code")
 private val PERSON_INSTALL_CODE = intPreferencesKey("person_install_code")
+private val PERSON_INSTALL_AT = longPreferencesKey("person_install_at")
 private val REJECTED_CODE = intPreferencesKey("rejected_code")
 private val REJECTED_ERROR = stringPreferencesKey("rejected_error")
 
@@ -55,9 +58,23 @@ class UpdateStore(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setDeclinedCode(code: Int?) = write(DECLINED_CODE, code)
 
-    suspend fun personInstallCode(): Int? = read(PERSON_INSTALL_CODE)
+    suspend fun personInstall(): PersonInstall? {
+        val prefs = dataStore.data.first()
+        val code = prefs[PERSON_INSTALL_CODE] ?: return null
+        return PersonInstall(code, prefs[PERSON_INSTALL_AT] ?: return null)
+    }
 
-    suspend fun setPersonInstallCode(code: Int?) = write(PERSON_INSTALL_CODE, code)
+    suspend fun setPersonInstall(press: PersonInstall?) {
+        dataStore.edit {
+            if (press == null) {
+                it.remove(PERSON_INSTALL_CODE)
+                it.remove(PERSON_INSTALL_AT)
+            } else {
+                it[PERSON_INSTALL_CODE] = press.code
+                it[PERSON_INSTALL_AT] = press.pressedAt
+            }
+        }
+    }
 
     suspend fun rejection(): Rejection? {
         val prefs = dataStore.data.first()

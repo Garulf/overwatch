@@ -39,6 +39,7 @@ import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.garulf.overwatch.update.isSystemUser
+import com.garulf.overwatch.update.InstallOutcome
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.search.SearchScreen
@@ -261,11 +262,12 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun startInstallConfirm(intent: Intent) {
+    private fun startInstallConfirm(request: InstallOutcome.NeedsUser) {
         try {
-            startActivity(intent)
+            startActivity(request.confirm)
         } catch (e: ActivityNotFoundException) {
             Log.w("Updates", "No activity confirms the install", e)
+            container.updates.confirmUnavailable(request)
         }
     }
 

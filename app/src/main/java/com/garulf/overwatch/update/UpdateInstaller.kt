@@ -10,9 +10,11 @@ const val EXTRA_PERSON = "com.garulf.overwatch.update.PERSON"
 
 private const val APK_NAME = "base.apk"
 private const val DM_NAME = "base.dm"
+private const val NO_SESSION = -1
 
 interface InstallSessions {
     fun commit(apk: File, dm: File, personInitiated: Boolean)
+    fun abandon(sessionId: Int)
 }
 
 class PackageInstallerSessions(private val context: Context) : InstallSessions {
@@ -28,6 +30,10 @@ class PackageInstallerSessions(private val context: Context) : InstallSessions {
             runCatching { installer.abandonSession(sessionId) }
             throw e
         }
+    }
+
+    override fun abandon(sessionId: Int) {
+        runCatching { context.packageManager.packageInstaller.abandonSession(sessionId) }
     }
 
     private fun PackageInstaller.Session.write(file: File, name: String) {
@@ -61,20 +67,21 @@ private fun resultSender(context: Context, personInitiated: Boolean) =
 sealed interface InstallOutcome {
     data object Success : InstallOutcome
     data object Aborted : InstallOutcome
-    data class NeedsUser(val confirm: Intent) : InstallOutcome
+    data class NeedsUser(val confirm: Intent, val sessionId: Int) : InstallOutcome
     data class Failed(val message: String?) : InstallOutcome
 }
 
 fun outcomeOf(intent: Intent): InstallOutcome =
     when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
         PackageInstaller.STATUS_SUCCESS -> InstallOutcome.Success
-        PackageInstaller.STATUS_PENDING_USER_ACTION -> intent.confirmIntent()
+        PackageInstaller.STATUS_PENDING_USER_ACTION -> intent.confirmRequest()
         PackageInstaller.STATUS_FAILURE_ABORTED -> InstallOutcome.Aborted
         else -> InstallOutcome.Failed(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
     }
 
 @Suppress("DEPRECATION")
-private fun Intent.confirmIntent(): InstallOutcome {
+private fun Intent.confirmRequest(): InstallOutcome {
     val confirm = getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-    return if (confirm != null) InstallOutcome.NeedsUser(confirm) else InstallOutcome.Failed("No confirmation intent")
+    val sessionId = getIntExtra(PackageInstaller.EXTRA_SESSION_ID, NO_SESSION)
+    return if (confirm != null) InstallOutcome.NeedsUser(confirm, sessionId) else InstallOutcome.Failed("No confirmation intent")
 }

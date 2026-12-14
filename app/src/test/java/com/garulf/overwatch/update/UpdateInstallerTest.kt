@@ -38,6 +38,17 @@ class UpdateInstallerTest {
     }
 
     @Test
+    fun abandonDropsACommittedSession() {
+        val sessions = PackageInstallerSessions(context)
+        sessions.commit(fileWith("update.apk", "apk-bytes"), fileWith("update.dm", "dm-bytes"), personInitiated = false)
+        val installer = context.packageManager.packageInstaller
+
+        sessions.abandon(installer.allSessions.single().sessionId)
+
+        assertTrue(installer.allSessions.isEmpty())
+    }
+
+    @Test
     fun failedWriteAbandonsTheSession() {
         val missing = File(folder.root, "missing.apk")
         val dm = fileWith("update.dm", "dm-bytes")
@@ -69,9 +80,12 @@ class UpdateInstallerTest {
 
         val confirm = Intent("confirm")
         val pending = outcomeOf(
-            statusIntent(PackageInstaller.STATUS_PENDING_USER_ACTION).putExtra(Intent.EXTRA_INTENT, confirm),
+            statusIntent(PackageInstaller.STATUS_PENDING_USER_ACTION)
+                .putExtra(Intent.EXTRA_INTENT, confirm)
+                .putExtra(PackageInstaller.EXTRA_SESSION_ID, 42),
         )
         assertSame(confirm, (pending as InstallOutcome.NeedsUser).confirm)
+        assertEquals(42, pending.sessionId)
 
         val failed = outcomeOf(
             statusIntent(PackageInstaller.STATUS_FAILURE).putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, "nope"),

@@ -1,6 +1,5 @@
 package com.garulf.overwatch.update
 
-import android.content.Intent
 import com.garulf.overwatch.BuildConfig
 import com.garulf.overwatch.notify.NoticePoster
 import com.garulf.overwatch.notify.restartRequiredEvent
@@ -27,7 +26,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 const val AVAILABLE_NOTICE_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000
-const val STALE_INSTALL_MS = 2L * 60 * 1000
+const val STALE_INSTALL_MS = 10L * 60 * 1000
 
 private class VerifiedBuild(val release: Release, val apk: File, val dm: File) {
     val code: Int get() = release.version.code
@@ -43,17 +42,18 @@ class UpdateRepository(
     private val clock: () -> Long,
     private val installedCode: Int,
     private val scope: CoroutineScope,
+    private val installAccess: () -> Boolean,
     private val installedName: String = BuildConfig.VERSION_NAME,
     private val retryGateLater: () -> Unit = {},
     private val io: CoroutineContext = Dispatchers.IO,
 ) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.UpToDate(null))
     private val _askToRestart = MutableStateFlow<Release?>(null)
-    private val _confirm = Channel<Intent>(Channel.BUFFERED)
+    private val _confirm = Channel<InstallOutcome.NeedsUser>(Channel.BUFFERED)
 
     val state: StateFlow<UpdateState> = _state
     val askToRestart: StateFlow<Release?> = _askToRestart
-    val confirm: Flow<Intent> = _confirm.receiveAsFlow()
+    val confirm: Flow<InstallOutcome.NeedsUser> = _confirm.receiveAsFlow()
 
     private val _autoRestart = MutableStateFlow(true)
     val autoRestart: StateFlow<Boolean> = _autoRestart
@@ -119,14 +119,14 @@ class UpdateRepository(
 
     fun onInstallResult(outcome: InstallOutcome, personInitiated: Boolean) {
         scope.launch {
-            if (outcome.endsTheInstall(personInitiated)) store.setPersonInstallCode(null)
+            if (outcome.endsTheInstall(personInitiated)) store.setPersonInstall(null)
             val release = (_state.value as? UpdateState.Installing)?.release ?: build?.release ?: return@launch
             when (outcome) {
                 InstallOutcome.Success -> Unit
                 InstallOutcome.Aborted ->
                     if (personInitiated) markDeclined(release) else _state.value = UpdateState.Available(release)
                 is InstallOutcome.NeedsUser ->
-                    if (personInitiated) _confirm.trySend(outcome.confirm) else showAvailable(release, notify = true)
+                    if (personInitiated) _confirm.trySend(outcome) else abandonAutomatic(outcome, release)
                 is InstallOutcome.Failed -> fail(UpdateError.INSTALL, release)
             }
         }
@@ -135,13 +135,23 @@ class UpdateRepository(
     suspend fun onReplaced(): Boolean {
         notices.post(updatedEvent(installedName))
         withContext(io) { downloader.clear() }
-        val personCode = store.personInstallCode()
-        store.setPersonInstallCode(null)
-        return personCode == installedCode
+        val press = store.personInstall()
+        store.setPersonInstall(null)
+        return press != null && press.code == installedCode && clock() - press.pressedAt < STALE_INSTALL_MS
+    }
+
+    fun confirmUnavailable(request: InstallOutcome.NeedsUser) {
+        scope.launch {
+            withContext(io) { sessions.abandon(request.sessionId) }
+            store.setPersonInstall(null)
+            val release = (_state.value as? UpdateState.Installing)?.release ?: build?.release ?: return@launch
+            _state.value = UpdateState.Available(release)
+        }
     }
 
     fun setChannel(channel: UpdateChannel) {
         scope.launch {
+            if (store.prefs.first().channel == channel) return@launch
             store.setChannel(channel)
             if (installInFlight()) return@launch
             startPipeline(replaceRunning = true) {
@@ -208,7 +218,7 @@ class UpdateRepository(
         when {
             waiting != null -> gate(waiting)
             rejection != null -> _state.value = UpdateState.Failed(rejection.error, release)
-            prefs.autoInstall -> obtain(release, personInitiated = false)?.let { gate(it) }
+            prefs.autoInstall && installAccess() -> obtain(release, personInitiated = false)?.let { gate(it) }
             else -> showAvailable(release, notify = !manual)
         }
     }
@@ -261,7 +271,8 @@ class UpdateRepository(
 
     private suspend fun gate(ready: VerifiedBuild) {
         when (decide(tv())) {
-            GateDecision.INSTALL -> install(ready, personInitiated = false)
+            GateDecision.INSTALL ->
+                if (installAccess()) install(ready, personInitiated = false) else showAvailable(ready.release, notify = true)
             GateDecision.ASK -> {
                 askUnlessDeclined(ready)
                 retryGateLater()
@@ -290,7 +301,7 @@ class UpdateRepository(
     private suspend fun install(ready: VerifiedBuild, personInitiated: Boolean) {
         if (installInFlight()) return
         _askToRestart.value = null
-        if (personInitiated) store.setPersonInstallCode(ready.code)
+        store.setPersonInstall(if (personInitiated) PersonInstall(ready.code, clock()) else null)
         installingSince = clock()
         _state.value = UpdateState.Installing(ready.release)
         try {
@@ -299,9 +310,14 @@ class UpdateRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            store.setPersonInstallCode(null)
+            store.setPersonInstall(null)
             fail(UpdateError.INSTALL, ready.release)
         }
+    }
+
+    private suspend fun abandonAutomatic(request: InstallOutcome.NeedsUser, release: Release) {
+        withContext(io) { sessions.abandon(request.sessionId) }
+        showAvailable(release, notify = true)
     }
 
     private suspend fun showAvailable(release: Release, notify: Boolean) {
@@ -354,6 +370,6 @@ private fun UpdateState.applicableRelease(): Release? = when (this) {
     is UpdateState.Available -> release
     is UpdateState.Ready -> release
     is UpdateState.RestartRequired -> release
-    is UpdateState.Failed -> release
+    is UpdateState.Failed -> release.takeIf { error != UpdateError.SIGNATURE }
     is UpdateState.UpToDate, UpdateState.Checking, is UpdateState.Downloading, is UpdateState.Installing -> null
 }

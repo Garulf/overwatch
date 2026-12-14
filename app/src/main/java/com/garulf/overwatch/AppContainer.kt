@@ -450,6 +450,7 @@ class AppContainer(val context: Context) {
             clock = System::currentTimeMillis,
             installedCode = BuildConfig.VERSION_CODE,
             scope = applicationScope,
+            installAccess = { installAccess.run { refresh(); granted.value } },
             retryGateLater = { UpdateWorker.retryGateLater(context) },
         )
     }
