@@ -47,6 +47,7 @@ class ProfileAdmin : DeviceAdminReceiver() {
                 val resolved = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).resolveActivity(app.packageManager)
                 check(resolved == home) { "Managed Home is unavailable" }
                 policy.setAffiliationIds(admin, setOf(app.packageName))
+                app.container.managedUsers.installSharedApps()
             } catch (failure: Exception) {
                 Log.e("ProfileAdmin", "Could not prepare the managed user", failure)
             } finally {
