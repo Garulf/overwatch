@@ -79,6 +79,12 @@ curl -X DELETE "http://$TV_IP:8092/notify/door" -H "X-Token: $TOKEN"
 
 An update with the same ID replaces the indicator in place. Set `hideOnMedia` to true to hide an indicator during playback and games. A change to the message, icon or color can reveal it during playback for five seconds. Identical refreshes leave the timer alone. Set `hideTitle` for icon-only display or `showChanges` to false to suppress reveals. Override these options per indicator in Display. Use `severity` of `warning` or `critical` for amber or red, or supply `color` as `#RRGGBB`. The [bundled icons](app/src/main/res/values/status_icons.xml) work offline. Unknown names use a bell.
 
+## Phone access
+
+Change Overwatch's settings from a phone on the same home network. Open **Settings > Device > Phone access** on the TV, then scan the code with the phone or type the address shown and enter the 6-digit code. A code lasts five minutes. Once paired, the phone can open the same address at any time.
+
+The page uses plain HTTP and answers only devices on the home network, so values typed on the phone, such as keys and PINs, cross the Wi-Fi unencrypted. Sections that need the owner PIN on the TV ask for it on the phone too. Screens that open Android settings work only while Overwatch is on screen. Forget one phone or all of them from the same row. Turning **Phone access** off stops the page until it is turned back on. A notification shows the address while the page is running.
+
 ## Separate app sign-ins
 
 Profiles normally share the apps on the TV. On a dedicated Android TV, Overwatch can give each person their own Android user with separate YouTube history, app storage and sign-ins. This changes the whole Android session. A launcher PIN protects the picker only.
