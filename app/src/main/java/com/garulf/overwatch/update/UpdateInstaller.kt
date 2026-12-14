@@ -1,0 +1,73 @@
+package com.garulf.overwatch.update
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import java.io.File
+
+const val EXTRA_PERSON = "com.garulf.overwatch.update.PERSON"
+
+private const val APK_NAME = "base.apk"
+private const val DM_NAME = "base.dm"
+
+interface InstallSessions {
+    fun commit(apk: File, dm: File, personInitiated: Boolean)
+}
+
+class PackageInstallerSessions(private val context: Context) : InstallSessions {
+    override fun commit(apk: File, dm: File, personInitiated: Boolean) {
+        val installer = context.packageManager.packageInstaller
+        val sessionId = installer.createSession(updateSessionParams())
+        installer.openSession(sessionId).use { session ->
+            sessionEntries(apk, dm).forEach { (name, file) -> session.write(file, name) }
+            session.commit(resultSender(context, personInitiated))
+        }
+    }
+
+    private fun PackageInstaller.Session.write(file: File, name: String) {
+        file.inputStream().use { input ->
+            openWrite(name, 0, file.length()).use { output ->
+                input.copyTo(output)
+                fsync(output)
+            }
+        }
+    }
+}
+
+fun sessionEntries(apk: File, dm: File): List<Pair<String, File>> = listOf(APK_NAME to apk, DM_NAME to dm)
+
+fun updateSessionParams(): PackageInstaller.SessionParams =
+    PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+        setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+    }
+
+fun resultIntent(context: Context, personInitiated: Boolean): Intent =
+    Intent(context, UpdateResultReceiver::class.java).putExtra(EXTRA_PERSON, personInitiated)
+
+private fun resultSender(context: Context, personInitiated: Boolean) =
+    PendingIntent.getBroadcast(
+        context,
+        if (personInitiated) 1 else 0,
+        resultIntent(context, personInitiated),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+    ).intentSender
+
+sealed interface InstallOutcome {
+    data object Success : InstallOutcome
+    data class NeedsUser(val confirm: Intent) : InstallOutcome
+    data class Failed(val message: String?) : InstallOutcome
+}
+
+fun outcomeOf(intent: Intent): InstallOutcome =
+    when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+        PackageInstaller.STATUS_SUCCESS -> InstallOutcome.Success
+        PackageInstaller.STATUS_PENDING_USER_ACTION -> intent.confirmIntent()
+        else -> InstallOutcome.Failed(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+    }
+
+@Suppress("DEPRECATION")
+private fun Intent.confirmIntent(): InstallOutcome {
+    val confirm = getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+    return if (confirm != null) InstallOutcome.NeedsUser(confirm) else InstallOutcome.Failed("No confirmation intent")
+}
