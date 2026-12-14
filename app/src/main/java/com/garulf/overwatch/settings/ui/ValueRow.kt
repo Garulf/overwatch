@@ -25,6 +25,7 @@ internal fun <T> ValueRow(
     subtitle: String? = null,
     leading: @Composable () -> Unit = {},
     buttonLeading: @Composable () -> Unit = {},
+    description: (T) -> String? = { null },
 ) {
     var picking by remember { mutableStateOf(false) }
     var refocus by remember { mutableStateOf(false) }
@@ -51,7 +52,7 @@ internal fun <T> ValueRow(
         SettingsOverlay(onDismiss = close) {
             ChoiceModal(
                 title = title,
-                groups = listOf(options.map { ModalRow(it, label(it), current = it == current) }),
+                groups = listOf(options.map { ModalRow(it, label(it), tag = description(it), current = it == current) }),
                 onChoose = {
                     close()
                     if (it != current) onPick(it)
