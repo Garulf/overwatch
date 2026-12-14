@@ -908,15 +908,22 @@ class AppContainer(val context: Context) {
             appRepository.watchPackages(context)
             postOwnEvents()
             followNoticeFamilies()
-            WeatherRefreshWorker.enqueue(context)
-            PlexRefreshWorker.enqueue(context)
-            SteamRefreshWorker.enqueue(context)
-            YouTubeRefreshWorker.enqueue(context)
-            YouTubeSubscriptionsWorker.enqueue(context)
-            UpdateWorker.schedule(context)
+            scheduleWorkers()
         }
         updateTriggers.start()
     }
+
+    internal fun scheduleWorkers() = scheduleEach(
+        context,
+        listOf(
+            { WeatherRefreshWorker.enqueue(it) },
+            { PlexRefreshWorker.enqueue(it) },
+            { SteamRefreshWorker.enqueue(it) },
+            { YouTubeRefreshWorker.enqueue(it) },
+            { YouTubeSubscriptionsWorker.enqueue(it) },
+            { UpdateWorker.schedule(it) },
+        ),
+    )
 
     private fun followNoticeFamilies() {
         applicationScope.launch {
@@ -1056,5 +1063,15 @@ class AppContainer(val context: Context) {
             refreshRecent = { force -> plexRepository.refreshRecentForHome(profile, force) },
             openHousehold = openHousehold,
         )
+    }
+}
+
+internal fun scheduleEach(context: Context, schedules: List<(Context) -> Unit>) {
+    schedules.forEach { schedule ->
+        try {
+            schedule(context)
+        } catch (e: IllegalStateException) {
+            Log.w("AppContainer", "Could not schedule background work", e)
+        }
     }
 }
