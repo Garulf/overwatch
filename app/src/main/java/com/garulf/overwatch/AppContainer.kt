@@ -1,6 +1,18 @@
 package com.garulf.overwatch
 
 import android.os.Handler
+import android.os.PowerManager
+import android.os.UserManager
+import com.garulf.overwatch.update.FeedCache
+import com.garulf.overwatch.update.PackageInstallerSessions
+import com.garulf.overwatch.update.PackageSignerCheck
+import com.garulf.overwatch.update.ReleaseFeed
+import com.garulf.overwatch.update.TvState
+import com.garulf.overwatch.update.UpdateDownloader
+import com.garulf.overwatch.update.UpdateRepository
+import com.garulf.overwatch.update.UpdateStore
+import com.garulf.overwatch.update.UpdateTriggers
+import com.garulf.overwatch.update.UpdateWorker
 import android.os.Looper
 import android.util.Log
 import android.content.Context
@@ -211,6 +223,7 @@ private val Context.gameStreamPairingDataStore by preferencesDataStore(name = "g
 private val Context.profileSessionDataStore by preferencesDataStore(name = "profile_session", corruptionHandler = resetOnCorruption())
 private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache", corruptionHandler = resetOnCorruption())
 private val Context.phoneAccessDataStore by preferencesDataStore(name = "phone_access", corruptionHandler = resetOnCorruption())
+private val Context.updatesDataStore by preferencesDataStore(name = "updates", corruptionHandler = resetOnCorruption())
 
 private val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
 
@@ -410,6 +423,26 @@ class AppContainer(val context: Context) {
     val playDefaults: PlayDefaultStore by lazy { RoomPlayDefaultStore(database.playDefaultDao()) }
 
     private val httpClient by lazy { OkHttpClient() }
+
+    val updates: UpdateRepository by lazy {
+        val power = requireNotNull(context.getSystemService(PowerManager::class.java))
+        val users = requireNotNull(context.getSystemService(UserManager::class.java))
+        val updateCache = File(context.cacheDir, "update")
+        UpdateRepository(
+            feed = ReleaseFeed(httpClient, FeedCache(File(updateCache, "feed"))),
+            downloader = UpdateDownloader(httpClient, File(updateCache, "builds"), PackageSignerCheck(context)),
+            sessions = PackageInstallerSessions(context),
+            store = UpdateStore(context.updatesDataStore),
+            tv = { TvState(power.isInteractive, users.isUserForeground, statusRuntime.homeVisible.value) },
+            notices = notificationCenter,
+            clock = System::currentTimeMillis,
+            installedCode = BuildConfig.VERSION_CODE,
+            scope = applicationScope,
+            retryGateLater = { UpdateWorker.retryGateLater(context) },
+        )
+    }
+
+    private val updateTriggers by lazy { UpdateTriggers(context, updates, applicationScope) }
 
     val weatherClient: WeatherClient = object : WeatherClient {
         private val delegate by lazy { OpenMeteoClient(httpClient, clock = System::currentTimeMillis) }
@@ -862,7 +895,9 @@ class AppContainer(val context: Context) {
             SteamRefreshWorker.enqueue(context)
             YouTubeRefreshWorker.enqueue(context)
             YouTubeSubscriptionsWorker.enqueue(context)
+            UpdateWorker.schedule(context)
         }
+        updateTriggers.start()
     }
 
     private fun followNoticeFamilies() {

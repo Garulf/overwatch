@@ -38,6 +38,7 @@ import com.garulf.overwatch.notify.openUnlistedApp
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import com.garulf.overwatch.update.isSystemUser
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.search.SearchScreen
@@ -244,6 +245,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         container.statusRuntime.homeVisible.value = false
+        if (isSystemUser(this)) container.appScope.launch { container.updates.recheckGate() }
         super.onStop()
     }
 
