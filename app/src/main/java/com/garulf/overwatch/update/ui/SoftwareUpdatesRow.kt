@@ -1,5 +1,6 @@
 package com.garulf.overwatch.update.ui
 
+import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -72,6 +74,7 @@ internal fun SoftwareUpdatesRow(state: UpdateState, updates: UpdateActions, cloc
         }
     }
     val lastChecked = rememberLastChecked(state)
+    val reopens = Settings.canDrawOverlays(LocalContext.current)
     val feedback = rememberCheckFeedback(state)
     val check = {
         feedback.awaiting = true
@@ -92,7 +95,7 @@ internal fun SoftwareUpdatesRow(state: UpdateState, updates: UpdateActions, cloc
 
     SettingRow(
         title = "Software Updates",
-        subtitle = description(state, lastChecked, now),
+        subtitle = description(state, lastChecked, now, reopens),
         value = BuildConfig.VERSION_NAME,
         leading = { if (state.pending) WarningIcon() },
         trailing = { focused ->
@@ -111,6 +114,7 @@ internal fun SoftwareUpdatesRow(state: UpdateState, updates: UpdateActions, cloc
     if (state is UpdateState.Failed && dismissedFailure !== state) {
         UpdateErrorDialog(state.error, onDismiss = {
             dismissedFailure = state
+            updates.dismissError()
             refocus = true
         })
     }
@@ -153,9 +157,11 @@ private fun rememberLastChecked(state: UpdateState): Long? {
     return seen[0]
 }
 
-private fun description(state: UpdateState, lastChecked: Long?, now: Long): String? = when (state) {
-    is UpdateState.UpToDate, UpdateState.Checking ->
+private fun description(state: UpdateState, lastChecked: Long?, now: Long, reopens: Boolean): String? = when (state) {
+    is UpdateState.UpToDate ->
         if (lastChecked == null) "Up to date" else "Up to date: last checked ${checkedAgo(now - lastChecked)}"
+    UpdateState.Checking -> lastChecked?.let { "Up to date: last checked ${checkedAgo(now - it)}" }
+    is UpdateState.Ready, is UpdateState.RestartRequired -> if (reopens) "Overwatch will reopen" else null
     else -> null
 }
 

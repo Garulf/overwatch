@@ -17,6 +17,8 @@ data class UpdateActions(
     val setChannel: (UpdateChannel) -> Unit,
     val setAutoInstall: (Boolean) -> Unit,
     val setAutoRestart: (Boolean) -> Unit,
+    val autoRestart: StateFlow<Boolean>,
+    val dismissError: () -> Unit,
     val openInstallAccess: () -> Unit,
     val mainUser: Boolean,
 ) {
@@ -32,6 +34,8 @@ data class UpdateActions(
             setChannel = {},
             setAutoInstall = {},
             setAutoRestart = {},
+            autoRestart = MutableStateFlow(true),
+            dismissError = {},
             openInstallAccess = {},
             mainUser = false,
         )

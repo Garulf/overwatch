@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.garulf.overwatch.profile.PinCheck
@@ -25,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSettings
 
 private const val NOW = 1_800_000_000_000L
 private const val MINUTE = 60_000L
@@ -37,6 +40,10 @@ class SystemPaneTest {
     private val state = MutableStateFlow<UpdateState>(UpdateState.UpToDate(null))
     private val prefs = MutableStateFlow(UpdatePrefs())
     private val installAccess = MutableStateFlow(true)
+    private val autoRestart = MutableStateFlow(true)
+    private val autoRestartSet = mutableListOf<Boolean>()
+    private var errorsDismissed = 0
+    private val paneShown = mutableStateOf(true)
     private var checks = 0
     private var applies = 0
     private var restarts = 0
@@ -66,7 +73,12 @@ class SystemPaneTest {
         restartNow = { restarts++ },
         setChannel = { channels += it },
         setAutoInstall = {},
-        setAutoRestart = {},
+        setAutoRestart = { autoRestartSet += it },
+        autoRestart = autoRestart,
+        dismissError = {
+            errorsDismissed++
+            state.value = UpdateState.UpToDate(NOW)
+        },
         openInstallAccess = { accessOpened++ },
         mainUser = mainUser,
     )
@@ -75,7 +87,7 @@ class SystemPaneTest {
         compose.setContent {
             OverwatchTheme {
                 Column {
-                    SystemPane(
+                    if (paneShown.value) SystemPane(
                         updates = actions(mainUser),
                         unlocked = unlocked,
                         ownerGate = { OwnerGatePane("Owner", check = { PinCheck.Wrong }, onUnlocked = {}) },
@@ -131,6 +143,14 @@ class SystemPaneTest {
     }
 
     @Test
+    fun checkingBeforeAnyCheckHasNoDescription() {
+        state.value = UpdateState.Checking
+        render()
+        compose.onNodeWithText("Up to date").assertDoesNotExist()
+        compose.onNodeWithText("Up to date", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun checkingIsDisabled() {
         state.value = UpdateState.Checking
         render()
@@ -156,6 +176,73 @@ class SystemPaneTest {
         compose.onNodeWithText("Applying 68%").assertExists()
         compose.onNodeWithText("42.0 MB / 61.3 MB").assertExists()
         compose.onNodeWithText("Automatically restart when complete").assertExists()
+    }
+
+    @Test
+    fun zeroPercentDownloadShowsAnEmptyBarNotTheSweep() {
+        state.value = UpdateState.Downloading(release, bytes = 0, total = 61_300_000)
+        render()
+        compose.onNodeWithTag(APPLYING_SWEEP_TAG, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(APPLYING_BAR_TAG, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun installingShowsTheSweep() {
+        state.value = UpdateState.Installing(release)
+        render()
+        compose.onNodeWithTag(APPLYING_SWEEP_TAG, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun autoRestartToggleShowsTheRepositoryValue() {
+        state.value = UpdateState.Downloading(release, bytes = 42_000_000, total = 61_300_000)
+        render()
+        compose.onNodeWithText("Automatically restart when complete").performClick()
+        assertEquals(listOf(false), autoRestartSet)
+
+        autoRestart.value = false
+        reenter()
+        compose.onNodeWithText("Automatically restart when complete").performClick()
+        assertEquals(listOf(false, true), autoRestartSet)
+    }
+
+    @Test
+    fun restartSaysOverwatchWillReopenWithOverlayAccess() {
+        ShadowSettings.setCanDrawOverlays(true)
+        state.value = UpdateState.Ready(release)
+        render()
+        compose.onNodeWithText("Overwatch will reopen").assertExists()
+        state.value = UpdateState.RestartRequired(release)
+        compose.waitForIdle()
+        compose.onNodeWithText("Overwatch will reopen").assertExists()
+    }
+
+    @Test
+    fun restartSaysNothingWithoutOverlayAccess() {
+        ShadowSettings.setCanDrawOverlays(false)
+        state.value = UpdateState.Ready(release)
+        render()
+        compose.onNodeWithText("Restart").assertExists()
+        compose.onNodeWithText("Overwatch will reopen").assertDoesNotExist()
+    }
+
+    @Test
+    fun dismissedErrorStaysDismissedAfterLeaving() {
+        state.value = UpdateState.Failed(UpdateError.INSTALL, release)
+        render()
+        compose.onNodeWithText("Dismiss").performClick()
+        compose.waitForIdle()
+        assertEquals(1, errorsDismissed)
+
+        reenter()
+        compose.onNodeWithText("Update Error").assertDoesNotExist()
+    }
+
+    private fun reenter() {
+        paneShown.value = false
+        compose.waitForIdle()
+        paneShown.value = true
+        compose.waitForIdle()
     }
 
     @Test

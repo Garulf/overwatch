@@ -3,9 +3,6 @@ package com.garulf.overwatch.update.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import com.garulf.overwatch.BuildConfig
 import com.garulf.overwatch.settings.ui.InfoRow
 import com.garulf.overwatch.settings.ui.SectionHeader
@@ -34,27 +31,24 @@ internal fun SystemPane(
     val installAccess by updates.installAccess.collectAsState()
 
     SoftwareUpdatesRow(state, updates, clock)
-    UpdateDetails(state, updates.setAutoRestart)
+    UpdateDetails(state, updates)
     if (!installAccess) InstallAccessRow(updates.openInstallAccess)
     if (unlocked) OwnerRows(prefs, updates) else ownerGate()
 }
 
 @Composable
-private fun UpdateDetails(state: UpdateState, setAutoRestart: (Boolean) -> Unit) {
+private fun UpdateDetails(state: UpdateState, updates: UpdateActions) {
     when (state) {
         is UpdateState.Available -> PatchNotesCard(state.release)
-        is UpdateState.Downloading, is UpdateState.Installing -> AutoRestartRow(setAutoRestart)
+        is UpdateState.Downloading, is UpdateState.Installing -> AutoRestartRow(updates)
         else -> Unit
     }
 }
 
 @Composable
-private fun AutoRestartRow(setAutoRestart: (Boolean) -> Unit) {
-    var on by remember { mutableStateOf(true) }
-    ToggleRow(title = "Automatically restart when complete", on = on, onToggle = {
-        on = it
-        setAutoRestart(it)
-    })
+private fun AutoRestartRow(updates: UpdateActions) {
+    val on by updates.autoRestart.collectAsState()
+    ToggleRow(title = "Automatically restart when complete", on = on, onToggle = updates.setAutoRestart)
 }
 
 @Composable

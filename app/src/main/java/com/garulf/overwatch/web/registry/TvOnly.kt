@@ -18,6 +18,8 @@ val TV_ONLY_ACTIONS: Map<String, String> = mapOf(
     "updates.apply" to "the TV install is a person action on the TV; the phone uses applyFromPhone",
     "updates.restartNow" to "restarting the launcher is a decision made at the TV",
     "updates.setAutoRestart" to "only the TV's own update page offers it",
+    "updates.autoRestart" to "only the TV's own update page offers it",
+    "updates.dismissError" to "the TV's error modal is dismissed on the TV; the page shows the state itself",
     "updates.openInstallAccess" to "opens Android settings on the TV",
     "updates.installAccess" to "only the TV's own update page needs it",
     "updates.mainUser" to "only the TV's own update page needs it",

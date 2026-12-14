@@ -170,7 +170,9 @@ internal fun AppContainer.updateActions(hooks: SettingsHooks): UpdateActions {
         restartNow = repository::restartNow,
         setChannel = repository::setChannel,
         setAutoInstall = repository::setAutoInstall,
-        setAutoRestart = { repository.autoRestartWhenComplete = it },
+        setAutoRestart = repository::setAutoRestart,
+        autoRestart = repository.autoRestart,
+        dismissError = repository::dismissError,
         openInstallAccess = { hooks.openSettings(installAccess.settingsIntent()) },
         mainUser = isSystemUser(context),
     )

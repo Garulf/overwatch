@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +55,9 @@ private const val MAX_ETA_MS = 48 * 60 * 60 * 1_000L
 private const val SECONDS_PER_MINUTE = 60L
 private const val SECONDS_PER_HOUR = 3_600L
 
+internal const val APPLYING_BAR_TAG = "applying-bar"
+internal const val APPLYING_SWEEP_TAG = "applying-sweep"
+
 private data class Sample(val bytes: Long, val at: Long)
 
 /** Steam's Applying block: ETA and "Applying N%" over a 6 dp bar, then the byte counts. */
@@ -61,7 +65,7 @@ private data class Sample(val bytes: Long, val at: Long)
 internal fun ApplyingBlock(state: UpdateState, rowFocused: Boolean, clock: () -> Long) {
     val downloading = state as? UpdateState.Downloading
     val percent = downloading?.let { percentOf(it.bytes, it.total) } ?: 0
-    val fraction = if (percent > 0) downloading?.let { it.bytes.toFloat() / it.total } else null
+    val fraction = downloading?.let { if (it.total > 0) it.bytes.toFloat() / it.total else 0f }
     val eta = downloading?.let { rememberEta(it, clock) }
     Column(Modifier.width(BlockWidth)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -81,7 +85,7 @@ private fun BlockText(text: String, color: Color) {
 @Composable
 private fun ProgressBar(fraction: Float?, rowFocused: Boolean) {
     val track = if (rowFocused) OverwatchColors.MenuRaised else OverwatchColors.Segment
-    Box(Modifier.fillMaxWidth().height(BarHeight).clip(BarShape).background(track)) {
+    Box(Modifier.fillMaxWidth().height(BarHeight).clip(BarShape).background(track).testTag(APPLYING_BAR_TAG)) {
         if (fraction == null) {
             Sweep()
         } else {
@@ -100,7 +104,7 @@ private fun Sweep() {
         label = "applyingSweepOffset",
     )
     Box(
-        Modifier.fillMaxSize().drawBehind {
+        Modifier.fillMaxSize().testTag(APPLYING_SWEEP_TAG).drawBehind {
             val segment = size.width * SWEEP_WIDTH
             val left = size.width * (offset + (1f - SWEEP_WIDTH) / 2f)
             drawRoundRect(

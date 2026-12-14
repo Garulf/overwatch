@@ -217,14 +217,58 @@ class UpdateRepositoryTest {
         feed.found = stable
         val repo = repository()
         repo.check(manual = false)
-        repo.autoRestartWhenComplete = false
 
         repo.apply(onTv = true)
+        repo.setAutoRestart(false)
         advanceUntilIdle()
 
         assertEquals(UpdateState.RestartRequired(stable), repo.state.value)
         assertTrue(sessions.commits.isEmpty())
         assertNull(repo.askToRestart.value)
+    }
+
+    @Test
+    fun autoRestartDefaultsOnAndResetsOnEachApply() = runTest {
+        awake(overwatchVisible = true)
+        store.setAutoInstall(false)
+        feed.found = stable
+        val repo = repository()
+        assertTrue(repo.autoRestart.value)
+        repo.check(manual = false)
+
+        repo.setAutoRestart(false)
+        assertFalse(repo.autoRestart.value)
+        repo.apply(onTv = true)
+
+        assertTrue(repo.autoRestart.value)
+    }
+
+    @Test
+    fun dismissErrorReturnsToUpToDateAndKeepsTheRejection() = runTest {
+        feed.found = stable
+        downloader.result = DownloadResult.Failed(UpdateError.SIGNATURE, retryable = false)
+        val repo = repository()
+        repo.check(manual = false)
+        assertEquals(UpdateState.Failed(UpdateError.SIGNATURE, stable), repo.state.value)
+
+        repo.dismissError()
+        advanceUntilIdle()
+
+        assertEquals(UpdateState.UpToDate(store.lastChecked()), repo.state.value)
+        assertEquals(Rejection(stable.version.code, UpdateError.SIGNATURE), store.rejection())
+    }
+
+    @Test
+    fun dismissErrorLeavesOtherStatesAlone() = runTest {
+        store.setAutoInstall(false)
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+
+        repo.dismissError()
+        advanceUntilIdle()
+
+        assertEquals(UpdateState.Available(stable), repo.state.value)
     }
 
     @Test

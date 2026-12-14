@@ -55,8 +55,8 @@ class UpdateRepository(
     val askToRestart: StateFlow<Release?> = _askToRestart
     val confirm: Flow<Intent> = _confirm.receiveAsFlow()
 
-    @Volatile
-    var autoRestartWhenComplete: Boolean = true
+    private val _autoRestart = MutableStateFlow(true)
+    val autoRestart: StateFlow<Boolean> = _autoRestart
 
     private val pipelineLock = Mutex()
     private var pipeline: Job? = null
@@ -91,7 +91,17 @@ class UpdateRepository(
     fun apply(onTv: Boolean) {
         recoverStaleInstall()
         val release = _state.value.applicableRelease() ?: return
+        if (onTv) _autoRestart.value = true
         personAction { applyRelease(release, onTv) }
+    }
+
+    fun setAutoRestart(on: Boolean) {
+        _autoRestart.value = on
+    }
+
+    fun dismissError() {
+        val failed = _state.value as? UpdateState.Failed ?: return
+        scope.launch { _state.compareAndSet(failed, UpdateState.UpToDate(store.lastChecked())) }
     }
 
     fun restartNow() {
@@ -207,7 +217,7 @@ class UpdateRepository(
         val ready = obtain(release, personInitiated = true) ?: return
         when {
             !onTv -> gate(ready)
-            autoRestartWhenComplete -> install(ready, personInitiated = true)
+            _autoRestart.value -> install(ready, personInitiated = true)
             else -> _state.value = UpdateState.RestartRequired(release)
         }
     }
