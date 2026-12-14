@@ -261,7 +261,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val phoneAccessControls by lazy {
-        PhoneAccessControls(container.phonePairings, container.phoneAccess.address) { rowOpen ->
+        PhoneAccessControls(container.phonePairings, container.phoneAccess.status) { rowOpen ->
             WebControl.apply(this, container, rowOpen)
         }
     }

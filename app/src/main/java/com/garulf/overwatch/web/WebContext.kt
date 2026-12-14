@@ -16,5 +16,4 @@ class WebContext(
     val backupFileName: () -> String,
     val previewBackup: suspend (String) -> DecodeResult,
     val importBackup: suspend (DecodeResult) -> ImportResult,
-    val ownerPinChanges: Flow<Unit>,
 )

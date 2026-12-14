@@ -30,11 +30,8 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -114,20 +111,9 @@ internal class WebControlServer(
     private val handlerBudgetMs = (requestDeadlineMs - REPLY_MARGIN_MS).coerceAtLeast(requestDeadlineMs / 2)
     private val previews = ConcurrentHashMap<String, DecodeResult.Ok>()
     private val streams = LiveStreams(registry, pairings, scope)
-    private var pinWatch: Job? = null
-
-    fun start(preferredPort: Int = DEFAULT_PORT, attempts: Int = PORT_ATTEMPTS): Int {
-        val port = bind(preferredPort, attempts)
-        pinWatch = scope.launch(Dispatchers.IO) {
-            context.ownerPinChanges
-                .catch { Log.w(TAG, "Watching the owner PIN failed", it) }
-                .collect { unlocks.lockAll() }
-        }
-        return port
-    }
+    fun start(preferredPort: Int = DEFAULT_PORT, attempts: Int = PORT_ATTEMPTS): Int = bind(preferredPort, attempts)
 
     fun stop() {
-        pinWatch?.cancel()
         server.stop()
     }
 

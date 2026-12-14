@@ -12,6 +12,7 @@ import kotlinx.serialization.json.put
 typealias OpenOnTv = (Intent) -> ActionResult
 
 internal const val OPEN_ON_TV_FIRST = "Open Overwatch on the TV first."
+internal const val COULD_NOT_OPEN = "Couldn't open that on the TV."
 
 internal fun openAction(openOnTv: OpenOnTv, intent: () -> Intent): suspend (EntryContext, JsonObject) -> ActionResult =
     { _, _ -> openOnTv(intent()) }

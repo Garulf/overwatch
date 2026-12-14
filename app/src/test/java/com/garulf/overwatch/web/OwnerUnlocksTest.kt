@@ -12,7 +12,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -111,5 +115,17 @@ class OwnerUnlocksTest {
         unlocks.lockAll()
         assertFalse(unlocks.isUnlocked("ph1"))
         assertFalse(unlocks.isUnlocked("ph2"))
+    }
+
+    @Test
+    fun pinChangeWhileStoppedLocksPhones() = runBlocking {
+        val unlocks = unlocks()
+        val pinChanges = MutableSharedFlow<Unit>()
+        unlocks.lockOn(pinChanges, scope)
+        unlocks.unlock("ph1", "1234")
+        withTimeout(3_000) { pinChanges.subscriptionCount.first { it > 0 } }
+        pinChanges.emit(Unit)
+        withTimeout(3_000) { while (unlocks.isUnlocked("ph1")) delay(10) }
+        assertFalse(unlocks.isUnlocked("ph1"))
     }
 }

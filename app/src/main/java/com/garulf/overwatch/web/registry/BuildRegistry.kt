@@ -1,6 +1,7 @@
 package com.garulf.overwatch.web.registry
 
 import android.content.Intent
+import android.util.Log
 import com.garulf.overwatch.BuildConfig
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.ui.HiddenApp
@@ -18,11 +19,10 @@ fun buildRegistry(
     version: String = BuildConfig.VERSION_NAME,
 ): SettingsRegistry {
     val openOnTv: OpenOnTv = { intent ->
-        if (isAppInFront()) {
-            launch(intent)
-            ActionResult.Ok()
-        } else {
-            ActionResult.Invalid(OPEN_ON_TV_FIRST)
+        when {
+            !isAppInFront() -> ActionResult.Invalid(OPEN_ON_TV_FIRST)
+            launched(launch, intent) -> ActionResult.Ok()
+            else -> ActionResult.Invalid(COULD_NOT_OPEN)
         }
     }
     return SettingsRegistry(
@@ -33,6 +33,14 @@ fun buildRegistry(
             deviceEntries(openOnTv) +
             backupEntries(),
     )
+}
+
+private fun launched(launch: (Intent) -> Unit, intent: Intent): Boolean = try {
+    launch(intent)
+    true
+} catch (e: RuntimeException) {
+    Log.w("WebRegistry", "Could not open ${intent.action} on the TV", e)
+    false
 }
 
 class StatusRuntimeControls(private val runtime: StatusRuntime) : StatusControls {

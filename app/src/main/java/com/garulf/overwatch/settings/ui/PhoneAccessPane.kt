@@ -1,5 +1,6 @@
 package com.garulf.overwatch.settings.ui
 
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,7 @@ import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.web.PhoneAccessAddress
+import com.garulf.overwatch.web.PhoneAccessStatus
 import com.garulf.overwatch.web.pairing.PairedPhone
 import com.garulf.overwatch.web.pairing.PairingOffer
 import com.garulf.overwatch.web.pairing.PhonePairings
@@ -41,10 +43,12 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
+private const val TAG = "PhoneAccess"
 private const val QR_SIZE_DP = 150
 private const val QR_GAP_DP = 21
 private const val TICK_MS = 1_000L
@@ -57,7 +61,7 @@ private val PAIRED_DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGL
 
 class PhoneAccessControls(
     val pairings: PhonePairings,
-    val address: StateFlow<PhoneAccessAddress?>,
+    val status: StateFlow<PhoneAccessStatus>,
     val applyRunRule: (rowOpen: Boolean) -> Unit,
 )
 
@@ -92,15 +96,15 @@ internal fun PhoneAccessRow() {
             open = false
             refocus = true
         }
-        val address by controls.address.collectAsState()
-        PhoneAccessPane(controls.pairings, address, controls.applyRunRule)
+        val status by controls.status.collectAsState()
+        PhoneAccessPane(controls.pairings, status, controls.applyRunRule)
     }
 }
 
 @Composable
 internal fun PhoneAccessPane(
     pairings: PhonePairings,
-    address: PhoneAccessAddress?,
+    status: PhoneAccessStatus,
     applyRunRule: (rowOpen: Boolean) -> Unit,
     clock: () -> Long = System::currentTimeMillis,
     zone: ZoneId = ZoneId.systemDefault(),
@@ -110,6 +114,7 @@ internal fun PhoneAccessPane(
     val offer by pairings.currentOffer.collectAsState()
     val scope = rememberCoroutineScope()
     var confirmForgetAll by remember { mutableStateOf(false) }
+    var forgetting by remember { mutableStateOf<PairedPhone?>(null) }
     var started by remember { mutableStateOf(false) }
     val now by produceState(clock()) {
         while (true) {
@@ -133,7 +138,13 @@ internal fun PhoneAccessPane(
     }
     fun change(edit: suspend () -> Unit) {
         scope.launch {
-            edit()
+            try {
+                edit()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Changing phone access failed", e)
+            }
             applyRunRule(started)
         }
     }
@@ -145,9 +156,9 @@ internal fun PhoneAccessPane(
         onToggle = { on -> change { pairings.setEnabled(on) } },
     )
     if (enabled == true) {
-        when {
-            address == null -> InfoRow("Connect the TV to your home network to use Phone access.")
-            else -> PairingCode(address, offer, now, onNewCode = { pairings.offer() })
+        when (status) {
+            is PhoneAccessStatus.Running -> PairingCode(status.address, offer, now, onNewCode = { pairings.offer() })
+            else -> InfoRow(status.message)
         }
     }
     SectionHeader("Paired phones")
@@ -157,10 +168,22 @@ internal fun PhoneAccessPane(
             title = phone.name,
             subtitle = phoneLine(phone, now, zone),
             value = "Forget",
-            onClick = { change { pairings.forget(phone.id) } },
+            onClick = { forgetting = phone },
         )
     }
     if (phones.isNotEmpty()) SettingRow(title = "Forget all phones", onClick = { confirmForgetAll = true })
+    forgetting?.let { phone ->
+        ConfirmDialog(
+            title = "Forget ${phone.name}?",
+            prompt = "This phone will need a new code from this TV to change settings again.",
+            confirmLabel = "Forget",
+            onConfirm = {
+                forgetting = null
+                change { pairings.forget(phone.id) }
+            },
+            onCancel = { forgetting = null },
+        )
+    }
     if (confirmForgetAll) {
         ConfirmDialog(
             title = "Forget all phones?",

@@ -32,13 +32,9 @@ object WebControl {
             Log.w(TAG, "Could not read phone access settings", e)
             false
         }
-        val intent = Intent(context, WebControlService::class.java)
-        if (!run) {
-            context.stopService(intent)
-            return
-        }
+        if (!run) return
         try {
-            context.startForegroundService(intent)
+            context.startForegroundService(Intent(context, WebControlService::class.java))
         } catch (e: RuntimeException) {
             Log.w(TAG, "Cannot start phone access", e)
         }

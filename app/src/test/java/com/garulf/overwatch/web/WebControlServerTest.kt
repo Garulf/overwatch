@@ -169,6 +169,7 @@ class WebControlServerTest {
             ownerHasPin = { profiles.value.first { it.id == OWNER_PROFILE }.hasPin },
             clock = System::currentTimeMillis,
         )
+        unlocks.lockOn(pinChanges, scope)
         val context = WebContext(
             tvName = { "Den" },
             activeProfile = active,
@@ -187,7 +188,6 @@ class WebControlServerTest {
                 imports += decoded
                 ImportResult.Applied("undo.json")
             },
-            ownerPinChanges = pinChanges,
         )
         val assets = mapOf("index.html" to "<html>Overwatch</html>", "app.js" to "go()")
         return WebControlServer(

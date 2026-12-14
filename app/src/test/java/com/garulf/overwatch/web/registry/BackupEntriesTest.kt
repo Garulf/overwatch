@@ -130,6 +130,13 @@ class BackupEntriesTest {
     }
 
     @Test
+    fun deviceOpenReportsLaunchFailure() = runBlocking {
+        val built = buildRegistry({ flowOf(emptyList()) }, { _, _ -> }, { true }, { throw SecurityException("blocked") })
+        val open = built.entry("device.wifi")!!.actions.getValue("open")
+        assertEquals(ActionResult.Invalid("Couldn't open that on the TV."), open(context, buildJsonObject { }))
+    }
+
+    @Test
     fun deviceOpenNeedsAppInFront() = runBlocking {
         var inFront = false
         val launched = mutableListOf<Intent>()

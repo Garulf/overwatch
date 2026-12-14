@@ -37,7 +37,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
@@ -139,7 +138,6 @@ class WebSecretsTest {
             backupFileName = { "unused.json" },
             previewBackup = { DecodeResult.Invalid("unused") },
             importBackup = { ImportResult.Invalid("unused") },
-            ownerPinChanges = MutableSharedFlow(),
         )
         val registry = buildRegistry({ flowOf(emptyList()) }, { _, _ -> }, { false }, {}, version = "1.0")
         WebControlServer(registry, pairings, WebGuard(pairings::verify) { null }, unlocks, context, { null }, scope)

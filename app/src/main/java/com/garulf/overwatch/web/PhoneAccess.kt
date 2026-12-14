@@ -1,6 +1,5 @@
 package com.garulf.overwatch.web
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.util.Log
 import com.garulf.overwatch.AppContainer
@@ -19,10 +18,15 @@ import com.garulf.overwatch.web.registry.StatusRuntimeControls
 import com.garulf.overwatch.web.registry.buildRegistry
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -30,13 +34,13 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.launch
 
 private const val TAG = "PhoneAccess"
 private const val SHARE_TIMEOUT_MS = 5_000L
 
-data class PhoneAccessAddress(val ip: String, val port: Int) {
-    val url: String get() = "http://$ip:$port"
-}
+internal fun <T> Flow<T>.sharedForWeb(scope: CoroutineScope): Flow<T> =
+    shareIn(scope, SharingStarted.WhileSubscribed(SHARE_TIMEOUT_MS, replayExpirationMillis = 0), replay = 1)
 
 internal class PhoneAccess(private val container: AppContainer) {
     private val context = container.context
@@ -45,7 +49,7 @@ internal class PhoneAccess(private val container: AppContainer) {
 
     val rowOpen = MutableStateFlow(false)
 
-    val address = MutableStateFlow<PhoneAccessAddress?>(null)
+    val status = MutableStateFlow<PhoneAccessStatus>(PhoneAccessStatus.Starting)
 
     @Volatile
     var appInFront = false
@@ -55,7 +59,7 @@ internal class PhoneAccess(private val container: AppContainer) {
     }
 
     private val hooks = SettingsHooks(
-        openSettings = { intent -> if (appInFront) context.launchSettings(intent) },
+        openSettings = { intent -> if (appInFront) openSettingsOnTv(intent) },
         openMenu = {},
         showMessage = {},
         lanIp = { lanIpv4(context) },
@@ -64,24 +68,22 @@ internal class PhoneAccess(private val container: AppContainer) {
     private val actionsByPerson = ConcurrentHashMap<ProfileId, SettingsActions>()
     private val assetCache = ConcurrentHashMap<String, String>()
 
-    private val settings by lazy {
-        container.settingsStore.settings.shareIn(container.appScope, SharingStarted.WhileSubscribed(SHARE_TIMEOUT_MS), replay = 1)
-    }
+    private val settings by lazy { container.settingsStore.settings.sharedForWeb(container.appScope) }
     private val activeProfile by lazy { container.profileSession.active.filterNotNull() }
-    private val status by lazy { StatusRuntimeControls(container.statusRuntime) }
+    private val statusControls by lazy { StatusRuntimeControls(container.statusRuntime) }
 
     private val registry by lazy {
         buildRegistry(
             hiddenApps = { person -> container.hiddenApps(person) },
             unhide = { person, packageName -> container.unhide(person, packageName) },
             isAppInFront = { appInFront },
-            launch = ::launchOnTv,
+            launch = { intent -> context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
         )
     }
 
-    private val unlocks by lazy { OwnerUnlocks(container.pinGate, ::ownerHasPin, System::currentTimeMillis) }
+    private val unlocks = OwnerUnlocks(container.pinGate, ::ownerHasPin, System::currentTimeMillis)
 
-    private val guard by lazy { WebGuard(pairings::verify) { address.value?.ip } }
+    private val guard by lazy { WebGuard(pairings::verify) { (status.value as? PhoneAccessStatus.Running)?.address?.ip } }
 
     private val webContext by lazy {
         WebContext(
@@ -93,30 +95,56 @@ internal class PhoneAccess(private val container: AppContainer) {
             backupFileName = container.backupManager::exportFileName,
             previewBackup = container.backupManager::preview,
             importBackup = container.backupManager::importDecoded,
-            ownerPinChanges = container.settingsStore.profiles
-                .map { profiles -> profiles.firstOrNull { it.id.isOwner }?.pinHash }
-                .distinctUntilChanged()
-                .drop(1)
-                .map { },
         )
     }
 
-    fun newServer(scope: CoroutineScope) =
-        WebControlServer(registry, pairings, guard, unlocks, webContext, ::asset, scope)
+    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val serverThread: ExecutorService by lazy { Executors.newSingleThreadExecutor() }
+    private val binder = PhoneAccessBinder(newServer = ::newServer, publish = { status.value = it })
+
+    init {
+        val ownerPinChanges = container.settingsStore.profiles
+            .map { profiles -> profiles.firstOrNull { it.id.isOwner }?.pinHash }
+            .distinctUntilChanged()
+            .drop(1)
+            .map { }
+        unlocks.lockOn(ownerPinChanges, container.appScope)
+        container.appScope.launch {
+            container.settingsStore.profiles
+                .catch { Log.w(TAG, "Watching profiles failed", it) }
+                .collect { profiles -> actionsByPerson.keys.retainAll(profiles.map { it.id }.toSet()) }
+        }
+    }
+
+    fun follow(ip: String?) {
+        serverThread.execute { binder.moveTo(ip) }
+    }
+
+    fun release() {
+        serverThread.execute { binder.stop() }
+    }
+
+    private fun newServer(): PortServer {
+        val server = WebControlServer(registry, pairings, guard, unlocks, webContext, ::asset, serverScope)
+        return object : PortServer {
+            override fun start(preferredPort: Int, attempts: Int) = server.start(preferredPort, attempts)
+            override fun stop() = server.stop()
+        }
+    }
 
     private fun entryContext(person: ProfileId, client: String): EntryContext {
         val actions = actionsByPerson.getOrPut(person) { container.settingsActions(person, hooks, container.appScope) }
-        return EntryContext(person, actions, settings, status, client, activeProfile)
+        return EntryContext(person, actions, settings, statusControls, client, activeProfile)
     }
 
     private suspend fun ownerHasPin(): Boolean =
         container.settingsStore.profiles.first().firstOrNull { it.id.isOwner }?.hasPin == true
 
-    private fun launchOnTv(intent: Intent) {
+    private fun openSettingsOnTv(intent: Intent) {
         try {
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (e: ActivityNotFoundException) {
-            Log.w(TAG, "Nothing on this TV opens ${intent.action}", e)
+            context.launchSettings(intent)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Could not open ${intent.action} on the TV", e)
         }
     }
 
