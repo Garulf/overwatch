@@ -38,6 +38,17 @@ class UpdateInstallerTest {
     }
 
     @Test
+    fun failedWriteAbandonsTheSession() {
+        val missing = File(folder.root, "missing.apk")
+        val dm = fileWith("update.dm", "dm-bytes")
+
+        val thrown = runCatching { PackageInstallerSessions(context).commit(missing, dm, personInitiated = false) }
+
+        assertTrue(thrown.exceptionOrNull() is java.io.IOException)
+        assertTrue(context.packageManager.packageInstaller.allSessions.isEmpty())
+    }
+
+    @Test
     fun sessionParamsRequireNoUserAction() {
         val params = updateSessionParams()
         assertEquals(PackageInstaller.SessionParams.MODE_FULL_INSTALL, readField(params, "mode"))
@@ -66,6 +77,7 @@ class UpdateInstallerTest {
             statusIntent(PackageInstaller.STATUS_FAILURE).putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, "nope"),
         )
         assertEquals(InstallOutcome.Failed("nope"), failed)
+        assertEquals(InstallOutcome.Aborted, outcomeOf(statusIntent(PackageInstaller.STATUS_FAILURE_ABORTED)))
     }
 
     private fun statusIntent(status: Int) = Intent().putExtra(PackageInstaller.EXTRA_STATUS, status)

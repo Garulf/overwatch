@@ -28,6 +28,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,13 +49,14 @@ class UpdateRepositoryTest {
     private var tvState = TvState(screenOn = false, systemUserForeground = true, overwatchVisible = false)
     private var now = 1_000_000L
     private var gateRetries = 0
+    private var onTvRead: () -> Unit = {}
 
     private fun TestScope.repository() = UpdateRepository(
         feed = feed,
         downloader = downloader,
         sessions = sessions,
         store = store,
-        tv = { tvState },
+        tv = { onTvRead(); tvState },
         notices = NoticePoster { posted += it },
         clock = { now },
         installedCode = installed.code,
@@ -318,8 +320,228 @@ class UpdateRepositoryTest {
         now = 2_000L
         repo.check(manual = false)
 
-        assertEquals(UpdateState.UpToDate(2_000L), repo.state.value)
+        assertEquals(UpdateState.Available(stable), repo.state.value)
         assertTrue(posted.isEmpty())
+    }
+
+    @Test
+    fun automaticDiskFullShowsTheErrorWithoutNotice() = runTest {
+        feed.found = stable
+        downloader.result = DownloadResult.Failed(UpdateError.DISK_FULL, retryable = true)
+        val repo = repository()
+
+        repo.check(manual = false)
+
+        assertEquals(UpdateState.Failed(UpdateError.DISK_FULL, stable), repo.state.value)
+        assertTrue(posted.isEmpty())
+    }
+
+    @Test
+    fun personDownloadFailureShowsTheErrorWithoutNotice() = runTest {
+        store.setAutoInstall(false)
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+        posted.clear()
+        downloader.result = DownloadResult.Failed(UpdateError.NETWORK, retryable = true)
+
+        repo.apply(onTv = true)
+        advanceUntilIdle()
+
+        assertEquals(UpdateState.Failed(UpdateError.NETWORK, stable), repo.state.value)
+        assertTrue(posted.isEmpty())
+    }
+
+    @Test
+    fun autoOffKeepsAnAppliedBuildWaiting() = runTest {
+        awake(overwatchVisible = true)
+        store.setAutoInstall(false)
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+        repo.apply(onTv = false)
+        advanceUntilIdle()
+        assertEquals(UpdateState.Ready(stable), repo.state.value)
+        val noticesBefore = posted.size
+
+        now += 8 * DAY_MS
+        repo.check(manual = false)
+        assertEquals(UpdateState.Ready(stable), repo.state.value)
+        assertEquals(stable, repo.askToRestart.value)
+
+        repo.declineRestart()
+        advanceUntilIdle()
+        val afterDecline = posted.size
+        now += 8 * DAY_MS
+        repo.check(manual = false)
+        assertEquals(UpdateState.RestartRequired(stable), repo.state.value)
+        assertEquals(afterDecline, posted.size)
+        assertEquals(noticesBefore + 1, afterDecline)
+
+        tvState = tvState.copy(screenOn = false)
+        repo.check(manual = false)
+        assertEquals(listOf(Commit(stable.version, personInitiated = false)), sessions.commits)
+        assertEquals(1, downloader.downloads.size)
+    }
+
+    @Test
+    fun signatureRejectionSurvivesRestartAndManualCheck() = runTest {
+        feed.found = stable
+        downloader.result = DownloadResult.Failed(UpdateError.SIGNATURE, retryable = false)
+        repository().check(manual = false)
+        posted.clear()
+
+        val fresh = repository()
+        fresh.check(manual = false)
+        fresh.check(manual = true)
+
+        assertEquals(UpdateState.Failed(UpdateError.SIGNATURE, stable), fresh.state.value)
+        assertEquals(1, downloader.downloads.size)
+        assertTrue(posted.isEmpty())
+    }
+
+    @Test
+    fun verifyRejectionSurvivesRestartButManualCheckRetries() = runTest {
+        feed.found = stable
+        downloader.result = DownloadResult.Failed(UpdateError.VERIFY, retryable = false)
+        repository().check(manual = false)
+        posted.clear()
+
+        val fresh = repository()
+        fresh.check(manual = false)
+        assertEquals(UpdateState.Failed(UpdateError.VERIFY, stable), fresh.state.value)
+        assertEquals(1, downloader.downloads.size)
+        assertTrue(posted.isEmpty())
+
+        downloader.result = null
+        fresh.check(manual = true)
+        assertEquals(2, downloader.downloads.size)
+        assertEquals(listOf(Commit(stable.version, personInitiated = false)), sessions.commits)
+        assertNull(store.rejection())
+    }
+
+    @Test
+    fun failedResultInAFreshProcessClearsThePersonFlag() = runTest {
+        store.setPersonInstallCode(stable.version.code)
+        val repo = repository()
+
+        repo.onInstallResult(InstallOutcome.Failed("gone"), personInitiated = true)
+        advanceUntilIdle()
+
+        assertNull(store.personInstallCode())
+    }
+
+    @Test
+    fun abortedResultInAFreshProcessClearsThePersonFlag() = runTest {
+        store.setPersonInstallCode(stable.version.code)
+        val repo = repository()
+
+        repo.onInstallResult(InstallOutcome.Aborted, personInitiated = true)
+        advanceUntilIdle()
+
+        assertNull(store.personInstallCode())
+    }
+
+    @Test
+    fun personCancellingTheConfirmDialogDeclines() = runTest {
+        awake(overwatchVisible = true)
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+        repo.restartNow()
+        advanceUntilIdle()
+
+        repo.onInstallResult(InstallOutcome.Aborted, personInitiated = true)
+        advanceUntilIdle()
+
+        assertEquals(UpdateState.RestartRequired(stable), repo.state.value)
+        assertEquals(stable.version.code, store.declinedCode())
+        assertNull(store.personInstallCode())
+        assertEquals(listOf("Restart Required"), posted.map { it.title })
+    }
+
+    @Test
+    fun abortedAutomaticInstallGoesToAvailableSilently() = runTest {
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+
+        repo.onInstallResult(InstallOutcome.Aborted, personInitiated = false)
+        advanceUntilIdle()
+
+        assertEquals(UpdateState.Available(stable), repo.state.value)
+        assertTrue(posted.isEmpty())
+        assertNull(store.declinedCode())
+    }
+
+    @Test
+    fun confirmIntentWaitsForACollector() = runTest {
+        awake(overwatchVisible = true)
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+        repo.restartNow()
+        advanceUntilIdle()
+        val confirm = Intent()
+
+        repo.onInstallResult(InstallOutcome.NeedsUser(confirm), personInitiated = true)
+        advanceUntilIdle()
+
+        assertSame(confirm, repo.confirm.first())
+        assertEquals(stable.version.code, store.personInstallCode())
+    }
+
+    @Test
+    fun unresolvedPersonInstallRecoversAfterTwoMinutes() = runTest {
+        awake(overwatchVisible = true)
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+        repo.restartNow()
+        advanceUntilIdle()
+        assertEquals(1, sessions.commits.size)
+
+        now += STALE_INSTALL_MS - 1
+        repo.restartNow()
+        advanceUntilIdle()
+        repo.check(manual = false)
+        assertEquals(1, sessions.commits.size)
+        assertEquals(UpdateState.Installing(stable), repo.state.value)
+
+        now += 1
+        repo.restartNow()
+        advanceUntilIdle()
+        assertEquals(2, sessions.commits.size)
+
+        now += STALE_INSTALL_MS
+        repo.check(manual = false)
+        assertEquals(UpdateState.Ready(stable), repo.state.value)
+        assertEquals(stable, repo.askToRestart.value)
+
+        now += STALE_INSTALL_MS
+        repo.apply(onTv = true)
+        advanceUntilIdle()
+        assertEquals(3, sessions.commits.size)
+        assertEquals(1, downloader.downloads.size)
+    }
+
+    @Test
+    fun restartNowDuringAGateCommitDoesNotCommitTwice() = runTest {
+        awake(systemUser = false)
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+        tvState = tvState.copy(screenOn = false)
+        onTvRead = {
+            onTvRead = {}
+            repo.restartNow()
+        }
+
+        repo.recheckGate()
+        advanceUntilIdle()
+
+        assertEquals(listOf(Commit(stable.version, personInitiated = false)), sessions.commits)
+        assertEquals(UpdateState.Installing(stable), repo.state.value)
     }
 
     @Test

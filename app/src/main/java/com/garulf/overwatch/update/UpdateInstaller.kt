@@ -19,9 +19,14 @@ class PackageInstallerSessions(private val context: Context) : InstallSessions {
     override fun commit(apk: File, dm: File, personInitiated: Boolean) {
         val installer = context.packageManager.packageInstaller
         val sessionId = installer.createSession(updateSessionParams())
-        installer.openSession(sessionId).use { session ->
-            sessionEntries(apk, dm).forEach { (name, file) -> session.write(file, name) }
-            session.commit(resultSender(context, personInitiated))
+        try {
+            installer.openSession(sessionId).use { session ->
+                sessionEntries(apk, dm).forEach { (name, file) -> session.write(file, name) }
+                session.commit(resultSender(context, personInitiated))
+            }
+        } catch (e: Exception) {
+            runCatching { installer.abandonSession(sessionId) }
+            throw e
         }
     }
 
@@ -35,14 +40,14 @@ class PackageInstallerSessions(private val context: Context) : InstallSessions {
     }
 }
 
-fun sessionEntries(apk: File, dm: File): List<Pair<String, File>> = listOf(APK_NAME to apk, DM_NAME to dm)
+internal fun sessionEntries(apk: File, dm: File): List<Pair<String, File>> = listOf(APK_NAME to apk, DM_NAME to dm)
 
-fun updateSessionParams(): PackageInstaller.SessionParams =
+internal fun updateSessionParams(): PackageInstaller.SessionParams =
     PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
         setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
     }
 
-fun resultIntent(context: Context, personInitiated: Boolean): Intent =
+internal fun resultIntent(context: Context, personInitiated: Boolean): Intent =
     Intent(context, UpdateResultReceiver::class.java).putExtra(EXTRA_PERSON, personInitiated)
 
 private fun resultSender(context: Context, personInitiated: Boolean) =
@@ -55,6 +60,7 @@ private fun resultSender(context: Context, personInitiated: Boolean) =
 
 sealed interface InstallOutcome {
     data object Success : InstallOutcome
+    data object Aborted : InstallOutcome
     data class NeedsUser(val confirm: Intent) : InstallOutcome
     data class Failed(val message: String?) : InstallOutcome
 }
@@ -63,6 +69,7 @@ fun outcomeOf(intent: Intent): InstallOutcome =
     when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
         PackageInstaller.STATUS_SUCCESS -> InstallOutcome.Success
         PackageInstaller.STATUS_PENDING_USER_ACTION -> intent.confirmIntent()
+        PackageInstaller.STATUS_FAILURE_ABORTED -> InstallOutcome.Aborted
         else -> InstallOutcome.Failed(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
     }
 

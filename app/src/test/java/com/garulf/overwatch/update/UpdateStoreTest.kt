@@ -27,6 +27,7 @@ class UpdateStoreTest {
         assertEquals(emptyMap<Int, Long>(), store.availableNotifiedAt())
         assertNull(store.declinedCode())
         assertNull(store.personInstallCode())
+        assertNull(store.rejection())
     }
 
     @Test
@@ -40,6 +41,7 @@ class UpdateStoreTest {
         store.setAvailableNotifiedAt(2_500_000, 6_000L)
         store.setDeclinedCode(2_400_000)
         store.setPersonInstallCode(2_500_000)
+        store.setRejection(Rejection(2_600_000, UpdateError.SIGNATURE))
 
         val reread = store()
         assertEquals(UpdatePrefs(UpdateChannel.BETA, autoInstall = false), reread.prefs.first())
@@ -47,8 +49,11 @@ class UpdateStoreTest {
         assertEquals(mapOf(2_400_000 to 5_000L, 2_500_000 to 6_000L), reread.availableNotifiedAt())
         assertEquals(2_400_000, reread.declinedCode())
         assertEquals(2_500_000, reread.personInstallCode())
+        assertEquals(Rejection(2_600_000, UpdateError.SIGNATURE), reread.rejection())
 
         reread.setPersonInstallCode(null)
         assertNull(reread.personInstallCode())
+        reread.setRejection(null)
+        assertNull(reread.rejection())
     }
 }
