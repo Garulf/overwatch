@@ -63,6 +63,7 @@ import com.garulf.overwatch.settings.ui.LocalPhoneAccess
 import com.garulf.overwatch.settings.ui.PhoneAccessControls
 import com.garulf.overwatch.web.WebControl
 import com.garulf.overwatch.settings.settingsActions
+import com.garulf.overwatch.settings.ui.settingsCategoryFor
 import com.garulf.overwatch.settings.hiddenApps
 import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
@@ -257,6 +258,7 @@ class MainActivity : ComponentActivity() {
             container.managedUsers.installSharedApps()
         }
         container.notificationAccess.refresh()
+        container.installAccess.refresh()
         container.statusRuntime.refreshAccess()
     }
 
@@ -512,8 +514,7 @@ class MainActivity : ComponentActivity() {
             is NoticeTarget.SystemIntent -> openSystemNotice(target.key)
             is NoticeTarget.OpenApp -> openApp(profile, target.packageName)
             NoticeTarget.Games -> viewModel.dispatch(ShellEvent.Choose(MenuItem.GAMES))
-            NoticeTarget.Backup -> openSettingsCategory(SettingsCategory.BACKUP)
-            NoticeTarget.SoftwareUpdates -> openSettingsCategory(SettingsCategory.ABOUT)
+            NoticeTarget.Backup, NoticeTarget.SoftwareUpdates -> settingsCategoryFor(target)?.let(::openSettingsCategory)
         }
     }
 

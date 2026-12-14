@@ -53,6 +53,11 @@ private val deviceIcon = lineIcon {
     line("M8.5 20.5h7")
 }
 
+private val systemIcon = lineIcon {
+    line(circle(12f, 12f, 3f))
+    line("M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1")
+}
+
 private val aboutIcon = lineIcon {
     line(circle(12f, 12f, 8.5f))
     line("M12 11v5.5")
@@ -69,5 +74,6 @@ val SettingsCategory.icon: ImageVector
         SettingsCategory.NOTIFICATIONS -> bellIcon
         SettingsCategory.BACKUP -> backupIcon
         SettingsCategory.DEVICE -> deviceIcon
+        SettingsCategory.SYSTEM -> systemIcon
         SettingsCategory.ABOUT -> aboutIcon
     }

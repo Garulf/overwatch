@@ -4,11 +4,13 @@ import android.os.Handler
 import android.os.PowerManager
 import android.os.UserManager
 import com.garulf.overwatch.update.FeedCache
+import com.garulf.overwatch.update.InstallAccess
 import com.garulf.overwatch.update.PackageInstallerSessions
 import com.garulf.overwatch.update.PackageSignerCheck
 import com.garulf.overwatch.update.ReleaseFeed
 import com.garulf.overwatch.update.TvState
 import com.garulf.overwatch.update.UpdateDownloader
+import com.garulf.overwatch.update.UpdatePrefs
 import com.garulf.overwatch.update.UpdateRepository
 import com.garulf.overwatch.update.UpdateStore
 import com.garulf.overwatch.update.UpdateTriggers
@@ -275,6 +277,7 @@ class AppContainer(val context: Context) {
     val systemNoticeBridge = SystemNoticeBridge(notificationCenter, systemNoticeActions, context.packageName, ::installedAppLabel)
 
     val notificationAccess = NotificationAccess(context)
+    val installAccess by lazy { InstallAccess(context) }
 
     val appLauncher = AppLauncher(
         starter = launchSounds.wrap(PackageManagerIntentStarter(context)),
@@ -424,6 +427,12 @@ class AppContainer(val context: Context) {
 
     private val httpClient by lazy { OkHttpClient() }
 
+    private val updateStore by lazy { UpdateStore(context.updatesDataStore) }
+
+    val updatePrefs: StateFlow<UpdatePrefs> by lazy {
+        updateStore.prefs.stateIn(applicationScope, SharingStarted.Eagerly, UpdatePrefs())
+    }
+
     val updates: UpdateRepository by lazy {
         val power = requireNotNull(context.getSystemService(PowerManager::class.java))
         val users = requireNotNull(context.getSystemService(UserManager::class.java))
@@ -432,7 +441,7 @@ class AppContainer(val context: Context) {
             feed = ReleaseFeed(httpClient, FeedCache(File(updateCache, "feed"))),
             downloader = UpdateDownloader(httpClient, File(updateCache, "builds"), PackageSignerCheck(context)),
             sessions = PackageInstallerSessions(context),
-            store = UpdateStore(context.updatesDataStore),
+            store = updateStore,
             tv = { TvState(power.isInteractive, users.isUserForeground, statusRuntime.homeVisible.value) },
             notices = notificationCenter,
             clock = System::currentTimeMillis,
