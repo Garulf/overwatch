@@ -37,15 +37,19 @@ sealed interface FeedResult {
     data class Failed(val error: UpdateError) : FeedResult
 }
 
+fun interface ReleaseSource {
+    suspend fun latest(channel: UpdateChannel): FeedResult
+}
+
 class ReleaseFeed(
     private val http: OkHttpClient,
     private val cache: FeedCache,
     private val api: HttpUrl = "https://api.github.com/".toHttpUrl(),
     private val repo: String = BuildConfig.UPDATE_REPO,
-) {
+) : ReleaseSource {
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun latest(channel: UpdateChannel): FeedResult {
+    override suspend fun latest(channel: UpdateChannel): FeedResult {
         val results = buildList {
             add(fetch(LATEST_KEY, "releases/latest"))
             if (channel == UpdateChannel.BETA) add(fetch(PREVIEW_KEY, "releases/tags/$PREVIEW_TAG"))

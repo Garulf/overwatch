@@ -511,6 +511,7 @@ class MainActivity : ComponentActivity() {
             is NoticeTarget.OpenApp -> openApp(profile, target.packageName)
             NoticeTarget.Games -> viewModel.dispatch(ShellEvent.Choose(MenuItem.GAMES))
             NoticeTarget.Backup -> openSettingsCategory(SettingsCategory.BACKUP)
+            NoticeTarget.SoftwareUpdates -> openSettingsCategory(SettingsCategory.ABOUT)
         }
     }
 

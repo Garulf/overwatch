@@ -19,13 +19,19 @@ sealed interface DownloadResult {
     data class Failed(val error: UpdateError, val retryable: Boolean) : DownloadResult
 }
 
+interface UpdateDownloads {
+    suspend fun download(release: Release, progress: (bytes: Long, total: Long) -> Unit): DownloadResult
+
+    fun clear()
+}
+
 class UpdateDownloader(
     private val http: OkHttpClient,
     private val root: File,
     private val signer: SignerCheck,
     private val openSink: (File) -> Sink = { it.sink() },
-) {
-    suspend fun download(release: Release, progress: (bytes: Long, total: Long) -> Unit): DownloadResult =
+) : UpdateDownloads {
+    override suspend fun download(release: Release, progress: (bytes: Long, total: Long) -> Unit): DownloadResult =
         withContext(Dispatchers.IO) {
             val folder = File(root, release.version.name)
             removeOtherFolders(keep = folder)
@@ -41,7 +47,7 @@ class UpdateDownloader(
             }
         }
 
-    fun clear() {
+    override fun clear() {
         root.listFiles()?.forEach { it.deleteRecursively() }
     }
 

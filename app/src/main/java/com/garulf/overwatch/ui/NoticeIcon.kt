@@ -70,6 +70,7 @@ private fun familyGlyph(family: NoticeFamily): ImageVector = when (family) {
     NoticeFamily.APPS -> downloadGlyph
     NoticeFamily.GAME_HOST -> monitorGlyph
     NoticeFamily.BACKUP -> archiveGlyph
+    NoticeFamily.UPDATES -> downloadGlyph
 }
 
 private fun glyph(build: ImageVector.Builder.() -> Unit): ImageVector =

@@ -1,0 +1,75 @@
+package com.garulf.overwatch.update
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+data class UpdatePrefs(val channel: UpdateChannel = UpdateChannel.STABLE, val autoInstall: Boolean = true)
+
+private val CHANNEL = stringPreferencesKey("channel")
+private val AUTO_INSTALL = booleanPreferencesKey("auto_install")
+private val LAST_CHECKED = longPreferencesKey("last_checked")
+private val AVAILABLE_NOTIFIED = stringSetPreferencesKey("available_notified")
+private val DECLINED_CODE = intPreferencesKey("declined_code")
+private val PERSON_INSTALL_CODE = intPreferencesKey("person_install_code")
+
+class UpdateStore(private val dataStore: DataStore<Preferences>) {
+    val prefs: Flow<UpdatePrefs> = dataStore.data.map { it.toPrefs() }
+
+    suspend fun setChannel(channel: UpdateChannel) {
+        dataStore.edit { it[CHANNEL] = channel.name }
+    }
+
+    suspend fun setAutoInstall(on: Boolean) {
+        dataStore.edit { it[AUTO_INSTALL] = on }
+    }
+
+    suspend fun lastChecked(): Long? = read(LAST_CHECKED)
+
+    suspend fun setLastChecked(at: Long) {
+        dataStore.edit { it[LAST_CHECKED] = at }
+    }
+
+    suspend fun availableNotifiedAt(): Map<Int, Long> = decodeNotified(read(AVAILABLE_NOTIFIED).orEmpty())
+
+    suspend fun setAvailableNotifiedAt(code: Int, at: Long) {
+        dataStore.edit { prefs ->
+            val updated = decodeNotified(prefs[AVAILABLE_NOTIFIED].orEmpty()) + (code to at)
+            prefs[AVAILABLE_NOTIFIED] = updated.map { (c, t) -> "$c=$t" }.toSet()
+        }
+    }
+
+    suspend fun declinedCode(): Int? = read(DECLINED_CODE)
+
+    suspend fun setDeclinedCode(code: Int?) = write(DECLINED_CODE, code)
+
+    suspend fun personInstallCode(): Int? = read(PERSON_INSTALL_CODE)
+
+    suspend fun setPersonInstallCode(code: Int?) = write(PERSON_INSTALL_CODE, code)
+
+    private suspend fun <T> read(key: Preferences.Key<T>): T? = dataStore.data.first()[key]
+
+    private suspend fun write(key: Preferences.Key<Int>, value: Int?) {
+        dataStore.edit { if (value == null) it.remove(key) else it[key] = value }
+    }
+}
+
+private fun Preferences.toPrefs() = UpdatePrefs(
+    channel = UpdateChannel.entries.firstOrNull { it.name == this[CHANNEL] } ?: UpdateChannel.STABLE,
+    autoInstall = this[AUTO_INSTALL] ?: true,
+)
+
+private fun decodeNotified(entries: Set<String>): Map<Int, Long> = entries.mapNotNull { entry ->
+    val (code, at) = entry.split('=').takeIf { it.size == 2 } ?: return@mapNotNull null
+    val parsedCode = code.toIntOrNull() ?: return@mapNotNull null
+    val parsedAt = at.toLongOrNull() ?: return@mapNotNull null
+    parsedCode to parsedAt
+}.toMap()
