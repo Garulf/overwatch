@@ -47,6 +47,7 @@ class ManagedUsers(private val context: Context) {
     private val mutableLinked = MutableStateFlow(links.all.keys.map(::ProfileId).toSet())
     val linked = mutableLinked.asStateFlow()
     private val lock = Mutex()
+    private val verifiedHomes = mutableSetOf<Long>()
 
     val primary get() = users.isSystemUser && policy.isDeviceOwnerApp(context.packageName) && policy.isAdminActive(admin)
     val secondary get() = !users.isSystemUser && policy.isProfileOwnerApp(context.packageName) && policy.isAdminActive(admin)
@@ -136,6 +137,30 @@ class ManagedUsers(private val context: Context) {
         } == true)
     }
 
+    internal suspend fun prepareHomeForOwner(caller: UserHandle): Boolean = lock.withLock {
+        check(secondary && policy.isAffiliatedUser && !users.isUserForeground && users.isUserUnlocked)
+        check(policy.getBindDeviceAdminTargetUsers(admin).singleOrNull() == caller)
+        AndroidManagedHome(context).prepareHome()
+    }
+
+    private suspend fun prepareSwitch(id: ProfileId): UserHandle {
+        val serial = links.getLong(id.value, -1)
+        val target = checkNotNull(lookup(serial))
+        check(target in policy.getBindDeviceAdminTargetUsers(admin))
+        if (serial !in verifiedHomes) {
+            val result = policy.startUserInBackground(admin, target)
+            // Android checks the running-user limit even when the target is already running.
+            check(result == UserManager.USER_OPERATION_SUCCESS || result == UserManager.USER_OPERATION_ERROR_MAX_RUNNING_USERS)
+            if (ManagedPickerClient(context).prepareHome(target)) {
+                verifiedHomes += serial
+            } else {
+                Log.w("ManagedUsers", "TV setup still pending, will retry on the next switch")
+            }
+            check(lookup(serial) == target && target in policy.getBindDeviceAdminTargetUsers(admin))
+        }
+        return target
+    }
+
     suspend fun remove(id: ProfileId) = lock.withLock {
         withContext(Dispatchers.IO + NonCancellable) {
             requirePrimary()
@@ -151,8 +176,8 @@ class ManagedUsers(private val context: Context) {
         if (id !in linked.value) return false
         withContext(Dispatchers.IO) {
             requirePrimary()
-            val user = checkNotNull(lookup(links.getLong(id.value, -1)))
-            check(user in policy.getBindDeviceAdminTargetUsers(admin))
+            val user = prepareSwitch(id)
+            requirePrimary()
             session.requirePicker()
             check(policy.switchUser(admin, user))
             check(withTimeoutOrNull(10_000) {
@@ -175,6 +200,7 @@ class ManagedUsers(private val context: Context) {
 
     internal fun profileFor(caller: UserHandle): ProfileId {
         check(primary && !users.isUserForeground && users.isUserUnlocked)
+        check(caller in policy.listForegroundAffiliatedUsers())
         check(caller in policy.getBindDeviceAdminTargetUsers(admin))
         val serial = users.getSerialNumberForUser(caller)
         check(serial >= 0)
@@ -184,8 +210,8 @@ class ManagedUsers(private val context: Context) {
     internal suspend fun switchFrom(caller: UserHandle, id: ProfileId, session: ProfileSession) = lock.withLock {
         check(profileFor(caller) != id)
         if (id in linked.value) {
-            val target = checkNotNull(lookup(links.getLong(id.value, -1)))
-            check(target in policy.getBindDeviceAdminTargetUsers(admin))
+            val target = prepareSwitch(id)
+            check(profileFor(caller) != id)
             check(policy.switchUser(admin, target))
         } else {
             // Logout stops the outgoing user's Bluetooth service before Android has switched.
