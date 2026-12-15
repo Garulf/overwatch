@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -125,10 +126,22 @@ class YouTubeViewModel(
         emit(Listing(YouTubeSection.RECOMMENDED, cards, note = note))
     }
 
+    private val recommendationsWithChannels = suggested.combine(library.videos(profile).onStart { emit(null) }) { listing, uploads ->
+        if (uploads.isNullOrEmpty() || listing.cards.isNullOrEmpty()) return@combine listing
+        val byId = uploads.associateBy { it.videoId }
+        val cards = listing.cards.map { card ->
+            val preview = card.video
+            val upload = byId[preview.videoId]
+            if (upload == null || !preview.channelTitle.isNullOrBlank()) card
+            else card.copy(video = preview.copy(channelId = upload.channelId, channelTitle = upload.channelTitle))
+        }
+        Listing(listing.section, cards, note = listing.note)
+    }
+
     private val listing = section.flatMapLatest { selected ->
         when (selected) {
             YouTubeSection.SUBSCRIPTIONS -> uploads
-            YouTubeSection.RECOMMENDED -> suggested
+            YouTubeSection.RECOMMENDED -> recommendationsWithChannels
             YouTubeSection.CONTINUE, YouTubeSection.HISTORY -> combine(history, resumes) { saved, _ ->
                 val instant = now()
                 val zoneId = zone()

@@ -266,6 +266,22 @@ class YouTubeViewModelTest {
     }
 
     @Test
+    fun channelNamesOnRecommendationsComeOnlyFromMatchingProfileUploads() = runTest {
+        val preview = today.copy(channelId = ChannelId(""), channelTitle = null, durationMs = 90_000)
+        val other = preview.copy(videoId = "v0000000009")
+        val library = FakeYouTube(listOf(today))
+        val vm = viewModel(library, recommendations = { YouTubeRecommendations(listOf(preview, other)) })
+        vm.setSection(YouTubeSection.RECOMMENDED)
+        val cards = checkNotNull(vm.state.value.cards)
+        assertEquals(today.channelTitle, cards.first().video.channelTitle)
+        assertEquals(today.channelId, cards.first().video.channelId)
+        assertEquals(90_000L, cards.first().video.durationMs)
+        assertNull(cards.last().video.channelTitle)
+        library.videoList.value = emptyList()
+        assertNull(vm.state.value.cards?.first()?.video?.channelTitle)
+    }
+
+    @Test
     fun providerFailureLeavesTheSelectedUploadFilterIntact() = runTest {
         val vm = viewModel(FakeYouTube(listOf(today, older)), recommendations = { throw SecurityException() })
         vm.setFilter(VideoFilter.WEEK)
