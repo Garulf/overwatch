@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.27.0](https://github.com/Garulf/overwatch/compare/v0.26.0...v0.27.0) (2026-12-15)
+
+
+### Features
+
+* pair TVs with a four-digit code and finish setup on the second TV ([#36](https://github.com/Garulf/overwatch/issues/36)) ([f76fb7c](https://github.com/Garulf/overwatch/commit/f76fb7cc0883de0a79b796976862ffc44cac34e8))
+* **youtube:** show Android TV recommendations and resume videos by profile ([#37](https://github.com/Garulf/overwatch/issues/37)) ([a481b7a](https://github.com/Garulf/overwatch/commit/a481b7a74730fee9efd294b5f55fb0b27159dbe4))
+
 ## [0.26.0](https://github.com/Garulf/overwatch/compare/v0.25.0...v0.26.0) (2026-12-15)
 
 
