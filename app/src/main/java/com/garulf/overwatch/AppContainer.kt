@@ -282,6 +282,8 @@ class AppContainer(val context: Context) {
         isMainThread = { Looper.myLooper() == Looper.getMainLooper() },
         post = { mainHandler.post(it) },
     )
+    val launcherRequests = com.garulf.overwatch.quick.LauncherRequests()
+
     val notificationCenter = NotificationCenter(database.ownEventDao(), applicationScope, System::currentTimeMillis)
 
     val systemNoticeActions = SystemNoticeActions()
