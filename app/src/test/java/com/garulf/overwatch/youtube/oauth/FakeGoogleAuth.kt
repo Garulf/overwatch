@@ -17,6 +17,7 @@ internal class FakeGoogleAuth : GoogleAuthApi {
     var revokeFails = false
     var refreshRejectsClient = false
     var onRevoke: () -> Unit = {}
+    var onRefresh: (String) -> Unit = {}
 
     override suspend fun requestCode(client: GoogleOAuthClient): DeviceCode {
         codeRequests++
@@ -35,6 +36,7 @@ internal class FakeGoogleAuth : GoogleAuthApi {
 
     override suspend fun refresh(client: GoogleOAuthClient, refreshToken: String): TokenRefresh {
         refreshCalls += refreshToken
+        onRefresh(refreshToken)
         if (refreshRejectsClient) throw GoogleClientRejectedException()
         if (refreshFailsWithIo) throw IOException("down")
         return refreshes[refreshToken] ?: TokenRefresh.Ok(AccessGrant("access-for-$refreshToken", 3600, null))

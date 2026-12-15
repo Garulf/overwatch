@@ -1,0 +1,334 @@
+package com.garulf.overwatch.sync.data
+
+import androidx.datastore.preferences.core.edit
+import com.garulf.overwatch.backup.FakeAppPrefStore
+import com.garulf.overwatch.backup.FakePlayDefaultStore
+import com.garulf.overwatch.backup.dataStore
+import com.garulf.overwatch.backup.secretStore
+import com.garulf.overwatch.backup.settingsStore
+import com.garulf.overwatch.data.AppPref
+import com.garulf.overwatch.data.PlayDefaultEntity
+import com.garulf.overwatch.games.GridKey
+import com.garulf.overwatch.notify.NoticeFamily
+import com.garulf.overwatch.plex.PlexConnection
+import com.garulf.overwatch.plex.PlexHomeUser
+import com.garulf.overwatch.plex.PlexPin
+import com.garulf.overwatch.plex.PlexProfileTokens
+import com.garulf.overwatch.plex.PlexResource
+import com.garulf.overwatch.plex.PlexServerConfig
+import com.garulf.overwatch.plex.PlexTvApi
+import com.garulf.overwatch.profile.AccentColor
+import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.PlexUserLink
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.GeoLocation
+import com.garulf.overwatch.settings.PlexSecrets
+import com.garulf.overwatch.settings.SettingsKeys
+import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.youtube.oauth.AccessGrant
+import com.garulf.overwatch.youtube.oauth.DeviceCode
+import com.garulf.overwatch.youtube.oauth.DevicePoll
+import com.garulf.overwatch.youtube.oauth.GoogleAuthApi
+import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
+import com.garulf.overwatch.youtube.oauth.TokenRefresh
+import com.garulf.overwatch.youtube.oauth.YouTubeAccount
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class SyncDataTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private val owner = OWNER_SEED.id.value
+    private val pin = "pbkdf2-sha256\$10000\$AQIDBAUGBwgJCgsMDQ4PEA\$s+XxWKzEMmVhQgG/QA8ewfWpR5xshANaHnOTCi8IigY"
+    private val baby = ProfileId("p12345678")
+    private val other = ProfileId("pfedcba98")
+
+    private inner class Tv(val name: String) {
+        val prefs = dataStore(folder.root, "$name-settings")
+        val settings = settingsStore(prefs)
+        val secrets = secretStore(dataStore(folder.root, "$name-secrets"))
+        val apps = FakeAppPrefStore()
+        val defaults = FakePlayDefaultStore()
+        var journal: String? = null
+        var sync = newSync()
+
+        fun newSync() = SyncData(
+            settings, secrets, apps, defaults, { journal }, { journal = it }, FakePlex, FakeGoogle,
+        )
+
+        suspend fun send(peer: Tv) = sync.export(peer.name, setOf(owner), true)
+
+        suspend fun receive(peer: Tv, payload: String, preference: SyncPreference = SyncPreference.MERGE) =
+            sync.receive(peer.name, payload, mapOf(owner to owner), true, preference)
+
+        suspend fun signIn(token: String) {
+            secrets.setYouTubeClient(GoogleOAuthClient("test", "test-secret"))
+            secrets.updateYouTubeAccounts { mapOf(owner to YouTubeAccount(token, "Test")) }
+        }
+
+        suspend fun updatePin(value: String?) = settings.updateProfiles { list -> list.map { it.copy(pinHash = value) } }
+    }
+
+    private fun test(body: suspend (Tv, Tv) -> Unit) {
+        runBlocking { body(Tv("bedroom"), Tv("living")) }
+    }
+
+    private suspend fun pair(a: Tv, b: Tv) {
+        assertTrue(b.receive(a, a.send(b), SyncPreference.REMOTE).isEmpty())
+        assertTrue(a.receive(b, b.send(a)).isEmpty())
+    }
+
+    @Test
+    fun scopedSettingsPreserveDisplayAndUnmatchedPeople() = test { a, b ->
+        val location = GeoLocation("Chicago", null, null, 41.88, -87.63)
+        a.settings.setLocation(location)
+        a.settings.setNoticeFamily(NoticeFamily.APPS, false)
+        a.settings.setUnit(TemperatureUnit.CELSIUS)
+        a.settings.setNavigationSounds(false)
+        a.settings.setLowEffects(true)
+        a.settings.setUiScale(110)
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "Local") }
+        pair(a, b)
+        val current = b.settings.settings.first()
+        assertEquals(location, current.location)
+        assertFalse(NoticeFamily.APPS in current.noticeFamilies)
+        assertEquals(TemperatureUnit.CELSIUS, current.unit)
+        assertFalse(current.navigationSounds)
+        assertFalse(current.lowEffects)
+        assertEquals(100, current.display.uiScale)
+        assertEquals(listOf(owner, other.value), current.profiles.map { it.id.value })
+        assertEquals("Local", current.profiles.last().name)
+    }
+
+    @Test
+    fun editsMergeAfterProcessRestartWithoutEchoOrReplay() = test { a, b ->
+        pair(a, b)
+        val old = b.send(a)
+        a.settings.updateProfiles { it.map { p -> p.copy(accent = AccentColor.GREEN) } }
+        b.settings.setUiSounds(false)
+        a.sync = a.newSync()
+        b.sync = b.newSync()
+        val left = a.send(b)
+        val right = b.send(a)
+        a.receive(b, right)
+        b.receive(a, left)
+        val converged = a.send(b)
+        a.receive(b, old)
+        a.receive(b, b.send(a))
+        assertEquals(converged, a.send(b))
+        for (tv in listOf(a, b)) {
+            assertFalse(tv.settings.settings.first().uiSounds)
+            assertEquals(AccentColor.GREEN, tv.settings.profiles.first().single().accent)
+        }
+    }
+
+    @Test
+    fun mergesPinMembershipAndHidingWinsWhileNormalizingOrder() = test { a, b ->
+        pair(a, b)
+        a.apps.prefs = listOf(AppPref(owner, "a", true, false, 0), AppPref(owner, "both", true, false, 1))
+        b.apps.prefs = listOf(AppPref(owner, "b", true, false, 0), AppPref(owner, "both", false, true, 0))
+        val left = a.send(b)
+        val right = b.send(a)
+        a.receive(b, right)
+        b.receive(a, left)
+        assertEquals(a.apps.prefs, b.apps.prefs)
+        val pinned = a.apps.prefs.filter { it.pinned }
+        assertEquals(setOf("a", "b"), pinned.map { it.packageName }.toSet())
+        assertEquals(listOf(0, 1), pinned.map { it.pinOrder })
+        assertEquals("both", b.apps.prefs.single { it.hidden && !it.pinned }.packageName)
+        a.apps.prefs = emptyList()
+        b.receive(a, a.send(b))
+        assertTrue(b.apps.prefs.isEmpty())
+    }
+
+    @Test
+    fun simultaneousPinEditsWaitForOwnerAndDoNotLeakIntoTheJournal() = test { a, b ->
+        pair(a, b)
+        a.updatePin(pin)
+        val replacement = pin.replace("s+Xx", "h+Xx")
+        b.updatePin(replacement)
+        val left = a.send(b)
+        val right = b.send(a)
+        assertEquals(listOf("Owner · PIN"), b.receive(a, left))
+        assertEquals(listOf("Owner · PIN"), a.receive(b, right))
+        assertEquals(replacement, b.settings.profiles.first().single().pinHash)
+        assertEquals(pin, a.settings.profiles.first().single().pinHash)
+        assertEquals(pin, b.sync.inspectProfiles(left).single().pinHash)
+        b.receive(a, left, SyncPreference.REMOTE)
+        a.receive(b, b.send(a))
+        b.receive(a, right)
+        assertEquals(pin, b.settings.profiles.first().single().pinHash)
+        assertFalse(b.journal!!.contains(pin))
+        a.updatePin(null)
+        val clear = a.send(b)
+        assertEquals(listOf("Owner · PIN"), b.receive(a, clear))
+        assertEquals(pin, b.settings.profiles.first().single().pinHash)
+        b.receive(a, clear, SyncPreference.REMOTE)
+        assertNull(b.settings.profiles.first().single().pinHash)
+    }
+
+    @Test
+    fun rehashDoesNotInvalidateAnOfflinePinChange() = test { a, b ->
+        a.updatePin(pin)
+        pair(a, b)
+        val replacement = pin.replace("s+Xx", "h+Xx")
+        val rehashed = pin.replace("s+Xx", "m+Xx")
+        val previous = Json.decodeFromString<SyncPacket>(a.send(b)).groups.getValue(owner).getValue(PIN)
+        a.sync.rehashPin(OWNER_SEED.id, pin, rehashed)
+        val updated = Json.decodeFromString<SyncPacket>(a.send(b)).groups.getValue(owner).getValue(PIN)
+        assertEquals(previous.version, updated.version)
+        assertEquals(rehashed, updated.value)
+        b.updatePin(replacement)
+        assertTrue(a.receive(b, b.send(a)).isEmpty())
+        a.sync.rehashPin(OWNER_SEED.id, pin, rehashed)
+        assertEquals(replacement, a.settings.profiles.first().single().pinHash)
+    }
+
+    @Test
+    fun localResolutionOfRemovalPropagatesAndBlocksReplay() = test { a, b ->
+        a.updatePin(pin)
+        pair(a, b)
+        a.updatePin(null)
+        val clear = a.send(b)
+        assertTrue(b.receive(a, clear, SyncPreference.LOCAL).isEmpty())
+        assertTrue(a.receive(b, b.send(a)).isEmpty())
+        assertTrue(b.receive(a, clear).isEmpty())
+        assertEquals(pin, a.settings.profiles.first().single().pinHash)
+        assertEquals(pin, b.settings.profiles.first().single().pinHash)
+    }
+
+    @Test
+    fun rejectsInvalidVerifierAndDoesNotPublishCorruptLocalSettings() = test { a, b ->
+        a.updatePin(pin)
+        pair(a, b)
+        val bad = a.send(b).replace(pin, "bad")
+        assertTrue(runCatching { b.receive(a, bad, SyncPreference.REMOTE) }.isFailure)
+        assertTrue(runCatching { b.sync.inspectProfiles(bad) }.isFailure)
+        assertEquals(pin, b.settings.profiles.first().single().pinHash)
+        a.prefs.edit { it[SettingsKeys.PROFILES_JSON] = "broken" }
+        assertTrue(runCatching { a.send(b) }.isFailure)
+    }
+
+    @Test
+    fun managedDirectoryIncludesOnlyIdentityAndOnlyTargetsLinkedPeople() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A", pinHash = pin) }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "B") }
+        a.apps.prefs = listOf(AppPref(baby.value, "private", true, false, 0))
+        a.signIn("grant-owner")
+        val packet = a.sync.export(b.name, setOf(baby.value), false, setOf(baby.value))
+        assertFalse(packet.contains("grant-owner"))
+        assertFalse(packet.contains("private"))
+        val linked = mapOf(other.value to baby.value)
+        b.sync.receive(a.name, packet, linked, false, SyncPreference.REMOTE, setOf(other.value))
+        val people = b.settings.profiles.first()
+        assertEquals(OWNER_SEED, people.first())
+        assertEquals(other, people.last().id)
+        assertEquals(pin, people.last().pinHash)
+        assertTrue(runCatching { b.sync.receive(a.name, packet, mapOf(owner to baby.value), false) }.isFailure)
+        val managed = a.sync.export(b.name, setOf(owner), false, personalOnly = true)
+        assertTrue(a.sync.inspectProfiles(managed).isEmpty())
+        assertTrue(runCatching { b.receive(a, managed) }.isFailure)
+    }
+
+    @Test
+    fun grantsTransferToDirectPeerOnlyAndLocalRemovalIsSticky() = test { a, b ->
+        a.signIn("grant-one")
+        a.secrets.setGridApiKey(GridKey("test-grid"))
+        pair(a, b)
+        assertEquals("grant-one", b.secrets.youtubeAccounts.first()[owner]?.refreshToken)
+        assertEquals("test-grid", b.secrets.gridApiKey.first()?.value)
+        b.settings.setYouTubeAccountChannels(OWNER_SEED.id, listOf("UC0000000000000000000001"))
+        val onward = b.send(Tv("third"))
+        assertFalse(onward.contains("grant-one"))
+        assertFalse(onward.contains("test-grid"))
+        assertFalse(b.journal!!.contains("grant-one"))
+        assertNull(b.sync.signOutYouTube(owner, false))
+        b.sync = b.newSync()
+        b.receive(a, a.send(b), SyncPreference.REMOTE)
+        assertTrue(b.secrets.youtubeAccounts.first().isEmpty())
+        assertEquals("grant-one", a.secrets.youtubeAccounts.first()[owner]?.refreshToken)
+    }
+
+    @Test
+    fun sharedKeyRemovalSurvivesOfflineReplayAndDoesNotRemoveAReplacement() = test { a, b ->
+        a.secrets.setGridApiKey(GridKey("old-grid"))
+        pair(a, b)
+        val old = b.send(a)
+        val access = a.secrets.secretsForSync().sharedAccess().single()
+        a.sync.removeEverywhere(access)
+        assertNull(a.secrets.gridApiKey.first())
+        a.receive(b, old)
+        assertNull(a.secrets.gridApiKey.first())
+        b.receive(a, a.send(b))
+        assertNull(b.secrets.gridApiKey.first())
+        a.secrets.setGridApiKey(GridKey("new-grid"))
+        assertTrue(runCatching { a.sync.removeEverywhere(access) }.isFailure)
+        b.receive(a, a.send(b))
+        assertEquals("new-grid", b.secrets.gridApiKey.first()?.value)
+    }
+
+    @Test
+    fun globalRemovalBeatsReplayedSnapshotAndAllowsNewLocalGrant() = test { a, b ->
+        a.signIn("grant-one")
+        pair(a, b)
+        val old = a.send(b)
+        assertEquals("grant-one", a.sync.signOutYouTube(owner, true))
+        b.receive(a, a.send(b))
+        b.receive(a, old, SyncPreference.REMOTE)
+        assertTrue(b.secrets.youtubeAccounts.first().isEmpty())
+        b.signIn("grant-two")
+        assertTrue(b.send(a).contains("grant-two"))
+        assertFalse(b.send(a).contains("grant-one"))
+        assertTrue(a.receive(b, b.send(a)).isEmpty())
+        assertEquals("grant-two", a.secrets.youtubeAccounts.first()[owner]?.refreshToken)
+    }
+
+    @Test
+    fun derivesPlexServerAndLinkedUserTokensFromProviderAndScopesDefaults() = test { a, b ->
+        a.settings.setPlexServer(PlexServerConfig("server", "Name", listOf("http://unverified"), null))
+        a.secrets.setPlex(PlexSecrets("account", "cached-owner"))
+        a.settings.updateProfiles { it.map { p -> p.copy(plexUser = PlexUserLink(42, "child", "Child", false)) } }
+        a.secrets.updatePlexProfileTokens { mapOf(owner to PlexProfileTokens("child", "user-token", "cached-user")) }
+        a.defaults.defaults = listOf(PlayDefaultEntity(owner, "plex:123", "RESUME"))
+        val packet = a.send(b)
+        assertFalse(packet.contains("cached-owner"))
+        assertFalse(packet.contains("cached-user"))
+        assertFalse(packet.contains("unverified"))
+        b.receive(a, packet, SyncPreference.REMOTE)
+        assertEquals("derived-account", b.secrets.plex.first()?.serverToken)
+        assertEquals("derived-user-token", b.secrets.plexProfileTokens.first()[owner]?.serverToken)
+        assertEquals(a.defaults.defaults, b.defaults.defaults)
+        assertNotEquals(a.settings.settings.first().plexServer, b.settings.settings.first().plexServer)
+    }
+
+    private object FakePlex : PlexTvApi {
+        override suspend fun createPin(): PlexPin = error("unused")
+        override suspend fun pollPin(id: Long): PlexPin = error("unused")
+        override suspend fun homeUsers(accountToken: String) =
+            listOf(PlexHomeUser(42, "child", "Child"))
+        override suspend fun switchUser(accountToken: String, uuid: String, pin: String?): String = error("unused")
+        override suspend fun resources(accountToken: String) = listOf(
+            PlexResource("Test", "server", true, "derived-$accountToken", "server", listOf(
+                PlexConnection(address = "192.168.1.10", local = true),
+            )),
+        )
+    }
+
+    private object FakeGoogle : GoogleAuthApi {
+        override suspend fun requestCode(client: GoogleOAuthClient): DeviceCode = error("unused")
+        override suspend fun poll(client: GoogleOAuthClient, deviceCode: String): DevicePoll = error("unused")
+        override suspend fun refresh(client: GoogleOAuthClient, refreshToken: String) =
+            TokenRefresh.Ok(AccessGrant("short-lived", 3600, null))
+        override suspend fun revoke(token: String) = error("unused")
+    }
+}

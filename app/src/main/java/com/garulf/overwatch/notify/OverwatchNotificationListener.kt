@@ -63,7 +63,7 @@ class OverwatchNotificationListener : NotificationListenerService() {
     private val container get() = (applicationContext as OverwatchApp).container
 
     override fun onListenerConnected() {
-        container.notificationAccess.refresh()
+        container.notificationAccess.listenerChanged(true)
         val active = try {
             activeNotifications.orEmpty().toList()
         } catch (e: SecurityException) {
@@ -75,7 +75,7 @@ class OverwatchNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         container.systemNoticeBridge.onDisconnected(this)
-        container.notificationAccess.refresh()
+        container.notificationAccess.listenerChanged(false)
     }
 
     override fun onDestroy() {

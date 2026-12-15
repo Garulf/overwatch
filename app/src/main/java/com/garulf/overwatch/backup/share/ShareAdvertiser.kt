@@ -35,7 +35,7 @@ interface ShareAdvertiser {
     }
 }
 
-class NsdShareAdvertiser(context: Context) : ShareAdvertiser {
+class NsdShareAdvertiser(context: Context, private val type: String = SHARE_SERVICE_TYPE) : ShareAdvertiser {
     private val manager = context.getSystemService(NsdManager::class.java)
     private var listener: NsdManager.RegistrationListener? = null
     private var registered = false
@@ -45,7 +45,7 @@ class NsdShareAdvertiser(context: Context) : ShareAdvertiser {
         stop()
         val info = NsdServiceInfo().apply {
             serviceName = name
-            serviceType = SHARE_SERVICE_TYPE
+            serviceType = type
             this.port = port
             setAttribute(ID_ATTRIBUTE, deviceId)
         }

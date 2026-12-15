@@ -1,0 +1,564 @@
+package com.garulf.overwatch.sync
+
+import android.os.PowerManager
+import android.os.SystemClock
+import android.os.UserManager
+import com.garulf.overwatch.AppContainer
+import com.garulf.overwatch.profile.MAX_PROFILES
+import com.garulf.overwatch.profile.PickerPerson
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.profile.checkName
+import com.garulf.overwatch.profile.NameCheck
+import com.garulf.overwatch.sync.data.SharedAccess
+import com.garulf.overwatch.sync.data.SyncData
+import com.garulf.overwatch.sync.data.sharedAccess
+import com.garulf.overwatch.sync.data.SyncPreference
+import com.garulf.overwatch.sync.lan.LanMessage
+import com.garulf.overwatch.sync.lan.LanPeer
+import com.garulf.overwatch.sync.lan.PeerLan
+import com.garulf.overwatch.sync.media.MediaHandoff
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import okio.ByteString.Companion.encodeUtf8
+
+internal data class PairingUi(
+    val local: Directory? = null,
+    val access: List<SharedAccess> = emptyList(),
+    val directories: Map<String, Directory> = emptyMap(),
+    val invitations: Map<String, Plan> = emptyMap(),
+    val waiting: Map<String, Plan> = emptyMap(),
+    val links: Map<String, Agreement> = emptyMap(),
+    val approvals: Map<String, Agreement> = emptyMap(),
+    val message: String? = null,
+)
+
+internal class PairedTvs(private val app: AppContainer) {
+    private val data: SyncData get() = app.syncData
+    private val context = app.context
+    private val scope = CoroutineScope(app.appScope.coroutineContext + Dispatchers.IO.limitedParallelism(1))
+    private val users = requireNotNull(context.getSystemService(UserManager::class.java))
+    private val power = requireNotNull(context.getSystemService(PowerManager::class.java))
+    private val localRooms = MutableStateFlow<Map<ProfileId, List<String>>>(emptyMap())
+    val rooms = localRooms.asStateFlow()
+    private val localState = MutableStateFlow(PairingUi())
+    val state = localState.asStateFlow()
+    val lan = PeerLan(context, app.deviceName, scope)
+    private val file = ProtectedFile(context, "links")
+    private val edits = Mutex()
+    private val presence = mutableMapOf<String, Presence>()
+    private val connections = mutableMapOf<String, Any>()
+    private val pendingAt = mutableMapOf<String, Long>()
+    private val sent = mutableMapOf<String, String>()
+    private val received = mutableMapOf<String, String>()
+    private val remoteLinks = mutableMapOf<String, String>()
+    private val lastPulse = mutableMapOf<String, Pair<Long, String?>>()
+    private val nextSync = mutableMapOf<String, Long>()
+    private val resolutions = mutableMapOf<String, SyncPreference>()
+    private val busy = mutableSetOf<String>()
+    private val bridge = ManagedBridge()
+    private val secondary: ManagedEndpoint by lazy { ManagedEndpoint(app, scope, data, media, localRooms) }
+    private var managing = false
+    private var viewer: String? = null
+    private var playbackPeers = emptyMap<String, String>()
+    private var lastMedia = Triple<String?, Map<String, String>, Boolean>(null, emptyMap(), false)
+    private var directoryAt = 0L
+    private fun canControl(person: String): Boolean {
+        if (!power.isInteractive || !users.isUserForeground || !users.isUserUnlocked) return false
+        if (!app.notificationAccess.enabled.value || !app.notificationAccess.connected.value) return false
+        return if (app.managedUsers.secondary) app.profileSession.managedReady.value
+        else readyLocal() == person
+    }
+
+    val media: MediaHandoff = MediaHandoff(context, app.appScope, canControl = ::canControl) { peer, payload ->
+        scope.launch {
+            if (app.managedUsers.secondary) secondary.send(peer, payload)
+            else if (peer in playbackPeers && readyLocal() == viewer && viewer != null) {
+                relay(peer, viewer!!, Kind.MEDIA, payload)
+            }
+        }
+    }.also { it.setPlex(app.plexAccount, app.plexRepository::sessions) }
+
+    fun start() {
+        scope.launch {
+            if (app.managedUsers.secondary) {
+                secondary.start()
+                return@launch
+            }
+            if (!users.isSystemUser) return@launch
+            handle {
+                file.read()?.let { raw ->
+                    val saved = Json.decodeFromString<LinkBook>(raw)
+                    localState.update { it.copy(links = saved.links, approvals = saved.approvals) }
+                }
+            }
+            launch { lan.messages.collect { item -> handle { incoming(item) } } }
+            launch {
+                lan.state.map { it.peers }.distinctUntilChanged().collectLatest { peers ->
+                    if (peers.isNotEmpty()) {
+                        handle {
+                            app.markPeerSyncUsed()
+                            PeerService.ensure(context)
+                        }
+                    }
+                }
+            }
+            if (app.hasUsedPeerSync()) lan.start()
+            while (isActive) {
+                if (managing || lan.state.value.peers.isNotEmpty() || lastPulse.isNotEmpty() || viewer != null) {
+                    handle { refresh() }
+                }
+                delay(1_000)
+            }
+        }
+    }
+
+    private suspend fun handle(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            report("Couldn't sync with the other TV. Check your connection and linked profiles.")
+        }
+    }
+
+    fun report(text: String?) = localState.update { it.copy(message = text) }
+
+    fun manage(open: Boolean) {
+        scope.launch {
+            managing = open
+            if (open) {
+                lan.start()
+                directoryAt = 0
+                report(null)
+            } else {
+                lan.closePairing()
+                for ((id, plan) in state.value.invitations + state.value.waiting) {
+                    send(id, Packet(Kind.REJECT, plan.id))
+                }
+                localState.update { it.copy(local = null, access = emptyList(), invitations = emptyMap(), waiting = emptyMap(), directories = emptyMap()) }
+            }
+        }
+    }
+
+    fun propose(peer: String, plan: Plan) = action {
+        check(managing && peer !in state.value.waiting && peer !in state.value.approvals)
+        check(plan.canApprove(directory(), state.value.directories.getValue(peer)))
+        check(send(peer, Packet(Kind.PROPOSE, plan.id, payload = Json.encodeToString(plan))))
+        localState.update { it.copy(waiting = it.waiting + (peer to plan), message = null) }
+    }
+
+    fun respond(peer: String, plan: Plan, accept: Boolean) = action {
+        check(managing && state.value.invitations[peer] == plan)
+        if (accept) {
+            check(plan.canApprove(state.value.directories.getValue(peer), directory()))
+            val remote = lan.state.value.peers.single { it.id == peer }
+            stage(peer, Agreement(remote.pairingId, plan.reversed()))
+            send(peer, Packet(Kind.ACCEPT, plan.id))
+        } else send(peer, Packet(Kind.REJECT, plan.id))
+        localState.update { it.copy(invitations = it.invitations - peer) }
+    }
+
+    private fun action(block: suspend () -> Unit) {
+        scope.launch { handle { edits.withLock { block() } } }
+    }
+
+    fun resolve(peer: String, preferHere: Boolean) = action {
+        check(managing)
+        resolutions[peer] = if (preferHere) SyncPreference.LOCAL else SyncPreference.REMOTE
+        received.remove(peer)
+        send(peer, Packet(Kind.RETRY, state.value.links.getValue(peer).plan.id))
+    }
+
+    fun sharing(peer: String, enabled: Boolean) = action {
+        val link = state.value.links.getValue(peer)
+        save(peer, link.copy(plan = link.plan.copy(playback = enabled)))
+        lastPulse.remove(peer)
+        if (!enabled) media.forget(peer)
+    }
+
+    fun removeEverywhere(access: SharedAccess) = action {
+        check(managing)
+        data.removeEverywhere(access)
+        nextSync.clear()
+        directoryAt = 0
+        report("Removed ${access.label} here. Linked TVs will update when they reconnect.")
+    }
+
+    fun disconnect(peer: String, forget: Boolean) = action {
+        val link = state.value.links[peer]
+        if (link != null) send(peer, Packet(Kind.DETACH, link.plan.id))
+        if (forget) lan.forget(peer)
+        remove(peer)
+    }
+
+    private suspend fun remove(peer: String) {
+        save(peer, null)
+        reset(peer)
+        media.forget(peer)
+        data.forget(peer)
+    }
+
+    private fun reset(peer: String) {
+        presence.remove(peer)
+        localRooms.value = roomsFor(lan.state.value.peers.associate { it.id to it.name }, presence, SystemClock.elapsedRealtime())
+        playbackPeers = playbackPeers - peer
+        pendingAt.remove(peer)
+        remoteLinks.remove(peer)
+        lastPulse.remove(peer)
+        sent.remove(peer)
+        received.remove(peer)
+        resolutions.remove(peer)
+        nextSync.remove(peer)
+        bridge.drop(peer)
+        localState.update { it.copy(invitations = it.invitations - peer, waiting = it.waiting - peer) }
+    }
+
+    private fun stage(peer: String, proposed: Agreement?) {
+        val saved = state.value
+        val approvals = if (proposed == null) saved.approvals - peer else saved.approvals + (peer to proposed)
+        file.write(Json.encodeToString(LinkBook(saved.links, approvals)))
+        localState.update { it.copy(approvals = approvals) }
+    }
+
+    private fun save(peer: String, link: Agreement?) {
+        val saved = state.value
+        val links = if (link == null) saved.links - peer else saved.links + (peer to link)
+        val approvals = if (link == null || saved.approvals[peer]?.plan?.id == link.plan.id) {
+            saved.approvals - peer
+        } else saved.approvals
+        file.write(Json.encodeToString(LinkBook(links, approvals)))
+        localState.update { it.copy(links = links, approvals = approvals) }
+    }
+
+    private fun observeConnection(id: String): Boolean {
+        val current = lan.connection(id)
+        val previous = connections[id]
+        if (previous != null && previous !== current) {
+            reset(id)
+            connections.remove(id)
+            localState.update { it.copy(directories = it.directories - id) }
+        }
+        if (current == null) return false
+        connections[id] = current
+        return true
+    }
+
+    private fun activate(peer: String, plan: Plan) {
+        val trusted = lan.state.value.peers.single { it.id == peer }
+        reset(peer)
+        media.forget(peer)
+        save(peer, Agreement(trusted.pairingId, plan))
+        pulse(trusted, currentViewer(), SystemClock.elapsedRealtime(), force = true)
+    }
+
+    private suspend fun directory(): Directory {
+        val current = app.settingsStore.settingsForSync()
+        val secrets = app.secretStore.secretsForSync()
+        val accounts = buildList {
+            current.plexServer?.let { add("Plex · " + it.name.take(64)) }
+            if (secrets.steamKey != null) add("Steam")
+            if (secrets.gridKey != null) add("SteamGridDB")
+            current.profiles.forEach { person ->
+                secrets.youtubeAccounts[person.id.value]?.let {
+                    add("YouTube · " + person.name + " · " + (it.accountTitle ?: "Connected").take(60))
+                }
+            }
+        }
+        val summary = listOf(
+            current.location?.name?.take(48) ?: "No weather location",
+            current.unit.name.lowercase(), current.appsOrder.name.lowercase().replace('_', ' '),
+            "sounds " + if (current.uiSounds) "on" else "off",
+            "notifications " + if (current.showToasts) "on" else "off",
+        ).joinToString(" · ")
+        return Directory(
+            current.profiles.map(::PickerPerson), app.managedUsers.linked.value.map { it.value }.toSet(), accounts, summary,
+        )
+    }
+
+    private fun send(peer: String, packet: Packet): Boolean {
+        val connection = lan.state.value.peers.firstOrNull { it.id == peer } ?: return false
+        if (packet.kind !in setOf(Kind.PROPOSE, Kind.ACCEPT, Kind.REJECT, Kind.DIRECTORY)) {
+            val current = state.value.links[peer] ?: return false
+            if (connection.pairingId != current.pairing || packet.link != current.plan.id) return false
+        }
+        return lan.send(peer, Json.encodeToString(packet), connection.pairingId)
+    }
+
+    private fun readyLocal(): String? {
+        if (!users.isUserForeground || !users.isUserUnlocked || !power.isInteractive) return null
+        return app.profileSession.confirmed.value?.value
+    }
+
+    private fun currentViewer(): String? {
+        if (!power.isInteractive) return null
+        return if (users.isUserForeground) readyLocal() else bridge.current()
+    }
+
+    private fun pulse(peer: LanPeer, active: String?, now: Long, force: Boolean = false) {
+        val link = state.value.links[peer.id]?.takeIf { it.pairing == peer.pairingId } ?: return
+        val person = active?.takeIf {
+            !link.initial && it in link.plan.links && link.conflicts.isEmpty() &&
+                (ProfileId(it) in app.managedUsers.linked.value) == (it in link.plan.managed)
+        }
+        val previous = lastPulse[peer.id]
+        if (!force && previous != null && previous.second == person && now - previous.first < HEARTBEAT_MS) return
+        if (send(peer.id, Packet(Kind.PULSE, link.plan.id, person, playback = link.plan.playback))) {
+            lastPulse[peer.id] = now to person
+        }
+    }
+
+    private suspend fun refresh() {
+        val connected = lan.state.value.connected
+        val now = SystemClock.elapsedRealtime()
+        for (id in connections.keys.toList() - connected) observeConnection(id)
+        val peers = lan.state.value.peers.filter { it.id in connected && observeConnection(it.id) }
+        val active = if (state.value.links.isEmpty()) null else currentViewer()
+        if (managing && now >= directoryAt) {
+            val local = directory()
+            val access = app.secretStore.secretsForSync().sharedAccess()
+            if (!managing) return
+            localState.update { it.copy(local = local, access = access) }
+            for (peer in peers) send(peer.id, Packet(Kind.DIRECTORY, payload = Json.encodeToString(local)))
+            directoryAt = now + 3_000
+        }
+        for (peer in peers) {
+            val approved = state.value.approvals[peer.id]
+            if (approved != null && approved.pairing == peer.pairingId && now >= (pendingAt[peer.id] ?: 0)) {
+                send(peer.id, Packet(Kind.ACCEPT, approved.plan.id))
+                pendingAt[peer.id] = now + HEARTBEAT_MS
+            }
+            pulse(peer, active, now)
+            val link = state.value.links[peer.id] ?: continue
+            if (peer.pairingId != link.pairing || remoteLinks[peer.id] != link.plan.id) continue
+            if (now >= (nextSync[peer.id] ?: 0) && busy.add(peer.id)) {
+                nextSync[peer.id] = now + HEARTBEAT_MS
+                scope.launch {
+                    try {
+                        handle { edits.withLock { export(peer.id, link.plan.id) } }
+                    } finally {
+                        busy.remove(peer.id)
+                    }
+                }
+            }
+        }
+        refreshMedia(peers, active, now)
+    }
+
+    private fun refreshMedia(peers: List<LanPeer>, active: String?, now: Long) {
+        val names = peers.associate { it.id to it.name }
+        val rooms = roomsFor(names, presence, now)
+        localRooms.value = rooms
+        viewer = active
+        val shared = names.filter { (id, _) ->
+            val seen = presence[id]
+            seen != null && active != null && seen.viewer == active && now - seen.time < PRESENCE_TTL_MS &&
+                state.value.links[id]?.let { !it.initial && it.conflicts.isEmpty() } == true
+        }
+        playbackPeers = shared.filterKeys { id ->
+            presence[id]?.playback == true && state.value.links[id]?.plan?.playback == true
+        }
+        bridge.publish(active, rooms, shared, playbackPeers, shared.mapValues { (id, _) ->
+            state.value.links.getValue(id).route
+        })
+        val allowed = readyLocal()?.takeIf { id ->
+            state.value.links.values.any {
+                !it.initial && it.plan.playback && id in it.plan.links && id !in it.plan.managed && it.conflicts.isEmpty()
+            }
+        }
+        val mediaState = Triple(allowed, if (allowed == null) emptyMap() else playbackPeers, allowed != null && canControl(allowed))
+        if (mediaState != lastMedia) {
+            lastMedia = mediaState
+            media.update(mediaState.first, mediaState.second, mediaState.third)
+        }
+    }
+
+    private suspend fun export(peer: String, linkId: String) {
+        val link = state.value.links[peer]?.takeIf { it.plan.id == linkId } ?: return
+        val plan = link.plan
+        val local = directory()
+        if (!plan.stillMatches(local.managed) || plan.links.keys.any { local.person(it) == null && it !in plan.addHere }) {
+            send(peer, Packet(Kind.DETACH, linkId))
+            remove(peer)
+            report("A linked profile was removed. Review the profiles to sync again.")
+            return
+        }
+        if (plan.addHere.isNotEmpty()) return
+        val payload = data.export(peer, plan.links.keys, plan.settings, local.managed)
+        val hash = payload.encodeUtf8().sha256().hex()
+        if (sent[peer] == hash && resolutions[peer] == null) return
+        if (send(peer, Packet(Kind.DATA, linkId, payload = payload))) sent[peer] = hash
+    }
+
+    private suspend fun apply(peer: String, packet: Packet) {
+        val match = state.value.links[peer]?.takeIf { it.plan.id == packet.link } ?: return
+        val plan = match.plan
+        if (plan.addHere.isNotEmpty()) {
+            val people = data.inspectProfiles(packet.payload).associateBy { it.id.value }
+            app.settingsStore.updateProfiles { current ->
+                val list = current.toMutableList()
+                for (id in plan.addHere) {
+                    val person = people.getValue(plan.links.getValue(id)).copy(id = ProfileId(id))
+                    if (person in list) continue
+                    require(list.size < MAX_PROFILES && list.none { it.id == person.id })
+                    require(checkName(person.name, list) is NameCheck.Ok)
+                    list += person
+                }
+                list
+            }
+            save(peer, match.copy(plan = plan.copy(addHere = emptySet())))
+        }
+        val hash = packet.payload.encodeUtf8().sha256().hex()
+        if (received[peer] == hash && resolutions[peer] == null) return
+        val local = directory()
+        if (!plan.stillMatches(local.managed) || plan.links.keys.any { local.person(it) == null }) return
+        val preference = resolutions[peer] ?: when {
+            !match.initial -> SyncPreference.MERGE
+            plan.preferHere -> SyncPreference.LOCAL
+            else -> SyncPreference.REMOTE
+        }
+        val conflicts = data.receive(peer, packet.payload, plan.links, plan.settings, preference, local.managed)
+        save(peer, match.copy(
+            plan = plan.copy(addHere = emptySet()), initial = false,
+            synced = System.currentTimeMillis(), conflicts = conflicts,
+        ))
+        received[peer] = hash
+        resolutions.remove(peer)
+        nextSync.remove(peer)
+        directoryAt = 0
+    }
+
+    private suspend fun incoming(item: LanMessage) {
+        val id = item.id
+        val peer = lan.state.value.peers.singleOrNull { it.id == id && it.pairingId == item.pairingId } ?: return
+        if (!observeConnection(id)) return
+        val message = Json.decodeFromString<Packet>(item.payload)
+        when (message.kind) {
+            Kind.DIRECTORY -> if (managing) {
+                val other = Json.decodeFromString<Directory>(message.payload)
+                require(other.valid())
+                localState.update { it.copy(directories = it.directories + (id to other)) }
+            }
+            Kind.PROPOSE -> {
+                val plan = Json.decodeFromString<Plan>(message.payload)
+                val other = state.value.directories[id]
+                if (managing && other != null && plan.id == message.link && id !in state.value.waiting &&
+                    id !in state.value.invitations && id !in state.value.approvals && plan.canApprove(other, directory())
+                ) {
+                    localState.update { it.copy(invitations = it.invitations + (id to plan)) }
+                } else send(id, Packet(Kind.REJECT, plan.id))
+            }
+            Kind.REJECT -> edits.withLock {
+                if (state.value.approvals[id]?.plan?.id == message.link) stage(id, null)
+                localState.update {
+                    it.copy(
+                        waiting = it.waiting.filterValues { plan -> plan.id != message.link },
+                        invitations = it.invitations.filterValues { plan -> plan.id != message.link },
+                        message = "Pairing choices changed. Review them again on both TVs.",
+                    )
+                }
+            }
+            Kind.ACCEPT -> edits.withLock {
+                val waiting = state.value.waiting[id]
+                val other = state.value.directories[id]
+                when {
+                    state.value.links[id]?.plan?.id == message.link -> pulse(peer, currentViewer(), SystemClock.elapsedRealtime(), force = true)
+                    waiting != null && waiting.id == message.link && other != null && waiting.canApprove(directory(), other) &&
+                        managing && state.value.waiting[id] == waiting -> activate(id, waiting)
+                    else -> {
+                        send(id, Packet(Kind.REJECT, message.link))
+                        localState.update { it.copy(waiting = it.waiting - id) }
+                    }
+                }
+            }
+            Kind.PULSE -> {
+                if (state.value.approvals[id]?.plan?.id == message.link) edits.withLock {
+                    val accepted = state.value.approvals[id]
+                    if (accepted != null && accepted.pairing == item.pairingId && accepted.plan.id == message.link) {
+                        activate(id, accepted.plan)
+                    }
+                }
+                val link = state.value.links[id] ?: return
+                if (link.pairing != item.pairingId || link.plan.id != message.link) return
+                val now = SystemClock.elapsedRealtime()
+                presence[id] = Presence(linkedViewer(link, message), now, message.playback)
+                if (remoteLinks.put(id, message.link) == null) pulse(peer, currentViewer(), now, force = true)
+            }
+            else -> {
+                val link = state.value.links[id] ?: return
+                if (link.pairing != item.pairingId || link.plan.id != message.link) return
+                when (message.kind) {
+                    Kind.DETACH -> edits.withLock { if (state.value.links[id]?.plan?.id == message.link) remove(id) }
+                    Kind.RETRY -> {
+                        sent.remove(id)
+                        nextSync.remove(id)
+                    }
+                    Kind.DATA -> scope.launch {
+                        handle {
+                            try {
+                                edits.withLock { apply(id, message) }
+                            } catch (failure: Exception) {
+                                send(id, Packet(Kind.RETRY, message.link))
+                                throw failure
+                            }
+                        }
+                    }
+                    Kind.PERSONAL, Kind.MEDIA -> {
+                        val local = linkedViewer(link, message) ?: return
+                        if (currentViewer() != local || presence[id]?.viewer != local) return
+                        if (message.kind == Kind.MEDIA && id !in playbackPeers) return
+                        if (!users.isUserForeground) {
+                            bridge.offer(local, Routed(id, message.kind, message.payload, link.route))
+                        } else if (message.kind == Kind.MEDIA && local == viewer) {
+                            media.incoming(id, message.payload)
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun relay(id: String, local: String, kind: Kind, raw: String) {
+        val link = state.value.links[id] ?: return
+        if (link.conflicts.isNotEmpty() || local !in link.plan.links) return
+        if (kind == Kind.MEDIA && (id !in playbackPeers || !link.plan.playback)) return
+        if (kind != Kind.MEDIA && kind != Kind.PERSONAL) return
+        if (kind == Kind.PERSONAL && ProfileId(local) !in app.managedUsers.linked.value) return
+        if (presence[id]?.viewer != local || currentViewer() != local) return
+        send(id, Packet(kind, link.plan.id, local, raw))
+    }
+
+    fun exchange(caller: ProfileId, request: String): String {
+        val poll = Json.decodeFromString<ManagedPoll>(request)
+        val enabled = state.value.links.isNotEmpty() && lan.state.value.peers.isNotEmpty() &&
+            power.isInteractive && !users.isUserForeground
+        val result = bridge.poll(caller.value, poll.ready && enabled)
+        if (enabled && poll.ready) {
+            poll.outgoing.take(8).filter(result::accepts).forEach { frame ->
+                scope.launch {
+                    if (state.value.links[frame.peer]?.route == frame.route) {
+                        relay(frame.peer, caller.value, frame.kind, frame.raw)
+                    }
+                }
+            }
+        }
+        val authorized = state.value.links.filterValues { link ->
+            caller.value in link.plan.managed && link.plan.playback && !link.initial && link.conflicts.isEmpty()
+        }.keys
+        return Json.encodeToString(result.copy(enabled = enabled, authorized = authorized))
+    }
+}

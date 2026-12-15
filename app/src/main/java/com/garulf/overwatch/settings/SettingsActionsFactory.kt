@@ -14,6 +14,7 @@ import com.garulf.overwatch.settings.ui.GridActions
 import com.garulf.overwatch.settings.ui.HiddenApp
 import com.garulf.overwatch.settings.ui.MoonlightActions
 import com.garulf.overwatch.settings.ui.NotificationActions
+import com.garulf.overwatch.settings.ui.PeerSignOut
 import com.garulf.overwatch.settings.ui.PlexActions
 import com.garulf.overwatch.settings.ui.ProfilesActions
 import com.garulf.overwatch.settings.ui.SettingsActions
@@ -26,6 +27,7 @@ import com.garulf.overwatch.update.UpdateWorker
 import com.garulf.overwatch.update.isSystemUser
 import com.garulf.overwatch.update.ui.UpdateActions
 import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -135,6 +137,25 @@ fun AppContainer.settingsActions(
                 cancel = container.youtubeSignIn::cancel,
                 syncNow = { container.syncYouTubeNow(profile) },
                 signOut = { container.signOutOfYouTube(profile) },
+                peerSignOut = {
+                    if (!container.hasUsedPeerSync()) null else {
+                        val peers = container.pairedTvs
+                        val linked = peers.state.value.links.filterValues { profile.value in it.plan.links }
+                        val devices = peers.lan.state.value.peers.filter { it.id in linked }.map { it.name }
+                        PeerSignOut(devices) { expected ->
+                            container.appScope.launch {
+                                val result = try {
+                                    container.signOutYouTubeEverywhere(profile, expected)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    "Couldn't finish signing out. Check this TV’s saved account and try again."
+                                }
+                                hooks.showMessage(result)
+                            }
+                        }
+                    }
+                },
             ),
         ),
         profiles = container.profilesActions(profile, hooks, scope),

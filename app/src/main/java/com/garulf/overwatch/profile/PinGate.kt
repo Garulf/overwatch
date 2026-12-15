@@ -57,6 +57,7 @@ class PinGate(
     private val savePinHash: suspend (ProfileId, String) -> Unit,
     private val clock: () -> Long,
     private val compute: CoroutineDispatcher,
+    private val rehash: (suspend (ProfileId, String, String) -> Unit)? = null,
 ) : PinChecker {
     private val lock = Mutex()
 
@@ -71,7 +72,10 @@ class PinGate(
         val stored = pinHashOf(profile) ?: return PinCheck.Ok
         if (withContext(compute) { timedVerify(pin, stored) }) {
             session.setFailures(profile, null)
-            if (hasher.needsRehash(stored)) savePinHash(profile, withContext(compute) { hasher.hash(pin) })
+            if (hasher.needsRehash(stored)) {
+                val hash = withContext(compute) { hasher.hash(pin) }
+                if (rehash == null) savePinHash(profile, hash) else rehash.invoke(profile, stored, hash)
+            }
             return PinCheck.Ok
         }
         return recordFailure(profile, failures.count + 1)

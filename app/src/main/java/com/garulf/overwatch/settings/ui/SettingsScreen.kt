@@ -139,7 +139,7 @@ fun SettingsScreen(
     val activeId = actions.profiles.active
     val active = profiles.firstOrNull { it.id == activeId } ?: OWNER_SEED
     val owner = profiles.firstOrNull { it.id.isOwner } ?: OWNER_SEED
-    var ownerUnlocked by remember(activeId, ownerLockGeneration) { mutableStateOf(false) }
+    var ownerUnlocked by remember(activeId, ownerLockGeneration, owner.pinHash) { mutableStateOf(false) }
     var refocusRows by remember { mutableStateOf(false) }
     val unlocked = loadedProfiles != null && (ownerUnlocked || active.id.isOwner || !owner.hasPin)
     LaunchedEffect(refocusRows) {
@@ -436,5 +436,6 @@ private fun DevicePane(launch: (Intent) -> Unit) {
     SettingRow("Sound", onClick = { launch(SettingsIntents.sound()) })
     RemoteBatteryRow(launch)
     PhoneAccessRow()
+    PairedTvsRow()
     SettingRow("All settings", onClick = { launch(SettingsIntents.all()) })
 }

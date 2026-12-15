@@ -21,7 +21,12 @@ sealed interface AccessResult {
     data object NeedsSignIn : AccessResult
 }
 
-private class CachedAccess(val refreshToken: String, val accessToken: String, val expiresAt: Long)
+private class CachedAccess(
+    val client: GoogleOAuthClient,
+    val refreshToken: String,
+    val accessToken: String,
+    val expiresAt: Long,
+)
 
 class YouTubeAuth(
     private val api: GoogleAuthApi,
@@ -29,28 +34,40 @@ class YouTubeAuth(
     private val accounts: Flow<Map<String, YouTubeAccount>>,
     private val updateAccounts: suspend ((Map<String, YouTubeAccount>) -> Map<String, YouTubeAccount>) -> Unit,
     private val clock: () -> Long,
+    private val keepSharedGrant: () -> Boolean = { false },
 ) {
     private val lock = Mutex()
     private val cache = HashMap<String, CachedAccess>()
 
     suspend fun accessToken(profile: ProfileId): AccessResult = lock.withLock {
-        val account = accounts.first()[profile.value] ?: return@withLock AccessResult.NotSignedIn
-        val refreshToken = account.refreshToken ?: return@withLock AccessResult.NeedsSignIn
-        cache[profile.value]
-            ?.takeIf { it.refreshToken == refreshToken && clock() < it.expiresAt }
-            ?.let { return@withLock AccessResult.Ok(it.accessToken) }
-        val oauthClient = client.first() ?: return@withLock AccessResult.NoClient
-        when (val result = api.refresh(oauthClient, refreshToken)) {
-            is TokenRefresh.Ok -> {
-                remember(profile, refreshToken, result.grant)
-                AccessResult.Ok(result.grant.accessToken)
+        // A paired TV can replace a stored grant outside the local sign-in lock.
+        repeat(2) {
+            val account = accounts.first()[profile.value] ?: return@withLock AccessResult.NotSignedIn
+            val refreshToken = account.refreshToken ?: return@withLock AccessResult.NeedsSignIn
+            val oauthClient = client.first() ?: return@withLock AccessResult.NoClient
+            val cached = cache[profile.value]
+            if (cached?.client == oauthClient && cached.refreshToken == refreshToken && clock() < cached.expiresAt) {
+                return@withLock AccessResult.Ok(cached.accessToken)
             }
-            TokenRefresh.Revoked -> {
-                cache.remove(profile.value)
-                updateAccounts { all -> all[profile.value]?.let { all + (profile.value to it.copy(refreshToken = null)) } ?: all }
-                AccessResult.NeedsSignIn
+            val result = api.refresh(oauthClient, refreshToken)
+            if (client.first() != oauthClient || accounts.first()[profile.value]?.refreshToken != refreshToken) return@repeat
+            when (result) {
+                is TokenRefresh.Ok -> {
+                    remember(profile, oauthClient, refreshToken, result.grant)
+                    return@withLock AccessResult.Ok(result.grant.accessToken)
+                }
+                TokenRefresh.Revoked -> {
+                    cache.remove(profile.value)
+                    updateAccounts { all ->
+                        val current = all[profile.value]
+                        if (current?.refreshToken == refreshToken) all + (profile.value to current.copy(refreshToken = null))
+                        else all
+                    }
+                    if (accounts.first()[profile.value]?.needsSignIn == true) return@withLock AccessResult.NeedsSignIn
+                }
             }
         }
+        AccessResult.NotSignedIn
     }
 
     suspend fun invalidate(profile: ProfileId) {
@@ -62,10 +79,10 @@ class YouTubeAuth(
         val previous = lock.withLock {
             val old = accounts.first()[profile.value]?.refreshToken
             updateAccounts { it + (profile.value to YouTubeAccount(refreshToken, title, clock())) }
-            remember(profile, refreshToken, grant)
+            client.first()?.let { remember(profile, it, refreshToken, grant) }
             old
         }
-        if (previous != null && previous != refreshToken) revoke(previous)
+        if (previous != null && previous != refreshToken && !keepSharedGrant()) revoke(previous)
     }
 
     suspend fun forget(profile: ProfileId): String? = lock.withLock {
@@ -76,15 +93,16 @@ class YouTubeAuth(
     }
 
     suspend fun signOut(profile: ProfileId) {
-        forget(profile)?.let { revoke(it) }
+        val token = forget(profile) ?: return
+        if (!keepSharedGrant()) revoke(token)
     }
 
     suspend fun recordSync(profile: ProfileId, at: Long) {
         updateAccounts { all -> all[profile.value]?.let { all + (profile.value to it.copy(lastSyncAt = at)) } ?: all }
     }
 
-    private fun remember(profile: ProfileId, refreshToken: String, grant: AccessGrant) {
-        cache[profile.value] = CachedAccess(refreshToken, grant.accessToken, clock() + grant.expiresInSeconds * 1000 - EXPIRY_MARGIN_MS)
+    private fun remember(profile: ProfileId, client: GoogleOAuthClient, refreshToken: String, grant: AccessGrant) {
+        cache[profile.value] = CachedAccess(client, refreshToken, grant.accessToken, clock() + grant.expiresInSeconds * 1000 - EXPIRY_MARGIN_MS)
     }
 
     suspend fun revoke(token: String) {

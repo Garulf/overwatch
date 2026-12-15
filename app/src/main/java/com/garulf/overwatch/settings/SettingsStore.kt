@@ -18,6 +18,7 @@ import com.garulf.overwatch.profile.PickerRule
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.StoredProfile
+import com.garulf.overwatch.profile.isPinHash
 import com.garulf.overwatch.profile.normalizeProfiles
 import com.garulf.overwatch.profile.toProfile
 import com.garulf.overwatch.profile.toStored
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import kotlinx.serialization.builtins.ListSerializer
@@ -84,7 +86,28 @@ class SettingsStore(
         emit(emptyPreferences())
         delay(readRetryDelayMs)
         true
-    }.map { prefs ->
+    }.map(::readSettings)
+
+    // A recovery value shown by the UI must never become an outbound edit.
+    internal suspend fun settingsForSync(): LauncherSettings {
+        val prefs = dataStore.data.first()
+        prefs[SettingsKeys.PROFILES_JSON]?.let { raw ->
+            val stored = requireNotNull(decodeProfiles(raw))
+            require(stored == readProfiles(prefs).map { it.toStored() })
+            require(stored.all { it.pinHash == null || isPinHash(it.pinHash) })
+        }
+        prefs[SettingsKeys.APPS_ORDER]?.let { requireNotNull(decodeAppOrder(it)) }
+        prefs[SettingsKeys.TEMPERATURE_UNIT]?.let { requireNotNull(decodeUnit(it)) }
+        prefs[SettingsKeys.STEAM_IDS_JSON]?.let { requireNotNull(decodeSteamIds(it)) }
+        prefs[SettingsKeys.YOUTUBE_CHANNELS_JSON]?.let { requireNotNull(decodeYouTubeChannels(it)) }
+        prefs[SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON]?.let { requireNotNull(decodeYouTubeChannels(it)) }
+        prefs[SettingsKeys.PLEX_SERVER_JSON]?.let { requireNotNull(decodePlexServer(it)) }
+        prefs[SettingsKeys.GAME_HOST_JSON]?.let { requireNotNull(decodeGameHost(it)) }
+        prefs[SettingsKeys.LOCATION_JSON]?.let { requireNotNull(decodeLocation(it)) }
+        return readSettings(prefs)
+    }
+
+    private fun readSettings(prefs: Preferences): LauncherSettings =
         LauncherSettings(
             location = prefs[SettingsKeys.LOCATION_JSON]?.let(::decodeLocation),
             unit = prefs[SettingsKeys.TEMPERATURE_UNIT]?.let(::decodeUnit) ?: defaultUnit,
@@ -109,7 +132,6 @@ class SettingsStore(
             showToasts = prefs[SettingsKeys.SHOW_TOASTS] ?: true,
             noticeFamilies = NoticeFamily.entries.toSet() - decodeMutedFamilies(prefs[SettingsKeys.MUTED_NOTICE_FAMILIES]),
         )
-    }
 
     val profiles: Flow<List<Profile>> = settings.map { it.profiles }.distinctUntilChanged()
 
@@ -257,6 +279,27 @@ class SettingsStore(
                 SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON,
                 if (ids.isEmpty()) lists - profile.value else lists + (profile.value to ids),
             )
+        }
+    }
+
+    internal suspend fun applySync(expected: LauncherSettings, updated: LauncherSettings) {
+        if (expected == updated) return
+        dataStore.edit { prefs ->
+            check(readSettings(prefs) == expected)
+            if (updated.location == null) prefs.remove(SettingsKeys.LOCATION_JSON)
+            else prefs[SettingsKeys.LOCATION_JSON] = Json.encodeToString(GeoLocation.serializer(), updated.location)
+            prefs[SettingsKeys.TEMPERATURE_UNIT] = updated.unit.name
+            prefs[SettingsKeys.APPS_ORDER] = updated.appsOrder.name
+            prefs[SettingsKeys.UI_SOUNDS] = updated.uiSounds
+            prefs[SettingsKeys.NAVIGATION_SOUNDS] = updated.navigationSounds
+            prefs[SettingsKeys.SHOW_TOASTS] = updated.showToasts
+            prefs.writeMutedFamilies(NoticeFamily.entries.toSet() - updated.noticeFamilies)
+            prefs.writeGameHost(updated.gameHost)
+            prefs.writePlexServer(updated.plexServer)
+            prefs.writeSteamIds(updated.steamIds)
+            prefs.writeYouTubeChannels(updated.youtubeChannels)
+            prefs.writeChannelLists(SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON, updated.youtubeAccountChannels)
+            prefs[SettingsKeys.PROFILES_JSON] = Json.encodeToString(profilesSerializer, updated.profiles.map { it.toStored() })
         }
     }
 

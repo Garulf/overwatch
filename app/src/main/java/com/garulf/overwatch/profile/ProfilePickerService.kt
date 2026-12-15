@@ -61,6 +61,11 @@ class ProfilePickerService : Service() {
             }
         }
 
+        override fun exchange(request: String): String {
+            val profile = app.managedUsers.profileFor(Binder.getCallingUserHandle())
+            return app.pairedTvs.exchange(profile, request)
+        }
+
         override fun select(profileId: String, pin: String): Long {
             val caller = Binder.getCallingUserHandle()
             return runBlocking(Dispatchers.IO) {
@@ -102,6 +107,8 @@ internal suspend fun authorizeSelection(
 class ManagedPickerClient(private val context: Context) : ManagedPicker {
     private val policy = requireNotNull(context.getSystemService(DevicePolicyManager::class.java))
     private val admin = ComponentName(context, ProfileAdmin::class.java)
+
+    internal suspend fun exchange(payload: String): String = request { it.exchange(payload) }
 
     override suspend fun directory(): PickerDirectory = request { Json.decodeFromString<PickerDirectory>(it.directory()) }
 
