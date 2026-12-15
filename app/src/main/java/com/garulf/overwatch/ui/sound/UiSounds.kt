@@ -33,6 +33,13 @@ class UiSounds(
     private val settings: () -> SoundSettings,
     private val afterFrames: (() -> Unit) -> Unit,
 ) {
+    constructor(
+        player: SoundPlayer,
+        settings: Flow<SoundSettings>,
+        scope: CoroutineScope,
+        afterFrames: (() -> Unit) -> Unit,
+    ) : this(player, settings.readSoundSettings(scope)::value, afterFrames)
+
     private var pending: UiSound? = null
     private var open = false
     private var spent = false
