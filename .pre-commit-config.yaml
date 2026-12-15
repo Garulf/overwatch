@@ -1,3 +1,5 @@
+default_stages: [pre-commit]
+
 repos:
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
@@ -7,9 +9,12 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
+        stages: [pre-commit]
       - id: end-of-file-fixer
+        stages: [pre-commit]
         exclude: ^(app/schemas/|app/src/release/generated/baselineProfiles/)
       - id: check-added-large-files
+        stages: [pre-commit]
         exclude: ^app/src/release/generated/baselineProfiles/
       - id: check-merge-conflict
       - id: check-yaml
@@ -23,18 +28,6 @@ repos:
         entry: shellcheck -x
         language: system
         types: [shell]
-      - id: script-tests
-        name: script tests
-        entry: bats scripts/test
-        language: system
-        pass_filenames: false
-        stages: [pre-push]
-      - id: gradle-unit-tests
-        name: gradle unit tests
-        entry: ./gradlew :app:testDebugUnitTest :ownertrial:testDebugUnitTest
-        language: system
-        pass_filenames: false
-        stages: [pre-push]
   - repo: https://github.com/Garulf/readwright
     rev: v0.5.0
     hooks:

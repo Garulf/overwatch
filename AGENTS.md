@@ -8,17 +8,11 @@ Follow [the release workflow](docs/release-workflow.md). Work on a feature branc
 
 GitHub Actions runs the unit tests, script tests and pre-commit on every PR. release-please keeps a release PR open on `main`. Merging it is how the owner asks for a release: CI then builds, signs and publishes the APK, and you deploy that tag to the whole TV inventory from the home network with `scripts/deploy.sh --release <version> --all --wait-for-home 3600`.
 
-## Build and test
+## Checks
 
-```sh
-./gradlew :app:assembleDebug
-./gradlew :app:assembleRelease       # what goes on the TVs
-./gradlew :app:testDebugUnitTest     # focused: --tests '*Name*'
-bats scripts/test                    # release and deploy script tests
-pre-commit run --all-files
-```
+Run Gradle builds and Android unit tests only in GitHub Actions. The [CI workflow](.github/workflows/ci.yml) runs the `:app` and `:ownertrial` unit tests, Bats and both hook stages on pull requests and pushes to `main`. Check the results on the PR.
 
-Gradle builds can take several minutes. Run them in the background with output to a log.
+Use `pre-commit run --all-files` for local checks. Commits run Gitleaks, file hygiene checks and ShellCheck. Pushes run `readwright check` when README inputs or output change.
 
 `README.md` is generated. Edit `README.md.j2` and run `readwright render`.
 
@@ -50,5 +44,4 @@ Only the owner cuts a release, by merging the release-please PR. Never bump `ver
 ## Conventions
 
 - Conventional Commits on a feature branch. Never `--no-verify`.
-- pre-commit runs gitleaks, hygiene hooks and shellcheck on commit, and the unit tests, script tests and `readwright check` on push.
 - Add dependencies through `gradle/libs.versions.toml` only.
