@@ -1,6 +1,7 @@
 package com.garulf.overwatch.settings.ui
 
 import android.app.Application
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.requestFocus
 import coil3.ImageLoader
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.PickerPerson
 import com.garulf.overwatch.profile.PinCheck
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.DisplaySettings
@@ -34,9 +36,12 @@ import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
-import com.garulf.overwatch.sync.lan.LanPairing
+import com.garulf.overwatch.sync.Directory
+import com.garulf.overwatch.sync.Plan
+import com.garulf.overwatch.sync.SetupScope
 import com.garulf.overwatch.sync.lan.LanPeer
 import com.garulf.overwatch.sync.lan.LanState
+import com.garulf.overwatch.sync.lan.PAIR_WINDOW_MS
 import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.footer.FOOTER_TAG
 import com.garulf.overwatch.ui.modal.CHOICE_MODAL_TAG
@@ -117,10 +122,9 @@ class SettingsBigPictureTest {
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
 
     @Test
-    fun ownerPinHandsFocusToPairingAndTheRemoteCanSelectANearbyTv() {
+    fun ownerPinHandsFocusToPairingAndShowsTheCodeWithItsRemainingTime() {
         leaveTouchMode()
         val unlocked = mutableStateOf(false)
-        val other = LanPeer("other", "Living room")
         val lan = mutableStateOf(LanState())
         compose.setContent {
             OverwatchTheme {
@@ -133,14 +137,17 @@ class SettingsBigPictureTest {
                     } else {
                         TvPairingControls(
                             lan.value, focusOnOpen = unlocked.value,
-                            open = { lan.value = LanState(pairingOpen = true, nearby = listOf(other)) },
-                            close = { lan.value = LanState() },
-                            pair = { id ->
-                                assertEquals(other.id, id)
-                                lan.value = lan.value.copy(pairing = LanPairing(other, null, false))
+                            open = {
+                                lan.value = LanState(
+                                    pairingOpen = true,
+                                    hostCode = "0042",
+                                    expiresAtMs = SystemClock.elapsedRealtime() + PAIR_WINDOW_MS / 2,
+                                )
                             },
-                            confirm = {},
-                            reject = { lan.value = lan.value.copy(pairing = null) },
+                            join = {},
+                            close = { lan.value = LanState() },
+                            pair = { _, _ -> error("Unexpected outbound pairing") },
+                            onSharingChange = { lan.value = lan.value.copy(sharing = it) },
                         )
                     }
                 }
@@ -158,13 +165,124 @@ class SettingsBigPictureTest {
         repeat(4) { press(Key.DirectionCenter) }
         compose.onNodeWithText("Pair another TV").assertIsFocused()
         press(Key.DirectionCenter)
-        compose.onNodeWithText("Stop looking for TVs").assertIsFocused()
-        press(Key.DirectionDown)
-        compose.onNodeWithText(other.name).assertIsFocused()
-        press(Key.DirectionCenter)
-        compose.onNodeWithText("Cancel").assertIsFocused()
-        press(Key.DirectionCenter)
-        compose.onNodeWithText("Stop looking for TVs").assertIsFocused()
+        compose.onNodeWithTag(SETTINGS_DIALOG_TAG).assertExists()
+        compose.onNodeWithText("0042").assertExists()
+        compose.onNodeWithText("Expires in ", substring = true).assertExists()
+        val timer = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        val range = timer.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(0.5f, range.current, 0.02f)
+        compose.onNodeWithText("Cancel").assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+        compose.onNodeWithText("Launcher settings and integrations").assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionUp)
+        }
+        compose.onNodeWithText("Profiles, PINs, sign-ins and playback").assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        compose.onNodeWithText("Pair only. Nothing will sync.").assertExists()
+        assertEquals(SetupScope(profiles = false, settings = false), lan.value.sharing)
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("0042").assertDoesNotExist()
+        compose.onNodeWithText("Pair another TV").assertIsFocused()
+    }
+
+    @Test
+    fun enterACodeFindsTheOnlyTvAndSubmitsOnTheFourthDigit() {
+        leaveTouchMode()
+        val tv = LanPeer("other", "Living room")
+        val lan = mutableStateOf(LanState())
+        val attempts = mutableListOf<Pair<String, String>>()
+        compose.setContent {
+            OverwatchTheme {
+                Column {
+                    TvPairingControls(
+                        lan.value, focusOnOpen = true, open = {},
+                        join = { lan.value = LanState(pairingOpen = true) },
+                        close = { lan.value = LanState() },
+                        pair = { id, code ->
+                            attempts += id to code
+                            lan.value = lan.value.copy(connecting = true, error = null)
+                        },
+                    )
+                }
+            }
+        }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithText("Enter a code").assertIsFocused().performClick()
+        compose.onNodeWithText("Looking for TVs…").assertExists()
+        lan.value = lan.value.copy(nearby = listOf(tv))
+        compose.onNodeWithText("Pair with Living room").assertExists()
+        val first = compose.onNodeWithTag("pin:1")
+        first.assertIsFocused().performKeyInput {
+            pressKey(Key.Zero)
+            pressKey(Key.Four)
+            pressKey(Key.Three)
+        }
+        assertTrue(attempts.isEmpty())
+        first.performKeyInput { pressKey(Key.Two) }
+        compose.onNodeWithText("Checking code…").assertExists()
+        assertEquals(listOf(tv.id to "0432"), attempts)
+        lan.value = lan.value.copy(connecting = false, error = "Check the code.")
+        compose.onNodeWithText("Check the code.").assertExists()
+        repeat(4) { first.performKeyInput { pressKey(Key.DirectionCenter) } }
+        compose.onNodeWithText("Check the code.").assertDoesNotExist()
+        assertEquals(listOf(tv.id to "0432", tv.id to "1111"), attempts)
+        lan.value = LanState(peers = listOf(tv))
+        compose.onNodeWithTag(SETTINGS_DIALOG_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun chooseTheTvWhenMoreThanOneCodeIsAvailable() {
+        leaveTouchMode()
+        val tvs = listOf(LanPeer("one", "Kitchen"), LanPeer("two", "Bedroom"))
+        val lan = mutableStateOf(LanState(pairingOpen = true, nearby = tvs))
+        val attempts = mutableListOf<Pair<String, String>>()
+        compose.setContent {
+            OverwatchTheme {
+                Column {
+                    TvPairingControls(
+                        lan.value, focusOnOpen = false, open = {}, join = {}, close = {},
+                        pair = { id, code -> attempts += id to code },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Bedroom").performClick()
+        compose.onNodeWithText("Pair with Bedroom").assertExists()
+        compose.onNodeWithTag("pin:2").performClick()
+        lan.value = lan.value.copy(nearby = tvs.take(1))
+        compose.onNodeWithText("Pair with Kitchen").assertExists()
+        repeat(3) { compose.onNodeWithTag("pin:3").performClick() }
+        assertTrue(attempts.isEmpty())
+        compose.onNodeWithTag("pin:4").performClick()
+        assertEquals(listOf("one" to "3334"), attempts)
+    }
+
+    @Test
+    fun setupOnSecondTvCanOnlyStartSyncWithinTheDisplayedLimits() {
+        leaveTouchMode()
+        val local = Directory(listOf(PickerPerson(OWNER_SEED)), emptySet(), emptyList(), "Local")
+        val remote = local.copy(preferences = "Remote")
+        val peer = LanPeer("other", "Den")
+        val scope = SetupScope(profiles = false)
+        val proposals = mutableListOf<Plan>()
+        compose.setContent {
+            OverwatchTheme {
+                Column { MatchPeople(local, remote, peer, null, scope) { proposals += it } }
+            }
+        }
+        compose.onNodeWithText("Share playback").assertDoesNotExist()
+        compose.onNodeWithText("For initial differences").assertDoesNotExist()
+        compose.onNodeWithText("Send for approval").assertDoesNotExist()
+        compose.onNodeWithText("Start sync").performClick()
+        assertTrue(proposals.isEmpty())
+        compose.onNodeWithText("Share with Den?").assertExists()
+        compose.onNodeWithTag(SETTINGS_DIALOG_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
+        val proposed = proposals.single()
+        assertTrue(proposed.canApprove(local, remote))
+        assertTrue(scope.allows(proposed))
+        assertTrue(proposed.links.isEmpty())
+        assertTrue(proposed.settings)
     }
 
     @Test

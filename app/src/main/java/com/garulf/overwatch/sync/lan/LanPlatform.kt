@@ -13,12 +13,15 @@ import kotlinx.serialization.json.Json
 import java.net.InetAddress
 
 private const val SYNC_SERVICE_TYPE = "_ow-sync._tcp"
+private const val PAIR_SERVICE_TYPE = "_ow-pair._tcp"
 
 internal data class LanBinding(val handle: Long, val address: InetAddress)
 
 internal interface LanPlatform {
     val finder: TvFinder
     val advertiser: ShareAdvertiser
+    val pairingFinder: TvFinder
+    val pairingAdvertiser: ShareAdvertiser
     fun binding(): LanBinding?
     fun identity(): LanIdentity
     fun load(id: String): List<LanPeer>
@@ -31,6 +34,8 @@ private data class PeerBook(val local: String, val peers: List<LanPeer>)
 internal class AndroidLan(private val context: Context) : LanPlatform {
     override val finder by lazy { NsdTvFinder(context, SYNC_SERVICE_TYPE) }
     override val advertiser by lazy { NsdShareAdvertiser(context, SYNC_SERVICE_TYPE) }
+    override val pairingFinder by lazy { NsdTvFinder(context, PAIR_SERVICE_TYPE) }
+    override val pairingAdvertiser by lazy { NsdShareAdvertiser(context, PAIR_SERVICE_TYPE) }
     private val files by lazy { ProtectedFile(context, "peer-trust") }
     private val connectivity by lazy { context.getSystemService(ConnectivityManager::class.java) }
 
