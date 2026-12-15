@@ -256,8 +256,16 @@ fun HomeScreen(
         if (lostFocus && zone == FocusZone.SHELF && !overlayOpenNow) shelfFocusRequests++
     }
 
+    val onMostRecentNow by rememberUpdatedState(zone == FocusZone.SHELF && currentIndex == 0)
+    val currentOnShellEvent by rememberUpdatedState(onShellEvent)
     LaunchedEffect(recentRequests) {
-        recentRequests.collect { if (!overlayOpenNow) selectMostRecent() }
+        recentRequests.collect {
+            if (overlayOpenNow) return@collect
+            when (homePressAction(onMostRecentNow)) {
+                HomePress.SELECT_MOST_RECENT -> selectMostRecent()
+                HomePress.OPEN_MENU -> currentOnShellEvent(ShellEvent.OpenMenu)
+            }
+        }
     }
 
     LaunchedEffect(overlayOpen) {
@@ -400,6 +408,12 @@ fun HomeScreen(
         }
     }
 }
+
+internal enum class HomePress { SELECT_MOST_RECENT, OPEN_MENU }
+
+/** A Home press on the main page first selects the most recent tile; pressed again there, it opens the side menu. */
+internal fun homePressAction(onMostRecent: Boolean): HomePress =
+    if (onMostRecent) HomePress.OPEN_MENU else HomePress.SELECT_MOST_RECENT
 
 /** Back only does something in the band or the apps row, where it returns to the shelf; Home's root is the end of the Back stack. */
 internal fun homeFooterHints(onTopBar: Boolean, inBand: Boolean): List<FooterHint> = listOf(
