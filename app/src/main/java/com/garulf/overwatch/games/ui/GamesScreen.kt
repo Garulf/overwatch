@@ -223,13 +223,13 @@ private fun Games(
                             onClick = {
                                 restorePoint.id = game.key
                                 when (game) {
-                                    is NativeGame -> viewModel.play(game)
+                                    is NativeGame -> onOpenPage(Page.AndroidGame(game.app.packageName))
                                     is GameEntry -> onOpenPage(Page.Game(game.key))
                                 }
                             },
                             onFocused = { lastFocusedKey = game.key },
                             modifier = Modifier
-                                .footerHints(FooterHint.ok(if (game is NativeGame) "Play" else "Open"))
+                                .footerHints(FooterHint.ok("Open"))
                                 .then(if (active && game.key == target) Modifier.focusRequester(restoreFocus) else Modifier)
                                 .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
                                 .onPreviewKeyEvent { consumeLeft(it, openMenu.takeIf { isFirstColumn(index, grid.columns) }) },

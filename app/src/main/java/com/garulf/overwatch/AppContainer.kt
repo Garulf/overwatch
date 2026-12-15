@@ -59,9 +59,11 @@ import com.garulf.overwatch.games.SteamGridFetcher
 import com.garulf.overwatch.games.SteamGridKeyer
 import com.garulf.overwatch.games.play.AndroidGameIntentStarter
 import com.garulf.overwatch.games.GameLibrary
+import com.garulf.overwatch.games.NativeGame
 import com.garulf.overwatch.games.nativeGames
 import com.garulf.overwatch.games.RoomArtMatches
 import com.garulf.overwatch.games.play.AndroidPackageCheck
+import com.garulf.overwatch.games.ui.AndroidGameViewModel
 import com.garulf.overwatch.games.ui.GameViewModel
 import com.garulf.overwatch.games.ui.GamesViewModel
 import com.garulf.overwatch.games.play.GameDefaultStore
@@ -982,15 +984,19 @@ class AppContainer(val context: Context) {
             launcher = gameLauncher,
             pairedHostId = pairingStore.pairing.map { it?.hostUniqueId },
             notices = notificationCenter,
-            installed = combine(
-                appRepository.apps,
-                database.appPrefDao().observe(profile.value),
-                database.launchDao().observe(profile.value),
-                ::nativeGames,
-            ),
-            launchApp = { appLauncher.launch(it, profile) },
+            installed = installedGames(profile).map { it.orEmpty() },
         )
     }
+
+    fun androidGameViewModelFactory(profile: ProfileId, packageName: String) = AndroidGameViewModel.Factory {
+        AndroidGameViewModel(packageName, installedGames(profile), launchApp = { appLauncher.launch(it, profile) })
+    }
+
+    private fun installedGames(profile: ProfileId): Flow<List<NativeGame>?> = combine(
+        appRepository.apps,
+        database.appPrefDao().observe(profile.value),
+        database.launchDao().observe(profile.value),
+    ) { apps, prefs, history -> apps?.let { nativeGames(it, prefs, history) } }
 
     fun householdViewModelFactory(profile: ProfileId) = HouseholdViewModel.Factory {
         HouseholdViewModel(profile = profile, repository = householdRepository)

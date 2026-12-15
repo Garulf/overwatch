@@ -4,12 +4,9 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.games.LibraryGame
 import com.garulf.overwatch.games.NativeGame
 import com.garulf.overwatch.games.libraryGames
-import com.garulf.overwatch.home.APP_NOT_INSTALLED_MESSAGE
-import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.games.GameFilter
 import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.filterCounts
@@ -78,7 +75,6 @@ class GamesViewModel(
     workDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val notices: NoticePoster = NoticePoster.None,
     installed: Flow<List<NativeGame>> = flowOf(emptyList()),
-    private val launchApp: suspend (LaunchableApp) -> LaunchResult = { LaunchResult.NotFound },
 ) : ViewModel() {
     private val filter = MutableStateFlow(GameFilter.ALL)
     private val message = TransientMessage(viewModelScope)
@@ -132,12 +128,6 @@ class GamesViewModel(
 
     fun setFilter(filter: GameFilter) {
         this.filter.value = filter
-    }
-
-    fun play(game: NativeGame) {
-        viewModelScope.launch {
-            if (launchApp(game.app) == LaunchResult.NotFound) message.show(APP_NOT_INSTALLED_MESSAGE)
-        }
     }
 
     fun wakePc() {

@@ -21,7 +21,7 @@ import coil3.ImageLoader
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.games.NativeGame
 import com.garulf.overwatch.gamestream.HostApp
-import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamStatus
 import com.garulf.overwatch.games.GameFilter
 import com.garulf.overwatch.games.GameLibrary
@@ -56,7 +56,7 @@ class GamesScreenFocusTest {
         compose.runOnUiThread { viewModel.viewModelScope.cancel() }
     }
 
-    private val played = mutableListOf<String>()
+    private val opened = mutableListOf<Page>()
     private val local = NativeGame(LaunchableApp("local.portal", "Main", "Portal 2", true, isGame = true))
 
     private fun render(
@@ -70,12 +70,11 @@ class GamesScreenFocusTest {
         viewModel = GamesViewModel(
             ProfileId("owner"), GameLibrary(steam, host), steam, host, launcher,
             installed = flowOf(installed),
-            launchApp = { played += it.packageName; LaunchResult.Started },
         )
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent {
             OverwatchTheme {
-                WithFooter { GamesScreen(viewModel, loader, overlayOpen = false, onOpenMenu = {}, onOpenPage = {}, onSetUpSteam = {}) }
+                WithFooter { GamesScreen(viewModel, loader, overlayOpen = false, onOpenMenu = {}, onOpenPage = { opened += it }, onSetUpSteam = {}) }
             }
         }
         compose.waitForIdle()
@@ -157,7 +156,7 @@ class GamesScreenFocusTest {
     }
 
     @Test
-    fun installedGameIsPlayableWithNoSteamOrGamingPc() {
+    fun installedGameOpensItsPageWithNoSteamOrGamingPc() {
         host = FakeHost(HostState.NotSetUp, initialApps = null)
         render(listOf(local), FakeSteam(null, SteamStatus.NotSetUp))
         compose.onNodeWithTag(gameTag(local.key)).assertExists()
@@ -167,9 +166,9 @@ class GamesScreenFocusTest {
         compose.waitForIdle()
         press(Key.DirectionDown)
         compose.onNodeWithTag(gameTag(local.key)).assertIsFocused()
-        compose.onNodeWithText("PLAY").assertExists()
+        compose.onNodeWithText("OPEN").assertExists()
         press(Key.DirectionCenter)
-        assertEquals(listOf("local.portal"), played)
+        assertEquals(listOf<Page>(Page.AndroidGame("local.portal")), opened)
         assertEquals(0, host.wakeCalls)
         compose.onNodeWithText("Moonlight").assertDoesNotExist()
     }

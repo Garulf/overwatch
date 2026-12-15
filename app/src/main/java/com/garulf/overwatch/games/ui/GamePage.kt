@@ -112,7 +112,7 @@ private fun ExitGameDialog(onConfirm: () -> Unit, onCancel: () -> Unit) {
     )
 }
 
-private val DefaultGameBackground = Brush.linearGradient(listOf(Color(0xFF1C3042), Color(0xFF0D141C)))
+internal val DefaultGameBackground = Brush.linearGradient(listOf(Color(0xFF1C3042), Color(0xFF0D141C)))
 
 @Composable
 internal fun GameHero(entry: GameEntry, imageLoader: ImageLoader, modifier: Modifier) {

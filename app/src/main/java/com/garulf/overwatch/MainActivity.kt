@@ -44,6 +44,7 @@ import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.search.SearchScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.garulf.overwatch.games.ui.AndroidGamePage
 import com.garulf.overwatch.games.ui.GamePage
 import com.garulf.overwatch.games.ui.GamesScreen
 import com.garulf.overwatch.youtube.ui.YouTubeScreen
@@ -506,6 +507,12 @@ class MainActivity : ComponentActivity() {
                     viewModel = viewModel(factory = container.gameViewModelFactory(profile, page.key)),
                     imageLoader = container.imageLoader,
                     onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
+                )
+            }
+            is Page.AndroidGame -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
+                AndroidGamePage(
+                    viewModel = viewModel(factory = container.androidGameViewModelFactory(profile, page.packageName)),
+                    imageLoader = container.imageLoader,
                 )
             }
         }

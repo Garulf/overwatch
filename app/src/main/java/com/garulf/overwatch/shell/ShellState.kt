@@ -27,6 +27,7 @@ sealed interface Page {
     data class Details(val ratingKey: String) : Page
     data class Show(val ratingKey: String) : Page
     data class Game(val key: String) : Page
+    data class AndroidGame(val packageName: String) : Page
 }
 
 data class ShellState(
