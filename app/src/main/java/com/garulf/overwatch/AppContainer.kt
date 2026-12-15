@@ -53,6 +53,8 @@ import java.security.SecureRandom
 import com.garulf.overwatch.data.OverwatchDatabase
 import com.garulf.overwatch.games.GridKey
 import com.garulf.overwatch.games.SteamGridDb
+import com.garulf.overwatch.games.GridKind
+import com.garulf.overwatch.games.SteamGridArt
 import com.garulf.overwatch.games.SteamGridFetcher
 import com.garulf.overwatch.games.SteamGridKeyer
 import com.garulf.overwatch.games.play.AndroidGameIntentStarter
@@ -295,7 +297,7 @@ class AppContainer(val context: Context) {
     val imageLoader: ImageLoader = ImageLoader.Builder(context)
         .components {
             add(AppArtKeyer())
-            add(AppArtFetcher.Factory(context))
+            add(AppArtFetcher.Factory(context) { title -> steamGridDb.url(SteamGridArt(title, GridKind.HEADER)) })
             add(PlexArtGate({ plexRepository }, { deviceIdentity.plexClientId() }))
             add(PlexArtMapper { plexRepository.serverUri.value })
             add(DecodeSizeInterceptor())
@@ -824,6 +826,7 @@ class AppContainer(val context: Context) {
             try {
                 secretStore.setGridApiKey(key?.let(::GridKey))
                 steamGridDb.rejected.value = false
+                imageLoader.memoryCache?.clear()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.w("AppContainer", "Could not update the SteamGridDB key")
