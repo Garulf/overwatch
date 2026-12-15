@@ -48,6 +48,7 @@ import com.garulf.overwatch.games.ui.tileClick
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.gridArt
 import com.garulf.overwatch.games.ui.GameCapsuleArt
 import com.garulf.overwatch.games.ui.MoonlightBadge
 import com.garulf.overwatch.games.ui.WideGameArt
@@ -316,19 +317,37 @@ internal fun PortraitAppArt(app: LaunchableApp, imageLoader: ImageLoader) {
     }
 }
 
+/** The automatic SteamGridDB cover (unless a header was chosen), else the banner, cropped to cover the card; with neither, the icon above the name. */
 @Composable
 private fun PortraitAppFallback(app: LaunchableApp, imageLoader: ImageLoader, header: String?) {
-    var bannerFailed by remember(app.packageName, header) { mutableStateOf(false) }
+    var covered by remember(app.packageName, app.label, header) { mutableStateOf(false) }
+    val layers = if (header != null) listOf(header) else listOfNotNull(app.artKey(ArtKind.BANNER), app.gridArt(GridKind.COVER))
+    Box(Modifier.fillMaxSize()) {
+        if (!covered) IconAndLabel(app, imageLoader)
+        layers.forEach { art ->
+            AsyncImage(
+                model = art,
+                contentDescription = app.label,
+                imageLoader = imageLoader,
+                onSuccess = { covered = true },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun IconAndLabel(app: LaunchableApp, imageLoader: ImageLoader) {
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         AsyncImage(
-            model = if (bannerFailed) app.artKey(ArtKind.ICON) else header ?: app.artKey(ArtKind.BANNER),
+            model = app.artKey(ArtKind.ICON),
             contentDescription = null,
             imageLoader = imageLoader,
-            onError = { bannerFailed = true },
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxWidth().aspectRatio(BANNER_ASPECT),
         )

@@ -10,6 +10,7 @@ import coil3.ImageLoader
 import coil3.Image
 import coil3.asImage
 import coil3.size.Dimension
+import coil3.size.Scale
 import kotlin.math.roundToInt
 import coil3.decode.DataSource
 import coil3.fetch.FetchResult
@@ -29,12 +30,23 @@ private val BANNER_CAP = ArtSize(774, 362)
 
 private fun ArtKind.cap() = if (this == ArtKind.ICON) ICON_CAP else BANNER_CAP
 
-fun artRasterSize(kind: ArtKind, intrinsicWidth: Int, intrinsicHeight: Int, requested: ArtSize?): ArtSize {
+/** With [cover] the raster fills [requested] in both directions, so a cropped tile is not upscaled; [kind]'s cap still bounds it. */
+fun artRasterSize(
+    kind: ArtKind,
+    intrinsicWidth: Int,
+    intrinsicHeight: Int,
+    requested: ArtSize?,
+    cover: Boolean = false,
+): ArtSize {
     val cap = kind.cap()
-    val boundWidth = minOf(cap.width, requested?.width ?: cap.width)
-    val boundHeight = minOf(cap.height, requested?.height ?: cap.height)
-    if (intrinsicWidth <= 0 || intrinsicHeight <= 0) return ArtSize(boundWidth, boundHeight)
-    val scale = minOf(boundWidth.toFloat() / intrinsicWidth, boundHeight.toFloat() / intrinsicHeight)
+    if (intrinsicWidth <= 0 || intrinsicHeight <= 0) {
+        return ArtSize(minOf(cap.width, requested?.width ?: cap.width), minOf(cap.height, requested?.height ?: cap.height))
+    }
+    val capScale = minOf(cap.width.toFloat() / intrinsicWidth, cap.height.toFloat() / intrinsicHeight)
+    val widthScale = (requested?.width ?: cap.width).toFloat() / intrinsicWidth
+    val heightScale = (requested?.height ?: cap.height).toFloat() / intrinsicHeight
+    val wanted = if (cover) maxOf(widthScale, heightScale) else minOf(widthScale, heightScale)
+    val scale = minOf(wanted, capScale)
     return ArtSize(
         (intrinsicWidth * scale).roundToInt().coerceAtLeast(1),
         (intrinsicHeight * scale).roundToInt().coerceAtLeast(1),
@@ -74,7 +86,7 @@ class AppArtFetcher(
     }
 
     private fun rasterize(drawable: Drawable): Bitmap {
-        val size = artRasterSize(key.kind, drawable.intrinsicWidth, drawable.intrinsicHeight, requestedSize())
+        val size = artRasterSize(key.kind, drawable.intrinsicWidth, drawable.intrinsicHeight, requestedSize(), cover = options.scale == Scale.FILL)
         val bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
         drawable.setBounds(0, 0, size.width, size.height)
         drawable.draw(Canvas(bitmap))

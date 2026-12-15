@@ -36,6 +36,17 @@ class AppArtSizeTest {
     }
 
     @Test
+    fun coverFillsAPortraitTileInsteadOfFittingItsWidth() {
+        assertEquals(ArtSize(200, 113), artRasterSize(ArtKind.BANNER, 640, 360, requested = ArtSize(200, 300)))
+        assertEquals(ArtSize(533, 300), artRasterSize(ArtKind.BANNER, 640, 360, requested = ArtSize(200, 300), cover = true))
+    }
+
+    @Test
+    fun coverIsStillCapped() {
+        assertEquals(ArtSize(644, 362), artRasterSize(ArtKind.BANNER, 320, 180, requested = ArtSize(400, 900), cover = true))
+    }
+
+    @Test
     fun cacheKeyDoesNotDependOnRequestedSize() {
         val key = AppArtKey("pkg.a", ArtKind.ICON, 1)
         assertEquals(key.cacheKey, key.copy().cacheKey)
