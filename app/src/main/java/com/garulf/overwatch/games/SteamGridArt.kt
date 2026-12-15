@@ -9,6 +9,7 @@ import com.garulf.overwatch.ui.art.DecodeSized
 import com.garulf.overwatch.ui.art.firstServed
 
 internal enum class GridKind(val path: String, val size: ArtSize) {
+    COVER("grids", ArtSize(600, 900)),
     HEADER("grids", ArtSize(920, 430)),
     HERO("heroes", ArtSize(1920, 620)),
     LOGO("logos", ArtSize(600, 240)),

@@ -53,6 +53,7 @@ import com.garulf.overwatch.backup.share.DeviceIdentity as ShareDeviceIdentity
 import java.security.SecureRandom
 import com.garulf.overwatch.data.OverwatchDatabase
 import com.garulf.overwatch.games.GridKey
+import com.garulf.overwatch.games.ArtworkStore
 import com.garulf.overwatch.games.SteamGridDb
 import com.garulf.overwatch.games.GridKind
 import com.garulf.overwatch.games.SteamGridArt
@@ -241,6 +242,7 @@ private val Context.profileSessionDataStore by preferencesDataStore(name = "prof
 private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache", corruptionHandler = resetOnCorruption())
 private val Context.phoneAccessDataStore by preferencesDataStore(name = "phone_access", corruptionHandler = resetOnCorruption())
 private val Context.updatesDataStore by preferencesDataStore(name = "updates", corruptionHandler = resetOnCorruption())
+private val Context.artworkDataStore by preferencesDataStore(name = "artwork", corruptionHandler = resetOnCorruption())
 
 private val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
 
@@ -726,6 +728,7 @@ class AppContainer(val context: Context) {
             settings = settingsStore,
             secrets = secretStore,
             session = profileSession,
+            forgetArtwork = artworkStore::forget,
             pruneYouTube = youtubeRepository::pruneUnlisted,
             revokeYouTube = { token ->
                 if (!hasUsedPeerSync()) launchYouTubeAction("revoke a YouTube sign-in") { youtubeAuth.revoke(token) }
@@ -795,6 +798,7 @@ class AppContainer(val context: Context) {
 
     private val artMatches by lazy { RoomArtMatches(database.hostAppSteamMatchDao(), steamStoreSearch, System::currentTimeMillis) }
 
+    internal val artworkStore by lazy { ArtworkStore(context.artworkDataStore) }
     internal val steamGridDb by lazy {
         SteamGridDb(secretStore.gridApiKey, File(context.cacheDir, "steamgriddb"), httpClient)
     }

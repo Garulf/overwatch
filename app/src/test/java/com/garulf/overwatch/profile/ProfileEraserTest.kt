@@ -62,6 +62,7 @@ class ProfileEraserTest {
         settings = settings,
         secrets = secrets,
         session = session,
+        forgetArtwork = { calls += "artwork.forget(${it.value})" },
         pruneYouTube = { calls += "youtube.prune(${settings.settings.first().youtubeChannels.keys})" },
         revokeYouTube = { token -> calls += "youtube.revoke($token, stored=${runBlocking { secrets.youtubeAccounts.first().keys }})" },
     )
@@ -87,6 +88,7 @@ class ProfileEraserTest {
                 "plex.deleteProfile(p00000001)",
                 "steam.clearProfile(p00000001)",
                 "transaction.end",
+                "artwork.forget(p00000001)",
                 "youtube.prune([])",
                 "youtube.revoke(kid-refresh, stored=[owner])",
             ),
