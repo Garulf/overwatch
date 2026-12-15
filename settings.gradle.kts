@@ -18,3 +18,4 @@ rootProject.name = "overwatch"
 include(":app")
 include(":baselineprofile")
 include(":ownertrial")
+include(":restart")
