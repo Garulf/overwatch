@@ -42,7 +42,20 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew :app:testDebugUnitTest :ownertrial:testDebugUnitTest
+      - run: ./gradlew :app:testDebugUnitTest :ownertrial:testDebugUnitTest :restart:testDebugUnitTest :app:assembleDebug
+      - name: Verify the bundled restart screen
+        shell: bash
+        run: |
+          app=app/build/outputs/apk/debug/app-debug.apk
+          restart=restart/build/outputs/apk/debug/restart-debug.apk
+          unzip -p "$app" assets/restart.apk | cmp - "$restart"
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n1)"
+          signing_digest() {
+            "$signer" verify --print-certs "$1" | awk '/certificate SHA-256 digest:/ { print $NF }'
+          }
+          expected="$(signing_digest "$app")"
+          actual="$(signing_digest "$restart")"
+          [[ -n "$expected" && "$expected" == "$actual" ]]
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
@@ -50,3 +63,4 @@ jobs:
           path: |
             app/build/reports/tests/
             ownertrial/build/reports/tests/
+            restart/build/reports/tests/

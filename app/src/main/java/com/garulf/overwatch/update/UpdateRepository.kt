@@ -6,6 +6,7 @@ import com.garulf.overwatch.notify.restartRequiredEvent
 import com.garulf.overwatch.notify.updateAvailableEvent
 import com.garulf.overwatch.notify.updateFailedEvent
 import com.garulf.overwatch.notify.updatedEvent
+import java.io.Closeable
 import java.io.File
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
@@ -46,6 +47,7 @@ class UpdateRepository(
     private val installedName: String = BuildConfig.VERSION_NAME,
     private val retryGateLater: () -> Unit = {},
     private val io: CoroutineContext = Dispatchers.IO,
+    private val showRestartScreen: suspend (Int) -> Closeable? = { null },
 ) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.UpToDate(null))
     private val _askToRestart = MutableStateFlow<Release?>(null)
@@ -66,6 +68,7 @@ class UpdateRepository(
 
     @Volatile
     private var installingSince = 0L
+    private var restartScreen: Closeable? = null
 
     init {
         scope.launch {
@@ -119,25 +122,33 @@ class UpdateRepository(
 
     fun onInstallResult(outcome: InstallOutcome, personInitiated: Boolean) {
         scope.launch {
+            if (outcome != InstallOutcome.Success) dismissRestartScreen()
             if (outcome.endsTheInstall(personInitiated)) store.setPersonInstall(null)
             val release = (_state.value as? UpdateState.Installing)?.release ?: build?.release ?: return@launch
             when (outcome) {
                 InstallOutcome.Success -> Unit
                 InstallOutcome.Aborted ->
                     if (personInitiated) markDeclined(release) else _state.value = UpdateState.Available(release)
-                is InstallOutcome.NeedsUser ->
-                    if (personInitiated) _confirm.trySend(outcome) else abandonAutomatic(outcome, release)
+                is InstallOutcome.NeedsUser -> if (personInitiated) {
+                    store.setPersonInstall(PersonInstall(release.version.code, clock()))
+                    _confirm.trySend(outcome)
+                } else {
+                    abandonAutomatic(outcome, release)
+                }
                 is InstallOutcome.Failed -> fail(UpdateError.INSTALL, release)
             }
         }
     }
 
-    suspend fun onReplaced(): Boolean {
-        notices.post(updatedEvent(installedName))
-        withContext(io) { downloader.clear() }
+    suspend fun consumeRestartRequest(): Boolean {
         val press = store.personInstall()
         store.setPersonInstall(null)
         return press != null && press.code == installedCode && clock() - press.pressedAt < STALE_INSTALL_MS
+    }
+
+    suspend fun finishUpdate() {
+        notices.post(updatedEvent(installedName))
+        withContext(io) { downloader.clear() }
     }
 
     fun confirmUnavailable(request: InstallOutcome.NeedsUser) {
@@ -186,6 +197,7 @@ class UpdateRepository(
     private fun recoverStaleInstall() {
         val installing = _state.value as? UpdateState.Installing ?: return
         if (installInFlight()) return
+        dismissRestartScreen()
         val release = installing.release
         val verified = build?.code == release.version.code
         _state.compareAndSet(installing, if (verified) UpdateState.Ready(release) else UpdateState.Available(release))
@@ -301,18 +313,30 @@ class UpdateRepository(
     private suspend fun install(ready: VerifiedBuild, personInitiated: Boolean) {
         if (installInFlight()) return
         _askToRestart.value = null
-        store.setPersonInstall(if (personInitiated) PersonInstall(ready.code, clock()) else null)
         installingSince = clock()
         _state.value = UpdateState.Installing(ready.release)
-        try {
-            // A started commit must finish even if this job is replaced, or a second commit could follow it.
-            withContext(io + NonCancellable) { sessions.commit(ready.apk, ready.dm, personInitiated) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            store.setPersonInstall(null)
-            fail(UpdateError.INSTALL, ready.release)
+        // Keep the handoff and commit together even if another check replaces this job.
+        withContext(NonCancellable) {
+            try {
+                val foreground = personInitiated && decide(tv()) == GateDecision.ASK
+                if (foreground) restartScreen = showRestartScreen(ready.code)
+                val fallback = foreground && restartScreen == null && decide(tv()) == GateDecision.ASK
+                store.setPersonInstall(if (fallback) PersonInstall(ready.code, clock()) else null)
+                withContext(io) { sessions.commit(ready.apk, ready.dm, personInitiated) }
+            } catch (e: CancellationException) {
+                dismissRestartScreen()
+                throw e
+            } catch (e: Exception) {
+                dismissRestartScreen()
+                store.setPersonInstall(null)
+                fail(if (e is UntrustedRestartApk) UpdateError.RESTART_SIGNATURE else UpdateError.INSTALL, ready.release)
+            }
         }
+    }
+
+    private fun dismissRestartScreen() {
+        restartScreen?.close()
+        restartScreen = null
     }
 
     private suspend fun abandonAutomatic(request: InstallOutcome.NeedsUser, release: Release) {

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.OverwatchRestart" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">@drawable/restart_backdrop</item>
+        <item name="android:windowSplashScreenBackground">#0E141B</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_restart</item>
+        <item name="android:navigationBarColor">#06090D</item>
+        <item name="android:colorAccent">#1A9FFF</item>
+    </style>
+</resources>

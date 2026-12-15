@@ -29,7 +29,7 @@ data class Release(
     val sums: Asset,
 )
 
-enum class UpdateError { NETWORK, RATE_LIMITED, DISK_FULL, VERIFY, SIGNATURE, INSTALL }
+enum class UpdateError { NETWORK, RATE_LIMITED, DISK_FULL, VERIFY, SIGNATURE, RESTART_SIGNATURE, INSTALL }
 
 sealed interface FeedResult {
     data class Found(val release: Release) : FeedResult

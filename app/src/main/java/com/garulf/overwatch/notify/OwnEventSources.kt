@@ -69,6 +69,7 @@ private fun failureReason(error: UpdateError): String = when (error) {
     UpdateError.DISK_FULL -> "Not enough free storage to download the update."
     UpdateError.VERIFY -> "The download didn't match its checksum."
     UpdateError.SIGNATURE -> "The update isn't signed with this TV's key."
+    UpdateError.RESTART_SIGNATURE -> "Overwatch Restart doesn't match this TV's signing key."
     UpdateError.INSTALL -> "Android couldn't install the update."
 }
 

@@ -1,3 +1,5 @@
+import com.android.build.api.variant.BuiltArtifactsLoader
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -82,6 +84,38 @@ android {
             }
         }
     }
+}
+
+abstract class BundleRestartApk : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val apk: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val loader: Property<BuiltArtifactsLoader>
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun bundle() {
+        val output = checkNotNull(loader.get().load(apk)) { "Missing restart APK metadata" }
+        val file = File(output.elements.single().outputFile)
+        file.copyTo(assets.file("restart.apk").get().asFile, overwrite = true)
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val restartBuild = if (variant.buildType == "debug") "debug" else "release"
+    val restart = configurations.detachedConfiguration(
+        dependencies.project(path = ":restart", configuration = "${restartBuild}RestartApk"),
+    )
+    val name = variant.name.replaceFirstChar { it.uppercase() }
+    val bundle = tasks.register<BundleRestartApk>("bundle${name}RestartApk") {
+        apk.from(restart)
+        loader.set(variant.artifacts.getBuiltArtifactsLoader())
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleRestartApk::assets)
 }
 
 ksp {

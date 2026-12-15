@@ -33,6 +33,17 @@ Overwatch checks GitHub every six hours. **Install updates automatically** is on
 
 With permission, Overwatch can update while the TV sleeps or while the primary Android user is in another app. If Overwatch is on screen, choose **Restart Now** or **Later**. When a separate Android user is active, the update waits until the TV sleeps.
 
+**Overwatch Restart** keeps a full-screen progress animation on the TV while Android replaces the launcher. It comes inside the Overwatch APK and has no launcher tile. On TVs where Overwatch is the device owner, the first update you start from the TV installs the companion automatically. Background updates never open it.
+
+On other TVs the companion is optional. To install it once, use the verified download and TV connection from [First install](#first-install).
+
+```sh
+unzip -p overwatch-*.apk assets/restart.apk > restart.apk
+adb install restart.apk
+```
+
+If the companion is unavailable or Android asks you to confirm the update, the previous app may briefly appear. A signing key mismatch stops the update. The restart screen closes after one minute if the installer stops responding.
+
 Unlock the owner settings to change **Settings > System > Update Channel** or turn off automatic installation.
 
 - **Stable** is the default and follows published releases.
@@ -146,7 +157,7 @@ pre-commit run --all-files
 
 Commits run Gitleaks, file hygiene checks and ShellCheck. Pushes check that this README matches its template when the relevant files change. Edit `README.md.j2` and run `readwright render` to regenerate it.
 
-Android builds and unit tests run only in GitHub Actions. On pull requests and pushes to `main`, [CI](.github/workflows/ci.yml) runs both hook stages, the Bats tests for the release script and the `:app` and `:ownertrial` unit tests. Failed unit test runs include a `unit-test-reports` artifact.
+Android builds and unit tests run only in GitHub Actions. On pull requests and pushes to `main`, [CI](.github/workflows/ci.yml) runs both hook stages, the Bats tests for the release script and the `:app`, `:restart` and `:ownertrial` unit tests. It also checks that the debug APK contains the expected restart companion and both APKs use the same signing key. Failed unit test runs include a `unit-test-reports` artifact.
 
 ## Releases
 

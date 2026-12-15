@@ -23,12 +23,9 @@ class StatusBootReceiver : BroadcastReceiver() {
         val container = (context.applicationContext as OverwatchApp).container
         CoroutineScope(Dispatchers.Main).launch {
             try {
-                if (container.settingsStore.settings.first().statusBar.enabled) container.statusRuntime.syncService(true)
-                checkForUpdatesAtBoot(intent.action, systemUser) { UpdateWorker.checkNow(context, manual = false) }
-                WebControl.apply(context, container, rowOpen = false).join()
                 if (replaced && systemUser) {
                     reopenAfterUpdate(
-                        onReplaced = container.updates::onReplaced,
+                        restartRequested = container.updates::consumeRestartRequest,
                         canDrawOverlays = { Settings.canDrawOverlays(context) },
                         reopen = {
                             context.startActivity(
@@ -36,7 +33,11 @@ class StatusBootReceiver : BroadcastReceiver() {
                             )
                         },
                     )
+                    container.updates.finishUpdate()
                 }
+                if (container.settingsStore.settings.first().statusBar.enabled) container.statusRuntime.syncService(true)
+                checkForUpdatesAtBoot(intent.action, systemUser) { UpdateWorker.checkNow(context, manual = false) }
+                WebControl.apply(context, container, rowOpen = false).join()
             } finally {
                 result.finish()
             }
@@ -49,9 +50,9 @@ internal fun checkForUpdatesAtBoot(action: String?, systemUser: Boolean, checkNo
 }
 
 internal suspend fun reopenAfterUpdate(
-    onReplaced: suspend () -> Boolean,
+    restartRequested: suspend () -> Boolean,
     canDrawOverlays: () -> Boolean,
     reopen: () -> Unit,
 ) {
-    if (onReplaced() && canDrawOverlays()) reopen()
+    if (restartRequested() && canDrawOverlays()) reopen()
 }
