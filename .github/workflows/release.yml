@@ -21,6 +21,7 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
+      actions: write
       contents: write
       pull-requests: write
     outputs:
@@ -29,6 +30,13 @@ jobs:
     steps:
       - id: release
         uses: googleapis/release-please-action@v5
+      # Pull requests opened with GITHUB_TOKEN do not trigger CI, so the
+      # required checks would never report on the release pull request.
+      - name: Run CI on the release pull request
+        if: steps.release.outputs.prs_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_BRANCH"
 
   stable:
     needs: release-please
