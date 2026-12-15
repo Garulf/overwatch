@@ -65,9 +65,13 @@ verify_signer() {
   local signer digest
   signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n1)"
   [[ -x "$signer" ]] || fail "apksigner not found in $ANDROID_HOME/build-tools"
-  digest="$("$signer" verify --print-certs "$APK_OUT" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+  # Build Tools 37 labels a single signer by scheme. Keep every match so multiple signers fail the pin.
+  digest="$("$signer" verify --print-certs "$APK_OUT" |
+    sed -nE 's/^(Signer #[0-9]+|V(1|2|3\.0) Signer:) certificate SHA-256 digest: //p')" ||
+    fail "apksigner could not verify the APK"
+  [[ -n "$digest" ]] || fail "apksigner reported no recognizable APK signer fingerprint"
   [[ "${digest,,}" == "$SIGNER_SHA256" ]] ||
-    fail "the APK is signed by ${digest:-an unknown key}, not the key on the TVs ($SIGNER_SHA256)"
+    fail "expected one APK signer ($SIGNER_SHA256), got $digest"
 }
 
 stage_assets() {

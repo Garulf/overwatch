@@ -100,6 +100,31 @@ refute_call() {
   refute_call 'gh release upload'
 }
 
+@test "recognizes the pinned certificate with old and scheme-specific signer labels" {
+  for label in 'Signer #1' 'V1 Signer:' 'V2 Signer:' 'V3.0 Signer:'; do
+    FAKE_SIGNER_LABEL="$label" run "$RELEASE" 0.18.0
+    [ "$status" -eq 0 ]
+  done
+}
+
+@test "a source stamp cannot stand in for the APK signer" {
+  FAKE_SIGNER_LABEL="Source Stamp Signer:" run "$RELEASE" 0.18.0 --upload
+  [ "$status" -eq 1 ]
+  refute_call 'gh release upload'
+}
+
+@test "refuses multiple signers even if the first is pinned" {
+  FAKE_SIGNER_LABEL="Signer #1" FAKE_SECOND_SIGNER=deadbeef run "$RELEASE" 0.18.0 --upload
+  [ "$status" -eq 1 ]
+  refute_call 'gh release upload'
+}
+
+@test "refuses a failed signature verification even if the fingerprint matches" {
+  FAKE_VERIFY_EXIT=1 run "$RELEASE" 0.18.0 --upload
+  [ "$status" -eq 1 ]
+  refute_call 'gh release upload'
+}
+
 @test "refuses a build without the .dm" {
   FAKE_NO_DM=1 run "$RELEASE" 0.18.0 --upload
   [ "$status" -eq 1 ]
@@ -141,11 +166,20 @@ refute_call() {
   [[ "$output" == *"rerun"* ]]
 }
 
-@test "--preview builds an rc and uploads it to the rolling pre-release" {
-  run "$RELEASE" 0.18.0 --preview 7 --upload
+@test "--preview stages the files for the workflow's separate publication step" {
+  run "$RELEASE" 0.18.0 --preview 7
   [ "$status" -eq 0 ]
   grep -q 'gradlew :app:assembleRelease -PpreviewNumber=7$' "$FAKE_LOG"
-  (cd "$REPO/build/release/0.18.0-rc.7" && sha256sum --quiet -c SHA256SUMS)
+  dir="$REPO/build/release/0.18.0-rc.7"
+  [ -f "$dir/overwatch-0.18.0-rc.7.apk" ]
+  [ -f "$dir/overwatch-0.18.0-rc.7.dm" ]
+  (cd "$dir" && sha256sum --quiet -c SHA256SUMS)
+  refute_call 'gh release'
+}
+
+@test "--preview with --upload targets the rolling pre-release" {
+  run "$RELEASE" 0.18.0 --preview 7 --upload
+  [ "$status" -eq 0 ]
   upload="$(grep 'gh release upload' "$FAKE_LOG")"
   [[ "$upload" == "gh release upload release-preview "* ]]
   [[ "$upload" == *"/overwatch-0.18.0-rc.7.apk"* ]]

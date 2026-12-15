@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# Stands in for apksigner: reports the signer digest from FAKE_SIGNER, the pinned debug key by default.
 echo "apksigner $*" >>"$FAKE_LOG"
-echo "Signer #1 certificate DN: C=US, O=Android, CN=Android Debug"
-echo "Signer #1 certificate SHA-256 digest: ${FAKE_SIGNER:-f23f6ac7284493f6ec58d709b98c2313327f37e8a73a6a9fa7ebf27c6b03cd2c}"
+label="${FAKE_SIGNER_LABEL:-V3.0 Signer:}"
+echo "$label certificate DN: C=US, O=Android, CN=Android Debug"
+echo "$label certificate SHA-256 digest: ${FAKE_SIGNER:-f23f6ac7284493f6ec58d709b98c2313327f37e8a73a6a9fa7ebf27c6b03cd2c}"
+if [[ -n "${FAKE_SECOND_SIGNER:-}" ]]; then
+  echo "Signer #2 certificate SHA-256 digest: $FAKE_SECOND_SIGNER"
+fi
+exit "${FAKE_VERIFY_EXIT:-0}"
