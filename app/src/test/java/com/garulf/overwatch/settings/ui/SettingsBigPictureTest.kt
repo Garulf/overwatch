@@ -3,6 +3,7 @@ package com.garulf.overwatch.settings.ui
 import android.app.Application
 import android.provider.Settings
 import android.view.View
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.runtime.Composable
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.requestFocus
 import coil3.ImageLoader
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.PinCheck
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.LauncherSettings
@@ -32,6 +34,9 @@ import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
+import com.garulf.overwatch.sync.lan.LanPairing
+import com.garulf.overwatch.sync.lan.LanPeer
+import com.garulf.overwatch.sync.lan.LanState
 import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.footer.FOOTER_TAG
 import com.garulf.overwatch.ui.modal.CHOICE_MODAL_TAG
@@ -110,6 +115,57 @@ class SettingsBigPictureTest {
     }
 
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+
+    @Test
+    fun ownerPinHandsFocusToPairingAndTheRemoteCanSelectANearbyTv() {
+        leaveTouchMode()
+        val unlocked = mutableStateOf(false)
+        val other = LanPeer("other", "Living room")
+        val lan = mutableStateOf(LanState())
+        compose.setContent {
+            OverwatchTheme {
+                Column {
+                    SettingRow("Paired TVs") {}
+                    if (!unlocked.value) {
+                        OwnerGatePane("Owner", { if (it == "2222") PinCheck.Ok else PinCheck.Wrong }) {
+                            unlocked.value = true
+                        }
+                    } else {
+                        TvPairingControls(
+                            lan.value, focusOnOpen = unlocked.value,
+                            open = { lan.value = LanState(pairingOpen = true, nearby = listOf(other)) },
+                            close = { lan.value = LanState() },
+                            pair = { id ->
+                                assertEquals(other.id, id)
+                                lan.value = lan.value.copy(pairing = LanPairing(other, null, false))
+                            },
+                            confirm = {},
+                            reject = { lan.value = lan.value.copy(pairing = null) },
+                        )
+                    }
+                }
+            }
+        }
+        fun press(key: Key) {
+            compose.onRoot().performKeyInput { pressKey(key) }
+            compose.waitForIdle()
+        }
+        compose.onNodeWithText("Ask the owner to unlock").performClick()
+        repeat(4) { press(Key.DirectionCenter) }
+        compose.onNodeWithText("Wrong PIN.").assertExists()
+        compose.onNodeWithTag("pin:1").assertIsFocused()
+        press(Key.DirectionRight)
+        repeat(4) { press(Key.DirectionCenter) }
+        compose.onNodeWithText("Pair another TV").assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Stop looking for TVs").assertIsFocused()
+        press(Key.DirectionDown)
+        compose.onNodeWithText(other.name).assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Cancel").assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Stop looking for TVs").assertIsFocused()
+    }
 
     @Test
     fun remoteAdjustsEachSliderWithoutLosingFocusOrClippingTheFooter() {

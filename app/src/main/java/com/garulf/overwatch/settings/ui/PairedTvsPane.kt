@@ -25,6 +25,7 @@ import com.garulf.overwatch.sync.PairedTvs
 import com.garulf.overwatch.sync.PairingUi
 import com.garulf.overwatch.sync.Plan
 import com.garulf.overwatch.sync.lan.LanPeer
+import com.garulf.overwatch.sync.lan.LanState
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import java.text.DateFormat
 import java.util.Date
@@ -78,28 +79,11 @@ internal fun PairedTvsRow() {
     InfoRow("This TV", value = app.deviceName())
     ui.message?.let { InfoRow(it) }
     lan.error?.let { InfoRow(it) }
-    val pending = lan.pairing
-    if (pending != null) {
-        if (pending.code == null || pending.confirmed) {
-            InfoRow(if (pending.confirmed) "Waiting for confirmation on ${pending.peer.name}" else "Connecting to ${pending.peer.name}")
-            SettingRow("Cancel", onClick = sync.lan::reject)
-        } else {
-            ConfirmDialog(
-                "Pair with ${pending.peer.name}?",
-                "Check both TVs. Only confirm if both show ${pending.code}. Choose what to sync after pairing.",
-                "Codes match", { sync.lan.confirm(pending.code) }, sync.lan::reject, DialogRole.PRIMARY, "Cancel",
-            )
-        }
-    } else if (lan.pairingOpen) {
-        SettingRow("Stop looking for TVs", "Open Paired TVs on both TVs and choose one to start pairing.") {
-            sync.lan.closePairing()
-        }
-        lan.nearby.forEach { tv ->
-            SettingRow(tv.name, value = "Pair") { sync.lan.pair(tv.id) }
-        }
-    } else {
-        SettingRow("Pair another TV", "Choose this on both TVs on the same home network.", onClick = sync.lan::openPairing)
-    }
+    TvPairingControls(
+        lan, focusOnOpen = unlocked,
+        open = sync.lan::openPairing, close = sync.lan::closePairing,
+        pair = sync.lan::pair, confirm = sync.lan::confirm, reject = sync.lan::reject,
+    )
     for (peer in lan.peers) key(peer.pairingId) {
         PairedTv(peer, peer.id in lan.connected, ui, sync)
     }
@@ -117,6 +101,49 @@ internal fun PairedTvsRow() {
                     "To block access on forgotten TVs, revoke the connection or rotate the key with ${account.label}.",
                 "Sign out everywhere", { remove = false; sync.removeEverywhere(account) }, { remove = false },
             )
+        }
+    }
+}
+
+@Composable
+internal fun TvPairingControls(
+    lan: LanState,
+    focusOnOpen: Boolean,
+    open: () -> Unit,
+    close: () -> Unit,
+    pair: (String) -> Unit,
+    confirm: (String) -> Unit,
+    reject: () -> Unit,
+) {
+    val action = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (focusOnOpen) {
+            withFrameNanos {}
+            action.requestFocusIfAttached()
+        }
+    }
+    val pending = lan.pairing
+    val (title, subtitle, activate) = when {
+        pending != null -> {
+            val status = if (pending.confirmed) "Waiting for confirmation on ${pending.peer.name}" else "Connecting to ${pending.peer.name}"
+            Triple("Cancel", status, reject)
+        }
+        lan.pairingOpen -> Triple("Stop looking for TVs", "Choose Pair another TV on both TVs, then select a TV on one screen.", close)
+        else -> Triple("Pair another TV", "Choose this on both TVs on the same home network.", open)
+    }
+    SettingRow(title, subtitle, modifier = Modifier.focusRequester(action), onClick = activate)
+    if (pending?.code != null && !pending.confirmed) {
+        ConfirmDialog(
+            "Pair with ${pending.peer.name}?",
+            "Check both TVs. Only confirm if both show ${pending.code}. Choose what to sync after pairing.",
+            "Codes match", { confirm(pending.code) }, reject, DialogRole.PRIMARY, "Cancel",
+        )
+    } else if (pending == null && lan.pairingOpen) {
+        for (tv in lan.nearby) key(tv.id) {
+            SettingRow(tv.name, value = "Pair") {
+                action.requestFocusIfAttached()
+                pair(tv.id)
+            }
         }
     }
 }

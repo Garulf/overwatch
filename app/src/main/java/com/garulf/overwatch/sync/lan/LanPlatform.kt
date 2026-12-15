@@ -40,7 +40,7 @@ internal class AndroidLan(private val context: Context) : LanPlatform {
         return LanBinding(network.networkHandle, InetAddress.getByName(host))
     }
 
-    override fun identity() = loadIdentity()
+    override fun identity() = loadIdentity { id -> load(id).isNotEmpty() }
 
     override fun load(id: String): List<LanPeer> {
         val text = files.read() ?: return emptyList()
