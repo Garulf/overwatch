@@ -2,7 +2,7 @@
 # Stands in for ./gradlew: writes a release APK and .dm where AGP would, or fails on request.
 echo "gradlew $*" >>"$FAKE_LOG"
 [[ "${FAKE_BUILD_EXIT:-0}" == 0 ]] || { echo "BUILD FAILED"; exit "$FAKE_BUILD_EXIT"; }
-out="$OVERWATCH_ROOT/app/build/outputs/apk/release"
+out="$GITHUB_WORKSPACE/app/build/outputs/apk/release"
 mkdir -p "$out/baselineProfiles/0"
 echo "apk" >"$out/app-release.apk"
 [[ "${FAKE_NO_DM:-0}" == 1 ]] || echo "dm" >"$out/baselineProfiles/0/app-release.dm"

@@ -1,12 +1,34 @@
 #!/usr/bin/env bats
 
-load helpers
-
 RELEASE="$BATS_TEST_DIRNAME/../release.sh"
 
 setup() {
-  setup_fakes
-  make_repo
+  local fakes="$BATS_TEST_DIRNAME/fakes"
+  REPO="$BATS_TEST_TMPDIR/repo"
+  export PATH="$fakes:$PATH"
+  export FAKE_LOG="$BATS_TEST_TMPDIR/calls.log"
+  export GITHUB_ACTIONS=true GITHUB_WORKSPACE="$REPO" GITHUB_REPOSITORY=owner/overwatch
+  export ANDROID_USER_HOME="$BATS_TEST_TMPDIR/android" ANDROID_HOME="$BATS_TEST_TMPDIR/sdk"
+  mkdir -p "$REPO/app" "$ANDROID_USER_HOME" "$ANDROID_HOME/build-tools/37.0.0"
+  touch "$FAKE_LOG" "$ANDROID_USER_HOME/debug.keystore"
+  cp "$fakes/gradlew" "$REPO/gradlew"
+  cp "$fakes/apksigner" "$ANDROID_HOME/build-tools/37.0.0/"
+  sed 's/^\( *versionName = \)"[^"]*"/\1"0.18.0"/' "$BATS_TEST_DIRNAME/../../app/build.gradle.kts" >"$REPO/app/build.gradle.kts"
+}
+
+refute_call() {
+  if grep -E -- "$1" "$FAKE_LOG"; then
+    echo "unexpected call matching: $1" >&2
+    return 1
+  fi
+}
+
+@test "refuses to build or upload outside GitHub Actions" {
+  unset GITHUB_ACTIONS
+  run "$RELEASE" 0.18.0 --upload
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"GitHub Actions"* ]]
+  [ ! -s "$FAKE_LOG" ]
 }
 
 @test "refuses a malformed version or preview number" {
@@ -35,33 +57,19 @@ setup() {
 }
 
 @test "refuses without the signing key" {
-  rm "$KEYSTORE"
+  rm "$ANDROID_USER_HOME/debug.keystore"
   run "$RELEASE" 0.18.0
   [ "$status" -eq 1 ]
   [[ "$output" == *"keystore"* ]]
   refute_call 'gradlew'
 }
 
-@test "finds the keystore under ANDROID_USER_HOME like Gradle does" {
-  mkdir -p "$BATS_TEST_TMPDIR/android"
-  mv "$KEYSTORE" "$BATS_TEST_TMPDIR/android/debug.keystore"
-  KEYSTORE="" ANDROID_USER_HOME="$BATS_TEST_TMPDIR/android" run "$RELEASE" 0.18.0
-  [ "$status" -eq 0 ]
-}
-
-@test "finds the keystore under XDG_CONFIG_HOME like Gradle does" {
-  mkdir -p "$BATS_TEST_TMPDIR/config/.android"
-  mv "$KEYSTORE" "$BATS_TEST_TMPDIR/config/.android/debug.keystore"
-  KEYSTORE="" XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config" HOME="$BATS_TEST_TMPDIR/home" ANDROID_USER_HOME="" \
-    run "$RELEASE" 0.18.0
-  [ "$status" -eq 0 ]
-}
-
-@test "names the keystore it looked for" {
-  KEYSTORE="" XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config" HOME="$BATS_TEST_TMPDIR/home" ANDROID_USER_HOME="" \
-    run "$RELEASE" 0.18.0
+@test "requires the signed-build action's Android user home" {
+  unset ANDROID_USER_HOME
+  run "$RELEASE" 0.18.0
   [ "$status" -eq 1 ]
-  [[ "$output" == *"$BATS_TEST_TMPDIR/home/.android/debug.keystore"* ]]
+  [[ "$output" == *"signed-build"* ]]
+  refute_call 'gradlew'
 }
 
 @test "pins the key that signed the builds on the TVs" {
@@ -120,10 +128,10 @@ setup() {
   [[ "$upload" == *"--repo owner/overwatch --clobber"* ]]
 }
 
-@test "--upload refuses when gh is not signed in" {
+@test "--upload refuses an invalid workflow token" {
   FAKE_GH_AUTH_EXIT=1 run "$RELEASE" 0.18.0 --upload
   [ "$status" -eq 1 ]
-  [[ "$output" == *"gh auth login"* ]]
+  [[ "$output" == *"GH_TOKEN"* ]]
   refute_call 'gradlew'
 }
 
