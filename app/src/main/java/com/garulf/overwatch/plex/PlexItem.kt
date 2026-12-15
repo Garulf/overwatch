@@ -89,4 +89,8 @@ data class PlexSession(
     val player: String?,
     val paused: Boolean,
     val artPath: String?,
+    val ratingKey: String? = null,
+    val showKey: String? = null,
+    val playerId: String? = null,
+    val sessionId: String? = null,
 )
