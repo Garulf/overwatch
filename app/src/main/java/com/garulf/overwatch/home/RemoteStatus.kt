@@ -41,7 +41,7 @@ internal class AccessoryMonitor(context: Context, scope: CoroutineScope) {
         .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
     fun onKey(device: InputDevice?) {
-        if (device != null && device.isPhysical() && isTvRemote(device.name, device.sources, device.keyboardType)) {
+        if (device != null && device.isPhysicalRemote()) {
             lastRemote.value = device.id
         }
     }
@@ -81,6 +81,13 @@ internal class AccessoryMonitor(context: Context, scope: CoroutineScope) {
 }
 
 private fun InputDevice.isPhysical() = isEnabled && isExternal && !isVirtual
+
+private fun InputDevice.isPhysicalRemote() = isPhysical() && isTvRemote(name, sources, keyboardType)
+
+internal fun Context.physicalRemoteIds(): Set<Int> {
+    val input = getSystemService(InputManager::class.java) ?: return emptySet()
+    return input.inputDeviceIds.filterTo(mutableSetOf()) { input.getInputDevice(it)?.isPhysicalRemote() == true }
+}
 
 private fun Context.inputUpdates(): Flow<Inputs> {
     val input = requireNotNull(getSystemService(InputManager::class.java))
