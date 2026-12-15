@@ -17,7 +17,8 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509KeyManager
 import javax.net.ssl.X509TrustManager
 
-private const val ALIAS = "overwatch-peer-v1"
+private const val LEGACY_ALIAS = "overwatch-peer-v1"
+private const val ALIAS = "overwatch-peer-v2"
 private const val KEYSTORE = "AndroidKeyStore"
 
 internal fun ByteArray.base64Id(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(this)
@@ -25,19 +26,27 @@ internal fun ByteArray.base64Id(): String = Base64.getUrlEncoder().withoutPaddin
 private fun X509Certificate.peerId() =
     MessageDigest.getInstance("SHA-256").digest(publicKey.encoded).base64Id()
 
-internal fun loadIdentity(): LanIdentity {
+internal fun peerKeySpec(): KeyGenParameterSpec =
+    KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
+        .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+        // Android TLS signs an already computed digest. The self-signed certificate uses SHA-256.
+        .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256)
+        .build()
+
+internal fun peerKeyAlias(legacyId: String?, hasPeers: (String) -> Boolean): String =
+    if (legacyId != null && hasPeers(legacyId)) LEGACY_ALIAS else ALIAS
+
+internal fun loadIdentity(hasPeers: (String) -> Boolean): LanIdentity {
     val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-    if (!store.containsAlias(ALIAS)) {
-        val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
-            .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
-            .setDigests(KeyProperties.DIGEST_SHA256)
-            .build()
+    val legacy = store.getCertificate(LEGACY_ALIAS) as? X509Certificate
+    val alias = peerKeyAlias(legacy?.peerId(), hasPeers)
+    if (alias == ALIAS && !store.containsAlias(ALIAS)) {
         KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, KEYSTORE).apply {
-            initialize(spec)
+            initialize(peerKeySpec())
             generateKeyPair()
         }
     }
-    return LanIdentity(store.getCertificate(ALIAS) as X509Certificate, store.getKey(ALIAS, null) as PrivateKey)
+    return LanIdentity(store.getCertificate(alias) as X509Certificate, store.getKey(alias, null) as PrivateKey)
 }
 
 internal class LanIdentity(private val certificate: X509Certificate, private val key: PrivateKey) : X509KeyManager {
