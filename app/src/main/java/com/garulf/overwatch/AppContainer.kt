@@ -1,6 +1,7 @@
 package com.garulf.overwatch
 
 import android.os.Handler
+import android.os.SystemClock
 import android.os.PowerManager
 import android.os.UserManager
 import com.garulf.overwatch.update.FeedCache
@@ -176,6 +177,11 @@ import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
 import com.garulf.overwatch.youtube.oauth.YouTubeAuth
 import com.garulf.overwatch.youtube.oauth.YouTubeSignIn
+import com.garulf.overwatch.youtube.YouTubeListings
+import com.garulf.overwatch.youtube.canReadTvListings
+import com.garulf.overwatch.youtube.history.YouTubeHistory
+import com.garulf.overwatch.youtube.history.YouTubePlaybackMonitor
+import com.garulf.overwatch.youtube.queryYouTubePreviews
 import com.garulf.overwatch.youtube.play.AndroidVideoStarter
 import com.garulf.overwatch.youtube.play.VideoLauncher
 import com.garulf.overwatch.ui.sound.AndroidSamplePool
@@ -657,6 +663,34 @@ class AppContainer(val context: Context) {
         )
     }
 
+    internal val youtubeListings by lazy {
+        YouTubeListings(context.libraryPreferences, context::canReadTvListings, context::queryYouTubePreviews)
+    }
+    internal val youtubeHistory by lazy {
+        YouTubeHistory(File(context.noBackupFilesDir, "youtube-history"), applicationScope)
+    }
+    private val youtubePlayback by lazy {
+        val users = requireNotNull(context.getSystemService(UserManager::class.java))
+        val power = requireNotNull(context.getSystemService(PowerManager::class.java))
+        YouTubePlaybackMonitor(context, applicationScope, youtubeHistory) {
+            when {
+                !users.isUserForeground || !users.isUserUnlocked || !power.isInteractive -> null
+                managedUsers.secondary -> profileSession.active.value.takeIf { profileSession.managedReady.value }
+                else -> profileSession.confirmed.value
+            }
+        }
+    }
+
+    internal suspend fun setYouTubeHistory(profile: ProfileId, enabled: Boolean) {
+        if (!enabled) youtubePlayback.stop()
+        youtubeHistory.setEnabled(profile, enabled)
+    }
+
+    internal suspend fun clearYouTubeHistory(profile: ProfileId) {
+        youtubePlayback.stop()
+        youtubeHistory.clear(profile)
+    }
+
     private val youtubeHttp by lazy { youtubeHttpClient() }
 
     private val youtubeFeeds = object : YouTubeFeedApi {
@@ -731,6 +765,10 @@ class AppContainer(val context: Context) {
             session = profileSession,
             forgetArtwork = artworkStore::forget,
             forgetGameLists = gameLists::forget,
+            forgetYouTubeActivity = { profile ->
+                youtubeHistory.remove(profile)
+                youtubeListings.setEnabled(profile, false)
+            },
             pruneYouTube = youtubeRepository::pruneUnlisted,
             revokeYouTube = { token ->
                 if (!hasUsedPeerSync()) launchYouTubeAction("revoke a YouTube sign-in") { youtubeAuth.revoke(token) }
@@ -828,6 +866,9 @@ class AppContainer(val context: Context) {
     val videoLauncher by lazy {
         VideoLauncher(
             starter = launchSounds.wrap(AndroidVideoStarter(context::startActivity)),
+            elapsed = SystemClock::elapsedRealtime,
+            onYouTubeStart = youtubePlayback::launched,
+            stopTracking = youtubePlayback::stop,
             recorder = database.launchDao()::recordLaunch,
             clock = Instant::now,
         )
@@ -1083,7 +1124,14 @@ class AppContainer(val context: Context) {
     }
 
     fun youtubeViewModelFactory(profile: ProfileId) = YouTubeViewModel.Factory {
-        YouTubeViewModel(profile = profile, library = youtubeRepository, launcher = videoLauncher)
+        YouTubeViewModel(
+            profile = profile,
+            library = youtubeRepository,
+            launcher = videoLauncher,
+            history = youtubeHistory.observe(profile),
+            recommendations = { youtubeListings.load(profile) },
+            hasPlaybackAccess = { notificationAccess.enabled.value },
+        )
     }
 
     fun showViewModelFactory(profile: ProfileId, ratingKey: String) = ShowViewModel.Factory {

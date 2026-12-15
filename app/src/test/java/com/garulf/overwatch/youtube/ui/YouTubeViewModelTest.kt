@@ -9,8 +9,11 @@ import com.garulf.overwatch.youtube.ChannelSeed
 import com.garulf.overwatch.youtube.VideoFilter
 import com.garulf.overwatch.youtube.YOUTUBE_MAX_AGE_MS
 import com.garulf.overwatch.youtube.YouTubeLibrary
+import com.garulf.overwatch.youtube.YouTubeRecommendations
 import com.garulf.overwatch.youtube.YouTubeStatus
 import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.history.HistoryEntry
+import com.garulf.overwatch.youtube.history.HistoryState
 import com.garulf.overwatch.youtube.play.VideoLauncher
 import com.garulf.overwatch.youtube.play.VideoStart
 import com.garulf.overwatch.youtube.play.YOUTUBE_NOT_INSTALLED_MESSAGE
@@ -93,9 +96,15 @@ class YouTubeViewModelTest {
         plays: MutableList<String> = mutableListOf(),
         clock: () -> Instant = { now },
         startFailure: Exception? = null,
+        history: StateFlow<HistoryState> = MutableStateFlow(HistoryState()),
+        recommendations: suspend () -> YouTubeRecommendations = { YouTubeRecommendations() },
+        hasPlaybackAccess: () -> Boolean = { true },
     ): YouTubeViewModel {
         val launcher = VideoLauncher({ url -> startFailure?.let { throw it }; plays += url; start }, { _, _, _ -> }, { now })
-        val viewModel = YouTubeViewModel(profile, library, launcher, clock, { ZoneOffset.UTC }, Dispatchers.Unconfined)
+        val viewModel = YouTubeViewModel(
+            profile, library, launcher, clock, { ZoneOffset.UTC }, Dispatchers.Unconfined,
+            history, recommendations, hasPlaybackAccess,
+        )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         created += viewModel
         return viewModel
@@ -214,5 +223,109 @@ class YouTubeViewModelTest {
     fun channelCountFollowsLibrary() = runTest {
         val vm = viewModel(FakeYouTube(listOf(today), channelCount = 4))
         assertEquals(4, vm.state.value.channelCount)
+    }
+
+    @Test
+    fun recommendationsAreIndependentOfSubscriptionsAndRefreshOnResume() = runTest {
+        var calls = 0
+        val vm = viewModel(
+            FakeYouTube(null, YouTubeStatus.NotSetUp, channelCount = 0),
+            recommendations = {
+                calls++
+                if (calls == 1) YouTubeRecommendations(note = "TV listings access required")
+                else YouTubeRecommendations(videos = listOf(today, today, yesterday))
+            },
+        )
+        assertEquals(YouTubeSection.SUBSCRIPTIONS, vm.state.value.section)
+        assertEquals(0, calls)
+        vm.setSection(YouTubeSection.RECOMMENDED)
+        assertTrue(vm.state.value.needsSetup)
+        assertEquals("TV listings access required", youtubeEmptyText(vm.state.value))
+        vm.onResume()
+        assertEquals(2, calls)
+        assertEquals(listOf(today, yesterday), vm.state.value.cards?.map { it.video })
+        assertTrue(vm.state.value.cards.orEmpty().all { it.dateLabel.isEmpty() })
+        assertNull(youtubeEmptyText(vm.state.value))
+    }
+
+    @Test
+    fun leavingTheScreenDropsRecommendationsUntilAccessIsCheckedAgain() = runTest {
+        var allowed = true
+        val vm = viewModel(FakeYouTube(emptyList()), recommendations = {
+            if (allowed) YouTubeRecommendations(videos = listOf(today))
+            else YouTubeRecommendations(note = "TV listings access required")
+        })
+        vm.setSection(YouTubeSection.RECOMMENDED)
+        assertEquals(listOf(today), vm.state.value.cards?.map { it.video })
+        vm.onPause()
+        assertNull(vm.state.value.cards)
+        allowed = false
+        vm.onResume()
+        assertTrue(vm.state.value.needsSetup)
+        assertTrue(vm.state.value.cards.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun channelNamesOnRecommendationsComeOnlyFromMatchingProfileUploads() = runTest {
+        val preview = today.copy(channelId = ChannelId(""), channelTitle = null, durationMs = 90_000)
+        val other = preview.copy(videoId = "v0000000009")
+        val library = FakeYouTube(listOf(today))
+        val vm = viewModel(library, recommendations = { YouTubeRecommendations(listOf(preview, other)) })
+        vm.setSection(YouTubeSection.RECOMMENDED)
+        val cards = checkNotNull(vm.state.value.cards)
+        assertEquals(today.channelTitle, cards.first().video.channelTitle)
+        assertEquals(today.channelId, cards.first().video.channelId)
+        assertEquals(90_000L, cards.first().video.durationMs)
+        assertNull(cards.last().video.channelTitle)
+        library.videoList.value = emptyList()
+        assertNull(vm.state.value.cards?.first()?.video?.channelTitle)
+    }
+
+    @Test
+    fun providerFailureLeavesTheSelectedUploadFilterIntact() = runTest {
+        val vm = viewModel(FakeYouTube(listOf(today, older)), recommendations = { throw SecurityException() })
+        vm.setFilter(VideoFilter.WEEK)
+        vm.setSection(YouTubeSection.RECOMMENDED)
+        assertTrue(vm.state.value.needsSetup)
+        vm.setSection(YouTubeSection.SUBSCRIPTIONS)
+        assertEquals(VideoFilter.WEEK, vm.state.value.filter)
+        assertEquals(listOf(today), vm.state.value.cards?.map { it.video })
+        assertNull(vm.state.value.note)
+    }
+
+    @Test
+    fun historyShowsWatchDateAndContinueOnlyIncludesResumableVideos() = runTest {
+        val started = HistoryEntry(older, 75_000, 300_000, now.toEpochMilli())
+        val finished = HistoryEntry(today, 300_000, 300_000, yesterday.publishedAt)
+        val saved = MutableStateFlow(HistoryState(enabled = true, entries = listOf(started, finished)))
+        val vm = viewModel(FakeYouTube(null, YouTubeStatus.Unreachable), history = saved)
+        vm.setSection(YouTubeSection.HISTORY)
+        assertEquals(listOf("Today", "Yesterday"), vm.state.value.cards?.map { it.dateLabel })
+        assertTrue(vm.state.value.cards.orEmpty().all { it.resumeAtMs == 0L && it.progress == 0f })
+        vm.setSection(YouTubeSection.CONTINUE)
+        val card = checkNotNull(vm.state.value.cards).single()
+        assertEquals(older, card.video)
+        assertEquals("Resume at 1:15", card.dateLabel)
+        assertEquals(75_000L, card.resumeAtMs)
+        assertEquals(0.25f, card.progress, 0.001f)
+        saved.value = HistoryState(enabled = true)
+        assertEquals(emptyList<VideoCardUi>(), vm.state.value.cards)
+        assertTrue(youtubeEmptyText(vm.state.value).orEmpty().contains("unfinished"))
+    }
+
+    @Test
+    fun historyExplainsOptInAndMissingNotificationAccess() = runTest {
+        val saved = MutableStateFlow(HistoryState())
+        var access = false
+        val vm = viewModel(FakeYouTube(listOf(today)), history = saved, hasPlaybackAccess = { access })
+        vm.setSection(YouTubeSection.HISTORY)
+        assertTrue(vm.state.value.needsSetup)
+        assertTrue(youtubeEmptyText(vm.state.value).orEmpty().contains("profile"))
+        saved.value = HistoryState(enabled = true)
+        assertTrue(youtubeEmptyText(vm.state.value).orEmpty().contains("notification access"))
+        access = true
+        vm.onResume()
+        assertNull(vm.state.value.note)
+        assertTrue(youtubeEmptyText(vm.state.value).orEmpty().contains("Overwatch"))
     }
 }

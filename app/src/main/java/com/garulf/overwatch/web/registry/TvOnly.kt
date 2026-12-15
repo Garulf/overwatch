@@ -15,6 +15,7 @@ val TV_ONLY_ACTIONS: Map<String, String> = mapOf(
     "backup.showMessage" to PAGE_SHOWS_RESULTS,
     "backup.copy.showMessage" to PAGE_SHOWS_RESULTS,
     "youtube.share" to SHARE_SCREEN,
+    "youtube.tv" to "Local playback and TV listings require consent on the TV",
     "youtube.account.peerSignOut" to "Revoking shared access requires confirmation on the TV",
     "backup.share" to SHARE_SCREEN,
     "updates.apply" to "the TV install is a person action on the TV; the phone uses applyFromPhone",

@@ -35,6 +35,17 @@ For custom artwork, add a [SteamGridDB API key](https://www.steamgriddb.com/prof
 
 Search for a title, then choose an image for the portrait **Cover** or wide **Header**. Games also have a **Hero** background and **Logo**. Each choice is saved for the current profile on this TV. Select **Use automatic** to reset just that image.
 
+## YouTube
+
+Open **Settings > Integrations > YouTube** on the TV. You can add channels by hand or sign in to sync subscriptions. Videos play in the YouTube app using the account selected there.
+
+- **Subscriptions** shows recent uploads from your synced and manually added channels. Choose **This week** to narrow the list.
+- **Recommended** shows videos the YouTube app shares with Android TV. Turn on **YouTube recommendations** for your profile and allow TV listings. Profiles sharing the same Android user can see the same suggestions. The selection can differ from YouTube Home.
+- **History** keeps up to 100 videos on this TV for your Overwatch profile. Turn on **YouTube history** and allow notification access. Overwatch records progress only when it can match playback to a video you opened from the launcher. Videos you start inside YouTube or on other devices stay out of this list.
+- **Continue Watching** opens unfinished videos in YouTube with a link to the last saved position. YouTube decides whether to honor the timestamp.
+
+Both options start off. Choosing **Clear YouTube history** removes local progress. Turning off **YouTube history** also clears it. Neither action changes your YouTube account.
+
 ## Software updates
 
 From the owner's profile, open **Settings > System > Software Updates** to see the installed version or select **Check For Updates**. If an update is available, hold OK to read the patch notes or select **Apply** to install it.

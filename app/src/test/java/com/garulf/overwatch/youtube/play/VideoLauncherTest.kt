@@ -42,6 +42,29 @@ class VideoLauncherTest {
     }
 
     @Test
+    fun resumePassesWholeSecondsAndOnlyTracksTheYouTubeApp() = runTest {
+        val sent = mutableListOf<String>()
+        val events = mutableListOf<String>()
+        var target = VideoStart.APP
+        val launcher = VideoLauncher(
+            starter = { sent += it; target },
+            recorder = { _, _, _ -> },
+            clock = { now },
+            elapsed = { 42L },
+            onYouTubeStart = { item, profile, time -> events += "${item.videoId}:${profile.value}:$time" },
+            stopTracking = { events += "stop" },
+        )
+        launcher.play(video, OWNER_PROFILE, 75_840L)
+        target = VideoStart.OTHER_HANDLER
+        launcher.play(video, OWNER_PROFILE, -1L)
+        target = VideoStart.NONE
+        launcher.play(video, OWNER_PROFILE)
+        val url = "https://www.youtube.com/watch?v=v0000000001"
+        assertEquals(listOf("$url&t=75s", url, url), sent)
+        assertEquals(listOf("v0000000001:${OWNER_PROFILE.value}:42", "stop"), events)
+    }
+
+    @Test
     fun recorderFailureStillStarted() = runTest {
         assertEquals(VideoLaunch.Started, launcher(VideoStart.APP, fail = true).play(video, OWNER_PROFILE))
     }
