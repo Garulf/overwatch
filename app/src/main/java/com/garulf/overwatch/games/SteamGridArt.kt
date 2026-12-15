@@ -23,6 +23,10 @@ internal fun GameEntry.gridArt(kind: GridKind): SteamGridArt? =
         SteamGridArt(title, kind, artAppId)
     } else null
 
+/** SteamGridDB art for an Android game, matched on its label the way its banner is. */
+internal fun NativeGame.gridArt(kind: GridKind): SteamGridArt? =
+    if (!isGenericTitle(title) && normalizeTitle(title).isNotEmpty()) SteamGridArt(title, kind) else null
+
 internal class SteamGridKeyer : Keyer<SteamGridArt> {
     override fun key(data: SteamGridArt, options: Options) =
         "steamgriddb:${data.kind}:${data.steamId}:${normalizeTitle(data.title)}"

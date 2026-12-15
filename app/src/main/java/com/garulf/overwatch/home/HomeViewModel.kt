@@ -7,6 +7,7 @@ import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.isNativeGame
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.home.band.BandCard
 import com.garulf.overwatch.home.band.BandTarget
@@ -236,7 +237,10 @@ class HomeViewModel(
             .flowOn(computeDispatcher)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), null)
 
-    fun openApp(app: LaunchableApp, onStarted: () -> Unit = {}) = launch(app, onStarted)
+    /** Android games open their page first, like Steam games; other apps launch. */
+    fun openApp(app: LaunchableApp, onStarted: () -> Unit = {}) {
+        if (app.isNativeGame()) openPage(Page.AndroidGame(app.packageName)) else launch(app, onStarted)
+    }
 
     fun open(target: BandTarget, onStarted: () -> Unit = {}) {
         when (target) {
@@ -249,7 +253,7 @@ class HomeViewModel(
     internal fun open(item: ShelfItem, resumeHere: (ResumeCard) -> Unit = {}, onStarted: () -> Unit = {}) {
         when (item) {
             is ResumeShelfEntry -> resumeHere(item.card)
-            is ShelfEntry -> launch(item.app, onStarted)
+            is ShelfEntry -> openApp(item.app, onStarted)
             is MediaShelfEntry -> openPage(Page.Details(item.item.ratingKey))
             is GameShelfEntry -> openPage(Page.Game(item.entry.key))
             is VideoShelfEntry -> play(item.video, onStarted)
