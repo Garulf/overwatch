@@ -100,6 +100,7 @@ import com.garulf.overwatch.profile.ui.LocalLockClock
 import com.garulf.overwatch.profile.ui.PickerState
 import com.garulf.overwatch.profile.ui.PickerViewModel
 import com.garulf.overwatch.profile.ui.ProfilePicker
+import com.garulf.overwatch.profile.ui.UserSwitchSplash
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.sound.LocalUiSounds
 import com.garulf.overwatch.ui.sound.ModalSound
@@ -125,6 +126,7 @@ class MainActivity : ComponentActivity() {
     private val profileStores: ProfileStores by viewModels()
 
     private val pickerViewModel: PickerViewModel by viewModels { container.pickerViewModelFactory() }
+    private val userSwitch get() = container.managedUsers.transition
 
     /** Set when the picker finishes with ADD_PERSON; Settings > Profiles reads it to start adding a person. */
     internal var pendingAddPerson by mutableStateOf(false)
@@ -160,6 +162,9 @@ class MainActivity : ComponentActivity() {
         )
         // ShellScreen paints the whole window; the theme background would be one more full-screen fill per frame.
         window.setBackgroundDrawable(null)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { userSwitch.monitor() }
+        }
         lifecycleScope.launch {
             pickerViewModel.afterPick.collect { after ->
                 if (after == AfterPick.ADD_PERSON) {
@@ -199,7 +204,16 @@ class MainActivity : ComponentActivity() {
                         LocalPairedTvs provides container,
                         LocalModalTracker provides modalTracker,
                     ) {
-                        Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) { Root() }
+                        Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) {
+                            val switching by userSwitch.state.collectAsStateWithLifecycle()
+                            Root(switching != null)
+                            switching?.let {
+                                val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
+                                CompositionLocalProvider(LocalLowEffects provides lowEffects) {
+                                    UserSwitchSplash(reconnecting = it.reconnecting)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -207,7 +221,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Root() {
+    private fun Root(switchingUser: Boolean) {
         val active by container.profileSession.active.collectAsStateWithLifecycle()
         val profile = active
         if (profile == null) {
@@ -217,6 +231,7 @@ class MainActivity : ComponentActivity() {
             val profiles by container.settingsStore.profiles.collectAsStateWithLifecycle(emptyList())
             val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
             val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
+            val pickerOpen = switchingUser || pickerState !is PickerState.Hidden
             val pickerProfiles by pickerViewModel.profiles.collectAsStateWithLifecycle()
             CompositionLocalProvider(
                 LocalAccent provides person.accent.color,
@@ -225,10 +240,10 @@ class MainActivity : ComponentActivity() {
                 key(profile.value) {
                     CompositionLocalProvider(
                         LocalViewModelStoreOwner provides profileStores.owner(profile),
-                        LocalProfilePickerOpen provides (pickerState !is PickerState.Hidden),
+                        LocalProfilePickerOpen provides pickerOpen,
                     ) {
                         DisposableEffect(profile) { onDispose { profileStores.release(profile) } }
-                        ProfileContent(profile, person, ownerLocked(profile, profiles), pickerOpen = pickerState !is PickerState.Hidden)
+                        ProfileContent(profile, person, ownerLocked(profile, profiles), pickerOpen)
                     }
                 }
                 if (pickerState !is PickerState.Hidden) {
@@ -249,7 +264,7 @@ class MainActivity : ComponentActivity() {
                         onBack = pickerViewModel::back,
                     )
                 }
-                if (mainUser) UpdatePrompt(pickerOpen = pickerState !is PickerState.Hidden)
+                if (mainUser) UpdatePrompt(pickerOpen)
             }
         }
     }
@@ -290,6 +305,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        if (!isChangingConfigurations) userSwitch.cancelDeparture()
         container.statusRuntime.homeVisible.value = false
         if (mainUser) container.appScope.launch { container.updates.recheckGate() }
         super.onStop()
@@ -297,6 +313,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        userSwitch.onResume()
         container.phoneAccess.appInFront = true
         lifecycleScope.launch(Dispatchers.IO) {
             container.managedUsers.restoreTvKeyboard()
@@ -604,10 +621,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) viewModel.dispatch(ShellEvent.HomeIntent)
+        if (userSwitch.state.value == null && intent.hasCategory(Intent.CATEGORY_HOME)) viewModel.dispatch(ShellEvent.HomeIntent)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (userSwitch.state.value != null) return true
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             container.accessories.onKey(event.device)
         }

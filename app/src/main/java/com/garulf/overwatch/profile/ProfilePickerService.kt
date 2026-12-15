@@ -46,9 +46,9 @@ private const val WRONG = -1L
 class ProfilePickerService : Service() {
     private val app get() = (application as OverwatchApp).container
     private val binder = object : IProfilePicker.Stub() {
-        override fun prepareHome(): Boolean {
+        override fun prepareHome(previousRemotes: IntArray?): Boolean {
             val caller = Binder.getCallingUserHandle()
-            return runBlocking(Dispatchers.IO) { app.managedUsers.prepareHomeForOwner(caller) }
+            return runBlocking(Dispatchers.IO) { app.managedUsers.prepareHomeForOwner(caller, previousRemotes) }
         }
 
         override fun directory(): String {
@@ -66,14 +66,15 @@ class ProfilePickerService : Service() {
             return app.pairedTvs.exchange(profile, request)
         }
 
-        override fun select(profileId: String, pin: String): Long {
+        override fun select(profileId: String, pin: String, callback: IUserSwitchCallback): Long {
             val caller = Binder.getCallingUserHandle()
             return runBlocking(Dispatchers.IO) {
                 val target = ProfileId(profileId)
                 val current = app.managedUsers.profileFor(caller)
                 val person = app.settingsStore.profiles.first().single { it.id == target }
                 val result = authorizeSelection(current, person, pin, app.pinGate) {
-                    app.managedUsers.switchFrom(caller, target, app.profileSession)
+                    val previousRemotes = callback.onSwitching()
+                    app.managedUsers.switchFrom(caller, target, app.profileSession, previousRemotes)
                 }
                 when (result) {
                     PinCheck.Ok -> ACCEPTED
@@ -112,15 +113,27 @@ class ManagedPickerClient(private val context: Context) : ManagedPicker {
 
     override suspend fun directory(): PickerDirectory = request { Json.decodeFromString<PickerDirectory>(it.directory()) }
 
-    override suspend fun select(id: ProfileId, pin: String): PinCheck = request {
-        when (val result = it.select(id.value, pin)) {
-            ACCEPTED -> PinCheck.Ok
-            WRONG -> PinCheck.Wrong
-            else -> PinCheck.Locked(result)
+    override suspend fun select(id: ProfileId, pin: String): PinCheck {
+        val transition = (context.applicationContext as OverwatchApp).container.managedUsers.transition
+        val callback = object : IUserSwitchCallback.Stub() {
+            override fun onSwitching() = transition.depart()
+        }
+        try {
+            return request {
+                when (val result = it.select(id.value, pin, callback)) {
+                    ACCEPTED -> PinCheck.Ok
+                    WRONG -> PinCheck.Wrong
+                    else -> PinCheck.Locked(result)
+                }
+            }
+        } catch (failure: Exception) {
+            transition.cancelDeparture()
+            throw failure
         }
     }
 
-    internal suspend fun prepareHome(user: UserHandle): Boolean = request(user) { it.prepareHome() }
+    internal suspend fun prepareHome(user: UserHandle, previousRemotes: IntArray?): Boolean =
+        request(user) { it.prepareHome(previousRemotes) }
 
     private suspend fun <T> request(user: UserHandle? = null, call: (IProfilePicker) -> T): T = withContext(Dispatchers.IO) {
         val target = user ?: policy.getBindDeviceAdminTargetUsers(admin).single()
