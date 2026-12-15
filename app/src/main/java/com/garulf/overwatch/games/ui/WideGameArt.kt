@@ -61,6 +61,14 @@ private const val LOGO_HEIGHT_FRACTION = 0.45f
 
 @Composable
 internal fun BoxScope.WideGameArt(entry: GameEntry, imageLoader: ImageLoader) {
+    val custom = LocalArtwork.current[entry.key]
+    CustomArtwork(custom?.get(GridKind.HEADER), entry.title, imageLoader) {
+        AutomaticWideArt(entry, imageLoader, custom?.get(GridKind.LOGO))
+    }
+}
+
+@Composable
+private fun BoxScope.AutomaticWideArt(entry: GameEntry, imageLoader: ImageLoader, customLogo: String?) {
     val appId = entry.artAppId
     val direct = entry.target is StreamTarget.PerGame
     val stages = remember(appId, direct) {
@@ -87,7 +95,7 @@ internal fun BoxScope.WideGameArt(entry: GameEntry, imageLoader: ImageLoader) {
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
     )
-    current.logo?.let { LogoOverlay(it, entry.title, imageLoader) }
+    current.logo?.let { LogoOverlay(it, customLogo, entry.title, imageLoader) }
 }
 
 @Composable
@@ -116,19 +124,22 @@ private const val NOT_FOUND = 404
 internal val missingWideArt = ConcurrentHashMap.newKeySet<SteamArt>()
 
 @Composable
-private fun BoxScope.LogoOverlay(logo: SteamArt, title: String, imageLoader: ImageLoader) {
-    var failed by remember(logo) { mutableStateOf(logo in missingWideArt) }
+private fun BoxScope.LogoOverlay(logo: SteamArt, customLogo: String?, title: String, imageLoader: ImageLoader) {
+    var logos by remember(logo, customLogo) {
+        mutableStateOf(listOfNotNull(customLogo, logo.takeUnless { it in missingWideArt }))
+    }
+    val model = logos.firstOrNull()
     Box(Modifier.fillMaxSize().background(bottomLeftShade))
-    if (failed) {
+    if (model == null) {
         GameHeroTitle(title)
     } else {
         AsyncImage(
-            model = logo,
+            model = model,
             contentDescription = null,
             imageLoader = imageLoader,
             onError = { error ->
-                if (isMissing(error.result.throwable)) missingWideArt.add(logo)
-                failed = true
+                if (model == logo && isMissing(error.result.throwable)) missingWideArt.add(logo)
+                logos = logos.drop(1)
             },
             contentScale = ContentScale.Fit,
             alignment = Alignment.BottomStart,

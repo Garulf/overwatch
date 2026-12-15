@@ -117,7 +117,10 @@ internal val DefaultGameBackground = Brush.linearGradient(listOf(Color(0xFF1C304
 @Composable
 internal fun GameHero(entry: GameEntry, imageLoader: ImageLoader, modifier: Modifier) {
     val appId = entry.artAppId
+    val custom = LocalArtwork.current[entry.key]
     PageHero(
+        preferredArt = custom?.get(GridKind.HERO),
+        preferredLogo = custom?.get(GridKind.LOGO),
         art = appId?.let { SteamArt(it, SteamArtKind.HERO) },
         logo = appId?.let { SteamArt(it, SteamArtKind.LOGO) },
         fallbackArt = entry.gridArt(GridKind.HERO),

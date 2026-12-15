@@ -76,11 +76,13 @@ fun AndroidGamePage(
     }
 }
 
-/** SteamGridDB's hero and logo when it has them; otherwise the app's banner stands in for the logo, then its name. */
 @Composable
-private fun AndroidGameHero(game: NativeGame, imageLoader: ImageLoader, modifier: Modifier) {
+internal fun AndroidGameHero(game: NativeGame, imageLoader: ImageLoader, modifier: Modifier) {
     val banner = game.app.artKey(ArtKind.BANNER)
+    val custom = LocalArtwork.current[game.key]
     PageHero(
+        preferredArt = custom?.get(GridKind.HERO),
+        preferredLogo = custom?.get(GridKind.LOGO),
         art = game.gridArt(GridKind.HERO),
         logo = game.gridArt(GridKind.LOGO),
         fallbackLogo = banner,

@@ -55,20 +55,23 @@ fun gameBackdrop(entry: GameEntry, hostId: String): BackdropSource? = when {
 /** Portrait capsule art. When it is missing, a card shows the header (if Steam has one) with the title under it. */
 @Composable
 fun GameCapsuleArt(entry: GameEntry, imageLoader: ImageLoader, modifier: Modifier = Modifier, hostId: String) {
-    val model = entry.capsuleModel(hostId)
-    var failed by remember(entry.key, hostId) { mutableStateOf(model == null) }
+    val cover = LocalArtwork.current[entry.key]?.get(GridKind.COVER)
     Box(modifier) {
-        if (failed) {
-            GameTitleCard(entry, imageLoader)
-        } else {
-            AsyncImage(
-                model = model,
-                contentDescription = entry.title,
-                imageLoader = imageLoader,
-                onError = { failed = true },
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+        CustomArtwork(cover, entry.title, imageLoader) {
+            val model = entry.capsuleModel(hostId)
+            var failed by remember(model) { mutableStateOf(model == null) }
+            if (failed) {
+                GameTitleCard(entry, imageLoader)
+            } else {
+                AsyncImage(
+                    model = model,
+                    contentDescription = entry.title,
+                    imageLoader = imageLoader,
+                    onError = { failed = true },
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }

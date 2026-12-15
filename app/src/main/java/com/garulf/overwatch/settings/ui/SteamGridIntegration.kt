@@ -45,9 +45,9 @@ internal fun SteamGridIntegration(actions: GridActions) {
     SettingRow(
         title = "SteamGridDB",
         subtitle = when {
-            !enabled -> "Add a key to find missing Moonlight artwork"
+            !enabled -> "Add a key to browse app and game artwork"
             rejected -> "Key rejected by SteamGridDB"
-            else -> "Automatic Moonlight artwork enabled"
+            else -> "Hold OK on an app or game to change its artwork"
         },
         modifier = Modifier.focusRequester(row),
         onClick = { editing = !editing },
@@ -56,7 +56,7 @@ internal fun SteamGridIntegration(actions: GridActions) {
     TextEntryPanel(
         title = if (enabled) "Replace SteamGridDB API key" else "SteamGridDB API key",
         initial = "",
-        hint = "Get a key at steamgriddb.com/profile/preferences/api. Missing artwork is looked up by game title or Steam app ID.",
+        hint = "Get a key at steamgriddb.com/profile/preferences/api. Overwatch looks up missing artwork and lets you choose your own.",
         error = error,
         secret = true,
         onSubmit = { text ->
@@ -69,7 +69,7 @@ internal fun SteamGridIntegration(actions: GridActions) {
     if (removing) {
         ConfirmDialog(
             title = "Remove SteamGridDB key?",
-            prompt = "This TV will stop looking up missing game artwork on SteamGridDB.",
+            prompt = "This TV will stop searching SteamGridDB. Images you chose will stay in place.",
             confirmLabel = "Remove",
             onConfirm = {
                 removing = false

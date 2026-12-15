@@ -2,7 +2,9 @@ package com.garulf.overwatch.games.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -10,13 +12,18 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
+import coil3.Uri
 import coil3.asImage
 import coil3.decode.DataSource
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.request.Options
+import com.garulf.overwatch.apps.AppArtKey
+import com.garulf.overwatch.apps.ArtKind
+import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.GridKind
+import com.garulf.overwatch.games.NativeGame
 import com.garulf.overwatch.games.SteamGridArt
 import com.garulf.overwatch.games.StreamTarget
 import com.garulf.overwatch.gamestream.HostApp
@@ -47,6 +54,10 @@ class WideGameArtTest {
     private val unmatched = matched.copy(artAppId = null)
     private val steamOnly = matched.copy(hostApp = null, target = StreamTarget.None)
     private val requested = Collections.synchronizedList(mutableListOf<Any>())
+    private val cover = "https://cdn2.steamgriddb.com/cover.png"
+    private val header = "https://cdn2.steamgriddb.com/header.png"
+    private val hero = "https://cdn2.steamgriddb.com/hero.png"
+    private val logo = "https://cdn2.steamgriddb.com/logo.png"
 
     @Before
     fun forgetWhatWasLearned() = missingWideArt.clear()
@@ -155,6 +166,75 @@ class WideGameArtTest {
         assertTrue(requested.contains(SteamGridArt(app.title, GridKind.LOGO, 1145360)))
     }
 
+    @Test
+    fun aFailedCustomCoverFallsBackToTheHostAndChangingItRetriesInPlace() {
+        val missing = "https://cdn2.steamgriddb.com/missing.png"
+        val chosen = mutableStateOf(missing)
+        val loader = recordingLoader { it.toString() != missing }
+        compose.setContent {
+            val choices = mapOf(matched.key to mapOf(GridKind.COVER to chosen.value, GridKind.HEADER to header))
+            CompositionLocalProvider(LocalArtwork provides choices) {
+                GameCapsuleArt(matched, loader, Modifier.size(100.dp, 150.dp), hostId = "host")
+            }
+        }
+        settle()
+        assertEquals(missing, requested.first().toString())
+        assertEquals(HostAppArt("host", app.appId), requested.last())
+        requested.clear()
+        chosen.value = cover
+        settle()
+        assertEquals(cover, requested.single().toString())
+    }
+
+    @Test
+    fun aChosenHeaderStandsAloneAndClearingItRestoresTheSteamHeroWithChosenLogo() {
+        val loader = recordingLoader { true }
+        val choices = mutableStateOf(mapOf(GridKind.HEADER to header, GridKind.LOGO to logo))
+        compose.setContent {
+            CompositionLocalProvider(LocalArtwork provides mapOf(steamOnly.key to choices.value)) {
+                Box(Modifier.size(460.dp, 215.dp)) { WideGameArt(steamOnly, loader) }
+            }
+        }
+        settle()
+        assertEquals(header, requested.single().toString())
+        requested.clear()
+        choices.value = mapOf(GridKind.LOGO to logo)
+        settle()
+        assertEquals(SteamArt(1145360, SteamArtKind.TILE_HERO), requested.first())
+        assertEquals(logo, requested.last().toString())
+    }
+
+    @Test
+    fun aMissingCustomLogoStillTriesSteamAndGridWithoutReplacingTheChosenHero() {
+        val loader = recordingLoader { it.toString() == hero || it is SteamGridArt }
+        val choices = mapOf(matched.key to mapOf(GridKind.HERO to hero, GridKind.LOGO to logo))
+        compose.setContent {
+            CompositionLocalProvider(LocalArtwork provides choices) {
+                GameHero(matched.copy(gridEnabled = true), loader, Modifier.size(460.dp, 215.dp))
+            }
+        }
+        settle()
+        assertEquals(listOf(hero, logo), requested.filterIsInstance<Uri>().map { it.toString() })
+        assertEquals(listOf(SteamArt(1145360, SteamArtKind.LOGO)), requested.filterIsInstance<SteamArt>())
+        assertEquals(listOf(SteamGridArt(app.title, GridKind.LOGO, 1145360)), requested.filterIsInstance<SteamGridArt>())
+    }
+
+    @Test
+    fun aNativeGameFallsBackFromItsChosenLogoToGridThenTheAppBanner() {
+        val game = NativeGame(LaunchableApp("local.portal", "Main", "Portal 2", true, isGame = true))
+        val loader = recordingLoader { it.toString() == hero || it is AppArtKey }
+        val choices = mapOf(game.key to mapOf(GridKind.HERO to hero, GridKind.LOGO to logo))
+        compose.setContent {
+            CompositionLocalProvider(LocalArtwork provides choices) {
+                AndroidGameHero(game, loader, Modifier.size(460.dp, 215.dp))
+            }
+        }
+        settle()
+        assertEquals(listOf(hero, logo), requested.filterIsInstance<Uri>().map { it.toString() })
+        assertEquals(listOf(SteamGridArt(game.title, GridKind.LOGO)), requested.filterIsInstance<SteamGridArt>())
+        assertEquals(game.app.artKey(ArtKind.BANNER), requested.last())
+    }
+
     private val onScreen = mutableStateOf(true)
 
     private fun comeBack() {
@@ -177,6 +257,8 @@ class WideGameArtTest {
         return ImageLoader.Builder(context)
             .coroutineContext(Dispatchers.Unconfined)
             .components {
+                add(recording<Uri>(requested, serves), Uri::class)
+                add(recording<AppArtKey>(requested, serves), AppArtKey::class)
                 add(recording<SteamGridArt>(requested, serves), SteamGridArt::class)
                 add(recording<SteamArt>(requested, serves), SteamArt::class)
                 add(recording<HostAppArt>(requested, serves), HostAppArt::class)
