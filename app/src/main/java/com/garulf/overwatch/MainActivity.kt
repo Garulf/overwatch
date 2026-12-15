@@ -212,12 +212,12 @@ class MainActivity : ComponentActivity() {
                         LocalModalTracker provides modalTracker,
                     ) {
                         Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) {
-                            val switching by userSwitch.state.collectAsStateWithLifecycle()
-                            Root(switching != null)
-                            switching?.let {
+                            val switching = userSwitch.state.collectAsStateWithLifecycle().value != null
+                            Root(switching)
+                            if (switching) {
                                 val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
                                 CompositionLocalProvider(LocalLowEffects provides lowEffects) {
-                                    UserSwitchSplash(reconnecting = it.reconnecting)
+                                    UserSwitchSplash()
                                 }
                             }
                         }

@@ -30,16 +30,11 @@ class UserSwitchSplashTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun explainsTheSwitchThenTheRemoteDelay() {
-        val reconnecting = mutableStateOf(false)
-        compose.setContent { OverwatchTheme { UserSwitchSplash(reconnecting.value) } }
+    fun showsOnlyTheProfileSwitchMessage() {
+        compose.setContent { OverwatchTheme { UserSwitchSplash() } }
         compose.onNodeWithText("Switching profiles…").assertIsDisplayed()
-        compose.onNodeWithText("Bluetooth", substring = true).assertIsDisplayed()
-
-        compose.runOnIdle { reconnecting.value = true }
-        compose.onNodeWithText("Switching profiles…").assertDoesNotExist()
-        compose.onNodeWithText("Reconnecting remote…").assertIsDisplayed()
-        compose.onNodeWithText("Bluetooth", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Bluetooth", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Reconnecting remote…").assertDoesNotExist()
     }
 
     @Test
@@ -53,7 +48,7 @@ class UserSwitchSplashTest {
                     BackHandler { backs++ }
                     Box(Modifier.fillMaxSize().clickable { taps++ })
                     if (visible.value) {
-                        CompositionLocalProvider(LocalLowEffects provides true) { UserSwitchSplash(reconnecting = true) }
+                        CompositionLocalProvider(LocalLowEffects provides true) { UserSwitchSplash() }
                     }
                 }
             }
