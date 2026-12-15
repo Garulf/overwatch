@@ -42,7 +42,7 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 private val switchBackground = Brush.verticalGradient(listOf(OverwatchColors.Deep, OverwatchColors.Background))
 
 @Composable
-internal fun UserSwitchSplash(reconnecting: Boolean) {
+internal fun UserSwitchSplash() {
     BackHandler { }
     Column(
         Modifier.fillMaxSize().background(switchBackground).pointerInput(Unit) {
@@ -53,10 +53,10 @@ internal fun UserSwitchSplash(reconnecting: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        SwitchIndicator(reconnecting)
+        SwitchIndicator()
         Spacer(Modifier.height(18.dp))
         Text(
-            if (reconnecting) "Reconnecting remote…" else "Switching profiles…",
+            "Switching profiles…",
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.progressSemantics(),
             color = OverwatchColors.Text,
             fontSize = 21.sp,
@@ -64,22 +64,13 @@ internal fun UserSwitchSplash(reconnecting: Boolean) {
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            if (reconnecting) "Bluetooth is restarting. No need to pair again."
-            else "Your remote may pause while Bluetooth restarts.",
-            color = OverwatchColors.MenuIdle,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 
 @Composable
-private fun SwitchIndicator(reconnecting: Boolean) {
-    val icon = remember(reconnecting) {
-        val path = if (reconnecting) "M6 6L18 17L12 22V2L18 7L6 18"
-            else circle(12f, 7f, 4f) + "M4 21v-1a8 6 0 0 1 16 0v1"
+private fun SwitchIndicator() {
+    val icon = remember {
+        val path = circle(12f, 7f, 4f) + "M4 21v-1a8 6 0 0 1 16 0v1"
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .apply { stroke(path, OverwatchColors.Text, width = 2f) }.build()
     }
