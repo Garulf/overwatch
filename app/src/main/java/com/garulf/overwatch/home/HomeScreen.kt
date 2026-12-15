@@ -59,6 +59,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.games.GridKind
+import com.garulf.overwatch.games.ui.LocalArtwork
 import com.garulf.overwatch.home.band.BAND_HEIGHT
 import com.garulf.overwatch.home.band.BandCardFocus
 import com.garulf.overwatch.home.band.LowerBand
@@ -197,7 +199,11 @@ fun HomeScreen(
     }
     val selectedEntry = shelf?.getOrNull(currentIndex)
     val hostId by viewModel.hostId.collectAsStateWithLifecycle()
-    val backdropSource = remember(selectedEntry, hostId) { selectedEntry?.let { backdropSourceOf(it, hostId.orEmpty()) } }
+    val artChoices = selectedEntry?.let { LocalArtwork.current[it.itemKey] }
+    val backdropSource = remember(selectedEntry, hostId, artChoices) {
+        val custom = artChoices?.get(GridKind.HERO) ?: artChoices?.get(GridKind.HEADER)
+        if (custom != null) ImageBackdrop(custom) else selectedEntry?.let { backdropSourceOf(it, hostId.orEmpty()) }
+    }
     val art by rememberBackdropArt(backdropSource, backdropLoader, enabled = !state.lowEffects)
 
     fun selectMostRecent() {

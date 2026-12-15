@@ -63,6 +63,7 @@ fun ShellScreen(
     household: @Composable (overlayOpen: Boolean) -> Unit = {},
     pickerOpen: Boolean = false,
     settingsBadge: Boolean = false,
+    tileOptions: @Composable () -> Unit = {},
     noticeToast: @Composable BoxScope.(screenToastShowing: Boolean) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -158,14 +159,15 @@ fun ShellScreen(
                     Box(Modifier.fillMaxSize().focusRequester(overlayFocus).focusGroup()) {
                         when (val overlay = state.overlay) {
                             is Overlay.QuickAccess -> quickAccess(overlay.tab)
-                            Overlay.Search -> search()
+                            Overlay.Search -> FooterScreenHints(emptyList(), FooterLevel.Overlay) { search() }
                             Overlay.PowerMenu -> power()
                             Overlay.Menu, null -> Unit
                         }
                     }
                 }
             }
-            state.overlay?.let { FooterScreenHints(it.footerHints(), FooterLevel.Overlay) }
+            state.overlay?.takeUnless { it == Overlay.Search }?.let { FooterScreenHints(it.footerHints(), FooterLevel.Overlay) }
+            CompositionLocalProvider(LocalLowEffects provides lowEffects) { tileOptions() }
             Footer(Modifier.align(Alignment.BottomCenter))
             ToastBar(toasts.message, toasts.modifier)
             noticeToast(toasts.message != null)

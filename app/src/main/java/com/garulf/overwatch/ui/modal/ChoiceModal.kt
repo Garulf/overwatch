@@ -53,6 +53,7 @@ data class ModalRow<T>(
 
 const val CHOICE_MODAL_TAG = "choice-modal"
 
+private val confirmKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA)
 private const val CANCEL_LABEL = "Cancel"
 private const val TITLE_MAX_LINES = 2
 private val SubmenuOverlap = 63.dp
@@ -96,7 +97,10 @@ fun <T> ChoiceModal(
         modifier
             .fillMaxSize()
             .background(MenuScrim)
-            .onPreviewKeyEvent { it.key == Key.Menu || it.key == Key.Search || consumeLeft(it, closeSubmenu) }
+            .onPreviewKeyEvent {
+                it.key == Key.Menu || it.key == Key.Search ||
+                    (it.key in confirmKeys && it.nativeKeyEvent.repeatCount > 0) || consumeLeft(it, closeSubmenu)
+            }
             .focusProperties { canFocus = false }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
         contentAlignment = Alignment.Center,

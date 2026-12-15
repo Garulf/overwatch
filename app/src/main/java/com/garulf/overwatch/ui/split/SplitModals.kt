@@ -57,7 +57,15 @@ class SplitModalState {
     val mainFocus = FocusRequester()
     val gearFocus = FocusRequester()
 
+    private var fromPlay = false
+
+    fun openFromPlay() {
+        open(SplitModal.ACTIONS)
+        fromPlay = true
+    }
+
     fun open(modal: SplitModal) {
+        fromPlay = false
         open = modal
         openings++
     }
@@ -69,7 +77,7 @@ class SplitModalState {
     fun close() {
         val opener = when (open) {
             SplitModal.CHOICES -> chevronFocus
-            SplitModal.ACTIONS -> gearFocus
+            SplitModal.ACTIONS -> if (fromPlay) mainFocus else gearFocus
             null -> return
         }
         open = null

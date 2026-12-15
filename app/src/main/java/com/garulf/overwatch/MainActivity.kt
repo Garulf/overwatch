@@ -46,6 +46,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garulf.overwatch.games.ui.AndroidGamePage
 import com.garulf.overwatch.games.ui.GamePage
 import com.garulf.overwatch.games.ui.GamesScreen
+import com.garulf.overwatch.games.ui.LocalArtwork
+import com.garulf.overwatch.games.ui.LocalTileOptions
+import com.garulf.overwatch.games.ui.TileOptions
+import com.garulf.overwatch.games.ui.TileOptionsHost
 import com.garulf.overwatch.youtube.ui.YouTubeScreen
 import com.garulf.overwatch.household.ui.HouseholdScreen
 import com.garulf.overwatch.plex.ui.DetailsPage
@@ -144,6 +148,7 @@ class MainActivity : ComponentActivity() {
     private var settingsRequests by mutableIntStateOf(0)
 
     private val pageStores = PageStores()
+    private val tileOptions = TileOptions()
 
     private var fullyDrawnReported = false
 
@@ -240,11 +245,20 @@ class MainActivity : ComponentActivity() {
                 LocalLockClock provides container.lockClock,
             ) {
                 key(profile.value) {
+                    val artwork by remember(profile) { container.artworkStore.observe(profile) }
+                        .collectAsStateWithLifecycle(emptyMap())
                     CompositionLocalProvider(
+                        LocalTileOptions provides tileOptions,
+                        LocalArtwork provides artwork,
                         LocalViewModelStoreOwner provides profileStores.owner(profile),
                         LocalProfilePickerOpen provides pickerOpen,
                     ) {
-                        DisposableEffect(profile) { onDispose { profileStores.release(profile) } }
+                        DisposableEffect(profile) {
+                            onDispose {
+                                tileOptions.close()
+                                profileStores.release(profile)
+                            }
+                        }
                         ProfileContent(profile, person, ownerLocked(profile, profiles), pickerOpen)
                     }
                 }
@@ -468,6 +482,9 @@ class MainActivity : ComponentActivity() {
                 },
                 pickerOpen = pickerOpen,
                 settingsBadge = updatePending,
+                tileOptions = {
+                    TileOptionsHost(container, profile, onSettings = { openSettingsCategory(SettingsCategory.INTEGRATIONS) })
+                },
             )
             MessageBar(message, Modifier.align(Alignment.BottomEnd))
         }
@@ -591,11 +608,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (userSwitch.state.value == null && intent.hasCategory(Intent.CATEGORY_HOME)) viewModel.dispatch(ShellEvent.HomeIntent)
+        if (userSwitch.state.value == null && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            tileOptions.close()
+            viewModel.dispatch(ShellEvent.HomeIntent)
+        }
     }
 
     private fun handleLauncherRequest(request: LauncherRequest) {
         if (pickerViewModel.state.value !is PickerState.Hidden) return
+        tileOptions.close()
         when (request) {
             LauncherRequest.QuickSettings -> viewModel.dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
             is LauncherRequest.Settings -> openSettingsCategory(request.category)

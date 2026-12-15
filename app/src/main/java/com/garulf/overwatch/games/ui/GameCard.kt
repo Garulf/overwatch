@@ -1,7 +1,6 @@
 package com.garulf.overwatch.games.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +19,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import coil3.ImageLoader
+import com.garulf.overwatch.games.GridKind
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.LibraryGame
@@ -48,7 +48,7 @@ fun GameCard(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val model = when (entry) {
+    val model = LocalArtwork.current[entry.key]?.get(GridKind.COVER) ?: when (entry) {
         is NativeGame -> entry.app.artKey(ArtKind.ICON)
         is GameEntry -> entry.capsuleModel(hostId.orEmpty())
     }
@@ -64,7 +64,7 @@ fun GameCard(
             }
             .clip(RectangleShape)
             .background(OverwatchColors.Card)
-            .clickable(interactionSource = null, indication = null, onClick = onClick),
+            .tileClick(TileItem(entry), onClick),
     ) {
         when (entry) {
             is NativeGame -> PortraitAppArt(entry.app, imageLoader)

@@ -63,9 +63,7 @@ import com.garulf.overwatch.ui.libraryBackground
 import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.footer.BrowseFooterHints
-import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.FooterScreenHints
-import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 const val SIGNED_OUT_GAMES = "Connect Steam to see your games here."
@@ -114,6 +112,14 @@ private fun Games(
     val games = state.games.orEmpty()
     val nativeOnly = state.steam == SteamStatus.NotSetUp && state.host == HostState.NotSetUp &&
         state.counts.getOrDefault(GameFilter.INSTALLED, 0) > 0 && state.total == state.counts[GameFilter.INSTALLED]
+    val tabs = GameFilter.entries.filter {
+        when {
+            it.optional -> it in state.counts
+            it == GameFilter.STREAMS -> !nativeOnly || state.filter == it
+            else -> true
+        }
+    }
+    val compact = tabs.any { it.optional }
     val restorePoint = rememberSaveable(saver = RestorePoint.Saver) { RestorePoint(null) }
     var lastFocusedKey by remember { mutableStateOf<String?>(null) }
     val restoreFocus = remember { FocusRequester() }
@@ -139,11 +145,15 @@ private fun Games(
         focusPastWakePill()
     }
 
-    LaunchedEffect(hasTarget) {
-        if (!hasTarget) return@LaunchedEffect
+    var previousFilter by remember { mutableStateOf(state.filter) }
+    LaunchedEffect(keys, state.filter) {
+        val tabRemoved = previousFilter.optional && previousFilter !in state.counts
+        previousFilter = state.filter
+        if (state.games == null) return@LaunchedEffect
+        val focus = if (hasTarget && !tabRemoved) restoreFocus else pillFocus
         repeat(FOCUS_ATTEMPTS) {
             withFrameNanos {}
-            if (overlayOpenNow || screenHasFocus || restoreFocus.requestFocusIfAttached()) return@LaunchedEffect
+            if (overlayOpenNow || (screenHasFocus && !tabRemoved) || focus.requestFocusIfAttached()) return@LaunchedEffect
         }
     }
 
@@ -157,9 +167,15 @@ private fun Games(
                 .focusGroup(),
         ) {
             LibraryTabs(
-                tabs = if (nativeOnly && state.filter != GameFilter.STREAMS) GameFilter.entries - GameFilter.STREAMS else GameFilter.entries,
+                tabs = tabs,
                 selected = state.filter,
-                label = { it.label },
+                label = {
+                    when {
+                        compact && it == GameFilter.RECENT -> "LAST 2 WEEKS"
+                        compact && it == GameFilter.STREAMS -> "STREAMS"
+                        else -> it.label
+                    }
+                },
                 onSelect = viewModel::setFilter,
                 onOpenMenu = openMenu,
                 count = { state.counts[it] ?: 0 },
@@ -196,6 +212,9 @@ private fun Games(
             if (state.filter == GameFilter.INSTALLED && state.games?.isEmpty() == true) {
                 LibraryNote("No Android games available for this profile.")
             }
+            if (state.filter == GameFilter.ALL && state.total == 0 && GameFilter.HIDDEN in state.counts) {
+                LibraryNote("Choose Hidden to see your hidden games.")
+            }
             TabContent(
                 state = GamesTab(state.filter, games),
                 key = { it.filter },
@@ -229,7 +248,6 @@ private fun Games(
                             },
                             onFocused = { lastFocusedKey = game.key },
                             modifier = Modifier
-                                .footerHints(FooterHint.ok("Open"))
                                 .then(if (active && game.key == target) Modifier.focusRequester(restoreFocus) else Modifier)
                                 .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
                                 .onPreviewKeyEvent { consumeLeft(it, openMenu.takeIf { isFirstColumn(index, grid.columns) }) },

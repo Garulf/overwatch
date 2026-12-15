@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +49,11 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import coil3.compose.rememberAsyncImagePainter
+import com.garulf.overwatch.games.GridKind
+import com.garulf.overwatch.games.ui.LocalArtwork
+import com.garulf.overwatch.shell.Page
+import com.garulf.overwatch.games.ui.TileItem
+import com.garulf.overwatch.games.ui.tileClick
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.profile.Profile
@@ -102,6 +106,8 @@ fun BandCardView(
     modifier: Modifier = Modifier,
 ) {
     RecomposeProbe("card")
+    val game = ((card.target as? BandTarget.Open)?.page as? Page.Game)?.let { TileItem(it.key, card.title) }
+    val header = game?.let { LocalArtwork.current[it.key]?.get(GridKind.HEADER) }
     var focused by remember { mutableStateOf(false) }
     val progress = animateFloatAsState(if (focused) 1f else 0f, tween(FOCUS_MS, easing = FocusEasing), label = "cardFocus")
     val panel = animateColorAsState(
@@ -117,7 +123,7 @@ fun BandCardView(
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .clickable(interactionSource = null, indication = null, onClick = onClick),
+            .tileClick(game, onClick),
     ) {
         Text(
             text = card.dateLabel,
@@ -130,7 +136,7 @@ fun BandCardView(
         Box(Modifier.size(BAND_CARD_WIDTH, ART_HEIGHT).clipToBounds()) {
             when (val art = card.art) {
                 is BandArt.Avatar -> AvatarArt(art.profile, progress)
-                else -> ImageArt(artModel(art), imageLoader, progress)
+                else -> ImageArt(header ?: artModel(art), imageLoader, progress)
             }
             FocusOverlay(card, visible = focused)
         }
