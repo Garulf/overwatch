@@ -22,6 +22,7 @@ import com.garulf.overwatch.power.PowerController
 import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.DeviceVolume
 import com.garulf.overwatch.quick.OWNER_ONLY_MESSAGE
+import com.garulf.overwatch.quick.ACTION_OPEN_QUICK_SETTINGS
 import com.garulf.overwatch.quick.QuickAccessPanel
 import com.garulf.overwatch.quick.QuickSystemActions
 import com.garulf.overwatch.quick.QuickSystemState
@@ -159,6 +160,7 @@ class MainActivity : ComponentActivity() {
         )
         // ShellScreen paints the whole window; the theme background would be one more full-screen fill per frame.
         window.setBackgroundDrawable(null)
+        if (savedInstanceState == null) dispatchIntent(intent)
         lifecycleScope.launch {
             pickerViewModel.afterPick.collect { after ->
                 if (after == AfterPick.ADD_PERSON) {
@@ -597,7 +599,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) viewModel.dispatch(ShellEvent.HomeIntent)
+        dispatchIntent(intent)
+    }
+
+    private fun dispatchIntent(intent: Intent) {
+        val pickerVisible = pickerViewModel.state.value !is PickerState.Hidden
+        shellEventForIntent(intent.action, intent.hasCategory(Intent.CATEGORY_HOME), pickerVisible)
+            ?.let(viewModel::dispatch)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -613,6 +621,12 @@ class MainActivity : ComponentActivity() {
         }
         else -> super.onKeyDown(keyCode, event)
     }
+}
+
+internal fun shellEventForIntent(action: String?, isHome: Boolean, pickerVisible: Boolean): ShellEvent? = when {
+    action == ACTION_OPEN_QUICK_SETTINGS -> ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS).takeUnless { pickerVisible }
+    isHome -> ShellEvent.HomeIntent
+    else -> null
 }
 
 internal fun shellEventFor(keyCode: Int, pickerVisible: Boolean): ShellEvent? = when {
