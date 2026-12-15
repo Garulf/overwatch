@@ -74,9 +74,15 @@ fun <T> ChoiceModal(
     submenus: Map<T, List<ModalRow<T>>> = emptyMap(),
 ) {
     var expanded by remember { mutableStateOf<Choice.Value<T>?>(null) }
+    var returnTo by remember { mutableStateOf<Choice<T>?>(null) }
     val parent = expanded?.let { open -> groups.flatten().find { it.value == open.value } }
         ?.takeIf { !submenus[it.value].isNullOrEmpty() }
-    val closeSubmenu: (() -> Unit)? = parent?.let { { expanded = null } }
+    val closeSubmenu: (() -> Unit)? = parent?.let {
+        {
+            returnTo = expanded
+            expanded = null
+        }
+    }
     var settled by remember { mutableStateOf(false) }
     val settle: (Choice<T>) -> Unit = { choice ->
         if (!settled) {
@@ -124,7 +130,7 @@ fun <T> ChoiceModal(
                 } else {
                     (MENU_MAX_WIDTH_FRACTION + SubmenuOverlap / launcherScreenSize().width) / 2
                 }
-                ChoiceList(groups, width, showCancel = true, expanded = parent) { choice ->
+                ChoiceList(groups, width, showCancel = true, expanded = parent, returnTo = returnTo) { choice ->
                     if (choice is Choice.Value && !submenus[choice.value].isNullOrEmpty()) {
                         expanded = choice
                     } else settle(choice)
@@ -143,6 +149,7 @@ private fun <T> ChoiceList(
     widthFraction: Float,
     showCancel: Boolean,
     expanded: ModalRow<T>? = null,
+    returnTo: Choice<T>? = null,
     onSelect: (Choice<T>) -> Unit,
 ) {
     val shown = groups.filter { it.isNotEmpty() }.map { group -> group.map { Choice.Value(it.value) to it } }
@@ -157,7 +164,7 @@ private fun <T> ChoiceList(
     LaunchedEffect(choices, active) {
         if (!active) return@LaunchedEffect
         withFrameNanos {}
-        val initial = focusedChoice?.takeIf { it in choices }
+        val initial = (returnTo ?: focusedChoice)?.takeIf { it in choices }
             ?: rows.firstOrNull { it.second?.let { row -> row.checked || row.current } == true }?.first
             ?: choices.first()
         requesters[initial]?.requestFocusIfAttached()
