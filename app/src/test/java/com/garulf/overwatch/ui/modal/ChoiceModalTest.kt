@@ -130,15 +130,16 @@ class ChoiceModalTest {
         assertEquals(1, dismissed)
     }
 
-    private fun renderOptions() {
+    private fun renderOptions(showExtraRow: () -> Boolean = { false }) {
         compose.setContent {
             ChoiceModal(
                 title = "Game",
                 groups = listOf(
-                    listOf(
-                        ModalRow("play", "Play", style = MenuActionStyle.PLAY),
-                        ModalRow("manage", "Manage", style = MenuActionStyle.SUBMENU),
-                    ),
+                    buildList {
+                        add(ModalRow("play", "Play", style = MenuActionStyle.PLAY))
+                        add(ModalRow("manage", "Manage", style = MenuActionStyle.SUBMENU))
+                        if (showExtraRow()) add(ModalRow("props", "Properties"))
+                    },
                 ),
                 submenus = mapOf(
                     "manage" to listOf(ModalRow("art", "Change artwork"), ModalRow("hide", "Hide this game")),
@@ -181,6 +182,20 @@ class ChoiceModalTest {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         assertEquals(1, dismissed)
         assertTrue(chosen.isEmpty())
+    }
+
+    @Test
+    fun updatingTheMenuAfterReturningKeepsTheNewFocus() {
+        val showProperties = mutableStateOf(false)
+        renderOptions { showProperties.value }
+        press(Key.DirectionRight)
+        press(Key.DirectionLeft)
+        compose.onNodeWithText("Manage").assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithText("Play").assertIsFocused()
+        showProperties.value = true
+        compose.onNodeWithText("Properties").assertExists()
+        compose.onNodeWithText("Play").assertIsFocused()
     }
 
     @Test

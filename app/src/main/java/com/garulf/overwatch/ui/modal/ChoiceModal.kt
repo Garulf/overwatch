@@ -153,14 +153,22 @@ private fun <T> ChoiceList(
     val choices = rows.map { it.first }
     val requesters = remember { mutableMapOf<Choice<T>, FocusRequester>() }
     var focusedChoice by remember { mutableStateOf<Choice<T>?>(null) }
+    var opener by remember { mutableStateOf<Choice<T>?>(null) }
     val active = expanded == null
-    LaunchedEffect(choices, active) {
-        if (!active) return@LaunchedEffect
-        withFrameNanos {}
-        val initial = focusedChoice?.takeIf { it in choices }
+    LaunchedEffect(choices, expanded) {
+        if (expanded != null) {
+            opener = Choice.Value(expanded.value)
+            return@LaunchedEffect
+        }
+        val initial = opener?.takeIf { it in choices }
+            ?: focusedChoice?.takeIf { it in choices }
             ?: rows.firstOrNull { it.second?.let { row -> row.checked || row.current } == true }?.first
             ?: choices.first()
-        requesters[initial]?.requestFocusIfAttached()
+        opener = null
+        repeat(3) {
+            withFrameNanos {}
+            if (requesters[initial]?.requestFocusIfAttached() == true) return@LaunchedEffect
+        }
     }
 
     val shade = if (active) Modifier else Modifier.clearAndSetSemantics {}.drawWithContent {
