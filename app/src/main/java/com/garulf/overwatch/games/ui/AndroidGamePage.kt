@@ -17,7 +17,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.apps.ArtKind
+import com.garulf.overwatch.games.GridKind
 import com.garulf.overwatch.games.NativeGame
+import com.garulf.overwatch.games.gridArt
 import com.garulf.overwatch.games.play.GAME_CHOICES_TITLE
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.ui.InfoItem
@@ -74,12 +76,14 @@ fun AndroidGamePage(
     }
 }
 
-/** The app's TV banner stands in for a logo; apps without one show their name. */
+/** SteamGridDB's hero and logo when it has them; otherwise the app's banner stands in for the logo, then its name. */
 @Composable
 private fun AndroidGameHero(game: NativeGame, imageLoader: ImageLoader, modifier: Modifier) {
+    val banner = game.app.artKey(ArtKind.BANNER)
     PageHero(
-        art = null,
-        logo = game.app.artKey(ArtKind.BANNER),
+        art = game.gridArt(GridKind.HERO),
+        logo = game.gridArt(GridKind.LOGO),
+        fallbackLogo = banner,
         title = game.title,
         kicker = null,
         imageLoader = imageLoader,
