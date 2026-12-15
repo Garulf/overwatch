@@ -70,6 +70,20 @@ class SoundInstallerTest {
     }
 
     @Test
+    fun installsNavigationSoundsFromSteamsPrefixedZip() = runTest {
+        val steamPackage = ByteArray(20) { it.toByte() } + fullPackage
+        serve("/cdn/pinned.zip", steamPackage)
+        val installer = installer(sha256(steamPackage))
+
+        installer.install()
+
+        assertTrue(installer.installed())
+        for (sound in listOf(UiSound.BASIC_NAV, UiSound.FAILED_NAV)) {
+            assertArrayEquals(wav(sound), installer.file(sound).readBytes())
+        }
+    }
+
+    @Test
     fun refusesAPackageWhoseHashDoesNotMatch() = runTest {
         serve("/cdn/pinned.zip", fullPackage)
 
