@@ -18,6 +18,8 @@ import okhttp3.Request
 
 private const val SOUND_PACKAGE = "steamui_websrc_sounds_all"
 private const val SOUNDS_IN_PACKAGE = "steamui/sounds/"
+private const val STEAM_HEADER_BYTES = 20
+private val ZIP_LOCAL_HEADER = byteArrayOf(0x50, 0x4b, 0x03, 0x04)
 private val FIRST_RETRY = 30.seconds
 private val LONGEST_RETRY = 60.minutes
 
@@ -89,6 +91,17 @@ class SoundInstaller(
         return this
     }
 
+    private fun ByteArray.openZip(): ZipInputStream {
+        // Valve's checksum covers the prefix, but ZipInputStream needs the first local file header.
+        fun startsAt(offset: Int) = ZIP_LOCAL_HEADER.indices.all { getOrNull(offset + it) == ZIP_LOCAL_HEADER[it] }
+        val start = when {
+            startsAt(0) -> 0
+            startsAt(STEAM_HEADER_BYTES) -> STEAM_HEADER_BYTES
+            else -> throw IOException("No ZIP header in the Steam sound package")
+        }
+        return ZipInputStream(inputStream(start, size - start))
+    }
+
     private fun extract(archive: ByteArray) {
         val wanted = UiSound.entries.associateBy { "$SOUNDS_IN_PACKAGE${it.file}.wav" }
         val staging = File(dir.parentFile, "${dir.name}.partial").apply {
@@ -96,7 +109,7 @@ class SoundInstaller(
             mkdirs()
         }
         try {
-            ZipInputStream(archive.inputStream()).use { zip ->
+            archive.openZip().use { zip ->
                 generateSequence { zip.nextEntry }.forEach { entry ->
                     val sound = wanted[entry.name] ?: return@forEach
                     File(staging, file(sound).name).outputStream().use { zip.copyTo(it) }

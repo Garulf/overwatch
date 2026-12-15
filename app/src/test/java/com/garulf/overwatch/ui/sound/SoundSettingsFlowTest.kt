@@ -11,6 +11,20 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SoundSettingsFlowTest {
     @Test
+    fun firstMoveUsesSettingsReceivedBeforeAnyKeyPress() = runTest(UnconfinedTestDispatcher()) {
+        val stored = MutableSharedFlow<SoundSettings>()
+        val frames = ManualFrames()
+        val played = mutableListOf<UiSound>()
+        val sounds = UiSounds({ played += it }, stored, backgroundScope, frames::schedule)
+
+        stored.emit(SoundSettings(uiSounds = true, navigationSounds = true))
+        sounds.navigated(moved = true, repeat = false, atMs = 0)
+        frames.pass()
+
+        assertEquals(listOf(UiSound.BASIC_NAV), played)
+    }
+
+    @Test
     fun soundsStaySilentUntilTheStoredSettingsAreRead() = runTest(UnconfinedTestDispatcher()) {
         val stored = MutableSharedFlow<SoundSettings>()
         val current = stored.readSoundSettings(backgroundScope)
