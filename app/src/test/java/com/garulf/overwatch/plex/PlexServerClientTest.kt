@@ -70,8 +70,8 @@ class PlexServerClientTest {
         val sessions = client.sessions()
         assertEquals(
             listOf(
-                PlexSession(1002, "Test Show", 1, 2, 600_000, 1_800_000, "Test TV", false, "/library/metadata/77/art/1"),
-                PlexSession(1001, "Test Movie", null, null, 300_000, 7_200_000, "Living Room", true, null),
+                PlexSession(1002, "Test Show", 1, 2, 600_000, 1_800_000, "Test TV", false, "/library/metadata/77/art/1", ratingKey = "501"),
+                PlexSession(1001, "Test Movie", null, null, 300_000, 7_200_000, "Living Room", true, null, ratingKey = "502"),
             ),
             sessions,
         )

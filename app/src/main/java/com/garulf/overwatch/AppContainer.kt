@@ -170,6 +170,7 @@ import com.garulf.overwatch.youtube.YouTubeSubscriptionsWorker
 import com.garulf.overwatch.youtube.api.YouTubeDataClient
 import com.garulf.overwatch.youtube.oauth.GoogleDeviceAuth
 import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
+import com.garulf.overwatch.youtube.oauth.YouTubeAccount
 import com.garulf.overwatch.youtube.oauth.YouTubeAuth
 import com.garulf.overwatch.youtube.oauth.YouTubeSignIn
 import com.garulf.overwatch.youtube.play.AndroidVideoStarter
@@ -187,6 +188,12 @@ import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import com.garulf.overwatch.settings.DeviceIdentity
 import com.garulf.overwatch.settings.SecretStore
+import com.garulf.overwatch.settings.SecretKeys
+import com.garulf.overwatch.settings.SettingsKeys
+import com.garulf.overwatch.sync.PairedTvs
+import com.garulf.overwatch.sync.ProtectedFile
+import com.garulf.overwatch.sync.ProtectedPreferences
+import com.garulf.overwatch.sync.data.SyncData
 import com.garulf.overwatch.settings.SettingsStore
 import com.garulf.overwatch.settings.defaultUnitFor
 import com.garulf.overwatch.settings.resetOnCorruption
@@ -327,12 +334,33 @@ class AppContainer(val context: Context) {
         return mapOf("X-Plex-Client-Identifier" to clientId, "X-Plex-Product" to "Overwatch")
     }
 
+    private val profilePrefs = ProtectedPreferences(context.settingsDataStore, listOf(SettingsKeys.PROFILES_JSON))
+    private val secretPrefs = ProtectedPreferences(context.secretsDataStore, SecretKeys.all)
     val settingsStore = SettingsStore(
-        dataStore = context.settingsDataStore,
+        dataStore = profilePrefs,
         defaultUnit = defaultUnitFor(Locale.getDefault()),
     )
 
-    val secretStore = SecretStore(context.secretsDataStore)
+    val secretStore = SecretStore(secretPrefs)
+    private val syncPrefs by lazy { context.getSharedPreferences("paired_tv_state", Context.MODE_PRIVATE) }
+    internal fun hasUsedPeerSync() = syncPrefs.getBoolean("used", false)
+
+    internal suspend fun markPeerSyncUsed() {
+        if (!hasUsedPeerSync()) {
+            profilePrefs.updateData { it }
+            secretPrefs.updateData { it }
+            check(syncPrefs.edit().putBoolean("used", true).commit())
+        }
+    }
+
+    internal val syncData: SyncData by lazy {
+        SyncData(
+            settingsStore, secretStore, database.appPrefDao(), playDefaults,
+            ProtectedFile(context, "sync-revisions"), plexTv, googleAuth, youtubeData,
+        )
+    }
+
+    internal val pairedTvs: PairedTvs by lazy { PairedTvs(this) }
 
     val managedUsers by lazy { ManagedUsers(context) }
 
@@ -368,6 +396,7 @@ class AppContainer(val context: Context) {
             active = profileSession.active,
             managedPicker = if (managedUsers.secondary) ManagedPickerClient(context) else null,
             acceptedSelections = profileSession.acceptedSelections,
+            confirmCurrent = profileSession::confirmCurrent,
             pins = pinGate,
             switchTo = profileRepository::switchTo,
             switchAndroidUser = { managedUsers.switchIfLinked(it, profileSession) },
@@ -388,6 +417,7 @@ class AppContainer(val context: Context) {
         },
         clock = lockClock,
         compute = Dispatchers.Default,
+        rehash = { id, previous, hash -> syncData.rehashPin(id, previous, hash) },
     )
 
     val profileRepository by lazy {
@@ -649,6 +679,7 @@ class AppContainer(val context: Context) {
             client = secretStore.youtubeClient,
             accounts = secretStore.youtubeAccounts,
             updateAccounts = secretStore::updateYouTubeAccounts,
+            keepSharedGrant = ::hasUsedPeerSync,
             clock = System::currentTimeMillis,
         )
     }
@@ -689,7 +720,9 @@ class AppContainer(val context: Context) {
             secrets = secretStore,
             session = profileSession,
             pruneYouTube = youtubeRepository::pruneUnlisted,
-            revokeYouTube = { token -> launchYouTubeAction("revoke a YouTube sign-in") { youtubeAuth.revoke(token) } },
+            revokeYouTube = { token ->
+                if (!hasUsedPeerSync()) launchYouTubeAction("revoke a YouTube sign-in") { youtubeAuth.revoke(token) }
+            },
         )
     }
 
@@ -881,7 +914,33 @@ class AppContainer(val context: Context) {
     suspend fun syncYouTubeNow(profile: ProfileId): SyncResult = youtubeSubscriptionSync.sync(profile)
 
     fun signOutOfYouTube(profile: ProfileId) {
-        launchYouTubeAction("sign out of YouTube") { youtubeSubscriptionSync.signOut(profile) }
+        launchYouTubeAction("sign out of YouTube") {
+            if (hasUsedPeerSync()) {
+                syncData.signOutYouTube(profile.value, false)
+                youtubeAuth.invalidate(profile)
+            } else {
+                youtubeSubscriptionSync.signOut(profile)
+            }
+        }
+    }
+
+    internal suspend fun signOutYouTubeEverywhere(profile: ProfileId, expected: YouTubeAccount): String {
+        val token = syncData.signOutYouTube(profile.value, true, expected)
+            ?: return "Account changed. Check the current sign-in and try again."
+        youtubeAuth.invalidate(profile)
+        val lan = pairedTvs.lan.state.value
+        val offline = lan.peers.filter { it.id !in lan.connected && profile.value in pairedTvs.state.value.links[it.id]?.plan?.links.orEmpty() }
+        val pending = if (offline.isEmpty()) "Linked TVs will update on reconnect."
+            else "Waiting for " + offline.joinToString { it.name } + "."
+        try {
+            if (!googleAuth.revokeSharedGrant(token)) {
+                return "Removed here. Google no longer recognizes this sign-in. $pending"
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            return "Removed here. $pending Couldn't confirm revocation with Google."
+        }
+        return "Revoked with Google. $pending"
     }
 
     private fun launchYouTubeAction(what: String, action: suspend () -> Unit) {
@@ -916,6 +975,12 @@ class AppContainer(val context: Context) {
             scheduleWorkers()
         }
         updateTriggers.start()
+        pairedTvs.start()
+        applicationScope.launch(Dispatchers.Main) {
+            pairedTvs.media.messages.collect { message ->
+                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     internal fun scheduleWorkers() = scheduleEach(

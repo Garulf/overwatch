@@ -52,6 +52,8 @@ private val clientIdPattern = Regex("^[0-9]+-[0-9a-z]+\\.apps\\.googleuserconten
 private val clientSecretPattern = Regex("^[A-Za-z0-9_-]{10,100}$")
 private val schemePrefix = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://")
 
+class PeerSignOut(val devices: List<String>, val everywhere: (YouTubeAccount) -> Unit)
+
 data class YouTubeAccountActions(
     val clientSet: Flow<Boolean>,
     val saveClient: (String, String) -> String?,
@@ -63,6 +65,7 @@ data class YouTubeAccountActions(
     val cancel: () -> Unit,
     val syncNow: suspend () -> SyncResult,
     val signOut: () -> Unit,
+    val peerSignOut: () -> PeerSignOut? = { null },
 ) {
     companion object {
         val Unavailable = YouTubeAccountActions(
@@ -104,6 +107,15 @@ internal fun syncResultMessage(result: SyncResult): String = when (result) {
     SyncResult.NotSignedIn -> NOT_SIGNED_IN
     SyncResult.NoClient -> YOUTUBE_NO_CLIENT
     SyncResult.ClientRejected -> YOUTUBE_CLIENT_REJECTED
+}
+
+private enum class Removal { LOCAL, EVERYWHERE }
+
+private fun signOutPrompt(account: YouTubeAccount, peers: PeerSignOut): String {
+    val name = account.accountTitle?.takeIf { it.isNotBlank() } ?: "this account"
+    val devices = peers.devices.joinToString().ifBlank { "other TVs sharing this sign-in" }
+    return "Remove $name from Overwatch on this TV and $devices? Offline TVs update when they reconnect. " +
+        "Google may revoke access for other apps using the same Google Cloud project."
 }
 
 private enum class ClientStep { ID, SECRET }
@@ -214,7 +226,8 @@ private fun AccountRows(
     val state by actions.signIn.collectAsState()
     val scope = rememberCoroutineScope()
     var panelOpen by remember { mutableStateOf(false) }
-    var confirmingSignOut by remember { mutableStateOf(false) }
+    val peers = actions.peerSignOut()
+    var removal by remember(account, peers != null) { mutableStateOf<Removal?>(null) }
     var syncMessage by remember { mutableStateOf<String?>(null) }
     val cancel by rememberUpdatedState(actions.cancel)
     val closePanel = {
@@ -272,27 +285,58 @@ private fun AccountRows(
         )
         syncMessage?.let { InfoRow(it) }
     }
-    val forgetOnly = account == null
-    if (!forgetOnly || syncedCount > 0) {
+    val localAction = when {
+        account == null -> "Forget synced channels"
+        peers != null -> "Remove from this TV"
+        else -> "Sign out of Google"
+    }
+    if (account != null || syncedCount > 0) {
         SettingRow(
-            title = if (forgetOnly) "Forget synced channels" else "Sign out of Google",
+            title = localAction,
             modifier = if (clientSet) Modifier else rowModifier,
-            onClick = { confirmingSignOut = true },
+            onClick = { removal = Removal.LOCAL },
         )
     }
-    if (confirmingSignOut) {
-        ConfirmDialog(
-            title = if (forgetOnly) "Forget synced channels?" else "Sign out of Google?",
-            prompt = if (forgetOnly) FORGET_PROMPT else SIGN_OUT_PROMPT,
-            confirmLabel = if (forgetOnly) "Forget" else "Sign out",
-            onConfirm = {
-                confirmingSignOut = false
-                syncMessage = null
-                actions.signOut()
-                onClosed()
+    if (peers != null && signedIn) {
+        SettingRow(title = "Sign out everywhere", onClick = { removal = Removal.EVERYWHERE })
+    }
+    val close = {
+        removal = null
+        syncMessage = null
+        onClosed()
+    }
+    when (removal) {
+        Removal.LOCAL -> ConfirmDialog(
+            title = "$localAction?",
+            prompt = when {
+                account == null -> FORGET_PROMPT
+                peers != null -> "This TV forgets the sign-in and synced channels. Other TVs stay signed in. Channels added by hand stay."
+                else -> SIGN_OUT_PROMPT
             },
-            onCancel = { confirmingSignOut = false },
+            confirmLabel = when {
+                account == null -> "Forget"
+                peers != null -> "Remove"
+                else -> "Sign out"
+            },
+            onConfirm = {
+                close()
+                actions.signOut()
+            },
+            onCancel = { removal = null },
         )
+        Removal.EVERYWHERE -> if (peers != null && account != null && signedIn) {
+            ConfirmDialog(
+                title = "Sign out everywhere?",
+                prompt = signOutPrompt(account, peers),
+                confirmLabel = "Sign out",
+                onConfirm = {
+                    close()
+                    peers.everywhere(account)
+                },
+                onCancel = { removal = null },
+            )
+        }
+        null -> Unit
     }
 }
 

@@ -55,6 +55,7 @@ class PickerViewModel(
     private val managedPicker: ManagedPicker? = null,
     acceptedSelections: Flow<ProfileId> = emptyFlow(),
     private val switchAndroidUser: suspend (ProfileId) -> Boolean = { false },
+    private val confirmCurrent: suspend (ProfileId) -> Unit = {},
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<PickerState>(PickerState.Hidden)
     val state: StateFlow<PickerState> = mutableState
@@ -127,6 +128,7 @@ class PickerViewModel(
         val choosing = mutableState.value as? PickerState.Choosing ?: return
         val profile = profiles.value.firstOrNull { it.id == id } ?: return
         if (choosing.dismissible && id == active.value) {
+            if (managedPicker == null && !profile.hasPin) viewModelScope.launch { confirmCurrent(id) }
             mutableState.value = PickerState.Hidden
             return
         }
@@ -243,6 +245,7 @@ class PickerViewModel(
 
     private fun proceed(target: ProfileId, then: AfterPick) {
         if (target == active.value) {
+            if (managedPicker == null) viewModelScope.launch { confirmCurrent(target) }
             finish(then)
             return
         }

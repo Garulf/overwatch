@@ -62,7 +62,30 @@ class ProfileSession(
         .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, null)
 
+    private val wakeChecked = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private val unlocked = combine(preferences, wakeChecked) { prefs, ready ->
+        prefs.takeIf {
+            ready && prefs[SessionKeys.PICKER_OWED] != true && prefs[SessionKeys.SCREEN_OFF_AT] == null
+        }
+    }
+    internal val confirmed = combine(unlocked, profiles) { prefs, people ->
+        val target = prefs?.get(SessionKeys.ACTIVE_PROFILE_ID)
+        people.singleOrNull { it.id.value == target }?.id
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    internal val managedReady = unlocked.map { it?.get(SessionKeys.BOOT_COUNT) != null }
+        .stateIn(scope, SharingStarted.Eagerly, false)
+
     suspend fun current(): ProfileId = active.filterNotNull().first()
+
+    internal suspend fun confirmCurrent(id: ProfileId) {
+        if (active.value != id) return
+        dataStore.edit {
+            if (it[SessionKeys.ACTIVE_PROFILE_ID] == null && it[SessionKeys.SCREEN_OFF_AT] == null) {
+                it[SessionKeys.ACTIVE_PROFILE_ID] = id.value
+            }
+        }
+    }
 
     suspend fun setActive(id: ProfileId) {
         dataStore.edit { it[SessionKeys.ACTIVE_PROFILE_ID] = id.value }
@@ -75,6 +98,7 @@ class ProfileSession(
     }
 
     suspend fun forget(id: ProfileId) {
+        if (active.value == id) wakeChecked.value = false
         dataStore.edit { prefs ->
             prefs.writeFailure(id, null)
             if (prefs[SessionKeys.ACTIVE_PROFILE_ID] == id.value) prefs[SessionKeys.ACTIVE_PROFILE_ID] = OWNER_PROFILE.value
@@ -82,6 +106,7 @@ class ProfileSession(
     }
 
     suspend fun markScreenOff(at: Long) {
+        wakeChecked.value = false
         dataStore.edit { if (it[SessionKeys.SCREEN_OFF_AT] == null) it[SessionKeys.SCREEN_OFF_AT] = at }
     }
 
@@ -105,6 +130,7 @@ class ProfileSession(
             it[SessionKeys.BOOT_COUNT] = bootCount
             if (show) it[SessionKeys.PICKER_OWED] = true
         }
+        wakeChecked.value = true
         return show
     }
 
@@ -117,6 +143,7 @@ class ProfileSession(
             it.remove(SessionKeys.PICKER_OWED)
             it.remove(SessionKeys.SCREEN_OFF_AT)
         }
+        wakeChecked.value = true
         accepted.emit(id)
     }
 

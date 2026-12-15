@@ -78,11 +78,16 @@ class YouTubeAccountPaneTest {
         account = accountActions,
     )
 
-    private fun render() {
+    private fun render(paired: Boolean = false) {
+        val shown = if (!paired) actions else actions.copy(
+            account = accountActions.copy(peerSignOut = {
+                PeerSignOut(listOf("Another TV")) { expected -> events += "everywhere ${expected.accountTitle}" }
+            }),
+        )
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
-        compose.setContent { OverwatchTheme { Column { YouTubeIntegration(actions) } } }
+        compose.setContent { OverwatchTheme { Column { YouTubeIntegration(shown) } } }
         compose.onNodeWithText("YouTube").performClick()
         compose.waitForIdle()
     }
@@ -178,5 +183,43 @@ class YouTubeAccountPaneTest {
         render()
         compose.onNodeWithText("Forget synced channels").assertDoesNotExist()
         compose.onNodeWithText("Sign out of Google").assertDoesNotExist()
+    }
+
+    @Test
+    fun sharedAccountCanBeRemovedLocallyWithoutGlobalRevocation() {
+        clientSet.value = true
+        account.value = YouTubeAccount("t", "Test Channel", 0)
+        render(paired = true)
+        compose.onNodeWithText("Sign out of Google").assertDoesNotExist()
+        click("Remove from this TV")
+        click("Remove")
+        assertEquals(listOf("signOut"), events)
+    }
+
+    @Test
+    fun signingOutEverywhereNamesTheAccountAndLinkedDevicesAndRequiresConfirmation() {
+        clientSet.value = true
+        account.value = YouTubeAccount("t", "Test Channel", 0)
+        render(paired = true)
+        click("Sign out everywhere")
+        compose.onNodeWithText("Test Channel from Overwatch on this TV and Another TV", substring = true).assertExists()
+        compose.onNodeWithText("Google may revoke access", substring = true).assertExists()
+        click("Cancel")
+        assertEquals(emptyList<String>(), events)
+        click("Sign out everywhere")
+        click("Sign out")
+        assertEquals(listOf("everywhere Test Channel"), events)
+    }
+
+    @Test
+    fun accountReplacementInvalidatesOpenSignOutConfirmation() {
+        clientSet.value = true
+        account.value = YouTubeAccount("t", "Test Channel", 0)
+        render(paired = true)
+        click("Sign out everywhere")
+        account.value = YouTubeAccount("replacement", "Other Channel", 10)
+        compose.waitForIdle()
+        compose.onNodeWithText("Sign out everywhere?").assertDoesNotExist()
+        assertEquals(emptyList<String>(), events)
     }
 }

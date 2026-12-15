@@ -105,8 +105,11 @@ fun ProfilePicker(
     onBack: () -> Unit,
     canAdd: Boolean = true,
     needsPin: (Profile) -> Boolean = { it.hasPin },
+    activeRooms: Map<ProfileId, List<String>> = emptyMap(),
 ) {
     BackHandler(enabled = state !is PickerState.Hidden) { onBack() }
+    var focusedId by remember { mutableStateOf<ProfileId?>(null) }
+    val focusedRooms = activeRooms[focusedId].orEmpty()
     val entering = state as? PickerState.EnteringPin
     val initial = initialFocusId(state, profiles, active)
     val focusTargets = remember { mutableMapOf<ProfileId, FocusRequester>() }
@@ -147,6 +150,13 @@ fun ProfilePicker(
                     buildAnnotatedString {
                         when {
                             hint != null -> append(hint)
+                            state is PickerState.Choosing && focusedRooms.isNotEmpty() -> {
+                                append("Active on ")
+                                val names = focusedRooms.joinToString(", ")
+                                val label = if (names.length <= 64 || focusedRooms.size == 1) names
+                                    else focusedRooms.first() + " +" + (focusedRooms.size - 1)
+                                withStyle(SpanStyle(color = Color.White)) { append(label) }
+                            }
                             current != null -> {
                                 append("Signed in as ")
                                 withStyle(SpanStyle(color = Color.White)) { append(current.name) }
@@ -170,6 +180,10 @@ fun ProfilePicker(
                                 profile = profile,
                                 locked = needsPin(profile),
                                 signedIn = profile.id == active,
+                                rooms = activeRooms[profile.id].orEmpty(),
+                                onFocus = { focused ->
+                                    if (focused) focusedId = profile.id else if (focusedId == profile.id) focusedId = null
+                                },
                                 selectable = entering == null,
                                 requester = requester,
                             ) { onPick(profile.id) }
@@ -218,6 +232,8 @@ private fun ProfileTile(
     profile: Profile,
     locked: Boolean,
     signedIn: Boolean,
+    rooms: List<String>,
+    onFocus: (Boolean) -> Unit,
     selectable: Boolean,
     requester: FocusRequester,
     onClick: () -> Unit,
@@ -228,10 +244,19 @@ private fun ProfileTile(
         modifier = Modifier
             .width(AVATAR_SIZE)
             .testTag(profileTag(profile.id))
-            .semantics { if (signedIn) stateDescription = "Signed in" }
+            .semantics {
+                val descriptions = listOfNotNull(
+                    "Signed in".takeIf { signedIn },
+                    rooms.takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = "Active on "),
+                )
+                if (descriptions.isNotEmpty()) stateDescription = descriptions.joinToString(". ")
+            }
             .focusProperties { canFocus = selectable }
             .focusRequester(requester)
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged {
+                focused = it.isFocused
+                onFocus(focused)
+            }
             .clickable(interactionSource = null, indication = null, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -245,6 +270,16 @@ private fun ProfileTile(
             contentAlignment = Alignment.Center,
         ) {
             AvatarTile(profile, AVATAR_SIZE - BORDER * 2, shape = RectangleShape)
+            if (rooms.isNotEmpty()) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(4.dp).size(19.dp)
+                        .background(OverwatchColors.PersonaOnline, CircleShape)
+                        .testTag("profile-active:" + profile.id.value),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(tvIcon, contentDescription = null, modifier = Modifier.size(13.dp))
+                }
+            }
             if (locked) LockBadge(Modifier.align(Alignment.BottomEnd).padding(4.dp))
         }
         Spacer(Modifier.height(NAME_GAP))
@@ -286,6 +321,12 @@ private fun LockBadge(modifier: Modifier) {
         Image(lockIcon, contentDescription = null, modifier = Modifier.size(10.dp))
     }
 }
+
+private val tvIcon: ImageVector = ImageVector.Builder(
+    defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+).apply {
+    stroke("M3 4h18v13H3zM8 21h8", OverwatchColors.Deep, width = 2.3f)
+}.build()
 
 private val lockIcon: ImageVector = ImageVector.Builder(
     defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,

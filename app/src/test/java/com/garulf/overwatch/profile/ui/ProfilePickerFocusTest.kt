@@ -96,6 +96,29 @@ class ProfilePickerFocusTest {
     }
 
     @Test
+    fun activeBadgeLeavesPinAndFocusAloneAndShowsRoomOnlyOnFocus() {
+        touchModeOff()
+        val rooms = androidx.compose.runtime.mutableStateOf(mapOf(person.id to listOf("Bedroom")))
+        compose.setContent {
+            OverwatchTheme {
+                ProfilePicker(choosing, listOf(owner, person), owner.id, {}, {}, {}, {}, {}, activeRooms = rooms.value)
+            }
+        }
+        compose.onNodeWithTag("profile-active:p00000001", useUnmergedTree = true).assertExists()
+        compose.onAllNodesWithContentDescription("PIN", useUnmergedTree = true).assertCountEquals(1)
+        compose.onNodeWithText("Signed in as Owner").assertExists()
+        press(Key.DirectionRight)
+        compose.onNodeWithText("Active on Bedroom").assertExists()
+        press(Key.DirectionLeft)
+        compose.onNodeWithText("Signed in as Owner").assertExists()
+        press(Key.DirectionRight)
+        compose.runOnIdle { rooms.value = emptyMap() }
+        compose.onNodeWithTag(profileTag(person.id)).assertIsFocused()
+        compose.onNodeWithText("Signed in as Owner").assertExists()
+        compose.onNodeWithTag("profile-active:p00000001", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun missingActiveProfileDoesNotLabelFocusedPersonAsSignedIn() {
         renderPicker(listOf(owner, person), active = kid.id)
         compose.onNodeWithText("Signed in as", substring = true).assertDoesNotExist()

@@ -21,6 +21,7 @@ import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.shelf.MediaShelfEntry
+import com.garulf.overwatch.shelf.ResumeShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.shelf.VideoShelfEntry
@@ -38,6 +39,7 @@ import com.garulf.overwatch.shelf.buildRecentShelf
 import com.garulf.overwatch.shelf.formatGameStat
 import com.garulf.overwatch.shelf.formatLastOpened
 import com.garulf.overwatch.shelf.gameShelfEntries
+import com.garulf.overwatch.sync.media.ResumeCard
 import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
 import com.garulf.overwatch.ui.TransientMessage
 import com.garulf.overwatch.weather.WeatherState
@@ -75,6 +77,7 @@ data class HomeUiState(
     val weather: WeatherState,
     val lowEffects: Boolean,
     val message: String?,
+    val visibleApps: List<ShelfEntry> = emptyList(),
 )
 
 /** How long the shelf holds for the first games list and first uploads list, so a recent item is in the first shelf and selection does not shift. */
@@ -146,14 +149,18 @@ class HomeViewModel(
         val videos: List<YouTubeVideo>?,
     )
 
-    private fun buildShelf(inputs: ShelfInputs): List<ShelfItem>? = inputs.apps?.let {
+    private class Shelf(val items: List<ShelfItem>, val visibleApps: List<ShelfEntry>)
+
+    private fun buildShelf(inputs: ShelfInputs): Shelf? = inputs.apps?.let {
         val at = now()
-        mixShelf(
-            buildRecentShelf(it, inputs.stats, inputs.prefs, limit = Int.MAX_VALUE),
+        val visible = buildRecentShelf(it, inputs.stats, inputs.prefs, limit = Int.MAX_VALUE)
+        val items = mixShelf(
+            visible,
             mediaShelfEntries(inputs.continueItems, inputs.stats, at) +
                 gameShelfEntries(inputs.games.orEmpty(), inputs.stats, at) +
                 videoShelfEntries(inputs.videos.orEmpty(), inputs.stats, at),
         )
+        Shelf(items, visible)
     }
 
     private val sharedGames: Flow<List<GameEntry>?> = games.untilFirstOrTimeout()
@@ -162,7 +169,7 @@ class HomeViewModel(
     private val sharedVideos: Flow<List<YouTubeVideo>?> = videos.untilFirstOrTimeout()
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), replay = 1)
 
-    private val shelf: Flow<List<ShelfItem>?> =
+    private val shelf: Flow<Shelf?> =
         combine(
             apps,
             launchStats,
@@ -178,7 +185,9 @@ class HomeViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), null)
 
     val state: StateFlow<HomeUiState> =
-        combine(shelf, weather, lowEffects, message.text, ::HomeUiState)
+        combine(shelf, weather, lowEffects, message.text) { recent, forecast, effects, notice ->
+            HomeUiState(recent?.items, forecast, effects, notice, recent?.visibleApps.orEmpty())
+        }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
@@ -237,8 +246,9 @@ class HomeViewModel(
         }
     }
 
-    fun open(item: ShelfItem, onStarted: () -> Unit = {}) {
+    internal fun open(item: ShelfItem, resumeHere: (ResumeCard) -> Unit = {}, onStarted: () -> Unit = {}) {
         when (item) {
+            is ResumeShelfEntry -> resumeHere(item.card)
             is ShelfEntry -> launch(item.app, onStarted)
             is MediaShelfEntry -> openPage(Page.Details(item.item.ratingKey))
             is GameShelfEntry -> openPage(Page.Game(item.entry.key))
@@ -303,6 +313,7 @@ class HomeViewModel(
     }
 
     fun statLine(item: ShelfItem, now: Instant): String = when (item) {
+        is ResumeShelfEntry -> "${item.card.app} · ${item.card.detail}"
         is ShelfEntry -> formatLastOpened(item.lastLaunchedAt?.let(Instant::ofEpochMilli), now, zone())
         is MediaShelfEntry -> formatMediaStat(item.item, item.tag)
         is GameShelfEntry -> formatGameStat(item.entry, item.lastUsedAt, now, zone())

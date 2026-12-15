@@ -122,6 +122,7 @@ class RecentShelfTest {
         val shelf = buildRecentShelf(all, stats, prefs, limit = Int.MAX_VALUE)
         return mixShelf(shelf, mediaShelfEntries(media, stats, now) + gameShelfEntries(games, stats, now) + videoShelfEntries(videos, stats, now), limit).map {
             when (it) {
+                is ResumeShelfEntry -> it.card.title
                 is ShelfEntry -> it.app.label
                 is MediaShelfEntry -> "m" + it.item.ratingKey
                 is GameShelfEntry -> "g" + it.entry.key.substringAfter(':')

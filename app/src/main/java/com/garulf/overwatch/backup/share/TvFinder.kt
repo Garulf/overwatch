@@ -34,7 +34,7 @@ private sealed interface Discovery {
     data class Lost(val serviceName: String) : Discovery
 }
 
-class NsdTvFinder(context: Context) : TvFinder {
+class NsdTvFinder(context: Context, private val type: String = SHARE_SERVICE_TYPE) : TvFinder {
     private val manager = context.getSystemService(NsdManager::class.java)
 
     override fun find(ownId: String): Flow<List<FoundTv>> = callbackFlow {
@@ -54,7 +54,7 @@ class NsdTvFinder(context: Context) : TvFinder {
         }
         control.begin(listener)
         try {
-            manager.discoverServices(SHARE_SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+            manager.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
         } catch (_: IllegalArgumentException) {
             control.failed(listener)
         }

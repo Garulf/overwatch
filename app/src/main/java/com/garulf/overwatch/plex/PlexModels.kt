@@ -70,6 +70,7 @@ internal class ItemDto(
     @SerialName("OnDeck") val onDeck: OnDeckDto? = null,
     @SerialName("User") val user: SessionUserDto? = null,
     @SerialName("Player") val player: SessionPlayerDto? = null,
+    @SerialName("Session") val session: SessionDto? = null,
     val tagline: String? = null,
     val studio: String? = null,
     val network: String? = null,
@@ -102,7 +103,10 @@ internal class RatingDto(val image: String? = null, val type: String? = null, va
 internal class SessionUserDto(val id: JsonPrimitive? = null)
 
 @Serializable
-internal class SessionPlayerDto(val title: String? = null, val state: String? = null)
+internal class SessionPlayerDto(val title: String? = null, val state: String? = null, val machineIdentifier: String? = null)
+
+@Serializable
+internal class SessionDto(val id: String? = null)
 
 @Serializable
 internal class ImageDto(val type: String? = null, val url: String? = null)
@@ -193,6 +197,10 @@ private fun ItemDto.toSession(): PlexSession? {
         player = player?.title,
         paused = player?.state == "paused",
         artPath = if (episode) grandparentArt else art,
+        ratingKey = ratingKey,
+        showKey = grandparentRatingKey.takeIf { episode },
+        playerId = player?.machineIdentifier,
+        sessionId = session?.id,
     )
 }
 

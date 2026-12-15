@@ -61,6 +61,7 @@ import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.SettingsHooks
+import com.garulf.overwatch.settings.ui.LocalPairedTvs
 import com.garulf.overwatch.settings.ui.LocalPhoneAccess
 import com.garulf.overwatch.settings.ui.PhoneAccessControls
 import com.garulf.overwatch.web.WebControl
@@ -195,6 +196,7 @@ class MainActivity : ComponentActivity() {
                         LocalUiSounds provides container.uiSounds,
                         LocalStatusRuntime provides container.statusRuntime,
                         LocalPhoneAccess provides phoneAccessControls,
+                        LocalPairedTvs provides container,
                         LocalModalTracker provides modalTracker,
                     ) {
                         Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) { Root() }
@@ -232,10 +234,12 @@ class MainActivity : ComponentActivity() {
                 if (pickerState !is PickerState.Hidden) {
                     ModalSound()
                     val pickerActive by pickerViewModel.active.collectAsStateWithLifecycle()
+                    val activeRooms by container.pairedTvs.rooms.collectAsStateWithLifecycle()
                     ProfilePicker(
                         state = pickerState,
                         profiles = pickerProfiles,
                         active = pickerActive,
+                        activeRooms = activeRooms,
                         canAdd = pickerViewModel.canAdd,
                         needsPin = pickerViewModel::needsPin,
                         onPick = pickerViewModel::pick,
@@ -297,6 +301,9 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             container.managedUsers.restoreTvKeyboard()
             container.managedUsers.installSharedApps()
+        }
+        if (container.pairedTvs.lan.state.value.peers.isNotEmpty()) {
+            com.garulf.overwatch.sync.PeerService.ensure(this)
         }
         container.notificationAccess.refresh()
         container.installAccess.refresh()

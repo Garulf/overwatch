@@ -1,0 +1,133 @@
+package com.garulf.overwatch.sync
+
+import com.garulf.overwatch.profile.ProfileId
+import org.junit.Assert.*
+import org.junit.Test
+
+class ManagedBridgeTest {
+    private val names = mapOf("peer" to "Den")
+    private val routes = mapOf("peer" to "pair/plan")
+    private val frame = Routed("peer", Kind.PERSONAL, "data", "pair/plan")
+    private val media = Routed("peer", Kind.MEDIA, "session", "pair/plan")
+    private val connected = ManagedView(enabled = true, peers = names, playback = names, routes = routes)
+
+    @Test fun personalFramesNeverCrossUsersOrSurviveATimeout() {
+        var elapsed = 0L
+        val bridge = ManagedBridge { elapsed }
+        bridge.poll("a", true)
+        bridge.publish("a", mapOf(ProfileId("b") to listOf("Den")), names, emptyMap(), routes)
+        bridge.offer("a", frame)
+        val b = bridge.poll("b", true)
+        assertTrue(b.incoming.isEmpty())
+        assertTrue(b.peers.isEmpty())
+        assertTrue(b.routes.isEmpty())
+        assertEquals(listOf("Den"), b.rooms["b"])
+        bridge.publish("b", emptyMap(), names, emptyMap(), routes)
+        bridge.offer("a", frame)
+        assertTrue(bridge.poll("b", true).incoming.isEmpty())
+        bridge.offer("b", frame)
+        assertEquals(listOf(frame), bridge.poll("b", true).incoming)
+        bridge.offer("b", frame)
+        elapsed += 6_000
+        assertNull(bridge.current())
+        assertTrue(bridge.poll("b", true).incoming.isEmpty())
+        bridge.poll("b", false)
+        assertNull(bridge.current())
+    }
+
+    @Test fun changedRouteRejectsQueuedAndLateFramesEvenForTheSamePeer() {
+        val bridge = ManagedBridge { 0L }
+        bridge.poll("a", true)
+        bridge.publish("a", emptyMap(), names, names, routes)
+        bridge.offer("a", frame)
+        bridge.offer("a", media)
+        val next = Routed("peer", Kind.PERSONAL, "current", "pair/next")
+        bridge.publish("a", emptyMap(), names, names, mapOf("peer" to next.route))
+        bridge.offer("a", frame)
+        bridge.offer("a", media)
+        bridge.offer("a", next)
+        assertEquals(listOf(next), bridge.poll("a", true).incoming)
+        bridge.offer("a", next)
+        bridge.drop("peer")
+        val result = bridge.poll("a", true)
+        assertTrue(result.incoming.isEmpty())
+        assertFalse(result.accepts(next))
+        assertTrue(result.routes.isEmpty())
+    }
+
+    @Test fun lockAndRevokedPlaybackDropPendingMessages() {
+        val bridge = ManagedBridge { 0L }
+        bridge.poll("a", true)
+        bridge.publish("a", emptyMap(), names, names, routes)
+        bridge.offer("a", media)
+        bridge.publish("a", emptyMap(), names, emptyMap(), routes)
+        bridge.offer("a", media)
+        assertTrue(bridge.poll("a", true).incoming.isEmpty())
+        bridge.offer("a", frame)
+        assertTrue(bridge.poll("a", false).incoming.isEmpty())
+        bridge.publish("a", emptyMap(), names, names, routes)
+        bridge.offer("a", frame)
+        val unlocked = bridge.poll("a", true)
+        assertTrue(unlocked.routes.isEmpty())
+        assertTrue(unlocked.incoming.isEmpty())
+    }
+
+    @Test fun onlyPermittedMappedKindsCanUseTheBridge() {
+        assertTrue(connected.accepts(media))
+        assertTrue(connected.accepts(frame))
+        assertFalse(connected.accepts(Routed("peer", Kind.DATA, "data", frame.route)))
+        assertFalse(connected.accepts(Routed("peer", Kind.PERSONAL, "x".repeat(180_001), frame.route)))
+        assertFalse(connected.copy(playback = emptyMap()).accepts(media))
+        assertFalse(connected.copy(peers = emptyMap()).accepts(frame))
+        assertFalse(connected.copy(routes = emptyMap()).accepts(frame))
+    }
+
+    @Test fun secondaryServiceStartsAndStopsOncePerTransition() {
+        val changes = mutableListOf<Boolean>()
+        val service = ManagedService { changes.add(it) }
+        repeat(3) { service.update(true) }
+        assertTrue(service.active)
+        repeat(3) { service.update(false) }
+        assertFalse(service.active)
+        service.update(true)
+        assertEquals(listOf(true, false, true), changes)
+    }
+
+    @Test fun secondaryDiscardsStaleGrantsAndMediaAndResendsAfterRelink() {
+        val outbox = ManagedOutbox()
+        outbox.update(connected)
+        outbox.personal("peer", frame.route, "data", 1L)
+        outbox.media("peer", "session")
+        val replacement = "otherPair/plan"
+        outbox.update(connected.copy(routes = mapOf("peer" to replacement)))
+        outbox.personal("peer", frame.route, "late", 2L)
+        assertTrue(outbox.next().isEmpty())
+        outbox.personal("peer", replacement, "data", 3L)
+        assertEquals(replacement, outbox.next().single().route)
+    }
+
+    @Test fun secondaryDisconnectDropsPendingDataAndResendsAfterReconnect() {
+        val outbox = ManagedOutbox()
+        outbox.update(connected)
+        outbox.personal("peer", frame.route, "data", 1L)
+        outbox.media("peer", "session")
+        outbox.update(ManagedView())
+        outbox.update(connected)
+        assertTrue(outbox.next().isEmpty())
+        outbox.personal("peer", frame.route, "data", 2L)
+        assertEquals("data", outbox.next().single().raw)
+    }
+
+    @Test fun retryUnacknowledgedSnapshotPeriodicallyAndReplaceSupersededGrants() {
+        val outbox = ManagedOutbox()
+        outbox.update(connected)
+        outbox.personal("peer", frame.route, "old", 0L)
+        outbox.personal("peer", frame.route, "new", 1L)
+        assertEquals("new", outbox.next().single().raw)
+        outbox.personal("peer", frame.route, "new", HEARTBEAT_MS)
+        assertTrue(outbox.next().isEmpty())
+        outbox.personal("peer", frame.route, "new", 1L + 4 * HEARTBEAT_MS)
+        assertEquals("new", outbox.next().single().raw)
+        assertTrue(outbox.next().isEmpty())
+    }
+}

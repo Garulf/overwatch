@@ -13,6 +13,13 @@ class NotificationAccess(private val context: Context) {
     private val _enabled = MutableStateFlow(granted())
 
     val enabled: StateFlow<Boolean> = _enabled
+    private val _connected = MutableStateFlow(false)
+    internal val connected: StateFlow<Boolean> = _connected
+
+    internal fun listenerChanged(active: Boolean) {
+        _connected.value = active
+        refresh()
+    }
 
     fun refresh() {
         _enabled.value = granted()

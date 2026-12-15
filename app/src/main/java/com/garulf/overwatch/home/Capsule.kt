@@ -55,6 +55,7 @@ import com.garulf.overwatch.plex.posterPath
 import com.garulf.overwatch.plex.ui.progressOf
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.shelf.MediaShelfEntry
+import com.garulf.overwatch.shelf.ResumeShelfEntry
 import com.garulf.overwatch.youtube.ThumbKind
 import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.ui.VideoPortraitArt
@@ -84,6 +85,55 @@ fun AppCapsule(
 ) {
     CapsuleFrame(style, onClick, modifier) {
         if (style.hero) HeroAppArt(app, style.tint, imageLoader) else PortraitAppArt(app, imageLoader)
+    }
+}
+
+@Composable
+internal fun ResumeCapsule(
+    entry: ResumeShelfEntry,
+    style: CapsuleStyle,
+    imageLoader: ImageLoader,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val card = entry.card
+    val plex = (entry.matched as? MediaShelfEntry)?.item?.let(::widePath)
+    val video = card.itemKey?.takeIf { it.startsWith("youtube:") }?.substringAfter(':')
+    CapsuleFrame(style, onClick, modifier) {
+        when {
+            plex != null -> AsyncImage(
+                model = PlexArt(plex, PlexArtSizes.WIDE),
+                contentDescription = null,
+                imageLoader = imageLoader,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            video != null -> VideoThumb(video, ThumbKind.WIDE, card.title, imageLoader, Modifier.fillMaxSize())
+            else -> HeroAppArt(entry.app, style.tint, imageLoader)
+        }
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(style.height * 0.52f).background(titleShade))
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(
+                text = entry.location,
+                color = OverwatchColors.Soft,
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = card.title,
+                color = OverwatchColors.Text,
+                fontSize = 17.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        NewTag(card.action.uppercase(), Modifier.align(Alignment.TopCenter))
+        ProgressBar(entry.progress, Modifier.align(Alignment.BottomStart))
     }
 }
 

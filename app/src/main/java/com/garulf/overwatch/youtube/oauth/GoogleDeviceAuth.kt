@@ -114,8 +114,14 @@ class GoogleDeviceAuth(
     }
 
     override suspend fun revoke(token: String) {
+        revokeSharedGrant(token)
+    }
+
+    suspend fun revokeSharedGrant(token: String): Boolean {
         val reply = post("revoke", FormBody.Builder().add("token", token))
-        if (!reply.ok && errorOf(reply) == null) throw IOException("Google revoke failed (HTTP ${reply.code})")
+        if (reply.ok) return true
+        if (reply.code == 400 && errorOf(reply) == "invalid_token") return false
+        throw IOException("Google revoke failed (HTTP ${reply.code})")
     }
 
     private fun GoogleOAuthClient.form() = FormBody.Builder().add("client_id", clientId).add("client_secret", clientSecret)
