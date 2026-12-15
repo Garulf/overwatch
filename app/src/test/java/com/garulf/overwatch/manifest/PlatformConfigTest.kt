@@ -62,4 +62,14 @@ class PlatformConfigTest {
         val domains = httpsOnly.children("domain").associate { it.textContent.trim() to it.getAttribute("includeSubdomains") }
         assertEquals("true", domains["googleapis.com"])
     }
+
+    @Test
+    fun homeKeyServiceOnlyBindsForTheAccessibilitySystem() {
+        val services = parse("AndroidManifest.xml").getElementsByTagName("service")
+        val service = (0 until services.length).map { services.item(it) as Element }
+            .single { it.getAttributeNS(ANDROID_NS, "name") == ".quick.HomeKeyService" }
+        assertEquals("android.permission.BIND_ACCESSIBILITY_SERVICE", service.getAttributeNS(ANDROID_NS, "permission"))
+        val config = parse("res/xml/home_key_service.xml").documentElement
+        assertEquals("true", config.getAttributeNS(ANDROID_NS, "canRequestFilterKeyEvents"))
+    }
 }

@@ -65,6 +65,22 @@ To go back to Projectivy:
 adb shell cmd role add-role-holder android.app.role.HOME com.spocky.projengmenu
 ```
 
+## Hold Home for quick settings
+
+Android does not pass the Home button to apps, so holding Home needs the **Overwatch Home button** accessibility service. Turn it on under **Settings > System > Accessibility** on the TV. With it on, holding Home opens quick settings from anywhere, and a short press still goes Home. In Overwatch the panel opens as usual. Over another app it opens on top of that app, which keeps playing underneath. Back or another hold closes it, and links that need Overwatch bring it to the front.
+
+To turn it on over adb, append it to the services already enabled instead of replacing them:
+
+```sh
+current=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')
+service=com.garulf.overwatch/com.garulf.overwatch.quick.HomeKeyService
+if [ -z "$current" ] || [ "$current" = null ]; then list=$service; else list=$current:$service; fi
+adb shell settings put secure enabled_accessibility_services "$list"
+adb shell settings put secure accessibility_enabled 1
+```
+
+If Android greys out the switch for a sideloaded app, open **Settings > Apps > Overwatch**, choose **Allow restricted settings**, then try again.
+
 ## Status bar
 
 Turn on **Settings > Display > Status bar > Show over other apps**. Allow display over other apps on the TV. The foreground app keeps control of the remote. Overwatch resumes the overlay after a reboot. Quick Access can hide the whole overlay temporarily.

@@ -22,10 +22,9 @@ import com.garulf.overwatch.power.PowerController
 import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.DeviceVolume
 import com.garulf.overwatch.quick.OWNER_ONLY_MESSAGE
-import com.garulf.overwatch.quick.QuickAccessPanel
-import com.garulf.overwatch.quick.QuickSystemActions
-import com.garulf.overwatch.quick.QuickSystemState
-import com.garulf.overwatch.quick.SystemLink
+import com.garulf.overwatch.quick.LauncherRequest
+import com.garulf.overwatch.quick.QuickAccessHost
+import com.garulf.overwatch.quick.QuickAccessRoutes
 import com.garulf.overwatch.quick.ownerLocked
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.QuickTab
@@ -175,6 +174,9 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             pickerViewModel.switched.collect(::showSwitched)
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { container.launcherRequests.requests.collect(::handleLauncherRequest) }
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -395,47 +397,15 @@ class MainActivity : ComponentActivity() {
                 },
                 settings = { onOpenMenu -> SettingsHost(profile, onOpenMenu) },
                 quickAccess = { tab ->
-                    val weather by container.weatherRepository.state.collectAsStateWithLifecycle()
-                    val lowEffects by shell.lowEffects.collectAsStateWithLifecycle()
-                    val notices by container.notificationCenter.notices.collectAsStateWithLifecycle()
-                    val volume by deviceVolume.level.collectAsStateWithLifecycle(initialValue = remember { deviceVolume.read() })
-                    val links = remember {
-                        SystemLink.entries.filterTo(mutableSetOf()) { it.intent().resolveActivity(packageManager) != null }
-                    }
-                    val network by container.network.collectAsStateWithLifecycle()
-                    val uiSounds by remember { container.settingsStore.settings.map { it.uiSounds } }.collectAsStateWithLifecycle(true)
-                    val status by container.statusRuntime.settings.collectAsStateWithLifecycle()
-                    val paused by container.statusRuntime.paused.collectAsStateWithLifecycle()
-                    QuickAccessPanel(
-                        onLaunchSettings = ::openSettings,
-                        initialTab = tab,
-                        focusConnections = tab == QuickTab.QUICK_SETTINGS,
-                        weather = weather,
-                        lowEffects = lowEffects,
-                        onLowEffects = { enabled -> lifecycleScope.launch { container.settingsStore.setLowEffects(enabled) } },
-                        onOpenSettings = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
-                        notices = notices,
-                        onNotificationsOpened = { lifecycleScope.launch { container.notificationCenter.markAllSeen() } },
-                        onOpenNotice = { openNotice(profile, it) },
-                        system = QuickSystemState(
-                            volume = volume,
-                            network = network,
-                            remote = remote,
-                            devices = container.accessories.devices,
-                            uiSounds = uiSounds,
-                            ownerLocked = systemLocked,
-                            availableLinks = links,
-                            statusBarHidden = paused.takeIf { status.enabled },
-                        ),
-                        systemActions = QuickSystemActions(
-                            setVolume = deviceVolume::set,
-                            setStatusBarHidden = { container.statusRuntime.paused.value = it },
-                            setUiSounds = { on -> lifecycleScope.launch { container.settingsStore.setUiSounds(on) } },
-                            openLauncherSettings = { openSettingsCategory(SettingsCategory.PROFILES) },
-                            openDeviceSettings = { openSettingsCategory(SettingsCategory.DEVICE) },
+                    val routes = remember(profile) {
+                        QuickAccessRoutes(
+                            launchSettings = ::openSettings,
+                            openSettings = ::openSettingsCategory,
+                            openNotice = { openNotice(profile, it) },
                             onOwnerLocked = { settingsMessage.show(OWNER_ONLY_MESSAGE) },
-                        ),
-                    )
+                        )
+                    }
+                    QuickAccessHost(container, tab, systemLocked, deviceVolume, routes)
                 },
                 search = {
                     SearchScreen(
@@ -622,6 +592,18 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (userSwitch.state.value == null && intent.hasCategory(Intent.CATEGORY_HOME)) viewModel.dispatch(ShellEvent.HomeIntent)
+    }
+
+    private fun handleLauncherRequest(request: LauncherRequest) {
+        if (pickerViewModel.state.value !is PickerState.Hidden) return
+        when (request) {
+            LauncherRequest.QuickSettings -> viewModel.dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
+            is LauncherRequest.Settings -> openSettingsCategory(request.category)
+            is LauncherRequest.OpenNotice -> {
+                val profile = container.profileSession.active.value ?: return
+                container.notificationCenter.notices.value.firstOrNull { it.key == request.key }?.let { openNotice(profile, it) }
+            }
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
