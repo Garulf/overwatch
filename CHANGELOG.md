@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.24.0](https://github.com/Garulf/overwatch/compare/v0.23.0...v0.24.0) (2026-12-15)
+
+
+### Features
+
+* **games:** open a page with a Play button for Android games ([#16](https://github.com/Garulf/overwatch/issues/16)) ([b32a255](https://github.com/Garulf/overwatch/commit/b32a2555226203fa91ce62bb6d127b1c94e24935))
+* **home:** open the side menu when Home is pressed on the most recent tile ([#15](https://github.com/Garulf/overwatch/issues/15)) ([cce26b5](https://github.com/Garulf/overwatch/commit/cce26b52791fbf6cc6ddd9fd1593a84ba2a84eda))
+* **profiles:** show a splash until the TV remote reconnects after a user switch ([#19](https://github.com/Garulf/overwatch/issues/19)) ([7d08af4](https://github.com/Garulf/overwatch/commit/7d08af44134a78dcafe8d996d6d092bd57d21198))
+* sync profiles and hand off playback between paired TVs ([#13](https://github.com/Garulf/overwatch/issues/13)) ([feaf56e](https://github.com/Garulf/overwatch/commit/feaf56ee89b484dbee252e4da080341c827f9505))
+* **update:** keep the previous app hidden while Overwatch restarts ([#18](https://github.com/Garulf/overwatch/issues/18)) ([81678ee](https://github.com/Garulf/overwatch/commit/81678ee8b0da216ca50b16b84906f0d4ae8b8e4b))
+
 ## [0.23.0](https://github.com/Garulf/overwatch/compare/v0.22.0...v0.23.0) (2026-12-15)
 
 
