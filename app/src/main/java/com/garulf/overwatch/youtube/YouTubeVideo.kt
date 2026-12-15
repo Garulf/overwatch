@@ -6,6 +6,7 @@ data class YouTubeVideo(
     val channelTitle: String?,
     val title: String,
     val publishedAt: Long,
+    val durationMs: Long? = null,
 )
 
 val YouTubeVideo.itemKey: String get() = "youtube:$videoId"
