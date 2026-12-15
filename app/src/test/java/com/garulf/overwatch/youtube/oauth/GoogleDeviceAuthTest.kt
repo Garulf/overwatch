@@ -154,6 +154,24 @@ class GoogleDeviceAuthTest {
     }
 
     @Test
+    fun sharedRevocationDistinguishesAnUnknownGrantFromSuccess() = runTest {
+        error("invalid_token", 400)
+        enqueue("{}")
+        assertFalse(auth.revokeSharedGrant("old"))
+        assertTrue(auth.revokeSharedGrant("active"))
+    }
+
+    @Test
+    fun revokeRejectsJsonErrorsOtherThanAnUnknownGrant() = runTest {
+        error("invalid_client", 401)
+        error("rate_limit_exceeded", 429)
+        error("invalid_token", 503)
+        assertThrowsSuspend<IOException> { auth.revoke("test-refresh") }
+        assertThrowsSuspend<IOException> { auth.revokeSharedGrant("test-refresh") }
+        assertThrowsSuspend<IOException> { auth.revokeSharedGrant("test-refresh") }
+    }
+
+    @Test
     fun tokenTypesRedact() {
         val text = DeviceCode("test-device-code", "ABCD-EFGH", "u", 1, 1).toString() +
             AccessGrant("test-access", 1, "test-refresh").toString()

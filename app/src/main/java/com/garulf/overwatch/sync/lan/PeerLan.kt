@@ -62,6 +62,7 @@ private class PairAttempt(val socket: Socket, val id: String) {
 }
 
 private class Link(val socket: Socket, val peer: LanPeer) {
+    val generation = Any()
     val outbox = Channel<ByteArray>(8)
 }
 
@@ -164,6 +165,8 @@ internal class PeerLan(
             monitorNetwork()
         }
     }
+
+    fun connection(id: String): Any? = links[id]?.generation
 
     fun send(id: String, payload: String, pairingId: String? = null): Boolean {
         val link = links[id] ?: return false

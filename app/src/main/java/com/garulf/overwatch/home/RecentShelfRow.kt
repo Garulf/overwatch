@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.IntOffset
 import coil3.ImageLoader
 import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.shelf.MediaShelfEntry
+import com.garulf.overwatch.shelf.ResumeShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.shelf.VideoShelfEntry
@@ -106,6 +107,13 @@ fun RecentShelfRow(
                     index, selectedIndex, selectedFocus, upFocus, downFocus, onFocusIndex, onBlurIndex, onOpenMenu,
                 )
                 when (entry) {
+                    is ResumeShelfEntry -> ResumeCapsule(
+                        entry = entry,
+                        style = style,
+                        imageLoader = imageLoader,
+                        onClick = { onLaunch(entry) },
+                        modifier = capsuleModifier,
+                    )
                     is ShelfEntry -> AppCapsule(
                         app = entry.app,
                         style = style,

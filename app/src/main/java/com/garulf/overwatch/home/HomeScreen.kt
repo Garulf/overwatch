@@ -65,8 +65,11 @@ import com.garulf.overwatch.home.band.LowerBand
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.widePath
+import com.garulf.overwatch.settings.ui.LocalPairedTvs
 import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.shelf.MediaShelfEntry
+import com.garulf.overwatch.shelf.ResumeShelfEntry
+import com.garulf.overwatch.shelf.withResumeCard
 import com.garulf.overwatch.shelf.VideoShelfEntry
 import com.garulf.overwatch.youtube.ThumbKind
 import com.garulf.overwatch.youtube.YouTubeThumb
@@ -75,6 +78,7 @@ import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.ui.FlatCrossfade
 import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.LocalProfilePickerOpen
 import com.garulf.overwatch.ui.LocalToastLayer
 import com.garulf.overwatch.ui.launcherScreenSize
 import com.garulf.overwatch.ui.RectShadow
@@ -178,7 +182,16 @@ fun HomeScreen(
     }
 
     val overlayOpenNow by rememberUpdatedState(overlayOpen)
-    val shelf = state.shelf
+    val container = LocalPairedTvs.current
+    val media = container?.pairedTvs?.media
+    val active = container?.profileSession?.active?.collectAsStateWithLifecycle()?.value
+    val offer = if (LocalProfilePickerOpen.current || active != profile?.id) null
+    else media?.card?.collectAsStateWithLifecycle()?.value
+    val shelf = remember(state.shelf, state.visibleApps, offer, profile?.id) {
+        state.shelf?.withResumeCard(offer, profile?.id?.value, state.visibleApps)
+    }
+    val resumeKey = (shelf?.firstOrNull() as? ResumeShelfEntry)?.itemKey
+    var previousResumeKey by remember { mutableStateOf<String?>(null) }
     val currentIndex = remember(shelf, selectedKey, selectedIndex) {
         shelf?.let { resolveSelectedIndex(it, selectedKey, selectedIndex) } ?: selectedIndex
     }
@@ -233,10 +246,13 @@ fun HomeScreen(
     LaunchedEffect(shelf) {
         val items = shelf ?: return@LaunchedEffect
         val removed = selectionRemoved(items, selectedKey)
+        val replaced = selectedKey != null && previousResumeKey != resumeKey &&
+            (selectedKey == previousResumeKey || selectedKey == resumeKey)
+        previousResumeKey = resumeKey
         val clamped = selectedIndex > (items.size - 1).coerceAtLeast(0)
         selectedIndex = currentIndex
         selectedKey = items.getOrNull(currentIndex)?.itemKey
-        val lostFocus = removed || clamped || items.isEmpty()
+        val lostFocus = replaced || removed || clamped || items.isEmpty()
         if (lostFocus && zone == FocusZone.SHELF && !overlayOpenNow) shelfFocusRequests++
     }
 
@@ -306,7 +322,7 @@ fun HomeScreen(
                         imageLoader = imageLoader,
                         hostId = hostId,
                         onLaunch = { entry ->
-                            viewModel.open(entry) { returnToFirst = true }
+                            viewModel.open(entry, resumeHere = { media?.resume(it) }) { returnToFirst = true }
                         },
                         onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
                         onOpenApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
@@ -317,8 +333,9 @@ fun HomeScreen(
                             .focusGroup(),
                     )
                     NowLine(
-                        target = selectedEntry?.let { NowLineTarget(it, layout.selectedX(currentIndex, shelf.size)) },
-                        statLine = { viewModel.statLine(it, now) },
+                        target = selectedEntry?.let {
+                            NowLineTarget(nowTitle(it), viewModel.statLine(it, now), layout.selectedX(currentIndex, shelf.size))
+                        },
                         modifier = Modifier.offset(y = SHELF_Y + layout.height + NOW_LINE_GAP).then(shelfFade),
                     )
                     LowerBand(
@@ -401,6 +418,7 @@ internal fun selectionRemoved(shelf: List<ShelfItem>, key: String?): Boolean =
     key != null && shelf.none { it.itemKey == key }
 
 private fun backdropSourceOf(item: ShelfItem, hostId: String): BackdropSource? = when (item) {
+    is ResumeShelfEntry -> item.matched?.let { backdropSourceOf(it, hostId) } ?: AppBackdrop(item.app)
     is ShelfEntry -> AppBackdrop(item.app)
     is MediaShelfEntry -> widePath(item.item)?.let { ImageBackdrop(PlexArt(it, PlexArtSizes.WIDE)) }
     is GameShelfEntry -> gameBackdrop(item.entry, hostId)
@@ -429,6 +447,7 @@ private fun RecentHeading(visible: Boolean, modifier: Modifier) {
 }
 
 private fun nowTitle(item: ShelfItem): String = when (item) {
+    is ResumeShelfEntry -> item.card.title
     is ShelfEntry -> item.app.label
     is MediaShelfEntry -> mediaTitle(item.item)
     is GameShelfEntry -> item.entry.title
@@ -436,10 +455,10 @@ private fun nowTitle(item: ShelfItem): String = when (item) {
 }
 
 /** The title and stat line under the selected capsule, left-aligned at [x] on screen. */
-private data class NowLineTarget(val entry: ShelfItem, val x: Dp)
+private data class NowLineTarget(val title: String, val stat: String, val x: Dp)
 
 @Composable
-private fun NowLine(target: NowLineTarget?, statLine: (ShelfItem) -> String, modifier: Modifier) {
+private fun NowLine(target: NowLineTarget?, modifier: Modifier) {
     val instant = LocalLowEffects.current
     FlatCrossfade(targetState = target, durationMillis = if (instant) 0 else NOW_LINE_FADE_MS, modifier = modifier) {
         if (it == null) return@FlatCrossfade
@@ -454,7 +473,7 @@ private fun NowLine(target: NowLineTarget?, statLine: (ShelfItem) -> String, mod
             },
         ) {
             Text(
-                text = nowTitle(it.entry),
+                text = it.title,
                 color = OverwatchColors.Text,
                 fontSize = 13.5.sp,
                 lineHeight = 18.sp,
@@ -468,7 +487,7 @@ private fun NowLine(target: NowLineTarget?, statLine: (ShelfItem) -> String, mod
             ) {
                 Image(imageVector = playTriangle, contentDescription = null, modifier = Modifier.size(9.dp))
                 Text(
-                    text = statLine(it.entry),
+                    text = it.stat,
                     color = Color.White.copy(alpha = 0.5f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

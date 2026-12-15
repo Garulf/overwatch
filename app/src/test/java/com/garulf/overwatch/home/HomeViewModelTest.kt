@@ -12,7 +12,10 @@ import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.plexItem
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shelf.MediaShelfEntry
+import com.garulf.overwatch.shelf.ResumeShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
+import com.garulf.overwatch.shelf.withResumeCard
+import com.garulf.overwatch.sync.media.ResumeCard
 import com.garulf.overwatch.shelf.VideoShelfEntry
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.YouTubeVideo
@@ -239,6 +242,7 @@ class HomeViewModelTest {
 
     private fun labelsOf(vm: HomeViewModel) = vm.state.value.shelf?.map {
         when (it) {
+            is ResumeShelfEntry -> it.card.title
             is ShelfEntry -> it.app.label
             is MediaShelfEntry -> "m" + it.item.ratingKey
             is GameShelfEntry -> "g" + it.entry.key.substringAfter(':')
@@ -292,6 +296,64 @@ class HomeViewModelTest {
         runCurrent()
 
         assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+    }
+
+    private fun resumeCard() = ResumeCard(
+        id = "offer", title = "The episode", app = plex.label, room = "Bedroom",
+        action = "Open in Plex", detail = "Bedroom will keep playing",
+        positionMs = 15_000, durationMs = 60_000, live = true,
+        packageName = plex.packageName, itemKey = "plex:9", viewer = "owner", playing = true,
+    )
+
+    @Test
+    fun handoffReplacesDuplicateAndDeliversTheSelectedOffer() = runTest {
+        val vm = subscribed(viewModel())
+        continueItems.tryEmit(listOf(plexItem("9").copy(lastViewedAt = 5_000)))
+        runCurrent()
+        val state = vm.state.value
+        val offer = resumeCard()
+        val items = checkNotNull(state.shelf).withResumeCard(offer, "owner", state.visibleApps)
+        assertEquals(listOf("plex:9", plex.itemKey, termux.itemKey), items.map { it.itemKey })
+        val entry = items.first() as ResumeShelfEntry
+        assertEquals(plex, entry.app)
+        assertEquals("Playing in Bedroom", entry.location)
+        assertEquals(0.25f, entry.progress)
+        assertEquals("Plex · Bedroom will keep playing", vm.statLine(entry, Instant.EPOCH))
+        var selected: ResumeCard? = null
+        vm.open(entry, resumeHere = { selected = it })
+        assertEquals(offer, selected)
+        assertEquals(0, launched)
+        assertEquals(emptyList<Page>(), openedPages)
+    }
+
+    @Test
+    fun staleProfileHiddenOrUninstalledAppSuppressesResume() = runTest {
+        val vm = subscribed(viewModel())
+        val offer = resumeCard()
+        fun items(viewer: String?) = vm.state.value.run { checkNotNull(shelf).withResumeCard(offer, viewer, visibleApps) }
+        assertEquals(vm.state.value.shelf, items(null))
+        assertEquals(vm.state.value.shelf, items("another"))
+        prefs.value = listOf(AppPref("owner", plex.packageName, false, true, 0))
+        runCurrent()
+        assertEquals(vm.state.value.shelf, items("owner"))
+        apps.value = listOf(termux)
+        prefs.value = emptyList()
+        runCurrent()
+        assertEquals(vm.state.value.shelf, items("owner"))
+    }
+
+    @Test
+    fun lateHandoffKeepsTheFocusedAppEvenAtTheShelfLimit() = runTest {
+        apps.value = List(22) { termux.copy(packageName = "pkg.$it", label = "App $it") } + plex
+        val vm = subscribed(viewModel())
+        val state = vm.state.value
+        val before = checkNotNull(state.shelf)
+        val key = before.last().itemKey
+        val after = before.withResumeCard(resumeCard().copy(live = false), "owner", state.visibleApps)
+        assertEquals(20, before.size)
+        assertEquals(21, after.size)
+        assertEquals(20, resolveSelectedIndex(after, key, 19))
+        assertEquals("Last watched in Bedroom", (after.first() as ResumeShelfEntry).location)
     }
 
     @Test

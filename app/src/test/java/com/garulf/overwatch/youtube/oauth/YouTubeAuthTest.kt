@@ -25,7 +25,11 @@ class YouTubeAuthTest {
         var now: Long,
     )
 
-    private fun harness(accounts: Map<String, YouTubeAccount> = emptyMap()): Harness {
+    private fun harness(
+        accounts: Map<String, YouTubeAccount> = emptyMap(),
+        paired: Boolean = false,
+        beforeWrite: (MutableStateFlow<Map<String, YouTubeAccount>>) -> Unit = {},
+    ): Harness {
         val api = FakeGoogleAuth()
         val clientFlow = MutableStateFlow<GoogleOAuthClient?>(client)
         val store = MutableStateFlow(accounts)
@@ -34,7 +38,11 @@ class YouTubeAuthTest {
             api = api,
             client = clientFlow,
             accounts = store,
-            updateAccounts = { transform -> store.update(transform) },
+            updateAccounts = { transform ->
+                beforeWrite(store)
+                store.update(transform)
+            },
+            keepSharedGrant = { paired },
             clock = { h.now },
         )
         h = Harness(api, clientFlow, store, auth, start)
@@ -192,5 +200,53 @@ class YouTubeAuthTest {
         h.auth.signedIn(owner, AccessGrant("a", 3600, "new-refresh"), null)
         h.auth.signedIn(kid, AccessGrant("a", 3600, "kid-refresh"), null)
         assertEquals(listOf("old-refresh"), h.api.revoked)
+    }
+
+    @Test
+    fun pairedSignInAndLocalSignOutKeepTheSharedGrantAlive() = runTest {
+        val h = harness(mapOf(owner.value to account("old")), paired = true)
+        h.auth.signedIn(owner, AccessGrant("new-access", 3600, "new"), "New")
+        assertEquals("new", h.accounts.value[owner.value]?.refreshToken)
+        h.auth.signOut(owner)
+        assertFalse(h.accounts.value.containsKey(owner.value))
+        assertEquals(emptyList<String>(), h.api.revoked)
+    }
+
+    @Test
+    fun revokedRefreshCannotClearACredentialReplacedDuringTheRequest() = runTest {
+        val h = harness(mapOf(owner.value to account("old")))
+        h.api.refreshes["old"] = TokenRefresh.Revoked
+        h.api.onRefresh = { if (it == "old") h.accounts.value = mapOf(owner.value to account("replacement")) }
+        assertEquals(AccessResult.Ok("access-for-replacement"), h.auth.accessToken(owner))
+        assertEquals(account("replacement"), h.accounts.value[owner.value])
+    }
+
+    @Test
+    fun revokedRefreshChecksTheGrantAgainInsideTheWrite() = runTest {
+        val h = harness(mapOf(owner.value to account("old"))) { store ->
+            store.value = mapOf(owner.value to account("replacement"))
+        }
+        h.api.refreshes["old"] = TokenRefresh.Revoked
+        assertEquals(AccessResult.Ok("access-for-replacement"), h.auth.accessToken(owner))
+        assertEquals(account("replacement"), h.accounts.value[owner.value])
+    }
+
+    @Test
+    fun successfulRefreshAfterPeerSignOutDoesNotKeepAnAccessToken() = runTest {
+        val h = harness(mapOf(owner.value to account("old")))
+        h.api.onRefresh = { h.accounts.value = emptyMap() }
+        assertEquals(AccessResult.NotSignedIn, h.auth.accessToken(owner))
+        h.api.onRefresh = {}
+        h.accounts.value = mapOf(owner.value to account("old"))
+        h.auth.accessToken(owner)
+        assertEquals(listOf("old", "old"), h.api.refreshCalls)
+    }
+
+    @Test
+    fun removingTheClientDisablesCachedAccess() = runTest {
+        val h = harness(mapOf(owner.value to account("existing")))
+        h.auth.accessToken(owner)
+        h.clientFlow.value = null
+        assertEquals(AccessResult.NoClient, h.auth.accessToken(owner))
     }
 }

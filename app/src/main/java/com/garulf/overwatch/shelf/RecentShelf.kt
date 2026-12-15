@@ -8,6 +8,7 @@ import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.itemKey
 import com.garulf.overwatch.plex.ui.isNewEpisode
+import com.garulf.overwatch.sync.media.ResumeCard
 import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.itemKey
 
@@ -31,6 +32,35 @@ data class GameShelfEntry(val entry: GameEntry, override val lastUsedAt: Long) :
 
 data class VideoShelfEntry(val video: YouTubeVideo, override val lastUsedAt: Long, val tag: String?) : ShelfItem {
     override val itemKey: String = video.itemKey
+}
+
+internal data class ResumeShelfEntry(
+    val card: ResumeCard,
+    val app: LaunchableApp,
+    val matched: ShelfItem?,
+) : ShelfItem {
+    override val itemKey = card.itemKey ?: "resume:${card.id}"
+    override val lastUsedAt: Long? = null
+    val progress: Float get() {
+        val duration = card.durationMs?.takeIf { it > 0 } ?: return 0f
+        return ((card.positionMs ?: 0L).toFloat() / duration).coerceIn(0f, 1f)
+    }
+    val location: String get() = when {
+        !card.live -> "Last watched in ${card.room}"
+        card.playing -> "Playing in ${card.room}"
+        else -> "Paused in ${card.room}"
+    }
+}
+
+internal fun List<ShelfItem>.withResumeCard(
+    card: ResumeCard?,
+    viewer: String?,
+    visibleApps: List<ShelfEntry>,
+): List<ShelfItem> {
+    if (card == null || card.viewer != viewer) return this
+    val app = visibleApps.firstOrNull { it.app.packageName == card.packageName }?.app ?: return this
+    val match = firstOrNull { it.itemKey == card.itemKey }
+    return listOf(ResumeShelfEntry(card, app, match)) + filterNot { it.itemKey == card.itemKey }
 }
 
 const val NEW_EPISODE_TAG = "NEW EPISODE"
