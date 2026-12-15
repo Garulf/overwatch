@@ -15,6 +15,12 @@ class NativeGameArtTest {
     }
 
     @Test
+    fun anyAppMatchesCoverArtOnItsLabel() {
+        val app = LaunchableApp("pkg", "Main", "Asphalt 9", isLeanback = true)
+        assertEquals(SteamGridArt("Asphalt 9", GridKind.COVER), app.gridArt(GridKind.COVER))
+    }
+
+    @Test
     fun genericOrBlankLabelsGetNoArt() {
         assertNull(game("RetroArch").gridArt(GridKind.HERO))
         assertNull(game("  ").gridArt(GridKind.LOGO))

@@ -5,6 +5,7 @@ import coil3.fetch.Fetcher
 import coil3.key.Keyer
 import coil3.request.Options
 import com.garulf.overwatch.apps.ArtSize
+import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.ui.art.DecodeSized
 import com.garulf.overwatch.ui.art.firstServed
 
@@ -24,9 +25,11 @@ internal fun GameEntry.gridArt(kind: GridKind): SteamGridArt? =
         SteamGridArt(title, kind, artAppId)
     } else null
 
-/** SteamGridDB art for an Android game, matched on its label the way its banner is. */
-internal fun NativeGame.gridArt(kind: GridKind): SteamGridArt? =
-    if (!isGenericTitle(title) && normalizeTitle(title).isNotEmpty()) SteamGridArt(title, kind) else null
+/** SteamGridDB art for an Android app, matched on its label the way its banner is. */
+internal fun LaunchableApp.gridArt(kind: GridKind): SteamGridArt? =
+    if (!isGenericTitle(label) && normalizeTitle(label).isNotEmpty()) SteamGridArt(label, kind) else null
+
+internal fun NativeGame.gridArt(kind: GridKind): SteamGridArt? = app.gridArt(kind)
 
 internal class SteamGridKeyer : Keyer<SteamGridArt> {
     override fun key(data: SteamGridArt, options: Options) =

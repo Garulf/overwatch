@@ -48,6 +48,7 @@ import com.garulf.overwatch.games.ui.tileClick
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.gridArt
 import com.garulf.overwatch.games.ui.GameCapsuleArt
 import com.garulf.overwatch.games.ui.MoonlightBadge
 import com.garulf.overwatch.games.ui.WideGameArt
@@ -316,8 +317,28 @@ internal fun PortraitAppArt(app: LaunchableApp, imageLoader: ImageLoader) {
     }
 }
 
+/** Without a chosen [header], SteamGridDB's automatic cover for the app's label covers the banner-and-name card once it loads. */
 @Composable
 private fun PortraitAppFallback(app: LaunchableApp, imageLoader: ImageLoader, header: String?) {
+    val cover = if (header == null) app.gridArt(GridKind.COVER) else null
+    var coverShown by remember(app.packageName, app.label, header) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        if (!coverShown) BannerAndLabel(app, imageLoader, header)
+        if (cover != null) {
+            AsyncImage(
+                model = cover,
+                contentDescription = app.label,
+                imageLoader = imageLoader,
+                onSuccess = { coverShown = true },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BannerAndLabel(app: LaunchableApp, imageLoader: ImageLoader, header: String?) {
     var bannerFailed by remember(app.packageName, header) { mutableStateOf(false) }
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
