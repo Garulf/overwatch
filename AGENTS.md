@@ -8,7 +8,7 @@ Start from current `origin/main` on a feature branch. Run the local checks, comm
 
 ## Checks
 
-Run Gradle builds and Android unit tests only in GitHub Actions. The [CI workflow](.github/workflows/ci.yml) runs the `:app` and `:ownertrial` unit tests, Bats and both hook stages on pull requests and pushes to `main`. Check the results on the PR.
+Run Gradle builds and Android unit tests only in GitHub Actions. The [CI workflow](.github/workflows/ci.yml) runs the `:app` and `:ownertrial` unit tests, Bats and both hook stages on pull requests and pushes to `main`. A ruleset on `main` blocks merging until its `checks`, `scripts` and `unit-tests` jobs pass. Check the results on the PR.
 
 Use `pre-commit run --all-files` for local checks. Commits run Gitleaks, file hygiene checks and ShellCheck. Pushes run `readwright check` when README inputs or output change.
 
