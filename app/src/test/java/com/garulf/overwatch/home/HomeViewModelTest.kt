@@ -4,6 +4,7 @@ import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
 import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.settings.TemperatureUnit
@@ -48,6 +49,8 @@ import org.junit.Test
 class HomeViewModelTest {
     private val plex = LaunchableApp("com.plexapp.android", "Plex.Main", "Plex", isLeanback = true)
     private val termux = LaunchableApp("com.termux", "Termux.Main", "Termux", isLeanback = false)
+    private val asphalt = LaunchableApp("com.gameloft.asphalt", "Main", "Asphalt 9", isLeanback = true, isGame = true)
+    private val moonlight = LaunchableApp(MOONLIGHT_PACKAGE, "Main", "Moonlight", isLeanback = true, isGame = true)
 
     private val apps = MutableStateFlow<List<LaunchableApp>?>(listOf(plex, termux))
     private val stats = MutableStateFlow<List<LaunchStat>>(emptyList())
@@ -181,6 +184,27 @@ class HomeViewModelTest {
         runCurrent()
         assertEquals(1, launched)
         assertEquals(1, started)
+    }
+
+    @Test
+    fun androidGamesOpenTheirPageInsteadOfLaunching() = runTest {
+        val vm = subscribed(viewModel())
+        var started = 0
+        vm.openApp(asphalt) { started++ }
+        vm.open(ShelfEntry(asphalt, lastLaunchedAt = 1, pinned = false)) { started++ }
+        runCurrent()
+        assertEquals(listOf<Page>(Page.AndroidGame("com.gameloft.asphalt"), Page.AndroidGame("com.gameloft.asphalt")), openedPages)
+        assertEquals(0, launched)
+        assertEquals(0, started)
+    }
+
+    @Test
+    fun moonlightStillLaunchesThoughItIsFlaggedAsAGame() = runTest {
+        val vm = subscribed(viewModel())
+        vm.open(ShelfEntry(moonlight, lastLaunchedAt = 1, pinned = false))
+        runCurrent()
+        assertEquals(1, launched)
+        assertEquals(emptyList<Page>(), openedPages)
     }
 
     @Test

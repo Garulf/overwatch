@@ -21,10 +21,11 @@ internal fun nativeGames(
 ): List<NativeGame> {
     val hidden = prefs.filter { it.hidden }.mapTo(hashSetOf()) { it.packageName }
     val played = history.associate { it.itemKey to it.lastLaunchedAt }
-    return apps.orEmpty().filter {
-        it.isGame && it.packageName !in hidden && it.packageName != MOONLIGHT_PACKAGE && it.packageName != STEAM_LINK_PACKAGE
-    }.map { NativeGame(it, played[it.itemKey]) }
+    return apps.orEmpty().filter { it.isNativeGame() && it.packageName !in hidden }.map { NativeGame(it, played[it.itemKey]) }
 }
+
+/** A game that runs on the TV itself; the streaming clients are flagged as games but are not ones. */
+fun LaunchableApp.isNativeGame(): Boolean = isGame && packageName != MOONLIGHT_PACKAGE && packageName != STEAM_LINK_PACKAGE
 
 internal fun libraryGames(remote: List<GameEntry>?, native: List<NativeGame>): List<LibraryGame>? {
     if (native.isEmpty()) return remote
