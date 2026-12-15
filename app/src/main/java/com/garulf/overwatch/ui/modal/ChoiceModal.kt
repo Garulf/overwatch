@@ -74,15 +74,9 @@ fun <T> ChoiceModal(
     submenus: Map<T, List<ModalRow<T>>> = emptyMap(),
 ) {
     var expanded by remember { mutableStateOf<Choice.Value<T>?>(null) }
-    var returnTo by remember { mutableStateOf<Choice<T>?>(null) }
     val parent = expanded?.let { open -> groups.flatten().find { it.value == open.value } }
         ?.takeIf { !submenus[it.value].isNullOrEmpty() }
-    val closeSubmenu: (() -> Unit)? = parent?.let {
-        {
-            returnTo = expanded
-            expanded = null
-        }
-    }
+    val closeSubmenu: (() -> Unit)? = parent?.let { { expanded = null } }
     var settled by remember { mutableStateOf(false) }
     val settle: (Choice<T>) -> Unit = { choice ->
         if (!settled) {
@@ -130,7 +124,7 @@ fun <T> ChoiceModal(
                 } else {
                     (MENU_MAX_WIDTH_FRACTION + SubmenuOverlap / launcherScreenSize().width) / 2
                 }
-                ChoiceList(groups, width, showCancel = true, expanded = parent, returnTo = returnTo) { choice ->
+                ChoiceList(groups, width, showCancel = true, expanded = parent) { choice ->
                     if (choice is Choice.Value && !submenus[choice.value].isNullOrEmpty()) {
                         expanded = choice
                     } else settle(choice)
@@ -149,7 +143,6 @@ private fun <T> ChoiceList(
     widthFraction: Float,
     showCancel: Boolean,
     expanded: ModalRow<T>? = null,
-    returnTo: Choice<T>? = null,
     onSelect: (Choice<T>) -> Unit,
 ) {
     val shown = groups.filter { it.isNotEmpty() }.map { group -> group.map { Choice.Value(it.value) to it } }
@@ -160,14 +153,22 @@ private fun <T> ChoiceList(
     val choices = rows.map { it.first }
     val requesters = remember { mutableMapOf<Choice<T>, FocusRequester>() }
     var focusedChoice by remember { mutableStateOf<Choice<T>?>(null) }
+    var opener by remember { mutableStateOf<Choice<T>?>(null) }
     val active = expanded == null
-    LaunchedEffect(choices, active) {
-        if (!active) return@LaunchedEffect
-        withFrameNanos {}
-        val initial = (returnTo ?: focusedChoice)?.takeIf { it in choices }
+    LaunchedEffect(choices, expanded) {
+        if (expanded != null) {
+            opener = Choice.Value(expanded.value)
+            return@LaunchedEffect
+        }
+        val initial = opener?.takeIf { it in choices }
+            ?: focusedChoice?.takeIf { it in choices }
             ?: rows.firstOrNull { it.second?.let { row -> row.checked || row.current } == true }?.first
             ?: choices.first()
-        requesters[initial]?.requestFocusIfAttached()
+        opener = null
+        repeat(3) {
+            withFrameNanos {}
+            if (requesters[initial]?.requestFocusIfAttached() == true) return@LaunchedEffect
+        }
     }
 
     val shade = if (active) Modifier else Modifier.clearAndSetSemantics {}.drawWithContent {
