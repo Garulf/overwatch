@@ -3,57 +3,40 @@
 
 Overwatch is a personal Android TV launcher in the style of SteamOS Big Picture. It replaces Projectivy on onn 4K sticks.
 
-## Install
+## First install
 
-Overwatch needs Android TV 12 or later. Each release on the [Releases page](https://github.com/Garulf/overwatch/releases) has the APK, a baseline profile (`.dm`) that keeps the first launches fast, and `SHA256SUMS`.
+Overwatch needs Android TV 12 or later. Check that the [latest release](https://github.com/Garulf/overwatch/releases/latest) has all three files before starting. The APK contains the app, the baseline profile (`.dm`) speeds up the first few launches, and `SHA256SUMS` lets you verify both downloads.
 
-1. On the TV, open **Settings > System > About** and select **Android TV OS build** seven times to unlock Developer options. Then turn on **Settings > System > Developer options > Network debugging**.
-2. Download the release, check it, and install both files:
+1. In an empty directory, download the latest stable release with the GitHub CLI and verify both files. Continue only if both checks pass.
 
    ```sh
    gh release download --repo Garulf/overwatch --pattern 'overwatch-*' --pattern SHA256SUMS
    sha256sum -c SHA256SUMS
-   adb connect <tv-ip>:5555
-   adb install-multiple -r overwatch-<version>.apk overwatch-<version>.dm
    ```
 
-   The first connection asks for permission on the TV. Allow it.
+2. On the TV, open **Settings > System > About** and select **Android TV OS build** seven times to unlock Developer options. Turn on **Settings > System > Developer options > Network debugging**.
+3. Replace the example address with the TV's address. Approve the connection on the TV when prompted, then install the APK and profile together.
 
-From a checkout, `scripts/deploy.sh <tv-ip>` does all of step 2, for one TV or several.
+   ```sh
+   export ANDROID_SERIAL=192.0.2.10:5555
+   adb connect "$ANDROID_SERIAL"
+   adb install-multiple overwatch-*.apk overwatch-*.dm
+   ```
 
-The UI sounds are Valve's, so they aren't in the APK. On first start each TV downloads Steam's sound package from Valve's update CDN, checks its SHA-256 and keeps the sounds it uses. Until then the launcher is silent, and it retries in the background while the TV is offline.
+On first start, Overwatch downloads Steam's UI sounds from Valve, verifies the package's SHA-256 checksum and keeps the sounds it uses. The launcher stays silent until the download succeeds and retries when the TV is back online.
 
-## Update
+## Software updates
 
-```sh
-scripts/deploy.sh <tv-ip> [<tv-ip>...]        # the latest release
-scripts/deploy.sh --release v0.19.0 <tv-ip>   # a specific release
-scripts/deploy.sh --preview <tv-ip>           # the release PR's preview build
-scripts/deploy.sh --local <tv-ip>             # your own release build
-scripts/deploy.sh --release <tag> --all       # every TV in the inventory
-scripts/deploy.sh --release <tag> --all --wait-for-home 3600
-```
+From the owner's profile, open **Settings > System > Software Updates** to see the installed version or select **Check For Updates**. If an update is available, hold OK to read the patch notes or select **Apply** to install it.
 
-The script only reads the TV's state and installs. It doesn't wake the TV, open Overwatch or change the Home app. By default it skips a TV that has Overwatch on screen, because installing would close it in front of someone. `--force` installs anyway. Other apps keep playing. Settings, profiles and sign-ins survive an update.
+Overwatch checks GitHub every six hours. **Install updates automatically** is on by default. If **Install without asking** appears under **Settings > System**, select it and allow Overwatch to install apps. Without this access, select **Apply** and follow the prompts on the TV.
 
-With `--wait-for-home`, sleeping TVs update immediately. Other TVs wait up to the given number of seconds for Overwatch to be in front and playback to stop. This permits the launcher to restart on screen. See the [TV inventory and retry instructions](docs/release-workflow.md#deploy-every-tv).
+With permission, Overwatch can update while the TV sleeps or while the primary Android user is in another app. If Overwatch is on screen, choose **Restart Now** or **Later**. When a separate Android user is active, the update waits until the TV sleeps.
 
-Without the script, the `adb install-multiple -r` command from Install updates in place.
+Unlock the owner settings to change **Settings > System > Update Channel** or turn off automatic installation.
 
-### Software updates
-
-Overwatch also updates itself from GitHub releases. Open Settings > System > Software Updates to see the installed version, check now, and pick a channel. Stable follows the latest release. Beta follows the `release-preview` pre-release, so it gets the build before the release PR is merged. Leaving Beta waits for the next stable release, because Android won't downgrade an app.
-
-The TV checks every 6 hours. Auto-install is on by default. It installs while the TV sleeps or another app is in front. When Overwatch is on screen it shows an Update Ready dialog instead, with Restart Now and Later, so nothing closes under someone watching. Changing the channel or turning auto-install off asks for the owner PIN.
-
-Installing without a prompt needs the Install unknown apps permission for Overwatch. Without it, Android asks for confirmation on the TV for each update. Grant it once per TV from a checkout:
-
-```sh
-scripts/deploy.sh --allow-updates <tv-ip>
-scripts/deploy.sh --release <tag> --all --allow-updates
-```
-
-`--allow-updates` runs after the install, or when the TV already has that version. It works on a sleeping TV and skips any TV whose install failed or was skipped because Overwatch was on screen.
+- **Stable** is the default and follows published releases.
+- **Beta** also checks the `release-preview` pre-release and offers the newest available build. **Return to Stable Channel** keeps the installed preview until a newer stable build is available.
 
 ## Make it Home
 
@@ -152,44 +135,25 @@ adb shell dpm remove-active-admin com.garulf.overwatch/.power.OverwatchAdminRece
 adb uninstall com.garulf.overwatch
 ```
 
-## Build
+## Development
+
+Use a feature branch and Conventional Commits. Install [pre-commit](https://pre-commit.com/), ShellCheck and [readwright](https://github.com/Garulf/readwright), then enable both Git hooks.
 
 ```sh
-./gradlew :app:assembleDebug
-./gradlew :app:assembleRelease            # minified, signed with the debug key (see Signing key)
-./gradlew :app:testDebugUnitTest          # unit tests
-./gradlew :app:connectedDebugAndroidTest  # needs a TV or emulator attached over adb
-bats scripts/test                         # tests for the release and deploy scripts
+pre-commit install --hook-type pre-commit --hook-type pre-push
+pre-commit run --all-files
 ```
 
-The release build is signed with the same key as the debug build, so either one updates the other in place.
+Commits run Gitleaks, file hygiene checks and ShellCheck. Pushes check that this README matches its template when the relevant files change. Edit `README.md.j2` and run `readwright render` to regenerate it.
 
-## Release
+Android builds and unit tests run only in GitHub Actions. On pull requests and pushes to `main`, [CI](.github/workflows/ci.yml) runs both hook stages, the Bats tests for the release script and the `:app` and `:ownertrial` unit tests. Failed unit test runs include a `unit-test-reports` artifact.
 
-Releases come from [release-please](https://github.com/googleapis/release-please). Every push to `main` updates a release PR named `chore(release): <version>` that bumps `versionName` in `app/build.gradle.kts`, `version.txt` and `CHANGELOG.md` from the Conventional Commit types since the last tag. Merging that PR tags `v<version>` and creates the GitHub release, and the Release workflow then builds the APK and baseline profile, signs them with the TV key, checks the signer and attaches `overwatch-<version>.apk`, `overwatch-<version>.dm` and `SHA256SUMS`. GitHub Actions can't reach the TVs, so roll out from the home network with `scripts/deploy.sh --release <version> --all`.
+## Releases
 
-While a release PR is open, each update to it also refreshes one pre-release tagged `release-preview`, titled `Overwatch <version>-rc.<n> (preview)`. It installs over the last stable release, and the stable release installs over it. Try it on one TV before merging:
+[release-please](https://github.com/googleapis/release-please) uses Conventional Commits on `main` to prepare a release PR with the next version and changelog. While that PR is open, the [Release workflow](.github/workflows/release.yml) publishes a rolling `release-preview` for the Beta channel. Preview versions look like `<version>-rc.<n>`. Android can update from the previous stable version to a preview and then to the final release.
 
-```sh
-scripts/deploy.sh --preview <tv-ip>
-```
+When the owner merges the release PR, release-please tags `v<version>` and creates the GitHub release. The workflow builds the tagged version, checks the APK's signing certificate, and uploads `overwatch-<version>.apk`, `overwatch-<version>.dm` and `SHA256SUMS`. Once the files are available, TVs can pick them up through [Software updates](#software-updates).
 
-`versionCode` follows from `versionName`: `a.b.c` gets `(a*10000 + b*100 + c)*1000`, and preview `n` of `a.b.c` gets 1000 less plus `n`. Never edit either by hand.
+### Signing key
 
-`scripts/release.sh` is the build step the workflow runs. Run it by hand to retry a failed upload from a checkout of the tag:
-
-```sh
-scripts/release.sh 0.23.0             # build, check the signer and stage under build/release/0.23.0/
-scripts/release.sh 0.23.0 --upload    # also attach the assets to release v0.23.0
-scripts/release.sh 0.23.0 --preview 4 # build 0.23.0-rc.4
-```
-
-It refuses a version other than the checkout's, a missing keystore, and an old `app/src/main/assets/sfx/` that would put Valve's sounds in the APK.
-
-## Signing key
-
-Release builds are signed with the debug keystore that signed every build on the TVs. CI reads it from the `TV_SIGNING_KEYSTORE` secret (the base64-encoded keystore) in the `release` environment, which only `main` can use. On a machine, Gradle uses `$ANDROID_USER_HOME/debug.keystore`, then `$XDG_CONFIG_HOME/.android/debug.keystore`, then `~/.android/debug.keystore`. Keep an offline backup. Android only updates an app with a build signed by the same key, so a build signed by another key fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. The only way past that is uninstalling Overwatch, which deletes its settings, profiles and sign-ins, so export a backup first and import it afterwards. `release.sh` compares the APK's signer with the key's SHA-256 so a wrong key can't reach a release. If the key ever changes on purpose, set `SIGNER_SHA256` to the new one.
-
-## Later
-
-Library baseline profiles ship through `androidx.profileinstaller`. An app-specific baseline profile still has to be generated on a TV that is awake.
+The `release` environment holds the original TV keystore in the `TV_SIGNING_KEYSTORE` secret. Keep an offline backup. The release script checks the APK against the pinned certificate fingerprint before publication. If Android reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, check the signing key before proceeding. Uninstalling Overwatch deletes settings, profiles and sign-ins.

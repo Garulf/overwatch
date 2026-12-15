@@ -1,12 +1,34 @@
 #!/usr/bin/env bats
 
-load helpers
-
 RELEASE="$BATS_TEST_DIRNAME/../release.sh"
 
 setup() {
-  setup_fakes
-  make_repo
+  local fakes="$BATS_TEST_DIRNAME/fakes"
+  REPO="$BATS_TEST_TMPDIR/repo"
+  export PATH="$fakes:$PATH"
+  export FAKE_LOG="$BATS_TEST_TMPDIR/calls.log"
+  export GITHUB_ACTIONS=true GITHUB_WORKSPACE="$REPO" GITHUB_REPOSITORY=owner/overwatch
+  export ANDROID_USER_HOME="$BATS_TEST_TMPDIR/android" ANDROID_HOME="$BATS_TEST_TMPDIR/sdk"
+  mkdir -p "$REPO/app" "$ANDROID_USER_HOME" "$ANDROID_HOME/build-tools/37.0.0"
+  touch "$FAKE_LOG" "$ANDROID_USER_HOME/debug.keystore"
+  cp "$fakes/gradlew" "$REPO/gradlew"
+  cp "$fakes/apksigner" "$ANDROID_HOME/build-tools/37.0.0/"
+  sed 's/^\( *versionName = \)"[^"]*"/\1"0.18.0"/' "$BATS_TEST_DIRNAME/../../app/build.gradle.kts" >"$REPO/app/build.gradle.kts"
+}
+
+refute_call() {
+  if grep -E -- "$1" "$FAKE_LOG"; then
+    echo "unexpected call matching: $1" >&2
+    return 1
+  fi
+}
+
+@test "refuses to build or upload outside GitHub Actions" {
+  unset GITHUB_ACTIONS
+  run "$RELEASE" 0.18.0 --upload
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"GitHub Actions"* ]]
+  [ ! -s "$FAKE_LOG" ]
 }
 
 @test "refuses a malformed version or preview number" {
@@ -35,33 +57,19 @@ setup() {
 }
 
 @test "refuses without the signing key" {
-  rm "$KEYSTORE"
+  rm "$ANDROID_USER_HOME/debug.keystore"
   run "$RELEASE" 0.18.0
   [ "$status" -eq 1 ]
   [[ "$output" == *"keystore"* ]]
   refute_call 'gradlew'
 }
 
-@test "finds the keystore under ANDROID_USER_HOME like Gradle does" {
-  mkdir -p "$BATS_TEST_TMPDIR/android"
-  mv "$KEYSTORE" "$BATS_TEST_TMPDIR/android/debug.keystore"
-  KEYSTORE="" ANDROID_USER_HOME="$BATS_TEST_TMPDIR/android" run "$RELEASE" 0.18.0
-  [ "$status" -eq 0 ]
-}
-
-@test "finds the keystore under XDG_CONFIG_HOME like Gradle does" {
-  mkdir -p "$BATS_TEST_TMPDIR/config/.android"
-  mv "$KEYSTORE" "$BATS_TEST_TMPDIR/config/.android/debug.keystore"
-  KEYSTORE="" XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config" HOME="$BATS_TEST_TMPDIR/home" ANDROID_USER_HOME="" \
-    run "$RELEASE" 0.18.0
-  [ "$status" -eq 0 ]
-}
-
-@test "names the keystore it looked for" {
-  KEYSTORE="" XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config" HOME="$BATS_TEST_TMPDIR/home" ANDROID_USER_HOME="" \
-    run "$RELEASE" 0.18.0
+@test "requires the signed-build action's Android user home" {
+  unset ANDROID_USER_HOME
+  run "$RELEASE" 0.18.0
   [ "$status" -eq 1 ]
-  [[ "$output" == *"$BATS_TEST_TMPDIR/home/.android/debug.keystore"* ]]
+  [[ "$output" == *"signed-build"* ]]
+  refute_call 'gradlew'
 }
 
 @test "pins the key that signed the builds on the TVs" {
@@ -89,6 +97,31 @@ setup() {
   FAKE_SIGNER=deadbeef run "$RELEASE" 0.18.0 --upload
   [ "$status" -eq 1 ]
   [[ "$output" == *"deadbeef"* ]]
+  refute_call 'gh release upload'
+}
+
+@test "recognizes the pinned certificate with old and scheme-specific signer labels" {
+  for label in 'Signer #1' 'V1 Signer:' 'V2 Signer:' 'V3.0 Signer:'; do
+    FAKE_SIGNER_LABEL="$label" run "$RELEASE" 0.18.0
+    [ "$status" -eq 0 ]
+  done
+}
+
+@test "a source stamp cannot stand in for the APK signer" {
+  FAKE_SIGNER_LABEL="Source Stamp Signer:" run "$RELEASE" 0.18.0 --upload
+  [ "$status" -eq 1 ]
+  refute_call 'gh release upload'
+}
+
+@test "refuses multiple signers even if the first is pinned" {
+  FAKE_SIGNER_LABEL="Signer #1" FAKE_SECOND_SIGNER=deadbeef run "$RELEASE" 0.18.0 --upload
+  [ "$status" -eq 1 ]
+  refute_call 'gh release upload'
+}
+
+@test "refuses a failed signature verification even if the fingerprint matches" {
+  FAKE_VERIFY_EXIT=1 run "$RELEASE" 0.18.0 --upload
+  [ "$status" -eq 1 ]
   refute_call 'gh release upload'
 }
 
@@ -120,10 +153,10 @@ setup() {
   [[ "$upload" == *"--repo owner/overwatch --clobber"* ]]
 }
 
-@test "--upload refuses when gh is not signed in" {
+@test "--upload refuses an invalid workflow token" {
   FAKE_GH_AUTH_EXIT=1 run "$RELEASE" 0.18.0 --upload
   [ "$status" -eq 1 ]
-  [[ "$output" == *"gh auth login"* ]]
+  [[ "$output" == *"GH_TOKEN"* ]]
   refute_call 'gradlew'
 }
 
@@ -133,11 +166,20 @@ setup() {
   [[ "$output" == *"rerun"* ]]
 }
 
-@test "--preview builds an rc and uploads it to the rolling pre-release" {
-  run "$RELEASE" 0.18.0 --preview 7 --upload
+@test "--preview stages the files for the workflow's separate publication step" {
+  run "$RELEASE" 0.18.0 --preview 7
   [ "$status" -eq 0 ]
   grep -q 'gradlew :app:assembleRelease -PpreviewNumber=7$' "$FAKE_LOG"
-  (cd "$REPO/build/release/0.18.0-rc.7" && sha256sum --quiet -c SHA256SUMS)
+  dir="$REPO/build/release/0.18.0-rc.7"
+  [ -f "$dir/overwatch-0.18.0-rc.7.apk" ]
+  [ -f "$dir/overwatch-0.18.0-rc.7.dm" ]
+  (cd "$dir" && sha256sum --quiet -c SHA256SUMS)
+  refute_call 'gh release'
+}
+
+@test "--preview with --upload targets the rolling pre-release" {
+  run "$RELEASE" 0.18.0 --preview 7 --upload
+  [ "$status" -eq 0 ]
   upload="$(grep 'gh release upload' "$FAKE_LOG")"
   [[ "$upload" == "gh release upload release-preview "* ]]
   [[ "$upload" == *"/overwatch-0.18.0-rc.7.apk"* ]]

@@ -102,4 +102,4 @@ jobs:
           gh release create "$PREVIEW_TAG" build/release/"$name"/* \
             --prerelease --latest=false --target "$(git rev-parse HEAD)" \
             --title "Overwatch $name (preview)" \
-            --notes "Preview of release PR #$PR, built from $(git rev-parse --short HEAD). It installs over $LAST and $VERSION installs over it. Put it on a TV with \`scripts/deploy.sh --preview <tv>\`."
+            --notes "Preview of release PR #$PR, built from $(git rev-parse --short HEAD). It installs over $LAST and $VERSION installs over it. To try it, select Beta under Settings > System > Update Channel in Overwatch."
