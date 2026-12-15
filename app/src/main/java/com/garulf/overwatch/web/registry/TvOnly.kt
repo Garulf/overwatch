@@ -6,6 +6,7 @@ private const val PAGE_SHOWS_RESULTS = "the page shows its own results"
 
 val TV_ONLY_ACTIONS: Map<String, String> = mapOf(
     "openMenu" to TV_NAVIGATION,
+    "homeKeyConnected" to "the current TV user enables the Home button service in Android Accessibility",
     "profiles.openAddOnStart" to TV_NAVIGATION,
     "profiles.returnToPicker" to TV_NAVIGATION,
     "profiles.active" to "the page uses Editing for",
