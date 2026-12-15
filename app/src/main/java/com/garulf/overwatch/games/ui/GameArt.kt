@@ -1,14 +1,8 @@
 package com.garulf.overwatch.games.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,7 +32,6 @@ import com.garulf.overwatch.steam.SteamArtKind
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 internal val GameCardColor = Color(0xFF2D3B48)
-private const val HEADER_ASPECT = 774f / 362f
 
 fun GameEntry.capsuleModel(hostId: String): Any? = when {
     steam != null -> SteamArt(steam.appId, SteamArtKind.CAPSULE)
@@ -52,7 +45,7 @@ fun gameBackdrop(entry: GameEntry, hostId: String): BackdropSource? = when {
     else -> null
 }
 
-/** Portrait capsule art. When it is missing, a card shows the header (if Steam has one) with the title under it. */
+/** Portrait capsule art. When it is missing, the Steam header (if there is one) is cropped to cover the card; otherwise the title shows. */
 @Composable
 fun GameCapsuleArt(entry: GameEntry, imageLoader: ImageLoader, modifier: Modifier = Modifier, hostId: String) {
     val cover = LocalArtwork.current[entry.key]?.get(GridKind.COVER)
@@ -78,21 +71,25 @@ fun GameCapsuleArt(entry: GameEntry, imageLoader: ImageLoader, modifier: Modifie
 
 @Composable
 private fun GameTitleCard(entry: GameEntry, imageLoader: ImageLoader) {
-    Column(
-        modifier = Modifier.fillMaxSize().background(GameCardColor).padding(horizontal = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
+    var covered by remember(entry.key) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(GameCardColor)) {
+        if (!covered) GameTitle(entry)
         entry.steam?.let {
             AsyncImage(
                 model = SteamArt(it.appId, SteamArtKind.HEADER),
-                contentDescription = null,
+                contentDescription = entry.title,
                 imageLoader = imageLoader,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().aspectRatio(HEADER_ASPECT),
+                onSuccess = { covered = true },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
-            Spacer(Modifier.height(12.dp))
         }
+    }
+}
+
+@Composable
+private fun GameTitle(entry: GameEntry) {
+    Box(Modifier.fillMaxSize().padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
         Text(
             text = entry.title,
             color = OverwatchColors.Text,

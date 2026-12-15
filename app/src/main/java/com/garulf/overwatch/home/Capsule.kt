@@ -317,19 +317,19 @@ internal fun PortraitAppArt(app: LaunchableApp, imageLoader: ImageLoader) {
     }
 }
 
-/** Without a chosen [header], SteamGridDB's automatic cover for the app's label covers the banner-and-name card once it loads. */
+/** The automatic SteamGridDB cover (unless a header was chosen), else the banner, cropped to cover the card; with neither, the icon above the name. */
 @Composable
 private fun PortraitAppFallback(app: LaunchableApp, imageLoader: ImageLoader, header: String?) {
-    val cover = if (header == null) app.gridArt(GridKind.COVER) else null
-    var coverShown by remember(app.packageName, app.label, header) { mutableStateOf(false) }
+    var covered by remember(app.packageName, app.label, header) { mutableStateOf(false) }
+    val layers = if (header != null) listOf(header) else listOfNotNull(app.artKey(ArtKind.BANNER), app.gridArt(GridKind.COVER))
     Box(Modifier.fillMaxSize()) {
-        if (!coverShown) BannerAndLabel(app, imageLoader, header)
-        if (cover != null) {
+        if (!covered) IconAndLabel(app, imageLoader)
+        layers.forEach { art ->
             AsyncImage(
-                model = cover,
+                model = art,
                 contentDescription = app.label,
                 imageLoader = imageLoader,
-                onSuccess = { coverShown = true },
+                onSuccess = { covered = true },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -338,18 +338,16 @@ private fun PortraitAppFallback(app: LaunchableApp, imageLoader: ImageLoader, he
 }
 
 @Composable
-private fun BannerAndLabel(app: LaunchableApp, imageLoader: ImageLoader, header: String?) {
-    var bannerFailed by remember(app.packageName, header) { mutableStateOf(false) }
+private fun IconAndLabel(app: LaunchableApp, imageLoader: ImageLoader) {
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         AsyncImage(
-            model = if (bannerFailed) app.artKey(ArtKind.ICON) else header ?: app.artKey(ArtKind.BANNER),
+            model = app.artKey(ArtKind.ICON),
             contentDescription = null,
             imageLoader = imageLoader,
-            onError = { bannerFailed = true },
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxWidth().aspectRatio(BANNER_ASPECT),
         )
