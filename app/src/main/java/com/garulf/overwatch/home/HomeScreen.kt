@@ -91,7 +91,9 @@ import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamFocusEasing
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.sound.LocalUiSounds
 import com.garulf.overwatch.ui.sound.UiSound
@@ -124,6 +126,7 @@ fun HomeScreen(
     remote: RemoteStatus? = null,
     updatePending: Boolean = false,
     onUpdate: () -> Unit = {},
+    recentRequests: Flow<Unit> = emptyFlow(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val networkKind by network.collectAsStateWithLifecycle()
@@ -184,14 +187,18 @@ fun HomeScreen(
     val backdropSource = remember(selectedEntry, hostId) { selectedEntry?.let { backdropSourceOf(it, hostId.orEmpty()) } }
     val art by rememberBackdropArt(backdropSource, backdropLoader, enabled = !state.lowEffects)
 
+    fun selectMostRecent() {
+        selectedIndex = 0
+        selectedKey = null
+        zone = FocusZone.SHELF
+        shelfFocusRequests++
+    }
+
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.onResume()
         if (returnToFirst) {
             returnToFirst = false
-            selectedIndex = 0
-            selectedKey = null
-            zone = FocusZone.SHELF
-            shelfFocusRequests++
+            selectMostRecent()
         }
     }
 
@@ -231,6 +238,10 @@ fun HomeScreen(
         selectedKey = items.getOrNull(currentIndex)?.itemKey
         val lostFocus = removed || clamped || items.isEmpty()
         if (lostFocus && zone == FocusZone.SHELF && !overlayOpenNow) shelfFocusRequests++
+    }
+
+    LaunchedEffect(recentRequests) {
+        recentRequests.collect { if (!overlayOpenNow) selectMostRecent() }
     }
 
     LaunchedEffect(overlayOpen) {

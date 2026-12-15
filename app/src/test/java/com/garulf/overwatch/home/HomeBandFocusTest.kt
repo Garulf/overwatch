@@ -81,6 +81,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -142,6 +143,7 @@ class HomeBandFocusTest {
     private val played = mutableListOf<String>()
     private var householdOpened = 0
     private var overlayOpen by mutableStateOf(false)
+    private val homePresses = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     @Before
     fun leaveTouchMode() {
@@ -171,6 +173,41 @@ class HomeBandFocusTest {
         capsule(0).assertIsFocused()
         press(Key.DirectionDown)
         pill(BandTab.HOUSEHOLD).assertIsFocused()
+    }
+
+    @Test
+    fun homeOnTheMainPageSelectsTheMostRecentTile() {
+        render()
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        capsule(2).assertIsFocused()
+        pressHome()
+        capsule(0).assertIsFocused()
+
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(bandCardTag("plex:m1")).assertIsFocused()
+        pressHome()
+        capsule(0).assertIsFocused()
+        assertEquals(UNSLID_PILL_TOP, pillTop())
+
+        press(Key.DirectionUp)
+        compose.onNode(hasContentDescription("Search") and isFocused()).assertExists()
+        pressHome()
+        capsule(0).assertIsFocused()
+    }
+
+    @Test
+    fun homeBehindAnOverlayLeavesTheShelfAlone() {
+        render()
+        press(Key.DirectionRight)
+        overlayOpen = true
+        settle()
+        pressHome()
+        overlayOpen = false
+        settle()
+        capsule(1).assertIsFocused()
     }
 
     @Test
@@ -629,6 +666,7 @@ class HomeBandFocusTest {
             onShellEvent = { shellEvents += it },
             profile = null,
             onOpenProfiles = {},
+            recentRequests = homePresses,
         )
     }
 
@@ -636,6 +674,11 @@ class HomeBandFocusTest {
         compose.setContent { OverwatchTheme { content() } }
         settle()
         capsule(0).assertIsFocused()
+    }
+
+    private fun pressHome() {
+        assertTrue(homePresses.tryEmit(Unit))
+        settle()
     }
 
     private fun press(key: Key) {
