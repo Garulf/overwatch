@@ -13,6 +13,7 @@ import android.os.Message
 import android.os.Messenger
 import android.os.PowerManager
 import android.os.UserManager
+import android.view.ViewTreeObserver
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,6 +29,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadow.api.Shadow
 
 @Suppress("DEPRECATION")
 @RunWith(RobolectricTestRunner::class)
@@ -132,11 +136,34 @@ class RestartActivityTest {
     }
 
     @Test
+    @Config(shadows = [FrameCommits::class])
     fun launcherCanDismissTheScreenAfterAnInstallFailure() {
         showScreen()
+        val view = controller.get().window.decorView
+        if (view.isHardwareAccelerated) {
+            assertNull(dismiss)
+            Shadow.extract<FrameCommits>(view.viewTreeObserver).commit()
+            main.idle()
+        }
         requireNotNull(dismiss).send(Message.obtain())
         main.idle()
         assertClosedWithoutLaunching()
+    }
+
+    @Implements(ViewTreeObserver::class)
+    class FrameCommits {
+        private val pending = mutableListOf<Runnable>()
+
+        @Implementation
+        fun registerFrameCommitCallback(callback: Runnable) {
+            pending += callback
+        }
+
+        fun commit() {
+            assertTrue("Expected a frame commit callback", pending.isNotEmpty())
+            pending.forEach(Runnable::run)
+            pending.clear()
+        }
     }
 
     @Test
