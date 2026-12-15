@@ -23,6 +23,7 @@ import com.garulf.overwatch.settings.ui.ShareIdentity
 import com.garulf.overwatch.settings.ui.SteamActions
 import com.garulf.overwatch.settings.ui.YouTubeAccountActions
 import com.garulf.overwatch.settings.ui.YouTubeActions
+import com.garulf.overwatch.settings.ui.YouTubeTvActions
 import com.garulf.overwatch.update.UpdateWorker
 import com.garulf.overwatch.update.isSystemUser
 import com.garulf.overwatch.update.ui.UpdateActions
@@ -56,6 +57,15 @@ fun AppContainer.settingsActions(
     scope: CoroutineScope = appScope,
 ): SettingsActions {
     val container = this
+    fun saveYouTubePreference(change: suspend () -> Unit) {
+        scope.launch {
+            try {
+                change()
+            } catch (_: java.io.IOException) {
+                hooks.showMessage("Couldn't save the YouTube setting on this TV.")
+            }
+        }
+    }
     val share = ShareActions(
         lanIp = { hooks.lanIp() },
         exportText = container.backupManager::exportText,
@@ -126,6 +136,16 @@ fun AppContainer.settingsActions(
             removeChannel = { id -> container.removeYouTubeChannel(profile, id) },
             refresh = { container.refreshYouTubeNow(profile) },
             youtubeInstalled = { container.packageCheck.installed(YOUTUBE_TV_PACKAGE) },
+            tv = YouTubeTvActions(
+                recommendations = container.youtubeListings.enabled(profile),
+                setRecommendations = { on -> saveYouTubePreference { container.youtubeListings.setEnabled(profile, on) } },
+                history = container.youtubeHistory.observe(profile),
+                setHistory = { on -> saveYouTubePreference { container.setYouTubeHistory(profile, on) } },
+                clearHistory = { saveYouTubePreference { container.clearYouTubeHistory(profile) } },
+                notificationAccess = container.notificationAccess.enabled,
+                openNotificationAccess = { hooks.openSettings(container.notificationAccess.settingsIntent()) },
+                openSettings = hooks.openSettings,
+            ),
             share = share,
             account = YouTubeAccountActions(
                 clientSet = container.secretStore.youtubeClient.map { it != null },

@@ -13,6 +13,9 @@ import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.ChannelInfo
 import com.garulf.overwatch.youtube.YouTubeStatus
+import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.history.HistoryEntry
+import com.garulf.overwatch.youtube.history.HistoryState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -47,6 +50,39 @@ class YouTubePaneFocusTest {
         compose.setContent { OverwatchTheme { Column { YouTubeIntegration(actions) } } }
         compose.onNodeWithText("YouTube").performClick()
         compose.waitForIdle()
+    }
+
+    @Test
+    fun localHistoryAndListingsCanBeTurnedOffWithoutAndroidAccess() {
+        val video = YouTubeVideo("v0000000001", channelOne, "Channel", "Test", 1L)
+        val enabled = MutableStateFlow(true)
+        val changes = mutableListOf<Boolean>()
+        var cleared = 0
+        val tv = YouTubeTvActions(
+            recommendations = enabled,
+            setRecommendations = { enabled.value = it },
+            history = MutableStateFlow(HistoryState(true, listOf(HistoryEntry(video, 8_000, 60_000, 10L)))),
+            setHistory = { changes += it },
+            clearHistory = { cleared++ },
+            notificationAccess = MutableStateFlow(false),
+            openNotificationAccess = {},
+            openSettings = {},
+        )
+        compose.setContent { OverwatchTheme { Column { YouTubeTvRows(tv) } } }
+        compose.onNodeWithText("YouTube recommendations").performClick()
+        compose.waitForIdle()
+        assertEquals(false, enabled.value)
+        compose.onNodeWithText("Allow notification access").assertExists()
+        compose.onNodeWithText("Clear YouTube history").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(0, cleared)
+        compose.onNodeWithText("Clear YouTube history").performClick()
+        compose.onNodeWithText("Clear").performClick()
+        assertEquals(1, cleared)
+        compose.onNodeWithText("YouTube history").performClick()
+        assertEquals(emptyList<Boolean>(), changes)
+        compose.onNodeWithText("Turn off and clear").performClick()
+        assertEquals(listOf(false), changes)
     }
 
     @Test

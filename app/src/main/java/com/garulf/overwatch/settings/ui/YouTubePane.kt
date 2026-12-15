@@ -46,6 +46,7 @@ data class YouTubeActions(
     val youtubeInstalled: () -> Boolean,
     val share: ShareActions = ShareActions.Unavailable,
     val account: YouTubeAccountActions = YouTubeAccountActions.Unavailable,
+    val tv: YouTubeTvActions? = null,
 ) {
     companion object {
         val Unavailable = YouTubeActions(
@@ -149,6 +150,7 @@ internal fun YouTubeIntegration(actions: YouTubeActions) {
     )
     if (!expanded) return
 
+    actions.tv?.let { YouTubeTvRows(it) }
     YouTubeAccountRows(actions.account)
     SettingRow(
         title = "Add channel",
