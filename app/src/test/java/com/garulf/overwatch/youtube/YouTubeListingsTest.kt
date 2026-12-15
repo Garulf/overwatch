@@ -32,7 +32,7 @@ class YouTubeListingsTest {
     private val rows = MatrixCursor(arrayOf("package_name", "intent_uri", "title", "author", "duration_millis"))
 
     private fun add(link: String?, title: String?, owner: String = YOUTUBE_TV_PACKAGE, length: Long? = null) {
-        rows.addRow(arrayOf(owner, link, title, null, length))
+        rows.addRow(arrayOf<Any?>(owner, link, title, null, length))
     }
 
     @Test
