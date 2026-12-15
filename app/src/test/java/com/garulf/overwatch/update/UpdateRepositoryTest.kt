@@ -8,6 +8,7 @@ import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.notify.NoticePoster
 import com.garulf.overwatch.notify.NoticeTarget
 import com.garulf.overwatch.notify.OwnEvent
+import java.io.Closeable
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -51,6 +52,7 @@ class UpdateRepositoryTest {
     private var gateRetries = 0
     private var onTvRead: () -> Unit = {}
     private var installAccess = true
+    private var restartScreen: suspend (Int) -> Closeable? = { null }
 
     private fun TestScope.repository(installedCode: Int = installed.code) = UpdateRepository(
         feed = feed,
@@ -66,6 +68,7 @@ class UpdateRepositoryTest {
         installAccess = { installAccess },
         retryGateLater = { gateRetries++ },
         io = StandardTestDispatcher(testScheduler),
+        showRestartScreen = { restartScreen(it) },
     ).also { advanceUntilIdle() }
 
     private fun awake(overwatchVisible: Boolean = false, systemUser: Boolean = true) {
@@ -74,6 +77,7 @@ class UpdateRepositoryTest {
 
     @Test
     fun autoInstallsWhenAsleep() = runTest {
+        restartScreen = { error("Background updates must not launch the restart screen") }
         feed.found = stable
         val repo = repository()
 
@@ -86,6 +90,7 @@ class UpdateRepositoryTest {
 
     @Test
     fun autoInstallsWhenAnotherAppIsFocused() = runTest {
+        restartScreen = { error("Another app has focus") }
         awake(overwatchVisible = false)
         feed.found = stable
         val repo = repository()
@@ -318,6 +323,100 @@ class UpdateRepositoryTest {
         assertEquals(stable.version.code, sessions.personCodeAtCommit)
         assertNull(repo.askToRestart.value)
         assertEquals(UpdateState.Installing(stable), repo.state.value)
+    }
+
+    @Test
+    fun waitsForTheFirstFrameAndLetsOnlyTheCompanionReopenHome() = runTest {
+        awake(overwatchVisible = true)
+        feed.found = stable
+        val drawn = CompletableDeferred<Unit>()
+        var dismissed = false
+        restartScreen = { code ->
+            assertEquals(stable.version.code, code)
+            drawn.await()
+            Closeable { dismissed = true }
+        }
+        val repo = repository()
+        repo.check(manual = false)
+        repo.restartNow()
+        advanceUntilIdle()
+        assertTrue(sessions.commits.isEmpty())
+        assertEquals(UpdateState.Installing(stable), repo.state.value)
+
+        drawn.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(Commit(stable.version, personInitiated = true)), sessions.commits)
+        assertNull(sessions.personCodeAtCommit)
+        repo.onInstallResult(InstallOutcome.Success, personInitiated = true)
+        advanceUntilIdle()
+        assertFalse(dismissed)
+        assertFalse(repository(installedCode = stable.version.code).consumeRestartRequest())
+    }
+
+    @Test
+    fun automaticRestartAfterApplyDismissesTheScreenOnInstallFailure() = runTest {
+        awake(overwatchVisible = true)
+        store.setAutoInstall(false)
+        feed.found = stable
+        var dismissed = false
+        restartScreen = { Closeable { dismissed = true } }
+        val repo = repository()
+        repo.check(manual = false)
+        repo.apply(onTv = true)
+        advanceUntilIdle()
+
+        repo.onInstallResult(InstallOutcome.Failed("failed"), personInitiated = true)
+        advanceUntilIdle()
+        assertTrue(dismissed)
+        assertNull(store.personInstall())
+        assertEquals(UpdateState.Failed(UpdateError.INSTALL, stable), repo.state.value)
+    }
+
+    @Test
+    fun returnsToTheLauncherForConfirmationAndRestoresTheFallback() = runTest {
+        awake(overwatchVisible = true)
+        feed.found = stable
+        var dismissed = false
+        restartScreen = { Closeable { dismissed = true } }
+        val repo = repository()
+        repo.check(manual = false)
+        repo.restartNow()
+        advanceUntilIdle()
+        assertNull(store.personInstall())
+
+        val confirm = InstallOutcome.NeedsUser(Intent(), sessionId = 3)
+        repo.onInstallResult(confirm, personInitiated = true)
+        advanceUntilIdle()
+        assertTrue(dismissed)
+        assertSame(confirm, repo.confirm.first())
+        assertEquals(stable.version.code, store.personInstall()?.code)
+    }
+
+    @Test
+    fun stopsBeforeCommitOnUntrustedRestartPackage() = runTest {
+        awake(overwatchVisible = true)
+        feed.found = stable
+        restartScreen = { throw UntrustedRestartApk() }
+        val repo = repository()
+        repo.check(manual = false)
+        repo.restartNow()
+        advanceUntilIdle()
+        assertTrue(sessions.commits.isEmpty())
+        assertNull(store.personInstall())
+        assertEquals(UpdateState.Failed(UpdateError.RESTART_SIGNATURE, stable), repo.state.value)
+    }
+
+    @Test
+    fun leavingHomeWhilePreparingDoesNotArmARelaunch() = runTest {
+        awake(overwatchVisible = true)
+        feed.found = stable
+        restartScreen = { awake(overwatchVisible = false); null }
+        val repo = repository()
+        repo.check(manual = false)
+        repo.restartNow()
+        advanceUntilIdle()
+        assertEquals(1, sessions.commits.size)
+        assertNull(store.personInstall())
     }
 
     @Test

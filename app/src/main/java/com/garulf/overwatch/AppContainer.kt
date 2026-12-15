@@ -8,6 +8,7 @@ import com.garulf.overwatch.update.InstallAccess
 import com.garulf.overwatch.update.PackageInstallerSessions
 import com.garulf.overwatch.update.PackageSignerCheck
 import com.garulf.overwatch.update.ReleaseFeed
+import com.garulf.overwatch.update.RestartScreen
 import com.garulf.overwatch.update.TvState
 import com.garulf.overwatch.update.UpdateDownloader
 import com.garulf.overwatch.update.UpdatePrefs
@@ -485,6 +486,10 @@ class AppContainer(val context: Context) {
             installedCode = BuildConfig.VERSION_CODE,
             scope = applicationScope,
             installAccess = { installAccess.run { refresh(); granted.value } },
+            showRestartScreen = RestartScreen(
+                context,
+                canShow = { power.isInteractive && users.isUserForeground && phoneAccess.appInFront },
+            )::show,
             retryGateLater = { UpdateWorker.retryGateLater(context) },
         )
     }

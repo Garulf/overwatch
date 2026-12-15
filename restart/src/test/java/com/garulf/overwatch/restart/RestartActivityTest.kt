@@ -1,6 +1,5 @@
 package com.garulf.overwatch.restart
 
-import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
@@ -8,10 +7,11 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.Signature
 import android.net.Uri
-import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
+import android.os.Message
+import android.os.Messenger
 import android.os.PowerManager
-import android.os.ResultReceiver
 import android.os.UserManager
 import java.util.concurrent.TimeUnit
 import org.junit.After
@@ -40,7 +40,7 @@ class RestartActivityTest {
     private val launcher = "com.garulf.overwatch"
     private val packages get() = shadowOf(app.packageManager)
     private lateinit var controller: ActivityController<RestartActivity>
-    private var dismiss: ResultReceiver? = null
+    private var dismiss: Messenger? = null
 
     @Before
     fun prepareUpdate() {
@@ -57,15 +57,13 @@ class RestartActivityTest {
             longVersionCode = 42L
             signatures = arrayOf(key)
         })
-        val ready = object : ResultReceiver(null) {
-            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
-                assertEquals(Activity.RESULT_OK, resultCode)
-                dismiss = resultData?.getParcelable("dismiss")
-            }
-        }
+        val ready = Messenger(Handler(Looper.getMainLooper()) {
+            dismiss = it.replyTo
+            true
+        })
         val intent = Intent(app, RestartActivity::class.java)
             .putExtra("versionCode", 42)
-            .putExtra(Intent.EXTRA_RESULT_RECEIVER, ready)
+            .putExtra("ready", ready)
         controller = Robolectric.buildActivity(RestartActivity::class.java, intent)
     }
 
@@ -136,7 +134,7 @@ class RestartActivityTest {
     @Test
     fun launcherCanDismissTheScreenAfterAnInstallFailure() {
         showScreen()
-        requireNotNull(dismiss).send(Activity.RESULT_CANCELED, null)
+        requireNotNull(dismiss).send(Message.obtain())
         main.idle()
         assertClosedWithoutLaunching()
     }

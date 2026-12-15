@@ -27,6 +27,7 @@ internal fun UpdateErrorDialog(error: UpdateError, onDismiss: () -> Unit) {
 
 internal fun updateErrorMessage(error: UpdateError): String = when (error) {
     UpdateError.NETWORK -> "Unable to download the required update. Please check your network connection and try again."
+    UpdateError.RESTART_SIGNATURE -> "Update stopped. Overwatch Restart doesn't match this TV's signing key."
     UpdateError.DISK_FULL ->
         "An issue was encountered while updating. There is not enough storage space to complete the update. " +
             "Please free up some space and try updating again."
