@@ -101,4 +101,10 @@ class StatusPolicyTest {
         assertTrue(SystemItem.UPDATE in policy.evaluate(settings, Scene(), emptyList(), 0).system)
         assertEquals("Update", SystemItem.UPDATE.label)
     }
+
+    @Test fun everythingShowsEachIndicatorAndSystemItemEvenWhenTheBarIsOff() {
+        val all = VisibleItems.everything(listOf(door, alarm))
+        assertEquals(setOf("door", "alarm"), all.indicators)
+        assertEquals(SystemItem.entries.toSet(), all.system)
+    }
 }

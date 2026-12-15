@@ -81,11 +81,13 @@ class HomeKeyService : AccessibilityService() {
         val window = QuickOverlayWindow(this)
         overlay = window
         window.open { QuickOverlayContent(container, deviceVolume, routes, onClose = ::closeOverlay) }
+        container.statusRuntime.quickOverlayOpen.value = true
     }
 
     private fun closeOverlay() {
         overlay?.close()
         overlay = null
+        container.statusRuntime.quickOverlayOpen.value = false
     }
 
     private fun handOff(request: LauncherRequest) {

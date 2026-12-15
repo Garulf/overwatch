@@ -88,6 +88,10 @@ data class VisibleItems(
     val system: Set<SystemItem> = emptySet(),
 ) {
     val empty get() = indicators.isEmpty() && system.isEmpty()
+
+    companion object {
+        fun everything(items: List<Indicator>) = VisibleItems(items.mapTo(mutableSetOf()) { it.id }, SystemItem.entries.toSet())
+    }
 }
 
 class StatusPolicy {

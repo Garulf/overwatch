@@ -28,7 +28,6 @@ import com.garulf.overwatch.status.STATUS_PORT
 import com.garulf.overwatch.status.StatusRuntime
 import com.garulf.overwatch.status.StatusSettings
 import com.garulf.overwatch.status.StatusStrip
-import com.garulf.overwatch.status.SystemItem
 import com.garulf.overwatch.status.SystemReadings
 import com.garulf.overwatch.status.Visibility
 import com.garulf.overwatch.status.VisibleItems
@@ -67,7 +66,7 @@ internal fun StatusBarPane(actions: SettingsActions) {
         val sample = items.ifEmpty { listOf(Indicator("preview", "Back door", "lock-open", 0xffffcf68.toInt(), "")) }
         Column(Modifier.background(Brush.horizontalGradient(listOf(Color(0xff152738), Color(0xff986346), Color(0xff427699))))) {
             StatusStrip(
-                config, sample, VisibleItems(sample.mapTo(mutableSetOf()) { it.id }, SystemItem.entries.toSet()),
+                config, sample, VisibleItems.everything(sample),
                 SystemReadings(
                     NetworkKind.WIFI,
                     unread = 3,

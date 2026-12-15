@@ -43,6 +43,7 @@ class StatusRuntime(
         .stateIn(scope, SharingStarted.Eagerly, StatusSettings())
     val paused = MutableStateFlow(false)
     val homeVisible = MutableStateFlow(false)
+    val quickOverlayOpen = MutableStateFlow(false)
     val indicators = MutableStateFlow<List<Indicator>>(emptyList())
     val overlayGranted = MutableStateFlow(false)
     val usageGranted = MutableStateFlow(false)
