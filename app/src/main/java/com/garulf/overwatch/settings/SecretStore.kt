@@ -12,6 +12,7 @@ import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import kotlinx.serialization.builtins.MapSerializer
@@ -30,7 +31,7 @@ object SecretKeys {
     val YOUTUBE_OAUTH_CLIENT_JSON = stringPreferencesKey("youtube_oauth_client_json")
     val YOUTUBE_PROFILE_TOKENS_JSON = stringPreferencesKey("youtube_profile_tokens_json")
 
-    val all: List<Preferences.Key<*>> = listOf(
+    val all: List<Preferences.Key<String>> = listOf(
         PLEX_ACCOUNT_TOKEN, PLEX_SERVER_TOKEN, STEAM_API_KEY, GRID_API_KEY, PLEX_PROFILE_TOKENS_JSON, YOUTUBE_OAUTH_CLIENT_JSON,
         YOUTUBE_PROFILE_TOKENS_JSON,
     )
@@ -43,7 +44,54 @@ data class PlexSecrets(val accountToken: String, val serverToken: String) {
     override fun toString(): String = "PlexSecrets(accountToken=***, serverToken=***)"
 }
 
+internal data class SyncSecrets(
+    val plex: PlexSecrets?,
+    val plexUsers: Map<String, PlexProfileTokens>,
+    val steamKey: String?,
+    val gridKey: String?,
+    val youtubeClient: GoogleOAuthClient?,
+    val youtubeAccounts: Map<String, YouTubeAccount>,
+) {
+    override fun toString(): String = "SyncSecrets(***)"
+}
+
 class SecretStore(private val dataStore: DataStore<Preferences>) {
+    internal suspend fun secretsForSync(): SyncSecrets = snapshot(dataStore.data.first())
+
+    internal suspend fun applySync(expected: SyncSecrets, updated: SyncSecrets) {
+        if (expected == updated) return
+        dataStore.edit { prefs ->
+            check(snapshot(prefs) == expected)
+            fun put(key: Preferences.Key<String>, value: String?) {
+                if (value == null) prefs.remove(key) else prefs[key] = value
+            }
+            put(SecretKeys.PLEX_ACCOUNT_TOKEN, updated.plex?.accountToken)
+            put(SecretKeys.PLEX_SERVER_TOKEN, updated.plex?.serverToken)
+            put(SecretKeys.PLEX_PROFILE_TOKENS_JSON, updated.plexUsers.takeIf { it.isNotEmpty() }?.let {
+                Json.encodeToString(profileTokensSerializer, it)
+            })
+            put(SecretKeys.STEAM_API_KEY, updated.steamKey)
+            put(SecretKeys.GRID_API_KEY, updated.gridKey)
+            put(SecretKeys.YOUTUBE_OAUTH_CLIENT_JSON, updated.youtubeClient?.let { Json.encodeToString(it) })
+            put(SecretKeys.YOUTUBE_PROFILE_TOKENS_JSON, updated.youtubeAccounts.takeIf { it.isNotEmpty() }?.let {
+                Json.encodeToString(youtubeAccountsSerializer, it)
+            })
+        }
+    }
+
+    private fun snapshot(prefs: Preferences): SyncSecrets {
+        val account = prefs[SecretKeys.PLEX_ACCOUNT_TOKEN]
+        val server = prefs[SecretKeys.PLEX_SERVER_TOKEN]
+        return SyncSecrets(
+            if (account != null && server != null) PlexSecrets(account, server) else null,
+            prefs[SecretKeys.PLEX_PROFILE_TOKENS_JSON]?.let { Json.decodeFromString(profileTokensSerializer, it) }.orEmpty(),
+            prefs[SecretKeys.STEAM_API_KEY],
+            prefs[SecretKeys.GRID_API_KEY],
+            prefs[SecretKeys.YOUTUBE_OAUTH_CLIENT_JSON]?.let { Json.decodeFromString(GoogleOAuthClient.serializer(), it) },
+            prefs[SecretKeys.YOUTUBE_PROFILE_TOKENS_JSON]?.let { Json.decodeFromString(youtubeAccountsSerializer, it) }.orEmpty(),
+        )
+    }
+
     val plex: Flow<PlexSecrets?> = dataStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map { prefs ->

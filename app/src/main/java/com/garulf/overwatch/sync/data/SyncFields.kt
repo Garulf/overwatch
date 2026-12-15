@@ -1,0 +1,209 @@
+package com.garulf.overwatch.sync.data
+
+import com.garulf.overwatch.data.AppPref
+import com.garulf.overwatch.data.PlayDefaultEntity
+import com.garulf.overwatch.games.play.GameOption
+import com.garulf.overwatch.notify.NoticeFamily
+import com.garulf.overwatch.plex.play.PlayOption
+import com.garulf.overwatch.profile.AccentColor
+import com.garulf.overwatch.profile.AvatarArt
+import com.garulf.overwatch.profile.MAX_NAME_LENGTH
+import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.PlexUserLink
+import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.profile.isPinHash
+import com.garulf.overwatch.settings.GeoLocation
+import com.garulf.overwatch.settings.LauncherSettings
+import com.garulf.overwatch.settings.SyncSecrets
+import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.settings.ui.gamingPcAddressError
+import com.garulf.overwatch.shelf.AppOrder
+import com.garulf.overwatch.steam.parseSteamApiKey
+import com.garulf.overwatch.steam.parseSteamId
+import com.garulf.overwatch.youtube.sanitizeChannels
+import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
+import com.garulf.overwatch.youtube.oauth.YouTubeAccount
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+internal const val SHARED = ""
+internal const val NAME = "name"
+internal const val AVATAR = "avatar"
+internal const val ACCENT = "accent"
+internal const val LOCATION = "location"
+internal const val UNIT = "unit"
+internal const val APPS_ORDER = "appsOrder"
+internal const val SOUNDS = "sounds"
+internal const val NAVIGATION = "navigation"
+internal const val TOASTS = "toasts"
+internal const val NOTICE = "notice/"
+internal const val HOST = "host"
+internal const val STEAM_ID = "steamId"
+internal const val CHANNELS = "channels"
+internal const val ORDER = "order"
+
+private val packageId = Regex("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)*")
+
+@Serializable
+internal class PlexGrant(val machine: String, val account: String)
+
+@Serializable
+internal class HomeGrant(val machine: String, val link: PlexUserLink, val token: String?)
+
+@Serializable
+internal class YouTubeGrant(
+    val client: GoogleOAuthClient,
+    val account: YouTubeAccount,
+    val channels: List<String>,
+)
+
+internal class Projection(
+    val settings: LauncherSettings,
+    val secrets: SyncSecrets,
+    val apps: List<AppPref>,
+    val defaults: List<PlayDefaultEntity>,
+) {
+    fun groups(
+        ids: Set<String>,
+        shareSettings: Boolean,
+        managedIds: Set<String>,
+        personalOnly: Boolean,
+    ): Map<String, Map<String, String?>> = buildMap {
+        if (personalOnly) require(ids == setOf(OWNER_SEED.id.value) && managedIds.isEmpty())
+        if (shareSettings || personalOnly) put(SHARED, sharedFields(personalOnly))
+        for (person in settings.profiles) {
+            val id = person.id.value
+            if (id !in ids) continue
+            put(id, buildMap {
+                if (!personalOnly) {
+                    put(NAME, person.name)
+                    put(ACCENT, person.accent.name)
+                    put(AVATAR, person.avatar.name)
+                    put(PIN, person.pinHash)
+                }
+                if (id in managedIds) return@buildMap
+                put(STEAM_ID, settings.steamIds[id])
+                put(CHANNELS, Json.encodeToString(settings.youtubeChannels[id].orEmpty()))
+                putAll(appFields(id))
+                for (row in defaults) {
+                    if (row.profileId != id) continue
+                    val key = defaultField(row.itemKey, settings.plexServer?.machineId) ?: continue
+                    put(key, row.option)
+                }
+                put(PLEX_USER, homeGrant(person))
+                put(YOUTUBE, youtubeGrant(id))
+            })
+        }
+    }
+
+    private fun sharedFields(personalOnly: Boolean) = buildMap {
+        val server = settings.plexServer
+        val account = secrets.plex
+        put(PLEX, if (server != null && account != null) Json.encodeToString(PlexGrant(server.machineId, account.accountToken)) else null)
+        put(STEAM, secrets.steamKey)
+        put(GRID, secrets.gridKey)
+        if (!personalOnly) {
+            put(LOCATION, settings.location?.let { Json.encodeToString(it) })
+            put(UNIT, settings.unit.name)
+            put(APPS_ORDER, settings.appsOrder.name)
+            put(SOUNDS, settings.uiSounds.toString())
+            put(NAVIGATION, settings.navigationSounds.toString())
+            put(TOASTS, settings.showToasts.toString())
+            put(HOST, settings.gameHost?.address)
+            NoticeFamily.entries.forEach { put(NOTICE + it.name, (it in settings.noticeFamilies).toString()) }
+        }
+    }
+
+    private fun homeGrant(person: Profile): String? {
+        val machine = settings.plexServer?.machineId ?: return null
+        val link = person.plexUser ?: return null
+        val token = if (link.admin) null else secrets.plexUsers[person.id.value]?.takeIf { it.userUuid == link.uuid }?.userToken ?: return null
+        return Json.encodeToString(HomeGrant(machine, link, token))
+    }
+
+    private fun youtubeGrant(id: String): String? {
+        val client = secrets.youtubeClient ?: return null
+        val account = secrets.youtubeAccounts[id]?.takeIf { it.refreshToken != null } ?: return null
+        return Json.encodeToString(YouTubeGrant(client, account.copy(lastSyncAt = null), settings.youtubeAccountChannels[id].orEmpty()))
+    }
+
+    private fun appFields(id: String) = buildMap {
+        val rows = apps.filter { it.profileId == id }
+        for (row in rows) {
+            if (row.hidden || row.pinned) put(APP + row.packageName, if (row.hidden) HIDDEN else PINNED)
+        }
+        put(ORDER, Json.encodeToString(rows.filter { it.pinned && !it.hidden }.sortedBy { it.pinOrder }.map { it.packageName }))
+    }
+}
+
+internal fun defaultField(item: String, machine: String?): String? = when {
+    item.startsWith("plex:") -> machine?.let { DEFAULT + it + "/" + item }
+    item.startsWith("steam:") || item.startsWith("hostapp:") -> DEFAULT + item
+    else -> null
+}
+
+internal fun validDynamic(key: String, value: String?, machine: String?): Boolean {
+    if (key.startsWith(APP)) {
+        val pkg = key.removePrefix(APP)
+        return pkg.length <= 255 && packageId.matches(pkg) && (value == null || value == PINNED || value == HIDDEN)
+    }
+    if (!key.startsWith(DEFAULT)) return false
+    val item = key.substringAfterLast("/")
+    if (item.length !in 1..512 || defaultField(item, machine) != key) return false
+    return if (item.startsWith("plex:")) {
+        item.removePrefix("plex:").isNotEmpty() && item.removePrefix("plex:").all(Char::isDigit) &&
+            (value == null || PlayOption.entries.any { it.name == value })
+    } else {
+        value == null || GameOption.entries.any { it.name == value }
+    }
+}
+
+private fun token(value: String?) = value != null && value.length in 1..8192 && value.all { it in '!'..'~' }
+
+internal fun verifyField(key: String, value: String?) {
+    require(value == null || value.length <= 65_536)
+    when {
+        key == PIN -> require(value == null || value.length <= 256 && isPinHash(value))
+        key == NAME -> require(value != null && value.isNotBlank() && value.trim() == value &&
+            value.length <= MAX_NAME_LENGTH && value.none(Char::isISOControl))
+        key == ACCENT -> AccentColor.valueOf(requireNotNull(value))
+        key == AVATAR -> AvatarArt.valueOf(requireNotNull(value))
+        key == UNIT -> TemperatureUnit.valueOf(requireNotNull(value))
+        key == APPS_ORDER -> AppOrder.valueOf(requireNotNull(value))
+        key == SOUNDS || key == NAVIGATION || key == TOASTS || key.startsWith(NOTICE) -> requireNotNull(value).toBooleanStrict()
+        key == ORDER -> require(Json.decodeFromString<List<String>>(requireNotNull(value)).all {
+            it.length <= 255 && packageId.matches(it)
+        })
+        key == CHANNELS -> verifyChannels(Json.decodeFromString(requireNotNull(value)))
+        value == null -> Unit
+        key == STEAM_ID -> require(parseSteamId(value) == value)
+        key == STEAM -> require(parseSteamApiKey(value) != null)
+        key == GRID -> require(token(value))
+        key == HOST -> require(value.isNotBlank() && value == value.trim() && gamingPcAddressError(value) == null)
+        key == LOCATION -> Json.decodeFromString<GeoLocation>(value).run {
+            require(latitude in -90.0..90.0 && longitude in -180.0..180.0 && name.isNotBlank() && name.length <= 256)
+        }
+        key == PLEX -> Json.decodeFromString<PlexGrant>(value).run { require(token(machine) && token(account)) }
+        key == PLEX_USER -> Json.decodeFromString<HomeGrant>(value).run {
+            require(token(machine) && token(link.uuid) && link.title.isNotBlank() && link.id > 0)
+            require(if (link.admin) this.token == null else token(this.token))
+        }
+        key == YOUTUBE -> Json.decodeFromString<YouTubeGrant>(value).run {
+            require(token(client.clientId) && token(client.clientSecret) && token(account.refreshToken))
+            verifyChannels(channels)
+        }
+    }
+}
+
+private fun verifyChannels(ids: List<String>) = require(sanitizeChannels(ids) == ids)
+
+internal fun previewProfile(id: String, fields: Map<String, Field>): Profile {
+    for (key in listOf(NAME, AVATAR, ACCENT, PIN)) verifyField(key, fields.getValue(key).value)
+    return Profile(
+        ProfileId(id), requireNotNull(fields.getValue(NAME).value),
+        AvatarArt.valueOf(requireNotNull(fields.getValue(AVATAR).value)),
+        AccentColor.valueOf(requireNotNull(fields.getValue(ACCENT).value)),
+        fields.getValue(PIN).value, null,
+    )
+}

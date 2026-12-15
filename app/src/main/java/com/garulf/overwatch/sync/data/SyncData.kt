@@ -1,0 +1,288 @@
+package com.garulf.overwatch.sync.data
+
+import com.garulf.overwatch.backup.AppPrefStore
+import com.garulf.overwatch.plex.PlexTvApi
+import com.garulf.overwatch.plex.play.PlayDefaultStore
+import com.garulf.overwatch.profile.MAX_PROFILES
+import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.profile.isOwner
+import com.garulf.overwatch.profile.isPinHash
+import com.garulf.overwatch.settings.SecretStore
+import com.garulf.overwatch.settings.SettingsStore
+import com.garulf.overwatch.settings.SyncSecrets
+import com.garulf.overwatch.sync.ProtectedFile
+import com.garulf.overwatch.youtube.api.YouTubeDataApi
+import com.garulf.overwatch.youtube.oauth.GoogleAuthApi
+import com.garulf.overwatch.youtube.oauth.YouTubeAccount
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+
+private const val SCHEMA = 1
+private const val MAX_PAYLOAD = 1_048_576
+private val digestPattern = Regex("[0-9a-f]{64}")
+
+internal data class SharedAccess(val label: String, val fingerprint: String) {
+    override fun toString() = label
+}
+
+internal fun SyncSecrets.sharedAccess() = listOfNotNull(
+    plex?.accountToken?.let { SharedAccess("Plex", digest(it)) },
+    steamKey?.let { SharedAccess("Steam", digest(it)) },
+    gridKey?.let { SharedAccess("SteamGridDB", digest(it)) },
+)
+
+internal class SyncData(
+    private val settings: SettingsStore,
+    private val secrets: SecretStore,
+    private val appPrefs: AppPrefStore,
+    private val defaults: PlayDefaultStore,
+    private val read: () -> String?,
+    private val write: (String) -> Unit,
+    private val plex: PlexTvApi? = null,
+    private val google: GoogleAuthApi? = null,
+    private val youtube: YouTubeDataApi? = null,
+) {
+    constructor(
+        settings: SettingsStore,
+        secrets: SecretStore,
+        appPrefs: AppPrefStore,
+        defaults: PlayDefaultStore,
+        file: ProtectedFile,
+        plex: PlexTvApi? = null,
+        google: GoogleAuthApi? = null,
+        youtube: YouTubeDataApi? = null,
+    ) : this(settings, secrets, appPrefs, defaults, file::read, file::write, plex, google, youtube)
+
+    private val serial = Mutex()
+
+    private suspend fun <T> update(block: suspend (Journal) -> T): T = withContext(Dispatchers.IO) {
+        serial.withLock {
+            val previous = read()
+            val journal = previous?.let { Json.decodeFromString<Journal>(it) } ?: Journal()
+            val result = block(journal)
+            val next = Json.encodeToString(journal)
+            if (next != previous) write(next)
+            result
+        }
+    }
+
+    suspend fun export(
+        peer: String,
+        localIds: Set<String>,
+        shareSettings: Boolean,
+        managedIds: Set<String> = emptySet(),
+        personalOnly: Boolean = false,
+    ): String = update { journal ->
+        val local = readProjection(journal)
+        val groups = local.groups(localIds, shareSettings, managedIds, personalOnly)
+        val send = groups.mapValues { (id, fields) ->
+            journal.capture(id, fields, local.settings.plexServer?.machineId).filterKeys { key ->
+                val record = journal.records.getValue(id).getValue(key)
+                !record.suppressed && (record.from == null || record.from == peer)
+            }
+        }
+        Json.encodeToString(SyncPacket(SCHEMA, send, journal.retired, personalOnly)).also {
+            require(it.length <= MAX_PAYLOAD)
+        }
+    }
+
+    private suspend fun readProjection(journal: Journal): Projection {
+        val current = secrets.secretsForSync()
+        val retiredIds = current.youtubeAccounts.filterValues { it.refreshToken?.let(::digest) in journal.retired }.keys
+        val clearPlex = current.plex?.accountToken?.let(::digest) in journal.retired
+        val clean = current.copy(
+            youtubeAccounts = current.youtubeAccounts - retiredIds,
+            plex = if (clearPlex) null else current.plex,
+            plexUsers = if (clearPlex) emptyMap() else current.plexUsers,
+            steamKey = current.steamKey?.takeUnless { digest(it) in journal.retired },
+            gridKey = current.gridKey?.takeUnless { digest(it) in journal.retired },
+        )
+        if (clean != current) {
+            if (clearPlex) settings.setPlexServer(null)
+            secrets.applySync(current, clean)
+            retiredIds.forEach { settings.setYouTubeAccountChannels(ProfileId(it), emptyList()) }
+        }
+        return Projection(
+            settings.settingsForSync(),
+            clean,
+            appPrefs.all(),
+            defaults.all(),
+        )
+    }
+
+    private fun decode(payload: String): SyncPacket {
+        require(payload.length <= MAX_PAYLOAD)
+        val packet = Json.decodeFromString<SyncPacket>(payload)
+        require(packet.schema == SCHEMA && packet.groups.size <= MAX_PROFILES + 1)
+        require(packet.retired.size <= 4096 && packet.retired.all(digestPattern::matches))
+        packet.groups.forEach { (id, fields) ->
+            require(id.length <= 64 && fields.size <= 4096)
+            fields.forEach { (key, field) ->
+                require(key.length <= 600)
+                field.version.validate()
+            }
+        }
+        return packet
+    }
+
+    fun inspectProfiles(payload: String): List<Profile> {
+        val packet = decode(payload)
+        if (packet.personalOnly) return emptyList()
+        return packet.groups.filterKeys { it != SHARED }.map { (id, fields) -> previewProfile(id, fields) }
+    }
+
+    suspend fun receive(
+        peer: String,
+        payload: String,
+        links: Map<String, String>,
+        shareSettings: Boolean,
+        preference: SyncPreference = SyncPreference.MERGE,
+        managedIds: Set<String> = emptySet(),
+        personalOnly: Boolean = false,
+    ): List<String> = update { journal ->
+        val packet = decode(payload)
+        require(packet.personalOnly == personalOnly)
+        require(links.values.distinct().size == links.size)
+        require(links.all { (id, other) ->
+            id.isNotEmpty() && other.isNotEmpty() && ProfileId(id).isOwner == ProfileId(other).isOwner
+        })
+        if (journal.retired.addAll(packet.retired)) write(Json.encodeToString(journal))
+        val local = readProjection(journal)
+        val groups = local.groups(links.keys, shareSettings, managedIds, personalOnly)
+        val patch = SyncApply(local, plex, google, youtube)
+        val conflicts = linkedSetOf<String>()
+        for ((id, values) in groups) {
+            val remoteId = if (id == SHARED) SHARED else links.getValue(id)
+            val remote = packet.groups[remoteId] ?: continue
+            val machine = patch.settings.plexServer?.machineId
+            val fields = journal.capture(id, values, machine)
+            val label = local.settings.profiles.firstOrNull { it.id.value == id }?.name
+            val accepted = mutableMapOf<String, Record>()
+            val changes = mutableSetOf<String>()
+            for ((key, incoming) in remote) {
+                val dynamic = id != SHARED && id !in managedIds && validDynamic(key, incoming.value, machine)
+                if (key !in values && !dynamic) continue
+                if (key.startsWith(DEFAULT) && !dynamic) continue
+                if (key.startsWith(APP) && !dynamic) continue
+                verifyField(key, incoming.value)
+                if (isGrant(key) && incoming.value == null) continue
+                if (isGrant(key) && grantId(key, incoming.value) in journal.retired) continue
+                val previous = journal.records[id]?.get(key)
+                if (previous?.suppressed == true) continue
+                val current = fields[key]
+                val merged = if (current == null) incoming else resolve(key, current, incoming, preference, journal.origin)
+                if (merged == null) {
+                    conflicts += conflictName(key, label)
+                    continue
+                }
+                val changed = current?.value != merged.value
+                if (changed) changes += key
+                fields[key] = merged
+                val source = if (changed && isGrant(key)) peer else previous?.from
+                accepted[key] = Record(merged.value?.let(::digest), merged.version, source, grantId = grantId(key, merged.value))
+            }
+            patch.apply(id, fields, changes) { key ->
+                accepted.remove(key)
+                conflicts += conflictName(key, label) + " needs sign-in"
+            }
+            journal.records.getOrPut(id) { mutableMapOf() }.putAll(accepted)
+        }
+        if (!patch.namesValid()) throw IllegalArgumentException("Duplicate or invalid profile name")
+        commit(patch)
+        conflicts.toList()
+    }
+
+    private fun Journal.capture(
+        group: String,
+        values: Map<String, String?>,
+        machine: String?,
+    ): MutableMap<String, Field> {
+        val fields = mutableMapOf<String, Field>()
+        val keys = values.keys + records[group].orEmpty().keys.filter { ORDER in values && validDynamic(it, null, machine) }
+        for (key in keys) {
+            val value = values[key]
+            val record = observe(group, key, value)
+            fields[key] = Field(value, record.version)
+        }
+        return fields
+    }
+
+    private suspend fun commit(patch: SyncApply) {
+        val before = patch.local
+        val updated = patch.settings
+        val disconnectPlex = before.settings.plexServer != null && before.secrets.plex != patch.secrets.plex
+        if (disconnectPlex) settings.applySync(before.settings, before.settings.copy(plexServer = null))
+        secrets.applySync(before.secrets, patch.secrets)
+        settings.applySync(if (disconnectPlex) before.settings.copy(plexServer = null) else before.settings, updated)
+        for ((id, prefs) in patch.apps) {
+            val expected = before.apps.filter { it.profileId == id }
+            if (appPrefs.all().filter { it.profileId == id } == expected) appPrefs.replaceProfile(id, prefs)
+        }
+        for ((id, rows) in patch.defaults) {
+            val expected = before.defaults.filter { it.profileId == id }
+            if (defaults.all().filter { it.profileId == id } == expected) defaults.replaceProfile(id, rows)
+        }
+    }
+
+    suspend fun rehashPin(id: ProfileId, previous: String, hash: String) = update { journal ->
+        require(isPinHash(hash))
+        var replaced = false
+        settings.updateProfiles { people ->
+            people.map { profile ->
+                if (profile.id == id && profile.pinHash == previous) {
+                    replaced = true
+                    profile.copy(pinHash = hash)
+                } else profile
+            }
+        }
+        if (replaced) {
+            val record = journal.observe(id.value, PIN, previous)
+            journal.records.getValue(id.value)[PIN] = record.copy(hash = digest(hash))
+        }
+    }
+
+    suspend fun signOutYouTube(id: String, everywhere: Boolean, expected: YouTubeAccount? = null): String? = update { journal ->
+        val current = secrets.secretsForSync()
+        if (expected != null && current.youtubeAccounts[id] != expected) return@update null
+        val token = current.youtubeAccounts[id]?.refreshToken
+        val record = journal.observe(id, YOUTUBE, null)
+        journal.records.getValue(id)[YOUTUBE] = record.copy(suppressed = !everywhere)
+        if (token != null && everywhere) journal.retired.add(digest(token))
+        write(Json.encodeToString(journal))
+        secrets.applySync(current, current.copy(youtubeAccounts = current.youtubeAccounts - id))
+        settings.setYouTubeAccountChannels(ProfileId(id), emptyList())
+        token.takeIf { everywhere }
+    }
+
+    suspend fun removeEverywhere(access: SharedAccess) = update { journal ->
+        check(access in secrets.secretsForSync().sharedAccess())
+        journal.retired.add(access.fingerprint)
+        write(Json.encodeToString(journal))
+        readProjection(journal)
+        Unit
+    }
+
+    suspend fun forget(peer: String) = update { journal ->
+        journal.records.values.forEach { records ->
+            records.entries.forEach { (key, record) ->
+                if (record.from == peer) records[key] = record.copy(from = "")
+            }
+        }
+    }
+}
+
+private fun conflictName(key: String, name: String?): String {
+    val label = when (key) {
+        PIN -> "PIN"
+        PLEX, PLEX_USER -> "Plex"
+        YOUTUBE -> "YouTube"
+        STEAM -> "Steam"
+        GRID -> "SteamGridDB"
+        else -> "Settings"
+    }
+    return if (name == null) label else "$name · $label"
+}
