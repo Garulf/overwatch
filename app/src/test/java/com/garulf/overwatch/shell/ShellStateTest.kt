@@ -2,6 +2,8 @@ package com.garulf.overwatch.shell
 
 import org.junit.Test
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 
 class ShellStateTest {
     @Test
@@ -80,6 +82,29 @@ class ShellStateTest {
     fun homeIntentClearsPages() {
         val state = ShellState(Section.MOVIES, null, listOf(Page.Details("9")))
         assertEquals(ShellState(), reduce(state, ShellEvent.HomeIntent))
+    }
+
+    @Test
+    fun homeIntentOnTheMainPageReturnsToRecent() {
+        val change = ShellChange(ShellState(), ShellEvent.HomeIntent, ShellState())
+        assertTrue(change.returnsToRecent())
+    }
+
+    @Test
+    fun homeIntentAwayFromTheMainPageOnlyResetsTheShell() {
+        listOf(
+            ShellState(Section.MOVIES),
+            ShellState(Section.HOME, Overlay.Menu),
+            ShellState(Section.HOME, null, listOf(Page.Details("9"))),
+        ).forEach { before ->
+            assertFalse(ShellChange(before, ShellEvent.HomeIntent, ShellState()).returnsToRecent())
+        }
+    }
+
+    @Test
+    fun otherEventsOnTheMainPageDoNotReturnToRecent() {
+        assertFalse(ShellChange(ShellState(), ShellEvent.Back, ShellState()).returnsToRecent())
+        assertFalse(ShellChange(ShellState(), ShellEvent.ProfileSwitched, ShellState()).returnsToRecent())
     }
 
     @Test

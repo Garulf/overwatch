@@ -97,3 +97,6 @@ fun reduce(state: ShellState, event: ShellEvent): ShellState = when (event) {
         else ShellState(section = section, overlay = null)
     }
 }
+
+/** Home pressed while the main page is already showing, which moves the selection back to the most recent tile. */
+fun ShellChange.returnsToRecent(): Boolean = event == ShellEvent.HomeIntent && before == ShellState()

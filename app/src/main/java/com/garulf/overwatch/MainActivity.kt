@@ -357,6 +357,7 @@ class MainActivity : ComponentActivity() {
                         noticeCount = unseenNotices,
                         updatePending = updatePending,
                         onUpdate = { openSettingsCategory(SettingsCategory.SYSTEM) },
+                        recentRequests = shell.recentRequests,
                     )
                 },
                 apps = { overlayOpen ->
