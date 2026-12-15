@@ -3,6 +3,11 @@ name: Release
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published version to rebuild and attach assets to, e.g. 0.23.0
+        required: true
 
 permissions:
   contents: read
@@ -13,6 +18,7 @@ env:
 
 jobs:
   release-please:
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -26,23 +32,33 @@ jobs:
 
   stable:
     needs: release-please
-    if: needs.release-please.outputs.created == 'true'
+    if: >-
+      !cancelled() &&
+      (needs.release-please.outputs.created == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     environment: release
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ needs.release-please.outputs.version }}
+      VERSION: ${{ inputs.version || needs.release-please.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: v${{ needs.release-please.outputs.version }}
-      - uses: ./.github/actions/signed-build
+          ref: v${{ env.VERSION }}
+      - name: Check out this run's release tooling
+        uses: actions/checkout@v7
+        with:
+          path: .release-tools
+          sparse-checkout: |
+            scripts
+            .github/actions
+      - uses: ./.release-tools/.github/actions/signed-build
         with:
           keystore: ${{ secrets.TV_SIGNING_KEYSTORE }}
-      - run: scripts/release.sh "$VERSION" --upload
+      - run: .release-tools/scripts/release.sh "$VERSION" --upload
       - name: Retire the preview
+        if: github.event_name == 'push'
         run: |
           if gh release view "$PREVIEW_TAG" >/dev/null 2>&1; then
             gh release delete "$PREVIEW_TAG" --cleanup-tag --yes
@@ -50,7 +66,7 @@ jobs:
 
   preview:
     needs: release-please
-    if: needs.release-please.outputs.created != 'true'
+    if: github.event_name == 'push' && needs.release-please.outputs.created != 'true'
     runs-on: ubuntu-24.04
     environment: release
     permissions:

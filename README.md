@@ -154,6 +154,12 @@ Android builds and unit tests run only in GitHub Actions. On pull requests and p
 
 When the owner merges the release PR, release-please tags `v<version>` and creates the GitHub release. The workflow builds the tagged version, checks the APK's signing certificate, and uploads `overwatch-<version>.apk`, `overwatch-<version>.dm` and `SHA256SUMS`. Once the files are available, TVs can pick them up through [Software updates](#software-updates).
 
+If a release ends up without its files, run the Release workflow by hand with that version. It builds the tagged code with the release script from `main` and uploads the three files to the existing release, replacing any earlier upload.
+
+```sh
+gh workflow run release.yml --repo Garulf/overwatch -f version=0.23.0
+```
+
 ### Signing key
 
 The `release` environment holds the original TV keystore in the `TV_SIGNING_KEYSTORE` secret. Keep an offline backup. The release script checks the APK against the pinned certificate fingerprint before publication. If Android reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, check the signing key before proceeding. Uninstalling Overwatch deletes settings, profiles and sign-ins.
