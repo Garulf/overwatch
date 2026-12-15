@@ -58,6 +58,39 @@ class ProfileSessionTest {
     }
 
     @Test
+    fun presenceRequiresWakeAndAnActualSelection() = runBlocking {
+        val session = session()
+        assertEquals(OWNER_PROFILE, session.current())
+        assertFalse(session.settleWake(1) { false })
+        withTimeout(5000) { session.managedReady.first { it } }
+        assertNull(session.confirmed.value)
+        session.confirmCurrent(OWNER_PROFILE)
+        withTimeout(5000) { session.confirmed.first { it == OWNER_PROFILE } }
+        session.markScreenOff(100)
+        withTimeout(5000) { session.confirmed.first { it == null } }
+        assertTrue(session.settleWake(1) { true })
+        assertNull(session.confirmed.value)
+        session.acceptSelection(kid.id)
+        withTimeout(5000) { session.confirmed.first { it == kid.id } }
+        profiles.value = listOf(OWNER_SEED)
+        withTimeout(5000) { session.confirmed.first { it == null } }
+        Unit
+    }
+
+    @Test
+    fun storedSelectionAloneCannotAdvertiseAViewerOnRestart() = runBlocking {
+        session().setActive(kid.id)
+        val restored = session()
+        assertEquals(kid.id, restored.current())
+        assertNull(restored.confirmed.value)
+        restored.settleWake(3) { false }
+        withTimeout(5000) { restored.confirmed.first { it == kid.id } }
+        restored.requirePicker()
+        withTimeout(5000) { restored.confirmed.first { it == null } }
+        Unit
+    }
+
+    @Test
     fun activeFallsBackToOwner() = runBlocking {
         val session = session()
         assertEquals(OWNER_PROFILE, session.current())
