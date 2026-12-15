@@ -43,6 +43,11 @@ class HomeKeyService : AccessibilityService() {
         onOwnerLocked = { toast(OWNER_ONLY_MESSAGE) },
     )
 
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        container.homeKeyConnected.value = true
+    }
+
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode != KeyEvent.KEYCODE_HOME) return false
         when {
@@ -108,6 +113,7 @@ class HomeKeyService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        container.homeKeyConnected.value = false
         handler.removeCallbacksAndMessages(null)
         closeOverlay()
         super.onDestroy()

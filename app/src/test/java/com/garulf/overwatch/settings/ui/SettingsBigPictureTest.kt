@@ -1,6 +1,7 @@
 package com.garulf.overwatch.settings.ui
 
 import android.app.Application
+import android.provider.Settings
 import android.view.View
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -57,12 +58,15 @@ class SettingsBigPictureTest {
     private val units = mutableListOf<TemperatureUnit>()
     private val profiles = MutableStateFlow(listOf(OWNER_SEED))
     private val accents = mutableListOf<Pair<ProfileId, AccentColor>>()
+    private val homeKeyConnected = MutableStateFlow(false)
+    private val launchedSettings = mutableListOf<String?>()
 
     private fun render(category: SettingsCategory, unit: TemperatureUnit = TemperatureUnit.CELSIUS, inShell: Boolean = false) {
         leaveTouchMode()
         val actions = SettingsActions(
             setUnit = { units += it }, setLocation = {}, setLowEffects = {}, searchPlaces = { emptyList() },
-            unhide = {}, launchSettings = {}, openMenu = {},
+            unhide = {}, launchSettings = { launchedSettings += it.action }, openMenu = {},
+            homeKeyConnected = homeKeyConnected,
             setAutoUiScale = { display.value = display.value.copy(autoUiScale = it) },
             setAutoScreenSize = { display.value = display.value.copy(autoScreenSize = it) },
             setUiScale = { display.value = display.value.copy(uiScale = it) },
@@ -233,6 +237,18 @@ class SettingsBigPictureTest {
         render(SettingsCategory.DEVICE)
         compose.onNode(hasText("Device") and isHeading).assertExists()
         compose.onNodeWithText("Owner · owner, all settings unlocked").assertExists()
+    }
+
+    @Test
+    fun holdHomeOpensAndroidAccessibilityAndTracksTheServiceConnection() {
+        render(SettingsCategory.DEVICE)
+        val row = hasText("Hold Home for quick settings")
+        compose.onNode(row and hasText("Inactive") and hasText("Overwatch Home button", substring = true)).performClick()
+        assertEquals(listOf(Settings.ACTION_ACCESSIBILITY_SETTINGS), launchedSettings)
+        homeKeyConnected.value = true
+        compose.onNode(row and hasText("Active")).assertExists()
+        homeKeyConnected.value = false
+        compose.onNode(row and hasText("Inactive")).assertExists()
     }
 
     @Test

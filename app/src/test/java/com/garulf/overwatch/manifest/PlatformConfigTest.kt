@@ -69,7 +69,11 @@ class PlatformConfigTest {
         val service = (0 until services.length).map { services.item(it) as Element }
             .single { it.getAttributeNS(ANDROID_NS, "name") == ".quick.HomeKeyService" }
         assertEquals("android.permission.BIND_ACCESSIBILITY_SERVICE", service.getAttributeNS(ANDROID_NS, "permission"))
+        assertEquals("true", service.getAttributeNS(ANDROID_NS, "exported"))
+        val metadata = service.children("meta-data").single { it.getAttributeNS(ANDROID_NS, "name") == "android.accessibilityservice" }
+        assertEquals("@xml/home_key_service", metadata.getAttributeNS(ANDROID_NS, "resource"))
         val config = parse("res/xml/home_key_service.xml").documentElement
         assertEquals("true", config.getAttributeNS(ANDROID_NS, "canRequestFilterKeyEvents"))
+        assertTrue("flagRequestFilterKeyEvents" in config.getAttributeNS(ANDROID_NS, "accessibilityFlags").split('|'))
     }
 }

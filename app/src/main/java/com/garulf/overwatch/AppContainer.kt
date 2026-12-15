@@ -219,6 +219,7 @@ import okio.Path.Companion.toOkioPath
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -289,6 +290,7 @@ class AppContainer(val context: Context) {
         post = { mainHandler.post(it) },
     )
     val launcherRequests = com.garulf.overwatch.quick.LauncherRequests()
+    val homeKeyConnected = MutableStateFlow(false)
 
     val notificationCenter = NotificationCenter(database.ownEventDao(), applicationScope, System::currentTimeMillis)
 
