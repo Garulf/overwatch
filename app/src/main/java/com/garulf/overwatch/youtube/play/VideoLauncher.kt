@@ -26,9 +26,15 @@ class VideoLauncher(
     private val starter: VideoStarter,
     private val recorder: LaunchRecorder,
     private val clock: () -> Instant,
+    private val elapsed: () -> Long = { 0L },
+    private val onYouTubeStart: (YouTubeVideo, ProfileId, Long) -> Unit = { _, _, _ -> },
+    private val stopTracking: () -> Unit = {},
 ) {
-    suspend fun play(video: YouTubeVideo, profile: ProfileId): VideoLaunch {
-        if (starter.start(watchUrl(video.videoId)) == VideoStart.NONE) return VideoLaunch.NotInstalled
+    suspend fun play(video: YouTubeVideo, profile: ProfileId, positionMs: Long = 0L): VideoLaunch {
+        val startedAt = elapsed()
+        val start = starter.start(watchUrl(video.videoId, positionMs))
+        if (start == VideoStart.NONE) return VideoLaunch.NotInstalled
+        if (start == VideoStart.APP) onYouTubeStart(video, profile, startedAt) else stopTracking()
         try {
             recorder.record(profile.value, video.itemKey, clock().toEpochMilli())
         } catch (e: CancellationException) {

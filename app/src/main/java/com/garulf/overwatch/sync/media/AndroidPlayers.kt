@@ -232,8 +232,7 @@ internal class AndroidPlayers(
         known.remove(track.packageName)
         if (label(track) == null) return started(false)
         val link = when (track.packageName) {
-            YOUTUBE_TV_PACKAGE -> watchUrl(track.id) +
-                if (offer.canResume) "&t=${checkNotNull(offer.positionMs) / 1000}s" else ""
+            YOUTUBE_TV_PACKAGE -> watchUrl(track.id, if (offer.canResume) checkNotNull(offer.positionMs) else 0L)
             PLEX_PACKAGE -> track.plexLink()
             else -> return browse(offer, valid, started)
         }
