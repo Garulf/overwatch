@@ -73,7 +73,11 @@ adb shell cmd role add-role-holder android.app.role.HOME com.spocky.projengmenu
 
 ## Hold Home for quick settings
 
-Android does not pass the Home button to apps, so holding Home needs the **Overwatch Home button** accessibility service. Turn it on under **Settings > System > Accessibility** on the TV. With it on, holding Home opens quick settings from anywhere, and a short press still goes Home. In Overwatch the panel opens as usual. Over another app it opens on top of that app, which keeps playing underneath. Back or another hold closes it, and links that need Overwatch bring it to the front.
+In Overwatch, open **Settings > Device > Hold Home for quick settings**. The row shows **Active** when Android has connected the **Overwatch Home button** accessibility service and **Inactive** otherwise. Select the row to open Android's Accessibility settings.
+
+Under **Services**, select **Overwatch Home button > Enable > OK**. Repeat this for each Android user on the TV, including profiles with separate app sign-ins. If the TV opens its main settings page, look for **Accessibility** there or under **System** or **Device Preferences**.
+
+Hold Home to open the sidebar and press Back to close it. A short press still goes Home. Over another app, the sidebar opens on top so playback can continue. Holding Home again closes the overlay. Links that need Overwatch bring it to the front.
 
 To turn it on over adb, append it to the services already enabled instead of replacing them:
 

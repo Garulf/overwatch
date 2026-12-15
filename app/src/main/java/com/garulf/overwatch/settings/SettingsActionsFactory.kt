@@ -89,6 +89,7 @@ fun AppContainer.settingsActions(
         searchPlaces = container.weatherClient::searchPlaces,
         unhide = { entry -> scope.launch { container.unhide(profile, entry.packageName) } },
         launchSettings = hooks.openSettings,
+        homeKeyConnected = container.homeKeyConnected,
         openMenu = hooks.openMenu,
         plex = PlexActions(
             state = container.plexSignIn.state,

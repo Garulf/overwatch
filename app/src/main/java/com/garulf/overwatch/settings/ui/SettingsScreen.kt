@@ -48,13 +48,16 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.R
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.Profile
@@ -76,6 +79,8 @@ import com.garulf.overwatch.ui.theme.SteamFocusEasing
 import com.garulf.overwatch.ui.theme.color
 import com.garulf.overwatch.ui.sound.LocalUiSounds
 import com.garulf.overwatch.ui.sound.UiSound
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 private val CategoryColumnWidth = 192.dp
 private val CategoryListTop = 30.dp
@@ -120,6 +125,7 @@ data class SettingsActions(
     val notifications: NotificationActions = NotificationActions.Unavailable,
     val setAppsOrder: (AppOrder) -> Unit = {},
     val updates: UpdateActions = UpdateActions.Unavailable,
+    val homeKeyConnected: StateFlow<Boolean> = MutableStateFlow(false),
 )
 
 @Composable
@@ -335,7 +341,7 @@ private fun CategoryPane(
         SettingsCategory.APPEARANCE -> AppearancePane(settings, actions, active)
         SettingsCategory.NOTIFICATIONS -> NotificationsPane(settings, actions.notifications)
         SettingsCategory.BACKUP -> BackupPane(actions.backup)
-        SettingsCategory.DEVICE -> DevicePane(actions.launchSettings)
+        SettingsCategory.DEVICE -> DevicePane(actions)
         SettingsCategory.SYSTEM -> SystemPane(actions.updates, unlocked, ownerGate)
         SettingsCategory.ABOUT -> AboutPane()
     }
@@ -430,10 +436,18 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
 }
 
 @Composable
-private fun DevicePane(launch: (Intent) -> Unit) {
+private fun DevicePane(actions: SettingsActions) {
+    val launch = actions.launchSettings
+    val connected by actions.homeKeyConnected.collectAsStateWithLifecycle()
     SettingRow("Wi-Fi", onClick = { launch(SettingsIntents.wifi()) })
     SettingRow("Display", onClick = { launch(SettingsIntents.display()) })
     SettingRow("Sound", onClick = { launch(SettingsIntents.sound()) })
+    SettingRow(
+        title = "Hold Home for quick settings",
+        subtitle = if (connected) "A short press still goes Home."
+            else "In Android Accessibility, turn on ${stringResource(R.string.home_key_service_label)} under Services.",
+        value = if (connected) "Active" else "Inactive",
+    ) { launch(SettingsIntents.accessibility()) }
     RemoteBatteryRow(launch)
     PhoneAccessRow()
     PairedTvsRow()

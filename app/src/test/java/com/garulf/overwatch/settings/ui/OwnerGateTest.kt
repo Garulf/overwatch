@@ -138,6 +138,7 @@ class OwnerGateTest {
         renderSettings(listOf(OWNER_SEED.copy(pinHash = hash), kid), kid)
         compose.onNodeWithText("Ask the owner to unlock").assertExists()
         compose.onNodeWithText("Wi-Fi").assertDoesNotExist()
+        compose.onNodeWithText("Hold Home for quick settings").assertDoesNotExist()
         compose.onNodeWithText("Test Kid \u00B7 some settings need the owner's PIN").assertExists()
     }
 
