@@ -13,7 +13,7 @@ data class LaunchableApp(
 ) {
     val itemKey: String get() = "app:$packageName"
 
-    fun artKey(kind: ArtKind) = AppArtKey(packageName, kind, lastUpdateTime)
+    fun artKey(kind: ArtKind) = AppArtKey(packageName, kind, lastUpdateTime, label)
 }
 
 fun mergeLaunchables(
