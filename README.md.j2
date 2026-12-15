@@ -193,9 +193,9 @@ Android builds and unit tests run only in GitHub Actions. On pull requests and p
 
 [release-please](https://github.com/googleapis/release-please) uses Conventional Commits on `main` to prepare a release PR with the next version and changelog. While that PR is open, the [Release workflow](.github/workflows/release.yml) publishes a rolling `release-preview` for the Beta channel. Preview versions look like `<version>-rc.<n>`. Android can update from the previous stable version to a preview and then to the final release.
 
-When the owner merges the release PR, release-please tags `v<version>` and creates the GitHub release. The workflow builds the tagged version, checks the APK's signing certificate, and uploads `overwatch-<version>.apk`, `overwatch-<version>.dm` and `SHA256SUMS`. Once the files are available, TVs can pick them up through [Software updates](#software-updates).
+When the owner merges the release PR, release-please tags `v<version>` and creates a draft. The workflow builds the tagged version, checks the APK's signing certificate, and uploads `overwatch-<version>.apk`, `overwatch-<version>.dm` and `SHA256SUMS`. It publishes the release only after GitHub reports that all three uploads are complete and their SHA-256 hashes match the local files. Until then, [Software updates](#software-updates) continues to offer the previous stable release.
 
-If a release ends up without its files, run the Release workflow by hand with that version. It builds the tagged code with the release script from `main` and uploads the three files to the existing release, replacing any earlier upload.
+If the build or upload fails, retry the Release workflow with the same version. It rebuilds the tag using the release script from `main`, replaces any partial uploads and publishes the verified draft. For a version that's already public, the same command replaces the files without republishing the release.
 
 ```sh
 gh workflow run release.yml --repo Garulf/overwatch -f version=0.23.0

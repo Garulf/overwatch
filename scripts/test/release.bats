@@ -125,7 +125,11 @@ refute_call() {
   refute_call 'gh release upload'
 }
 
-@test "refuses a build without the .dm" {
+@test "refuses a missing or empty .dm" {
+  FAKE_NO_DM=1 run "$RELEASE" 0.18.0 --upload
+  [ "$status" -eq 1 ]
+  [[ "$output" == *".dm"* ]]
+  touch "$REPO/app/build/outputs/apk/release/baselineProfiles/0/app-release.dm"
   FAKE_NO_DM=1 run "$RELEASE" 0.18.0 --upload
   [ "$status" -eq 1 ]
   [[ "$output" == *".dm"* ]]
@@ -142,7 +146,11 @@ refute_call() {
   refute_call 'gh release'
 }
 
-@test "--upload attaches the assets to the version's release" {
+@test "release-please creates the build tag while the release is still a draft" {
+  jq -e '.draft == true and ."force-tag-creation" == true' "$BATS_TEST_DIRNAME/../../release-please-config.json"
+}
+
+@test "--upload verifies all three files before publishing a stable draft" {
   run "$RELEASE" 0.18.0 --upload
   [ "$status" -eq 0 ]
   upload="$(grep 'gh release upload' "$FAKE_LOG")"
@@ -151,6 +159,38 @@ refute_call() {
   [[ "$upload" == *"/overwatch-0.18.0.dm"* ]]
   [[ "$upload" == *"/SHA256SUMS"* ]]
   [[ "$upload" == *"--repo owner/overwatch --clobber"* ]]
+  [ "$(awk '/^gh release / {print $3}' "$FAKE_LOG" | paste -sd ' ')" = "upload view edit" ]
+  grep -q '^gh release edit v0.18.0 --repo owner/overwatch --draft=false$' "$FAKE_LOG"
+}
+
+@test "a missing, unfinished or mismatched upload leaves the release in draft" {
+  for filter in 'del(.assets[0])' '.assets[1].state = "starter"' '.assets[2].digest = "sha256:bad"'; do
+    FAKE_GH_VIEW_FILTER="$filter" run "$RELEASE" 0.18.0 --upload
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"could not verify"* ]]
+    refute_call 'gh release edit'
+  done
+}
+
+@test "an empty or failed release lookup leaves the release in draft" {
+  for filter in 'empty' 'error("unavailable")'; do
+    FAKE_GH_VIEW_FILTER="$filter" run "$RELEASE" 0.18.0 --upload
+    [ "$status" -eq 1 ]
+    refute_call 'gh release edit'
+  done
+}
+
+@test "repairing an already published version skips publication" {
+  FAKE_GH_DRAFT=false run "$RELEASE" 0.18.0 --upload
+  [ "$status" -eq 0 ]
+  grep -q 'gh release upload v0.18.0' "$FAKE_LOG"
+  refute_call 'gh release edit'
+}
+
+@test "a failed publish fails the release job" {
+  FAKE_GH_EDIT_EXIT=1 run "$RELEASE" 0.18.0 --upload
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"publishing v0.18.0 failed"* ]]
 }
 
 @test "--upload refuses an invalid workflow token" {
@@ -164,6 +204,7 @@ refute_call() {
   FAKE_GH_UPLOAD_EXIT=1 run "$RELEASE" 0.18.0 --upload
   [ "$status" -eq 1 ]
   [[ "$output" == *"rerun"* ]]
+  refute_call 'gh release edit'
 }
 
 @test "--preview stages the files for the workflow's separate publication step" {
@@ -183,4 +224,5 @@ refute_call() {
   upload="$(grep 'gh release upload' "$FAKE_LOG")"
   [[ "$upload" == "gh release upload release-preview "* ]]
   [[ "$upload" == *"/overwatch-0.18.0-rc.7.apk"* ]]
+  refute_call 'gh release edit'
 }

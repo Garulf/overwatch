@@ -1,8 +1,21 @@
 #!/usr/bin/env bash
+set -euo pipefail
 echo "gh $*" >>"$FAKE_LOG"
 
 case "$1 $2" in
   "auth status") exit "${FAKE_GH_AUTH_EXIT:-0}" ;;
-  "release upload") exit "${FAKE_GH_UPLOAD_EXIT:-0}" ;;
+  "release upload")
+    [[ "${FAKE_GH_UPLOAD_EXIT:-0}" == 0 ]] || exit "$FAKE_GH_UPLOAD_EXIT"
+    for file in "$4" "$5" "$6"; do
+      digest="$(sha256sum "$file")"
+      jq -n --arg name "$(basename "$file")" --arg digest "sha256:${digest%% *}" \
+        '{name: $name, state: "uploaded", digest: $digest}'
+    done >"$BATS_TEST_TMPDIR/uploads"
+    ;;
+  "release view")
+    jq -s --argjson draft "${FAKE_GH_DRAFT:-true}" '{isDraft: $draft, assets: .}' \
+      "$BATS_TEST_TMPDIR/uploads" | jq "${FAKE_GH_VIEW_FILTER:-.}"
+    ;;
+  "release edit") exit "${FAKE_GH_EDIT_EXIT:-0}" ;;
   *) exit 1 ;;
 esac
