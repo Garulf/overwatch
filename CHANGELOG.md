@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.26.0](https://github.com/Garulf/overwatch/compare/v0.25.0...v0.26.0) (2026-12-15)
+
+
+### Features
+
+* **settings:** show whether Hold Home is active and open Android Accessibility ([#31](https://github.com/Garulf/overwatch/issues/31)) ([08046a5](https://github.com/Garulf/overwatch/commit/08046a5d3b1a438d6b7740349f5120eb90b57056))
+* **updates:** choose when Overwatch checks for releases ([#34](https://github.com/Garulf/overwatch/issues/34)) ([bfeaabd](https://github.com/Garulf/overwatch/commit/bfeaabd4c3ee7ef83df878195fb01d3e82c4ef1d))
+
+
+### Bug Fixes
+
+* **profiles:** keep the same splash throughout a profile switch ([#28](https://github.com/Garulf/overwatch/issues/28)) ([5eb66a0](https://github.com/Garulf/overwatch/commit/5eb66a09fff6ff5ae36b0cdcdbac14b6759d6561))
+* **quick:** show the status bar and reach the bottom in the overlay over other apps ([#32](https://github.com/Garulf/overwatch/issues/32)) ([9556e4c](https://github.com/Garulf/overwatch/commit/9556e4cad736a72e6dd5d5a3bc28bdbd365ccc2a))
+* repair TV pairing and keep focus after owner PIN entry ([#35](https://github.com/Garulf/overwatch/issues/35)) ([25ccd90](https://github.com/Garulf/overwatch/commit/25ccd90524a205f55ffe3b86f767f3699f49d1f1))
+* **sounds:** restore navigation and other UI sounds ([#30](https://github.com/Garulf/overwatch/issues/30)) ([f1cb8f2](https://github.com/Garulf/overwatch/commit/f1cb8f253fc5274a21f7908d03488a2b3274fe14))
+
 ## [0.25.0](https://github.com/Garulf/overwatch/compare/v0.24.0...v0.25.0) (2026-12-15)
 
 
