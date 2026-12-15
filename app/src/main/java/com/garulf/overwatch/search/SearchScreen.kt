@@ -2,7 +2,6 @@ package com.garulf.overwatch.search
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +61,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import com.garulf.overwatch.games.GridKind
+import com.garulf.overwatch.games.ui.CustomArtwork
+import com.garulf.overwatch.games.ui.LocalArtwork
+import com.garulf.overwatch.games.ui.TileItem
+import com.garulf.overwatch.games.ui.tileClick
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.gamestream.HostAppArt
 import com.garulf.overwatch.home.BannerArt
@@ -213,6 +217,11 @@ private fun NoResults() {
 @Composable
 private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageLoader, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
+    val item = when (result) {
+        is SearchResult.App -> TileItem(result.app)
+        is SearchResult.Game -> TileItem(result.entry)
+        else -> null
+    }
     val focus = rememberCapsuleFocus(focused, SearchTile)
     val typeColor = if (focused) Color.White else OverwatchColors.MenuIcon
     Column(
@@ -220,7 +229,7 @@ private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageL
             .testTag(searchResultTag(result))
             .height(TILE_HEIGHT)
             .onFocusChanged { focused = it.isFocused }
-            .clickable(interactionSource = null, indication = null, onClick = onClick),
+            .tileClick(item, onClick, if (result is SearchResult.App) "Launch" else "Open"),
     ) {
         Box(
             Modifier
@@ -269,7 +278,9 @@ private fun ResultArt(result: SearchResult, hostId: String, imageLoader: ImageLo
         is SearchResult.App -> BannerArt(result.app, OverwatchColors.Pill, imageLoader, TILE_ART_STYLE, Modifier.fillMaxSize())
         is SearchResult.Video -> VideoThumb(result.video.videoId, ThumbKind.CARD, result.video.title, imageLoader, Modifier.fillMaxSize())
         is SearchResult.Media -> ArtOrName(widePath(result.item)?.let { PlexArt(it, PlexArtSizes.WIDE) }, result.item.title, imageLoader)
-        is SearchResult.Game -> ArtOrName(gameHeader(result.entry, hostId), result.entry.title, imageLoader)
+        is SearchResult.Game -> CustomArtwork(LocalArtwork.current[result.entry.key]?.get(GridKind.HEADER), result.entry.title, imageLoader) {
+            ArtOrName(gameHeader(result.entry, hostId), result.entry.title, imageLoader)
+        }
     }
 }
 

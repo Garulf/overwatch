@@ -85,7 +85,8 @@ class AppsViewModel(
     }
 
     fun togglePin(app: LaunchableApp) = editPrefs { prefs ->
-        if (app.packageName in pinned.value) unpin(prefs, app.packageName) else pin(prefs, app.packageName, profileId)
+        if (prefs.any { it.packageName == app.packageName && it.pinned }) unpin(prefs, app.packageName)
+        else pin(prefs, app.packageName, profileId)
     }
 
     fun hide(app: LaunchableApp) = editPrefs { setHidden(it, app.packageName, hidden = true, profileId = profileId) }

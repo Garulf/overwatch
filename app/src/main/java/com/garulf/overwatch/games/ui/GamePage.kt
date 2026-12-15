@@ -23,7 +23,6 @@ import coil3.ImageLoader
 import com.garulf.overwatch.games.GridKind
 import com.garulf.overwatch.games.gridArt
 import com.garulf.overwatch.games.GameEntry
-import com.garulf.overwatch.games.play.GAME_CHOICES_TITLE
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.settings.ui.ConfirmDialog
 import com.garulf.overwatch.shell.Page
@@ -38,7 +37,6 @@ import com.garulf.overwatch.ui.pageBackground
 import com.garulf.overwatch.ui.rememberPageRestore
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.split.PlayBar
-import com.garulf.overwatch.ui.split.SplitModalLayer
 import com.garulf.overwatch.ui.split.SplitModalState
 import com.garulf.overwatch.ui.split.rememberSplitModalState
 import java.time.Instant
@@ -96,13 +94,13 @@ fun GamePage(
             PropertiesPanel(rows, onClose = viewModel::closeProperties, modifier = Modifier.zIndex(2f), steamArt = steamArt)
         }
         if (state.confirmingStop && !pickerOpen) ExitGameDialog(onConfirm = viewModel::confirmStop, onCancel = viewModel::dismissStop)
-        SplitModalLayer(state.model?.ui, GAME_CHOICES_TITLE, entry?.title, modals, onPick = viewModel::pick, onAction = viewModel::runAction)
+        GamePageModals(state.model?.ui, entry, modals, onPick = viewModel::pick, onAction = viewModel::runAction)
     }
 }
 
 /** Steam's wording for ending a running game (`GameAction_ConfirmExitGameTitle`, `AppOverlay_UnsavedDataWarning`). */
 @Composable
-private fun ExitGameDialog(onConfirm: () -> Unit, onCancel: () -> Unit) {
+internal fun ExitGameDialog(onConfirm: () -> Unit, onCancel: () -> Unit) {
     ConfirmDialog(
         title = "Exit game?",
         prompt = "Unsaved game data may be lost.",
@@ -117,7 +115,10 @@ internal val DefaultGameBackground = Brush.linearGradient(listOf(Color(0xFF1C304
 @Composable
 internal fun GameHero(entry: GameEntry, imageLoader: ImageLoader, modifier: Modifier) {
     val appId = entry.artAppId
+    val custom = LocalArtwork.current[entry.key]
     PageHero(
+        preferredArt = custom?.get(GridKind.HERO),
+        preferredLogo = custom?.get(GridKind.LOGO),
         art = appId?.let { SteamArt(it, SteamArtKind.HERO) },
         logo = appId?.let { SteamArt(it, SteamArtKind.LOGO) },
         fallbackArt = entry.gridArt(GridKind.HERO),

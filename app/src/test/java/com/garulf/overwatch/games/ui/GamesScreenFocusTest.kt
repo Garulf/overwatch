@@ -25,6 +25,7 @@ import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamStatus
 import com.garulf.overwatch.games.GameFilter
 import com.garulf.overwatch.games.GameLibrary
+import com.garulf.overwatch.games.GameLists
 import com.garulf.overwatch.games.play.GameLauncher
 import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.profile.ProfileId
@@ -62,13 +63,14 @@ class GamesScreenFocusTest {
     private fun render(
         installed: List<NativeGame> = emptyList(),
         steam: FakeSteam = FakeSteam(listOf(tf2, portalGame)),
+        lists: GameLists = GameLists(),
     ) {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
         val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.EPOCH })
         viewModel = GamesViewModel(
-            ProfileId("owner"), GameLibrary(steam, host), steam, host, launcher,
+            ProfileId("owner"), GameLibrary(steam, host, lists = { flowOf(lists) }), steam, host, launcher,
             installed = flowOf(installed),
         )
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
@@ -186,12 +188,33 @@ class GamesScreenFocusTest {
     }
 
     @Test
-    fun gamesOfferSearchAndOpenAFocusedCard() {
+    fun favoritesAndHiddenCanBeBrowsedFromTheTabRow() {
+        render(
+            installed = listOf(local),
+            lists = GameLists(favorites = setOf(local.key), hidden = setOf("steam:440")),
+        )
+        compose.onNodeWithTag(gameTag("steam:440")).assertDoesNotExist()
+        compose.onNodeWithText(GameFilter.FAVORITES.label).requestFocus()
+        compose.waitForIdle()
+        compose.onNodeWithTag(gameTag(local.key)).assertExists()
+        compose.onNodeWithTag(gameTag("steam:620")).assertDoesNotExist()
+        press(Key.DirectionRight)
+        compose.onNodeWithText(GameFilter.HIDDEN.label).assertIsSelected()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(gameTag("steam:440")).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(listOf<Page>(Page.Game("steam:440")), opened)
+    }
+
+    @Test
+    fun gamesOfferSearchOpenAndOptionsOnAFocusedCard() {
         render()
+        compose.onNodeWithText(GameFilter.FAVORITES.label).assertDoesNotExist()
+        compose.onNodeWithText(GameFilter.HIDDEN.label).assertDoesNotExist()
         compose.onNodeWithText("SEARCH").assertExists()
         compose.onNodeWithTag(gameTag("steam:620")).requestFocus()
         compose.waitForIdle()
         compose.onNodeWithText("OPEN").assertExists()
-        compose.onNodeWithText("OPTIONS").assertDoesNotExist()
+        compose.onNodeWithText("OPTIONS").assertExists()
     }
 }

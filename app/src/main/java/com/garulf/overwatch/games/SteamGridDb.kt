@@ -25,11 +25,21 @@ internal data class GridKey(val value: String) {
     override fun toString() = "GridKey(***)"
 }
 
-@Serializable
-private data class GridResponse<T>(val success: Boolean, val data: List<T>)
+internal class GridKeyException(val missing: Boolean) :
+    IOException(if (missing) "SteamGridDB key missing" else "SteamGridDB key rejected")
+
+internal data class GridPage(val urls: List<String>, val hasMore: Boolean)
 
 @Serializable
-private data class GridGame(val id: Int, val name: String)
+private data class GridResponse<T>(
+    val success: Boolean,
+    val data: List<T>,
+    val total: Int? = null,
+    val limit: Int = 50,
+)
+
+@Serializable
+internal data class GridGame(val id: Int, val name: String)
 
 @Serializable
 private data class GridImage(
@@ -48,6 +58,7 @@ private data class GridImage(
         if (mime != null && mime !in listOf("image/png", "image/jpeg", "image/webp")) return false
         if (!trustedImage(url)) return false
         return when (kind) {
+            GridKind.COVER -> width == 600 && height == 900
             GridKind.HEADER -> (width == 920 && height == 430) || (width == 460 && height == 215)
             GridKind.HERO -> width >= 1280 && height >= 400 && width > height
             GridKind.LOGO -> width > 0 && height > 0
@@ -55,10 +66,10 @@ private data class GridImage(
     }
 }
 
-private fun trustedImage(value: String): Boolean {
+internal fun trustedImage(value: String): Boolean {
     val url = value.toHttpUrlOrNull() ?: return false
     return url.isHttps && url.port == 443 && url.host.endsWith(".steamgriddb.com") &&
-        url.username.isEmpty() && url.password.isEmpty() && url.query == null
+        url.username.isEmpty() && url.password.isEmpty() && url.query == null && url.fragment == null
 }
 
 internal class SteamGridDb(
@@ -72,6 +83,19 @@ internal class SteamGridDb(
     private val lock = Mutex()
     val rejected = MutableStateFlow(false)
 
+    suspend fun search(title: String): List<GridGame> = withContext(Dispatchers.IO) {
+        val query = title.trim()
+        if (query.isEmpty() || query == "." || query == "..") return@withContext emptyList()
+        games(query, requireKey()).distinctBy { it.id }
+    }
+
+    suspend fun choices(game: GridGame, kind: GridKind, page: Int = 0): GridPage = withContext(Dispatchers.IO) {
+        require(game.id > 0 && page >= 0)
+        images("game/${game.id}", kind, requireKey(), page)
+    }
+
+    private suspend fun requireKey() = key.first() ?: throw GridKeyException(missing = true)
+
     suspend fun url(art: SteamGridArt): String? = withContext(Dispatchers.IO) {
         val title = normalizeTitle(art.title)
         if (title.isEmpty() || isGenericTitle(title)) return@withContext null
@@ -79,32 +103,45 @@ internal class SteamGridDb(
             val token = key.first() ?: return@withLock null
             val game = art.steamId?.let { "steam/$it" } ?: run {
                 val id = cached("search/$title") {
-                    val search = base.newBuilder().addPathSegments("search/autocomplete").addPathSegment(art.title).build()
-                    get<GridGame>(search, token).filter { it.id > 0 && normalizeTitle(it.name) == title }
+                    games(art.title, token).filter { normalizeTitle(it.name) == title }
                         .map { it.id }.distinct().singleOrNull()?.toString()
                 }?.toIntOrNull() ?: return@withLock null
                 "game/$id"
             }
             val kind = art.kind
-            val path = "${kind.path}/$game"
-            cached(path) {
-                val query = base.newBuilder().addPathSegments(path)
-                    .addQueryParameter("types", "static")
-                    .addQueryParameter("nsfw", "false")
-                    .addQueryParameter("humor", "false")
-                    .addQueryParameter("epilepsy", "false")
-                if (kind == GridKind.HEADER) query.addQueryParameter("dimensions", "920x430,460x215")
-                val matches = get<GridImage>(query.build(), token).filter { it.suitable(kind) }
-                val best = if (kind == GridKind.HEADER) matches.maxByOrNull { it.width } else matches.firstOrNull()
-                best?.url
-            }?.takeIf(::trustedImage)
+            val path = if (kind == GridKind.COVER) "covers/$game" else "${kind.path}/$game"
+            cached(path) { images(game, kind, token).urls.firstOrNull() }?.takeIf(::trustedImage)
         }
     }
 
-    private inline fun <reified T> get(url: HttpUrl, token: GridKey): List<T> {
+    private fun games(title: String, token: GridKey): List<GridGame> {
+        val url = base.newBuilder().addPathSegments("search/autocomplete").addPathSegment(title).build()
+        return get<GridGame>(url, token).data.filter { it.id > 0 && it.name.isNotBlank() }
+    }
+
+    private fun images(game: String, kind: GridKind, token: GridKey, page: Int = 0): GridPage {
+        val query = base.newBuilder().addPathSegments("${kind.path}/$game")
+            .addQueryParameter("types", "static")
+            .addQueryParameter("nsfw", "false")
+            .addQueryParameter("humor", "false")
+            .addQueryParameter("epilepsy", "false")
+        if (page > 0) query.addQueryParameter("page", page.toString())
+        if (kind == GridKind.COVER) query.addQueryParameter("dimensions", "600x900")
+        if (kind == GridKind.HEADER) query.addQueryParameter("dimensions", "920x430,460x215")
+        val response = get<GridImage>(query.build(), token)
+        val matches = response.data.filter { it.suitable(kind) }
+        val ordered = if (kind == GridKind.HEADER) matches.sortedByDescending { it.width } else matches
+        val more = response.total?.let { (page + 1L) * response.limit < it } ?: (response.data.size >= response.limit)
+        return GridPage(ordered.map { it.url }.distinct(), more)
+    }
+
+    private inline fun <reified T> get(url: HttpUrl, token: GridKey): GridResponse<T> {
         val request = Request.Builder().url(url).header("Authorization", "Bearer ${token.value}").build()
         http.newCall(request).execute().use { response ->
-            if (response.code == 401 || response.code == 403) rejected.value = true
+            if (response.code == 401 || response.code == 403) {
+                rejected.value = true
+                throw GridKeyException(missing = false)
+            }
             if (!response.isSuccessful) throw IOException("SteamGridDB HTTP ${response.code}")
             val body = try {
                 json.decodeFromString<GridResponse<T>>(response.body.string())
@@ -113,7 +150,7 @@ internal class SteamGridDb(
             }
             if (!body.success) throw IOException("SteamGridDB request failed")
             rejected.value = false
-            return body.data
+            return body
         }
     }
 

@@ -74,6 +74,24 @@ class ChoiceModalLookTest {
     }
 
     @Test
+    fun primaryActionsHaveTheirOwnFocusColorsAndAnIconSlot() {
+        leaveTouchMode()
+        val rows = listOf(
+            ModalRow("play", "Play", style = MenuActionStyle.PLAY),
+            ModalRow("stop", "Stop", style = MenuActionStyle.STOP),
+        )
+        compose.setContent { ChoiceModal("Game", listOf(rows), onChoose = {}, onDismiss = {}) }
+        compose.onNodeWithText("Play").assertIsFocused()
+        assertTrue(compose.onNodeWithText("Play").captureToImage().toPixelMap()[2, 2].near(Color(0xFF59BF40)))
+        val play = compose.onNodeWithText("Play", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val cancel = compose.onNodeWithText("Cancel", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(18f, (play.left - cancel.left).value, 0.5f)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithText("Stop").assertIsFocused()
+        assertTrue(compose.onNodeWithText("Stop").captureToImage().toPixelMap()[2, 2].near(Color(0xFFDE3618)))
+    }
+
+    @Test
     fun checkmarkIsSteamBlueOnTheFocusedRow() {
         render("Steam Link", "Moonlight", checked = "Moonlight")
         compose.onNodeWithText("Moonlight").assertIsFocused()

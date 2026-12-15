@@ -37,6 +37,80 @@ class SteamGridDbTest {
         """{"url":"$cdn/$name.png","width":$width,"height":$height,"mime":"image/png"$extra}"""
 
     @Test
+    fun manualSearchKeepsPartialAndAmbiguousResultsWithoutChangingAutomaticMatches() = runTest {
+        val db = client()
+        val other = game.replace("17", "23")
+        reply(game, other, game, """{"id":0,"name":"Missing"}""", """{"id":8,"name":" "}""")
+        assertEquals(listOf(17, 23), db.search("  Smash/Bros  ").map { it.id })
+        val request = server.takeRequest()
+        assertEquals("Smash/Bros", request.requestUrl!!.pathSegments.last())
+        assertEquals("Bearer ${token.value}", request.getHeader("Authorization"))
+        assertTrue(db.search(" ").isEmpty())
+        assertTrue(folder.root.listFiles()!!.isEmpty())
+        reply(game, other)
+        assertNull(db.url(art))
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun manualCoversUseOnlySafePortraitImagesAndPageBeforeFiltering() = runTest {
+        val db = client()
+        val selected = GridGame(23, "Smash")
+        val rows = listOf(
+            image("cover", 600, 900), image("header"), image("cover", 600, 900),
+            image("adult", 600, 900, ""","nsfw":true"""),
+            image("moving", 600, 900, ""","tags":["animated"]"""),
+            image("external", 600, 900).replace(cdn, "https://example.org"),
+            image("signed", 600, 900).replace(".png", ".png?key=secret"),
+        )
+        server.enqueue(MockResponse().setBody(
+            """{"success":true,"total":8,"limit":7,"data":[${rows.joinToString()}]}""",
+        ))
+        assertEquals(GridPage(listOf("$cdn/cover.png"), true), db.choices(selected, GridKind.COVER))
+        val first = server.takeRequest().requestUrl!!
+        assertEquals("/api/v2/grids/game/23", first.encodedPath)
+        assertEquals("600x900", first.queryParameter("dimensions"))
+        assertEquals("static", first.queryParameter("types"))
+        listOf("nsfw", "humor", "epilepsy").forEach { assertEquals("false", first.queryParameter(it)) }
+        server.enqueue(MockResponse().setBody(
+            """{"success":true,"total":8,"limit":7,"data":[${image("last", 600, 900)}]}""",
+        ))
+        assertEquals(GridPage(listOf("$cdn/last.png"), false), db.choices(selected, GridKind.COVER, page = 1))
+        assertEquals("1", server.takeRequest().requestUrl!!.queryParameter("page"))
+        assertTrue(folder.root.listFiles()!!.isEmpty())
+    }
+
+    @Test
+    fun missingAndRejectedKeysAreDistinctFromNoArtwork() = runTest {
+        val db = client()
+        val selected = GridGame(23, "Smash")
+        key.value = null
+        val missing = runCatching { db.search("Smash") }.exceptionOrNull()
+        assertTrue(missing is GridKeyException && missing.missing)
+        assertEquals(0, server.requestCount)
+        key.value = token
+        server.enqueue(MockResponse().setResponseCode(403))
+        val rejected = runCatching { db.choices(selected, GridKind.LOGO) }.exceptionOrNull()
+        assertTrue(rejected is GridKeyException && !rejected.missing)
+        assertTrue(db.rejected.value)
+        reply()
+        assertEquals(GridPage(emptyList(), false), db.choices(selected, GridKind.LOGO))
+        assertFalse(db.rejected.value)
+    }
+
+    @Test
+    fun coversAndHeadersDoNotShareTheGridsCache() = runTest {
+        val db = client()
+        reply(game)
+        reply(image("header"))
+        reply(image("cover", 600, 900))
+        assertEquals("$cdn/header.png", db.url(art))
+        assertEquals("$cdn/cover.png", db.url(art.copy(kind = GridKind.COVER)))
+        assertEquals("$cdn/header.png", client().url(art))
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
     fun exactMatchPrefersFullResolutionAndSurvivesRestartWithoutSavingCredentials() = runTest {
         val db = client()
         reply("""{"id":1,"name":"Super Smash Bros."}""", game)

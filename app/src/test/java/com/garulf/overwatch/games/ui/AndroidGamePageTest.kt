@@ -3,6 +3,7 @@ package com.garulf.overwatch.games.ui
 import android.app.Application
 import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -42,6 +43,7 @@ class AndroidGamePageTest {
 
     private val game = NativeGame(LaunchableApp("local.portal", "Main", "Portal 2", true, isGame = true))
     private val launched = mutableListOf<String>()
+    private val options = TileOptions()
     private var pops = 0
     private lateinit var viewModel: AndroidGameViewModel
 
@@ -54,7 +56,7 @@ class AndroidGamePageTest {
         compose.setContent {
             OverwatchTheme {
                 BackHandler { pops++ }
-                AndroidGamePage(viewModel, loader)
+                CompositionLocalProvider(LocalTileOptions provides options) { AndroidGamePage(viewModel, loader) }
             }
         }
         compose.waitUntil(5000) { viewModel.state.value.game != null }
@@ -82,6 +84,30 @@ class AndroidGamePageTest {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         compose.waitForIdle()
         assertEquals(listOf("local.portal"), launched)
+    }
+
+    @Test
+    fun holdingPlayOffersArtworkAndBackReturnsToPlayWithoutLaunching() {
+        render()
+        compose.onRoot().performKeyInput { keyDown(Key.DirectionCenter) }
+        compose.mainClock.advanceTimeBy(android.view.ViewConfiguration.getLongPressTimeout() + 100L)
+        compose.onNodeWithText(CHANGE_ARTWORK).assertIsFocused()
+        compose.onRoot().performKeyInput { keyUp(Key.DirectionCenter) }
+        back()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
+        assertTrue(launched.isEmpty())
+        assertEquals(0, pops)
+    }
+
+    @Test
+    fun gearOpensArtworkForThisGame() {
+        render()
+        compose.onNodeWithTag(SPLIT_GEAR_TAG).performClick()
+        compose.onNodeWithText(CHANGE_ARTWORK).performClick()
+        compose.waitForIdle()
+        assertEquals(TileItem(game), options.item)
+        assertTrue(options.editing)
+        assertTrue(launched.isEmpty())
     }
 
     @Test

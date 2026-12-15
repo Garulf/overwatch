@@ -26,11 +26,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Measurable
@@ -47,11 +54,13 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import com.garulf.overwatch.ui.launcherScreenSize
+import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.home.stroke
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.RectShadow
+import com.garulf.overwatch.ui.launcherScreenSize
 import com.garulf.overwatch.ui.rectShadow
+import com.garulf.overwatch.ui.split.ChevronGlyph
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamMenuEasing
 
@@ -78,6 +87,7 @@ private const val FADE_MS = 500
 private val MenuShadow = RectShadow(Color.Black.copy(alpha = 0.5f), blurRadius = 6.dp)
 
 enum class MenuCheck { NONE, UNCHECKED, CHECKED }
+enum class MenuActionStyle { DEFAULT, PLAY, STOP, SUBMENU }
 
 @Composable
 fun rememberMenuFade(): Animatable<Float, AnimationVector1D> {
@@ -156,16 +166,29 @@ fun MenuRow(
     check: MenuCheck = MenuCheck.NONE,
     tag: String? = null,
     current: Boolean = false,
+    style: MenuActionStyle = MenuActionStyle.DEFAULT,
+    enabled: Boolean = true,
     onFocused: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
+    val submenu = style == MenuActionStyle.SUBMENU
+    val highlighted = focused || (submenu && current)
+    val icon = when (style) {
+        MenuActionStyle.PLAY -> playIcon
+        MenuActionStyle.STOP -> stopIcon
+        else -> null
+    }
     val textColor = when {
-        focused -> RowFocusText
+        focused && icon != null -> Color.White
+        highlighted -> RowFocusText
         current -> Color.White
+        icon != null -> OverwatchColors.MenuLabel
         else -> OverwatchColors.MenuIdle
     }
     val fill = when {
-        focused -> RowFocusFill
+        focused && style == MenuActionStyle.PLAY -> OverwatchColors.Green
+        focused && style == MenuActionStyle.STOP -> Color(0xFFDE3618)
+        highlighted -> RowFocusFill
         current -> RowCurrentFill
         else -> OverwatchColors.MenuRaised
     }
@@ -178,18 +201,33 @@ fun MenuRow(
                 if (it.isFocused) onFocused()
             }
             .background(fill)
-            .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .onPreviewKeyEvent {
+                if (!enabled || !submenu || it.key != Key.DirectionRight) return@onPreviewKeyEvent false
+                if (it.type == KeyEventType.KeyDown) onClick()
+                true
+            }
+            .clickable(interactionSource = null, indication = null, enabled = enabled, onClick = onClick)
             .then(if (check == MenuCheck.NONE) Modifier else Modifier.semantics { selected = check == MenuCheck.CHECKED })
-            .padding(horizontal = RowPadding),
+            .padding(start = RowPadding, end = if (submenu) 3.75.dp else RowPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LabelGap),
     ) {
         if (check != MenuCheck.NONE) CheckSlot(check == MenuCheck.CHECKED)
-        Text(label, color = textColor, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (icon != null) {
+            Image(icon, contentDescription = null, modifier = Modifier.size(12.dp), colorFilter = ColorFilter.tint(textColor))
+        }
+        Text(
+            label,
+            color = textColor,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = if (submenu) Modifier.weight(1f) else Modifier,
+        )
         if (tag != null) {
             Text(
                 tag,
-                color = if (focused) RowFocusText else OverwatchColors.Muted,
+                color = if (focused) textColor else OverwatchColors.Muted,
                 fontSize = 9.sp,
                 textAlign = TextAlign.End,
                 maxLines = 1,
@@ -197,8 +235,21 @@ fun MenuRow(
                 modifier = Modifier.weight(1f),
             )
         }
+        if (submenu) ChevronGlyph(Color(0xFF9CA4A7), Modifier.size(10.5.dp).rotate(-90f))
     }
 }
+
+private val playIcon = ImageVector.Builder(
+    defaultWidth = 12.dp, defaultHeight = 12.dp, viewportWidth = 16f, viewportHeight = 16f,
+).apply {
+    fill("M3 1L15 8L3 15Z", Color.White)
+}.build()
+
+private val stopIcon = ImageVector.Builder(
+    defaultWidth = 12.dp, defaultHeight = 12.dp, viewportWidth = 16f, viewportHeight = 16f,
+).apply {
+    stroke("M2 2L14 14M2 14L14 2", Color.White, width = 2f)
+}.build()
 
 @Composable
 private fun CheckSlot(checked: Boolean) {

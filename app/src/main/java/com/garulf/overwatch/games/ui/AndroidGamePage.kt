@@ -20,7 +20,6 @@ import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.games.GridKind
 import com.garulf.overwatch.games.NativeGame
 import com.garulf.overwatch.games.gridArt
-import com.garulf.overwatch.games.play.GAME_CHOICES_TITLE
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.ui.InfoItem
 import com.garulf.overwatch.ui.LocalProfilePickerOpen
@@ -31,7 +30,6 @@ import com.garulf.overwatch.ui.pageBackground
 import com.garulf.overwatch.ui.rememberPageRestore
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.split.PlayBar
-import com.garulf.overwatch.ui.split.SplitModalLayer
 import com.garulf.overwatch.ui.split.rememberSplitModalState
 import java.time.Instant
 import java.time.ZoneId
@@ -72,15 +70,17 @@ fun AndroidGamePage(
             val rows = remember(game) { androidGamePropertyRows(game, now(), ZoneId.systemDefault()) }
             PropertiesPanel(rows, onClose = viewModel::closeProperties, modifier = Modifier.zIndex(2f))
         }
-        SplitModalLayer(button, GAME_CHOICES_TITLE, game?.title, modals, onPick = { viewModel.play() }, onAction = viewModel::runAction)
+        GamePageModals(button, game, modals, onPick = { viewModel.play() }, onAction = viewModel::runAction)
     }
 }
 
-/** SteamGridDB's hero and logo when it has them; otherwise the app's banner stands in for the logo, then its name. */
 @Composable
-private fun AndroidGameHero(game: NativeGame, imageLoader: ImageLoader, modifier: Modifier) {
+internal fun AndroidGameHero(game: NativeGame, imageLoader: ImageLoader, modifier: Modifier) {
     val banner = game.app.artKey(ArtKind.BANNER)
+    val custom = LocalArtwork.current[game.key]
     PageHero(
+        preferredArt = custom?.get(GridKind.HERO),
+        preferredLogo = custom?.get(GridKind.LOGO),
         art = game.gridArt(GridKind.HERO),
         logo = game.gridArt(GridKind.LOGO),
         fallbackLogo = banner,

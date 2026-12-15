@@ -53,6 +53,7 @@ import com.garulf.overwatch.backup.share.DeviceIdentity as ShareDeviceIdentity
 import java.security.SecureRandom
 import com.garulf.overwatch.data.OverwatchDatabase
 import com.garulf.overwatch.games.GridKey
+import com.garulf.overwatch.games.ArtworkStore
 import com.garulf.overwatch.games.SteamGridDb
 import com.garulf.overwatch.games.GridKind
 import com.garulf.overwatch.games.SteamGridArt
@@ -60,6 +61,7 @@ import com.garulf.overwatch.games.SteamGridFetcher
 import com.garulf.overwatch.games.SteamGridKeyer
 import com.garulf.overwatch.games.play.AndroidGameIntentStarter
 import com.garulf.overwatch.games.GameLibrary
+import com.garulf.overwatch.games.GameListsStore
 import com.garulf.overwatch.games.NativeGame
 import com.garulf.overwatch.games.nativeGames
 import com.garulf.overwatch.games.RoomArtMatches
@@ -241,6 +243,7 @@ private val Context.profileSessionDataStore by preferencesDataStore(name = "prof
 private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache", corruptionHandler = resetOnCorruption())
 private val Context.phoneAccessDataStore by preferencesDataStore(name = "phone_access", corruptionHandler = resetOnCorruption())
 private val Context.updatesDataStore by preferencesDataStore(name = "updates", corruptionHandler = resetOnCorruption())
+private val Context.libraryPreferences by preferencesDataStore(name = "library_preferences", corruptionHandler = resetOnCorruption())
 
 private val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
 
@@ -726,6 +729,8 @@ class AppContainer(val context: Context) {
             settings = settingsStore,
             secrets = secretStore,
             session = profileSession,
+            forgetArtwork = artworkStore::forget,
+            forgetGameLists = gameLists::forget,
             pruneYouTube = youtubeRepository::pruneUnlisted,
             revokeYouTube = { token ->
                 if (!hasUsedPeerSync()) launchYouTubeAction("revoke a YouTube sign-in") { youtubeAuth.revoke(token) }
@@ -795,13 +800,15 @@ class AppContainer(val context: Context) {
 
     private val artMatches by lazy { RoomArtMatches(database.hostAppSteamMatchDao(), steamStoreSearch, System::currentTimeMillis) }
 
+    internal val artworkStore by lazy { ArtworkStore(context.libraryPreferences) }
+    internal val gameLists by lazy { GameListsStore(context.libraryPreferences) }
     internal val steamGridDb by lazy {
         SteamGridDb(secretStore.gridApiKey, File(context.cacheDir, "steamgriddb"), httpClient)
     }
     val gridEnabled = secretStore.gridApiKey.map { it != null }.distinctUntilChanged()
 
     val gameLibrary by lazy {
-        GameLibrary(steamRepository, gameHost, artMatches = artMatches, gridEnabled = gridEnabled)
+        GameLibrary(steamRepository, gameHost, artMatches = artMatches, gridEnabled = gridEnabled, lists = gameLists::observe)
     }
 
     val gameDefaults: GameDefaultStore by lazy { RoomGameDefaultStore(database.playDefaultDao()) }
@@ -1032,9 +1039,10 @@ class AppContainer(val context: Context) {
         DetailsViewModel(ratingKey, profile, plexRepository, playDefaults, plexHandoff)
     }
 
-    fun gameViewModelFactory(profile: ProfileId, key: String) = GameViewModel.Factory {
+    fun gameViewModelFactory(profile: ProfileId, key: String, menuOnly: Boolean = false) = GameViewModel.Factory {
         GameViewModel(
             key = key,
+            menuOnly = menuOnly,
             profile = profile,
             launchStats = database.launchDao().observe(profile.value),
             library = gameLibrary,

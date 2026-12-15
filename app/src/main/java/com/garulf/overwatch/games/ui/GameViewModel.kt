@@ -43,7 +43,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
@@ -121,6 +120,7 @@ class GameViewModel(
     private val compute: CoroutineDispatcher = Dispatchers.Default,
     private val notices: NoticePoster = NoticePoster.None,
     launchStats: Flow<List<LaunchStat>> = flowOf(emptyList()),
+    menuOnly: Boolean = false,
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
     private val installed = MutableStateFlow(readInstalled())
@@ -133,7 +133,7 @@ class GameViewModel(
     private val ownerLoaded: Flow<Boolean> =
         if (key.startsWith(HOST_APP_PREFIX)) host.apps.map { it != null } else library.steamStatus(profile).map { it == SteamStatus.Ready }
 
-    private val lookup: Flow<Lookup> = combine(library.games(profile), ownerLoaded) { list, loaded ->
+    private val lookup: Flow<Lookup> = combine(library.allGames(profile), ownerLoaded) { list, loaded ->
         when {
             list == null -> Lookup.Unavailable
             else -> list.firstOrNull { it.key == key }?.let(Lookup::Found) ?: if (loaded) Lookup.Missing else Lookup.Unavailable
@@ -173,9 +173,9 @@ class GameViewModel(
         }
 
     private val extras: Flow<StoreExtras> =
-        combine(library.games(profile), storeInfo, library.tagNames(), ::Triple).mapLatest { (games, info, names) ->
-            val entry = games?.firstOrNull { it.key == key }
-            if (entry == null) return@mapLatest NO_EXTRAS
+        combine(library.games(profile), storeInfo, library.tagNames(), lookup) { games, info, names, found ->
+            val entry = (found as? Lookup.Found)?.entry
+            if (entry == null) return@combine NO_EXTRAS
             val store = info?.takeIf { it.appId == entry.artAppId }
             val all = games.orEmpty()
             val sections = if (store == null) emptyList() else {
@@ -215,7 +215,7 @@ class GameViewModel(
         }
 
     val state: StateFlow<GameUiState> =
-        combine(baseState, extras, lastLaunch, host.apps) { base, extra, launch, apps ->
+        combine(baseState, if (menuOnly) flowOf(NO_EXTRAS) else extras, lastLaunch, host.apps) { base, extra, launch, apps ->
             val current = (base.host as? HostState.Awake)?.info?.currentGame
             val matches = extra.info == null || extra.info.appId == base.entry?.artAppId
             base.copy(
@@ -279,6 +279,11 @@ class GameViewModel(
                 stopStep.value = StopStep.IDLE
             }
         }
+    }
+
+    internal suspend fun awaitAction(): String? {
+        job?.join()
+        return message.text.value
     }
 
     fun cancelWake() {

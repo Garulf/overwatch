@@ -72,20 +72,29 @@ fun PageHero(
     modifier: Modifier = Modifier,
     fallbackArt: Any? = null,
     fallbackLogo: Any? = null,
+    preferredArt: Any? = null,
+    preferredLogo: Any? = null,
 ) {
-    var picture by remember(art, fallbackArt) { mutableStateOf(art ?: fallbackArt) }
-    var mark by remember(logo, fallbackLogo) { mutableStateOf(logo ?: fallbackLogo) }
+    var pictures by remember(preferredArt, art, fallbackArt) {
+        mutableStateOf(listOfNotNull(preferredArt, art, fallbackArt))
+    }
+    var logos by remember(preferredLogo, logo, fallbackLogo) {
+        mutableStateOf(listOfNotNull(preferredLogo, logo, fallbackLogo))
+    }
     Box(modifier.fillMaxWidth().fillMaxHeight(HERO_FRACTION)) {
-        AsyncImage(
-            model = picture,
-            onError = { picture = fallbackArt },
-            contentDescription = null,
-            imageLoader = imageLoader,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
+        pictures.firstOrNull()?.let { picture ->
+            AsyncImage(
+                model = picture,
+                onError = { pictures = pictures.drop(1) },
+                contentDescription = null,
+                imageLoader = imageLoader,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Box(Modifier.fillMaxWidth().height(TOP_SHADE_HEIGHT).background(TopShade))
         Column(Modifier.align(Alignment.BottomStart).padding(start = LOGO_START, bottom = LOGO_BOTTOM)) {
+            val mark = logos.firstOrNull()
             if (mark != null) {
                 AsyncImage(
                     model = mark,
@@ -93,7 +102,7 @@ fun PageHero(
                     imageLoader = imageLoader,
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.BottomStart,
-                    onError = { mark = fallbackLogo.takeUnless { it == mark } },
+                    onError = { logos = logos.drop(1) },
                     modifier = Modifier.sizeIn(maxWidth = LOGO_MAX_WIDTH, maxHeight = LOGO_MAX_HEIGHT),
                 )
             } else {

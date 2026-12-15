@@ -74,6 +74,22 @@ private class FakeArtMatches : ArtMatches {
 @OptIn(ExperimentalCoroutinesApi::class)
 class GameLibraryTest {
     @Test
+    fun hiddenGamesStayAddressableButAreMissingFromNormalListings() = runTest {
+        val owner = MutableStateFlow(GameLists(hidden = setOf("steam:620", "hostapp:hades")))
+        val library = GameLibrary(
+            FakeSteam(listOf(portal)),
+            FakeHost(listOf(HostApp("3", "Hades", false))),
+            lists = { if (it == OWNER_PROFILE) owner else MutableStateFlow(GameLists()) },
+        )
+        assertTrue(library.games(OWNER_PROFILE).first()!!.isEmpty())
+        assertEquals(2, library.games(ProfileId("kid")).first()!!.size)
+        assertEquals(portal, library.game("steam:620", OWNER_PROFILE).first()?.steam)
+        assertEquals("Hades", library.game("hostapp:hades", OWNER_PROFILE).first()?.title)
+        owner.value = GameLists()
+        assertEquals(2, library.games(OWNER_PROFILE).first()!!.size)
+    }
+
+    @Test
     fun gridLookupFollowsTheTvSettingWithoutRequiringASteamAccount() = runTest {
         val game = HostApp("3", "Super Smash Bros. Ultimate", false)
         val enabled = MutableStateFlow(false)

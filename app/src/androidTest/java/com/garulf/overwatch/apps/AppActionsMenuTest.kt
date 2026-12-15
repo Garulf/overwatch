@@ -3,7 +3,11 @@ package com.garulf.overwatch.apps
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import com.garulf.overwatch.apps.ui.AppActionsMenu
+import androidx.compose.ui.test.performClick
+import com.garulf.overwatch.games.GameLists
+import com.garulf.overwatch.games.ui.TileItem
+import com.garulf.overwatch.games.ui.tileMenu
+import com.garulf.overwatch.ui.modal.ChoiceModal
 import org.junit.Rule
 import org.junit.Test
 
@@ -13,30 +17,23 @@ class AppActionsMenuTest {
 
     private val app = LaunchableApp("com.example", "Example.Main", "Example", isLeanback = true)
 
-    private fun show(pinned: Boolean, canMoveLeft: Boolean, canMoveRight: Boolean) = rule.setContent {
-        AppActionsMenu(
-            app = app,
-            pinned = pinned,
-            onTogglePin = {},
-            canMoveLeft = canMoveLeft,
-            canMoveRight = canMoveRight,
-            onMoveLeft = {},
-            onMoveRight = {},
-            onHide = {},
-            onDismiss = {},
-        )
+    private fun show(pinned: List<String>) = rule.setContent {
+        val menu = tileMenu(TileItem(app), GameLists(), pinned)
+        ChoiceModal(app.label, menu.groups, onChoose = {}, onDismiss = {}, submenus = menu.submenus)
     }
 
     @Test
     fun firstRowGetsFocus() {
-        show(pinned = false, canMoveLeft = false, canMoveRight = false)
+        show(emptyList())
         rule.waitForIdle()
-        rule.onNodeWithText("Pin to Home").assertIsFocused()
+        rule.onNodeWithText("Launch").assertIsFocused()
+        rule.onNodeWithText("Pin to Home").assertExists()
     }
 
     @Test
     fun moveRowsHiddenWhenTheyWouldDoNothing() {
-        show(pinned = true, canMoveLeft = false, canMoveRight = true)
+        show(listOf(app.packageName, "other.app"))
+        rule.onNodeWithText("Manage").performClick()
         rule.onNodeWithText("Move left").assertDoesNotExist()
         rule.onNodeWithText("Move right").assertExists()
     }

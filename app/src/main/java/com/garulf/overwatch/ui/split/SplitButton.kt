@@ -3,6 +3,7 @@ package com.garulf.overwatch.ui.split
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -91,6 +92,7 @@ fun <P, A> SplitButton(
     modals: SplitModalState,
     modifier: Modifier = Modifier,
     onStop: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
 ) {
     var stopFocused by remember { mutableStateOf(false) }
     LaunchedEffect(ui.stoppable) {
@@ -98,14 +100,14 @@ fun <P, A> SplitButton(
     }
     Row(modifier.height(SPLIT_BUTTON_HEIGHT).background(SplitContainer, RoundedCornerShape(SPLIT_CORNER)).focusGroup()) {
         val hasChoices = ui.hasChoices()
-        MainSegment(ui, modals.mainFocus, squareEnd = hasChoices || ui.stoppable, if (ui.enabled) onPlay else ({}))
+        MainSegment(ui, modals.mainFocus, squareEnd = hasChoices || ui.stoppable, if (ui.enabled) onPlay else ({}), onLongClick = onLongClick)
         if (ui.stoppable) StopSegment(onFocused = { stopFocused = it }, onStop = onStop)
         if (hasChoices) ChevronSegment(modals.chevronFocus) { modals.open(SplitModal.CHOICES) }
     }
 }
 
 @Composable
-private fun MainSegment(ui: SplitButtonUi<*, *>, focusRequester: FocusRequester, squareEnd: Boolean, onPlay: () -> Unit) {
+private fun MainSegment(ui: SplitButtonUi<*, *>, focusRequester: FocusRequester, squareEnd: Boolean, onPlay: () -> Unit, onLongClick: (() -> Unit)?) {
     var focused by remember { mutableStateOf(false) }
     val shape = if (squareEnd) {
         RoundedCornerShape(topStart = SPLIT_CORNER, bottomStart = SPLIT_CORNER)
@@ -113,16 +115,18 @@ private fun MainSegment(ui: SplitButtonUi<*, *>, focusRequester: FocusRequester,
         RoundedCornerShape(SPLIT_CORNER)
     }
     val content = mainSegmentContent(ui.enabled, focused)
+    val ok = if (ui.enabled) FooterHint.ok(ui.label) else FooterHint.hidden(FooterButton.Ok)
+    val hints = if (onLongClick == null) Modifier.footerHints(ok) else Modifier.footerHints(ok, FooterHint(FooterButton.HoldOk, "Options"))
     Row(
         Modifier
             .widthIn(min = SPLIT_MAIN_MIN_WIDTH)
             .fillMaxHeight()
             .focusRequester(focusRequester)
-            .footerHints(if (ui.enabled) FooterHint.ok(ui.label) else FooterHint.hidden(FooterButton.Ok))
+            .then(hints)
             .onFocusChanged { focused = it.isFocused }
             .background(mainSegmentFill(ui.tone, ui.enabled, focused), shape)
             .focusShine(focused, shineColor(ui.tone), skip = LocalLowEffects.current || !ui.enabled)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPlay)
+            .combinedClickable(interactionSource = null, indication = null, onClick = onPlay, onLongClick = onLongClick)
             .padding(horizontal = CONTENT_PADDING)
             .testTag(SPLIT_MAIN_TAG),
         verticalAlignment = Alignment.CenterVertically,

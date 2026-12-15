@@ -2,7 +2,6 @@ package com.garulf.overwatch.apps.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -32,6 +31,11 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import com.garulf.overwatch.games.GridKind
+import com.garulf.overwatch.games.ui.CustomArtwork
+import com.garulf.overwatch.games.ui.LocalArtwork
+import com.garulf.overwatch.games.ui.TileItem
+import com.garulf.overwatch.games.ui.tileClick
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.home.AppIcon
@@ -58,14 +62,13 @@ internal fun AppTile(
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
+    okLabel: String = "Open",
     onOpenMenu: (() -> Unit)? = null,
     onFocusChange: (Boolean) -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
-    var bannerLoaded by remember(app.packageName, app.lastUpdateTime) { mutableStateOf(false) }
-    var bannerFailed by remember(app.packageName, app.lastUpdateTime) { mutableStateOf(false) }
-    val glow = rememberArtGlow(app.artKey(ArtKind.BANNER), imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
+    val header = LocalArtwork.current[app.itemKey]?.get(GridKind.HEADER)
+    val glow = rememberArtGlow(header ?: app.artKey(ArtKind.BANNER), imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     Box(
         modifier = modifier
             .aspectRatio(16f / 9f)
@@ -76,8 +79,19 @@ internal fun AppTile(
             }
             .onPreviewKeyEvent { event -> consumeLeft(event, onOpenMenu) }
             .clip(RectangleShape)
-            .combinedClickable(interactionSource = null, indication = null, onClick = onClick, onLongClick = onLongClick),
+            .tileClick(TileItem(app), onClick, okLabel),
     ) {
+        CustomArtwork(header, app.label, imageLoader) {
+            AutomaticAppTile(app, imageLoader)
+        }
+    }
+}
+
+@Composable
+private fun AutomaticAppTile(app: LaunchableApp, imageLoader: ImageLoader) {
+    var bannerLoaded by remember(app.packageName, app.lastUpdateTime) { mutableStateOf(false) }
+    var bannerFailed by remember(app.packageName, app.lastUpdateTime) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
         TileBackdrop(app, imageLoader, showLabel = !bannerLoaded, showIcon = bannerFailed)
         if (!bannerFailed) {
             AsyncImage(

@@ -49,7 +49,10 @@ fun <P, A> PlayBar(
         horizontalArrangement = Arrangement.spacedBy(BUTTON_TO_INFO),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (ui != null) SplitButton(ui, onPlay, modals, Modifier.focusRequester(playFocus), onStop)
+        if (ui != null) {
+            val hold: (() -> Unit)? = if (ui.actionGroups().isEmpty()) null else modals::openFromPlay
+            SplitButton(ui, onPlay, modals, Modifier.focusRequester(playFocus), onStop, onLongClick = hold)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(INFO_GAP), verticalAlignment = Alignment.CenterVertically) {
             val howItem = if (ui != null && how != null) howInfo(how, ui.enabled) else null
             howItem?.let { InfoItem(it.label, it.value) }

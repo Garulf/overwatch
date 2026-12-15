@@ -3,7 +3,6 @@ package com.garulf.overwatch.home
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -41,6 +40,11 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import com.garulf.overwatch.games.GridKind
+import com.garulf.overwatch.games.ui.CustomArtwork
+import com.garulf.overwatch.games.ui.LocalArtwork
+import com.garulf.overwatch.games.ui.TileItem
+import com.garulf.overwatch.games.ui.tileClick
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.games.GameEntry
@@ -83,7 +87,7 @@ fun AppCapsule(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    CapsuleFrame(style, onClick, modifier) {
+    CapsuleFrame(style, onClick, modifier, TileItem(app)) {
         if (style.hero) HeroAppArt(app, style.tint, imageLoader) else PortraitAppArt(app, imageLoader)
     }
 }
@@ -168,7 +172,7 @@ fun GameCapsule(
     modifier: Modifier = Modifier,
     tag: String? = null,
 ) {
-    CapsuleFrame(style, onClick, modifier) {
+    CapsuleFrame(style, onClick, modifier, TileItem(entry)) {
         when {
             !style.hero -> GameCapsuleArt(entry, imageLoader, Modifier.fillMaxSize(), hostId)
             else -> WideGameArt(entry, imageLoader)
@@ -281,6 +285,7 @@ private fun CapsuleFrame(
     style: CapsuleStyle,
     onClick: () -> Unit,
     modifier: Modifier,
+    item: TileItem? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val scale by animateFloatAsState(
@@ -296,24 +301,31 @@ private fun CapsuleFrame(
                 scaleY = scale
             }
             .focusOutline(style.focused, glow = style.tint)
-            .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .tileClick(item, onClick)
             .clip(artShape)
             .background(OverwatchColors.Card),
         content = content,
     )
 }
 
-/** An app has no portrait art: its banner (or icon) and label sit centred on the card. */
 @Composable
 internal fun PortraitAppArt(app: LaunchableApp, imageLoader: ImageLoader) {
-    var bannerFailed by remember(app.packageName) { mutableStateOf(false) }
+    val art = LocalArtwork.current[app.itemKey]
+    CustomArtwork(art?.get(GridKind.COVER), app.label, imageLoader) {
+        PortraitAppFallback(app, imageLoader, art?.get(GridKind.HEADER))
+    }
+}
+
+@Composable
+private fun PortraitAppFallback(app: LaunchableApp, imageLoader: ImageLoader, header: String?) {
+    var bannerFailed by remember(app.packageName, header) { mutableStateOf(false) }
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         AsyncImage(
-            model = app.artKey(if (bannerFailed) ArtKind.ICON else ArtKind.BANNER),
+            model = if (bannerFailed) app.artKey(ArtKind.ICON) else header ?: app.artKey(ArtKind.BANNER),
             contentDescription = null,
             imageLoader = imageLoader,
             onError = { bannerFailed = true },
@@ -356,6 +368,15 @@ fun BannerArt(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier) {
+        CustomArtwork(LocalArtwork.current[app.itemKey]?.get(GridKind.HEADER), app.label, imageLoader) {
+            AutomaticBanner(app, tint, imageLoader, style)
+        }
+    }
+}
+
+@Composable
+private fun AutomaticBanner(app: LaunchableApp, tint: Color, imageLoader: ImageLoader, style: BannerArtStyle) {
+    Box(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
