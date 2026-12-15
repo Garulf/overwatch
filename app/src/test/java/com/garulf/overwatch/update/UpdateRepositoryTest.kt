@@ -714,18 +714,21 @@ class UpdateRepositoryTest {
     }
 
     @Test
-    fun replacedClearsFlagAndCache() = runTest {
+    fun canReopenOnceBeforeClearingDownloadsAndPostingTheNotice() = runTest {
         store.setPersonInstall(PersonInstall(installed.code, now))
         val repo = repository()
 
-        assertTrue(repo.onReplaced())
+        assertTrue(repo.consumeRestartRequest())
 
         assertNull(store.personInstall()?.code)
+        assertFalse(repo.consumeRestartRequest())
+        assertEquals(0, downloader.clears)
+        assertTrue(posted.isEmpty())
+        repo.finishUpdate()
         assertEquals(1, downloader.clears)
         val notice = posted.single()
         assertEquals("Overwatch updated", notice.title)
         assertEquals("Now on 0.23.0", notice.body)
-        assertFalse(repo.onReplaced())
     }
 
     @Test
@@ -744,7 +747,7 @@ class UpdateRepositoryTest {
         assertEquals(Commit(stable.version, personInitiated = false), sessions.commits.last())
         assertNull(store.personInstall())
 
-        assertFalse(repository(installedCode = stable.version.code).onReplaced())
+        assertFalse(repository(installedCode = stable.version.code).consumeRestartRequest())
     }
 
     @Test
@@ -753,7 +756,7 @@ class UpdateRepositoryTest {
         now += STALE_INSTALL_MS
         val repo = repository()
 
-        assertFalse(repo.onReplaced())
+        assertFalse(repo.consumeRestartRequest())
     }
 
     @Test

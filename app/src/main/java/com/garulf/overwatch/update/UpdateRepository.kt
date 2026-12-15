@@ -132,12 +132,15 @@ class UpdateRepository(
         }
     }
 
-    suspend fun onReplaced(): Boolean {
-        notices.post(updatedEvent(installedName))
-        withContext(io) { downloader.clear() }
+    suspend fun consumeRestartRequest(): Boolean {
         val press = store.personInstall()
         store.setPersonInstall(null)
         return press != null && press.code == installedCode && clock() - press.pressedAt < STALE_INSTALL_MS
+    }
+
+    suspend fun finishUpdate() {
+        notices.post(updatedEvent(installedName))
+        withContext(io) { downloader.clear() }
     }
 
     fun confirmUnavailable(request: InstallOutcome.NeedsUser) {
