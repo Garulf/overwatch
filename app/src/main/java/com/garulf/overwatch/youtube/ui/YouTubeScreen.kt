@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -18,9 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -111,26 +112,38 @@ private fun Videos(
     val pillFocus = if (state.subscriptions) filterFocus else sectionFocus
     val emptyFocus = if (state.needsSetup) actionFocus else pillFocus
     val gridEntry = remember { FocusRequester() }
-    val overlayOpenNow by rememberUpdatedState(overlayOpen)
+    val gridState = key(state.section, state.filter) { rememberLazyGridState() }
     var screenHasFocus by remember { mutableStateOf(false) }
     var userMoved by remember { mutableStateOf(false) }
-    val keys = remember(cards) { cards.mapTo(HashSet()) { it.video.itemKey } }
-    val target = remember(cards, keys) { restorePoint.id?.takeIf { it in keys } ?: cards.firstOrNull()?.video?.itemKey }
+    val targetIndex = remember(cards, restorePoint.id) {
+        cards.indexOfFirst { it.video.itemKey == restorePoint.id }.coerceAtLeast(0)
+    }
+    val target = cards.getOrNull(targetIndex)?.video?.itemKey
     val hasTarget = target != null
     val openMenu = { restorePoint.id = lastFocusedKey; onOpenMenu() }
 
     val listingLoaded = state.cards != null || (state.subscriptions && state.status != YouTubeStatus.Loading)
-    LaunchedEffect(hasTarget, listingLoaded, emptyFocus, screenHasFocus) {
+    LaunchedEffect(target, targetIndex, listingLoaded, emptyFocus, screenHasFocus, overlayOpen) {
+        if (overlayOpen) return@LaunchedEffect
+        var scrolled = false
         repeat(FOCUS_ATTEMPTS) {
             withFrameNanos {}
-            if (overlayOpenNow || (userMoved && screenHasFocus)) return@LaunchedEffect
+            if (userMoved && screenHasFocus) return@LaunchedEffect
             val landed = when {
-                listingLoaded && hasTarget -> restoreFocus.requestFocusIfAttached()
+                listingLoaded && hasTarget -> {
+                    if (!scrolled && gridState.layoutInfo.visibleItemsInfo.none { it.key == target }) {
+                        gridState.scrollToItem(targetIndex)
+                        scrolled = true
+                        return@repeat
+                    }
+                    restoreFocus.requestFocusIfAttached()
+                }
                 state.needsSetup -> actionFocus.requestFocusIfAttached()
                 else -> screenHasFocus || pillFocus.requestFocusIfAttached()
             }
             if (landed) return@LaunchedEffect
         }
+        if (!gridEntry.requestFocusIfAttached()) emptyFocus.requestFocusIfAttached()
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().libraryBackground()) {
@@ -196,13 +209,13 @@ private fun Videos(
             listOfNotNull(state.note, state.message).forEach { LibraryNote(it) }
             youtubeEmptyText(state)?.let { EmptyText(it) }
             TabContent(
-                state = VideoTab(state.section, state.filter, cards),
+                state = VideoTab(state.section, state.filter, cards, gridState),
                 key = { it.section.ordinal * VideoFilter.entries.size + it.filter.ordinal },
                 order = { it },
                 modifier = Modifier.fillMaxWidth(),
             ) { tab, active ->
                 LazyVerticalGrid(
-                    state = rememberLazyGridState(),
+                    state = tab.gridState,
                     columns = GridCells.Fixed(grid.columns),
                     contentPadding = PaddingValues(start = LIBRARY_EDGE, end = LIBRARY_EDGE, top = LIBRARY_GRID_TOP, bottom = LIBRARY_GRID_BOTTOM),
                     horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
@@ -219,7 +232,11 @@ private fun Videos(
                             card = card,
                             width = grid.itemWidth,
                             imageLoader = imageLoader,
-                            onClick = { restorePoint.id = key; viewModel.play(card.video, card.resumeAtMs) },
+                            onClick = {
+                                restorePoint.id = key
+                                userMoved = false
+                                viewModel.play(card.video, card.resumeAtMs)
+                            },
                             onFocused = { lastFocusedKey = key },
                             modifier = Modifier
                                 .footerHints(FooterHint.ok(if (card.resumeAtMs > 0) "Resume" else "Play"))
@@ -234,7 +251,12 @@ private fun Videos(
     }
 }
 
-private data class VideoTab(val section: YouTubeSection, val filter: VideoFilter, val cards: List<VideoCardUi>)
+private data class VideoTab(
+    val section: YouTubeSection,
+    val filter: VideoFilter,
+    val cards: List<VideoCardUi>,
+    val gridState: LazyGridState,
+)
 
 @Composable
 private fun EmptyText(text: String) {

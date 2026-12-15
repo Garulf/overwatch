@@ -212,6 +212,33 @@ class YouTubeScreenFocusTest {
     }
 
     @Test
+    fun returningToRecommendationsFindsTheLaunchedVideoOutsideTheFirstViewport() {
+        val feed = (1..60).map { videos.first().copy(videoId = it.toString().padStart(11, '0')) }.toMutableList()
+        val launched = feed.first()
+        render(FakeYouTube(videos), recommendations = YouTubeRecommendations(videos = feed))
+        compose.onNodeWithTag(sectionTag(YouTubeSection.RECOMMENDED)).requestFocus()
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(videoTag(launched.videoId)).assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.runOnUiThread { viewModel.onPause() }
+        compose.waitForIdle()
+        compose.onNodeWithTag(videoTag(launched.videoId)).assertDoesNotExist()
+        feed.add(feed.removeAt(0))
+        compose.runOnUiThread { viewModel.onResume() }
+        compose.waitForIdle()
+        compose.onNodeWithTag(videoTag(launched.videoId)).assertIsFocused()
+
+        press(Key.DirectionCenter)
+        compose.runOnUiThread { viewModel.onPause() }
+        compose.waitForIdle()
+        feed.remove(launched)
+        compose.runOnUiThread { viewModel.onResume() }
+        compose.waitForIdle()
+        compose.onNodeWithTag(videoTag(feed.first().videoId)).assertIsFocused()
+    }
+
+    @Test
     fun historySettingsAreAccessibleFromTheUploadFilters() {
         render(FakeYouTube(videos))
         compose.onNodeWithTag(pillTag(VideoFilter.ALL)).requestFocus()
