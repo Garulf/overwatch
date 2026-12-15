@@ -109,8 +109,10 @@ class StatusService : Service() {
         }
         scope.launch {
             val policy = StatusPolicy()
-            val environment = combine(scene, runtime.paused, runtime.homeVisible, runtime.overlayGranted) { current, paused, home, granted ->
-                current.copy(blocked = current.blocked || paused || home || !granted)
+            val environment = combine(
+                scene, runtime.paused, runtime.homeVisible, runtime.quickOverlayOpen, runtime.overlayGranted,
+            ) { current, paused, home, quickOverlay, granted ->
+                current.copy(blocked = current.blocked || paused || home || quickOverlay || !granted)
             }
             combine(runtime.settings, runtime.indicators, environment, expiry) { settings, items, current, _ ->
                 val unknown = settings.excluded.isNotEmpty() && current.foreground == null
@@ -158,13 +160,7 @@ class StatusService : Service() {
         val settings by runtime.settings.collectAsState()
         val items by runtime.indicators.collectAsState()
         val shown by visible.collectAsState()
-        val network by container.network.collectAsState()
-        val weather by container.weatherRepository.state.collectAsState()
-        val count by container.notificationCenter.unseenCount.collectAsState()
-        val remote by remember { container.accessories.remoteStatus }.collectAsState(null)
-        val profile by runtime.profile.collectAsState()
-        val updatePending by remember { container.updatePending }.collectAsState(false)
-        val readings = SystemReadings(network, weather, count, remote, profile, updatePending)
+        val readings = collectSystemReadings(container)
         CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
             OverwatchTheme {
                 Column {

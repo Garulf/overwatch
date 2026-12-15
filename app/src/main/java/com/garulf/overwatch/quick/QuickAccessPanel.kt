@@ -57,6 +57,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -81,6 +83,7 @@ import com.garulf.overwatch.ui.sound.UiSound
 import kotlinx.coroutines.delay
 
 val QUICK_PANEL_WIDTH = 261.dp
+const val QUICK_PANEL_TAG = "quick-panel"
 private val RailWidth = 36.dp
 private val TabHeight = 48.dp
 private val TabIconSize = 18.dp
@@ -117,6 +120,7 @@ fun QuickAccessPanel(
     system: QuickSystemState = QuickSystemState(),
     systemActions: QuickSystemActions = QuickSystemActions(),
     focusConnections: Boolean = false,
+    bottomInset: Dp = FOOTER_HEIGHT,
 ) {
     var tab by remember(initialTab) { mutableStateOf(initialTab) }
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
@@ -129,12 +133,13 @@ fun QuickAccessPanel(
         AnimatedVisibility(
             visibleState = visible,
             enter = slideInHorizontally(tween(SLIDE_MS, easing = SlideEasing)) { it },
-            modifier = Modifier.align(Alignment.CenterEnd).padding(top = MENU_TOP_INSET, bottom = FOOTER_HEIGHT),
+            modifier = Modifier.align(Alignment.CenterEnd).padding(top = MENU_TOP_INSET, bottom = bottomInset),
         ) {
             Row(
                 Modifier
                     .width(QUICK_PANEL_WIDTH)
                     .fillMaxHeight()
+                    .testTag(QUICK_PANEL_TAG)
                     .background(OverwatchColors.Deep)
                     .focusProperties {
                         onEnter = {

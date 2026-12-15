@@ -23,6 +23,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,6 +35,7 @@ import com.garulf.overwatch.AppContainer
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.shell.QuickTab
+import com.garulf.overwatch.status.FullStatusStrip
 import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.sound.LocalUiSounds
@@ -114,8 +116,9 @@ internal fun QuickOverlayContent(
                         .background(Color.Black.copy(alpha = OVERLAY_SCRIM_ALPHA)),
                 ) {
                     Box(Modifier.fillMaxSize().focusRequester(focus).focusGroup()) {
-                        QuickAccessHost(container, QuickTab.QUICK_SETTINGS, locked, deviceVolume, routes)
+                        QuickAccessHost(container, QuickTab.QUICK_SETTINGS, locked, deviceVolume, routes, bottomInset = 0.dp)
                     }
+                    FullStatusStrip(container)
                 }
             }
         }

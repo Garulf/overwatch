@@ -5,11 +5,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.garulf.overwatch.AppContainer
 import com.garulf.overwatch.notify.Notice
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.shell.QuickTab
+import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -28,6 +30,7 @@ fun QuickAccessHost(
     ownerLocked: Boolean,
     deviceVolume: DeviceVolume,
     routes: QuickAccessRoutes,
+    bottomInset: Dp = FOOTER_HEIGHT,
 ) {
     val context = LocalContext.current
     val settings = container.settingsStore
@@ -48,6 +51,7 @@ fun QuickAccessHost(
         onLaunchSettings = routes.launchSettings,
         initialTab = tab,
         focusConnections = tab == QuickTab.QUICK_SETTINGS,
+        bottomInset = bottomInset,
         weather = weather,
         lowEffects = lowEffects,
         onLowEffects = { enabled -> scope.launch { settings.setLowEffects(enabled) } },
