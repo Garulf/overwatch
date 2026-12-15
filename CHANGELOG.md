@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.25.0](https://github.com/Garulf/overwatch/compare/v0.24.0...v0.25.0) (2026-12-15)
+
+
+### Features
+
+* **apps:** show SteamGridDB covers on Android app and game capsules ([#23](https://github.com/Garulf/overwatch/issues/23)) ([bbc93ba](https://github.com/Garulf/overwatch/commit/bbc93bab61b691a6d150a25a33cb1efa9b1dd97a))
+* hold OK for Big Picture options and choose SteamGridDB artwork ([#22](https://github.com/Garulf/overwatch/issues/22)) ([51ff5a6](https://github.com/Garulf/overwatch/commit/51ff5a6f0e6445dccdefd40f090c8ee4a48c2518))
+* **quick:** open quick settings when Home is held ([#17](https://github.com/Garulf/overwatch/issues/17)) ([795d401](https://github.com/Garulf/overwatch/commit/795d401fc602d28acb5d7a1a90e83335ee11210c))
+
+
+### Bug Fixes
+
+* **modal:** return focus to the row that opened a submenu ([#27](https://github.com/Garulf/overwatch/issues/27)) ([ae69ee8](https://github.com/Garulf/overwatch/commit/ae69ee8309d2eb3c380c0bab9c203c8b0bde05cb))
+* **release:** publish stable releases only after verifying all three uploads ([#24](https://github.com/Garulf/overwatch/issues/24)) ([c35a137](https://github.com/Garulf/overwatch/commit/c35a137fc4c7e5109c0ec20f28eb297e3860d64b))
+* **ui:** restore submenu focus once and preserve later selection ([#26](https://github.com/Garulf/overwatch/issues/26)) ([d0ee84f](https://github.com/Garulf/overwatch/commit/d0ee84f15db2627669b7a7fe0767860cfb2d458c))
+
 ## [0.24.0](https://github.com/Garulf/overwatch/compare/v0.23.0...v0.24.0) (2026-12-15)
 
 
