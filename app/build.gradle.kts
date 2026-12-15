@@ -31,7 +31,7 @@ android {
         applicationId = "com.garulf.overwatch"
         minSdk = 31
         targetSdk = 35
-        versionName = "0.24.0" // x-release-please-version
+        versionName = "0.25.0" // x-release-please-version
         versionCode = versionCodeOf(versionName!!, previewNumber)
         previewNumber?.let { versionNameSuffix = "-rc.$it" }
         buildConfigField("String", "UPDATE_REPO", "\"Garulf/overwatch\"")
