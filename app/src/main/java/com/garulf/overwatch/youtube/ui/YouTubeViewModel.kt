@@ -10,23 +10,28 @@ import com.garulf.overwatch.ui.TransientMessage
 import com.garulf.overwatch.ui.formatStatDate
 import com.garulf.overwatch.youtube.VideoFilter
 import com.garulf.overwatch.youtube.YouTubeLibrary
+import com.garulf.overwatch.youtube.YouTubeRecommendations
 import com.garulf.overwatch.youtube.YouTubeStatus
 import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.filterVideos
+import com.garulf.overwatch.youtube.history.HistoryState
 import com.garulf.overwatch.youtube.play.VideoLaunch
 import com.garulf.overwatch.youtube.play.VideoLauncher
 import com.garulf.overwatch.youtube.play.YOUTUBE_NOT_INSTALLED_MESSAGE
 import com.garulf.overwatch.youtube.videoFilterCounts
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -34,14 +39,24 @@ import kotlin.coroutines.cancellation.CancellationException
 
 private const val TAG = "YouTubeViewModel"
 
-const val YOUTUBE_EXPLAINER =
-    "YouTube doesn't share recommendations or watch history with other apps, so this page shows new uploads from your channels."
 const val YOUTUBE_LOADING = "Getting new uploads..."
 const val YOUTUBE_UNREACHABLE = "Couldn't reach YouTube."
 const val YOUTUBE_OPEN_FAILED_MESSAGE = "Couldn't open this video."
 const val YOUTUBE_NO_UPLOADS = "No uploads from your channels yet."
 
-data class VideoCardUi(val video: YouTubeVideo, val dateLabel: String)
+enum class YouTubeSection(val label: String) {
+    CONTINUE("Continue Watching"),
+    RECOMMENDED("Recommended"),
+    SUBSCRIPTIONS("Subscriptions"),
+    HISTORY("History"),
+}
+
+data class VideoCardUi(
+    val video: YouTubeVideo,
+    val dateLabel: String,
+    val resumeAtMs: Long = 0,
+    val progress: Float = 0f,
+)
 
 data class YouTubeUiState(
     val cards: List<VideoCardUi>?,
@@ -51,15 +66,21 @@ data class YouTubeUiState(
     val channelCount: Int,
     val note: String?,
     val message: String?,
-)
+    val section: YouTubeSection = YouTubeSection.SUBSCRIPTIONS,
+) {
+    val subscriptions get() = section == YouTubeSection.SUBSCRIPTIONS
+    val needsSetup get() = if (subscriptions) status == YouTubeStatus.NotSetUp else cards?.isEmpty() == true && note != null
+}
 
 private class Listing(
+    val section: YouTubeSection,
     val cards: List<VideoCardUi>?,
-    val filter: VideoFilter,
-    val counts: Map<VideoFilter, Int>,
-    val hasCache: Boolean,
+    val filter: VideoFilter = VideoFilter.ALL,
+    val counts: Map<VideoFilter, Int> = emptyMap(),
+    val note: String? = null,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class YouTubeViewModel(
     private val profile: ProfileId,
     private val library: YouTubeLibrary,
@@ -67,21 +88,71 @@ class YouTubeViewModel(
     now: () -> Instant = Instant::now,
     zone: () -> ZoneId = ZoneId::systemDefault,
     compute: CoroutineDispatcher = Dispatchers.Default,
+    history: StateFlow<HistoryState> = MutableStateFlow(HistoryState()),
+    recommendations: suspend () -> YouTubeRecommendations = { YouTubeRecommendations() },
+    hasPlaybackAccess: () -> Boolean = { true },
 ) : ViewModel() {
+    private val section = MutableStateFlow(YouTubeSection.SUBSCRIPTIONS)
     private val filter = MutableStateFlow(VideoFilter.ALL)
-    private val resumes = MutableStateFlow(0)
+    private var resumeCount = 0
+    private val resumes = MutableStateFlow<Int?>(resumeCount)
     private val message = TransientMessage(viewModelScope)
 
-    private val listing: Flow<Listing> = combine(library.videos(profile), filter, resumes) { videos, filter, _ ->
+    private val uploads = combine(library.videos(profile), filter, resumes) { videos, filter, _ ->
         val instant = now()
         val nowMs = instant.toEpochMilli()
         val zoneId = zone()
         Listing(
+            section = YouTubeSection.SUBSCRIPTIONS,
             cards = videos?.let { filterVideos(it, filter, nowMs).map { video -> VideoCardUi(video, formatStatDate(video.publishedAt, instant, zoneId)) } },
             filter = filter,
             counts = videos?.let { videoFilterCounts(it, nowMs) }.orEmpty(),
-            hasCache = !videos.isNullOrEmpty(),
         )
+    }
+
+    private val suggested: Flow<Listing> = resumes.transformLatest { resumed ->
+        emit(Listing(YouTubeSection.RECOMMENDED, null))
+        if (resumed == null) return@transformLatest
+        val result = try {
+            recommendations()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            YouTubeRecommendations(note = "Couldn't read YouTube recommendations on this TV.")
+        }
+        val cards = result.videos.distinctBy { it.videoId }.map { VideoCardUi(it, "") }
+        val note = result.note ?: "YouTube hasn't shared any videos with this TV.".takeIf { cards.isEmpty() }
+        emit(Listing(YouTubeSection.RECOMMENDED, cards, note = note))
+    }
+
+    private val listing = section.flatMapLatest { selected ->
+        when (selected) {
+            YouTubeSection.SUBSCRIPTIONS -> uploads
+            YouTubeSection.RECOMMENDED -> suggested
+            YouTubeSection.CONTINUE, YouTubeSection.HISTORY -> combine(history, resumes) { saved, _ ->
+                val instant = now()
+                val zoneId = zone()
+                val resume = selected == YouTubeSection.CONTINUE
+                val cards = if (!saved.enabled) emptyList() else saved.entries.mapNotNull { entry ->
+                    when {
+                        !resume -> VideoCardUi(entry.video, formatStatDate(entry.watchedAt, instant, zoneId))
+                        !entry.canResume -> null
+                        else -> VideoCardUi(
+                            entry.video,
+                            resumeLabel(entry.positionMs),
+                            entry.positionMs,
+                            (entry.positionMs.toFloat() / entry.durationMs).coerceIn(0f, 1f),
+                        )
+                    }
+                }
+                val note = when {
+                    !saved.enabled -> "Turn on YouTube history for this profile to save progress on this TV."
+                    !hasPlaybackAccess() -> "Allow notification access so Overwatch can track YouTube playback."
+                    else -> null
+                }
+                Listing(selected, cards, note = note)
+            }
+        }
     }.flowOn(compute)
 
     private val channelCount: Flow<Int> = library.channels(profile).map { it.size }
@@ -93,23 +164,30 @@ class YouTubeViewModel(
             counts = listing.counts,
             status = status,
             channelCount = channels,
-            note = youtubeNote(status, listing.hasCache),
+            section = listing.section,
+            note = if (listing.section == YouTubeSection.SUBSCRIPTIONS) {
+                youtubeNote(status, (listing.counts[VideoFilter.ALL] ?: 0) > 0)
+            } else listing.note,
             message = text,
         )
     }.stateIn(
         viewModelScope,
-        SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
+        SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS, replayExpirationMillis = 0),
         YouTubeUiState(null, VideoFilter.ALL, emptyMap(), YouTubeStatus.Loading, 0, null, null),
     )
+
+    fun setSection(section: YouTubeSection) {
+        this.section.value = section
+    }
 
     fun setFilter(filter: VideoFilter) {
         this.filter.value = filter
     }
 
-    fun play(video: YouTubeVideo) {
+    fun play(video: YouTubeVideo, positionMs: Long = 0L) {
         viewModelScope.launch {
             try {
-                if (launcher.play(video, profile) == VideoLaunch.NotInstalled) message.show(YOUTUBE_NOT_INSTALLED_MESSAGE)
+                if (launcher.play(video, profile, positionMs) == VideoLaunch.NotInstalled) message.show(YOUTUBE_NOT_INSTALLED_MESSAGE)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -119,8 +197,12 @@ class YouTubeViewModel(
         }
     }
 
+    fun onPause() {
+        resumes.value = null
+    }
+
     fun onResume() {
-        resumes.value++
+        resumes.value = ++resumeCount
         viewModelScope.launch {
             try {
                 library.refresh(profile)
@@ -138,6 +220,14 @@ class YouTubeViewModel(
     }
 }
 
+private fun resumeLabel(positionMs: Long): String {
+    val seconds = positionMs / 1000
+    val hours = seconds / 3600
+    val minutes = seconds / 60 % 60
+    val prefix = if (hours > 0) "$hours:${minutes.toString().padStart(2, '0')}" else minutes.toString()
+    return "Resume at $prefix:${(seconds % 60).toString().padStart(2, '0')}"
+}
+
 fun youtubeNote(status: YouTubeStatus, hasCache: Boolean): String? = when {
     status == YouTubeStatus.Unreachable && hasCache -> "Couldn't reach YouTube. Showing what was saved."
     status is YouTubeStatus.Ready && status.failing == 1 -> "1 channel couldn't be updated."
@@ -145,10 +235,12 @@ fun youtubeNote(status: YouTubeStatus, hasCache: Boolean): String? = when {
     else -> null
 }
 
-/** The body text of an empty page, chosen from the status as well as the list so loading never reads as failure. */
 fun youtubeEmptyText(state: YouTubeUiState): String? = when {
-    state.status == YouTubeStatus.NotSetUp -> null
+    state.needsSetup -> if (state.subscriptions) ADD_CHANNELS_COPY else state.note
+    !state.cards.isNullOrEmpty() -> null
+    state.section == YouTubeSection.CONTINUE -> "No unfinished videos. Play a video from Overwatch to save your place."
+    state.section == YouTubeSection.HISTORY -> "Videos you watch from Overwatch on this TV will appear here."
+    state.section == YouTubeSection.RECOMMENDED -> "Getting recommendations..."
     state.cards == null -> if (state.status == YouTubeStatus.Loading) YOUTUBE_LOADING else YOUTUBE_UNREACHABLE
-    state.cards.isEmpty() -> YOUTUBE_NO_UPLOADS.takeIf { (state.counts[VideoFilter.ALL] ?: 0) == 0 }
-    else -> null
+    else -> YOUTUBE_NO_UPLOADS.takeIf { (state.counts[VideoFilter.ALL] ?: 0) == 0 }
 }

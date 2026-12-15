@@ -2,8 +2,10 @@ package com.garulf.overwatch.youtube.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -13,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
@@ -24,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.ProgressBar
 import com.garulf.overwatch.ui.art.rememberArtGlow
 import com.garulf.overwatch.ui.capsuleDecor
 import com.garulf.overwatch.ui.capsuleScale
@@ -61,24 +65,31 @@ fun VideoCard(
             }
             .clickable(interactionSource = null, indication = null, onClick = onClick),
     ) {
-        Text(
-            text = card.dateLabel,
-            color = OverwatchColors.Muted,
-            fontSize = 9.sp,
-            maxLines = 1,
-            modifier = Modifier.padding(bottom = RING_CLEARANCE),
-        )
-        VideoThumb(
-            videoId = video.videoId,
-            kind = ThumbKind.CARD,
-            contentDescription = video.title,
-            imageLoader = imageLoader,
-            modifier = Modifier
+        if (card.dateLabel.isNotEmpty()) {
+            Text(
+                text = card.dateLabel,
+                color = OverwatchColors.Muted,
+                fontSize = 9.sp,
+                maxLines = 1,
+                modifier = Modifier.padding(bottom = RING_CLEARANCE),
+            )
+        }
+        Box(
+            Modifier
                 .fillMaxWidth()
                 .aspectRatio(ART_ASPECT)
                 .capsuleScale(focus)
                 .capsuleDecor(focus, focused, glow),
-        )
+        ) {
+            VideoThumb(
+                videoId = video.videoId,
+                kind = ThumbKind.CARD,
+                contentDescription = video.title,
+                imageLoader = imageLoader,
+                modifier = Modifier.fillMaxSize(),
+            )
+            ProgressBar(card.progress, Modifier.align(Alignment.BottomCenter))
+        }
         Column(
             Modifier
                 .padding(top = RING_CLEARANCE)

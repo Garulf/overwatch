@@ -22,14 +22,18 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.VideoFilter
+import com.garulf.overwatch.youtube.YouTubeRecommendations
 import com.garulf.overwatch.youtube.YouTubeStatus
 import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.history.HistoryEntry
+import com.garulf.overwatch.youtube.history.HistoryState
 import com.garulf.overwatch.youtube.play.VideoLauncher
 import com.garulf.overwatch.youtube.play.VideoStart
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -60,12 +64,19 @@ class YouTubeScreenFocusTest {
         compose.runOnUiThread { viewModel.viewModelScope.cancel() }
     }
 
-    private fun render(library: FakeYouTube) {
+    private fun render(
+        library: FakeYouTube,
+        history: HistoryState = HistoryState(),
+        recommendations: YouTubeRecommendations = YouTubeRecommendations(),
+    ) {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
         val launcher = VideoLauncher({ url -> started += url; VideoStart.APP }, { _, _, _ -> }, { now })
-        viewModel = YouTubeViewModel(ProfileId("owner"), library, launcher, { now }, { ZoneOffset.UTC }, Dispatchers.Unconfined)
+        viewModel = YouTubeViewModel(
+            ProfileId("owner"), library, launcher, { now }, { ZoneOffset.UTC }, Dispatchers.Unconfined,
+            history = MutableStateFlow(history), recommendations = { recommendations },
+        )
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent {
             OverwatchTheme {
@@ -182,5 +193,53 @@ class YouTubeScreenFocusTest {
         press(Key.DirectionDown)
         compose.onNodeWithText("PLAY").assertExists()
         compose.onNodeWithText("OPTIONS").assertDoesNotExist()
+    }
+
+    @Test
+    fun tabsRemainReachableBeforeAddingChannels() {
+        render(
+            FakeYouTube(emptyList(), YouTubeStatus.NotSetUp, channelCount = 0),
+            recommendations = YouTubeRecommendations(videos = listOf(videos.first())),
+        )
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(sectionTag(YouTubeSection.SUBSCRIPTIONS)).assertIsFocused()
+        press(Key.DirectionLeft)
+        compose.onNodeWithTag(sectionTag(YouTubeSection.RECOMMENDED)).assertIsSelected()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(videoTag(videos.first().videoId)).assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(sectionTag(YouTubeSection.RECOMMENDED)).assertIsFocused()
+    }
+
+    @Test
+    fun historySettingsAreAccessibleFromTheUploadFilters() {
+        render(FakeYouTube(videos))
+        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).requestFocus()
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(sectionTag(YouTubeSection.HISTORY)).assertIsSelected()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(YOUTUBE_SETTINGS_TAG).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(1, addChannelTaps)
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(sectionTag(YouTubeSection.HISTORY)).assertIsFocused()
+    }
+
+    @Test
+    fun onlyContinueWatchingAddsTheSavedPosition() {
+        val entry = HistoryEntry(videos.first(), 75_000, 300_000, now.toEpochMilli())
+        render(FakeYouTube(videos), HistoryState(enabled = true, entries = listOf(entry)))
+        compose.onNodeWithTag(sectionTag(YouTubeSection.CONTINUE)).requestFocus()
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        compose.onNodeWithText("RESUME").assertExists()
+        press(Key.DirectionCenter)
+        compose.onNodeWithTag(sectionTag(YouTubeSection.HISTORY)).requestFocus()
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        val url = "https://www.youtube.com/watch?v=v0000000001"
+        assertEquals(listOf("$url&t=75s", url), started)
     }
 }
