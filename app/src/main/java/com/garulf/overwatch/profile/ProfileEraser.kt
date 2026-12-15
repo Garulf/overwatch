@@ -26,6 +26,7 @@ class RoomProfileEraser(
     private val pruneYouTube: suspend () -> Unit,
     private val revokeYouTube: (String) -> Unit,
     private val forgetArtwork: suspend (ProfileId) -> Unit,
+    private val forgetGameLists: suspend (ProfileId) -> Unit,
 ) : ProfileEraser {
     override suspend fun erase(id: ProfileId) {
         require(!id.isOwner) { "The owner cannot be erased" }
@@ -38,6 +39,7 @@ class RoomProfileEraser(
         }
         settings.forgetProfile(id)
         forgetArtwork(id)
+        forgetGameLists(id)
         secrets.updatePlexProfileTokens { it - id.value }
         val youtubeToken = secrets.youtubeAccounts.first()[id.value]?.refreshToken
         secrets.updateYouTubeAccounts { it - id.value }

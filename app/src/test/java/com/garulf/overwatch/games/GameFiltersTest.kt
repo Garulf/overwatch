@@ -37,6 +37,24 @@ class GameFiltersTest {
     }
 
     @Test
+    fun hiddenFavoritesOnlyAppearInHiddenUntilRestored() {
+        val local = NativeGame(LaunchableApp("doom", "Main", "Doom Eternal", true, isGame = true))
+        val all = libraryGames(games, listOf(local))!!
+        val lists = GameLists(favorites = setOf(local.key, "steam:1"), hidden = setOf("steam:1"))
+        val counts = filterCounts(all, lists = lists)
+        assertEquals(4, counts[GameFilter.ALL])
+        assertEquals(1, counts[GameFilter.FAVORITES])
+        assertEquals(1, counts[GameFilter.HIDDEN])
+        assertEquals(1, counts[GameFilter.STREAMS])
+        assertEquals(1, counts[GameFilter.RECENT])
+        assertEquals(listOf(local), filterGames(all, GameFilter.FAVORITES, lists = lists))
+        assertEquals(listOf("steam:1"), filterGames(all, GameFilter.HIDDEN, lists = lists).map { it.key })
+        val restored = filterCounts(all, lists = lists.copy(hidden = emptySet()))
+        assertEquals(2, restored[GameFilter.FAVORITES])
+        assertEquals(null, restored[GameFilter.HIDDEN])
+    }
+
+    @Test
     fun localGamesUseProfileVisibilityAndExcludeStreamingClients() {
         val game = LaunchableApp("doom", "Main", "Doom Eternal", true, isGame = true)
         val apps = listOf(

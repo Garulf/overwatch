@@ -3,6 +3,7 @@ package com.garulf.overwatch.games.ui
 import androidx.lifecycle.viewModelScope
 import com.garulf.overwatch.games.GameFilter
 import com.garulf.overwatch.games.GameLibrary
+import com.garulf.overwatch.games.GameLists
 import com.garulf.overwatch.games.play.GameLauncher
 import com.garulf.overwatch.gamestream.HostApp
 import com.garulf.overwatch.gamestream.HostState
@@ -19,6 +20,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -57,10 +59,11 @@ class GamesViewModelTest {
         host: FakeHost = FakeHost(awake),
         steam: FakeSteam = FakeSteam(listOf(tf2, portal)),
         pairedHostId: Flow<String?> = flowOf(null),
+        lists: Flow<GameLists> = flowOf(GameLists()),
     ): GamesViewModel {
         val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.EPOCH })
         val viewModel = GamesViewModel(
-            profile, GameLibrary(steam, host, Dispatchers.Unconfined), steam, host, launcher, pairedHostId,
+            profile, GameLibrary(steam, host, Dispatchers.Unconfined, lists = { lists }), steam, host, launcher, pairedHostId,
             workDispatcher = Dispatchers.Unconfined, notices = { posted += it },
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
@@ -88,6 +91,29 @@ class GamesViewModelTest {
         val state = viewModel.await { it.filter == GameFilter.RECENT && it.games != null }
         assertEquals(3, state.total)
         assertEquals(mapOf(GameFilter.ALL to 3, GameFilter.INSTALLED to 0, GameFilter.STREAMS to 2, GameFilter.RECENT to 1), state.counts)
+    }
+
+    @Test
+    fun removingTheLastHiddenGameReturnsToAllAndRestoresItsFavorite() = runTest {
+        val lists = MutableStateFlow(GameLists(favorites = setOf("steam:440"), hidden = setOf("steam:440")))
+        val viewModel = viewModel(lists = lists)
+        val initial = viewModel.await { it.games != null }
+        assertEquals(listOf("steam:620"), initial.games!!.map { it.key })
+        assertEquals(1, initial.total)
+        assertTrue(GameFilter.FAVORITES !in initial.counts)
+        assertTrue(initial.hostAppTitles.isEmpty())
+        viewModel.setFilter(GameFilter.HIDDEN)
+        val hidden = viewModel.await { it.filter == GameFilter.HIDDEN }
+        assertEquals(listOf("steam:440"), hidden.games!!.map { it.key })
+        lists.value = lists.value.copy(hidden = emptySet())
+        val restored = viewModel.await { it.total == 2 }
+        assertEquals(GameFilter.ALL, restored.filter)
+        assertTrue(GameFilter.HIDDEN !in restored.counts)
+        assertEquals(1, restored.counts[GameFilter.FAVORITES])
+        viewModel.setFilter(GameFilter.FAVORITES)
+        assertEquals(listOf("steam:440"), viewModel.await { it.filter == GameFilter.FAVORITES }.games!!.map { it.key })
+        lists.value = GameLists()
+        assertEquals(GameFilter.ALL, viewModel.await { GameFilter.FAVORITES !in it.counts }.filter)
     }
 
     @Test

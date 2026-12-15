@@ -81,18 +81,23 @@ class GamesViewModel(
     private var wakeJob: Job? = null
     private var lookupJob: Job? = null
 
-    private val catalog = combine(library.games(profile), installed) { remote, native ->
-        val titles = remote.orEmpty().mapNotNull { entry -> entry.targetApp?.let { it.appId to it.title } }.toMap()
-        libraryGames(remote, native) to titles
+    private val catalog = combine(library.allGames(profile), installed, library.lists(profile)) { remote, native, lists ->
+        val titles = remote.orEmpty().mapNotNull { entry ->
+            if (entry.key in lists.hidden) null else entry.targetApp?.let { it.appId to it.title }
+        }.toMap()
+        Triple(libraryGames(remote, native), titles, lists)
     }
 
-    private val listing: Flow<Listing> = combine(catalog, filter) { (all, titles), filter ->
+    private val listing: Flow<Listing> = combine(catalog, filter) { (all, titles, lists), selected ->
         val now = System.currentTimeMillis()
+        val counts = all?.let { filterCounts(it, now, lists) }.orEmpty()
+        val active = if (selected.optional && selected !in counts) GameFilter.ALL else selected
+        if (active != selected) filter.compareAndSet(selected, active)
         Listing(
-            shown = all?.let { filterGames(it, filter, now) },
-            filter = filter,
-            counts = all?.let { filterCounts(it, now) }.orEmpty(),
-            total = all?.size,
+            shown = all?.let { filterGames(it, active, now, lists) },
+            filter = active,
+            counts = counts,
+            total = counts[GameFilter.ALL],
             titles = titles,
         )
     }.flowOn(workDispatcher)

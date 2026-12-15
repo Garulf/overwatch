@@ -51,10 +51,16 @@ class GameLibrary(
     private val compute: CoroutineDispatcher = Dispatchers.Default,
     private val artMatches: ArtMatches = NoArtMatches,
     private val gridEnabled: Flow<Boolean> = flowOf(false),
+    internal val lists: (ProfileId) -> Flow<GameLists> = { flowOf(GameLists()) },
 ) {
     fun steamStatus(profile: ProfileId): Flow<SteamStatus> = steam.status(profile)
 
     fun games(profile: ProfileId): Flow<List<GameEntry>?> =
+        combine(allGames(profile), lists(profile).map { it.hidden }.distinctUntilChanged()) { games, hidden ->
+            if (hidden.isEmpty()) games else games?.filterNot { it.key in hidden }
+        }.flowOn(compute)
+
+    internal fun allGames(profile: ProfileId): Flow<List<GameEntry>?> =
         combine(
             steam.games(profile),
             host.apps,
@@ -88,5 +94,5 @@ class GameLibrary(
     suspend fun refreshStoreInfo(appId: Int) = steam.refreshStoreInfo(appId)
 
     fun game(key: String, profile: ProfileId): Flow<GameEntry?> =
-        games(profile).map { list -> list?.firstOrNull { it.key == key } }
+        allGames(profile).map { list -> list?.firstOrNull { it.key == key } }
 }
