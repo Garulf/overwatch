@@ -12,6 +12,7 @@ import com.garulf.overwatch.update.Release
 import com.garulf.overwatch.update.ReleaseVersion
 import com.garulf.overwatch.update.UpdateChannel
 import com.garulf.overwatch.update.UpdateError
+import com.garulf.overwatch.update.UpdateInterval
 import com.garulf.overwatch.update.UpdatePrefs
 import com.garulf.overwatch.update.UpdateState
 import com.garulf.overwatch.update.ui.UpdateActions
@@ -43,6 +44,7 @@ class UpdateEntriesTest {
         apply = { calls += "apply" },
         applyFromPhone = { calls += "applyFromPhone" },
         setChannel = { calls += "channel=$it" },
+        setInterval = { calls += "interval=$it" },
         setAutoInstall = { calls += "auto=$it" },
     )
 
@@ -112,6 +114,19 @@ class UpdateEntriesTest {
         assertEquals(WriteResult.Ok, channel.write!!(context(), JsonPrimitive("BETA")))
         assertTrue(channel.write!!(context(), JsonPrimitive("NIGHTLY")) is WriteResult.Invalid)
         assertEquals(listOf("channel=${UpdateChannel.BETA}"), calls)
+    }
+
+    @Test
+    fun intervalChoiceNeedsOwnerAndAcceptsOnlyListedIntervals() = runBlocking {
+        val interval = entry("system.updates.interval")
+        assertEquals(Gate.OWNER, interval.gate)
+        assertEquals(Scope.DEVICE, interval.scope)
+        assertEquals(Kind.Choice(UpdateInterval.entries.map { Kind.Option(it.name, it.label) }), interval.kind)
+        prefs.value = UpdatePrefs(interval = UpdateInterval.HOURS_6)
+        assertEquals("HOURS_6", interval.read(context()).first().jsonPrimitive.content)
+        assertEquals(WriteResult.Ok, interval.write!!(context(), JsonPrimitive("MINUTES_30")))
+        assertTrue(interval.write!!(context(), JsonPrimitive("MINUTES_5")) is WriteResult.Invalid)
+        assertEquals(listOf("interval=MINUTES_30"), calls)
     }
 
     @Test

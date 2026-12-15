@@ -859,6 +859,23 @@ class UpdateRepositoryTest {
     }
 
     @Test
+    fun changingIntervalKeepsThePendingReleaseAndDoesNotRunAnotherCheck() = runTest {
+        store.setAutoInstall(false)
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+
+        repo.setInterval(UpdateInterval.HOUR_1)
+        advanceUntilIdle()
+
+        assertEquals(UpdateInterval.HOUR_1, store.prefs.first().interval)
+        assertEquals(UpdateState.Available(stable), repo.state.value)
+        assertEquals(listOf(UpdateChannel.STABLE), feed.channels)
+        assertEquals(1, posted.size)
+        assertTrue(downloader.downloads.isEmpty())
+    }
+
+    @Test
     fun settingTheSameChannelChangesNothing() = runTest {
         awake(systemUser = false)
         feed.found = stable

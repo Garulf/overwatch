@@ -1005,7 +1005,7 @@ class AppContainer(val context: Context) {
             { SteamRefreshWorker.enqueue(it) },
             { YouTubeRefreshWorker.enqueue(it) },
             { YouTubeSubscriptionsWorker.enqueue(it) },
-            { UpdateWorker.schedule(it) },
+            { UpdateWorker.schedule(it, applicationScope, updateStore.prefs) },
         ),
     )
 

@@ -194,6 +194,7 @@ private fun AppContainer.ownerUpdateActions(hooks: SettingsHooks): UpdateActions
         applyFromPhone = { repository.apply(onTv = false) },
         restartNow = repository::restartNow,
         setChannel = repository::setChannel,
+        setInterval = repository::setInterval,
         setAutoInstall = repository::setAutoInstall,
         setAutoRestart = repository::setAutoRestart,
         autoRestart = repository.autoRestart,

@@ -2,6 +2,8 @@ package com.garulf.overwatch.web.registry
 
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.update.UpdateChannel
+import com.garulf.overwatch.update.UpdateInterval
+import com.garulf.overwatch.update.ui.UPDATE_INTERVAL_HINT
 import com.garulf.overwatch.update.ui.updateStatusText
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -10,6 +12,8 @@ private val channels = listOf(
     Kind.Option(UpdateChannel.STABLE.name, "Stable"),
     Kind.Option(UpdateChannel.BETA.name, "Beta"),
 )
+
+private val intervals = UpdateInterval.entries.map { Kind.Option(it.name, it.label) }
 
 private fun runAction(run: (EntryContext) -> Unit): suspend (EntryContext, JsonObject) -> ActionResult = { ctx, _ ->
     run(ctx)
@@ -43,6 +47,19 @@ private fun channelEntry() = SettingEntry(
     write = choiceWrite(channels) { ctx, choice -> ctx.actions.updates.setChannel(UpdateChannel.valueOf(choice)) },
 )
 
+private fun intervalEntry() = SettingEntry(
+    id = "system.updates.interval",
+    category = SettingsCategory.SYSTEM,
+    label = "Update check interval",
+    subtitle = UPDATE_INTERVAL_HINT,
+    gate = Gate.OWNER,
+    scope = Scope.DEVICE,
+    kind = Kind.Choice(intervals),
+    covers = setOf("updates.setInterval"),
+    read = { ctx -> ctx.actions.updates.prefs.json { JsonPrimitive(it.interval.name) } },
+    write = choiceWrite(intervals) { ctx, choice -> ctx.actions.updates.setInterval(UpdateInterval.valueOf(choice)) },
+)
+
 private fun autoInstallEntry() = SettingEntry(
     id = "system.updates.auto",
     category = SettingsCategory.SYSTEM,
@@ -55,4 +72,4 @@ private fun autoInstallEntry() = SettingEntry(
     write = toggleWrite { ctx, on -> ctx.actions.updates.setAutoInstall(on) },
 )
 
-fun updateEntries(): List<SettingEntry> = listOf(statusEntry(), channelEntry(), autoInstallEntry())
+fun updateEntries(): List<SettingEntry> = listOf(statusEntry(), channelEntry(), intervalEntry(), autoInstallEntry())

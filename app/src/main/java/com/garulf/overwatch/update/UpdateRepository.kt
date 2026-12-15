@@ -176,6 +176,10 @@ class UpdateRepository(
         scope.launch { store.setAutoInstall(on) }
     }
 
+    fun setInterval(interval: UpdateInterval) {
+        scope.launch { store.setInterval(interval) }
+    }
+
     private suspend fun startPipeline(replaceRunning: Boolean, work: suspend () -> Unit): Job? =
         pipelineLock.withLock {
             val running = pipeline?.takeIf { it.isActive }

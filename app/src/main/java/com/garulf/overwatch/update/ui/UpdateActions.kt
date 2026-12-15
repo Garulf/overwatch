@@ -1,10 +1,13 @@
 package com.garulf.overwatch.update.ui
 
 import com.garulf.overwatch.update.UpdateChannel
+import com.garulf.overwatch.update.UpdateInterval
 import com.garulf.overwatch.update.UpdatePrefs
 import com.garulf.overwatch.update.UpdateState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+
+internal const val UPDATE_INTERVAL_HINT = "Automatic updates use this interval too."
 
 data class UpdateActions(
     val state: StateFlow<UpdateState>,
@@ -15,6 +18,7 @@ data class UpdateActions(
     val applyFromPhone: () -> Unit,
     val restartNow: () -> Unit,
     val setChannel: (UpdateChannel) -> Unit,
+    val setInterval: (UpdateInterval) -> Unit,
     val setAutoInstall: (Boolean) -> Unit,
     val setAutoRestart: (Boolean) -> Unit,
     val autoRestart: StateFlow<Boolean>,
@@ -32,6 +36,7 @@ data class UpdateActions(
             applyFromPhone = {},
             restartNow = {},
             setChannel = {},
+            setInterval = {},
             setAutoInstall = {},
             setAutoRestart = {},
             autoRestart = MutableStateFlow(true),

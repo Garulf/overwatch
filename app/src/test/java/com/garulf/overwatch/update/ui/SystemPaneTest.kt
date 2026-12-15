@@ -16,6 +16,7 @@ import com.garulf.overwatch.update.Release
 import com.garulf.overwatch.update.ReleaseVersion
 import com.garulf.overwatch.update.UpdateChannel
 import com.garulf.overwatch.update.UpdateError
+import com.garulf.overwatch.update.UpdateInterval
 import com.garulf.overwatch.update.UpdatePrefs
 import com.garulf.overwatch.update.UpdateState
 import java.time.Instant
@@ -72,6 +73,7 @@ class SystemPaneTest {
         applyFromPhone = {},
         restartNow = { restarts++ },
         setChannel = { channels += it },
+        setInterval = { prefs.value = prefs.value.copy(interval = it) },
         setAutoInstall = {},
         setAutoRestart = { autoRestartSet += it },
         autoRestart = autoRestart,
@@ -282,6 +284,7 @@ class SystemPaneTest {
         compose.onNodeWithText("Software Updates").assertExists()
         compose.onNodeWithText("Ask the owner to unlock").assertExists()
         compose.onNodeWithText("Update Channel").assertDoesNotExist()
+        compose.onNodeWithText("Update check interval").assertDoesNotExist()
         compose.onNodeWithText("Install updates automatically").assertDoesNotExist()
     }
 
@@ -294,6 +297,19 @@ class SystemPaneTest {
         compose.onNodeWithText("Beta").performClick()
         compose.waitForIdle()
         assertEquals(listOf(UpdateChannel.BETA), channels)
+    }
+
+    @Test
+    fun intervalPickerUpdatesTheScheduleEvenWithAutoInstallOff() {
+        prefs.value = UpdatePrefs(autoInstall = false)
+        render()
+        compose.onNodeWithText("15 minutes").assertExists()
+        compose.onNodeWithText("Update check interval").performClick()
+        compose.onNodeWithText("30 minutes").performClick()
+        compose.waitForIdle()
+        assertEquals(UpdatePrefs(autoInstall = false, interval = UpdateInterval.MINUTES_30), prefs.value)
+        compose.onNodeWithText("30 minutes").assertExists()
+        assertEquals(0, checks)
     }
 
     @Test
@@ -324,6 +340,7 @@ class SystemPaneTest {
         compose.onNodeWithText("Updates are managed from the owner's profile").assertExists()
         compose.onNodeWithText("Check For Updates").assertDoesNotExist()
         compose.onNodeWithText("Update Channel").assertDoesNotExist()
+        compose.onNodeWithText("Update check interval").assertDoesNotExist()
         compose.onNodeWithText("Ask the owner to unlock").assertDoesNotExist()
     }
 
