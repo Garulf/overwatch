@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Published version to rebuild and attach assets to, e.g. 0.23.0
+        description: Version to rebuild and publish if still a draft, e.g. 0.24.0
         required: true
 
 permissions:
@@ -44,6 +44,7 @@ jobs:
       !cancelled() &&
       (needs.release-please.outputs.created == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
+    concurrency: stable-${{ inputs.version || needs.release-please.outputs.version }}
     environment: release
     permissions:
       contents: write
@@ -64,7 +65,8 @@ jobs:
       - uses: ./.release-tools/.github/actions/signed-build
         with:
           keystore: ${{ secrets.TV_SIGNING_KEYSTORE }}
-      - run: .release-tools/scripts/release.sh "$VERSION" --upload
+      - name: Build, verify uploads and publish the draft
+        run: .release-tools/scripts/release.sh "$VERSION" --upload
       - name: Retire the preview
         if: github.event_name == 'push'
         run: |

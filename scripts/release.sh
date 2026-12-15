@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Release workflow stages previews and uploads stable builds to the release tag.
+# The Release workflow stages previews and publishes stable builds.
 set -euo pipefail
 
 readonly GRADLE_FILE="app/build.gradle.kts"
@@ -25,7 +25,7 @@ usage: scripts/release.sh <version> [--preview <n>] [--upload]
                  and under <version> itself (n from 1 to 999)
   --upload       attach the APK, .dm and SHA256SUMS to the GitHub release v<version>,
                  or to the release-preview pre-release with --preview, replacing any
-                 earlier upload
+                 earlier upload. Publish a stable draft after verifying all three files.
 EOF
   exit 2
 }
@@ -57,8 +57,8 @@ build() {
     tail -n 30 "$log" >&2
     fail "the build failed; full log in $log"
   fi
-  [[ -f "$APK_OUT" ]] || fail "the build left no APK at $APK_OUT"
-  [[ -f "$DM_OUT" ]] || fail "the build left no baseline profile .dm at $DM_OUT"
+  [[ -s "$APK_OUT" ]] || fail "the build left no APK at $APK_OUT"
+  [[ -s "$DM_OUT" ]] || fail "the build left no baseline profile .dm at $DM_OUT"
 }
 
 verify_signer() {
@@ -84,11 +84,34 @@ stage_assets() {
   echo "Staged $dir"
 }
 
+publish_draft() {
+  local tag="$1" release file checksum
+  shift
+  release="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,assets)" ||
+    fail "could not check the uploads for $tag"
+  jq -se 'length == 1 and (.[0].isDraft | type == "boolean")' <<<"$release" >/dev/null ||
+    fail "invalid release data for $tag"
+  for file in "$@"; do
+    checksum="$(sha256sum "$file")"
+    jq -e --arg name "${file##*/}" --arg digest "sha256:${checksum%% *}" \
+      'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)' \
+      <<<"$release" >/dev/null || fail "could not verify ${file##*/} on $tag"
+  done
+  if jq -e '.isDraft' <<<"$release" >/dev/null; then
+    gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false ||
+      fail "publishing $tag failed; rerun to retry"
+  fi
+}
+
 upload() {
   local name="$1" tag="$2" dir="build/release/$1"
-  gh release upload "$tag" "$dir/overwatch-$name.apk" "$dir/overwatch-$name.dm" "$dir/SHA256SUMS" \
+  local assets=("$dir/overwatch-$name.apk" "$dir/overwatch-$name.dm" "$dir/SHA256SUMS")
+  gh release upload "$tag" "${assets[@]}" \
     --repo "$GITHUB_REPOSITORY" --clobber || fail "uploading to release $tag failed; rerun to retry"
   echo "Uploaded to $tag"
+  if [[ "$tag" != "$PREVIEW_TAG" ]]; then
+    publish_draft "$tag" "${assets[@]}"
+  fi
 }
 
 main() {
