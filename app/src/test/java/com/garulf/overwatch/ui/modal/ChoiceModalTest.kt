@@ -19,11 +19,13 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -126,6 +128,69 @@ class ChoiceModalTest {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
         assertEquals(1, dismissed)
+    }
+
+    private fun renderOptions() {
+        compose.setContent {
+            ChoiceModal(
+                title = "Game",
+                groups = listOf(
+                    listOf(
+                        ModalRow("play", "Play", style = MenuActionStyle.PLAY),
+                        ModalRow("manage", "Manage", style = MenuActionStyle.SUBMENU),
+                    ),
+                ),
+                submenus = mapOf(
+                    "manage" to listOf(ModalRow("art", "Change artwork"), ModalRow("hide", "Hide this game")),
+                ),
+                onChoose = { chosen += it },
+                onDismiss = { dismissed++ },
+            )
+        }
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        compose.onNodeWithText("Manage").assertIsFocused()
+    }
+
+    @Test
+    fun rightOpensTheSubmenuAndLeftRestoresItsParent() {
+        renderOptions()
+        press(Key.DirectionRight)
+        compose.onNodeWithText("Change artwork").assertIsFocused()
+        compose.onNodeWithText("Game").assertDoesNotExist()
+        compose.onAllNodesWithText("Cancel", useUnmergedTree = true).assertCountEquals(1)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        compose.onNodeWithText("Hide this game").assertIsFocused()
+        press(Key.DirectionLeft)
+        compose.onNodeWithText("Manage").assertIsFocused()
+        compose.onNodeWithText("Game").assertExists()
+        compose.onNodeWithText("Hide this game").assertDoesNotExist()
+        assertTrue(chosen.isEmpty())
+        assertEquals(0, dismissed)
+    }
+
+    @Test
+    fun backClosesOneLevelAtATime() {
+        renderOptions()
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Change artwork").assertIsFocused()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Manage").assertIsFocused()
+        assertEquals(0, dismissed)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        assertEquals(1, dismissed)
+        assertTrue(chosen.isEmpty())
+    }
+
+    @Test
+    fun okChoosesOnlyTheSubmenuAction() {
+        renderOptions()
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("hide"), chosen)
+        assertEquals(0, dismissed)
     }
 
     @Test
