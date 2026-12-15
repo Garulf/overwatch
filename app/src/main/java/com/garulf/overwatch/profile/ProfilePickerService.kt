@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Binder
 import android.os.IBinder
+import android.os.UserHandle
 import com.garulf.overwatch.OverwatchApp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,11 @@ private const val WRONG = -1L
 class ProfilePickerService : Service() {
     private val app get() = (application as OverwatchApp).container
     private val binder = object : IProfilePicker.Stub() {
+        override fun prepareHome(): Boolean {
+            val caller = Binder.getCallingUserHandle()
+            return runBlocking(Dispatchers.IO) { app.managedUsers.prepareHomeForOwner(caller) }
+        }
+
         override fun directory(): String {
             val caller = Binder.getCallingUserHandle()
             return runBlocking(Dispatchers.IO) {
@@ -107,8 +113,10 @@ class ManagedPickerClient(private val context: Context) : ManagedPicker {
         }
     }
 
-    private suspend fun <T> request(call: (IProfilePicker) -> T): T = withContext(Dispatchers.IO) {
-        val owner = policy.getBindDeviceAdminTargetUsers(admin).single()
+    internal suspend fun prepareHome(user: UserHandle): Boolean = request(user) { it.prepareHome() }
+
+    private suspend fun <T> request(user: UserHandle? = null, call: (IProfilePicker) -> T): T = withContext(Dispatchers.IO) {
+        val target = user ?: policy.getBindDeviceAdminTargetUsers(admin).single()
         val ready = CompletableDeferred<IProfilePicker>()
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -120,7 +128,7 @@ class ManagedPickerClient(private val context: Context) : ManagedPicker {
             }
         }
         val intent = Intent(context, ProfilePickerService::class.java)
-        check(policy.bindDeviceAdminServiceAsUser(admin, intent, connection, Context.BIND_AUTO_CREATE, owner))
+        check(policy.bindDeviceAdminServiceAsUser(admin, intent, connection, Context.BIND_AUTO_CREATE, target))
         try {
             call(checkNotNull(withTimeoutOrNull(8_000) { ready.await() }))
         } finally {

@@ -23,6 +23,7 @@
 
     <queries>
         <package android:name="com.google.android.inputmethod.latin" />
+        <package android:name="com.google.android.tungsten.setupwraith" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />

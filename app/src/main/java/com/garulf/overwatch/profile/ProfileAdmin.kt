@@ -40,12 +40,10 @@ class ProfileAdmin : DeviceAdminReceiver() {
                     }
                 }
                 policy.addPersistentPreferredActivity(admin, filter, home)
-                // Google TV still gives its setup wizard and launcher higher HOME priority after SKIP_SETUP_WIZARD.
-                for (pkg in listOf("com.google.android.tungsten.setupwraith", "com.google.android.apps.tv.launcherx")) {
-                    policy.setApplicationHidden(admin, pkg, true)
+                policy.setApplicationHidden(admin, "com.google.android.apps.tv.launcherx", true)
+                if (!AndroidManagedHome(app).prepareHome()) {
+                    Log.w("ProfileAdmin", "TV setup is still pending after first boot")
                 }
-                val resolved = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).resolveActivity(app.packageManager)
-                check(resolved == home) { "Managed Home is unavailable" }
                 policy.setAffiliationIds(admin, setOf(app.packageName))
                 app.container.managedUsers.installSharedApps()
             } catch (failure: Exception) {
