@@ -16,10 +16,25 @@ data class Rejection(val code: Int, val error: UpdateError)
 
 data class PersonInstall(val code: Int, val pressedAt: Long)
 
-data class UpdatePrefs(val channel: UpdateChannel = UpdateChannel.STABLE, val autoInstall: Boolean = true)
+enum class UpdateInterval(val minutes: Long, val label: String) {
+    MINUTES_15(15, "15 minutes"),
+    MINUTES_30(30, "30 minutes"),
+    HOUR_1(60, "1 hour"),
+    HOURS_3(180, "3 hours"),
+    HOURS_6(360, "6 hours"),
+    HOURS_12(720, "12 hours"),
+    HOURS_24(1440, "24 hours"),
+}
+
+data class UpdatePrefs(
+    val channel: UpdateChannel = UpdateChannel.STABLE,
+    val autoInstall: Boolean = true,
+    val interval: UpdateInterval = UpdateInterval.MINUTES_15,
+)
 
 private val CHANNEL = stringPreferencesKey("channel")
 private val AUTO_INSTALL = booleanPreferencesKey("auto_install")
+private val INTERVAL_MINUTES = longPreferencesKey("interval_minutes")
 private val LAST_CHECKED = longPreferencesKey("last_checked")
 private val AVAILABLE_NOTIFIED = stringSetPreferencesKey("available_notified")
 private val DECLINED_CODE = intPreferencesKey("declined_code")
@@ -37,6 +52,10 @@ class UpdateStore(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setAutoInstall(on: Boolean) {
         dataStore.edit { it[AUTO_INSTALL] = on }
+    }
+
+    suspend fun setInterval(interval: UpdateInterval) {
+        dataStore.edit { it[INTERVAL_MINUTES] = interval.minutes }
     }
 
     suspend fun lastChecked(): Long? = read(LAST_CHECKED)
@@ -105,6 +124,7 @@ class UpdateStore(private val dataStore: DataStore<Preferences>) {
 private fun Preferences.toPrefs() = UpdatePrefs(
     channel = UpdateChannel.entries.firstOrNull { it.name == this[CHANNEL] } ?: UpdateChannel.STABLE,
     autoInstall = this[AUTO_INSTALL] ?: true,
+    interval = UpdateInterval.entries.firstOrNull { it.minutes == this[INTERVAL_MINUTES] } ?: UpdateInterval.MINUTES_15,
 )
 
 private fun decodeNotified(entries: Set<String>): Map<Int, Long> = entries.mapNotNull { entry ->

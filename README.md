@@ -39,7 +39,11 @@ Search for a title, then choose an image for the portrait **Cover** or wide **He
 
 From the owner's profile, open **Settings > System > Software Updates** to see the installed version or select **Check For Updates**. If an update is available, hold OK to read the patch notes or select **Apply** to install it.
 
-Overwatch checks GitHub every six hours. **Install updates automatically** is on by default. If **Install without asking** appears under **Settings > System**, select it and allow Overwatch to install apps. Without this access, select **Apply** and follow the prompts on the TV.
+Overwatch checks GitHub when the TV boots and every 15 minutes by default. Unlock the owner settings and open **Settings > System > Update check interval** to choose 15 or 30 minutes, or 1, 3, 6, 12 or 24 hours. Android can delay a check while the TV is asleep or offline.
+
+**Install updates automatically** is on by default and uses the same schedule. Turn it off to get an **Update Available** notification once per new version without downloading it. Select the notification or the update icon on Home to open System settings.
+
+If **Install without asking** appears under **Settings > System**, select it and allow Overwatch to install apps. Without this access, select **Apply** and follow the prompts on the TV.
 
 With permission, Overwatch can update while the TV sleeps or while the primary Android user is in another app. If Overwatch is on screen, choose **Restart Now** or **Later**. When a separate Android user is active, the update waits until the TV sleeps.
 

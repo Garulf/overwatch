@@ -26,7 +26,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-const val AVAILABLE_NOTICE_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000
 const val STALE_INSTALL_MS = 10L * 60 * 1000
 
 private class VerifiedBuild(val release: Release, val apk: File, val dm: File) {
@@ -176,6 +175,10 @@ class UpdateRepository(
         scope.launch { store.setAutoInstall(on) }
     }
 
+    fun setInterval(interval: UpdateInterval) {
+        scope.launch { store.setInterval(interval) }
+    }
+
     private suspend fun startPipeline(replaceRunning: Boolean, work: suspend () -> Unit): Job? =
         pipelineLock.withLock {
             val running = pipeline?.takeIf { it.isActive }
@@ -230,7 +233,9 @@ class UpdateRepository(
         when {
             waiting != null -> gate(waiting)
             rejection != null -> _state.value = UpdateState.Failed(rejection.error, release)
-            prefs.autoInstall && installAccess() -> obtain(release, personInitiated = false)?.let { gate(it) }
+            prefs.autoInstall && installAccess() -> obtain(release, personInitiated = false)?.let {
+                gate(it, notifyIfWaiting = !manual)
+            }
             else -> showAvailable(release, notify = !manual)
         }
     }
@@ -281,7 +286,7 @@ class UpdateRepository(
         if (state is UpdateState.Ready || state is UpdateState.RestartRequired) gate(waiting)
     }
 
-    private suspend fun gate(ready: VerifiedBuild) {
+    private suspend fun gate(ready: VerifiedBuild, notifyIfWaiting: Boolean = false) {
         when (decide(tv())) {
             GateDecision.INSTALL ->
                 if (installAccess()) install(ready, personInitiated = false) else showAvailable(ready.release, notify = true)
@@ -289,7 +294,10 @@ class UpdateRepository(
                 askUnlessDeclined(ready)
                 retryGateLater()
             }
-            GateDecision.WAIT_FOR_SLEEP -> retryGateLater()
+            GateDecision.WAIT_FOR_SLEEP -> {
+                retryGateLater()
+                if (notifyIfWaiting && store.declinedCode() != ready.code) notifyAvailableOnce(ready.release)
+            }
         }
     }
 
@@ -346,15 +354,13 @@ class UpdateRepository(
 
     private suspend fun showAvailable(release: Release, notify: Boolean) {
         _state.value = UpdateState.Available(release)
-        if (notify) notifyAvailableAtMostWeekly(release)
+        if (notify) notifyAvailableOnce(release)
     }
 
-    private suspend fun notifyAvailableAtMostWeekly(release: Release) {
-        val now = clock()
+    private suspend fun notifyAvailableOnce(release: Release) {
         val code = release.version.code
-        val last = store.availableNotifiedAt()[code]
-        if (last != null && now - last < AVAILABLE_NOTICE_INTERVAL_MS) return
-        store.setAvailableNotifiedAt(code, now)
+        if (code in store.availableNotifiedAt()) return
+        store.setAvailableNotifiedAt(code, clock())
         notices.post(updateAvailableEvent(release.version.name))
     }
 

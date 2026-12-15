@@ -159,6 +159,7 @@ class UpdateRepositoryTest {
 
         repo.check(manual = false)
         assertEquals(1, downloader.downloads.size)
+        assertEquals("Update Available", posted.single().title)
 
         tvState = tvState.copy(screenOn = false)
         repo.recheckGate()
@@ -193,7 +194,7 @@ class UpdateRepositoryTest {
     }
 
     @Test
-    fun autoOffShowsAvailableAndNotifiesWeekly() = runTest {
+    fun autoOffNotifiesOncePerReleaseAcrossChecksAndRestarts() = runTest {
         store.setAutoInstall(false)
         feed.found = stable
         val repo = repository()
@@ -202,19 +203,25 @@ class UpdateRepositoryTest {
         assertEquals(UpdateState.Available(stable), repo.state.value)
         assertTrue(downloader.downloads.isEmpty())
 
-        now += 3 * DAY_MS
-        repo.check(manual = false)
-        assertEquals(1, posted.size)
-
-        now += 5 * DAY_MS
-        repo.check(manual = false)
-        assertEquals(2, posted.size)
-
-        val notice = posted.last()
+        val notice = posted.single()
         assertEquals(NoticeFamily.UPDATES, notice.family)
         assertEquals(NoticeTarget.SoftwareUpdates, notice.target)
         assertEquals("Update Available", notice.title)
         assertEquals("Overwatch 0.24.0 is ready to install", notice.body)
+
+        now += 8 * DAY_MS
+        val restarted = repository()
+        restarted.check(manual = false)
+        assertEquals(1, posted.size)
+        assertEquals(UpdateState.Available(stable), restarted.state.value)
+
+        val next = release(ReleaseVersion("0.25.0", null))
+        feed.found = next
+        restarted.check(manual = false)
+        assertEquals(2, posted.size)
+        assertEquals("Overwatch 0.25.0 is ready to install", posted.last().body)
+        assertEquals(UpdateState.Available(next), restarted.state.value)
+        assertTrue(downloader.downloads.isEmpty())
     }
 
     @Test
@@ -856,6 +863,23 @@ class UpdateRepositoryTest {
         val repo = repository()
 
         assertFalse(repo.consumeRestartRequest())
+    }
+
+    @Test
+    fun changingIntervalKeepsThePendingReleaseAndDoesNotRunAnotherCheck() = runTest {
+        store.setAutoInstall(false)
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+
+        repo.setInterval(UpdateInterval.HOUR_1)
+        advanceUntilIdle()
+
+        assertEquals(UpdateInterval.HOUR_1, store.prefs.first().interval)
+        assertEquals(UpdateState.Available(stable), repo.state.value)
+        assertEquals(listOf(UpdateChannel.STABLE), feed.channels)
+        assertEquals(1, posted.size)
+        assertTrue(downloader.downloads.isEmpty())
     }
 
     @Test

@@ -1,6 +1,8 @@
 package com.garulf.overwatch.update
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -19,10 +21,10 @@ class UpdateStoreTest {
     private fun store() = UpdateStore(dataStore)
 
     @Test
-    fun defaultsToStableWithAutoInstallOn() = runBlocking {
+    fun defaultsToStableWithAutoInstallOnEveryFifteenMinutes() = runBlocking {
         val store = store()
 
-        assertEquals(UpdatePrefs(UpdateChannel.STABLE, autoInstall = true), store.prefs.first())
+        assertEquals(UpdatePrefs(UpdateChannel.STABLE, true, UpdateInterval.MINUTES_15), store.prefs.first())
         assertNull(store.lastChecked())
         assertEquals(emptyMap<Int, Long>(), store.availableNotifiedAt())
         assertNull(store.declinedCode())
@@ -31,11 +33,19 @@ class UpdateStoreTest {
     }
 
     @Test
+    fun unknownIntervalFallsBackToDefault() = runBlocking {
+        dataStore.edit { it[longPreferencesKey("interval_minutes")] = 2L }
+
+        assertEquals(UpdateInterval.MINUTES_15, store().prefs.first().interval)
+    }
+
+    @Test
     fun settersRoundTrip() = runBlocking {
         val store = store()
 
         store.setChannel(UpdateChannel.BETA)
         store.setAutoInstall(false)
+        store.setInterval(UpdateInterval.HOURS_12)
         store.setLastChecked(1_234L)
         store.setAvailableNotifiedAt(2_400_000, 5_000L)
         store.setAvailableNotifiedAt(2_500_000, 6_000L)
@@ -44,7 +54,7 @@ class UpdateStoreTest {
         store.setRejection(Rejection(2_600_000, UpdateError.SIGNATURE))
 
         val reread = store()
-        assertEquals(UpdatePrefs(UpdateChannel.BETA, autoInstall = false), reread.prefs.first())
+        assertEquals(UpdatePrefs(UpdateChannel.BETA, false, UpdateInterval.HOURS_12), reread.prefs.first())
         assertEquals(1_234L, reread.lastChecked())
         assertEquals(mapOf(2_400_000 to 5_000L, 2_500_000 to 6_000L), reread.availableNotifiedAt())
         assertEquals(2_400_000, reread.declinedCode())

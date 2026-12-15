@@ -7,6 +7,9 @@ import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -26,12 +29,24 @@ class UpdateWorkerTest {
     private fun infos(name: String): List<WorkInfo> =
         WorkManager.getInstance(app).getWorkInfosForUniqueWork(name).get()
 
-    @Test fun schedulesOnePeriodicCheckEverySixHoursOnceConnected() {
-        UpdateWorker.schedule(app)
-        UpdateWorker.schedule(app)
-        val info = infos("overwatch-update").single()
-        assertEquals(NetworkType.CONNECTED, info.constraints.requiredNetworkType)
-        assertEquals(TimeUnit.HOURS.toMillis(6), info.periodicityInfo?.repeatIntervalMillis)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun changingIntervalUpdatesOneConnectedCheckEvenWhenAutoInstallIsOff() = runTest {
+        val prefs = MutableStateFlow(UpdatePrefs(autoInstall = false, interval = UpdateInterval.HOURS_6))
+        UpdateWorker.schedule(app, backgroundScope, prefs)
+        runCurrent()
+        val initial = infos("overwatch-update").single()
+        assertEquals(TimeUnit.HOURS.toMillis(6), initial.periodicityInfo?.repeatIntervalMillis)
+
+        prefs.value = prefs.value.copy(interval = UpdateInterval.MINUTES_15)
+        runCurrent()
+        val updated = infos("overwatch-update").single()
+        assertEquals(initial.id, updated.id)
+        assertEquals(NetworkType.CONNECTED, updated.constraints.requiredNetworkType)
+        assertEquals(TimeUnit.MINUTES.toMillis(15), updated.periodicityInfo?.repeatIntervalMillis)
+
+        prefs.value = prefs.value.copy(autoInstall = true)
+        runCurrent()
+        assertEquals(updated.generation, infos("overwatch-update").single().generation)
     }
 
     @Test fun checkNowQueuesOneOffUniqueWork() {

@@ -14,6 +14,11 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.garulf.overwatch.OverwatchApp
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 private const val GATE_ONLY = "gate_only"
 private const val MANUAL = "manual"
@@ -29,18 +34,21 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         const val PERIODIC_NAME = "overwatch-update"
         const val NOW_NAME = "overwatch-update-now"
         const val GATE_NAME = "overwatch-update-gate"
-        const val CHECK_INTERVAL_HOURS = 6L
         const val GATE_RETRY_MINUTES = 15L
 
         private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-        fun schedule(context: Context) {
+        fun schedule(context: Context, scope: CoroutineScope, prefs: Flow<UpdatePrefs>) {
             if (!isSystemUser(context)) return
-            val request = PeriodicWorkRequestBuilder<UpdateWorker>(CHECK_INTERVAL_HOURS, TimeUnit.HOURS)
-                .setConstraints(online)
-                .build()
-            WorkManager.getInstance(context)
-                .enqueueUniquePeriodicWork(PERIODIC_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+            val manager = WorkManager.getInstance(context)
+            scope.launch {
+                prefs.map { it.interval }.distinctUntilChanged().collect { interval ->
+                    val request = PeriodicWorkRequestBuilder<UpdateWorker>(interval.minutes, TimeUnit.MINUTES)
+                        .setConstraints(online)
+                        .build()
+                    manager.enqueueUniquePeriodicWork(PERIODIC_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+                }
+            }
         }
 
         fun checkNow(context: Context, manual: Boolean) {

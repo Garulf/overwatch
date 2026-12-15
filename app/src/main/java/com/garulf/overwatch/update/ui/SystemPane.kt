@@ -10,6 +10,7 @@ import com.garulf.overwatch.settings.ui.SettingRow
 import com.garulf.overwatch.settings.ui.ToggleRow
 import com.garulf.overwatch.settings.ui.ValueRow
 import com.garulf.overwatch.update.UpdateChannel
+import com.garulf.overwatch.update.UpdateInterval
 import com.garulf.overwatch.update.UpdatePrefs
 import com.garulf.overwatch.update.UpdateState
 
@@ -79,6 +80,14 @@ private fun OwnerRows(prefs: UpdatePrefs, updates: UpdateActions) {
             onClick = { updates.setChannel(UpdateChannel.STABLE) },
         )
     }
+    ValueRow(
+        title = "Update check interval",
+        subtitle = UPDATE_INTERVAL_HINT,
+        options = UpdateInterval.entries,
+        current = prefs.interval,
+        label = UpdateInterval::label,
+        onPick = updates.setInterval,
+    )
     ToggleRow(title = "Install updates automatically", on = prefs.autoInstall, onToggle = updates.setAutoInstall)
 }
 
