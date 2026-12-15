@@ -23,10 +23,22 @@ internal data class Directory(
 ) {
     fun person(id: String?) = people.singleOrNull { it.id == id }
 
+    fun sharedAccounts(profiles: Collection<String>, settings: Boolean) = accounts.filter { account ->
+        if (account.startsWith("YouTube · ")) {
+            people.any { it.id in profiles && account.startsWith("YouTube · ${it.name} · ") }
+        } else settings
+    }
+
     fun valid() = people.size in 1..MAX_PROFILES && person(OWNER_SEED.id.value) != null &&
         people.all { person(it.id) != null && it.id.length in 1..64 && it.name.length in 1..MAX_NAME_LENGTH } &&
         managed.all { person(it) != null && it != OWNER_SEED.id.value } &&
         accounts.size <= 16 && accounts.all { it.length <= 160 } && preferences.length <= 1024
+}
+
+@Serializable
+internal data class SetupScope(val profiles: Boolean = true, val settings: Boolean = true) {
+    fun allows(plan: Plan) = !plan.preferHere && (profiles || plan.links.isEmpty()) &&
+        (settings || !plan.settings) && (!plan.playback || plan.links.isNotEmpty())
 }
 
 @Serializable
@@ -108,6 +120,7 @@ internal class Packet(
     val viewer: String? = null,
     val payload: String = "",
     val playback: Boolean = false,
+    val setup: SetupScope? = null,
 )
 
 internal data class Presence(val viewer: String?, val time: Long, val playback: Boolean)

@@ -2,40 +2,34 @@ package com.garulf.overwatch.sync.lan
 
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.math.BigInteger
 import java.net.Socket
-import java.nio.ByteBuffer
 import java.security.MessageDigest
-import java.security.SecureRandom
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.bouncycastle.crypto.agreement.jpake.JPAKEParticipant
+import org.bouncycastle.crypto.agreement.jpake.JPAKEPrimeOrderGroups
+import org.bouncycastle.crypto.agreement.jpake.JPAKERound1Payload
+import org.bouncycastle.crypto.agreement.jpake.JPAKERound2Payload
+import org.bouncycastle.crypto.agreement.jpake.JPAKERound3Payload
 
 private const val PROTOCOL = 0x4f575301
-private const val CONFIRMED = 1
+private const val PAIR_PROTOCOL = 0xff
+private val PAIR_GROUP = JPAKEPrimeOrderGroups.NIST_3072
 private const val READY = 2
 private const val PING_MS = 12_000L
-private const val NONCE_BYTES = 32
 private const val MAX_LABEL_BYTES = 192
 internal const val MAX_FRAME_BYTES = 2 * 1024 * 1024
 
 internal fun String.deviceLabel() = filterNot { it.isISOControl() || it.category == CharCategory.FORMAT }
     .trim().take(48).ifBlank { "TV" }
 
-private fun hash(label: String, vararg fields: ByteArray): ByteArray {
-    val digest = MessageDigest.getInstance("SHA-256")
-    digest.update(label.toByteArray())
-    for (field in fields) {
-        digest.update(ByteBuffer.allocate(4).putInt(field.size).array())
-        digest.update(field)
-    }
-    return digest.digest()
-}
-
-internal class PairProof(val peer: LanPeer, val code: String)
+private fun participant(client: Boolean, id: String, label: ByteArray) =
+    "ow-sync/v2/${if (client) "join" else "host"}/$id/${label.base64Id()}"
 
 internal class LanWire(private val socket: Socket) {
     private val input = DataInputStream(socket.getInputStream().buffered())
@@ -53,51 +47,64 @@ internal class LanWire(private val socket: Socket) {
         return read(input.readUnsignedByte()).decodeToString(throwOnInvalidSequence = true)
     }
 
-    fun prove(ownId: String, name: String, remoteId: String, client: Boolean): PairProof {
+    fun prove(ownId: String, name: String, remoteId: String, client: Boolean, code: String): LanPeer {
+        require(code.length == 4 && code.all { it in '0'..'9' })
         val localName = name.deviceLabel().toByteArray()
-        val nonce = ByteArray(NONCE_BYTES).also { SecureRandom().nextBytes(it) }
+        // Older pairing handshakes expect a label length here and reject this marker.
+        output.writeByte(PAIR_PROTOCOL)
         output.writeByte(localName.size)
         output.write(localName)
-        output.write(hash("ow-sync/commit", ownId.toByteArray(), nonce))
         output.flush()
+        check(input.readUnsignedByte() == PAIR_PROTOCOL)
         val remoteName = read(input.readUnsignedByte().also { check(it in 1..MAX_LABEL_BYTES) })
-        val commitment = read(NONCE_BYTES)
+        val label = remoteName.decodeToString(throwOnInvalidSequence = true).deviceLabel()
 
-        // Both nonces are committed before either is revealed, so a relay cannot choose a matching code.
-        output.write(nonce)
+        // Derive the expected participant from TLS. Never accept an ID supplied by the peer.
+        val other = participant(!client, remoteId, remoteName)
+        val exchange = JPAKEParticipant(participant(client, ownId, localName), code.toCharArray(), PAIR_GROUP)
+        val first = exchange.createRound1PayloadToSend()
+        send(first.gx1, first.gx2, *first.knowledgeProofForX1, *first.knowledgeProofForX2)
+        exchange.validateRound1PayloadReceived(JPAKERound1Payload(other, element(), element(), proof(), proof()))
+
+        val second = exchange.createRound2PayloadToSend()
+        send(second.a, *second.knowledgeProofForX2s)
+        exchange.validateRound2PayloadReceived(JPAKERound2Payload(other, element(), proof()))
+
+        val key = exchange.calculateKeyingMaterial()
+        val sent = exchange.createRound3PayloadToSend(key)
+        send(sent.macTag)
+        val received = JPAKERound3Payload(other, number(33))
+        exchange.validateRound3PayloadReceived(received, key)
+
+        val clientTag = if (client) sent.macTag else received.macTag
+        val generation = MessageDigest.getInstance("SHA-256").digest(clientTag.toByteArray()).base64Id()
+        return LanPeer(remoteId, label, generation)
+    }
+
+    private fun send(vararg numbers: BigInteger) {
+        for (number in numbers) {
+            val bytes = number.toByteArray()
+            output.writeShort(bytes.size)
+            output.write(bytes)
+        }
         output.flush()
-        val remoteNonce = read(NONCE_BYTES)
-        check(MessageDigest.isEqual(commitment, hash("ow-sync/commit", remoteId.toByteArray(), remoteNonce)))
-        val own = hash("ow-sync/party", ownId.toByteArray(), localName, nonce)
-        val remote = hash("ow-sync/party", remoteId.toByteArray(), remoteName, remoteNonce)
-        val transcript = if (client) hash("ow-sync/v1", own, remote) else hash("ow-sync/v1", remote, own)
-        val number = ByteBuffer.wrap(hash("ow-sync/compare", transcript)).int and Int.MAX_VALUE
-        val code = (number % 1_000_000).toString().padStart(6, '0')
-        val generation = hash("ow-sync/pair", transcript).base64Id()
-        return PairProof(LanPeer(remoteId, remoteName.decodeToString(throwOnInvalidSequence = true).deviceLabel(), generation), code)
     }
 
-    suspend fun confirm(approved: Deferred<Unit>) = coroutineScope {
-        val answer = launch(Dispatchers.IO) {
-            approved.await()
-            writeSignal(CONFIRMED)
-        }
-        try {
-            check(input.readUnsignedByte() == CONFIRMED)
-            answer.join()
-        } finally {
-            answer.cancel()
-        }
+    private fun number(limit: Int) = BigInteger(read(input.readUnsignedShort().also { check(it in 1..limit) }))
+
+    private fun element() = number(PAIR_GROUP.p.bitLength() / 8 + 1).also {
+        check(it.signum() > 0 && it < PAIR_GROUP.p)
     }
+
+    private fun proof() = arrayOf(
+        element(),
+        number(PAIR_GROUP.q.bitLength() / 8 + 1).also { check(it.signum() >= 0 && it < PAIR_GROUP.q) },
+    )
 
     fun ready() {
-        writeSignal(READY)
-        check(input.readUnsignedByte() == READY)
-    }
-
-    private fun writeSignal(value: Int) {
-        output.writeByte(value)
+        output.writeByte(READY)
         output.flush()
+        check(input.readUnsignedByte() == READY)
     }
 
     suspend fun pump(raw: Socket, outbox: ReceiveChannel<ByteArray>, accept: suspend (String) -> Unit) = coroutineScope {

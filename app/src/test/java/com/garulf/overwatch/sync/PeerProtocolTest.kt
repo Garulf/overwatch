@@ -3,6 +3,7 @@ package com.garulf.overwatch.sync
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerPerson
 import com.garulf.overwatch.profile.ProfileId
+import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -36,6 +37,42 @@ class PeerProtocolTest {
         assertFalse(match.stillMatches(emptySet()))
         assertTrue(match.stillMatches(setOf("here", "extra")))
         assertFalse(plan.canApprove(here, there))
+    }
+
+    @Test fun onlyTheCodeHostCanSetTheLimitsAndInitialPreferenceForSetup() {
+        val joiner = household("here")
+        val host = household("there")
+        val proposed = plan.copy(preferHere = false).reviewed(joiner, host)
+        assertTrue(proposed.canApprove(joiner, host))
+        assertTrue(SetupScope().allows(proposed))
+        assertTrue(proposed.reversed().preferHere)
+        assertFalse(SetupScope().allows(proposed.copy(preferHere = true)))
+        assertFalse(SetupScope(settings = false).allows(proposed))
+        assertTrue(SetupScope(settings = false).allows(proposed.copy(settings = false)))
+        assertFalse(SetupScope(profiles = false).allows(proposed))
+        val settings = proposed.copy(links = emptyMap(), playback = false)
+        assertTrue(SetupScope(profiles = false).allows(settings))
+        assertFalse(SetupScope(profiles = false).allows(settings.copy(playback = true)))
+        assertFalse(SetupScope(profiles = false, settings = false).allows(settings))
+    }
+
+    @Test fun reviewListsOnlyAccountsIncludedByTheSelectedProfilesAndSettings() {
+        val user = "YouTube · Person · Personal"
+        val global = "Plex · Library"
+        val directory = household("here").copy(accounts = listOf(user, global))
+        assertEquals(listOf(global), directory.sharedAccounts(emptySet(), settings = true))
+        assertEquals(listOf(user), directory.sharedAccounts(setOf("here"), settings = false))
+        assertTrue(directory.sharedAccounts(setOf(owner.id), settings = false).isEmpty())
+    }
+
+    @Test fun setupIsExplicitOnTheWireAndOrdinaryProposalsStillRequireApproval() {
+        val regular = Json.encodeToString(Packet(Kind.PROPOSE, plan.id))
+        assertFalse(regular.contains("setup"))
+        assertNull(Json.decodeFromString<Packet>(regular).setup)
+        for (scope in listOf(SetupScope(), SetupScope(settings = false), SetupScope(profiles = false))) {
+            val encoded = Json.encodeToString(Packet(Kind.PROPOSE, plan.id, setup = scope))
+            assertEquals(scope, Json.decodeFromString<Packet>(encoded).setup)
+        }
     }
 
     @Test fun addedPersonGetsNewLocalIdentityAndCannotReplaceSomeone() {

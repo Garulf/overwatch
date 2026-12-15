@@ -24,8 +24,8 @@ import com.garulf.overwatch.sync.Directory
 import com.garulf.overwatch.sync.PairedTvs
 import com.garulf.overwatch.sync.PairingUi
 import com.garulf.overwatch.sync.Plan
+import com.garulf.overwatch.sync.SetupScope
 import com.garulf.overwatch.sync.lan.LanPeer
-import com.garulf.overwatch.sync.lan.LanState
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import java.text.DateFormat
 import java.util.Date
@@ -78,11 +78,11 @@ internal fun PairedTvsRow() {
     val ui by sync.state.collectAsState()
     InfoRow("This TV", value = app.deviceName())
     ui.message?.let { InfoRow(it) }
-    lan.error?.let { InfoRow(it) }
+    if (!lan.pairingOpen) lan.error?.let { InfoRow(it) }
     TvPairingControls(
         lan, focusOnOpen = unlocked,
-        open = sync.lan::openPairing, close = sync.lan::closePairing,
-        pair = sync.lan::pair, confirm = sync.lan::confirm, reject = sync.lan::reject,
+        open = sync.lan::openPairing, join = sync.lan::joinPairing, close = sync.lan::closePairing,
+        pair = sync.lan::pair, onSharingChange = sync.lan::setSharing,
     )
     for (peer in lan.peers) key(peer.pairingId) {
         PairedTv(peer, peer.id in lan.connected, ui, sync)
@@ -106,55 +106,13 @@ internal fun PairedTvsRow() {
 }
 
 @Composable
-internal fun TvPairingControls(
-    lan: LanState,
-    focusOnOpen: Boolean,
-    open: () -> Unit,
-    close: () -> Unit,
-    pair: (String) -> Unit,
-    confirm: (String) -> Unit,
-    reject: () -> Unit,
-) {
-    val action = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        if (focusOnOpen) {
-            withFrameNanos {}
-            action.requestFocusIfAttached()
-        }
-    }
-    val pending = lan.pairing
-    val (title, subtitle, activate) = when {
-        pending != null -> {
-            val status = if (pending.confirmed) "Waiting for confirmation on ${pending.peer.name}" else "Connecting to ${pending.peer.name}"
-            Triple("Cancel", status, reject)
-        }
-        lan.pairingOpen -> Triple("Stop looking for TVs", "Choose Pair another TV on both TVs, then select a TV on one screen.", close)
-        else -> Triple("Pair another TV", "Choose this on both TVs on the same home network.", open)
-    }
-    SettingRow(title, subtitle, modifier = Modifier.focusRequester(action), onClick = activate)
-    if (pending?.code != null && !pending.confirmed) {
-        ConfirmDialog(
-            "Pair with ${pending.peer.name}?",
-            "Check both TVs. Only confirm if both show ${pending.code}. Choose what to sync after pairing.",
-            "Codes match", { confirm(pending.code) }, reject, DialogRole.PRIMARY, "Cancel",
-        )
-    } else if (pending == null && lan.pairingOpen) {
-        for (tv in lan.nearby) key(tv.id) {
-            SettingRow(tv.name, value = "Pair") {
-                action.requestFocusIfAttached()
-                pair(tv.id)
-            }
-        }
-    }
-}
-
-@Composable
 private fun PairedTv(peer: LanPeer, connected: Boolean, ui: PairingUi, sync: PairedTvs) {
     val id = peer.id
     val local = ui.local
     val other = ui.directories[id]
     val link = ui.links[id]?.takeIf { it.pairing == peer.pairingId }
-    var edit by remember(link?.plan?.id) { mutableStateOf(false) }
+    val setup = ui.setups[id]?.takeIf { link == null }
+    var edit by remember(link?.plan?.id, setup) { mutableStateOf(false) }
     var confirm by remember(ui.invitations[id], link?.conflicts, link?.plan?.id) { mutableStateOf<String?>(null) }
     SectionHeader(peer.name)
     val last = link?.synced?.let { "Last synced " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it)) }
@@ -183,9 +141,28 @@ private fun PairedTv(peer: LanPeer, connected: Boolean, ui: PairingUi, sync: Pai
             SettingRow("Accept and sync") { confirm = "accept" }
             SettingRow("Decline") { sync.respond(id, invitation, false) }
         }
-        id in ui.waiting || id in ui.approvals -> InfoRow("Waiting for approval on ${peer.name}")
-        !edit -> SettingRow(if (link == null) "Choose what to sync" else "Change linked profiles") { edit = true }
-        else -> MatchPeople(local, other, peer, link?.plan) { sync.propose(id, it) }
+        id in ui.waiting || id in ui.approvals -> {
+            InfoRow(if (setup != null) "Starting sync…" else "Waiting for approval on ${peer.name}")
+        }
+        else -> {
+            val choose = remember { FocusRequester() }
+            LaunchedEffect(setup) {
+                if (setup != null) {
+                    withFrameNanos {}
+                    choose.requestFocusIfAttached()
+                }
+            }
+            SettingRow(
+                when {
+                    edit -> "Cancel changes"
+                    link == null -> "Choose what to sync"
+                    else -> "Change linked profiles"
+                },
+                if (setup != null) "Finish setup here. ${peer.name} takes priority for initial differences." else null,
+                modifier = Modifier.focusRequester(choose),
+            ) { edit = !edit }
+            if (edit) MatchPeople(local, other, peer, link?.plan, setup) { sync.propose(id, it, setup) }
+        }
     }
     if (link != null) SettingRow("Stop syncing") { confirm = "detach" }
     SettingRow("Forget TV") { confirm = "forget" }
@@ -232,20 +209,33 @@ private fun Review(here: Directory, there: Directory, room: String, plan: Plan, 
         InfoRow("This TV", here.preferences)
         InfoRow(room, there.preferences)
     }
-    for (label in here.accounts) InfoRow("This TV", label)
-    for (label in there.accounts) InfoRow(room, label)
+    for (label in here.sharedAccounts(plan.links.keys, plan.settings)) InfoRow("This TV", label)
+    for (label in there.sharedAccounts(plan.links.values, plan.settings)) InfoRow(room, label)
     InfoRow("Initial choices", "Use " + (if (plan.preferHere) "this TV" else room) +
         " for differences. Playback sharing " + (if (plan.playback) "on" else "off") + ".")
 }
 
 @Composable
-private fun MatchPeople(here: Directory, there: Directory, peer: LanPeer, existing: Plan?, submit: (Plan) -> Unit) {
-    var choices by remember { mutableStateOf(existing?.links?.entries?.associate { it.value to it.key }.orEmpty()) }
-    var settings by remember { mutableStateOf(existing?.settings ?: true) }
-    var playback by remember { mutableStateOf(existing?.playback ?: true) }
-    var preferHere by remember { mutableStateOf(true) }
+internal fun MatchPeople(
+    here: Directory,
+    there: Directory,
+    peer: LanPeer,
+    existing: Plan?,
+    setup: SetupScope?,
+    submit: (Plan) -> Unit,
+) {
     val owner = OWNER_SEED.id.value
-    for (remote in there.people) key(remote.id) {
+    var choices by remember {
+        mutableStateOf(
+            existing?.links?.entries?.associate { it.value to it.key }
+                ?: if (setup?.profiles == true) mapOf(owner to owner) else emptyMap(),
+        )
+    }
+    var settings by remember { mutableStateOf(existing?.settings ?: setup?.settings ?: true) }
+    var playback by remember { mutableStateOf(existing?.playback ?: true) }
+    var preferHere by remember { mutableStateOf(setup == null) }
+    val profiles = if (setup?.profiles == false) emptyList() else there.people
+    for (remote in profiles) key(remote.id) {
         val ids = here.people.filter { local ->
             (local.id == owner) == (remote.id == owner) && (local.id in here.managed) == (remote.id in there.managed) &&
                 choices.none { it.value == local.id && it.key != remote.id }
@@ -265,9 +255,15 @@ private fun MatchPeople(here: Directory, there: Directory, peer: LanPeer, existi
             subtitle = if (remote.id in there.managed) "Match to a separate Android user" else remote.preview(),
         )
     }
-    ToggleRow("Launcher settings and integrations", "Includes supported Overwatch credentials", settings) { settings = it }
-    ToggleRow("Share playback", "Show Resume here for linked profiles", playback) { playback = it }
-    ValueRow("For initial differences", listOf(true, false), preferHere, { if (it) "Use this TV" else peer.name }, { preferHere = it })
+    if (setup?.settings != false) {
+        ToggleRow("Launcher settings and integrations", "Includes supported Overwatch credentials", settings) { settings = it }
+    }
+    if (profiles.isNotEmpty()) {
+        ToggleRow("Share playback", "Show Resume here for linked profiles", playback) { playback = it }
+    }
+    if (setup == null) {
+        ValueRow("For initial differences", listOf(true, false), preferHere, { if (it) "Use this TV" else peer.name }, { preferHere = it })
+    }
     val plan = remember(choices, settings, playback, preferHere, here, there) {
         val links = mutableMapOf<String, String>()
         val added = mutableSetOf<String>()
@@ -281,17 +277,26 @@ private fun MatchPeople(here: Directory, there: Directory, peer: LanPeer, existi
                 links[id] = remote
             }
         }
-        Plan(links = links, addHere = added, preferHere = preferHere, settings = settings, playback = playback)
+        Plan(links = links, addHere = added, preferHere = preferHere, settings = settings, playback = playback && links.isNotEmpty())
             .reviewed(here, there)
     }
     if (plan.valid(here, there)) {
         Review(here, there, peer.name, plan)
         var confirming by remember(plan) { mutableStateOf(false) }
-        SettingRow("Send for approval", "Linked profiles share PINs, app preferences and supported account sign-ins.") { confirming = true }
+        val quick = setup != null
+        SettingRow(
+            if (quick) "Start sync" else "Send for approval",
+            if (plan.links.isEmpty()) "Share launcher settings and supported sign-ins."
+            else "Linked profiles share PINs, app preferences and supported account sign-ins.",
+        ) { confirming = true }
         if (confirming) ConfirmDialog(
             "Share with ${peer.name}?",
-            "Check the people and initial choices on both TVs. Approving on the other TV starts two-way sync and can replace PINs and sign-ins.",
-            "Send", { confirming = false; submit(plan) }, { confirming = false }, DialogRole.PRIMARY,
+            when {
+                !quick -> "Check the people and initial choices on both TVs. Approving on the other TV starts two-way sync and can replace PINs and sign-ins."
+                plan.links.isEmpty() -> "Start two-way sync now. ${peer.name} can replace launcher settings and sign-ins on this TV."
+                else -> "Start two-way sync now. ${peer.name} takes priority for initial differences. This can replace PINs and sign-ins."
+            },
+            if (quick) "Start sync" else "Send", { confirming = false; submit(plan) }, { confirming = false }, DialogRole.PRIMARY,
         )
     }
 }

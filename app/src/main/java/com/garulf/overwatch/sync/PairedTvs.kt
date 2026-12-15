@@ -38,6 +38,7 @@ internal data class PairingUi(
     val local: Directory? = null,
     val access: List<SharedAccess> = emptyList(),
     val directories: Map<String, Directory> = emptyMap(),
+    val setups: Map<String, SetupScope> = emptyMap(),
     val invitations: Map<String, Plan> = emptyMap(),
     val waiting: Map<String, Plan> = emptyMap(),
     val links: Map<String, Agreement> = emptyMap(),
@@ -149,16 +150,31 @@ internal class PairedTvs(private val app: AppContainer) {
                 for ((id, plan) in state.value.invitations + state.value.waiting) {
                     send(id, Packet(Kind.REJECT, plan.id))
                 }
-                localState.update { it.copy(local = null, access = emptyList(), invitations = emptyMap(), waiting = emptyMap(), directories = emptyMap()) }
+                localState.update {
+                    it.copy(
+                        local = null, access = emptyList(), invitations = emptyMap(),
+                        waiting = emptyMap(), directories = emptyMap(), setups = emptyMap(),
+                    )
+                }
             }
         }
     }
 
-    fun propose(peer: String, plan: Plan) = action {
+    fun propose(peer: String, plan: Plan, setup: SetupScope?) = action {
+        val local = directory()
         check(managing && peer !in state.value.waiting && peer !in state.value.approvals)
-        check(plan.canApprove(directory(), state.value.directories.getValue(peer)))
-        check(send(peer, Packet(Kind.PROPOSE, plan.id, payload = Json.encodeToString(plan))))
-        localState.update { it.copy(waiting = it.waiting + (peer to plan), message = null) }
+        check(plan.canApprove(local, state.value.directories.getValue(peer)))
+        if (setup != null) {
+            check(state.value.setups[peer] == setup && setup.allows(plan))
+            check(send(peer, Packet(Kind.DIRECTORY, payload = Json.encodeToString(local))))
+        }
+        check(send(peer, Packet(Kind.PROPOSE, plan.id, payload = Json.encodeToString(plan), setup = setup)))
+        localState.update { it.copy(waiting = it.waiting + (peer to plan)) }
+    }
+
+    private fun approve(peer: LanPeer, plan: Plan) {
+        stage(peer.id, Agreement(peer.pairingId, plan.reversed()))
+        send(peer.id, Packet(Kind.ACCEPT, plan.id))
     }
 
     fun respond(peer: String, plan: Plan, accept: Boolean) = action {
@@ -166,8 +182,7 @@ internal class PairedTvs(private val app: AppContainer) {
         if (accept) {
             check(plan.canApprove(state.value.directories.getValue(peer), directory()))
             val remote = lan.state.value.peers.single { it.id == peer }
-            stage(peer, Agreement(remote.pairingId, plan.reversed()))
-            send(peer, Packet(Kind.ACCEPT, plan.id))
+            approve(remote, plan)
         } else send(peer, Packet(Kind.REJECT, plan.id))
         localState.update { it.copy(invitations = it.invitations - peer) }
     }
@@ -250,7 +265,7 @@ internal class PairedTvs(private val app: AppContainer) {
         if (previous != null && previous !== current) {
             reset(id)
             connections.remove(id)
-            localState.update { it.copy(directories = it.directories - id) }
+            localState.update { it.copy(directories = it.directories - id, setups = it.setups - id) }
         }
         if (current == null) return false
         connections[id] = current
@@ -332,7 +347,11 @@ internal class PairedTvs(private val app: AppContainer) {
             val access = app.secretStore.secretsForSync().sharedAccess()
             if (!managing) return
             localState.update { it.copy(local = local, access = access) }
-            for (peer in peers) send(peer.id, Packet(Kind.DIRECTORY, payload = Json.encodeToString(local)))
+            val payload = Json.encodeToString(local)
+            for (peer in peers) {
+                val setup = lan.state.value.offer?.takeIf { it.availableTo(peer, now) }?.scope
+                send(peer.id, Packet(Kind.DIRECTORY, payload = payload, setup = setup))
+            }
             directoryAt = now + 3_000
         }
         for (peer in peers) {
@@ -450,16 +469,33 @@ internal class PairedTvs(private val app: AppContainer) {
             Kind.DIRECTORY -> if (managing) {
                 val other = Json.decodeFromString<Directory>(message.payload)
                 require(other.valid())
-                localState.update { it.copy(directories = it.directories + (id to other)) }
+                localState.update {
+                    val setups = if (message.setup == null) it.setups - id else it.setups + (id to message.setup)
+                    val ended = id in it.setups && id !in setups && id !in it.waiting && id !in it.links
+                    it.copy(
+                        directories = it.directories + (id to other), setups = setups,
+                        message = if (ended) "Setup ended. New sync choices need approval on both TVs." else it.message,
+                    )
+                }
             }
-            Kind.PROPOSE -> {
+            Kind.PROPOSE -> edits.withLock {
                 val plan = Json.decodeFromString<Plan>(message.payload)
                 val other = state.value.directories[id]
-                if (managing && other != null && plan.id == message.link && id !in state.value.waiting &&
-                    id !in state.value.invitations && id !in state.value.approvals && plan.canApprove(other, directory())
-                ) {
-                    localState.update { it.copy(invitations = it.invitations + (id to plan)) }
-                } else send(id, Packet(Kind.REJECT, plan.id))
+                val local = if (managing && other != null) directory() else null
+                val offer = lan.state.value.offer
+                when {
+                    !managing || other == null || local == null || plan.id != message.link ||
+                        id in state.value.waiting || id in state.value.invitations || id in state.value.approvals ||
+                        !plan.canApprove(other, local) -> send(id, Packet(Kind.REJECT, plan.id))
+                    message.setup == null -> localState.update { it.copy(invitations = it.invitations + (id to plan)) }
+                    offer != null && offer.availableTo(peer, SystemClock.elapsedRealtime()) &&
+                        offer.scope == message.setup && offer.scope.allows(plan) && id !in state.value.links -> {
+                        approve(peer, plan)
+                        lan.finishSetup(offer)
+                        directoryAt = 0
+                    }
+                    else -> send(id, Packet(Kind.REJECT, plan.id))
+                }
             }
             Kind.REJECT -> edits.withLock {
                 if (state.value.approvals[id]?.plan?.id == message.link) stage(id, null)
@@ -467,7 +503,7 @@ internal class PairedTvs(private val app: AppContainer) {
                     it.copy(
                         waiting = it.waiting.filterValues { plan -> plan.id != message.link },
                         invitations = it.invitations.filterValues { plan -> plan.id != message.link },
-                        message = "Pairing choices changed. Review them again on both TVs.",
+                        message = "Pairing choices changed or setup expired. Review what to sync again.",
                     )
                 }
             }
