@@ -75,4 +75,11 @@ class StatLineTest {
     @Test fun videoStatWithoutChannel() = assertEquals("NEW · 3 HRS AGO", formatVideoStat(videoEntry(channel = null, tag = "NEW"), now, zone))
     @Test fun videoStatUsesPublishedTime() =
         assertEquals("TEST CHANNEL ONE · 2 DAYS AGO", formatVideoStat(videoEntry(age = Duration.ofDays(2), usedAgo = Duration.ofMinutes(5)), now, zone))
+
+    @Test fun undatedVideosUseTheLastInteraction() {
+        val entry = videoEntry(channel = null)
+        val undated = entry.copy(video = entry.video.copy(publishedAt = 0), source = VideoShelfEntry.Source.HISTORY)
+        assertEquals("YOUTUBE · WATCHED 3 HRS AGO", formatVideoStat(undated, now, zone))
+        assertEquals("YOUTUBE · OPENED 3 HRS AGO", formatVideoStat(undated.copy(source = VideoShelfEntry.Source.PREVIEW), now, zone))
+    }
 }

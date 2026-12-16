@@ -30,7 +30,12 @@ fun formatMediaStat(item: PlexItem, tag: String? = null): String {
 }
 
 fun formatVideoStat(entry: VideoShelfEntry, now: Instant, zone: ZoneId): String {
-    val published = relativeTime(Instant.ofEpochMilli(entry.video.publishedAt), now, zone)
     val channel = entry.video.channelTitle?.takeIf { it.isNotBlank() }?.uppercase(Locale.US)
+    if (entry.video.publishedAt <= 0) {
+        val lastUse = entry.lastUsedAt.takeIf { it > 0 } ?: return channel ?: "YOUTUBE"
+        val action = if (entry.source == VideoShelfEntry.Source.HISTORY) "WATCHED" else "OPENED"
+        return "${channel ?: "YOUTUBE"} · $action ${relativeTime(Instant.ofEpochMilli(lastUse), now, zone)}"
+    }
+    val published = relativeTime(Instant.ofEpochMilli(entry.video.publishedAt), now, zone)
     return listOfNotNull(entry.tag?.let { NEW_UPLOAD_TAG }, channel, published).joinToString(" · ")
 }

@@ -32,8 +32,10 @@ import com.garulf.overwatch.shelf.formatVideoStat
 import com.garulf.overwatch.shelf.videoShelfEntries
 import com.garulf.overwatch.youtube.YouTubeRecommendations
 import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.history.HistoryState
 import com.garulf.overwatch.youtube.play.VideoLaunch
 import com.garulf.overwatch.youtube.play.YOUTUBE_NOT_INSTALLED_MESSAGE
+import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 import com.garulf.overwatch.youtube.ui.YOUTUBE_OPEN_FAILED_MESSAGE
 import com.garulf.overwatch.youtube.ui.withUploadChannel
 import com.garulf.overwatch.shelf.mediaShelfEntries
@@ -144,8 +146,16 @@ class HomeViewModel(
     private val openHousehold: () -> Unit = {},
     bandTick: Flow<Unit> = periodicTick(BAND_TICK_MS),
     private val recommendations: suspend () -> YouTubeRecommendations = { YouTubeRecommendations() },
+    private val history: StateFlow<HistoryState> = MutableStateFlow(HistoryState()),
+    private val resumeVideo: suspend (YouTubeVideo, Long) -> VideoLaunch = { video, _ -> playVideo(video) },
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
+
+    private class ShelfVideos(
+        val uploads: List<YouTubeVideo>?,
+        val previews: List<YouTubeVideo>,
+        val history: HistoryState,
+    )
 
     private class ShelfInputs(
         val apps: List<LaunchableApp>?,
@@ -153,7 +163,7 @@ class HomeViewModel(
         val prefs: List<AppPref>,
         val continueItems: List<PlexItem>,
         val games: List<GameEntry>?,
-        val videos: List<YouTubeVideo>?,
+        val videos: ShelfVideos,
     )
 
     private class Shelf(val items: List<ShelfItem>, val visibleApps: List<ShelfEntry>)
@@ -161,11 +171,19 @@ class HomeViewModel(
     private fun buildShelf(inputs: ShelfInputs): Shelf? = inputs.apps?.let {
         val at = now()
         val visible = buildRecentShelf(it, inputs.stats, inputs.prefs, limit = Int.MAX_VALUE)
+        val youtubeHidden = inputs.prefs.any { pref -> pref.packageName == YOUTUBE_TV_PACKAGE && pref.hidden }
+        val videos = videoShelfEntries(
+            inputs.videos.uploads.orEmpty(),
+            inputs.stats,
+            at,
+            previews = if (youtubeHidden) emptyList() else inputs.videos.previews,
+            history = if (youtubeHidden) HistoryState() else inputs.videos.history,
+        )
         val items = mixShelf(
             visible,
             mediaShelfEntries(inputs.continueItems, inputs.stats, at) +
                 gameShelfEntries(inputs.games.orEmpty(), inputs.stats, at) +
-                videoShelfEntries(inputs.videos.orEmpty(), inputs.stats, at),
+                videos,
         )
         Shelf(items, visible)
     }
@@ -184,13 +202,15 @@ class HomeViewModel(
         rows.map { it.withUploadChannel(byId) }
     }
 
+    private val shelfVideos = combine(sharedVideos, previewRows, history, ::ShelfVideos)
+
     private val shelf: Flow<Shelf?> =
         combine(
             apps,
             launchStats,
             appPrefs,
             continueWatching,
-            combine(sharedGames, sharedVideos, ::Pair),
+            combine(sharedGames, shelfVideos, ::Pair),
         ) { appList, stats, prefs, continueItems, (gameList, videoList) ->
             ShelfInputs(appList, stats, prefs, continueItems, gameList, videoList)
         }.map { withContext(computeDispatcher) { buildShelf(it) } }
@@ -274,14 +294,19 @@ class HomeViewModel(
             is ShelfEntry -> openApp(item.app, onStarted)
             is MediaShelfEntry -> openPage(Page.Details(item.item.ratingKey))
             is GameShelfEntry -> openPage(Page.Game(item.entry.key))
-            is VideoShelfEntry -> play(item.video, onStarted)
+            is VideoShelfEntry -> play(item.video, onStarted, item.source)
         }
     }
 
-    private fun play(video: YouTubeVideo, onStarted: () -> Unit) {
+    private fun play(video: YouTubeVideo, onStarted: () -> Unit, recentSource: VideoShelfEntry.Source? = null) {
         viewModelScope.launch {
             try {
-                when (playVideo(video)) {
+                val saved = history.value.takeIf { it.enabled && recentSource != null }
+                    ?.entries?.firstOrNull { it.video.videoId == video.videoId }
+                if (recentSource == VideoShelfEntry.Source.HISTORY && saved == null) return@launch
+                if (recentSource == VideoShelfEntry.Source.PREVIEW && previewRows.value.none { it.videoId == video.videoId }) return@launch
+                val result = if (saved?.canResume == true) resumeVideo(video, saved.positionMs) else playVideo(video)
+                when (result) {
                     VideoLaunch.Started -> onStarted()
                     VideoLaunch.NotInstalled -> message.show(YOUTUBE_NOT_INSTALLED_MESSAGE)
                 }

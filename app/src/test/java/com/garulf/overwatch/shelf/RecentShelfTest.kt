@@ -11,6 +11,9 @@ import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.plexItem
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.history.HistoryEntry
+import com.garulf.overwatch.youtube.history.HistoryState
+import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -293,6 +296,47 @@ class RecentShelfTest {
         YouTubeVideo(id, ChannelId("UC00000000000000000000$channel"), "Channel $channel", "Title $id", publishedAt)
 
     private fun videoStat(id: String, at: Long) = LaunchStat(profile, "youtube:$id", at, 1)
+
+    @Test
+    fun onlyRecentLaunchesTurnSuggestionsIntoRecentVideos() {
+        val previews = (1..5).map { video("v$it", now - hour).copy(channelId = ChannelId(""), channelTitle = null) }
+        val stats = (1..3).map { videoStat("v$it", now - it * hour) } + videoStat("v4", now - 8 * day)
+        val entries = videoShelfEntries(emptyList(), stats, now, previews = previews)
+        assertEquals(listOf("v1", "v2", "v3"), entries.map { it.video.videoId })
+        assertTrue(entries.all { it.tag == null && it.source == VideoShelfEntry.Source.PREVIEW })
+        assertEquals(now - hour, entries.first().lastUsedAt)
+    }
+
+    @Test
+    fun watchedVideosUseRealViewingTimesAndMergeWithUploadsById() {
+        val upload = video("same", now - day)
+        val preview = upload.copy(channelTitle = null, publishedAt = 0)
+        val history = HistoryState(true, listOf(
+            HistoryEntry(preview, 20_000, 60_000, now - hour),
+            HistoryEntry(video("gone", 0), 30_000, 60_000, now - 2 * hour),
+            HistoryEntry(video("old", 0, "02"), 30_000, 60_000, now - 8 * day),
+            HistoryEntry(video("unknown", 0, "02"), 30_000, 60_000, 0),
+        ))
+        val entries = videoShelfEntries(
+            listOf(upload), listOf(videoStat("same", now - 3 * hour)), now,
+            previews = listOf(preview), history = history,
+        )
+        assertEquals(listOf(upload, video("gone", 0)), entries.map { it.video })
+        assertEquals(listOf(now - hour, now - 2 * hour), entries.map { it.lastUsedAt })
+        assertTrue(entries.all { it.tag == null })
+        assertTrue(videoShelfEntries(emptyList(), emptyList(), now, history = history.copy(enabled = false)).isEmpty())
+    }
+
+    @Test
+    fun uploadDateAloneNeverHidesTheYouTubeApp() {
+        val youtube = app("YouTube").copy(packageName = YOUTUBE_TV_PACKAGE)
+        val apps = listOf(ShelfEntry(youtube, lastLaunchedAt = now - hour, pinned = false))
+        val upload = video("fresh", now - 1000)
+        fun mixed(stats: List<LaunchStat>) = mixShelf(apps, videoShelfEntries(listOf(upload), stats, now))
+        assertTrue(mixed(emptyList()).contains(apps.single()))
+        assertTrue(mixed(listOf(videoStat("fresh", now - 2 * hour))).contains(apps.single()))
+        assertEquals(listOf("youtube:fresh"), mixed(listOf(videoStat("fresh", now - hour))).map { it.itemKey })
+    }
 
     @Test
     fun videosJoinByLastUse() {

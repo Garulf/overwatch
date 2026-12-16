@@ -19,8 +19,13 @@ import com.garulf.overwatch.shelf.withResumeCard
 import com.garulf.overwatch.sync.media.ResumeCard
 import com.garulf.overwatch.shelf.VideoShelfEntry
 import com.garulf.overwatch.youtube.ChannelId
+import com.garulf.overwatch.youtube.YouTubeRecommendations
 import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.history.HistoryEntry
+import com.garulf.overwatch.youtube.history.HistoryState
+import com.garulf.overwatch.youtube.itemKey
 import com.garulf.overwatch.youtube.play.VideoLaunch
+import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 import com.garulf.overwatch.weather.WeatherState
 import com.garulf.overwatch.ui.DEFAULT_MESSAGE_MS
 import java.time.Duration
@@ -51,6 +56,7 @@ class HomeViewModelTest {
     private val termux = LaunchableApp("com.termux", "Termux.Main", "Termux", isLeanback = false)
     private val asphalt = LaunchableApp("com.gameloft.asphalt", "Main", "Asphalt 9", isLeanback = true, isGame = true)
     private val moonlight = LaunchableApp(MOONLIGHT_PACKAGE, "Main", "Moonlight", isLeanback = true, isGame = true)
+    private val youtube = LaunchableApp(YOUTUBE_TV_PACKAGE, "YouTube.Main", "YouTube", isLeanback = true)
 
     private val apps = MutableStateFlow<List<LaunchableApp>?>(listOf(plex, termux))
     private val stats = MutableStateFlow<List<LaunchStat>>(emptyList())
@@ -87,6 +93,9 @@ class HomeViewModelTest {
     private var videoLaunch: VideoLaunch = VideoLaunch.Started
     private var videoThrows = false
     private val played = mutableListOf<String>()
+    private val resumed = mutableListOf<Pair<String, Long>>()
+    private val history = MutableStateFlow(HistoryState())
+    private var previews = emptyList<YouTubeVideo>()
 
     private fun viewModel() = HomeViewModel(
         apps = apps,
@@ -112,6 +121,9 @@ class HomeViewModelTest {
             if (youtubeRefreshFails) error("feed down")
         },
         playVideo = { played += it.videoId; if (videoThrows) error("intent failed"); videoLaunch },
+        history = history,
+        recommendations = { YouTubeRecommendations(previews) },
+        resumeVideo = { video, position -> resumed += video.videoId to position; videoLaunch },
         computeDispatcher = Dispatchers.Unconfined,
     )
 
@@ -511,6 +523,88 @@ class HomeViewModelTest {
     }
 
     private val upload = YouTubeVideo("v0000000001", ChannelId("UC0000000000000000000001"), "Test Channel One", "First", 900L)
+
+    @Test
+    fun watchingReplacesTheAppInRecentAndClearingHistoryRestoresIt() = runTest {
+        apps.value = listOf(youtube, termux)
+        stats.value = listOf(LaunchStat("owner", youtube.itemKey, 500, 1))
+        val vm = subscribed(viewModel())
+        backgroundScope.launch(Dispatchers.Main) { vm.appsRow.collect {} }
+        val saved = HistoryEntry(upload.copy(publishedAt = 0), 12_000, 60_000, 800)
+        history.value = HistoryState(enabled = true, entries = listOf(saved))
+        runCurrent()
+        assertEquals(listOf("vv0000000001", "Termux"), labelsOf(vm))
+        assertEquals(listOf(youtube, termux), vm.state.value.visibleApps.map { it.app })
+        assertEquals(listOf(youtube, termux), vm.appsRow.value)
+        val card = vm.state.value.shelf!!.first() as VideoShelfEntry
+        var started = 0
+        vm.open(card) { started++ }
+        runCurrent()
+        assertEquals(listOf(upload.videoId to 12_000L), resumed)
+        assertEquals(1, started)
+
+        history.value = HistoryState(enabled = true, generation = 1)
+        vm.open(card)
+        runCurrent()
+        assertEquals(listOf("YouTube", "Termux"), labelsOf(vm))
+        assertEquals(1, resumed.size)
+        assertEquals(emptyList<String>(), played)
+    }
+
+    @Test
+    fun recentUploadReadsCurrentProgressButNeverResumesCompletedOrDisabledHistory() = runTest {
+        videoList.value = listOf(upload)
+        val vm = subscribed(viewModel())
+        val saved = HistoryEntry(upload, 12_000, 60_000, 950)
+        history.value = HistoryState(true, listOf(saved))
+        runCurrent()
+        val card = vm.state.value.shelf!!.filterIsInstance<VideoShelfEntry>().single()
+        assertEquals(null, card.tag)
+        vm.open(card)
+        runCurrent()
+        history.value = HistoryState(true, listOf(saved.copy(positionMs = 59_000)))
+        vm.open(card)
+        runCurrent()
+        history.value = HistoryState()
+        vm.open(card)
+        runCurrent()
+        assertEquals(listOf(upload.videoId to 12_000L), resumed)
+        assertEquals(listOf(upload.videoId, upload.videoId), played)
+        assertEquals("NEW", vm.state.value.shelf!!.filterIsInstance<VideoShelfEntry>().single().tag)
+    }
+
+    @Test
+    fun launchedPreviewRespectsAppRecencyPinsVisibilityAndListingsAccess() = runTest {
+        apps.value = listOf(youtube, termux)
+        previews = listOf(upload.copy(publishedAt = 0))
+        val vm = subscribed(viewModel())
+        vm.showRecommendations()
+        runCurrent()
+        assertEquals(listOf("Termux", "YouTube"), labelsOf(vm))
+        stats.value = listOf(LaunchStat("owner", upload.itemKey, 700, 1))
+        runCurrent()
+        assertEquals(listOf("vv0000000001", "Termux"), labelsOf(vm))
+        val preview = vm.state.value.shelf!!.first()
+        stats.value = stats.value + LaunchStat("owner", youtube.itemKey, 800, 1)
+        runCurrent()
+        assertEquals(listOf("YouTube", "vv0000000001", "Termux"), labelsOf(vm))
+
+        stats.value = stats.value.take(1)
+        prefs.value = listOf(AppPref("owner", youtube.packageName, pinned = true, hidden = false, pinOrder = 0))
+        runCurrent()
+        assertEquals(listOf("YouTube", "vv0000000001", "Termux"), labelsOf(vm))
+        prefs.value = listOf(AppPref("owner", youtube.packageName, pinned = false, hidden = true, pinOrder = 0))
+        runCurrent()
+        assertEquals(listOf("Termux"), labelsOf(vm))
+        assertEquals(listOf(termux), vm.state.value.visibleApps.map { it.app })
+
+        prefs.value = emptyList()
+        vm.hideRecommendations()
+        vm.open(preview)
+        runCurrent()
+        assertEquals(listOf("Termux", "YouTube"), labelsOf(vm))
+        assertEquals(emptyList<String>(), played)
+    }
 
     @Test
     fun shelfIncludesVideos() = runTest {
