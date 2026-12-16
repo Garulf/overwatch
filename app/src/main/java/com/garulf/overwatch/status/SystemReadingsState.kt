@@ -14,7 +14,8 @@ internal fun collectSystemReadings(container: AppContainer): SystemReadings {
     val remote by remember { container.accessories.remoteStatus }.collectAsState(null)
     val profile by container.statusRuntime.profile.collectAsState()
     val updatePending by remember { container.updatePending }.collectAsState(false)
-    return SystemReadings(network, weather, unread, remote, profile, updatePending)
+    val music by container.statusRuntime.music.collectAsState()
+    return SystemReadings(network, weather, unread, remote, profile, updatePending, music.track)
 }
 
 /** Every item the owner has not set to Never, as Overwatch's own top bar shows them, whatever is playing. */
