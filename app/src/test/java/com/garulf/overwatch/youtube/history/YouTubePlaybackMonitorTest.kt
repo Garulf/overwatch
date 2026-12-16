@@ -3,6 +3,8 @@ package com.garulf.overwatch.youtube.history
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.watchUrl
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -50,6 +52,24 @@ class YouTubePlaybackMonitorTest {
             record = { records += it },
         )
         return records
+    }
+
+    @Test
+    fun onlyFreshPlayableTransitionsStartDiscoveryAndResumingRetriesTheSameVideo() = runTest {
+        val item = session()
+        val fresh = item.copy(sample = item.sample.copy(lastUpdateElapsedMs = 20L))
+        val paused = fresh.copy(sample = fresh.sample.copy(playing = false, paused = true))
+        val next = fresh.copy(sample = fresh.sample.copy(title = "Next"))
+        val changes = flowOf(
+            item.copy(sample = item.sample.copy(lastUpdateElapsedMs = 5L)),
+            fresh.copy(sample = fresh.sample.copy(positionMs = -1)),
+            fresh,
+            fresh.copy(sample = fresh.sample.copy(positionMs = 1_000)),
+            paused, fresh, next,
+            next.copy(sample = next.sample.copy(ad = true)),
+            next,
+        ).playbackChanges(10L).toList()
+        assertEquals(listOf(null, fresh, paused, fresh, next, null, next), changes)
     }
 
     @Test

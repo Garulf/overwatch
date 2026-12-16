@@ -172,6 +172,9 @@ import com.garulf.overwatch.youtube.SyncResult
 import com.garulf.overwatch.youtube.YouTubeSubscriptionSync
 import com.garulf.overwatch.youtube.YouTubeSubscriptionsWorker
 import com.garulf.overwatch.youtube.api.YouTubeDataClient
+import com.garulf.overwatch.youtube.oauth.AccessResult
+import com.garulf.overwatch.youtube.api.YouTubeUnauthorizedException
+import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.oauth.GoogleDeviceAuth
 import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
@@ -669,16 +672,47 @@ class AppContainer(val context: Context) {
     internal val youtubeHistory by lazy {
         YouTubeHistory(File(context.noBackupFilesDir, "youtube-history"), applicationScope)
     }
+    private val youtubeViewer by lazy {
+        if (managedUsers.secondary) {
+            combine(profileSession.active, profileSession.managedReady) { active, ready ->
+                active.takeIf { ready }
+            }.stateIn(applicationScope, SharingStarted.Eagerly, null)
+        } else profileSession.localViewer
+    }
+
+    private fun activeYouTubeProfile(): ProfileId? {
+        val users = context.getSystemService(UserManager::class.java) ?: return null
+        val power = context.getSystemService(PowerManager::class.java) ?: return null
+        return youtubeViewer.value?.takeIf { users.isUserForeground && users.isUserUnlocked && power.isInteractive }
+    }
+
     private val youtubePlayback by lazy {
-        val users = requireNotNull(context.getSystemService(UserManager::class.java))
-        val power = requireNotNull(context.getSystemService(PowerManager::class.java))
-        YouTubePlaybackMonitor(context, applicationScope, youtubeHistory) {
-            when {
-                !users.isUserForeground || !users.isUserUnlocked || !power.isInteractive -> null
-                managedUsers.secondary -> profileSession.active.value.takeIf { profileSession.managedReady.value }
-                else -> profileSession.confirmed.value
+        YouTubePlaybackMonitor(
+            context, applicationScope, youtubeHistory,
+            activeProfile = ::activeYouTubeProfile,
+            candidates = { profile ->
+                youtubeListings.load(profile).videos + youtubeRepository.videos(profile).first().orEmpty()
+            },
+            lookup = ::lookupYouTubeVideo,
+        )
+    }
+
+    private suspend fun lookupYouTubeVideo(profile: ProfileId, title: String, channel: String): List<YouTubeVideo> {
+        val state = youtubeHistory.observe(profile)
+        val initial = state.value
+        if (!initial.enabled || !initial.lookupEnabled) return emptyList()
+        repeat(2) {
+            val token = youtubeAuth.accessToken(profile) as? AccessResult.Ok ?: return emptyList()
+            if (state.value.generation != initial.generation || activeYouTubeProfile() != profile ||
+                !notificationAccess.enabled.value || !notificationAccess.connected.value
+            ) return emptyList()
+            try {
+                return youtubeData.lookupVideos(token.token, title, channel)
+            } catch (_: YouTubeUnauthorizedException) {
+                youtubeAuth.invalidate(profile)
             }
         }
+        return emptyList()
     }
 
     internal suspend fun setYouTubeHistory(profile: ProfileId, enabled: Boolean) {
@@ -1027,6 +1061,11 @@ class AppContainer(val context: Context) {
             appRepository.watchPackages(context)
             postOwnEvents()
             followNoticeFamilies()
+            youtubePlayback.start(
+                combine(youtubeViewer, notificationAccess.enabled, notificationAccess.connected) { viewer, allowed, connected ->
+                    viewer.takeIf { allowed && connected }
+                },
+            )
             scheduleWorkers()
         }
         updateTriggers.start()

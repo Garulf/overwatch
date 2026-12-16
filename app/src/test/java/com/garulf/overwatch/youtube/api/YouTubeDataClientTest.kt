@@ -2,15 +2,19 @@ package com.garulf.overwatch.youtube.api
 
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.ChannelSeed
+import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.oauth.assertThrowsSuspend
 import com.garulf.overwatch.youtube.youtubeHttpClient
 import java.io.IOException
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -39,6 +43,125 @@ class YouTubeDataClientTest {
 
     private fun enqueue(body: String, code: Int = 200) =
         server.enqueue(MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody(body))
+
+    private fun video(
+        videoId: String,
+        title: String = "Title",
+        channel: String = "Channel",
+        channelId: String = id(1),
+        duration: String = "PT2M3S",
+    ) = """{"id":"$videoId","snippet":{"title":"$title","channelId":"$channelId","channelTitle":"$channel"},
+        "contentDetails":{"duration":"$duration"}}"""
+
+    @Test
+    fun lookupBatchesOnlyDistinctSearchIdsAndUsesAuthoritativeDetails() = runTest {
+        val first = "aB3-de_1234"
+        val second = "01234567890"
+        enqueue(
+            """{"items":[
+            {"id":{"videoId":"$first"},"snippet":{"title":"Search &amp; result"}},
+            {"id":{"videoId":"$first"}},
+            {"id":{"videoId":" $second"}},
+            {"id":{"videoId":"$second"}}
+            ]}""",
+        )
+        enqueue(
+            """{"items":[
+            ${video("v0000000009")},
+            ${video(first, title = "  Title & more ", channel = " Channel ")},
+            ${video(first)},
+            ${video(second, duration = "P1DT2H3M4S")}
+            ]}""",
+        )
+
+        val videos = client.lookupVideos("test-access", " Title & more ", " Channel ")
+        assertEquals(
+            listOf(
+                YouTubeVideo(first, ChannelId(id(1)), "Channel", "Title & more", 0L, 123_000L),
+                YouTubeVideo(second, ChannelId(id(1)), "Channel", "Title", 0L, 93_784_000L),
+            ),
+            videos,
+        )
+        assertEquals(2, server.requestCount)
+        val search = server.takeRequest()
+        val details = server.takeRequest()
+        assertEquals("Bearer test-access", search.getHeader("Authorization"))
+        assertEquals("Bearer test-access", details.getHeader("Authorization"))
+        with(search.requestUrl!!) {
+            assertEquals("/youtube/v3/search", encodedPath)
+            assertEquals("snippet", queryParameter("part"))
+            assertEquals("video", queryParameter("type"))
+            assertEquals("Title & more Channel", queryParameter("q"))
+            assertEquals("5", queryParameter("maxResults"))
+        }
+        with(details.requestUrl!!) {
+            assertEquals("/youtube/v3/videos", encodedPath)
+            assertEquals("snippet,contentDetails", queryParameter("part"))
+            assertEquals("$first,$second", queryParameter("id"))
+            assertNull(queryParameter("q"))
+        }
+    }
+
+    @Test
+    fun lookupAvoidsIncompleteQueriesAndSkipsDetailsWithoutExactVideoIds() = runTest {
+        enqueue(
+            """{"items":[null,{"id":"v0000000001"},{"id":{"channelId":"${id(1)}"}},
+                {"id":{"videoId":"v000000000!"}},{"id":{"videoId":" v0000000001"}},
+                {"id":{"videoId":12345678901}}]}""",
+        )
+        assertTrue(client.lookupVideos("t", " ", "Channel").isEmpty())
+        assertTrue(client.lookupVideos("t", "Title", " ").isEmpty())
+        assertEquals(0, server.requestCount)
+        assertTrue(client.lookupVideos("t", "Title", "Channel").isEmpty())
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun lookupSkipsMalformedDetailsAndLiveVideosWithoutLosingValidItems() = runTest {
+        val bad = "v0000000001"
+        val good = "v0000000002"
+        enqueue("""{"items":[{"id":{"videoId":"$bad"}},{"id":{"videoId":"$good"}}]}""")
+        enqueue(
+            """{"items":[
+                null,{"id":"$bad","snippet":false},
+                ${video(bad, title = " ")},${video(bad, channel = "")},${video(bad, channelId = "broken")},
+                ${video(bad, duration = "P0D")},${video(bad, duration = "-PT1S")},${video(bad, duration = "PT-1M70S")},
+                ${video(bad, duration = "123")},${video(bad, duration = "PT9223372036854775807S")},
+                ${video(good)}
+            ]}""",
+        )
+        val videos = client.lookupVideos("t", "Title", "Channel")
+        assertEquals(listOf(good), videos.map { it.videoId })
+    }
+
+    @Test
+    fun lookupPropagatesAuthenticationFailuresFromDetails() = runTest {
+        enqueue("""{"items":[{"id":{"videoId":"v0000000001"}}]}""")
+        enqueue("{}", 401)
+        assertThrowsSuspend<YouTubeUnauthorizedException> { client.lookupVideos("t", "Title", "Channel") }
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun cancellingBeforeTheDetailsCallPreventsSendingIds() = runTest {
+        enqueue("""{"items":[{"id":{"videoId":"v0000000001"}}]}""")
+        enqueue("""{"items":[]}""")
+        val http = youtubeHttpClient()
+        val lookup = launch {
+            val job = coroutineContext.job
+            val cancellable = YouTubeDataClient(
+                http = {
+                    if (server.requestCount == 1) job.cancel()
+                    http
+                },
+                base = server.url("/youtube/v3/"),
+            )
+            cancellable.lookupVideos("t", "Title", "Channel")
+        }
+        lookup.join()
+        assertTrue(lookup.isCancelled)
+        assertEquals(1, server.requestCount)
+    }
 
     @Test
     fun subscriptionsRequestMineWithBearerToken() = runTest {

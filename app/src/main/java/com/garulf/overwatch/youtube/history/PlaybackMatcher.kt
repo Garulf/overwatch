@@ -20,7 +20,19 @@ private const val MIN_OBSERVATION_MS = 1_000L
 private const val DURATION_TOLERANCE_MS = 2_000L
 private val spaces = Regex("\\s+")
 
-private fun String?.label(): String = this?.trim()?.replace(spaces, " ").orEmpty()
+internal fun String?.playbackLabel(): String = this?.trim()?.replace(spaces, " ").orEmpty()
+
+internal fun PlaybackSample.agreesWithDuration(duration: Long): Boolean =
+    duration in 1..MAX_PLAYBACK_MS && abs(duration - durationMs) <= 1_000
+
+internal fun PlaybackSample.matches(video: YouTubeVideo): Boolean {
+    if (videoId != null) return videoId == video.videoId
+    if (video.title.isBlank() || video.title.playbackLabel() != title.playbackLabel()) return false
+    val channel = video.channelTitle.playbackLabel()
+    if (channel.isNotBlank()) return channel.equals(artist.playbackLabel(), ignoreCase = true)
+    val duration = video.durationMs ?: return false
+    return duration >= 30_000 && durationMs >= 30_000 && agreesWithDuration(duration)
+}
 
 internal class PlaybackMatcher(
     private val video: YouTubeVideo,
@@ -48,7 +60,7 @@ internal class PlaybackMatcher(
             return null
         }
         val initial = first
-        if (!matches(sample) || sample.durationMs !in 1..MAX_PLAYBACK_MS ||
+        if (!sample.matches(video) || sample.durationMs !in 1..MAX_PLAYBACK_MS ||
             initial != null && abs(sample.durationMs - initial.durationMs) > DURATION_TOLERANCE_MS
         ) {
             if (confirmed) finished = true
@@ -77,15 +89,5 @@ internal class PlaybackMatcher(
         savedPosition = sample.positionMs
         if (sample.durationMs - savedPosition <= 1_000L) finished = true
         return HistoryEntry(video, savedPosition, sample.durationMs, watchedAt)
-    }
-
-    private fun matches(sample: PlaybackSample): Boolean {
-        if (sample.videoId != null) return sample.videoId == video.videoId
-        if (video.title.isBlank() || video.title.label() != sample.title.label()) return false
-        val channel = video.channelTitle.label()
-        if (channel.isNotBlank()) return channel.equals(sample.artist.label(), ignoreCase = true)
-        val duration = video.durationMs ?: return false
-        return duration in 30_000..MAX_PLAYBACK_MS && sample.durationMs >= 30_000 &&
-            abs(duration - sample.durationMs) <= 1_000
     }
 }

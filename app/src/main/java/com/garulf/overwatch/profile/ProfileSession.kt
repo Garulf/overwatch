@@ -73,6 +73,14 @@ class ProfileSession(
         people.singleOrNull { it.id.value == target }?.id
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
+    internal val localViewer = combine(unlocked, profiles) { prefs, people ->
+        if (prefs == null) return@combine null
+        val target = prefs[SessionKeys.ACTIVE_PROFILE_ID]
+        if (target != null) return@combine people.singleOrNull { it.id.value == target }?.id
+        if (prefs[SessionKeys.BOOT_COUNT] == null) return@combine null
+        people.singleOrNull()?.takeIf { it.id.isOwner && !it.hasPin }?.id
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
     internal val managedReady = unlocked.map { it?.get(SessionKeys.BOOT_COUNT) != null }
         .stateIn(scope, SharingStarted.Eagerly, false)
 

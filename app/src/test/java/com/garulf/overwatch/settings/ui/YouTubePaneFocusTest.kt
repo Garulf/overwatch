@@ -63,6 +63,7 @@ class YouTubePaneFocusTest {
             setRecommendations = { enabled.value = it },
             history = MutableStateFlow(HistoryState(true, listOf(HistoryEntry(video, 8_000, 60_000, 10L)))),
             setHistory = { changes += it },
+            setLookupEnabled = {},
             clearHistory = { cleared++ },
             notificationAccess = MutableStateFlow(false),
             openNotificationAccess = {},
@@ -83,6 +84,35 @@ class YouTubePaneFocusTest {
         assertEquals(emptyList<Boolean>(), changes)
         compose.onNodeWithText("Turn off and clear").performClick()
         assertEquals(listOf(false), changes)
+    }
+
+    @Test
+    fun videoLookupRequiresHistoryAndItsOwnOptIn() {
+        val history = MutableStateFlow(HistoryState())
+        val tv = YouTubeTvActions(
+            recommendations = flowOf(false),
+            setRecommendations = {},
+            history = history,
+            setHistory = { history.value = HistoryState(enabled = it) },
+            setLookupEnabled = { history.value = history.value.copy(lookupEnabled = it) },
+            clearHistory = {},
+            notificationAccess = MutableStateFlow(true),
+            openNotificationAccess = {},
+            openSettings = {},
+        )
+        compose.setContent { OverwatchTheme { Column { YouTubeTvRows(tv) } } }
+        val lookup = compose.onNodeWithText("YouTube video lookup")
+        lookup.assertDoesNotExist()
+        compose.onNodeWithText("YouTube history").performClick()
+        compose.onNodeWithText("send its title and channel to YouTube", substring = true).assertExists()
+        compose.onNodeWithText("signing in to YouTube in Overwatch", substring = true).assertExists()
+        assertEquals(false, history.value.lookupEnabled)
+        lookup.performClick()
+        assertEquals(true, history.value.lookupEnabled)
+        lookup.performClick()
+        assertEquals(false, history.value.lookupEnabled)
+        compose.onNodeWithText("YouTube history").performClick()
+        lookup.assertDoesNotExist()
     }
 
     @Test

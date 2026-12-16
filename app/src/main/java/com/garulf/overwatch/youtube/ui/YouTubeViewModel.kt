@@ -252,8 +252,8 @@ fun youtubeNote(status: YouTubeStatus, hasCache: Boolean): String? = when {
 fun youtubeEmptyText(state: YouTubeUiState): String? = when {
     state.needsSetup -> if (state.subscriptions) ADD_CHANNELS_COPY else state.note
     !state.cards.isNullOrEmpty() -> null
-    state.section == YouTubeSection.CONTINUE -> "No unfinished videos. Play a video from Overwatch to save your place."
-    state.section == YouTubeSection.HISTORY -> "Videos you watch from Overwatch on this TV will appear here."
+    state.section == YouTubeSection.CONTINUE -> "No unfinished videos. Overwatch saves your place in videos it can identify on this TV."
+    state.section == YouTubeSection.HISTORY -> "Overwatch shows videos it can identify while you watch YouTube on this TV."
     state.section == YouTubeSection.RECOMMENDED -> "Getting recommendations..."
     state.cards == null -> if (state.status == YouTubeStatus.Loading) YOUTUBE_LOADING else YOUTUBE_UNREACHABLE
     else -> YOUTUBE_NO_UPLOADS.takeIf { (state.counts[VideoFilter.ALL] ?: 0) == 0 }
