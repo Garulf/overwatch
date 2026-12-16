@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.28.0](https://github.com/Garulf/overwatch/compare/v0.27.0...v0.28.0) (2026-12-16)
+
+
+### Features
+
+* **remote:** rebind onn. and Google TV remote buttons across apps ([#40](https://github.com/Garulf/overwatch/issues/40)) ([7ba6622](https://github.com/Garulf/overwatch/commit/7ba66220c27bd6186b405d13383df27fd8bf35a3))
+* **status:** keep the bar visible during Music Assistant playback ([2a7d758](https://github.com/Garulf/overwatch/commit/2a7d758123023919da3b62b50c7e2d5795c21182))
+* **status:** report measured overlay height to Music Assistant TV ([63b45fa](https://github.com/Garulf/overwatch/commit/63b45fa02e6a2fee0761c4115527c0464e4213e1))
+* **status:** show Music Assistant tracks and keep the bar visible during music ([66bb41c](https://github.com/Garulf/overwatch/commit/66bb41c6c09be8f7b9577a26b34db0314768e9fc))
+* **youtube:** opt in to shared Watch Next progress per profile ([240d0d4](https://github.com/Garulf/overwatch/commit/240d0d4c4813a6281a7f80fdff759ce700f82fdb))
+* **youtube:** show recommendations on Home and track videos played in YouTube ([#39](https://github.com/Garulf/overwatch/issues/39)) ([6c64ed9](https://github.com/Garulf/overwatch/commit/6c64ed9fb649d8306aaa82442f66fd65903da8ae))
+* **youtube:** show the app's subscription and recommendation shelves ([164c32f](https://github.com/Garulf/overwatch/commit/164c32ff60cec2e25d6ac8a68d26306538558815))
+* **youtube:** show TV app subscriptions, recommendations and shared progress ([847efcf](https://github.com/Garulf/overwatch/commit/847efcf1e1d17679d94ae8fd237e94d8e29babc8))
+
+
+### Bug Fixes
+
+* **plex:** keep Recent separate across Android users ([70a6a5f](https://github.com/Garulf/overwatch/commit/70a6a5fa2a9818d57a704b81952ebc2847c656a9))
+* **plex:** keep the account owner's history out of separate Android profiles ([d452f7b](https://github.com/Garulf/overwatch/commit/d452f7b4523ba6e9d531435cca7d475c9fe3c3bb))
+* **plex:** use the profile owner check when selecting a cache ([5d8798b](https://github.com/Garulf/overwatch/commit/5d8798b541d1075920851abf10569641a89cfb6e))
+* **profiles:** let separate Android users choose their Plex Home user ([dbc2d28](https://github.com/Garulf/overwatch/commit/dbc2d2834d4d7f7044d82f5409677cb5e308748e))
+* **youtube:** discard TV listings if access changes during a query ([ff7103d](https://github.com/Garulf/overwatch/commit/ff7103df06d8de7c85700b8196bf7fb539da4d79))
+* **youtube:** keep filters usable as TV listings change ([249fec9](https://github.com/Garulf/overwatch/commit/249fec9dd285d9e8496eabb0f13e5f0213356bc5))
+* **youtube:** retry history matching after playback starts moving ([8eb9e39](https://github.com/Garulf/overwatch/commit/8eb9e397446906a6ded4e6d65eb186935a62c51e))
+
 ## [0.27.0](https://github.com/Garulf/overwatch/compare/v0.26.0...v0.27.0) (2026-12-15)
 
 
