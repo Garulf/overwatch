@@ -1,0 +1,149 @@
+package com.garulf.overwatch.settings.ui
+
+import android.app.Application
+import android.content.Context
+import android.view.KeyEvent
+import android.view.View
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.remote.Binding
+import com.garulf.overwatch.remote.RemoteAction
+import com.garulf.overwatch.remote.RemoteButton
+import com.garulf.overwatch.remote.RemoteControls
+import com.garulf.overwatch.remote.RemoteKey
+import com.garulf.overwatch.remote.RemoteLayout
+import com.garulf.overwatch.remote.RemoteModel
+import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.ui.LauncherDisplay
+import com.garulf.overwatch.ui.theme.OverwatchTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class RemoteButtonsTest {
+    @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    private val player = LaunchableApp("org.example.player", "PlayerActivity", "Test player", true)
+    private val netflix = RemoteKey("onn", KeyEvent.KEYCODE_VIDEO_APP_1, 590)
+    private lateinit var controls: RemoteControls
+
+    private fun row(label: String) = compose.onNode(hasText(label) and hasClickAction())
+
+    private fun openEditor(layout: RemoteLayout = RemoteLayout()) {
+        val decor = compose.activity.window.decorView
+        val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
+        attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
+        controls = RemoteControls(
+            compose.activity.getSharedPreferences("remote", Context.MODE_PRIVATE),
+            MutableStateFlow(listOf(player)),
+        )
+        controls.save(layout)
+        compose.setContent {
+            OverwatchTheme {
+                LauncherDisplay(DisplaySettings()) {
+                    CompositionLocalProvider(LocalRemoteControls provides controls) {
+                        Column { RemoteButtonsRow(connected = true) {} }
+                    }
+                }
+            }
+        }
+        row("Remote buttons").performClick()
+        row("Remote model").assertIsFocused()
+    }
+
+    @Test
+    fun changingTheModelUpdatesTheDiagramAndAvailableButtons() {
+        openEditor()
+        compose.onNodeWithContentDescription("onn. Google TV").assertExists()
+        row("Free TV").assertExists()
+        row("Channel up").assertExists()
+        row("Paramount+").assertExists()
+
+        row("Remote model").performClick()
+        row("Chromecast with Google TV").performClick()
+        row("Remote model").assertIsFocused()
+        compose.onNodeWithContentDescription("Chromecast with Google TV").assertExists()
+        row("Channel up").assertDoesNotExist()
+        row("Free TV").assertDoesNotExist()
+        row("Input").assertExists()
+        row("Star").assertDoesNotExist()
+
+        row("Remote model").performClick()
+        row("Google TV Streamer").performClick()
+        row("Input").assertDoesNotExist()
+        row("Star").performScrollTo().requestFocus()
+        compose.onNodeWithContentDescription("Google TV Streamer, Star").assertExists()
+        assertEquals(RemoteModel.STREAMER, controls.layout.value.model)
+    }
+
+    @Test
+    fun learnNetflixLaunchAnAppAndRestoreTheOriginalButton() {
+        openEditor()
+        row("Netflix").performScrollTo().requestFocus()
+        compose.onNodeWithContentDescription("onn. Google TV, Netflix").assertExists()
+        row("Netflix").performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNodeWithText("Press Netflix on your remote").assertExists()
+        compose.runOnIdle { controls.listening!!.invoke(netflix) }
+        row("Launch app").performClick()
+        row(player.label).performClick()
+        compose.onNode(hasText("Netflix") and hasText(player.label)).assertIsFocused()
+        assertNull(controls.listening)
+        assertEquals(
+            Binding(RemoteModel.ONN, RemoteButton.NETFLIX, netflix, RemoteAction.OPEN_APP, player.packageName),
+            controls.layout.value.resolve(netflix),
+        )
+
+        row("Netflix").performClick()
+        row("Restore default").performScrollTo().performClick()
+        compose.onNode(hasText("Netflix") and hasText("Default")).assertIsFocused()
+        assertNull(controls.layout.value.resolve(netflix))
+    }
+
+    @Test
+    fun resetRequiresConfirmationAndKeepsTheOtherRemote() {
+        val first = Binding(RemoteModel.ONN, RemoteButton.NETFLIX, netflix, RemoteAction.QUICK)
+        val other = first.copy(model = RemoteModel.STREAMER, key = netflix.copy(descriptor = "streamer"))
+        val initial = RemoteLayout().assign(first).assign(other)
+        openEditor(initial)
+        row("Reset this remote").performScrollTo().performClick()
+        row("Cancel").performClick()
+        row("Reset this remote").assertIsFocused()
+        assertEquals(initial, controls.layout.value)
+        row("Reset this remote").performClick()
+        row("Reset").performClick()
+        row("Remote model").assertIsFocused()
+        row("Reset this remote").assertDoesNotExist()
+        assertEquals(listOf(other), controls.layout.value.bindings)
+    }
+
+    @Test
+    fun backReturnsToTheDeviceRow() {
+        openEditor()
+        row("Remote model").performKeyInput { pressKey(Key.DirectionDown) }
+        row("Custom bindings").assertIsFocused()
+        compose.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
+        row("Remote model").assertDoesNotExist()
+        row("Remote buttons").assertIsFocused()
+    }
+}

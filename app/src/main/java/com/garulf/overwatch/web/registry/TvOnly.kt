@@ -29,6 +29,7 @@ val TV_ONLY_ACTIONS: Map<String, String> = mapOf(
 )
 
 val TV_ONLY_ROWS: Map<String, String> = mapOf(
+    "device.remoteButtons" to "learns physical button presses on this TV",
     "device.remoteBattery" to "runtime permission prompt on the TV",
     "statusReceiver.connectionDetails" to "shows the receiver token",
 )

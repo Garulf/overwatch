@@ -442,9 +442,10 @@ private fun DevicePane(actions: SettingsActions) {
     SettingRow("Wi-Fi", onClick = { launch(SettingsIntents.wifi()) })
     SettingRow("Display", onClick = { launch(SettingsIntents.display()) })
     SettingRow("Sound", onClick = { launch(SettingsIntents.sound()) })
+    RemoteButtonsRow(connected) { launch(SettingsIntents.accessibility()) }
     SettingRow(
         title = "Hold Home for quick settings",
-        subtitle = if (connected) "A short press still goes Home."
+        subtitle = if (connected) "Hold Home in any app to open the sidebar."
             else "In Android Accessibility, turn on ${stringResource(R.string.home_key_service_label)} under Services.",
         value = if (connected) "Active" else "Inactive",
     ) { launch(SettingsIntents.accessibility()) }

@@ -76,6 +76,7 @@ import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.SettingsHooks
 import com.garulf.overwatch.settings.ui.LocalPairedTvs
 import com.garulf.overwatch.settings.ui.LocalPhoneAccess
+import com.garulf.overwatch.settings.ui.LocalRemoteControls
 import com.garulf.overwatch.settings.ui.PhoneAccessControls
 import com.garulf.overwatch.web.WebControl
 import com.garulf.overwatch.settings.settingsActions
@@ -231,6 +232,7 @@ class MainActivity : ComponentActivity() {
                         LocalUiSounds provides container.uiSounds,
                         LocalStatusRuntime provides container.statusRuntime,
                         LocalPhoneAccess provides phoneAccessControls,
+                        LocalRemoteControls provides container.remoteControls,
                         LocalPairedTvs provides container,
                         LocalModalTracker provides modalTracker,
                     ) {
