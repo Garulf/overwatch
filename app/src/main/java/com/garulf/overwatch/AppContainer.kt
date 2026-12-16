@@ -184,6 +184,8 @@ import com.garulf.overwatch.youtube.YouTubeListings
 import com.garulf.overwatch.youtube.canReadTvListings
 import com.garulf.overwatch.youtube.history.YouTubeHistory
 import com.garulf.overwatch.youtube.history.YouTubePlaybackMonitor
+import com.garulf.overwatch.youtube.history.YouTubeWatchNext
+import com.garulf.overwatch.youtube.history.queryYouTubeWatchNext
 import com.garulf.overwatch.youtube.queryYouTubeChannels
 import com.garulf.overwatch.youtube.queryYouTubePreviews
 import com.garulf.overwatch.youtube.youTubeListingChanges
@@ -681,6 +683,13 @@ class AppContainer(val context: Context) {
             query = context::queryYouTubePreviews,
         )
     }
+    internal val youtubeWatchNext by lazy {
+        YouTubeWatchNext(
+            context.libraryPreferences, context::canReadTvListings,
+            changes = context.youTubeListingChanges("watch_next_program"),
+            query = context::queryYouTubeWatchNext,
+        )
+    }
     internal val youtubeHistory by lazy {
         YouTubeHistory(File(context.noBackupFilesDir, "youtube-history"), applicationScope)
     }
@@ -728,12 +737,16 @@ class AppContainer(val context: Context) {
     }
 
     internal suspend fun setYouTubeHistory(profile: ProfileId, enabled: Boolean) {
-        if (!enabled) youtubePlayback.stop()
+        if (!enabled) {
+            youtubePlayback.stop()
+            youtubeWatchNext.setEnabled(profile, false)
+        }
         youtubeHistory.setEnabled(profile, enabled)
     }
 
     internal suspend fun clearYouTubeHistory(profile: ProfileId) {
         youtubePlayback.stop()
+        youtubeWatchNext.setEnabled(profile, false)
         youtubeHistory.clear(profile)
     }
 
@@ -814,6 +827,7 @@ class AppContainer(val context: Context) {
             forgetYouTubeActivity = { profile ->
                 youtubeHistory.remove(profile)
                 youtubeListings.setEnabled(profile, false)
+                youtubeWatchNext.setEnabled(profile, false)
             },
             pruneYouTube = youtubeRepository::pruneUnlisted,
             revokeYouTube = { token ->
@@ -1182,6 +1196,7 @@ class AppContainer(val context: Context) {
             history = youtubeHistory.observe(profile),
             recommendations = youtubeListings.observe(profile),
             hasPlaybackAccess = { notificationAccess.enabled.value },
+            watchNext = youtubeWatchNext.observe(profile),
         )
     }
 

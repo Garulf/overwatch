@@ -14,6 +14,7 @@ import com.garulf.overwatch.youtube.YouTubeRecommendations
 import com.garulf.overwatch.youtube.YouTubeStatus
 import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.filterVideos
+import com.garulf.overwatch.youtube.history.HistoryEntry
 import com.garulf.overwatch.youtube.history.HistoryState
 import com.garulf.overwatch.youtube.play.VideoLaunch
 import com.garulf.overwatch.youtube.play.VideoLauncher
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
@@ -108,6 +110,7 @@ class YouTubeViewModel(
     history: StateFlow<HistoryState> = MutableStateFlow(HistoryState()),
     recommendations: Flow<YouTubeRecommendations> = flowOf(YouTubeRecommendations()),
     hasPlaybackAccess: () -> Boolean = { true },
+    watchNext: Flow<List<HistoryEntry>> = flowOf(emptyList()),
 ) : ViewModel() {
     private val section = MutableStateFlow(YouTubeSection.SUBSCRIPTIONS)
     private val filter = MutableStateFlow<VideoFilter?>(null)
@@ -162,26 +165,20 @@ class YouTubeViewModel(
         return rows.map { VideoCardUi(it.withUploadChannel(byId), "") }
     }
 
+    private val appProgress = combine(history, resumes) { saved, resumed ->
+        resumed.takeIf { saved.enabled }
+    }.distinctUntilChanged().flatMapLatest { active ->
+        if (active == null) flowOf(emptyList()) else watchNext.onStart { emit(emptyList()) }
+    }
+
     private val listing = section.flatMapLatest { selected ->
         when (selected) {
             YouTubeSection.SUBSCRIPTIONS -> uploads
             YouTubeSection.RECOMMENDED -> recommendationsWithChannels
-            YouTubeSection.CONTINUE, YouTubeSection.HISTORY -> combine(history, resumes) { saved, _ ->
-                val instant = now()
-                val zoneId = zone()
-                val resume = selected == YouTubeSection.CONTINUE
-                val cards = if (!saved.enabled) emptyList() else saved.entries.mapNotNull { entry ->
-                    when {
-                        !resume -> VideoCardUi(entry.video, formatStatDate(entry.watchedAt, instant, zoneId))
-                        !entry.canResume -> null
-                        else -> VideoCardUi(
-                            entry.video,
-                            resumeLabel(entry.positionMs),
-                            entry.positionMs,
-                            (entry.positionMs.toFloat() / entry.durationMs).coerceIn(0f, 1f),
-                        )
-                    }
-                }
+            YouTubeSection.CONTINUE, YouTubeSection.HISTORY -> combine(history, appProgress) { saved, shared ->
+                val cards = if (saved.enabled) {
+                    historyCards(saved.entries, shared, selected == YouTubeSection.CONTINUE, now(), zone())
+                } else emptyList()
                 val note = when {
                     !saved.enabled -> "Turn on YouTube history for this profile to save progress on this TV."
                     !hasPlaybackAccess() -> "Allow notification access so Overwatch can track YouTube playback."
@@ -255,6 +252,32 @@ class YouTubeViewModel(
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = create() as T
     }
+}
+
+private fun historyCards(
+    local: List<HistoryEntry>,
+    shared: List<HistoryEntry>,
+    resume: Boolean,
+    now: Instant,
+    zone: ZoneId,
+): List<VideoCardUi> {
+    val entries = local.map { it to false } + shared.map { it to true }
+    // Pick the newest progress before filtering so an old resume point can't revive a finished video.
+    return entries.sortedByDescending { it.first.watchedAt }
+        .distinctBy { it.first.video.videoId }
+        .mapNotNull { (entry, fromApp) ->
+            val source = if (fromApp) "YouTube app · " else ""
+            when {
+                !resume -> VideoCardUi(entry.video, source + formatStatDate(entry.watchedAt, now, zone))
+                !entry.canResume -> null
+                else -> VideoCardUi(
+                    entry.video,
+                    source + resumeLabel(entry.positionMs),
+                    entry.positionMs,
+                    (entry.positionMs.toFloat() / entry.durationMs).coerceIn(0f, 1f),
+                )
+            }
+        }
 }
 
 private fun resumeLabel(positionMs: Long): String {

@@ -24,6 +24,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.job
@@ -101,11 +102,12 @@ class YouTubeViewModelTest {
         recommendations: suspend () -> YouTubeRecommendations = { YouTubeRecommendations() },
         hasPlaybackAccess: () -> Boolean = { true },
         shelves: Flow<YouTubeRecommendations> = flow { emit(recommendations()) },
+        watchNext: Flow<List<HistoryEntry>> = flowOf(emptyList()),
     ): YouTubeViewModel {
         val launcher = VideoLauncher({ url -> startFailure?.let { throw it }; plays += url; start }, { _, _, _ -> }, { now })
         val viewModel = YouTubeViewModel(
             profile, library, launcher, clock, { ZoneOffset.UTC }, Dispatchers.Unconfined,
-            history, shelves, hasPlaybackAccess,
+            history, shelves, hasPlaybackAccess, watchNext,
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         created += viewModel
@@ -357,6 +359,54 @@ class YouTubeViewModelTest {
         saved.value = HistoryState(enabled = true)
         assertEquals(emptyList<VideoCardUi>(), vm.state.value.cards)
         assertTrue(youtubeEmptyText(vm.state.value).orEmpty().contains("unfinished"))
+    }
+
+    @Test
+    fun newestProgressWinsBeforeFilteringFinishedVideosAndNeverOverwritesLocalHistory() = runTest {
+        val finished = HistoryEntry(today, 60_000, 60_000, now.toEpochMilli())
+        val local = HistoryEntry(older, 10_000, 60_000, yesterday.publishedAt)
+        val saved = MutableStateFlow(HistoryState(true, listOf(finished, local)))
+        val shared = MutableStateFlow(listOf(
+            finished.copy(positionMs = 15_000, watchedAt = yesterday.publishedAt),
+            local.copy(positionMs = 30_000, watchedAt = today.publishedAt),
+        ))
+        val vm = viewModel(FakeYouTube(null), history = saved, watchNext = shared)
+        vm.setSection(YouTubeSection.HISTORY)
+        assertEquals(listOf(today, older), vm.state.value.cards?.map { it.video })
+        assertEquals(listOf("Today", "YouTube app · Today"), vm.state.value.cards?.map { it.dateLabel })
+        vm.setSection(YouTubeSection.CONTINUE)
+        val card = checkNotNull(vm.state.value.cards).single()
+        assertEquals(older, card.video)
+        assertEquals("YouTube app · Resume at 0:30", card.dateLabel)
+        assertEquals(30_000L, card.resumeAtMs)
+        assertEquals(0.5f, card.progress, 0.001f)
+        shared.value = emptyList()
+        assertEquals(10_000L, vm.state.value.cards?.single()?.resumeAtMs)
+        assertEquals(listOf(finished, local), saved.value.entries)
+    }
+
+    @Test
+    fun sharedProgressOnlyObservedOnVisibleHistorySectionsWithHistoryEnabled() = runTest {
+        val saved = MutableStateFlow(HistoryState())
+        val shared = MutableStateFlow(listOf(HistoryEntry(older, 30_000, 60_000, yesterday.publishedAt)))
+        val vm = viewModel(FakeYouTube(null), history = saved, watchNext = shared)
+        vm.setSection(YouTubeSection.HISTORY)
+        assertEquals(0, shared.subscriptionCount.value)
+        saved.value = HistoryState(enabled = true)
+        assertEquals(1, shared.subscriptionCount.value)
+        assertEquals(older, vm.state.value.cards?.single()?.video)
+        vm.onPause()
+        assertEquals(0, shared.subscriptionCount.value)
+        assertTrue(vm.state.value.cards.orEmpty().isEmpty())
+        vm.onResume()
+        assertEquals(1, shared.subscriptionCount.value)
+        vm.setSection(YouTubeSection.SUBSCRIPTIONS)
+        assertEquals(0, shared.subscriptionCount.value)
+        vm.setSection(YouTubeSection.CONTINUE)
+        assertEquals(1, shared.subscriptionCount.value)
+        saved.value = HistoryState()
+        assertEquals(0, shared.subscriptionCount.value)
+        assertTrue(vm.state.value.cards.orEmpty().isEmpty())
     }
 
     @Test
