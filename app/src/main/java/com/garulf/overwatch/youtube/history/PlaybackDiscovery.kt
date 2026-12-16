@@ -6,9 +6,29 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 
+private const val SAMPLE_INTERVAL_MS = 2_000L
+private const val MAX_STARTUP_SAMPLES = 5
+
 internal fun ObservedSession.sameItem(other: ObservedSession): Boolean =
     token == other.token && sample.videoId == other.sample.videoId && sample.title == other.sample.title &&
         sample.artist == other.sample.artist && sample.durationMs == other.sample.durationMs && sample.ad == other.sample.ad
+
+private fun ObservedSession.playingPosition(current: () -> ObservedSession?): Long? {
+    val next = current() ?: return null
+    if (!sameItem(next) || !next.sample.playing) return null
+    return next.sample.positionMs.takeIf { it in 0..sample.durationMs }
+}
+
+private suspend fun ObservedSession.awaitProgress(current: () -> ObservedSession?): Long? {
+    var previous = sample.positionMs
+    repeat(MAX_STARTUP_SAMPLES) {
+        delay(SAMPLE_INTERVAL_MS)
+        val position = playingPosition(current) ?: return null
+        if (position - previous in 1..(SAMPLE_INTERVAL_MS * 4 + 2_000L)) return position
+        previous = position
+    }
+    return null
+}
 
 internal suspend fun discoverVideo(
     first: ObservedSession,
@@ -23,28 +43,32 @@ internal suspend fun discoverVideo(
         sample.title.length > 1_024 || sample.artist.orEmpty().length > 512
     ) return null
     if (sample.videoId != null) return resolvePlayback(sample, emptyList())
-    val candidates = try {
+    suspend fun readCandidates() = try {
         local()
     } catch (_: IOException) {
-        emptyList()
+        emptyList<YouTubeVideo>()
     }
+
+    val initial = readCandidates()
+    currentCoroutineContext().ensureActive()
+    resolvePlayback(sample, initial)?.let { return it }
+
+    // The player may still be starting while YouTube publishes its listings.
+    val advanced = first.awaitProgress(current) ?: return null
+    val candidates = initial + readCandidates()
+    currentCoroutineContext().ensureActive()
+    if ((first.playingPosition(current) ?: return null) < advanced) return null
     resolvePlayback(sample, candidates)?.let { return it }
     val channel = sample.artist.playbackLabel()
     if (!lookupEnabled || channel.isEmpty()) return null
 
-    // Don't send a search for a static player, an ad or a video skipped during startup.
-    delay(2_000)
-    val next = current() ?: return null
-    if (!first.sameItem(next) || !next.sample.playing || next.sample.positionMs <= sample.positionMs ||
-        next.sample.positionMs > sample.durationMs
-    ) return null
     val found = try {
         lookup(sample.title.playbackLabel(), channel)
     } catch (_: IOException) {
         return null
     }
     currentCoroutineContext().ensureActive()
-    if (current()?.let(first::sameItem) != true) return null
+    if ((first.playingPosition(current) ?: return null) < advanced) return null
     val verified = found.filter {
         it.channelTitle.playbackLabel().equals(channel, ignoreCase = true) &&
             it.durationMs?.let(sample::agreesWithDuration) == true

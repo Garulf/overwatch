@@ -45,8 +45,106 @@ class PlaybackDiscoveryTest {
     fun missingLocalDataNeverOverridesOptOutOrMissingChannel() = runTest {
         assertNull(discover(enabled = false))
         assertNull(discover(enabled = false, local = { throw IOException() }))
-        assertNull(discover(first.copy(sample = playing.copy(artist = " "))))
-        assertEquals(0L, testScheduler.currentTime)
+        val unnamed = first.copy(sample = playing.copy(artist = " "))
+        assertNull(discover(unnamed, current = { moving.copy(sample = moving.sample.copy(artist = " ")) }))
+    }
+
+    @Test
+    fun lateLocalMatchNeedsNoLookupOrSignIn() = runTest {
+        for (enabled in listOf(false, true)) {
+            var reads = 0
+            val result = discover(enabled = enabled, local = {
+                if (++reads == 1) emptyList() else listOf(video)
+            })
+            assertEquals(video, result)
+            assertEquals(2, reads)
+        }
+    }
+
+    @Test
+    fun slowStartAndPositionResetWaitForRealProgressBeforeSearchingOnce() = runTest {
+        var reads = 0
+        var searches = 0
+        val result = discover(
+            current = {
+                when (testScheduler.currentTime) {
+                    2_000L -> first
+                    4_000L -> first.copy(sample = playing.copy(positionMs = 0))
+                    else -> moving
+                }
+            },
+            local = {
+                reads++
+                emptyList()
+            },
+        ) { _, _ ->
+            searches++
+            assertEquals(6_000L, testScheduler.currentTime)
+            listOf(video)
+        }
+        assertEquals(video, result)
+        assertEquals(2, reads)
+        assertEquals(1, searches)
+    }
+
+    @Test
+    fun staticPlayerOrSingleSeekNeverTriggersAnotherReadOrLookup() = runTest {
+        for (stationary in listOf(first, first.copy(sample = playing.copy(positionMs = 55_000)))) {
+            val start = testScheduler.currentTime
+            var reads = 0
+            val result = discover(current = { stationary }, local = {
+                reads++
+                emptyList()
+            })
+            assertNull(result)
+            assertEquals(1, reads)
+            assertEquals(10_000L, testScheduler.currentTime - start)
+        }
+    }
+
+    @Test
+    fun lossOfAccessOrSessionChangeDuringTheSecondReadDiscardsTheMatch() = runTest {
+        for (changed in listOf(null, moving.copy(token = "other"), moving.copy(sample = moving.sample.copy(ad = true)))) {
+            var visible: ObservedSession? = moving
+            var reads = 0
+            val result = discover(current = { visible }, local = {
+                if (++reads == 1) emptyList() else {
+                    visible = changed
+                    listOf(video)
+                }
+            })
+            assertNull(result)
+            assertEquals(2, reads)
+        }
+    }
+
+    @Test
+    fun aLaterCatalogueCannotEraseAnEarlierAmbiguity() = runTest {
+        val duplicate = video.copy(videoId = "12345678901")
+        var reads = 0
+        val result = discover(enabled = false, local = {
+            if (++reads == 1) listOf(video, duplicate) else listOf(video)
+        })
+        assertNull(result)
+        assertEquals(2, reads)
+    }
+
+    @Test
+    fun cancellationDuringTheLateReadDiscardsTheResult() = runTest {
+        var reads = 0
+        var result: YouTubeVideo? = null
+        val job = launch {
+            result = discover(local = {
+                if (++reads == 1) emptyList() else {
+                    cancel()
+                    listOf(video)
+                }
+            })
+        }
+        job.join()
+        assertTrue(job.isCancelled)
+        assertNull(result)
+        assertEquals(2, reads)
     }
 
     @Test
@@ -89,13 +187,13 @@ class PlaybackDiscoveryTest {
         var reads = 0
         val result = discover(current = { moving.also { reads++ } }) { title, channel ->
             assertEquals(2_000L, testScheduler.currentTime)
-            assertEquals(1, reads)
+            assertEquals(2, reads)
             assertEquals("A video", title)
             assertEquals("The Channel", channel)
             listOf(video.copy(channelTitle = "THE CHANNEL", durationMs = 59_000))
         }
         assertEquals(video, result)
-        assertEquals(2, reads)
+        assertEquals(3, reads)
     }
 
     @Test
