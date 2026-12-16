@@ -19,20 +19,21 @@ data class PlexAccount(
     val secrets: PlexSecrets,
     val links: Map<String, PlexUserLink> = emptyMap(),
     val profileTokens: Map<String, PlexProfileTokens> = emptyMap(),
+    val managedSecondary: Boolean = false,
 ) {
     private fun storedTokens(profile: ProfileId): PlexProfileTokens? {
         val link = links[profile.value] ?: return null
         return profileTokens[profile.value]?.takeIf { it.userUuid == link.uuid }
     }
 
-    fun isLinked(profile: ProfileId): Boolean = profile.value in links || profile.isOwner
+    fun isLinked(profile: ProfileId): Boolean = profile.value in links || (profile.isOwner && !managedSecondary)
 
     fun userTokenFor(profile: ProfileId): String? =
         if (links[profile.value]?.admin == false) storedTokens(profile)?.userToken else null
 
     fun tokenFor(profile: ProfileId): String? {
-        val link = links[profile.value] ?: return if (profile.isOwner) secrets.serverToken else null
-        return if (link.admin) secrets.serverToken else storedTokens(profile)?.serverToken
+        if (!isLinked(profile)) return null
+        return if (links[profile.value]?.admin == false) storedTokens(profile)?.serverToken else secrets.serverToken
     }
 
     fun usesProfileToken(profile: ProfileId): Boolean =
