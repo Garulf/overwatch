@@ -7,14 +7,17 @@ import android.view.KeyEvent
 import android.widget.Toast
 import com.garulf.overwatch.AppContainer
 import com.garulf.overwatch.home.APP_NOT_INSTALLED_MESSAGE
+import com.garulf.overwatch.quick.OWNER_ONLY_MESSAGE
 import com.garulf.overwatch.quick.SETTINGS_UNAVAILABLE_MESSAGE
 import com.garulf.overwatch.quick.SettingsIntents
 import com.garulf.overwatch.quick.launchSettings
+import com.garulf.overwatch.quick.ownerLocked
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.shell.ShellEvent
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 internal fun RemoteAction.shellEvent(): ShellEvent? = when (this) {
@@ -58,7 +61,12 @@ internal fun AppContainer.runDeviceAction(binding: Binding) {
                 if (!opened) message(APP_NOT_INSTALLED_MESSAGE)
             }
         }
-        RemoteAction.ANDROID_SETTINGS -> if (!context.launchSettings(SettingsIntents.all())) message(SETTINGS_UNAVAILABLE_MESSAGE)
+        RemoteAction.ANDROID_SETTINGS -> appScope.launch {
+            val profiles = settingsStore.profiles.first()
+            val active = profileSession.active.value
+            if (active == null || ownerLocked(active, profiles)) message(OWNER_ONLY_MESSAGE)
+            else if (!context.launchSettings(SettingsIntents.all())) message(SETTINGS_UNAVAILABLE_MESSAGE)
+        }
         RemoteAction.NONE -> Unit
         else -> if (!context.sendAudioCommand(binding.action)) message("Audio control unavailable")
     }

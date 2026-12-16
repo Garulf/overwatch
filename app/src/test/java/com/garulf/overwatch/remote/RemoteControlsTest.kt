@@ -169,9 +169,9 @@ class RemoteControlsTest {
         controls.systemActions.value = setOf(requireNotNull(RemoteAction.RIGHT.globalAction))
         val handler = requireNotNull(press())
         handler(KeyEvent(ACTION_DOWN, guide.code))
-        assertTrue(actions.isEmpty())
+        handler(KeyEvent(100, 500, ACTION_DOWN, guide.code, 1))
         handler(KeyEvent(ACTION_UP, guide.code))
-        assertEquals(listOf(right), actions)
+        assertEquals(listOf(right, right), actions)
     }
 
     @Test fun otherAppsCanUseShortcutsWithoutSystemNavigationAndBackCanPauseThem() {

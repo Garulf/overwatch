@@ -9,10 +9,10 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 private const val LAYOUT_KEY = "layout"
-internal const val PAUSE_HOLD_MS = 3_000L
+private const val PAUSE_HOLD_MS = 3_000L
 internal const val PAUSED_MESSAGE = "Remote bindings paused. Turn them back on in Settings > Device > Remote buttons."
 
-class RemoteControls internal constructor(
+internal class RemoteControls(
     private val preferences: SharedPreferences,
     internal val apps: StateFlow<List<LaunchableApp>?>,
 ) {
@@ -53,7 +53,7 @@ class RemoteControls internal constructor(
         val binding = current.value.resolve(key) ?: return null
         val target = binding.action.globalAction
         if (target != null && target !in systemActions.value) return null
-        return onRelease {
+        return binding.trigger {
             if (!pauseOnBack(it, onPauseBindings) && launcher == null && current.value.resolve(key) == binding) run(binding)
         }
     }
@@ -88,6 +88,16 @@ internal fun onRelease(action: KeyHandler): KeyHandler = { event ->
     if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) action(event)
 }
 
+private fun Binding.trigger(run: KeyHandler): KeyHandler {
+    if (key.code == KeyEvent.KEYCODE_HOME || key.code == KeyEvent.KEYCODE_BACK) return onRelease(run)
+    return when (action) {
+        RemoteAction.VOLUME_UP, RemoteAction.VOLUME_DOWN,
+        RemoteAction.UP, RemoteAction.DOWN, RemoteAction.LEFT, RemoteAction.RIGHT ->
+            { event -> if (event.action == KeyEvent.ACTION_DOWN) run(event) }
+        else -> onRelease(run)
+    }
+}
+
 internal class LauncherRemote(
     private val controls: RemoteControls,
     private val allowed: () -> Boolean,
@@ -113,7 +123,7 @@ internal class LauncherRemote(
         }
         val target = binding.action.keyCode
         if (target == null || key.code == KeyEvent.KEYCODE_HOME) {
-            return onRelease { if (active()) tap(binding, it) }
+            return binding.trigger { if (active()) tap(binding, it) }
         }
         return { event ->
             if (active()) sendKey(event.withCode(target))

@@ -295,7 +295,7 @@ class AppContainer(val context: Context) {
     )
     val launcherRequests = com.garulf.overwatch.quick.LauncherRequests()
     val homeKeyConnected = MutableStateFlow(false)
-    val remoteControls by lazy {
+    internal val remoteControls by lazy {
         com.garulf.overwatch.remote.RemoteControls(
             context.getSharedPreferences("remote_buttons", Context.MODE_PRIVATE), appRepository.apps,
         )
