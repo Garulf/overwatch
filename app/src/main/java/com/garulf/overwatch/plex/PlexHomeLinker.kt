@@ -19,6 +19,8 @@ sealed interface LinkResult {
     data object Unreachable : LinkResult
 }
 
+internal fun PlexHomeUser.requiresPin(managedSecondary: Boolean) = protected && (!admin || managedSecondary)
+
 class PlexHomeLinker(
     private val account: Flow<PlexAccount?>,
     private val tv: PlexTvApi,
@@ -38,16 +40,22 @@ class PlexHomeLinker(
 
     suspend fun link(profile: ProfileId, user: PlexHomeUser, pin: String?): LinkResult {
         val current = account.first() ?: return LinkResult.NotSignedIn
-        val tokens = if (user.admin) null else {
-            try {
+        val tokens = try {
+            if (user.admin) {
+                if (user.requiresPin(current.managedSecondary)) {
+                    if (pin.isNullOrBlank()) return LinkResult.WrongPin
+                    tv.switchUser(current.secrets.accountToken, user.uuid, pin)
+                }
+                null
+            } else {
                 tokensFor(current, user, pin)
-            } catch (e: PlexPinRejectedException) {
-                return LinkResult.WrongPin
-            } catch (e: PlexUnauthorizedException) {
-                return LinkResult.NotSignedIn
-            } catch (e: IOException) {
-                return LinkResult.Unreachable
             }
+        } catch (e: PlexPinRejectedException) {
+            return LinkResult.WrongPin
+        } catch (e: PlexUnauthorizedException) {
+            return LinkResult.NotSignedIn
+        } catch (e: IOException) {
+            return LinkResult.Unreachable
         }
         saveTokens(profile, tokens)
         saveLink(profile, PlexUserLink(user.id, user.uuid, user.title, user.admin))

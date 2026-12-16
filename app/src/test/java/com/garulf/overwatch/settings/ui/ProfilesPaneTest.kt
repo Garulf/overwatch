@@ -131,6 +131,8 @@ class ProfilesPaneTest {
         waitForText("Delete separate app data")
         assertEquals(setOf(person.id), ids.value)
         assertEquals(0, count("Remove Test Person"))
+        assertEquals(0, count("Plex user"))
+        compose.onNodeWithText("Switch to Test Person and choose Settings > Profiles > Plex user.").assertExists()
         compose.onNodeWithText("Delete separate app data").performClick()
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
@@ -139,15 +141,52 @@ class ProfilesPaneTest {
         compose.onNodeWithText("Delete data").performClick()
         waitForText("Separate app sign-ins")
         assertTrue(ids.value.isEmpty())
+        compose.onNodeWithText("Plex user").assertExists()
     }
 
     @Test
-    fun managedSecondaryOffersOnlyReturnToPicker() {
+    fun lockedManagedSecondaryOffersOnlyReturnToPicker() {
         var returned = false
-        render(actions().copy(returnToPicker = { returned = true }))
+        render(actions().copy(managedSecondary = true, returnToPicker = { returned = true }), unlocked = false)
         assertEquals(0, count("Add a person"))
+        assertEquals(0, count("Plex user"))
         compose.onNodeWithText("Switch person").performClick()
         assertTrue(returned)
+    }
+
+    @Test
+    fun managedSecondaryCanLinkAndUnlinkItsOwnPlexUserWithoutManagingProfiles() {
+        plexUsers = HomeUsersResult.Ok(listOf(PlexHomeUser(1002, "test-uuid-2", "Test Viewer")))
+        var unlinked: ProfileId? = null
+        render(actions().copy(managedSecondary = true, returnToPicker = {}, unlinkPlex = { unlinked = it }))
+        compose.onNodeWithText("Switch person").assertExists()
+        compose.onNodeWithText("Add a person").assertDoesNotExist()
+        compose.onNodeWithText("Show the picker").assertDoesNotExist()
+        compose.onNodeWithText("Plex user").performClick()
+        waitForText("Test Viewer")
+        compose.onNodeWithText("Use the account owner").assertDoesNotExist()
+        compose.onNodeWithText("Test Viewer").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(Triple("owner", 1002L, null)), linked)
+        compose.onNodeWithText("Plex user").performClick()
+        waitForText("Don't use Plex")
+        compose.onNodeWithText("Don't use Plex").performClick()
+        assertEquals(OWNER_SEED.id, unlinked)
+    }
+
+    @Test
+    fun managedSecondaryAsksForProtectedPlexAdminPin() {
+        val admin = PlexHomeUser(1001, "test-uuid-1", "Test Owner", admin = true, protected = true)
+        plexUsers = HomeUsersResult.Ok(listOf(admin))
+        render(actions().copy(managedSecondary = true, returnToPicker = {}))
+        compose.onNodeWithText("Plex user").performClick()
+        waitForText("Test Owner")
+        compose.onNodeWithText("Test Owner").performClick()
+        waitForText("Enter Test Owner's Plex PIN")
+        assertTrue(linked.isEmpty())
+        enter(1, 2, 3, 4)
+        compose.waitUntil(5_000) { linked.isNotEmpty() }
+        assertEquals(listOf(Triple("owner", 1001L, "1234")), linked)
     }
 
     @Test
