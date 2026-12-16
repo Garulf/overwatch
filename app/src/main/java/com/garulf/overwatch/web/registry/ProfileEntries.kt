@@ -122,7 +122,7 @@ private val plexUsers: ProfileBody = { ctx, _ ->
                             put("id", user.uuid)
                             put("title", user.title)
                             put("admin", user.admin)
-                            put("protected", user.protected && !user.admin)
+                            put("protected", ctx.actions.profiles.requiresPlexPin(user))
                         },
                     )
                 }
@@ -140,7 +140,7 @@ private val linkPlex = profileAction { ctx, profile, args ->
         users == HomeUsersResult.NotSignedIn -> ActionResult.Invalid(NO_PLEX_SIGN_IN)
         users == HomeUsersResult.Unreachable -> ActionResult.Invalid(PLEX_UNREACHABLE)
         user == null -> ActionResult.Invalid("That Plex user is not on this account.")
-        user.protected && !user.admin && args.text("pin").isNullOrBlank() -> ActionResult.Invalid("Enter ${user.title}'s Plex PIN.")
+        ctx.actions.profiles.requiresPlexPin(user) && args.text("pin").isNullOrBlank() -> ActionResult.Invalid("Enter ${user.title}'s Plex PIN.")
         else -> when (ctx.actions.profiles.linkPlex(profile.id, user, args.text("pin"))) {
             LinkResult.Linked -> ActionResult.Ok()
             LinkResult.WrongPin -> ActionResult.Invalid("Plex didn't accept that PIN.")
@@ -167,6 +167,7 @@ private fun profileListEntry() = SettingEntry(
     covers = setOf(
         "settings.profiles", "profiles.profiles", "profiles.add", "profiles.rename", "profiles.setAvatar", "profiles.setAccent",
         "profiles.setPin", "profiles.removePin", "profiles.remove", "profiles.plexUsers", "profiles.linkPlex", "profiles.unlinkPlex",
+        "profiles.managedSecondary",
     ),
     read = { ctx ->
         combine(ctx.actions.profiles.profiles, ctx.activeProfile) { people, active ->

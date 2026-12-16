@@ -193,6 +193,12 @@ The profile admin is separate from the optional Sleep admin. Enrollment leaves t
 3. Sign into apps inside the new user. Existing launcher preferences and credentials stay with the original Android user. Some apps may need installing again.
 4. Select the avatar or **Settings > Profiles > Switch person** to open the picker in your current session. Back or selecting yourself closes it. Android switches only after you choose someone else and enter their PIN if required. To add a person, use the main user’s picker.
 
+### Plex in a separate Android user
+
+Switch to that person in Overwatch. Connect Plex in **Settings > Integrations > Plex** if needed, then open **Settings > Profiles > Plex user** and choose their Plex Home user. Enter their Plex PIN if prompted. Choose the same user in the Plex app when you play a movie or show.
+
+Overwatch keeps Plex titles off that person’s Recent shelf until you choose a Plex user. Select **Don't use Plex** to remove the link. Choosing the same Plex Home user for two people gives them the same Continue Watching list.
+
 ### Remove management
 
 **Delete separate app data** permanently removes that person's Android user and its local files. Export anything needed from that user first. Once no separate users remain, choose **Settings > Profiles > Stop managing this TV** from the owner profile before uninstalling Overwatch. Re-enrollment requires an account-free TV.

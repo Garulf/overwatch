@@ -250,6 +250,7 @@ internal fun AppContainer.profilesActions(profile: ProfileId, hooks: SettingsHoo
             },
         ) else null,
         returnToPicker = hooks.returnToPicker,
+        managedSecondary = users.secondary,
         profiles = store.profiles,
         active = profile,
         add = repository::add,

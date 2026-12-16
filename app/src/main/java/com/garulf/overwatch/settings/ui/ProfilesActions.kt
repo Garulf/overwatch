@@ -3,6 +3,7 @@ package com.garulf.overwatch.settings.ui
 import com.garulf.overwatch.plex.HomeUsersResult
 import com.garulf.overwatch.plex.LinkResult
 import com.garulf.overwatch.plex.PlexHomeUser
+import com.garulf.overwatch.plex.requiresPin
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.AvatarArt
 import com.garulf.overwatch.profile.OWNER_SEED
@@ -33,7 +34,10 @@ data class ProfilesActions(
     val openAddOnStart: Boolean = false,
     val androidUsers: AndroidProfileActions? = null,
     val returnToPicker: (() -> Unit)? = null,
+    val managedSecondary: Boolean = false,
 ) {
+    fun requiresPlexPin(user: PlexHomeUser) = user.requiresPin(managedSecondary)
+
     companion object {
         val Unavailable = ProfilesActions(
             profiles = flowOf(listOf(OWNER_SEED)),

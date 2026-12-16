@@ -45,6 +45,19 @@ class PlexAccountTest {
     }
 
     @Test
+    fun separateAndroidUserNeedsAnExplicitPlexUserEvenForItsLocalOwner() {
+        val separate = account.copy(managedSecondary = true)
+        assertFalse(separate.isLinked(OWNER_PROFILE))
+        assertNull(separate.tokenFor(OWNER_PROFILE))
+        val linked = separate.copy(links = mapOf(OWNER_PROFILE.value to kidLink))
+        assertNull(linked.tokenFor(OWNER_PROFILE))
+        val granted = linked.copy(profileTokens = mapOf(OWNER_PROFILE.value to kidTokens))
+        assertEquals(kidTokens.serverToken, granted.tokenFor(OWNER_PROFILE))
+        val admin = separate.copy(links = mapOf(OWNER_PROFILE.value to adminLink))
+        assertEquals("test-server-token", admin.tokenFor(OWNER_PROFILE))
+    }
+
+    @Test
     fun otherWithoutLinkHasNoPlex() {
         assertNull(account.tokenFor(kid))
         assertFalse(account.usesProfileToken(kid))

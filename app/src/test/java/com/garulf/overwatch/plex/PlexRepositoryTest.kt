@@ -723,6 +723,79 @@ class PlexRepositoryTest {
 
     private suspend fun Harness.kidRows() = repository.continueWatching(kid).first().map { it.ratingKey }
 
+    private fun managedAccount() = signedIn().copy(managedSecondary = true)
+
+    private fun managedViewer() = managedAccount().copy(
+        links = mapOf(profile.value to kidLink),
+        profileTokens = mapOf(profile.value to kidTokens),
+    )
+
+    @Test
+    fun managedLocalOwnerCannotSeeOrRefreshTheAccountOwnersCachedMovie() = runTest {
+        val h = harness(managedAccount(), cache = seededCache())
+        assertEquals(PlexStatus.NotLinked, h.repository.status(profile).first())
+        assertTrue(h.repository.continueWatching(profile).first().isEmpty())
+        assertNull(h.repository.item("7", profile).first())
+        h.repository.refreshContinue(profile, maxAgeMs = 0)
+        h.repository.refreshLibraries(profile)
+        assertTrue(h.env.tokensUsed.isEmpty())
+
+        h.account.value = managedViewer()
+        runCurrent()
+        assertEquals(listOf("1"), h.repository.continueWatching(profile).first().map { it.ratingKey })
+        assertEquals(listOf("test-server-token-2"), h.env.tokensUsed)
+
+        h.account.value = managedAccount()
+        runCurrent()
+        assertTrue(h.repository.continueWatching(profile).first().isEmpty())
+        assertEquals(1, h.env.continueCalls)
+    }
+
+    @Test
+    fun managedViewerIgnoresLegacyOwnerRowsButKeepsItsOwnOfflineHistory() = runTest {
+        val cache = seededCache()
+        val h = harness(managedViewer(), cache)
+        assertTrue(h.repository.continueWatching(profile).first().isEmpty())
+        h.repository.refreshContinue(profile)
+        assertEquals(listOf("test-server-token-2"), h.env.tokensUsed)
+        val offline = harness(managedViewer(), cache, Env())
+        assertEquals(listOf("1"), offline.repository.continueWatching(profile).first().map { it.ratingKey })
+        offline.repository.refreshContinue(profile)
+        assertTrue(offline.env.tokensUsed.isEmpty())
+        val differentViewer = managedAccount().copy(
+            links = mapOf(profile.value to otherLink),
+            profileTokens = mapOf(profile.value to otherTokens),
+        )
+        assertTrue(harness(differentViewer, cache).repository.continueWatching(profile).first().isEmpty())
+    }
+
+    @Test
+    fun lateRelatedRowsStayWithTheManagedViewerThatRequestedThem() = runTest {
+        val h = harness(managedViewer())
+        h.env.relatedDelayMs = 100
+        h.env.related = mapOf("7" to listOf(PlexHub("movie.similar", "Similar", null, listOf(plexItem("8")))))
+        val pending = launch { h.repository.related("7", profile) }
+        runCurrent()
+        assertEquals(1, h.env.relatedCalls)
+        h.account.value = managedAccount().copy(
+            links = mapOf(profile.value to otherLink),
+            profileTokens = mapOf(profile.value to otherTokens),
+        )
+        pending.join()
+        h.env.related = emptyMap()
+        assertTrue(h.repository.related("7", profile).isEmpty())
+        assertEquals(2, h.env.relatedCalls)
+    }
+
+    @Test
+    fun unlinkedProfileCannotReadOldRowsEvenBeforeAnyLinkChange() = runTest {
+        val h = harness(signedIn(), cache = seededCache())
+        assertTrue(h.kidRows().isEmpty())
+        assertNull(h.repository.library(PlexKind.MOVIE, kid).first())
+        assertNull(h.repository.item("1", kid).first())
+        assertEquals(listOf("7"), h.repository.continueWatching(profile).first().map { it.ratingKey })
+    }
+
     @Test
     fun relinkingClearsTheProfilesCachedRows() = runTest {
         val env = Env().apply { reachable += lan; failure = IOException("down") }

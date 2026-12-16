@@ -548,6 +548,7 @@ class AppContainer(val context: Context) {
                     server, secrets,
                     links = profiles.mapNotNull { p -> p.plexUser?.let { p.id.value to it } }.toMap(),
                     profileTokens = tokens,
+                    managedSecondary = managedUsers.secondary,
                 )
             } else null
         }

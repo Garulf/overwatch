@@ -116,6 +116,22 @@ class ProfileEntriesTest {
     }
 
     @Test
+    fun managedPhoneSettingsRequestTheProtectedPlexAdminsPin() = runBlocking {
+        val admin = PlexHomeUser(1, "u1", "Admin", admin = true, protected = true)
+        val managed = profiles.copy(
+            managedSecondary = true,
+            plexUsers = { HomeUsersResult.Ok(listOf(admin)) },
+            linkPlex = { _, _, _ -> error("Must prompt for the PIN first") },
+        )
+        val ctx = EntryContext(OWNER_PROFILE, actions.copy(profiles = managed), settings, null, "phone", flowOf(OWNER_PROFILE))
+        val handlers = entry("profiles.list").actions
+        val response = handlers.getValue("plexUsers")(ctx, buildJsonObject {}) as ActionResult.Ok
+        assertEquals("true", response.result.jsonArray.single().jsonObject.getValue("protected").jsonPrimitive.content)
+        val args = buildJsonObject { put("id", OWNER_PROFILE.value); put("userId", admin.uuid) }
+        assertEquals(ActionResult.Invalid("Enter Admin's Plex PIN."), handlers.getValue("linkPlex")(ctx, args))
+    }
+
+    @Test
     fun activeComesFromTheFlow() = runBlocking {
         val ctx = EntryContext(OWNER_PROFILE, actions, settings, null, "phone", flowOf(kid.id))
         val rows = entry("profiles.list").read(ctx).first().jsonArray.map { it.jsonObject }

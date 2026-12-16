@@ -1,5 +1,6 @@
 package com.garulf.overwatch.plex
 
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.PlexUserLink
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.PlexSecrets
@@ -72,6 +73,23 @@ class PlexHomeLinkerTest {
         assertEquals(listOf<Pair<ProfileId, PlexProfileTokens?>>(person to null), saved.tokens)
         assertEquals(listOf<Pair<ProfileId, PlexUserLink?>>(person to PlexUserLink(1001, "test-uuid-1", "Test Owner", true)), saved.links)
         assertTrue(tv.switches.isEmpty())
+    }
+
+    @Test
+    fun separateAndroidUserMustVerifyAProtectedAdminBeforeLinking() = runTest {
+        val home = linker(account.copy(managedSecondary = true))
+        val protectedAdmin = admin.copy(protected = true)
+        assertEquals(LinkResult.WrongPin, home.link(OWNER_PROFILE, protectedAdmin, null))
+        assertTrue(tv.switches.isEmpty())
+        tv.failure = PlexPinRejectedException()
+        assertEquals(LinkResult.WrongPin, home.link(OWNER_PROFILE, protectedAdmin, "0000"))
+        assertTrue(saved.links.isEmpty())
+        assertTrue(saved.tokens.isEmpty())
+        tv.failure = null
+        assertEquals(LinkResult.Linked, home.link(OWNER_PROFILE, protectedAdmin, "1234"))
+        assertEquals(Triple("test-account-token", admin.uuid, "1234"), tv.switches.last())
+        assertEquals(admin.uuid, saved.links.single().second?.uuid)
+        assertNull(saved.tokens.single().second)
     }
 
     @Test

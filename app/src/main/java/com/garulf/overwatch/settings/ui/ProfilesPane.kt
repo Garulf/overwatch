@@ -68,6 +68,12 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
             subtitle = "Choose a profile. Your apps will stay signed in.",
             onClick = returnToPicker,
         )
+        if (unlocked) {
+            val profiles by actions.profiles.collectAsState(emptyList())
+            profiles.firstOrNull { it.id == actions.active }?.let { profile ->
+                key(profile.id) { PlexUserRow(profile, actions) }
+            }
+        }
         return
     }
     val profiles by actions.profiles.collectAsState(listOf(OWNER_SEED))
@@ -182,11 +188,9 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
     var notice by remember { mutableStateOf<String?>(null) }
     var confirmRemovePin by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
-    var plexOpen by remember { mutableStateOf(false) }
     val firstPin = remember { StringBuilder() }
     val nameRefocus = rememberRefocus()
     val pinRefocus = rememberRefocus()
-    val plexRefocus = rememberRefocus()
 
     val closeName = {
         renaming = false
@@ -322,34 +326,21 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
     }
     notice?.let { InfoRow(it) }
     if (unlocked) {
-        SettingRow(
-            title = "Plex user",
-            value = plexUserValue(profile),
-            modifier = Modifier.focusRequester(plexRefocus.requester),
-            onClick = { plexOpen = !plexOpen },
-        )
-        if (plexOpen) {
-            PlexUserPanel(
-                profile = profile,
-                actions = actions,
-                onClose = {
-                    plexOpen = false
-                    plexRefocus.pending = true
-                },
-            )
-        }
-    }
-    if (unlocked && !profile.id.isOwner) {
         val users = actions.androidUsers
         val linked = users?.linked?.collectAsState()?.value?.contains(profile.id) == true
-        if (users != null) {
+        if (linked) {
+            InfoRow("Switch to ${profile.name} and choose Settings > Profiles > Plex user.")
+        } else {
+            PlexUserRow(profile, actions)
+        }
+        if (!profile.id.isOwner && users != null) {
             if (actions.active.isOwner) {
                 AndroidProfileRow(profile, users, linked)
             } else {
                 InfoRow("Switch to the owner profile to manage separate sign-ins.")
             }
         }
-        if (!linked) SettingRow(title = "Remove ${profile.name}", onClick = { confirmRemove = true })
+        if (!profile.id.isOwner && !linked) SettingRow(title = "Remove ${profile.name}", onClick = { confirmRemove = true })
     }
     if (confirmRemovePin) {
         ConfirmDialog(
@@ -386,6 +377,24 @@ private fun pinTitle(step: PinStep) = when (step) {
     is PinStep.Current -> "Enter your current PIN"
     PinStep.Choose -> "Choose a 4-digit PIN"
     PinStep.Confirm -> "Enter it again"
+}
+
+@Composable
+private fun PlexUserRow(profile: Profile, actions: ProfilesActions) {
+    var open by remember { mutableStateOf(false) }
+    val refocus = rememberRefocus()
+    SettingRow(
+        title = "Plex user",
+        value = plexUserValue(profile),
+        modifier = Modifier.focusRequester(refocus.requester),
+        onClick = { open = !open },
+    )
+    if (open) {
+        PlexUserPanel(profile, actions) {
+            open = false
+            refocus.pending = true
+        }
+    }
 }
 
 private sealed interface PlexPanelState {
@@ -454,7 +463,7 @@ private fun PlexUserPanel(profile: Profile, actions: ProfilesActions, onClose: (
                 SettingRow(
                     title = user.title,
                     onClick = {
-                        if (user.protected && !user.admin) {
+                        if (actions.requiresPlexPin(user)) {
                             pinMessage = null
                             askingPinFor = user
                         } else {
@@ -467,7 +476,7 @@ private fun PlexUserPanel(profile: Profile, actions: ProfilesActions, onClose: (
     }
     if (state != PlexPanelState.Loading) {
         SettingRow(
-            title = if (profile.id.isOwner) "Use the account owner" else "Don't use Plex",
+            title = if (profile.id.isOwner && !actions.managedSecondary) "Use the account owner" else "Don't use Plex",
             onClick = {
                 actions.unlinkPlex(profile.id)
                 onClose()

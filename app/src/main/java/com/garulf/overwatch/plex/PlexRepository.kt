@@ -5,6 +5,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.util.Log
 import com.garulf.overwatch.profile.PlexUserLink
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.settings.PlexSecrets
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -83,6 +84,11 @@ interface PlexLibrary {
 }
 
 private class Fetched<T>(val value: T)
+private class ProfileFetch<T>(val cacheId: String, val value: T)
+
+// A separate Android user's local "owner" cache may contain the Plex admin's history from older versions.
+private fun PlexAccount.cacheIdFor(profile: ProfileId, link: PlexUserLink? = links[profile.value]): String =
+    if (managedSecondary && profile.isOwner && link != null) "${profile.value}:plex:${link.uuid}" else profile.value
 
 private const val TAG = "PlexRepository"
 private val LIBRARY_KINDS = listOf(PlexKind.MOVIE, PlexKind.SHOW)
@@ -107,6 +113,7 @@ class PlexRepository(
     override val status: StateFlow<PlexStatus> = mutableStatus
 
     private val flagged = MutableStateFlow<Set<String>>(emptySet())
+    private val cacheAccount = MutableStateFlow<PlexAccount?>(null)
     private val derivedTokens = HashMap<String, Pair<String, String>>()
     private var linkSnapshot: Pair<Map<String, PlexUserLink>, Map<String, PlexProfileTokens>>? = null
     private var knownLinks: Map<String, PlexUserLink>? = null
@@ -142,7 +149,12 @@ class PlexRepository(
     private var reconnectAllowedAt = 0L
 
     init {
-        scope.launch { account.collect(::onAccount) }
+        scope.launch {
+            account.collect { current ->
+                onAccount(current)
+                cacheAccount.value = current
+            }
+        }
     }
 
     private suspend fun onAccount(current: PlexAccount?) {
@@ -182,15 +194,18 @@ class PlexRepository(
     }
 
     private suspend fun clearProfilesWhoseLinkChanged(current: PlexAccount?) {
-        val links = current?.links ?: return
+        if (current == null) return
+        val links = current.links
         val previous = knownLinks
         knownLinks = links
         if (previous == null) return
         val changed = (previous.keys + links.keys).filter { previous[it].identity() != links[it].identity() }
         changed.forEach { id ->
-            clearMemos(id)
-            cache.clearProfile(id)
-            if (current.isLinked(ProfileId(id))) scope.launch { refreshContinue(ProfileId(id), 0) }
+            val profile = ProfileId(id)
+            val oldId = current.cacheIdFor(profile, previous[id])
+            clearMemos(oldId)
+            cache.clearProfile(oldId)
+            if (current.isLinked(profile)) scope.launch { refreshContinue(profile, 0) }
         }
     }
 
@@ -205,10 +220,16 @@ class PlexRepository(
         listOf(richMemo, relatedMemo, collectionMemo).forEach { if (profileId == null) it.clear() else it.clearProfile(profileId) }
     }
 
-    private val signedIn: Flow<Boolean> = account.map { it != null }.distinctUntilChanged()
+    private fun PlexAccount.readableCacheId(profile: ProfileId, flags: Set<String>): String? {
+        if (profile.value in flags || (tokenFor(profile) == null && userTokenFor(profile) == null)) return null
+        return cacheIdFor(profile)
+    }
+
+    private fun cacheId(profile: ProfileId): Flow<String?> =
+        combine(cacheAccount, flagged) { current, flags -> current?.readableCacheId(profile, flags) }.distinctUntilChanged()
 
     override fun continueWatching(profile: ProfileId): Flow<List<PlexItem>> =
-        signedIn.flatMapLatest { if (it) cache.observeList(profile.value, ListKeys.CONTINUE).map { list -> list.orEmpty() } else flowOf(emptyList()) }
+        observeListOrEmpty(ListKeys.CONTINUE, profile)
 
     override fun recent(profile: ProfileId): Flow<List<PlexItem>> = observeListOrEmpty(ListKeys.RECENT, profile)
 
@@ -224,10 +245,10 @@ class PlexRepository(
         observeList(ListKeys.children(ratingKey), profile)
 
     override fun item(ratingKey: String, profile: ProfileId): Flow<PlexItem?> =
-        signedIn.flatMapLatest { if (it) cache.observeItem(profile.value, ratingKey) else flowOf(null) }
+        cacheId(profile).flatMapLatest { if (it != null) cache.observeItem(it, ratingKey) else flowOf(null) }
 
     private fun observeList(listKey: String, profile: ProfileId): Flow<List<PlexItem>?> =
-        signedIn.flatMapLatest { if (it) cache.observeList(profile.value, listKey) else flowOf(null) }
+        cacheId(profile).flatMapLatest { if (it != null) cache.observeList(it, listKey) else flowOf(null) }
 
     suspend fun sessions(): List<PlexSession>? {
         val current = account.first() ?: return null
@@ -268,7 +289,7 @@ class PlexRepository(
         lockFor(listKey).withLock {
             if (isFresh(listKey, profile, maxAgeMs)) return
             val items = withServer(profile, bypassCooldown = maxAgeMs == 0L, block = fetch) ?: return
-            cache.replaceList(profile.value, listKey, items.value, clock())
+            cache.replaceList(items.cacheId, listKey, items.value, clock())
         }
     }
 
@@ -282,7 +303,7 @@ class PlexRepository(
                     sections.filter { it.kind == kind }.flatMap { api.sectionItems(it) }
                 }
             } ?: return
-            fetched.value.forEach { (kind, items) -> cache.replaceList(profile.value, ListKeys.library(kind), items, clock()) }
+            fetched.value.forEach { (kind, items) -> cache.replaceList(fetched.cacheId, ListKeys.library(kind), items, clock()) }
         }
     }
 
@@ -290,25 +311,22 @@ class PlexRepository(
         val fetched = withServer(profile) { it.detail(ratingKey, includeOnDeck) } ?: return ItemRefresh.Failed
         val detail = fetched.value
         if (detail == null) {
-            cache.removeFromLists(profile.value, ratingKey)
+            cache.removeFromLists(fetched.cacheId, ratingKey)
             return ItemRefresh.NotFound
         }
-        cache.upsertItem(profile.value, detail.item)
-        detail.rich?.let { richMemo.put(profile.value, ratingKey, it) }
+        cache.upsertItem(fetched.cacheId, detail.item)
+        detail.rich?.let { richMemo.put(fetched.cacheId, ratingKey, it) }
         return ItemRefresh.Ok(detail)
     }
 
-    override fun cachedRich(ratingKey: String, profile: ProfileId): PlexRichDetail? = richMemo.get(profile.value, ratingKey)
+    override fun cachedRich(ratingKey: String, profile: ProfileId): PlexRichDetail? =
+        cacheAccount.value?.readableCacheId(profile, flagged.value)?.let { richMemo.get(it, ratingKey) }
 
-    override suspend fun related(ratingKey: String, profile: ProfileId): List<RelatedRow> {
-        relatedMemo.get(profile.value, ratingKey)?.let { return it }
-        val rows = enrich(profile) { api ->
+    override suspend fun related(ratingKey: String, profile: ProfileId): List<RelatedRow> =
+        enrich(profile, relatedMemo, ratingKey) { api ->
             val hubs = pickRelatedHubs(api.relatedHubs(ratingKey)).map { hub -> hub.withItems(api) }
             relatedRows(hubs, ratingKey)
-        } ?: return emptyList()
-        relatedMemo.put(profile.value, ratingKey, rows)
-        return rows
-    }
+        }.orEmpty()
 
     private suspend fun PlexHub.withItems(api: PlexServerApi): PlexHub {
         if (items.isNotEmpty() || key == null) return this
@@ -322,19 +340,18 @@ class PlexRepository(
     override suspend fun collection(sectionKey: String, collection: PlexTag, kind: PlexKind, profile: ProfileId): List<PlexItem> {
         val id = collection.id ?: return emptyList()
         val memoKey = "$sectionKey/$id/${kind.apiType}"
-        collectionMemo.get(profile.value, memoKey)?.let { return it }
-        val items = enrich(profile) { it.sectionFiltered(sectionKey, "collection=$id", kind) } ?: return emptyList()
-        collectionMemo.put(profile.value, memoKey, items)
-        return items
+        return enrich(profile, collectionMemo, memoKey) { it.sectionFiltered(sectionKey, "collection=$id", kind) }.orEmpty()
     }
 
     /**
      * Optional page rows: one [RELATED_TIMEOUT_MS] budget over the known server and token, and no failure
      * here may reprobe, rediscover, start a reconnect cooldown or change [status].
      */
-    private suspend fun <T> enrich(profile: ProfileId, block: suspend (PlexServerApi) -> T): T? {
+    private suspend fun <T> enrich(profile: ProfileId, memo: PlexMemo<T>, key: String, block: suspend (PlexServerApi) -> T): T? {
         val current = account.first() ?: return null
-        if (!current.isLinked(profile) || profile.value in flagged.value || current.secrets == rejected) return null
+        val id = current.readableCacheId(profile, flagged.value) ?: return null
+        memo.get(id, key)?.let { return it }
+        if (current.secrets == rejected) return null
         val uri = mutableServerUri.value ?: current.server.preferredUri ?: return null
         val token = current.tokenFor(profile) ?: knownDerivedToken(profile, current) ?: return null
         return withTimeoutOrNull(RELATED_TIMEOUT_MS) {
@@ -347,7 +364,7 @@ class PlexRepository(
             } catch (e: IllegalArgumentException) {
                 null
             }
-        }
+        }?.also { memo.put(id, key, it) }
     }
 
     private fun knownDerivedToken(profile: ProfileId, current: PlexAccount): String? {
@@ -356,8 +373,8 @@ class PlexRepository(
     }
 
     override suspend fun setWatched(item: PlexItem, watched: Boolean, profile: ProfileId): Boolean {
-        withServer(profile) { it.setWatched(item.ratingKey, watched) } ?: return false
-        cache.upsertItem(profile.value, item.withWatched(watched))
+        val fetched = withServer(profile) { it.setWatched(item.ratingKey, watched) } ?: return false
+        cache.upsertItem(fetched.cacheId, item.withWatched(watched))
         refreshContinue(profile, 0)
         return true
     }
@@ -373,7 +390,8 @@ class PlexRepository(
     )
 
     private suspend fun isFresh(listKey: String, profile: ProfileId, maxAgeMs: Long): Boolean {
-        val fetchedAt = cache.fetchedAt(profile.value, listKey) ?: return false
+        val id = cacheAccount.value?.readableCacheId(profile, flagged.value) ?: return false
+        val fetchedAt = cache.fetchedAt(id, listKey) ?: return false
         return clock() - fetchedAt < maxAgeMs
     }
 
@@ -383,18 +401,19 @@ class PlexRepository(
         profile: ProfileId,
         bypassCooldown: Boolean = false,
         block: suspend (PlexServerApi) -> T,
-    ): Fetched<T>? {
+    ): ProfileFetch<T>? {
         val current = account.first() ?: return null
         if (!current.isLinked(profile) || profile.value in flagged.value) return null
         val ownToken = current.tokenFor(profile)
         val profileScoped = ownToken == null || current.usesProfileToken(profile)
-        return withServerToken(
+        val fetched = withServerToken(
             current,
             profileScoped,
             bypassCooldown,
             block,
             recover = { recoverProfile(profile, current, ownToken, bypassCooldown, block) },
-        ) { ownToken ?: deriveServerToken(profile, current) }
+        ) { ownToken ?: deriveServerToken(profile, current) } ?: return null
+        return ProfileFetch(current.cacheIdFor(profile), fetched.value)
     }
 
     private suspend fun <T> withServerToken(
