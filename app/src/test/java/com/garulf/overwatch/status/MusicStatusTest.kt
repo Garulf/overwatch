@@ -1,7 +1,10 @@
 package com.garulf.overwatch.status
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Looper
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
@@ -22,6 +25,25 @@ class MusicStatusTest {
 
     private fun signal(screen: String, at: Long = SystemClock.elapsedRealtime()) =
         Intent("com.garulf.musicassistanttv.action.STATUS").putExtra("sent_at", at).putExtra("screen", screen)
+
+    @Test fun reportsTheMeasuredOverlayHeightIncludingOverscan() {
+        val receiver = MusicStatusReceiver({ 82 }) { _, _ -> }
+        val intent = signal("browse")
+        app.registerReceiver(receiver, IntentFilter(intent.action), Context.RECEIVER_NOT_EXPORTED)
+        var height = -1
+        val reply = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                height = resultCode
+            }
+        }
+        try {
+            app.sendOrderedBroadcast(intent, null, reply, null, -1, null, null)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(82, height)
+        } finally {
+            app.unregisterReceiver(receiver)
+        }
+    }
 
     @Test fun showsTheTrackAndClearsItWhenPlaybackStops() {
         receiver.onReceive(app, signal("browse").putExtra("title", "Signal").putExtra("artist", "Echo"))

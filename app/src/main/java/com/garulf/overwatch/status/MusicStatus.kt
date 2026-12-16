@@ -32,6 +32,7 @@ internal fun Scene.withMusic(music: MusicStatus) = copy(
 )
 
 internal class MusicStatusReceiver(
+    private val overlayHeightPx: () -> Int = { 0 },
     private val update: (MusicStatus, Long) -> Unit,
 ) : BroadcastReceiver() {
     private var latest = -1L
@@ -44,6 +45,7 @@ internal class MusicStatusReceiver(
         val screen = intent.getStringExtra("screen")
         if (screen != "browse" && screen != "player" && screen != "background") return
         latest = sentAt
+        if (isOrderedBroadcast) resultCode = overlayHeightPx()
         val title = intent.getStringExtra("title").orEmpty().trim()
         val artist = intent.getStringExtra("artist").orEmpty().trim()
         val track = when {
@@ -55,9 +57,9 @@ internal class MusicStatusReceiver(
     }
 }
 
-internal fun Context.musicAssistantStatus(): Flow<MusicStatus> = callbackFlow {
+internal fun Context.musicAssistantStatus(overlayHeightPx: () -> Int): Flow<MusicStatus> = callbackFlow {
     var expiry: Job? = null
-    val receiver = MusicStatusReceiver { status, remaining ->
+    val receiver = MusicStatusReceiver(overlayHeightPx) { status, remaining ->
         expiry?.cancel()
         trySend(status)
         expiry = launch(Dispatchers.Main.immediate) {

@@ -17,6 +17,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -163,7 +164,7 @@ class StatusService : Service() {
         val readings = collectSystemReadings(container)
         CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
             OverwatchTheme {
-                Column {
+                Column(Modifier.onSizeChanged { runtime.overlayHeightPx = it.height }) {
                     Spacer(Modifier.height((config.screenHeightDp * margin).dp))
                     StatusStrip(settings, items, shown, readings, config.screenWidthDp * margin)
                 }
@@ -174,6 +175,7 @@ class StatusService : Service() {
     private fun detach() {
         window?.close()
         window = null
+        runtime.overlayHeightPx = 0
     }
 
     override fun onDestroy() {

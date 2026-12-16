@@ -38,7 +38,6 @@ class StatusRuntime(
     private val scope: CoroutineScope,
     profile: Flow<Profile?> = flowOf(null),
 ) {
-    internal val music = context.applicationContext.musicAssistantStatus().stateIn(scope, SharingStarted.Eagerly, MusicStatus())
     val profile = profile.stateIn(scope, SharingStarted.Eagerly, null)
     val settings = store.settings.map { it.statusBar }
         .stateIn(scope, SharingStarted.Eagerly, StatusSettings())
@@ -49,6 +48,11 @@ class StatusRuntime(
     val overlayGranted = MutableStateFlow(false)
     val usageGranted = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
+
+    internal var overlayHeightPx = 0
+    internal val music = context.applicationContext.musicAssistantStatus {
+        if (paused.value || MUSIC_ASSISTANT in settings.value.excluded) 0 else overlayHeightPx
+    }.stateIn(scope, SharingStarted.Eagerly, MusicStatus())
 
     private val local by lazy { context.getSharedPreferences("status_receiver", Context.MODE_PRIVATE) }
     val receiverEnabled by lazy { MutableStateFlow(local.getBoolean("enabled", false)) }
