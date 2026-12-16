@@ -3,9 +3,9 @@ package com.garulf.overwatch.plex
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.util.Log
-import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.PlexUserLink
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.settings.PlexSecrets
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -87,8 +87,8 @@ private class Fetched<T>(val value: T)
 private class ProfileFetch<T>(val cacheId: String, val value: T)
 
 // A separate Android user's local "owner" cache may contain the Plex admin's history from older versions.
-private fun PlexAccount.cacheId(id: String, link: PlexUserLink? = links[id]): String =
-    if (managedSecondary && id == OWNER_PROFILE.value && link != null) "$id:plex:${link.uuid}" else id
+private fun PlexAccount.cacheIdFor(profile: ProfileId, link: PlexUserLink? = links[profile.value]): String =
+    if (managedSecondary && profile.isOwner && link != null) "${profile.value}:plex:${link.uuid}" else profile.value
 
 private const val TAG = "PlexRepository"
 private val LIBRARY_KINDS = listOf(PlexKind.MOVIE, PlexKind.SHOW)
@@ -201,10 +201,11 @@ class PlexRepository(
         if (previous == null) return
         val changed = (previous.keys + links.keys).filter { previous[it].identity() != links[it].identity() }
         changed.forEach { id ->
-            val oldId = current.cacheId(id, previous[id])
+            val profile = ProfileId(id)
+            val oldId = current.cacheIdFor(profile, previous[id])
             clearMemos(oldId)
             cache.clearProfile(oldId)
-            if (current.isLinked(ProfileId(id))) scope.launch { refreshContinue(ProfileId(id), 0) }
+            if (current.isLinked(profile)) scope.launch { refreshContinue(profile, 0) }
         }
     }
 
@@ -221,7 +222,7 @@ class PlexRepository(
 
     private fun PlexAccount.readableCacheId(profile: ProfileId, flags: Set<String>): String? {
         if (profile.value in flags || (tokenFor(profile) == null && userTokenFor(profile) == null)) return null
-        return cacheId(profile.value)
+        return cacheIdFor(profile)
     }
 
     private fun cacheId(profile: ProfileId): Flow<String?> =
@@ -412,7 +413,7 @@ class PlexRepository(
             block,
             recover = { recoverProfile(profile, current, ownToken, bypassCooldown, block) },
         ) { ownToken ?: deriveServerToken(profile, current) } ?: return null
-        return ProfileFetch(current.cacheId(profile.value), fetched.value)
+        return ProfileFetch(current.cacheIdFor(profile), fetched.value)
     }
 
     private suspend fun <T> withServerToken(
