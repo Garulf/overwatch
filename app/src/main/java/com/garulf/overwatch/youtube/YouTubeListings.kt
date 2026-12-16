@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.database.Cursor
+import android.database.sqlite.SQLiteException
 import android.net.Uri
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -86,7 +87,10 @@ internal class YouTubeListings(
         if (!allowed()) unavailable(true) else {
             val shelves = try {
                 channels()?.use { it.readYouTubeChannels() }.orEmpty()
-            } catch (_: IllegalArgumentException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: RuntimeException) {
+                // Some TV providers expose preview programs without the channel table.
                 emptyMap()
             }
             query()?.use { it.readYouTubePreviews(shelves) } ?: YouTubeRecommendations(note = PROVIDER_ERROR)
@@ -102,7 +106,8 @@ internal class YouTubeListings(
 
 internal fun Context.queryYouTubeChannels(): Cursor? = try {
     youTubeRows("channel", "_id", "package_name", "display_name", "system_channel_key")
-} catch (_: IllegalArgumentException) {
+} catch (e: RuntimeException) {
+    if (e !is IllegalArgumentException && e !is SQLiteException) throw e
     youTubeRows("channel", "_id", "package_name", "display_name")
 }
 
@@ -110,7 +115,8 @@ internal fun Context.queryYouTubePreviews(): Cursor? {
     val columns = arrayOf("package_name", "intent_uri", "title", "author", "duration_millis")
     return try {
         youTubeRows("preview_program", *columns, "channel_id", "weight")
-    } catch (_: IllegalArgumentException) {
+    } catch (e: RuntimeException) {
+        if (e !is IllegalArgumentException && e !is SQLiteException) throw e
         youTubeRows("preview_program", *columns)
     }
 }

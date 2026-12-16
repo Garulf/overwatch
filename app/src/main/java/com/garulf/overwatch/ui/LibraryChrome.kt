@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -90,14 +91,16 @@ fun <T> LibraryTabs(
         Spacer(Modifier.weight(1f))
         Row(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(TAB_PILL_GAP)) {
             tabs.forEachIndexed { index, tab ->
-                TabPill(
-                    label = label(tab),
-                    selected = tab == selected,
-                    onFocused = { if (tab != selected) onSelect(tab) },
-                    count = count(tab),
-                    modifier = pillModifier(tab)
-                        .then(if (index == 0) Modifier.onPreviewKeyEvent { consumeLeft(it, onOpenMenu) } else Modifier),
-                )
+                key(tab) {
+                    TabPill(
+                        label = label(tab),
+                        selected = tab == selected,
+                        onFocused = { if (tab != selected) onSelect(tab) },
+                        count = count(tab),
+                        modifier = pillModifier(tab)
+                            .then(if (index == 0) Modifier.onPreviewKeyEvent { consumeLeft(it, onOpenMenu) } else Modifier),
+                    )
+                }
             }
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically, content = end)

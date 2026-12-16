@@ -133,6 +133,17 @@ class YouTubeListingsTest {
     }
 
     @Test
+    fun inaccessibleChannelTableStillAllowsPreviewPrograms() = runBlocking {
+        add(url, "From YouTube")
+        val reader = YouTubeListings(prefs, { true }, channels = { throw SecurityException() }) { rows }
+        reader.setEnabled(other, true)
+        val loaded = reader.load(other)
+        assertEquals(id, loaded.videos.single().videoId)
+        assertTrue(loaded.subscriptions.isEmpty())
+        assertTrue(rows.isClosed)
+    }
+
+    @Test
     fun revokedPermissionAndMissingProviderAreRecoverable() = runBlocking {
         val reader = YouTubeListings(prefs, { true }) { throw SecurityException() }
         reader.setEnabled(other, true)
