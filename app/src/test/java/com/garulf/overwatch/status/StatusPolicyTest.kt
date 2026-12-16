@@ -12,6 +12,33 @@ class StatusPolicyTest {
     private val movie = Scene(playing = true)
     private val open = door.copy(state = "unlocked")
 
+    @Test fun localMusicKeepsTheBarExceptDuringOtherMediaGamesOrAnExplicitBlock() {
+        val music = MusicStatus(localPlaying = true, track = "Signal")
+        fun show(scene: Scene, status: MusicStatus = music) =
+            policy.evaluate(settings, scene.withMusic(status), listOf(door), 0)
+        assertEquals(VisibleItems.everything(listOf(door)), show(Scene(playing = true)))
+        assertTrue(show(movie.copy(otherMedia = true)).empty)
+        assertTrue(show(movie.copy(game = true)).empty)
+        assertTrue(show(movie.copy(blocked = true)).empty)
+        assertTrue(show(movie, music.copy(localPlaying = false)).empty)
+        assertTrue(show(movie, MusicStatus()).empty)
+    }
+
+    @Test fun playerHidesEvenAlwaysVisibleItemsWhenPausedAndBackRestoresThem() {
+        val config = settings.copy(
+            visibility = mapOf(SystemItem.CLOCK to Visibility.ALWAYS, SystemItem.MUSIC to Visibility.NEVER),
+            excluded = setOf("private"),
+        )
+        val scene = Scene(foreground = MUSIC_ASSISTANT)
+        val music = MusicStatus(fullScreen = true)
+        assertTrue(policy.evaluate(config, scene.withMusic(music), listOf(door), 0).empty)
+        val browsing = scene.withMusic(MusicStatus(track = "Signal"))
+        val shown = policy.evaluate(config, browsing, listOf(door), 1)
+        assertTrue(SystemItem.CLOCK in shown.system)
+        assertTrue(SystemItem.MUSIC !in shown.system)
+        assertTrue(policy.evaluate(config, browsing.copy(foreground = "private"), listOf(door), 2).empty)
+    }
+
     @Test fun initialSyncAndRepeatedUpdatesDoNotRevealOrExtend() {
         fun at(time: Long, vararg items: Indicator) =
             policy.evaluate(settings, movie, items.toList(), time).indicators
@@ -40,7 +67,7 @@ class StatusPolicyTest {
             overrides = mapOf("door" to IndicatorOptions(showChanges = false), "alarm" to IndicatorOptions(hideOnMedia = false)),
         )
         val normal = policy.evaluate(config, Scene(), listOf(door, alarm), 0)
-        assertEquals(SystemItem.entries.toSet() - SystemItem.WEATHER, normal.system)
+        assertEquals(SystemItem.entries.toSet() - SystemItem.WEATHER - SystemItem.MUSIC, normal.system)
         for (scene in listOf(movie, Scene(game = true))) {
             assertEquals(VisibleItems(setOf("alarm")), policy.evaluate(config, scene, listOf(open, alarm), 50))
         }
@@ -66,7 +93,7 @@ class StatusPolicyTest {
         val saved = listOf(SystemItem.CLOCK, SystemItem.WEATHER, SystemItem.NETWORK, SystemItem.NOTIFICATIONS)
         assertEquals(
             listOf(
-                SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.CLOCK, SystemItem.PROFILE,
+                SystemItem.MUSIC, SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.CLOCK, SystemItem.PROFILE,
                 SystemItem.WEATHER, SystemItem.NETWORK, SystemItem.NOTIFICATIONS,
             ),
             settings.copy(systemOrder = saved).systemItems,
@@ -76,7 +103,7 @@ class StatusPolicyTest {
     @Test fun defaultOrderMatchesTheTopBar() {
         assertEquals(
             listOf(
-                SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.NOTIFICATIONS, SystemItem.NETWORK,
+                SystemItem.MUSIC, SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.NOTIFICATIONS, SystemItem.NETWORK,
                 SystemItem.WEATHER, SystemItem.CLOCK, SystemItem.PROFILE,
             ),
             settings.systemItems,
@@ -90,7 +117,7 @@ class StatusPolicyTest {
         )
         assertEquals(
             listOf(
-                SystemItem.CLOCK, SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.NOTIFICATIONS,
+                SystemItem.MUSIC, SystemItem.CLOCK, SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.NOTIFICATIONS,
                 SystemItem.NETWORK, SystemItem.WEATHER, SystemItem.PROFILE,
             ),
             withNewItems(saved),

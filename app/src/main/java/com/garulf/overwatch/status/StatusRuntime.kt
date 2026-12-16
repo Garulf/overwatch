@@ -38,6 +38,7 @@ class StatusRuntime(
     private val scope: CoroutineScope,
     profile: Flow<Profile?> = flowOf(null),
 ) {
+    internal val music = context.applicationContext.musicAssistantStatus().stateIn(scope, SharingStarted.Eagerly, MusicStatus())
     val profile = profile.stateIn(scope, SharingStarted.Eagerly, null)
     val settings = store.settings.map { it.statusBar }
         .stateIn(scope, SharingStarted.Eagerly, StatusSettings())
@@ -105,6 +106,7 @@ internal class SceneMonitor(private val context: Context) {
     private var foreground: String? = null
     private var game = false
     private var lastAudioAt = -10_000L
+    private var lastOtherMediaAt = -10_000L
 
     fun poll(): Scene {
         if (!power.isInteractive) return Scene(blocked = true)
@@ -118,7 +120,12 @@ internal class SceneMonitor(private val context: Context) {
             foreground = active
             game = active != null && isGame(active)
         }
-        return Scene(active, playing = playing(), game = game, blocked = active == context.packageName)
+        val now = android.os.SystemClock.elapsedRealtime()
+        updatePlayback(now)
+        return Scene(
+            active, playing = now - lastAudioAt < 1500, game = game, blocked = active == context.packageName,
+            otherMedia = now - lastOtherMediaAt < 1500,
+        )
     }
 
     private fun resumedPackage(): String? {
@@ -142,20 +149,21 @@ internal class SceneMonitor(private val context: Context) {
         false
     }
 
-    private fun playing(): Boolean {
-        val playing = try {
-            notifications.isNotificationListenerAccessGranted(listener) && sessions.getActiveSessions(listener).any {
-                when (it.playbackState?.state) {
+    private fun updatePlayback(now: Long) {
+        if (audio.isMusicActive) lastAudioAt = now
+        try {
+            if (!notifications.isNotificationListenerAccessGranted(listener)) return
+            for (controller in sessions.getActiveSessions(listener)) {
+                when (controller.playbackState?.state) {
                     PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING,
-                    PlaybackState.STATE_FAST_FORWARDING, PlaybackState.STATE_REWINDING -> true
-                    else -> false
+                    PlaybackState.STATE_FAST_FORWARDING, PlaybackState.STATE_REWINDING -> {
+                        lastAudioAt = now
+                        if (controller.packageName != MUSIC_ASSISTANT) lastOtherMediaAt = now
+                    }
                 }
             }
         } catch (_: SecurityException) {
-            false
+            return
         }
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (audio.isMusicActive || playing) lastAudioAt = now
-        return now - lastAudioAt < 1500
     }
 }

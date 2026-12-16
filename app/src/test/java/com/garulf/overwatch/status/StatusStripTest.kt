@@ -22,6 +22,24 @@ import org.robolectric.annotation.Config
 class StatusStripTest {
     @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
+    @Test fun longMusicLabelsLeaveRoomForIndicatorsAndDisappearWhenHidden() {
+        val door = Indicator("door", "Back door", "mdi:lock", -1, "locked")
+        val all = VisibleItems.everything(listOf(door))
+        val visible = mutableStateOf(all)
+        val title = "Long song ".repeat(10) + " · Artist"
+        compose.setContent {
+            OverwatchTheme {
+                StatusStrip(StatusSettings(enabled = true), listOf(door), visible.value, SystemReadings(NetworkKind.WIFI, track = title))
+            }
+        }
+        val bounds = compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds.width > 0f)
+        assertTrue(compose.onNodeWithContentDescription("Back door").fetchSemanticsNode().boundsInRoot.right <= bounds.left)
+        assertTrue(bounds.right <= compose.onNodeWithContentDescription("Search").fetchSemanticsNode().boundsInRoot.left)
+        compose.runOnIdle { visible.value = all.copy(system = all.system - SystemItem.MUSIC) }
+        compose.onNodeWithText(title).assertDoesNotExist()
+    }
+
     @Test fun singleChangeReservesOtherIconAndTitlePositions() {
         val door = Indicator("door", "Back door", "mdi:lock", -1, "locked")
         val alarm = Indicator("alarm", "Alarm", "mdi:shield", -1, "off")

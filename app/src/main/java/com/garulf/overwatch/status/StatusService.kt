@@ -113,7 +113,7 @@ class StatusService : Service() {
                 scene, runtime.paused, runtime.homeVisible, runtime.quickOverlayOpen, runtime.overlayGranted,
             ) { current, paused, home, quickOverlay, granted ->
                 current.copy(blocked = current.blocked || paused || home || quickOverlay || !granted)
-            }
+            }.combine(runtime.music) { current, music -> current.withMusic(music) }
             combine(runtime.settings, runtime.indicators, environment, expiry) { settings, items, current, _ ->
                 val unknown = settings.excluded.isNotEmpty() && current.foreground == null
                 val now = SystemClock.elapsedRealtime()

@@ -9,7 +9,7 @@ enum class Visibility(val label: String) {
 }
 
 enum class SystemItem(val label: String) {
-    SEARCH("Search"), REMOTE("Remote"), UPDATE("Update"), NOTIFICATIONS("Notifications"), NETWORK("Network"),
+    MUSIC("Now playing"), SEARCH("Search"), REMOTE("Remote"), UPDATE("Update"), NOTIFICATIONS("Notifications"), NETWORK("Network"),
     WEATHER("Weather"), CLOCK("Clock"), PROFILE("Profile"),
 }
 
@@ -81,6 +81,8 @@ data class Scene(
     val playing: Boolean = false,
     val game: Boolean = false,
     val blocked: Boolean = false,
+    val otherMedia: Boolean = false,
+    val hasTrack: Boolean = false,
 )
 
 data class VisibleItems(
@@ -132,6 +134,7 @@ class StatusPolicy {
         previous = current
         if (blocked) return VisibleItems()
         val system = SystemItem.entries.filterTo(mutableSetOf()) {
+            if (it == SystemItem.MUSIC && !scene.hasTrack) return@filterTo false
             when (settings.visibility[it] ?: Visibility.AUTO) {
                 Visibility.ALWAYS -> true
                 Visibility.AUTO -> !quiet

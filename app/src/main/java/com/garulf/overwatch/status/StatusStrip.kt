@@ -2,6 +2,7 @@ package com.garulf.overwatch.status
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +63,7 @@ data class SystemReadings(
     val remote: RemoteStatus? = null,
     val profile: Profile? = null,
     val updatePending: Boolean = false,
+    val track: String? = null,
 )
 
 @Composable
@@ -87,6 +91,7 @@ internal fun StatusStrip(
             key(item) {
                 val shown = Modifier.fade(item in system)
                 when (item) {
+                    SystemItem.MUSIC -> readings.track?.let { TrackLabel(it, shown) }
                     SystemItem.SEARCH -> TopBarSlot(shown) { SearchGlyph(focused = false) }
                     SystemItem.REMOTE -> TopBarSlot(shown) { readings.remote?.let { RemoteIndicator(it, focused = false) } }
                     SystemItem.UPDATE -> TopBarSlot(shown) { UpdateGlyph(focused = false) }
@@ -106,6 +111,7 @@ internal fun StatusStrip(
 
 private fun StatusSettings.canShow(item: SystemItem, readings: SystemReadings): Boolean = when {
     visibility[item] == Visibility.NEVER -> false
+    item == SystemItem.MUSIC -> readings.track != null
     item == SystemItem.WEATHER -> readings.weather?.forecast != null
     item == SystemItem.REMOTE -> readings.remote != null
     item == SystemItem.PROFILE -> readings.profile != null
@@ -128,9 +134,31 @@ private fun Label(value: String, modifier: Modifier = Modifier) {
 internal fun RowScope.HomeIndicators() {
     val runtime = LocalStatusRuntime.current ?: return
     val items by runtime.indicators.collectAsState()
-    if (items.isEmpty()) return
     val settings by runtime.settings.collectAsState()
+    val music by runtime.music.collectAsState()
     IndicatorRow(settings, items, items.mapTo(mutableSetOf()) { it.id }, Modifier.weight(1f))
+    if (settings.visibility[SystemItem.MUSIC] != Visibility.NEVER) {
+        music.track?.let { TrackLabel(it) }
+    }
+}
+
+@Composable
+private fun TrackLabel(track: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier.widthIn(max = 232.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Canvas(Modifier.size(13.dp)) {
+            for ((index, height) in listOf(.36f, .86f, .58f, .28f).withIndex()) {
+                val x = (index + .5f) * size.width / 4f
+                val half = size.height * height / 2f
+                drawLine(Color(0xFF6BD3FF), Offset(x, center.y - half), Offset(x, center.y + half),
+                    strokeWidth = 1.7.dp.toPx(), cap = StrokeCap.Round)
+            }
+        }
+        Label(track)
+    }
 }
 
 @Composable
