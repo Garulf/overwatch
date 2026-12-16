@@ -90,13 +90,25 @@ To go back to Projectivy:
 adb shell cmd role add-role-holder android.app.role.HOME com.spocky.projengmenu
 ```
 
+## Remote buttons
+
+Open **Settings > Device > Remote buttons** and choose **onn. Google TV**, **Chromecast with Google TV** or **Google TV Streamer**. The diagram highlights each button as you move through the list. The onn. layout includes buttons from several versions of the remote.
+
+1. Select **Use across apps** and enable **Overwatch Home button** in Android Accessibility. Without it, bindings work only for keys the launcher receives directly.
+2. Select a button, then press and release it on the remote. Choose **Add another button** for a key missing from the list.
+3. Pick an app, an Overwatch screen, a navigation or media control, or **Do nothing**. Changes take effect immediately. Each Android user has their own bindings on this TV. Switching diagrams leaves other remotes working.
+
+Android can reserve keys, and some remotes send power, input or volume straight to the TV over infrared. Overwatch can only learn buttons Android reports. If Android cannot send a navigation action to other apps, the editor marks it **Overwatch only** and leaves the original button alone outside the launcher.
+
+**Hold Back for three seconds and release** to pause all bindings, even if you changed Back. Use **Custom bindings** to turn them on again. Overwatch keeps the original controls in its settings and PIN prompts. Select **Restore default** on a button or **Reset this remote** to clear the selected layout.
+
 ## Hold Home for quick settings
 
 In Overwatch, open **Settings > Device > Hold Home for quick settings**. The row shows **Active** when Android has connected the **Overwatch Home button** accessibility service and **Inactive** otherwise. Select the row to open Android's Accessibility settings.
 
 Under **Services**, select **Overwatch Home button > Enable > OK**. Repeat this for each Android user on the TV, including profiles with separate app sign-ins. If the TV opens its main settings page, look for **Accessibility** there or under **System** or **Device Preferences**.
 
-Hold Home to open the sidebar and press Back to close it. A short press still goes Home. Over another app, the sidebar opens on top so playback can continue, with the status bar across the top. Holding Home again closes the overlay. Links that need Overwatch bring it to the front.
+Hold Home to open the sidebar and press Back to close it. A short press goes Home unless you rebind it. Over another app, the sidebar opens on top so playback can continue, with the status bar across the top. Holding Home again closes the overlay. Links that need Overwatch bring it to the front.
 
 To turn it on over adb, append it to the services already enabled instead of replacing them:
 
