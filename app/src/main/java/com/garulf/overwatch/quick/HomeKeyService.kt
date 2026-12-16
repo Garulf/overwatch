@@ -11,6 +11,15 @@ import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
 import com.garulf.overwatch.MainActivity
 import com.garulf.overwatch.OverwatchApp
+import com.garulf.overwatch.remote.Binding
+import com.garulf.overwatch.remote.KeyHandler
+import com.garulf.overwatch.remote.KeyPresses
+import com.garulf.overwatch.remote.PAUSED_MESSAGE
+import com.garulf.overwatch.remote.RemoteAction
+import com.garulf.overwatch.remote.RemoteKey
+import com.garulf.overwatch.remote.globalAction
+import com.garulf.overwatch.remote.runDeviceAction
+import com.garulf.overwatch.remote.shellEvent
 
 internal enum class HoldTarget { CLOSE_OVERLAY, LAUNCHER_PANEL, OVERLAY }
 
@@ -21,12 +30,10 @@ internal fun holdTarget(overlayShowing: Boolean, launcherVisible: Boolean): Hold
     else -> HoldTarget.OVERLAY
 }
 
-/**
- * Android never hands the Home key to apps, so holding Home can only be caught here. A short press is
- * replayed as the system Home action, which accessibility input filtering does not see again.
- */
 class HomeKeyService : AccessibilityService() {
     private val container get() = (application as OverwatchApp).container
+    private val controls get() = container.remoteControls
+    private val presses = KeyPresses()
     private val handler = Handler(Looper.getMainLooper())
     private val hold = HomeHold()
     private val openOnHold = Runnable { if (hold.timerFired()) onHold() }
@@ -45,22 +52,59 @@ class HomeKeyService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        onSystemActionsChanged()
         container.homeKeyConnected.value = true
     }
 
+    override fun onSystemActionsChanged() {
+        controls.systemActions.value = systemActions.map { it.id }.toSet()
+    }
+
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode != KeyEvent.KEYCODE_HOME) return false
-        when {
-            event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 -> {
+        val handled = presses.dispatch(event) {
+            val key = RemoteKey.from(event)
+            val launcher = controls.launcher
+            if (launcher != null && key != null) controls.capture(key)?.let { return@dispatch it }
+            val mapped = when {
+                key == null || overlay != null -> null
+                launcher != null -> launcher.handler(key)
+                container.statusRuntime.homeVisible.value -> null
+                else -> controls.overApp(key, { toast(PAUSED_MESSAGE) }) {
+                    if (overlay == null) runShortcut(it)
+                }
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_HOME) homePress(mapped) else mapped
+        }
+        if (!handled && controls.listening == null && controls.launcher == null) {
+            controls.pauseOnBack(event) { toast(PAUSED_MESSAGE) }
+        }
+        return handled
+    }
+
+    private fun homePress(shortPress: KeyHandler?): KeyHandler = { event ->
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
+                handler.removeCallbacks(openOnHold)
                 hold.press()
                 handler.postDelayed(openOnHold, ViewConfiguration.getLongPressTimeout().toLong())
             }
-            event.action == KeyEvent.ACTION_UP -> {
+            KeyEvent.ACTION_UP -> {
                 handler.removeCallbacks(openOnHold)
-                if (event.isCanceled) hold.cancel() else if (hold.release()) goHome()
+                if (event.isCanceled) hold.cancel() else if (hold.release()) shortPress?.invoke(event) ?: goHome()
             }
         }
-        return true
+    }
+
+    private fun runShortcut(binding: Binding) {
+        val action = binding.action
+        val global = action.globalAction
+        when {
+            global != null -> if (!performGlobalAction(global)) toast("This TV can't send ${action.label}")
+            action == RemoteAction.HOME -> goHome()
+            action == RemoteAction.QUICK -> onHold()
+            action == RemoteAction.PROFILES || action.shellEvent() != null -> handOff(RemoteShortcut(binding))
+            else -> container.runDeviceAction(binding)
+        }
     }
 
     private fun onHold() {
@@ -110,11 +154,14 @@ class HomeKeyService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
     override fun onInterrupt() {
+        presses.clear()
         handler.removeCallbacks(openOnHold)
         hold.cancel()
     }
 
     override fun onDestroy() {
+        presses.clear()
+        controls.systemActions.value = emptySet()
         container.homeKeyConnected.value = false
         handler.removeCallbacksAndMessages(null)
         closeOverlay()

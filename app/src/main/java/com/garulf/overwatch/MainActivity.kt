@@ -23,6 +23,15 @@ import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.DeviceVolume
 import com.garulf.overwatch.quick.OWNER_ONLY_MESSAGE
 import com.garulf.overwatch.quick.LauncherRequest
+import com.garulf.overwatch.quick.RemoteShortcut
+import com.garulf.overwatch.remote.Binding
+import com.garulf.overwatch.remote.KeyPresses
+import com.garulf.overwatch.remote.LauncherRemote
+import com.garulf.overwatch.remote.PAUSED_MESSAGE
+import com.garulf.overwatch.remote.RemoteAction
+import com.garulf.overwatch.remote.RemoteKey
+import com.garulf.overwatch.remote.runDeviceAction
+import com.garulf.overwatch.remote.shellEvent
 import com.garulf.overwatch.quick.QuickAccessHost
 import com.garulf.overwatch.quick.QuickAccessRoutes
 import com.garulf.overwatch.quick.ownerLocked
@@ -60,6 +69,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shell.PageStores
 import com.garulf.overwatch.shell.ShellEvent
+import com.garulf.overwatch.shell.Section
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
 import com.garulf.overwatch.settings.DisplaySettings
@@ -153,6 +163,19 @@ class MainActivity : ComponentActivity() {
     private var fullyDrawnReported = false
 
     private val modalTracker = ModalTracker()
+    private val remotePresses = KeyPresses()
+    private val remote by lazy {
+        LauncherRemote(
+            controls = container.remoteControls,
+            allowed = {
+                hasWindowFocus() && !modalTracker.anyOpen && userSwitch.state.value == null &&
+                    pickerViewModel.state.value is PickerState.Hidden && viewModel.state.value.section != Section.SETTINGS
+            },
+            sendKey = { super.dispatchKeyEvent(it) },
+            runAction = ::runRemoteAction,
+            onPauseBindings = { settingsMessage.replace(PAUSED_MESSAGE) },
+        )
+    }
 
     private val mainUser by lazy { isSystemUser(this) }
 
@@ -329,6 +352,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        container.remoteControls.launcher = remote
         userSwitch.onResume()
         container.phoneAccess.appInFront = true
         lifecycleScope.launch(Dispatchers.IO) {
@@ -344,6 +368,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        if (container.remoteControls.launcher === remote) container.remoteControls.launcher = null
+        remotePresses.clear()
         container.phoneAccess.appInFront = false
         super.onPause()
     }
@@ -615,10 +641,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleLauncherRequest(request: LauncherRequest) {
-        if (pickerViewModel.state.value !is PickerState.Hidden) return
+        if (pickerViewModel.state.value !is PickerState.Hidden || userSwitch.state.value != null) return
         tileOptions.close()
         when (request) {
             LauncherRequest.QuickSettings -> viewModel.dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
+            is RemoteShortcut -> if (!modalTracker.anyOpen) runRemoteAction(request.binding)
             is LauncherRequest.Settings -> openSettingsCategory(request.category)
             is LauncherRequest.OpenNotice -> {
                 val profile = container.profileSession.active.value ?: return
@@ -627,11 +654,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun runRemoteAction(binding: Binding) {
+        val event = binding.action.shellEvent()
+        when {
+            event != null -> viewModel.dispatch(event)
+            binding.action == RemoteAction.PROFILES -> openProfiles()
+            else -> container.runDeviceAction(binding)
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (userSwitch.state.value != null) return true
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             container.accessories.onKey(event.device)
         }
+        if (remotePresses.dispatch(event) { RemoteKey.from(event)?.let(remote::handler) }) return true
+        remote.watchBack(event)
         return super.dispatchKeyEvent(event)
     }
 
