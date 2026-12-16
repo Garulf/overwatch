@@ -96,6 +96,19 @@ class YouTubeWatchNextTest {
     }
 
     @Test
+    fun revokingPermissionDuringAQueryDiscardsItsResult() = runBlocking {
+        add()
+        var granted = true
+        val source = YouTubeWatchNext(prefs, { granted }, flowOf(Unit)) {
+            granted = false
+            rows
+        }
+        source.setEnabled(OWNER_PROFILE, true)
+        assertTrue(source.observe(OWNER_PROFILE).first().isEmpty())
+        assertTrue(rows.isClosed)
+    }
+
+    @Test
     fun onlyAcceptsYouTubeContinueProgramsWithPlayableLinksAndValidProgress() = runBlocking {
         add(owner = "other.app")
         add(type = null)

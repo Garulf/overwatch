@@ -51,8 +51,9 @@ internal class YouTubeWatchNext(
     fun observe(profile: ProfileId): Flow<List<HistoryEntry>> = enabled(profile).flatMapLatest { on ->
         if (!on || !allowed()) return@flatMapLatest flowOf(emptyList<HistoryEntry>())
         changes.transformWhile {
+            val entries = if (allowed()) read() else emptyList()
             val granted = allowed()
-            emit(if (granted) read() else emptyList())
+            emit(if (granted) entries else emptyList())
             granted
         }
     }.catch {

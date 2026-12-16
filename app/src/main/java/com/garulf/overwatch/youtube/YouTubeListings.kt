@@ -93,7 +93,8 @@ internal class YouTubeListings(
                 // Some TV providers expose preview programs without the channel table.
                 emptyMap()
             }
-            query()?.use { it.readYouTubePreviews(shelves) } ?: YouTubeRecommendations(note = PROVIDER_ERROR)
+            val result = query()?.use { it.readYouTubePreviews(shelves) }
+            if (!allowed()) unavailable(true) else result ?: YouTubeRecommendations(note = PROVIDER_ERROR)
         }
     } catch (e: CancellationException) {
         throw e

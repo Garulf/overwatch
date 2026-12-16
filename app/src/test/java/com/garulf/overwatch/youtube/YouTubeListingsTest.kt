@@ -133,6 +133,21 @@ class YouTubeListingsTest {
     }
 
     @Test
+    fun revokingPermissionDuringAQueryDiscardsEveryShelf() = runBlocking {
+        add(url, "From YouTube")
+        var allowed = true
+        val reader = YouTubeListings(prefs, { allowed }) {
+            allowed = false
+            rows
+        }
+        reader.setEnabled(other, true)
+        val result = reader.load(other)
+        assertTrue(result.allVideos.isEmpty())
+        assertNotNull(result.note)
+        assertTrue(rows.isClosed)
+    }
+
+    @Test
     fun inaccessibleChannelTableStillAllowsPreviewPrograms() = runBlocking {
         add(url, "From YouTube")
         val reader = YouTubeListings(prefs, { true }, channels = { throw SecurityException() }) { rows }
