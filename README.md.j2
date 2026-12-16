@@ -41,16 +41,18 @@ Search for a title, then choose an image for the portrait **Cover** or wide **He
 
 ## YouTube
 
-Open **Settings > Integrations > YouTube** on the TV. You can add channels by hand or sign in to sync subscriptions. Videos play in the YouTube app using the account selected there.
+Open **Settings > Integrations > YouTube** on the TV. Turn on **YouTube recommendations** and allow TV listings to see the shelves the YouTube app shares with Android TV. You can use them without signing in to Overwatch. YouTube chooses a short list for each shelf, so the videos can differ from the full feeds in the app. Profiles sharing an Android user can see the same videos.
 
-- **Subscriptions** shows recent uploads from your synced and manually added channels. Choose **This week** to narrow the list.
-- **Recommended** on Home and the YouTube page shows videos the YouTube app shares with Android TV. Turn on **YouTube recommendations** and allow TV listings. Profiles sharing the same Android user can see the same suggestions. The selection can differ from YouTube Home.
-- **History** keeps up to 100 videos for this profile on this TV. Turn on **YouTube history** and allow notification access. Overwatch saves progress when it can identify what’s playing, including videos you start in the YouTube app. It checks the player, your saved videos, channel uploads and any enabled TV recommendations.
+- **Subscriptions** opens on **YouTube app** when YouTube shares subscription videos. Add channels by hand or sign in to sync subscriptions to get **All uploads** and **This week** as well.
+- **Recommended** on Home and the YouTube page shows the app’s **Recommended for you** shelf. On TVs without shelf information, Overwatch shows the available YouTube previews together.
+- **History** saves up to 100 videos per profile on this TV. Turn on **YouTube history** and allow notification access to track videos you start in Overwatch or YouTube. Overwatch checks the player, saved videos, channel uploads and enabled TV listings. It checks again once playback advances if it couldn’t identify the video at first.
 - **Recent** on Home shows the video you watched. Selecting an unfinished video there or in **Continue Watching** opens YouTube at the saved position if the app honors the timestamp. A pinned YouTube shortcut stays in place.
 
-**YouTube video lookup** is optional and off by default. To use it, sign in to YouTube in Overwatch and enable lookup under **YouTube history**. When local matching fails, Overwatch sends the video title and channel to the YouTube Data API. It saves a link only if a single video matches the title, channel and duration. Unidentified videos stay out of History.
+**YouTube app progress** adds unfinished videos from Android TV’s Watch Next to **History** and **Continue Watching**. Turn it on under **YouTube history** and allow TV listings. These entries are labeled **YouTube app** and can be shared across profiles using the same Android user. Overwatch displays them while available without copying them to local history. YouTube may share none of them. The app does not expose your full account history.
 
-Recommendations and history also start off. **Clear YouTube history** removes local progress. Turning off history clears progress and disables lookup. Neither action changes your YouTube account history.
+**YouTube video lookup** requires a separate sign-in in Overwatch. When local matching fails, this option sends the video title and channel to the YouTube Data API. Overwatch saves a link only if a single video matches the title, channel and duration. Unidentified videos stay out of History.
+
+All four options start off. **Clear YouTube history** removes local progress and turns off **YouTube app progress**. Turning off history also disables lookup. These actions leave your YouTube account history unchanged.
 
 ## Software updates
 

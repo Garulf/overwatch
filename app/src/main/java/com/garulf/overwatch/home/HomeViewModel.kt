@@ -145,7 +145,7 @@ class HomeViewModel(
     private val refreshRecent: suspend (force: Boolean) -> Unit = {},
     private val openHousehold: () -> Unit = {},
     bandTick: Flow<Unit> = periodicTick(BAND_TICK_MS),
-    private val recommendations: suspend () -> YouTubeRecommendations = { YouTubeRecommendations() },
+    private val recommendations: Flow<YouTubeRecommendations> = flowOf(YouTubeRecommendations()),
     private val history: StateFlow<HistoryState> = MutableStateFlow(HistoryState()),
     private val resumeVideo: suspend (YouTubeVideo, Long) -> VideoLaunch = { video, _ -> playVideo(video) },
 ) : ViewModel() {
@@ -195,14 +195,15 @@ class HomeViewModel(
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), replay = 1)
 
     private var previewLoad: Job? = null
-    private val previewRows = MutableStateFlow<List<YouTubeVideo>>(emptyList())
-    private val previews: Flow<List<YouTubeVideo>> = combine(previewRows, sharedVideos) { rows, uploads ->
+    private val previewRows = MutableStateFlow(YouTubeRecommendations())
+    private val previews: Flow<List<YouTubeVideo>> = combine(previewRows, sharedVideos) { listings, uploads ->
+        val rows = listings.videos
         if (rows.isEmpty() || uploads.isNullOrEmpty()) return@combine rows
         val byId = uploads.associateBy { it.videoId }
         rows.map { it.withUploadChannel(byId) }
     }
 
-    private val shelfVideos = combine(sharedVideos, previewRows, history, ::ShelfVideos)
+    private val shelfVideos = combine(sharedVideos, previewRows.map { it.allVideos }, history, ::ShelfVideos)
 
     private val shelf: Flow<Shelf?> =
         combine(
@@ -280,10 +281,7 @@ class HomeViewModel(
     fun open(target: BandTarget, onStarted: () -> Unit = {}) {
         when (target) {
             is BandTarget.Open -> openPage(target.page)
-            is BandTarget.Play -> {
-                if (target.recommendation && previewRows.value.none { it.videoId == target.video.videoId }) return
-                play(target.video, onStarted)
-            }
+            is BandTarget.Play -> play(target.video, onStarted, recommendation = target.recommendation)
             BandTarget.Household -> openHousehold()
         }
     }
@@ -298,13 +296,19 @@ class HomeViewModel(
         }
     }
 
-    private fun play(video: YouTubeVideo, onStarted: () -> Unit, recentSource: VideoShelfEntry.Source? = null) {
+    private fun play(
+        video: YouTubeVideo,
+        onStarted: () -> Unit,
+        recentSource: VideoShelfEntry.Source? = null,
+        recommendation: Boolean = false,
+    ) {
         viewModelScope.launch {
             try {
                 val saved = history.value.takeIf { it.enabled && recentSource != null }
                     ?.entries?.firstOrNull { it.video.videoId == video.videoId }
                 if (recentSource == VideoShelfEntry.Source.HISTORY && saved == null) return@launch
-                if (recentSource == VideoShelfEntry.Source.PREVIEW && previewRows.value.none { it.videoId == video.videoId }) return@launch
+                if (recommendation && previewRows.value.videos.none { it.videoId == video.videoId }) return@launch
+                if (recentSource == VideoShelfEntry.Source.PREVIEW && previewRows.value.allVideos.none { it.videoId == video.videoId }) return@launch
                 val result = if (saved?.canResume == true) resumeVideo(video, saved.positionMs) else playVideo(video)
                 when (result) {
                     VideoLaunch.Started -> onStarted()
@@ -330,22 +334,20 @@ class HomeViewModel(
     internal fun showRecommendations() {
         hideRecommendations()
         previewLoad = viewModelScope.launch {
-            val rows = try {
-                recommendations().videos
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                emptyList()
+            recommendations.catch { error ->
+                if (error is CancellationException || error !is Exception) throw error
+                emit(YouTubeRecommendations())
+            }.collect { listings ->
+                ensureActive()
+                previewRows.value = listings
             }
-            ensureActive()
-            previewRows.value = rows
         }
     }
 
     internal fun hideRecommendations() {
         previewLoad?.cancel()
         previewLoad = null
-        previewRows.value = emptyList()
+        previewRows.value = YouTubeRecommendations()
     }
 
     fun onResume() {

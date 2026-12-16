@@ -9,7 +9,11 @@ import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 import java.io.File
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.produceIn
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -79,6 +83,78 @@ class YouTubeListingsTest {
         assertEquals(listOf(id, "12345678902"), result.videos.map { it.videoId })
         assertEquals(121_000L, result.videos.first().durationMs)
         assertNull(result.videos.first().channelTitle)
+        assertTrue(rows.isClosed)
+    }
+
+    @Test
+    fun providerChangesRefreshBothShelvesAndRecheckProfileConsent() = runBlocking {
+        val updates = Channel<Unit>(Channel.UNLIMITED)
+        var permission = true
+        var reads = 0
+        val reader = YouTubeListings(
+            prefs, { permission },
+            channels = {
+                MatrixCursor(arrayOf("_id", "package_name", "system_channel_key")).apply {
+                    addRow(arrayOf<Any?>(1, YOUTUBE_TV_PACKAGE, "yt_457"))
+                    addRow(arrayOf<Any?>(2, YOUTUBE_TV_PACKAGE, "yt_158"))
+                }
+            },
+            changes = updates.receiveAsFlow(),
+        ) {
+            MatrixCursor(arrayOf("package_name", "intent_uri", "title", "channel_id")).apply {
+                if (++reads > 1) {
+                    addRow(arrayOf<Any?>(YOUTUBE_TV_PACKAGE, url, "From a subscription", 1))
+                    addRow(arrayOf<Any?>(YOUTUBE_TV_PACKAGE, watchUrl("12345678902"), "Recommended", 2))
+                }
+            }
+        }
+        withTimeout(5_000) {
+            val results = reader.observe(other).produceIn(this)
+            try {
+                assertTrue(results.receive().allVideos.isEmpty())
+                reader.setEnabled(other, true)
+                updates.send(Unit)
+                assertNotNull(results.receive().note)
+                updates.send(Unit)
+                val loaded = results.receive()
+                assertEquals(id, loaded.subscriptions.single().videoId)
+                assertEquals("12345678902", loaded.videos.single().videoId)
+                assertEquals(2, loaded.allVideos.size)
+                permission = false
+                updates.send(Unit)
+                assertTrue(results.receive().allVideos.isEmpty())
+                assertEquals(2, reads)
+                reader.setEnabled(other, false)
+                assertTrue(results.receive().note.orEmpty().contains("Turn on"))
+            } finally {
+                results.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun revokingPermissionDuringAQueryDiscardsEveryShelf() = runBlocking {
+        add(url, "From YouTube")
+        var allowed = true
+        val reader = YouTubeListings(prefs, { allowed }) {
+            allowed = false
+            rows
+        }
+        reader.setEnabled(other, true)
+        val result = reader.load(other)
+        assertTrue(result.allVideos.isEmpty())
+        assertNotNull(result.note)
+        assertTrue(rows.isClosed)
+    }
+
+    @Test
+    fun inaccessibleChannelTableStillAllowsPreviewPrograms() = runBlocking {
+        add(url, "From YouTube")
+        val reader = YouTubeListings(prefs, { true }, channels = { throw SecurityException() }) { rows }
+        reader.setEnabled(other, true)
+        val loaded = reader.load(other)
+        assertEquals(id, loaded.videos.single().videoId)
+        assertTrue(loaded.subscriptions.isEmpty())
         assertTrue(rows.isClosed)
     }
 

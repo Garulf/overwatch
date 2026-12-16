@@ -56,10 +56,13 @@ class YouTubePaneFocusTest {
     fun localHistoryAndListingsCanBeTurnedOffWithoutAndroidAccess() {
         val video = YouTubeVideo("v0000000001", channelOne, "Channel", "Test", 1L)
         val enabled = MutableStateFlow(true)
+        val watchNext = MutableStateFlow(true)
         val changes = mutableListOf<Boolean>()
         var cleared = 0
         val tv = YouTubeTvActions(
             recommendations = enabled,
+            watchNext = watchNext,
+            setWatchNext = { watchNext.value = it },
             setRecommendations = { enabled.value = it },
             history = MutableStateFlow(HistoryState(true, listOf(HistoryEntry(video, 8_000, 60_000, 10L)))),
             setHistory = { changes += it },
@@ -73,6 +76,9 @@ class YouTubePaneFocusTest {
         compose.onNodeWithText("YouTube recommendations").performClick()
         compose.waitForIdle()
         assertEquals(false, enabled.value)
+        assertEquals(true, watchNext.value)
+        compose.onNodeWithText("YouTube app progress").performClick()
+        assertEquals(false, watchNext.value)
         compose.onNodeWithText("Allow notification access").assertExists()
         compose.onNodeWithText("Clear YouTube history").performClick()
         compose.onNodeWithText("Cancel").performClick()
@@ -102,10 +108,13 @@ class YouTubePaneFocusTest {
         )
         compose.setContent { OverwatchTheme { Column { YouTubeTvRows(tv) } } }
         val lookup = compose.onNodeWithText("YouTube video lookup")
+        val watchNext = compose.onNodeWithText("YouTube app progress")
+        watchNext.assertDoesNotExist()
         lookup.assertDoesNotExist()
         compose.onNodeWithText("YouTube history").performClick()
         compose.onNodeWithText("send its title and channel to YouTube", substring = true).assertExists()
         compose.onNodeWithText("signing in to YouTube in Overwatch", substring = true).assertExists()
+        watchNext.assertExists()
         assertEquals(false, history.value.lookupEnabled)
         lookup.performClick()
         assertEquals(true, history.value.lookupEnabled)
@@ -113,6 +122,7 @@ class YouTubePaneFocusTest {
         assertEquals(false, history.value.lookupEnabled)
         compose.onNodeWithText("YouTube history").performClick()
         lookup.assertDoesNotExist()
+        watchNext.assertDoesNotExist()
     }
 
     @Test

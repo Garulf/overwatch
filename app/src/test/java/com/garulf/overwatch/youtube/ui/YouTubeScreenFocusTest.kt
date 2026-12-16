@@ -54,6 +54,7 @@ class YouTubeScreenFocusTest {
         YouTubeVideo("v000000000$it", channel, "Test Channel One", "Title $it", now.toEpochMilli() - it * 3_600_000L)
     }
     private val started = mutableListOf<String>()
+    private val shelves = MutableStateFlow(YouTubeRecommendations())
     private var menuOpens = 0
     private var addChannelTaps = 0
 
@@ -73,9 +74,10 @@ class YouTubeScreenFocusTest {
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
         val launcher = VideoLauncher({ url -> started += url; VideoStart.APP }, { _, _, _ -> }, { now })
+        shelves.value = recommendations
         viewModel = YouTubeViewModel(
             ProfileId("owner"), library, launcher, { now }, { ZoneOffset.UTC }, Dispatchers.Unconfined,
-            history = MutableStateFlow(history), recommendations = { recommendations },
+            history = MutableStateFlow(history), recommendations = shelves,
         )
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent {
@@ -193,6 +195,46 @@ class YouTubeScreenFocusTest {
         press(Key.DirectionDown)
         compose.onNodeWithText("PLAY").assertExists()
         compose.onNodeWithText("OPTIONS").assertDoesNotExist()
+    }
+
+    @Test
+    fun thisWeekKeepsFocusWhenTheAppFilterAppearsAndDisappears() {
+        render(FakeYouTube(videos))
+        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).requestFocus()
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(pillTag(VideoFilter.WEEK)).assertIsFocused()
+
+        compose.runOnUiThread { shelves.value = YouTubeRecommendations(subscriptions = listOf(videos.last())) }
+        compose.onNodeWithTag(pillTag(VideoFilter.APP)).assertExists()
+        compose.onNodeWithTag(pillTag(VideoFilter.WEEK)).assertIsFocused().assertIsSelected()
+
+        compose.runOnUiThread { shelves.value = YouTubeRecommendations() }
+        compose.onNodeWithTag(pillTag(VideoFilter.APP)).assertDoesNotExist()
+        compose.onNodeWithTag(pillTag(VideoFilter.WEEK)).assertIsFocused().assertIsSelected()
+    }
+
+    @Test
+    fun appSubscriptionsPlayWithoutAddingChannels() {
+        render(
+            FakeYouTube(null, YouTubeStatus.NotSetUp, 0),
+            recommendations = YouTubeRecommendations(subscriptions = listOf(videos.first())),
+        )
+        compose.onNodeWithTag(videoTag(videos.first().videoId)).assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(pillTag(VideoFilter.APP)).assertIsFocused()
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("https://www.youtube.com/watch?v=v0000000001"), started)
+    }
+
+    @Test
+    fun appSubscriptionsAndSavedUploadsAreSeparatePills() {
+        render(FakeYouTube(videos), recommendations = YouTubeRecommendations(subscriptions = listOf(videos.last())))
+        compose.onNodeWithTag(pillTag(VideoFilter.APP)).requestFocus()
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).assertIsSelected()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(videoTag(videos.first().videoId)).assertIsFocused()
     }
 
     @Test

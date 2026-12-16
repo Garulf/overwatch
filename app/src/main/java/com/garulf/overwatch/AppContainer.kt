@@ -184,7 +184,11 @@ import com.garulf.overwatch.youtube.YouTubeListings
 import com.garulf.overwatch.youtube.canReadTvListings
 import com.garulf.overwatch.youtube.history.YouTubeHistory
 import com.garulf.overwatch.youtube.history.YouTubePlaybackMonitor
+import com.garulf.overwatch.youtube.history.YouTubeWatchNext
+import com.garulf.overwatch.youtube.history.queryYouTubeWatchNext
+import com.garulf.overwatch.youtube.queryYouTubeChannels
 import com.garulf.overwatch.youtube.queryYouTubePreviews
+import com.garulf.overwatch.youtube.youTubeListingChanges
 import com.garulf.overwatch.youtube.play.AndroidVideoStarter
 import com.garulf.overwatch.youtube.play.VideoLauncher
 import com.garulf.overwatch.ui.sound.AndroidSamplePool
@@ -672,7 +676,19 @@ class AppContainer(val context: Context) {
     }
 
     internal val youtubeListings by lazy {
-        YouTubeListings(context.libraryPreferences, context::canReadTvListings, context::queryYouTubePreviews)
+        YouTubeListings(
+            context.libraryPreferences, context::canReadTvListings,
+            channels = context::queryYouTubeChannels,
+            changes = context.youTubeListingChanges("channel", "preview_program"),
+            query = context::queryYouTubePreviews,
+        )
+    }
+    internal val youtubeWatchNext by lazy {
+        YouTubeWatchNext(
+            context.libraryPreferences, context::canReadTvListings,
+            changes = context.youTubeListingChanges("watch_next_program"),
+            query = context::queryYouTubeWatchNext,
+        )
     }
     internal val youtubeHistory by lazy {
         YouTubeHistory(File(context.noBackupFilesDir, "youtube-history"), applicationScope)
@@ -696,7 +712,7 @@ class AppContainer(val context: Context) {
             context, applicationScope, youtubeHistory,
             activeProfile = ::activeYouTubeProfile,
             candidates = { profile ->
-                youtubeListings.load(profile).videos + youtubeRepository.videos(profile).first().orEmpty()
+                youtubeListings.load(profile).allVideos + youtubeRepository.videos(profile).first().orEmpty()
             },
             lookup = ::lookupYouTubeVideo,
         )
@@ -721,12 +737,16 @@ class AppContainer(val context: Context) {
     }
 
     internal suspend fun setYouTubeHistory(profile: ProfileId, enabled: Boolean) {
-        if (!enabled) youtubePlayback.stop()
+        if (!enabled) {
+            youtubePlayback.stop()
+            youtubeWatchNext.setEnabled(profile, false)
+        }
         youtubeHistory.setEnabled(profile, enabled)
     }
 
     internal suspend fun clearYouTubeHistory(profile: ProfileId) {
         youtubePlayback.stop()
+        youtubeWatchNext.setEnabled(profile, false)
         youtubeHistory.clear(profile)
     }
 
@@ -807,6 +827,7 @@ class AppContainer(val context: Context) {
             forgetYouTubeActivity = { profile ->
                 youtubeHistory.remove(profile)
                 youtubeListings.setEnabled(profile, false)
+                youtubeWatchNext.setEnabled(profile, false)
             },
             pruneYouTube = youtubeRepository::pruneUnlisted,
             revokeYouTube = { token ->
@@ -1173,8 +1194,9 @@ class AppContainer(val context: Context) {
             library = youtubeRepository,
             launcher = videoLauncher,
             history = youtubeHistory.observe(profile),
-            recommendations = { youtubeListings.load(profile) },
+            recommendations = youtubeListings.observe(profile),
             hasPlaybackAccess = { notificationAccess.enabled.value },
+            watchNext = youtubeWatchNext.observe(profile),
         )
     }
 
@@ -1238,7 +1260,7 @@ class AppContainer(val context: Context) {
             refreshYouTube = { youtubeRepository.refresh(profile) },
             history = youtubeHistory.observe(profile),
             resumeVideo = { video, position -> videoLauncher.play(video, profile, position) },
-            recommendations = { youtubeListings.load(profile) },
+            recommendations = youtubeListings.observe(profile),
             playVideo = { videoLauncher.play(it, profile) },
             recent = plexRepository.recent(profile),
             unwatched = plexRepository.unwatched(profile),

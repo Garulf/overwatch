@@ -34,6 +34,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.awaitCancellation
@@ -100,7 +102,7 @@ class HomeBandViewModelTest {
         videos: Flow<List<YouTubeVideo>?> = this.videos,
         recent: Flow<List<PlexItem>> = this.recent,
         household: Flow<HouseholdState> = recordedHousehold,
-        recommendations: suspend () -> YouTubeRecommendations = { YouTubeRecommendations() },
+        recommendations: Flow<YouTubeRecommendations> = flowOf(YouTubeRecommendations()),
     ) = HomeViewModel(
         apps = apps,
         launchStats = MutableStateFlow<List<LaunchStat>>(emptyList()),
@@ -265,7 +267,7 @@ class HomeBandViewModelTest {
     fun previewsPlayFromHomeAndGainChannelDetailsFromMatchingUploadsOnly() = runTest {
         continueItems.tryEmit(emptyList())
         val preview = YouTubeVideo("v1", ChannelId(""), null, "Title", 0, 90_000)
-        val vm = subscribed(viewModel(recommendations = { YouTubeRecommendations(listOf(preview)) }))
+        val vm = subscribed(viewModel(recommendations = flowOf(YouTubeRecommendations(listOf(preview)))))
         vm.showRecommendations()
         runCurrent()
 
@@ -286,15 +288,46 @@ class HomeBandViewModelTest {
     }
 
     @Test
+    fun homeFollowsLivePicksAndRejectsStaleCardsEvenWhenTheVideoMovesToSubscriptions() = runTest {
+        continueItems.tryEmit(emptyList())
+        val preview = YouTubeVideo("v1", ChannelId(""), null, "Title", 0)
+        val other = preview.copy(videoId = "v2", title = "Other")
+        val listings = MutableStateFlow(YouTubeRecommendations())
+        val vm = subscribed(viewModel(recommendations = listings))
+        fun picks() = vm.band.value.cards.getValue(BandTab.RECOMMENDED)
+
+        vm.showRecommendations()
+        runCurrent()
+        assertTrue(picks().isEmpty())
+        listings.value = YouTubeRecommendations(listOf(preview))
+        runCurrent()
+        val stale = picks().single().target
+        listings.value = YouTubeRecommendations(videos = listOf(other), subscriptions = listOf(preview))
+        runCurrent()
+        assertEquals(listOf("youtube:v2"), picks().map { it.key })
+        assertTrue(vm.band.value.cards.getValue(BandTab.WHATS_NEW).isEmpty())
+        vm.open(stale)
+        runCurrent()
+        assertTrue(played.isEmpty())
+
+        vm.open(picks().single().target)
+        vm.hideRecommendations()
+        runCurrent()
+        assertTrue(played.isEmpty())
+        assertTrue(picks().isEmpty())
+        assertEquals(0, listings.subscriptionCount.value)
+    }
+
+    @Test
     fun leavingHomeClearsPreviewsAndReturningChecksAccessAgain() = runTest {
         continueItems.tryEmit(emptyList())
         unwatched.value = listOf(added("u1", 10 * DAY))
         val preview = YouTubeVideo("v1", ChannelId(""), null, "Title", 0)
         var loads = 0
-        val vm = subscribed(viewModel(recommendations = {
+        val vm = subscribed(viewModel(recommendations = flow {
             when (++loads) {
-                1 -> YouTubeRecommendations(listOf(preview))
-                2 -> YouTubeRecommendations(note = "Access revoked")
+                1 -> emit(YouTubeRecommendations(listOf(preview)))
+                2 -> emit(YouTubeRecommendations(note = "Access revoked"))
                 else -> throw SecurityException()
             }
         }))
@@ -318,11 +351,33 @@ class HomeBandViewModelTest {
     }
 
     @Test
+    fun losingListingsAccessWhileHomeIsVisibleDropsOnlyYouTubePicks() = runTest {
+        continueItems.tryEmit(emptyList())
+        unwatched.value = listOf(added("u1", 10 * DAY))
+        val preview = YouTubeVideo("v1", ChannelId(""), null, "Title", 0)
+        val access = MutableStateFlow(true)
+        val vm = subscribed(viewModel(recommendations = access.map { allowed ->
+            if (!allowed) throw SecurityException()
+            YouTubeRecommendations(listOf(preview))
+        }))
+        fun picks() = vm.band.value.cards.getValue(BandTab.RECOMMENDED)
+        vm.showRecommendations()
+        runCurrent()
+        val stale = picks().single { it.key == "youtube:v1" }.target
+        access.value = false
+        runCurrent()
+        assertEquals(listOf("plex:u1"), picks().map { it.key })
+        vm.open(stale)
+        runCurrent()
+        assertTrue(played.isEmpty())
+    }
+
+    @Test
     fun pendingPreviewsDoNotDelayHomeAndAreCancelledOnExit() = runTest {
         continueItems.tryEmit(emptyList())
         unwatched.value = listOf(added("u1", 10 * DAY))
         var cancelled = false
-        val vm = subscribed(viewModel(recommendations = {
+        val vm = subscribed(viewModel(recommendations = flow {
             try {
                 awaitCancellation()
             } finally {

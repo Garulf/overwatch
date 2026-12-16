@@ -66,7 +66,7 @@ import com.garulf.overwatch.youtube.VideoFilter
 import com.garulf.overwatch.youtube.YouTubeStatus
 import com.garulf.overwatch.youtube.itemKey
 
-const val ADD_CHANNELS_COPY = "Add YouTube channels to see their new uploads here."
+const val ADD_CHANNELS_COPY = "Turn on YouTube recommendations in Settings or add channels to see their uploads."
 const val ADD_CHANNELS_LABEL = "Add channels"
 const val ADD_CHANNELS_TAG = "youtube-add-channels"
 const val YOUTUBE_SETTINGS_TAG = "youtube-settings"
@@ -189,7 +189,7 @@ private fun Videos(
             }
             if (state.subscriptions) {
                 LibraryTabs(
-                    tabs = VideoFilter.entries,
+                    tabs = state.filters,
                     selected = state.filter,
                     label = { it.label },
                     onSelect = viewModel::setFilter,

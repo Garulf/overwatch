@@ -18,6 +18,7 @@ import com.garulf.overwatch.youtube.canReadTvListings
 import com.garulf.overwatch.youtube.history.HistoryState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 
 data class YouTubeTvActions(
     val recommendations: Flow<Boolean>,
@@ -29,6 +30,8 @@ data class YouTubeTvActions(
     val notificationAccess: StateFlow<Boolean>,
     val openNotificationAccess: () -> Unit,
     val openSettings: (Intent) -> Unit,
+    val watchNext: Flow<Boolean> = flowOf(false),
+    val setWatchNext: (Boolean) -> Unit = {},
 )
 
 @Composable
@@ -37,7 +40,13 @@ internal fun YouTubeTvRows(actions: YouTubeTvActions) {
     val access by actions.notificationAccess.collectAsStateWithLifecycle()
     var clearing by remember { mutableStateOf(false) }
     var disabling by remember { mutableStateOf(false) }
-    YouTubeListingsRow(actions)
+    TvListingsToggle(
+        title = "YouTube recommendations",
+        subtitle = "Show recommendations and subscription videos shared by YouTube. Profiles using the same Android user see the same videos.",
+        enabled = actions.recommendations,
+        setEnabled = actions.setRecommendations,
+        openSettings = actions.openSettings,
+    )
     ToggleRow(
         title = "YouTube history",
         subtitle = "Save progress for videos this profile watches on this TV, including videos started in YouTube.",
@@ -53,6 +62,13 @@ internal fun YouTubeTvRows(actions: YouTubeTvActions) {
         )
     }
     if (history.enabled) {
+        TvListingsToggle(
+            title = "YouTube app progress",
+            subtitle = "Show unfinished videos from Android TV’s Watch Next in History and Continue Watching. Other profiles using this Android user may see the same progress.",
+            enabled = actions.watchNext,
+            setEnabled = actions.setWatchNext,
+            openSettings = actions.openSettings,
+        )
         ToggleRow(
             title = "YouTube video lookup",
             subtitle = "If Overwatch can't match a video locally, send its title and channel to YouTube. Requires signing in to YouTube in Overwatch.",
@@ -68,7 +84,7 @@ internal fun YouTubeTvRows(actions: YouTubeTvActions) {
     if (clearing || disabling) {
         ConfirmDialog(
             title = if (disabling) "Turn off history and clear progress?" else "Clear YouTube history?",
-            prompt = "Overwatch will forget this profile's playback on this TV. Your YouTube account history stays the same.",
+            prompt = "Overwatch will clear this profile's saved progress and turn off YouTube app progress. Your YouTube account history stays the same.",
             confirmLabel = if (disabling) "Turn off and clear" else "Clear",
             onConfirm = {
                 if (disabling) actions.setHistory(false) else actions.clearHistory()
@@ -84,27 +100,29 @@ internal fun YouTubeTvRows(actions: YouTubeTvActions) {
 }
 
 @Composable
-private fun YouTubeListingsRow(actions: YouTubeTvActions) {
+private fun TvListingsToggle(
+    title: String,
+    subtitle: String,
+    enabled: Flow<Boolean>,
+    setEnabled: (Boolean) -> Unit,
+    openSettings: (Intent) -> Unit,
+) {
     val context = LocalContext.current
-    val selected by actions.recommendations.collectAsStateWithLifecycle(false)
+    val selected by enabled.collectAsStateWithLifecycle(false)
     var allowed by remember { mutableStateOf(context.canReadTvListings()) }
     var denied by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         allowed = granted
         denied = !granted
-        if (granted) actions.setRecommendations(true)
+        if (granted) setEnabled(true)
     }
     LifecycleResumeEffect(context) {
         allowed = context.canReadTvListings()
         onPauseOrDispose {}
     }
-    ToggleRow(
-        title = "YouTube recommendations",
-        subtitle = "Use TV listings shared by the YouTube app. Profiles sharing that app see the same suggestions.",
-        on = selected,
-    ) { enable ->
+    ToggleRow(title = title, subtitle = subtitle, on = selected) { enable ->
         if (!enable || allowed) {
-            actions.setRecommendations(enable)
+            setEnabled(enable)
         } else {
             permission.launch(READ_TV_LISTINGS)
         }
@@ -114,7 +132,7 @@ private fun YouTubeListingsRow(actions: YouTubeTvActions) {
             title = "TV listings permission",
             subtitle = "Open Android app permissions to allow TV listings for Overwatch.",
             onClick = {
-                actions.openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
             },
         )
     }

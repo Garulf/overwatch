@@ -140,6 +140,8 @@ fun AppContainer.settingsActions(
                 recommendations = container.youtubeListings.enabled(profile),
                 setRecommendations = { on -> saveYouTubePreference { container.youtubeListings.setEnabled(profile, on) } },
                 history = container.youtubeHistory.observe(profile),
+                watchNext = container.youtubeWatchNext.enabled(profile),
+                setWatchNext = { on -> saveYouTubePreference { container.youtubeWatchNext.setEnabled(profile, on) } },
                 setHistory = { on -> saveYouTubePreference { container.setYouTubeHistory(profile, on) } },
                 setLookupEnabled = { on -> saveYouTubePreference { container.youtubeHistory.setLookupEnabled(profile, on) } },
                 clearHistory = { saveYouTubePreference { container.clearYouTubeHistory(profile) } },
