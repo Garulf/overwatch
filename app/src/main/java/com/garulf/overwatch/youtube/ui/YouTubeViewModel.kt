@@ -73,6 +73,12 @@ data class YouTubeUiState(
     val needsSetup get() = if (subscriptions) status == YouTubeStatus.NotSetUp else cards?.isEmpty() == true && note != null
 }
 
+internal fun YouTubeVideo.withUploadChannel(uploads: Map<String, YouTubeVideo>): YouTubeVideo {
+    if (!channelTitle.isNullOrBlank()) return this
+    val upload = uploads[videoId] ?: return this
+    return copy(channelId = upload.channelId, channelTitle = upload.channelTitle)
+}
+
 private class Listing(
     val section: YouTubeSection,
     val cards: List<VideoCardUi>?,
@@ -129,12 +135,7 @@ class YouTubeViewModel(
     private val recommendationsWithChannels = suggested.combine(library.videos(profile).onStart { emit(null) }) { listing, uploads ->
         if (uploads.isNullOrEmpty() || listing.cards.isNullOrEmpty()) return@combine listing
         val byId = uploads.associateBy { it.videoId }
-        val cards = listing.cards.map { card ->
-            val preview = card.video
-            val upload = byId[preview.videoId]
-            if (upload == null || !preview.channelTitle.isNullOrBlank()) card
-            else card.copy(video = preview.copy(channelId = upload.channelId, channelTitle = upload.channelTitle))
-        }
+        val cards = listing.cards.map { card -> card.copy(video = card.video.withUploadChannel(byId)) }
         Listing(listing.section, cards, note = listing.note)
     }
 

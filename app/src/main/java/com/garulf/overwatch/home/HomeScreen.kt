@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
@@ -211,6 +212,13 @@ fun HomeScreen(
         selectedKey = null
         zone = FocusZone.SHELF
         shelfFocusRequests++
+    }
+
+    if (!LocalProfilePickerOpen.current) {
+        LifecycleResumeEffect(viewModel) {
+            viewModel.showRecommendations()
+            onPauseOrDispose { viewModel.hideRecommendations() }
+        }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {

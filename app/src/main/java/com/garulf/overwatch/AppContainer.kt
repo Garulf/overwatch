@@ -1192,6 +1192,7 @@ class AppContainer(val context: Context) {
             openPage = openPage,
             videos = youtubeRepository.videos(profile),
             refreshYouTube = { youtubeRepository.refresh(profile) },
+            recommendations = { youtubeListings.load(profile) },
             playVideo = { videoLauncher.play(it, profile) },
             recent = plexRepository.recent(profile),
             unwatched = plexRepository.unwatched(profile),

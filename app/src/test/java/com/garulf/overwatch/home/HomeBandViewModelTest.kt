@@ -24,6 +24,7 @@ import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamGame
 import com.garulf.overwatch.weather.WeatherState
 import com.garulf.overwatch.youtube.ChannelId
+import com.garulf.overwatch.youtube.YouTubeRecommendations
 import com.garulf.overwatch.youtube.YouTubeVideo
 import java.time.Instant
 import java.time.ZoneOffset
@@ -99,6 +100,7 @@ class HomeBandViewModelTest {
         videos: Flow<List<YouTubeVideo>?> = this.videos,
         recent: Flow<List<PlexItem>> = this.recent,
         household: Flow<HouseholdState> = recordedHousehold,
+        recommendations: suspend () -> YouTubeRecommendations = { YouTubeRecommendations() },
     ) = HomeViewModel(
         apps = apps,
         launchStats = MutableStateFlow<List<LaunchStat>>(emptyList()),
@@ -123,6 +125,7 @@ class HomeBandViewModelTest {
         refreshRecent = { force -> recentRefreshes += force },
         openHousehold = { householdOpened++ },
         bandTick = tick,
+        recommendations = recommendations,
     )
 
     private fun TestScope.subscribed(vm: HomeViewModel) = vm.also {
@@ -256,6 +259,82 @@ class HomeBandViewModelTest {
         val band = vm.band.value
         assertEquals(listOf("youtube:v1"), band.cards.getValue(BandTab.WHATS_NEW).map { it.key })
         assertEquals(listOf("game:steam:620"), band.cards.getValue(BandTab.RECOMMENDED).map { it.key })
+    }
+
+    @Test
+    fun previewsPlayFromHomeAndGainChannelDetailsFromMatchingUploadsOnly() = runTest {
+        continueItems.tryEmit(emptyList())
+        val preview = YouTubeVideo("v1", ChannelId(""), null, "Title", 0, 90_000)
+        val vm = subscribed(viewModel(recommendations = { YouTubeRecommendations(listOf(preview)) }))
+        vm.showRecommendations()
+        runCurrent()
+
+        fun picks() = vm.band.value.cards.getValue(BandTab.RECOMMENDED)
+        assertEquals(listOf("youtube:v1"), picks().map { it.key })
+        assertTrue(vm.band.value.cards.getValue(BandTab.WHATS_NEW).isEmpty())
+        videos.value = listOf(
+            YouTubeVideo("v2", ChannelId("other"), "Other", "Title", NOW),
+            YouTubeVideo("v1", ChannelId("c"), "Channel", "Title", NOW - DAY),
+        )
+        runCurrent()
+        assertEquals(listOf("youtube:v2", "youtube:v1"), vm.band.value.cards.getValue(BandTab.WHATS_NEW).map { it.key })
+        val target = picks().single().target as BandTarget.Play
+        assertEquals(preview.copy(channelId = ChannelId("c"), channelTitle = "Channel"), target.video)
+        vm.open(target)
+        runCurrent()
+        assertEquals(listOf("v1"), played)
+    }
+
+    @Test
+    fun leavingHomeClearsPreviewsAndReturningChecksAccessAgain() = runTest {
+        continueItems.tryEmit(emptyList())
+        unwatched.value = listOf(added("u1", 10 * DAY))
+        val preview = YouTubeVideo("v1", ChannelId(""), null, "Title", 0)
+        var loads = 0
+        val vm = subscribed(viewModel(recommendations = {
+            when (++loads) {
+                1 -> YouTubeRecommendations(listOf(preview))
+                2 -> YouTubeRecommendations(note = "Access revoked")
+                else -> throw SecurityException()
+            }
+        }))
+        fun picks() = vm.band.value.cards.getValue(BandTab.RECOMMENDED)
+        assertEquals(0, loads)
+        vm.showRecommendations()
+        runCurrent()
+        val stale = picks().single { it.key == "youtube:v1" }.target
+        vm.hideRecommendations()
+        vm.open(stale)
+        runCurrent()
+        assertTrue(played.isEmpty())
+        assertEquals(listOf("plex:u1"), picks().map { it.key })
+        repeat(2) {
+            vm.showRecommendations()
+            runCurrent()
+            assertEquals(listOf("plex:u1"), picks().map { it.key })
+            vm.hideRecommendations()
+        }
+        assertEquals(3, loads)
+    }
+
+    @Test
+    fun pendingPreviewsDoNotDelayHomeAndAreCancelledOnExit() = runTest {
+        continueItems.tryEmit(emptyList())
+        unwatched.value = listOf(added("u1", 10 * DAY))
+        var cancelled = false
+        val vm = subscribed(viewModel(recommendations = {
+            try {
+                awaitCancellation()
+            } finally {
+                cancelled = true
+            }
+        }))
+        vm.showRecommendations()
+        runCurrent()
+        assertEquals(listOf("plex:u1"), vm.band.value.cards.getValue(BandTab.RECOMMENDED).map { it.key })
+        vm.hideRecommendations()
+        runCurrent()
+        assertTrue(cancelled)
     }
 
     @Test
