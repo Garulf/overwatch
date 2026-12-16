@@ -95,7 +95,7 @@ class HomeViewModelTest {
     private val played = mutableListOf<String>()
     private val resumed = mutableListOf<Pair<String, Long>>()
     private val history = MutableStateFlow(HistoryState())
-    private var previews = emptyList<YouTubeVideo>()
+    private val previews = MutableStateFlow(YouTubeRecommendations())
 
     private fun viewModel() = HomeViewModel(
         apps = apps,
@@ -122,7 +122,7 @@ class HomeViewModelTest {
         },
         playVideo = { played += it.videoId; if (videoThrows) error("intent failed"); videoLaunch },
         history = history,
-        recommendations = { YouTubeRecommendations(previews) },
+        recommendations = previews,
         resumeVideo = { video, position -> resumed += video.videoId to position; videoLaunch },
         computeDispatcher = Dispatchers.Unconfined,
     )
@@ -574,9 +574,34 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun launchedSubscriptionPreviewPlaysFromRecentUntilRemovedByTheApp() = runTest {
+        stats.value = listOf(LaunchStat("owner", upload.itemKey, 700, 1))
+        val vm = subscribed(viewModel())
+        vm.showRecommendations()
+        runCurrent()
+        assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+
+        previews.value = YouTubeRecommendations(subscriptions = listOf(upload.copy(publishedAt = 0)))
+        runCurrent()
+        val card = vm.state.value.shelf!!.filterIsInstance<VideoShelfEntry>().single()
+        assertEquals(VideoShelfEntry.Source.PREVIEW, card.source)
+        vm.open(card)
+        runCurrent()
+        assertEquals(listOf(upload.videoId), played)
+
+        previews.value = YouTubeRecommendations()
+        runCurrent()
+        assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+        vm.open(card)
+        runCurrent()
+        assertEquals(listOf(upload.videoId), played)
+        vm.hideRecommendations()
+    }
+
+    @Test
     fun launchedPreviewRespectsAppRecencyPinsVisibilityAndListingsAccess() = runTest {
         apps.value = listOf(youtube, termux)
-        previews = listOf(upload.copy(publishedAt = 0))
+        previews.value = YouTubeRecommendations(listOf(upload.copy(publishedAt = 0)))
         val vm = subscribed(viewModel())
         vm.showRecommendations()
         runCurrent()

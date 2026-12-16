@@ -34,6 +34,7 @@ import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -75,7 +76,7 @@ class YouTubeScreenFocusTest {
         val launcher = VideoLauncher({ url -> started += url; VideoStart.APP }, { _, _, _ -> }, { now })
         viewModel = YouTubeViewModel(
             ProfileId("owner"), library, launcher, { now }, { ZoneOffset.UTC }, Dispatchers.Unconfined,
-            history = MutableStateFlow(history), recommendations = { recommendations },
+            history = MutableStateFlow(history), recommendations = flowOf(recommendations),
         )
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent {
@@ -193,6 +194,30 @@ class YouTubeScreenFocusTest {
         press(Key.DirectionDown)
         compose.onNodeWithText("PLAY").assertExists()
         compose.onNodeWithText("OPTIONS").assertDoesNotExist()
+    }
+
+    @Test
+    fun appSubscriptionsPlayWithoutAddingChannels() {
+        render(
+            FakeYouTube(null, YouTubeStatus.NotSetUp, 0),
+            recommendations = YouTubeRecommendations(subscriptions = listOf(videos.first())),
+        )
+        compose.onNodeWithTag(videoTag(videos.first().videoId)).assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(pillTag(VideoFilter.APP)).assertIsFocused()
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("https://www.youtube.com/watch?v=v0000000001"), started)
+    }
+
+    @Test
+    fun appSubscriptionsAndSavedUploadsAreSeparatePills() {
+        render(FakeYouTube(videos), recommendations = YouTubeRecommendations(subscriptions = listOf(videos.last())))
+        compose.onNodeWithTag(pillTag(VideoFilter.APP)).requestFocus()
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).assertIsSelected()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(videoTag(videos.first().videoId)).assertIsFocused()
     }
 
     @Test

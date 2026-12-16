@@ -100,7 +100,7 @@ private fun YouTubeListingsRow(actions: YouTubeTvActions) {
     }
     ToggleRow(
         title = "YouTube recommendations",
-        subtitle = "Use TV listings shared by the YouTube app. Profiles sharing that app see the same suggestions.",
+        subtitle = "Show recommendations and subscription videos shared by YouTube. Profiles using the same Android user see the same videos.",
         on = selected,
     ) { enable ->
         if (!enable || allowed) {

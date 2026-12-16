@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.job
@@ -99,11 +100,12 @@ class YouTubeViewModelTest {
         history: StateFlow<HistoryState> = MutableStateFlow(HistoryState()),
         recommendations: suspend () -> YouTubeRecommendations = { YouTubeRecommendations() },
         hasPlaybackAccess: () -> Boolean = { true },
+        shelves: Flow<YouTubeRecommendations> = flow { emit(recommendations()) },
     ): YouTubeViewModel {
         val launcher = VideoLauncher({ url -> startFailure?.let { throw it }; plays += url; start }, { _, _, _ -> }, { now })
         val viewModel = YouTubeViewModel(
             profile, library, launcher, clock, { ZoneOffset.UTC }, Dispatchers.Unconfined,
-            history, recommendations, hasPlaybackAccess,
+            history, shelves, hasPlaybackAccess,
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         created += viewModel
@@ -226,23 +228,67 @@ class YouTubeViewModelTest {
     }
 
     @Test
+    fun appSubscriptionsArriveWithoutALibraryAndLeaveOnPauseOrRevocation() = runTest {
+        val shelves = MutableStateFlow(YouTubeRecommendations())
+        val vm = viewModel(FakeYouTube(null, YouTubeStatus.NotSetUp, 0), shelves = shelves)
+        assertTrue(vm.state.value.needsSetup)
+        shelves.value = YouTubeRecommendations(videos = listOf(older), subscriptions = listOf(yesterday, today, today))
+        assertEquals(VideoFilter.APP, vm.state.value.filter)
+        assertEquals(listOf(VideoFilter.APP), vm.state.value.filters)
+        assertEquals(listOf(yesterday, today), vm.state.value.cards?.map { it.video })
+        assertTrue(vm.state.value.cards.orEmpty().all { it.dateLabel.isEmpty() })
+        assertNull(youtubeEmptyText(vm.state.value))
+        vm.onPause()
+        assertTrue(vm.state.value.cards.isNullOrEmpty())
+        vm.onResume()
+        assertEquals(2, vm.state.value.cards?.size)
+        shelves.value = YouTubeRecommendations(note = "Access revoked")
+        assertTrue(vm.state.value.needsSetup)
+        assertTrue(vm.state.value.cards.isNullOrEmpty())
+    }
+
+    @Test
+    fun subscriptionsKeepUploadsAndTheirDatesSeparateFromTheApp() = runTest {
+        val shelves = MutableStateFlow(YouTubeRecommendations(
+            videos = listOf(older),
+            subscriptions = listOf(today.copy(channelTitle = null, publishedAt = 0)),
+        ))
+        val library = FakeYouTube(listOf(today, yesterday, older), YouTubeStatus.Unreachable)
+        val vm = viewModel(library, shelves = shelves)
+        assertEquals(VideoFilter.APP, vm.state.value.filter)
+        assertEquals(today.channelTitle, vm.state.value.cards?.single()?.video?.channelTitle)
+        assertNull(vm.state.value.note)
+        assertEquals(mapOf(VideoFilter.APP to 1, VideoFilter.ALL to 3, VideoFilter.WEEK to 2), vm.state.value.counts)
+        vm.setFilter(VideoFilter.WEEK)
+        assertEquals(listOf(today, yesterday), vm.state.value.cards?.map { it.video })
+        vm.setSection(YouTubeSection.RECOMMENDED)
+        assertEquals(listOf(older), vm.state.value.cards?.map { it.video })
+        vm.setSection(YouTubeSection.SUBSCRIPTIONS)
+        assertEquals(VideoFilter.WEEK, vm.state.value.filter)
+        vm.setFilter(VideoFilter.APP)
+        shelves.value = YouTubeRecommendations()
+        assertEquals(VideoFilter.ALL, vm.state.value.filter)
+        assertEquals(3, vm.state.value.cards?.size)
+    }
+
+    @Test
     fun recommendationsAreIndependentOfSubscriptionsAndRefreshOnResume() = runTest {
         var calls = 0
         val vm = viewModel(
             FakeYouTube(null, YouTubeStatus.NotSetUp, channelCount = 0),
             recommendations = {
                 calls++
-                if (calls == 1) YouTubeRecommendations(note = "TV listings access required")
+                if (calls <= 2) YouTubeRecommendations(note = "TV listings access required")
                 else YouTubeRecommendations(videos = listOf(today, today, yesterday))
             },
         )
         assertEquals(YouTubeSection.SUBSCRIPTIONS, vm.state.value.section)
-        assertEquals(0, calls)
+        assertEquals(1, calls)
         vm.setSection(YouTubeSection.RECOMMENDED)
         assertTrue(vm.state.value.needsSetup)
         assertEquals("TV listings access required", youtubeEmptyText(vm.state.value))
         vm.onResume()
-        assertEquals(2, calls)
+        assertEquals(3, calls)
         assertEquals(listOf(today, yesterday), vm.state.value.cards?.map { it.video })
         assertTrue(vm.state.value.cards.orEmpty().all { it.dateLabel.isEmpty() })
         assertNull(youtubeEmptyText(vm.state.value))

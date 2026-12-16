@@ -184,7 +184,9 @@ import com.garulf.overwatch.youtube.YouTubeListings
 import com.garulf.overwatch.youtube.canReadTvListings
 import com.garulf.overwatch.youtube.history.YouTubeHistory
 import com.garulf.overwatch.youtube.history.YouTubePlaybackMonitor
+import com.garulf.overwatch.youtube.queryYouTubeChannels
 import com.garulf.overwatch.youtube.queryYouTubePreviews
+import com.garulf.overwatch.youtube.youTubeListingChanges
 import com.garulf.overwatch.youtube.play.AndroidVideoStarter
 import com.garulf.overwatch.youtube.play.VideoLauncher
 import com.garulf.overwatch.ui.sound.AndroidSamplePool
@@ -672,7 +674,12 @@ class AppContainer(val context: Context) {
     }
 
     internal val youtubeListings by lazy {
-        YouTubeListings(context.libraryPreferences, context::canReadTvListings, context::queryYouTubePreviews)
+        YouTubeListings(
+            context.libraryPreferences, context::canReadTvListings,
+            channels = context::queryYouTubeChannels,
+            changes = context.youTubeListingChanges("channel", "preview_program"),
+            query = context::queryYouTubePreviews,
+        )
     }
     internal val youtubeHistory by lazy {
         YouTubeHistory(File(context.noBackupFilesDir, "youtube-history"), applicationScope)
@@ -696,7 +703,7 @@ class AppContainer(val context: Context) {
             context, applicationScope, youtubeHistory,
             activeProfile = ::activeYouTubeProfile,
             candidates = { profile ->
-                youtubeListings.load(profile).videos + youtubeRepository.videos(profile).first().orEmpty()
+                youtubeListings.load(profile).allVideos + youtubeRepository.videos(profile).first().orEmpty()
             },
             lookup = ::lookupYouTubeVideo,
         )
@@ -1173,7 +1180,7 @@ class AppContainer(val context: Context) {
             library = youtubeRepository,
             launcher = videoLauncher,
             history = youtubeHistory.observe(profile),
-            recommendations = { youtubeListings.load(profile) },
+            recommendations = youtubeListings.observe(profile),
             hasPlaybackAccess = { notificationAccess.enabled.value },
         )
     }
@@ -1238,7 +1245,7 @@ class AppContainer(val context: Context) {
             refreshYouTube = { youtubeRepository.refresh(profile) },
             history = youtubeHistory.observe(profile),
             resumeVideo = { video, position -> videoLauncher.play(video, profile, position) },
-            recommendations = { youtubeListings.load(profile) },
+            recommendations = youtubeListings.observe(profile),
             playVideo = { videoLauncher.play(it, profile) },
             recent = plexRepository.recent(profile),
             unwatched = plexRepository.unwatched(profile),

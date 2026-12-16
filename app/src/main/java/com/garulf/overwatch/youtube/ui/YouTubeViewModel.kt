@@ -26,8 +26,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -70,7 +72,15 @@ data class YouTubeUiState(
     val section: YouTubeSection = YouTubeSection.SUBSCRIPTIONS,
 ) {
     val subscriptions get() = section == YouTubeSection.SUBSCRIPTIONS
-    val needsSetup get() = if (subscriptions) status == YouTubeStatus.NotSetUp else cards?.isEmpty() == true && note != null
+    val needsSetup get() = if (subscriptions) {
+        status == YouTubeStatus.NotSetUp && filter != VideoFilter.APP
+    } else cards?.isEmpty() == true && note != null
+
+    val filters get() = when {
+        VideoFilter.APP !in counts -> listOf(VideoFilter.ALL, VideoFilter.WEEK)
+        status == YouTubeStatus.NotSetUp -> listOf(VideoFilter.APP)
+        else -> VideoFilter.entries
+    }
 }
 
 internal fun YouTubeVideo.withUploadChannel(uploads: Map<String, YouTubeVideo>): YouTubeVideo {
@@ -96,47 +106,60 @@ class YouTubeViewModel(
     zone: () -> ZoneId = ZoneId::systemDefault,
     compute: CoroutineDispatcher = Dispatchers.Default,
     history: StateFlow<HistoryState> = MutableStateFlow(HistoryState()),
-    recommendations: suspend () -> YouTubeRecommendations = { YouTubeRecommendations() },
+    recommendations: Flow<YouTubeRecommendations> = flowOf(YouTubeRecommendations()),
     hasPlaybackAccess: () -> Boolean = { true },
 ) : ViewModel() {
     private val section = MutableStateFlow(YouTubeSection.SUBSCRIPTIONS)
-    private val filter = MutableStateFlow(VideoFilter.ALL)
+    private val filter = MutableStateFlow<VideoFilter?>(null)
     private var resumeCount = 0
     private val resumes = MutableStateFlow<Int?>(resumeCount)
     private val message = TransientMessage(viewModelScope)
 
-    private val uploads = combine(library.videos(profile), filter, resumes) { videos, filter, _ ->
+    private val appShelves: Flow<YouTubeRecommendations?> = resumes.transformLatest { resumed ->
+        emit(null)
+        if (resumed != null) {
+            recommendations.catch { error ->
+                if (error is CancellationException || error !is Exception) throw error
+                emit(YouTubeRecommendations(note = "Couldn't read YouTube recommendations on this TV."))
+            }.collect { emit(it) }
+        }
+    }
+
+    private val profileUploads = library.videos(profile).onStart { emit(null) }
+
+    private val uploads = combine(profileUploads, appShelves, filter, library.status(profile)) { videos, shelves, selected, status ->
         val instant = now()
         val nowMs = instant.toEpochMilli()
         val zoneId = zone()
+        val fromApp = shelves?.subscriptions.orEmpty().distinctBy { it.videoId }
+        val current = when {
+            fromApp.isEmpty() -> selected?.takeUnless { it == VideoFilter.APP } ?: VideoFilter.ALL
+            status == YouTubeStatus.NotSetUp -> VideoFilter.APP
+            else -> selected ?: VideoFilter.APP
+        }
+        val rows = filterVideos(videos.orEmpty(), current, nowMs, fromApp)
+        val cards = when {
+            current == VideoFilter.APP -> appCards(rows, videos)
+            videos == null -> null
+            else -> rows.map { VideoCardUi(it, formatStatDate(it.publishedAt, instant, zoneId)) }
+        }
         Listing(
             section = YouTubeSection.SUBSCRIPTIONS,
-            cards = videos?.let { filterVideos(it, filter, nowMs).map { video -> VideoCardUi(video, formatStatDate(video.publishedAt, instant, zoneId)) } },
-            filter = filter,
-            counts = videos?.let { videoFilterCounts(it, nowMs) }.orEmpty(),
+            cards = cards,
+            filter = current,
+            counts = videoFilterCounts(videos.orEmpty(), nowMs, fromApp),
         )
     }
 
-    private val suggested: Flow<Listing> = resumes.transformLatest { resumed ->
-        emit(Listing(YouTubeSection.RECOMMENDED, null))
-        if (resumed == null) return@transformLatest
-        val result = try {
-            recommendations()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            YouTubeRecommendations(note = "Couldn't read YouTube recommendations on this TV.")
-        }
-        val cards = result.videos.distinctBy { it.videoId }.map { VideoCardUi(it, "") }
-        val note = result.note ?: "YouTube hasn't shared any videos with this TV.".takeIf { cards.isEmpty() }
-        emit(Listing(YouTubeSection.RECOMMENDED, cards, note = note))
+    private val recommendationsWithChannels = appShelves.combine(profileUploads) { shelves, videos ->
+        val cards = shelves?.let { appCards(it.videos.distinctBy { video -> video.videoId }, videos) }
+        val note = shelves?.note ?: "YouTube hasn't shared any videos with this TV.".takeIf { cards?.isEmpty() == true }
+        Listing(YouTubeSection.RECOMMENDED, cards, note = note)
     }
 
-    private val recommendationsWithChannels = suggested.combine(library.videos(profile).onStart { emit(null) }) { listing, uploads ->
-        if (uploads.isNullOrEmpty() || listing.cards.isNullOrEmpty()) return@combine listing
-        val byId = uploads.associateBy { it.videoId }
-        val cards = listing.cards.map { card -> card.copy(video = card.video.withUploadChannel(byId)) }
-        Listing(listing.section, cards, note = listing.note)
+    private fun appCards(rows: List<YouTubeVideo>, uploads: List<YouTubeVideo>?): List<VideoCardUi> {
+        val byId = uploads.orEmpty().associateBy { it.videoId }
+        return rows.map { VideoCardUi(it.withUploadChannel(byId), "") }
     }
 
     private val listing = section.flatMapLatest { selected ->
@@ -179,7 +202,7 @@ class YouTubeViewModel(
             status = status,
             channelCount = channels,
             section = listing.section,
-            note = if (listing.section == YouTubeSection.SUBSCRIPTIONS) {
+            note = if (listing.section == YouTubeSection.SUBSCRIPTIONS && listing.filter != VideoFilter.APP) {
                 youtubeNote(status, (listing.counts[VideoFilter.ALL] ?: 0) > 0)
             } else listing.note,
             message = text,
