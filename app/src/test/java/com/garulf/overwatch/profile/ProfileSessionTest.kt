@@ -46,6 +46,10 @@ class ProfileSessionTest {
 
     private suspend fun ProfileSession.awaitActive(id: ProfileId) = withTimeout(5_000) { active.first { it == id } }
 
+    private suspend fun ProfileSession.awaitLocalViewer(id: ProfileId?) {
+        withTimeout(5_000) { localViewer.first { it == id } }
+    }
+
     @Test
     fun remoteSelectionResumesChosenPersonWithoutASecondPicker() = runBlocking {
         val session = session()
@@ -75,6 +79,49 @@ class ProfileSessionTest {
         profiles.value = listOf(OWNER_SEED)
         withTimeout(5000) { session.confirmed.first { it == null } }
         Unit
+    }
+
+    @Test
+    fun singleOwnerCanWatchLocallyWithoutAdvertisingASelection() = runBlocking {
+        profiles.value = listOf(OWNER_SEED)
+        val session = session()
+        assertEquals(OWNER_PROFILE, session.current())
+        assertNull(session.localViewer.value)
+        assertFalse(session.settleWake(1) { false })
+        session.awaitLocalViewer(OWNER_PROFILE)
+        assertNull(session.confirmed.value)
+        assertNull(storedActiveId())
+
+        session.markScreenOff(100)
+        session.awaitLocalViewer(null)
+        assertFalse(session.settleWake(1) { false })
+        session.awaitLocalViewer(OWNER_PROFILE)
+        session.requirePicker()
+        session.awaitLocalViewer(null)
+        session.pickCompleted()
+        session.awaitLocalViewer(OWNER_PROFILE)
+
+        profiles.value = listOf(OWNER_SEED.copy(pinHash = "set"))
+        session.awaitLocalViewer(null)
+        session.acceptSelection(OWNER_PROFILE)
+        session.awaitLocalViewer(OWNER_PROFILE)
+    }
+
+    @Test
+    fun localViewerNeverGuessesBetweenProfilesOrReplacesARemovedSelection() = runBlocking {
+        profiles.value = listOf(OWNER_SEED)
+        val session = session()
+        session.settleWake(1) { false }
+        session.awaitLocalViewer(OWNER_PROFILE)
+        profiles.value = listOf(OWNER_SEED, kid)
+        session.awaitLocalViewer(null)
+        session.acceptSelection(OWNER_PROFILE)
+        session.awaitLocalViewer(OWNER_PROFILE)
+        session.setActive(kid.id)
+        session.awaitLocalViewer(kid.id)
+        profiles.value = listOf(OWNER_SEED)
+        session.awaitActive(OWNER_PROFILE)
+        session.awaitLocalViewer(null)
     }
 
     @Test

@@ -31,7 +31,7 @@ sealed interface BandArt {
 
 sealed interface BandTarget {
     data class Open(val page: Page) : BandTarget
-    data class Play(val video: YouTubeVideo) : BandTarget
+    data class Play(val video: YouTubeVideo, val recommendation: Boolean = false) : BandTarget
     data object Household : BandTarget
 }
 
@@ -132,18 +132,24 @@ private fun episodeTitle(item: PlexItem): String {
     return if (hasOwnTitle) "$show$code: \"$own\"" else "$show$code"
 }
 
-private fun videoCard(video: YouTubeVideo, dateLabel: String) = BandCard(
+private fun videoCard(video: YouTubeVideo, dateLabel: String, recommendation: Boolean = false) = BandCard(
     key = "youtube:${video.videoId}",
     dateLabel = dateLabel,
     title = video.title,
-    category = "NEW VIDEO",
+    category = if (recommendation) "YOUTUBE VIDEO" else "NEW VIDEO",
     art = BandArt.Video(video.videoId),
-    target = BandTarget.Play(video),
+    target = BandTarget.Play(video, recommendation),
     subtitle = video.channelTitle ?: "YouTube",
     summary = null,
 )
 
-fun recommendedCards(unwatched: List<PlexItem>, games: List<GameEntry>, now: Long, zone: ZoneId): List<BandCard> {
+fun recommendedCards(
+    unwatched: List<PlexItem>,
+    games: List<GameEntry>,
+    now: Long,
+    zone: ZoneId,
+    previews: List<YouTubeVideo> = emptyList(),
+): List<BandCard> {
     val movies = unwatched
         .filter { it.kind == PlexKind.MOVIE && it.viewCount == 0 && it.viewOffsetMs == 0L }
         .mapNotNull { item -> item.addedAt?.takeIf { it < now - NEW_PLEX_DAYS * DAY_MS }?.let { item to it } }
@@ -156,7 +162,9 @@ fun recommendedCards(unwatched: List<PlexItem>, games: List<GameEntry>, now: Lon
         .sortedByDescending { it.second.playtimeForeverMin }
         .take(RECOMMENDED_GAMES_MAX)
         .map { (game, steam) -> gameCard(game, steam.appId, steam.lastPlayedAt!!, now, zone) }
-    return interleave(movies, backToIt).take(RECOMMENDED_MAX)
+    val youtube = previews.distinctBy { it.videoId }.take(RECOMMENDED_MAX)
+        .map { videoCard(it, "Recommended", recommendation = true) }
+    return interleave(movies, backToIt, youtube).take(RECOMMENDED_MAX)
 }
 
 private fun SteamGame.isBackToIt(now: Long): Boolean {
@@ -188,10 +196,9 @@ private fun gameCard(game: GameEntry, appId: Int, lastPlayedAt: Long, now: Long,
     summary = null,
 )
 
-private fun <T> interleave(first: List<T>, second: List<T>): List<T> = buildList {
-    for (i in 0 until maxOf(first.size, second.size)) {
-        first.getOrNull(i)?.let(::add)
-        second.getOrNull(i)?.let(::add)
+private fun <T> interleave(vararg sources: List<T>): List<T> = buildList {
+    for (i in 0 until sources.maxOf { it.size }) {
+        for (source in sources) source.getOrNull(i)?.let(::add)
     }
 }
 

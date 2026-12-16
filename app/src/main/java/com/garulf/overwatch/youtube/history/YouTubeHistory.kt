@@ -24,7 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val MAX_ENTRIES = 100
-private const val FORMAT_VERSION = 1
+private const val FORMAT_VERSION = 2
 internal const val MAX_PLAYBACK_MS = 7 * 24 * 60 * 60_000L
 private val videoIdPattern = Regex("[A-Za-z0-9_-]{11}")
 
@@ -46,6 +46,7 @@ data class HistoryState(
     val enabled: Boolean = false,
     val entries: List<HistoryEntry> = emptyList(),
     val generation: Long = 0,
+    val lookupEnabled: Boolean = false,
 )
 
 class YouTubeHistory(
@@ -68,6 +69,13 @@ class YouTubeHistory(
     suspend fun setEnabled(profile: ProfileId, enabled: Boolean) {
         history(profile).update {
             if (it.enabled == enabled) it else HistoryState(enabled = enabled, generation = it.generation + 1)
+        }
+    }
+
+    suspend fun setLookupEnabled(profile: ProfileId, enabled: Boolean) {
+        history(profile).update {
+            if (!it.enabled || it.lookupEnabled == enabled) it
+            else it.copy(lookupEnabled = enabled, generation = it.generation + 1)
         }
     }
 
@@ -114,12 +122,16 @@ private class ProfileHistory(private val file: File) {
         if (!file.exists()) return HistoryState()
         return try {
             DataInputStream(file.inputStream().buffered()).use { input ->
-                if (input.readInt() != FORMAT_VERSION) return HistoryState()
+                val lookupEnabled = when (input.readInt()) {
+                    1 -> false
+                    FORMAT_VERSION -> input.readUnsignedByte() == 1
+                    else -> return HistoryState()
+                }
                 val count = input.readInt()
                 if (count !in 0..MAX_ENTRIES) return HistoryState()
                 val entries = List(count) { input.readEntry() }
                 if (entries.any { !it.valid() } || input.read() != -1) return HistoryState()
-                HistoryState(enabled = true, entries = entries)
+                HistoryState(enabled = true, entries = entries, lookupEnabled = lookupEnabled)
             }
         } catch (_: IOException) {
             HistoryState()
@@ -138,6 +150,7 @@ private class ProfileHistory(private val file: File) {
             staging.outputStream().use { stream ->
                 val output = DataOutputStream(stream.buffered())
                 output.writeInt(FORMAT_VERSION)
+                output.writeBoolean(state.lookupEnabled)
                 output.writeInt(state.entries.size)
                 state.entries.forEach { output.writeEntry(it) }
                 output.flush()

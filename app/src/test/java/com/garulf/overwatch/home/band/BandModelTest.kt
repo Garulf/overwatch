@@ -258,6 +258,28 @@ class BandModelTest {
     }
 
     @Test
+    fun recommendedIncludesUndatedVideosWithoutDisplacingEitherOtherSource() {
+        val movies = (1..10).map { movie("m$it", NOW - (10 + it) * DAY) }
+        val games = (1..6).map { steam(it, 1000 - it, NOW - 30 * DAY) }
+        val previews = (1..14).map { video("v$it", 0).copy(channelTitle = null) }
+        val cards = recommendedCards(movies, games, NOW, UTC, listOf(previews.first()) + previews)
+
+        assertEquals(12, cards.size)
+        assertEquals(
+            listOf("plex:m1", "game:steam:1", "youtube:v1", "plex:m2", "game:steam:2", "youtube:v2"),
+            cards.take(6).map { it.key },
+        )
+        assertEquals("YouTube", cards[2].subtitle)
+        assertEquals("Recommended", cards[2].dateLabel)
+        assertEquals(BandArt.Video("v1"), cards[2].art)
+        assertEquals(BandTarget.Play(previews.first(), recommendation = true), cards[2].target)
+        assertEquals(
+            previews.take(12).map { "youtube:${it.videoId}" },
+            recommendedCards(emptyList(), emptyList(), NOW, UTC, previews).map { it.key },
+        )
+    }
+
+    @Test
     fun recommendedDateLabels() {
         val cards = recommendedCards(
             unwatched = listOf(movie("m1", Instant.parse("2026-12-01T10:00:00Z").toEpochMilli())),

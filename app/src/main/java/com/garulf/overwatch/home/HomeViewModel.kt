@@ -30,10 +30,14 @@ import com.garulf.overwatch.shelf.formatMediaStat
 import com.garulf.overwatch.shelf.homeAppsRow
 import com.garulf.overwatch.shelf.formatVideoStat
 import com.garulf.overwatch.shelf.videoShelfEntries
+import com.garulf.overwatch.youtube.YouTubeRecommendations
 import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.history.HistoryState
 import com.garulf.overwatch.youtube.play.VideoLaunch
 import com.garulf.overwatch.youtube.play.YOUTUBE_NOT_INSTALLED_MESSAGE
+import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 import com.garulf.overwatch.youtube.ui.YOUTUBE_OPEN_FAILED_MESSAGE
+import com.garulf.overwatch.youtube.ui.withUploadChannel
 import com.garulf.overwatch.shelf.mediaShelfEntries
 import com.garulf.overwatch.shelf.mixShelf
 import com.garulf.overwatch.shelf.buildRecentShelf
@@ -51,10 +55,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -138,8 +145,17 @@ class HomeViewModel(
     private val refreshRecent: suspend (force: Boolean) -> Unit = {},
     private val openHousehold: () -> Unit = {},
     bandTick: Flow<Unit> = periodicTick(BAND_TICK_MS),
+    private val recommendations: suspend () -> YouTubeRecommendations = { YouTubeRecommendations() },
+    private val history: StateFlow<HistoryState> = MutableStateFlow(HistoryState()),
+    private val resumeVideo: suspend (YouTubeVideo, Long) -> VideoLaunch = { video, _ -> playVideo(video) },
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
+
+    private class ShelfVideos(
+        val uploads: List<YouTubeVideo>?,
+        val previews: List<YouTubeVideo>,
+        val history: HistoryState,
+    )
 
     private class ShelfInputs(
         val apps: List<LaunchableApp>?,
@@ -147,7 +163,7 @@ class HomeViewModel(
         val prefs: List<AppPref>,
         val continueItems: List<PlexItem>,
         val games: List<GameEntry>?,
-        val videos: List<YouTubeVideo>?,
+        val videos: ShelfVideos,
     )
 
     private class Shelf(val items: List<ShelfItem>, val visibleApps: List<ShelfEntry>)
@@ -155,11 +171,19 @@ class HomeViewModel(
     private fun buildShelf(inputs: ShelfInputs): Shelf? = inputs.apps?.let {
         val at = now()
         val visible = buildRecentShelf(it, inputs.stats, inputs.prefs, limit = Int.MAX_VALUE)
+        val youtubeHidden = inputs.prefs.any { pref -> pref.packageName == YOUTUBE_TV_PACKAGE && pref.hidden }
+        val videos = videoShelfEntries(
+            inputs.videos.uploads.orEmpty(),
+            inputs.stats,
+            at,
+            previews = if (youtubeHidden) emptyList() else inputs.videos.previews,
+            history = if (youtubeHidden) HistoryState() else inputs.videos.history,
+        )
         val items = mixShelf(
             visible,
             mediaShelfEntries(inputs.continueItems, inputs.stats, at) +
                 gameShelfEntries(inputs.games.orEmpty(), inputs.stats, at) +
-                videoShelfEntries(inputs.videos.orEmpty(), inputs.stats, at),
+                videos,
         )
         Shelf(items, visible)
     }
@@ -170,13 +194,23 @@ class HomeViewModel(
     private val sharedVideos: Flow<List<YouTubeVideo>?> = videos.untilFirstOrTimeout()
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), replay = 1)
 
+    private var previewLoad: Job? = null
+    private val previewRows = MutableStateFlow<List<YouTubeVideo>>(emptyList())
+    private val previews: Flow<List<YouTubeVideo>> = combine(previewRows, sharedVideos) { rows, uploads ->
+        if (rows.isEmpty() || uploads.isNullOrEmpty()) return@combine rows
+        val byId = uploads.associateBy { it.videoId }
+        rows.map { it.withUploadChannel(byId) }
+    }
+
+    private val shelfVideos = combine(sharedVideos, previewRows, history, ::ShelfVideos)
+
     private val shelf: Flow<Shelf?> =
         combine(
             apps,
             launchStats,
             appPrefs,
             continueWatching,
-            combine(sharedGames, sharedVideos, ::Pair),
+            combine(sharedGames, shelfVideos, ::Pair),
         ) { appList, stats, prefs, continueItems, (gameList, videoList) ->
             ShelfInputs(appList, stats, prefs, continueItems, gameList, videoList)
         }.map { withContext(computeDispatcher) { buildShelf(it) } }
@@ -222,14 +256,15 @@ class HomeViewModel(
     private val recommended: Flow<List<BandCard>> = combine(
         unwatched.catch { emit(emptyList()) },
         sharedGames.map { it.orEmpty() },
+        previews,
         bandTick,
-    ) { unwatchedItems, gameList, _ -> recommendedCards(unwatchedItems, gameList, now(), zone()) }
+    ) { unwatchedItems, gameList, videos, _ -> recommendedCards(unwatchedItems, gameList, now(), zone(), videos) }
 
     val band: StateFlow<HomeBand> =
         combine(whatsNew, recommended, profileCountChanges, gatedHousehold) { new, picks, count, householdState ->
             homeBand(profileCount = count, whatsNew = new, recommended = picks, household = householdState)
         }.flowOn(computeDispatcher)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), LOADING_BAND)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS, replayExpirationMillis = 0), LOADING_BAND)
 
     /** Null until the app list has loaded, so the row never shows "All apps" alone and then scrolls past it when the apps arrive. */
     val appsRow: StateFlow<List<LaunchableApp>?> =
@@ -245,7 +280,10 @@ class HomeViewModel(
     fun open(target: BandTarget, onStarted: () -> Unit = {}) {
         when (target) {
             is BandTarget.Open -> openPage(target.page)
-            is BandTarget.Play -> play(target.video, onStarted)
+            is BandTarget.Play -> {
+                if (target.recommendation && previewRows.value.none { it.videoId == target.video.videoId }) return
+                play(target.video, onStarted)
+            }
             BandTarget.Household -> openHousehold()
         }
     }
@@ -256,14 +294,19 @@ class HomeViewModel(
             is ShelfEntry -> openApp(item.app, onStarted)
             is MediaShelfEntry -> openPage(Page.Details(item.item.ratingKey))
             is GameShelfEntry -> openPage(Page.Game(item.entry.key))
-            is VideoShelfEntry -> play(item.video, onStarted)
+            is VideoShelfEntry -> play(item.video, onStarted, item.source)
         }
     }
 
-    private fun play(video: YouTubeVideo, onStarted: () -> Unit) {
+    private fun play(video: YouTubeVideo, onStarted: () -> Unit, recentSource: VideoShelfEntry.Source? = null) {
         viewModelScope.launch {
             try {
-                when (playVideo(video)) {
+                val saved = history.value.takeIf { it.enabled && recentSource != null }
+                    ?.entries?.firstOrNull { it.video.videoId == video.videoId }
+                if (recentSource == VideoShelfEntry.Source.HISTORY && saved == null) return@launch
+                if (recentSource == VideoShelfEntry.Source.PREVIEW && previewRows.value.none { it.videoId == video.videoId }) return@launch
+                val result = if (saved?.canResume == true) resumeVideo(video, saved.positionMs) else playVideo(video)
+                when (result) {
                     VideoLaunch.Started -> onStarted()
                     VideoLaunch.NotInstalled -> message.show(YOUTUBE_NOT_INSTALLED_MESSAGE)
                 }
@@ -282,6 +325,27 @@ class HomeViewModel(
                 LaunchResult.NotFound -> message.show(APP_NOT_INSTALLED_MESSAGE)
             }
         }
+    }
+
+    internal fun showRecommendations() {
+        hideRecommendations()
+        previewLoad = viewModelScope.launch {
+            val rows = try {
+                recommendations().videos
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+            ensureActive()
+            previewRows.value = rows
+        }
+    }
+
+    internal fun hideRecommendations() {
+        previewLoad?.cancel()
+        previewLoad = null
+        previewRows.value = emptyList()
     }
 
     fun onResume() {

@@ -141,6 +141,7 @@ fun AppContainer.settingsActions(
                 setRecommendations = { on -> saveYouTubePreference { container.youtubeListings.setEnabled(profile, on) } },
                 history = container.youtubeHistory.observe(profile),
                 setHistory = { on -> saveYouTubePreference { container.setYouTubeHistory(profile, on) } },
+                setLookupEnabled = { on -> saveYouTubePreference { container.youtubeHistory.setLookupEnabled(profile, on) } },
                 clearHistory = { saveYouTubePreference { container.clearYouTubeHistory(profile) } },
                 notificationAccess = container.notificationAccess.enabled,
                 openNotificationAccess = { hooks.openSettings(container.notificationAccess.settingsIntent()) },

@@ -24,6 +24,7 @@ data class YouTubeTvActions(
     val setRecommendations: (Boolean) -> Unit,
     val history: StateFlow<HistoryState>,
     val setHistory: (Boolean) -> Unit,
+    val setLookupEnabled: (Boolean) -> Unit,
     val clearHistory: () -> Unit,
     val notificationAccess: StateFlow<Boolean>,
     val openNotificationAccess: () -> Unit,
@@ -39,7 +40,7 @@ internal fun YouTubeTvRows(actions: YouTubeTvActions) {
     YouTubeListingsRow(actions)
     ToggleRow(
         title = "YouTube history",
-        subtitle = "Save progress on this TV for videos this profile opens from Overwatch.",
+        subtitle = "Save progress for videos this profile watches on this TV, including videos started in YouTube.",
         on = history.enabled,
     ) { enabled ->
         if (!enabled && history.entries.isNotEmpty()) disabling = true else actions.setHistory(enabled)
@@ -52,6 +53,12 @@ internal fun YouTubeTvRows(actions: YouTubeTvActions) {
         )
     }
     if (history.enabled) {
+        ToggleRow(
+            title = "YouTube video lookup",
+            subtitle = "If Overwatch can't match a video locally, send its title and channel to YouTube. Requires signing in to YouTube in Overwatch.",
+            on = history.lookupEnabled,
+            onToggle = actions.setLookupEnabled,
+        )
         SettingRow(
             title = "Clear YouTube history",
             subtitle = "Remove this profile's saved videos and progress from Overwatch on this TV.",
