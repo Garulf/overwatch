@@ -141,6 +141,20 @@ adb shell settings put secure accessibility_enabled 1
 
 If Android greys out the switch for a sideloaded app, open **Settings > Apps > Overwatch**, choose **Allow restricted settings**, then try again.
 
+### Control Home Assistant from Quick Access
+
+Open **Settings > Integrations > Home Assistant > Connect Home Assistant** on the TV, or **Integrations > Home Assistant controls** on a paired phone. Enter the server address with its protocol and port and a long-lived access token from your Home Assistant profile under **Security**. Use a dedicated account with access to the devices and scenes you want to share. Anyone using Quick Access on this TV can operate them.
+
+Prefer HTTPS. For a trusted local network, an address like `http://homeassistant.local:8123` also works. HTTP sends the token unencrypted. [Phone access](#phone-access) uses HTTP between the phone and TV even if the Home Assistant server uses HTTPS. If you use a reverse proxy, forward the WebSocket connection as well as the REST API.
+
+On the TV, choose **Quick Access favorites** to pin devices and scenes in the order you want. Hold Home and select the house icon. Favorites from all rooms appear together. Expand a room for its remaining controls. Devices without a room appear under **Other**.
+
+* Press **OK** to toggle lights, switches, helpers and fans, open or close blinds and shades, or run a scene.
+* Hold **OK** on an adjustable device. Use Left and Right to change brightness, fan speed or position. Press **OK** or **Back** to apply the level.
+* **Back** collapses an open room before closing Quick Access.
+
+**Disconnect Home Assistant** removes the connection and favorites from this TV. They stay out of backups and paired TV sync. The [Perch status receiver](#home-assistant) works independently.
+
 ## Status bar
 
 Turn on **Settings > Display > Status bar > Show over other apps**. Allow display over other apps on the TV. The foreground app keeps control of the remote. Overwatch resumes the overlay after a reboot. Quick Access can hide the whole overlay temporarily.
