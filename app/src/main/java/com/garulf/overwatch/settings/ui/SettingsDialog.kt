@@ -1,8 +1,10 @@
 package com.garulf.overwatch.settings.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,12 +26,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,14 +52,17 @@ import com.garulf.overwatch.ui.modal.MenuScrim
 import com.garulf.overwatch.ui.modal.menuFade
 import com.garulf.overwatch.ui.modal.rememberMenuFade
 import com.garulf.overwatch.ui.footer.DialogFooter
+import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.FooterLevel
 import com.garulf.overwatch.ui.footer.FooterScreenHints
+import com.garulf.overwatch.ui.footer.MENU_TOP_INSET
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.sound.ModalSound
 import com.garulf.overwatch.ui.sound.uiSoundKeys
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.modal.RegisterModal
+import kotlinx.coroutines.launch
 
 const val SETTINGS_DIALOG_TAG = "settings-dialog"
 
@@ -92,7 +105,10 @@ internal fun SettingsDialogFrame(
         ModalSound()
         FooterScreenHints(footerHints, FooterLevel.Modal)
         val fade = rememberMenuFade()
-        Box(Modifier.fillMaxSize().background(MenuScrim), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxSize().background(MenuScrim).padding(top = MENU_TOP_INSET, bottom = FOOTER_HEIGHT),
+            contentAlignment = Alignment.Center,
+        ) {
             Column(
                 Modifier
                     .menuFade(fade)
@@ -122,13 +138,35 @@ internal fun SettingsDialog(
 ) {
     SettingsDialogFrame(title, onDismiss, footerHints) {
         val first = remember { FocusRequester() }
+        val scroll = rememberScrollState()
+        val scope = rememberCoroutineScope()
         LaunchedEffect(Unit) { first.requestFocusIfAttached() }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = body)
+        Column(
+            Modifier.weight(1f, fill = false).fillMaxWidth().scrollIndicator(scroll).verticalScroll(scroll),
+            content = body,
+        )
         Row(
-            Modifier.fillMaxWidth().padding(top = FooterGap),
+            Modifier.fillMaxWidth().padding(top = FooterGap).onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val direction = when {
+                    event.key == Key.DirectionDown && scroll.canScrollForward -> 1
+                    event.key == Key.DirectionUp && scroll.canScrollBackward -> -1
+                    else -> return@onPreviewKeyEvent false
+                }
+                scope.launch { scroll.scrollBy(direction * scroll.viewportSize * 0.75f) }
+                true
+            },
             horizontalArrangement = Arrangement.spacedBy(ButtonGap),
         ) { buttons(first) }
     }
+}
+
+private fun Modifier.scrollIndicator(scroll: ScrollState) = drawBehind {
+    if (scroll.maxValue <= 0) return@drawBehind
+    val scale = size.height / (size.height + scroll.maxValue)
+    val x = size.width + 9.dp.toPx()
+    val top = scroll.value * scale
+    drawLine(OverwatchColors.MenuIcon, Offset(x, top), Offset(x, top + size.height * scale), strokeWidth = 2.dp.toPx())
 }
 
 @Composable
