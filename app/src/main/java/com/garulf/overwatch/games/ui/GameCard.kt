@@ -3,9 +3,10 @@ package com.garulf.overwatch.games.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +57,8 @@ fun GameCard(
     Box(
         modifier
             .testTag(gameTag(entry.key))
-            .size(width, width * GAME_ASPECT)
+            .widthIn(max = width)
+            .aspectRatio(1f / GAME_ASPECT)
             .capsuleFocus(focused, glow)
             .onFocusChanged {
                 focused = it.isFocused

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,11 +26,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
@@ -96,24 +97,38 @@ internal fun SettingRow(
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
     val press = if (onLongClick == null) {
         Modifier.clickable(interactionSource = null, indication = null, onClick = onClick)
     } else {
         Modifier.combinedClickable(interactionSource = null, indication = null, onClick = onClick, onLongClick = onLongClick)
     }
+    InteractiveRow(title, subtitle, modifier, press, leading) { focused ->
+        if (value != null) ValueText(value, focused)
+        trailing(focused)
+    }
+}
+
+@Composable
+private fun InteractiveRow(
+    title: String,
+    subtitle: String?,
+    modifier: Modifier,
+    interaction: Modifier,
+    leading: @Composable () -> Unit = {},
+    trailing: @Composable (focused: Boolean) -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
     RowLayout(
         modifier = modifier
             .padding(top = RowGap)
             .onFocusChanged { focused = it.isFocused }
             .settingsRowCard(focused)
-            .then(press),
+            .then(interaction),
         title = title,
         subtitle = subtitle,
         focused = focused,
         leading = leading,
     ) {
-        if (value != null) ValueText(value, focused)
         trailing(focused)
     }
 }
@@ -127,17 +142,23 @@ internal fun ToggleRow(
     onToggle: (Boolean) -> Unit,
 ) {
     val sounds = LocalUiSounds.current
-    SettingRow(
+    InteractiveRow(
         title = title,
         subtitle = subtitle,
-        trailing = { focused -> SettingsToggle(on, focused) },
-        modifier = if (enabled) Modifier else Modifier.alpha(DISABLED_ALPHA).focusProperties { canFocus = false },
-        onClick = {
+        modifier = if (enabled) Modifier else Modifier.alpha(DISABLED_ALPHA),
+        interaction = Modifier.toggleable(
+            value = on,
+            enabled = enabled,
+            role = Role.Switch,
+            interactionSource = null,
+            indication = null,
+        ) { next ->
             if (enabled) {
-                sounds.play(toggleSound(!on))
-                onToggle(!on)
+                sounds.play(toggleSound(next))
+                onToggle(next)
             }
         },
+        trailing = { focused -> SettingsToggle(on, focused) },
     )
 }
 

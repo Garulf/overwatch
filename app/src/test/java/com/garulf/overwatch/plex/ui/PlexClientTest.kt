@@ -56,12 +56,13 @@ class PlexClientTest {
     private var historyRefreshes = 0
     private var collectionsLoaded = 0
     private var discoveryLoads = 0
+    private var familyTitle = "Family"
     private val browser = PlexBrowser(
         enabled, flowOf(viewer),
         discover = {
             discoveryLoads++
             PlexDiscovery(
-                listOf(PlexSection("10", PlexKind.MOVIE, "Family"), PlexSection("11", PlexKind.MOVIE, "Films")),
+                listOf(PlexSection("10", PlexKind.MOVIE, familyTitle), PlexSection("11", PlexKind.MOVIE, "Films")),
                 listOf(PlexShelf("new", "New releases", movies)),
             )
         },
@@ -148,6 +149,23 @@ class PlexClientTest {
                 compose.onAllNodesWithTag(posterTag("1")).fetchSemanticsNodes().isEmpty()
         }
         compose.onNodeWithText("WATCHED").assertIsFocused()
+    }
+
+    @Test
+    fun longLibraryNameLeavesTheFilterAndSortControlsVisible() {
+        familyTitle = "Family movies and home videos ".repeat(10).trim()
+        render()
+        compose.onNodeWithText("LIBRARY").requestFocus()
+        settle()
+        compose.onNodeWithText("ALL LIBRARIES").performClick()
+        settle()
+        compose.onNodeWithText(familyTitle).performClick()
+        settle()
+        compose.onNodeWithText(familyTitle.uppercase()).assertIsDisplayed().assertIsFocused()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onNodeWithText("ALL TITLES").assertIsDisplayed().assertIsFocused()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onNodeWithText("SORT BY TITLE").assertIsDisplayed().assertIsFocused()
     }
 
     @Test

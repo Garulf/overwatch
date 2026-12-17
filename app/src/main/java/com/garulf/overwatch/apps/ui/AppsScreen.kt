@@ -35,6 +35,7 @@ import com.garulf.overwatch.ui.LIBRARY_CAPSULE_WIDTH
 import com.garulf.overwatch.ui.LIBRARY_EDGE
 import com.garulf.overwatch.ui.LIBRARY_GRID_BOTTOM
 import com.garulf.overwatch.ui.LIBRARY_GRID_TOP
+import com.garulf.overwatch.ui.LibraryNote
 import com.garulf.overwatch.ui.LibraryTabs
 import com.garulf.overwatch.ui.TabContent
 import com.garulf.overwatch.ui.gridMetrics
@@ -64,7 +65,12 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
     val hasTiles by rememberUpdatedState(!appList.isNullOrEmpty())
 
     LaunchedEffect(appList?.size) {
-        if (appList.isNullOrEmpty()) return@LaunchedEffect
+        if (appList == null) return@LaunchedEffect
+        if (appList.isEmpty()) {
+            withFrameNanos {}
+            if (!overlayOpenNow && !screenHasFocus) pillFocus.requestFocusIfAttached()
+            return@LaunchedEffect
+        }
         repeat(TILE_FOCUS_ATTEMPTS) {
             withFrameNanos {}
             if (overlayOpenNow || screenHasFocus && tileFocusPlaced) return@LaunchedEffect
@@ -95,8 +101,10 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
                     onOpenMenu = onOpenMenu,
                     pillModifier = { if (it == order) Modifier.focusRequester(pillFocus) else Modifier },
                 )
-                if (appList != null) {
-                    val selected = focusedIndex.coerceIn(0, (appList.size - 1).coerceAtLeast(0))
+                if (appList != null && appList.isEmpty()) {
+                    LibraryNote("No apps to show. Manage hidden apps in Settings > Home rows.")
+                } else if (appList != null) {
+                    val selected = focusedIndex.coerceIn(0, appList.lastIndex)
                     TabContent(
                         state = OrderedApps(order, appList),
                         key = { it.order },

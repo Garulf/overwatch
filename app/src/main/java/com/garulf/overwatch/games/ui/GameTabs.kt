@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -139,7 +139,7 @@ internal fun GameTabs(
         val related = selected == GameTab.RELATED
         Column(
             Modifier.fillMaxWidth()
-                .heightIn(min = if (related) viewport else 0.dp)
+                .then(if (related) Modifier.height(viewport) else Modifier)
                 .onFocusChanged { inTabs = it.hasFocus }
                 .focusGroup()
                 .padding(top = if (related) SECTION_LANDING else 12.dp, bottom = 12.dp),
@@ -159,8 +159,10 @@ internal fun GameTabs(
                     state.sections.forEachIndexed { index, section ->
                         key(section.key) {
                             val row = section.toPageRow(state.hostId, imageLoader, onOpenPage, width)
-                            SectionHeader(section.title, Modifier.padding(top = 12.dp).testTag(pageSectionTag(section.key)))
-                            SectionRow(row, restore, upTarget = tabFocus.takeIf { index == 0 })
+                            Column(Modifier.weight(1f, fill = false)) {
+                                SectionHeader(section.title, Modifier.padding(top = 12.dp).testTag(pageSectionTag(section.key)))
+                                SectionRow(row, restore, upTarget = tabFocus.takeIf { index == 0 })
+                            }
                         }
                     }
                 }

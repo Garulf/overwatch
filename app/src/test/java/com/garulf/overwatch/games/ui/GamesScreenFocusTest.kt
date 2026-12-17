@@ -5,6 +5,7 @@ import android.app.Application
 import android.view.View
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -32,6 +33,7 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import java.time.Instant
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flowOf
 import org.junit.After
@@ -70,7 +72,8 @@ class GamesScreenFocusTest {
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
         val launcher = GameLauncher(host, RecordingStarter(), recorder = { _, _, _ -> }, findGame = { _, _ -> null }, clock = { Instant.EPOCH })
         viewModel = GamesViewModel(
-            ProfileId("owner"), GameLibrary(steam, host, lists = { flowOf(lists) }), steam, host, launcher,
+            ProfileId("owner"), GameLibrary(steam, host, Dispatchers.Unconfined, lists = { flowOf(lists) }), steam, host, launcher,
+            workDispatcher = Dispatchers.Unconfined,
             installed = flowOf(installed),
         )
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
@@ -85,6 +88,39 @@ class GamesScreenFocusTest {
     private fun press(key: Key) {
         compose.onRoot().performKeyInput { pressKey(key) }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun offlineWithoutSavedGamesExplainsTheProblemAndFocusesAllGames() {
+        host = FakeHost(HostState.NotSetUp, initialApps = null)
+        val steam = FakeSteam(null, SteamStatus.Loading)
+        render(steam = steam)
+        compose.onNodeWithText("Loading games…").assertIsDisplayed()
+        compose.runOnUiThread { steam.status.value = SteamStatus.Unreachable }
+        compose.waitUntil(5000) { viewModel.state.value.steam == SteamStatus.Unreachable }
+        compose.waitForIdle()
+        compose.onNodeWithText("Loading games…").assertDoesNotExist()
+        compose.onNodeWithText("Couldn't reach Steam.").assertIsDisplayed()
+        compose.onNodeWithText(GameFilter.ALL.label).assertIsFocused()
+    }
+
+    @Test
+    fun emptyFiltersExplainTheGapAndKeepFocusOnTheTabs() {
+        host = FakeHost(HostState.NotSetUp, initialApps = null)
+        render(steam = FakeSteam(listOf(portalGame)))
+        compose.onNodeWithTag(gameTag("steam:620")).requestFocus()
+        press(Key.DirectionUp)
+        compose.onNodeWithText(GameFilter.ALL.label).assertIsFocused()
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        compose.onNodeWithText(GameFilter.STREAMS.label).assertIsFocused().assertIsSelected()
+        compose.onNodeWithText("No games available to stream from your PC.").assertIsDisplayed()
+        press(Key.DirectionDown)
+        compose.onNodeWithText(GameFilter.STREAMS.label).assertIsFocused()
+        press(Key.DirectionRight)
+        compose.onNodeWithText(GameFilter.RECENT.label).assertIsFocused().assertIsSelected()
+        compose.onNodeWithText("No games played in the last two weeks.").assertIsDisplayed()
+        compose.onNodeWithText("No games available to stream from your PC.").assertDoesNotExist()
     }
 
     @Test

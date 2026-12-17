@@ -12,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -44,6 +46,7 @@ import com.garulf.overwatch.sync.lan.LanState
 import com.garulf.overwatch.sync.lan.PAIR_WINDOW_MS
 import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.footer.FOOTER_TAG
+import com.garulf.overwatch.ui.footer.ProvideFooterHost
 import com.garulf.overwatch.ui.modal.CHOICE_MODAL_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -452,6 +455,28 @@ class SettingsBigPictureTest {
         compose.waitForIdle()
         compose.onNodeWithText("Remove channel?").assertExists()
         compose.onNodeWithText("Remove").assertIsFocused()
+    }
+
+    @Test
+    fun longDialogScrollsWhileKeepingTheFocusedButtonAboveItsFooter() {
+        leaveTouchMode()
+        compose.setContent {
+            OverwatchTheme {
+                ProvideFooterHost {
+                    ConfirmDialog("Remove channels?", "Channel name\n".repeat(50), "Remove", {}, {})
+                }
+            }
+        }
+        val remove = compose.onNodeWithText("Remove").assertIsFocused()
+        val button = remove.getUnclippedBoundsInRoot()
+        val footer = compose.onNodeWithTag(FOOTER_TAG).getBoundsInRoot()
+        assertTrue("button ends at ${button.bottom}, footer starts at ${footer.top}", button.bottom <= footer.top)
+        val scroll = compose.onNode(hasScrollAction()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        remove.performKeyInput { pressKey(Key.DirectionDown) }
+        compose.runOnIdle { assertTrue(scroll.value() > 0f) }
+        remove.assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+        compose.runOnIdle { assertEquals(0f, scroll.value(), 1f) }
+        remove.assertIsFocused()
     }
 
     @Test

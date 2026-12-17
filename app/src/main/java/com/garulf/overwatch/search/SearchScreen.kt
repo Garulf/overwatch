@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -86,6 +87,8 @@ import com.garulf.overwatch.ui.TabContent
 import com.garulf.overwatch.ui.capsuleDecor
 import com.garulf.overwatch.ui.capsuleScale
 import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.libraryBackground
 import com.garulf.overwatch.ui.rememberCapsuleFocus
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -217,19 +220,20 @@ private fun NoResults() {
 @Composable
 private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageLoader, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
-    val item = when (result) {
-        is SearchResult.App -> TileItem(result.app)
-        is SearchResult.Game -> TileItem(result.entry)
-        else -> null
+    val click = when (result) {
+        is SearchResult.App -> Modifier.tileClick(TileItem(result.app), onClick, "Launch")
+        is SearchResult.Game -> Modifier.tileClick(TileItem(result.entry), onClick)
+        is SearchResult.Media -> Modifier.footerHints(FooterHint.ok("Open")).tileClick(null, onClick)
+        is SearchResult.Video -> Modifier.footerHints(FooterHint.ok("Play")).tileClick(null, onClick)
     }
     val focus = rememberCapsuleFocus(focused, SearchTile)
     val typeColor = if (focused) Color.White else OverwatchColors.MenuIcon
     Column(
         modifier
             .testTag(searchResultTag(result))
-            .height(TILE_HEIGHT)
+            .heightIn(min = TILE_HEIGHT)
             .onFocusChanged { focused = it.isFocused }
-            .tileClick(item, onClick, if (result is SearchResult.App) "Launch" else "Open"),
+            .then(click),
     ) {
         Box(
             Modifier

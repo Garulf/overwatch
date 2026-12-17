@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,7 +107,15 @@ fun TabPill(
         horizontalArrangement = Arrangement.spacedBy(TAB_COUNT_GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label.uppercase(), color = text, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.375.sp, maxLines = 1)
+        Text(
+            label.uppercase(),
+            color = text,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.375.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (count > 0) {
             Text(
                 text = count.toString(),

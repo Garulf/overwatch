@@ -3,12 +3,21 @@ package com.garulf.overwatch.settings.ui
 import android.app.Application
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import coil3.ImageLoader
 import com.garulf.overwatch.settings.LauncherSettings
@@ -74,7 +83,10 @@ class SoundTogglesTest {
     @Test
     fun uiSoundsTogglesAndPlaysTheSwitchSound() {
         render(uiOn = true)
-        row("UI sounds").performClick()
+        row("UI sounds")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assertIsOn()
+            .performClick()
         compose.waitForIdle()
         frames.pass()
         assertEquals(listOf(false), uiSounds)
@@ -85,7 +97,7 @@ class SoundTogglesTest {
     fun navigationSoundsTogglesWhileUiSoundsAreOn() {
         render(uiOn = true, navigationOn = false)
         row("Navigation sounds").requestFocus()
-        row("Navigation sounds").assertIsFocused()
+        row("Navigation sounds").assertIsFocused().assertIsOff()
         row("Navigation sounds").performClick()
         compose.waitForIdle()
         frames.pass()
@@ -96,9 +108,9 @@ class SoundTogglesTest {
     @Test
     fun navigationSoundsCannotBeFocusedOrPressedWhileUiSoundsAreOff() {
         render(uiOn = false)
-        row("Navigation sounds").requestFocus()
-        row("Navigation sounds").assertIsNotFocused()
-        row("Navigation sounds").performClick()
+        row("UI sounds").requestFocus().performKeyInput { pressKey(Key.DirectionDown) }
+        row("Accent color").assertIsFocused()
+        row("Navigation sounds").assertIsNotEnabled().assertIsOn().performClick()
         compose.waitForIdle()
         assertEquals(emptyList<Boolean>(), navigationSounds)
     }

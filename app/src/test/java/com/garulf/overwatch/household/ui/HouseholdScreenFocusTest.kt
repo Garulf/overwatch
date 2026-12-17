@@ -3,10 +3,12 @@ package com.garulf.overwatch.household.ui
 import android.app.Application
 import android.view.View
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -16,6 +18,7 @@ import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.ui.footer.WithFooter
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +52,9 @@ class HouseholdScreenFocusTest {
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent {
             OverwatchTheme {
-                HouseholdScreen(viewModel, loader, overlayOpen = false, onOpenMenu = { menuOpens++ }, onPickProfile = { picked += it })
+                WithFooter {
+                    HouseholdScreen(viewModel, loader, overlayOpen = false, onOpenMenu = { menuOpens++ }, onPickProfile = { picked += it })
+                }
             }
         }
         compose.waitForIdle()
@@ -70,6 +75,7 @@ class HouseholdScreenFocusTest {
     fun okOnOtherPicks() {
         render()
         compose.onNodeWithTag(householdCardTag(householdKid.id)).requestFocus()
+        compose.onNodeWithText("SWITCH PERSON").assertExists()
         press(Key.DirectionCenter)
         assertEquals(listOf(householdKid.id), picked)
     }
@@ -77,7 +83,9 @@ class HouseholdScreenFocusTest {
     @Test
     fun okOnOwnDoesNothing() {
         render()
-        compose.onNodeWithTag(householdCardTag(householdOwner.id)).requestFocus()
+        compose.onNodeWithTag(householdCardTag(householdOwner.id)).assertIsFocused().assertHasNoClickAction()
+        compose.onNodeWithText("SELECT").assertDoesNotExist()
+        compose.onNodeWithText("SWITCH PERSON").assertDoesNotExist()
         press(Key.DirectionCenter)
         assertEquals(emptyList<ProfileId>(), picked)
     }
@@ -104,6 +112,9 @@ class HouseholdScreenFocusTest {
     fun firstCardTakesFocusWhenCardsArrive() {
         val profiles = MutableStateFlow(emptyList<Profile>())
         render(FakeHouseholdSources(profiles = profiles))
+        compose.onNodeWithText(HOUSEHOLD_ALONE).assertExists()
+        compose.onNodeWithText("SELECT").assertDoesNotExist()
+        press(Key.DirectionDown)
         profiles.value = listOf(householdOwner, householdKid)
         compose.waitUntil(5_000) { compose.onAllNodesWithTag(householdCardTag(householdOwner.id)).fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()

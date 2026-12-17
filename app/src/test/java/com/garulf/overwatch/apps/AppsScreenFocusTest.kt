@@ -45,6 +45,7 @@ class AppsScreenFocusTest {
     @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private val apps = (1..14).map { LaunchableApp("pkg.$it", "$it.Main", "App %02d".format(it), isLeanback = true) }
+    private val installedApps = MutableStateFlow<List<LaunchableApp>?>(apps)
     private lateinit var viewModel: AppsViewModel
 
     @After
@@ -58,7 +59,7 @@ class AppsScreenFocusTest {
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
         val stored = MutableStateFlow(AppOrder.A_TO_Z)
         viewModel = AppsViewModel(
-            apps = MutableStateFlow(apps),
+            apps = installedApps,
             launchStats = flowOf(emptyList()),
             appPrefs = flowOf(emptyList()),
             storedOrder = stored,
@@ -75,6 +76,29 @@ class AppsScreenFocusTest {
     private fun press(key: Key) {
         compose.onRoot().performKeyInput { pressKey(key) }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun loadingAppsDoesNotShowTheEmptyStateOrTakeFocusFromTheFirstTile() {
+        installedApps.value = null
+        render()
+        compose.onNodeWithText("No apps to show", substring = true).assertDoesNotExist()
+        compose.runOnIdle { installedApps.value = apps }
+        compose.onNodeWithText(apps.first().label).assertIsFocused()
+    }
+
+    @Test
+    fun losingTheLastAppReturnsFocusToTheSelectedOrder() {
+        installedApps.value = listOf(apps.first())
+        render()
+        compose.onNodeWithText("MOST USED").requestFocus()
+        compose.waitForIdle()
+        compose.onAllNodes(hasClickAction())[0].requestFocus()
+        compose.runOnIdle { installedApps.value = emptyList() }
+        compose.onNodeWithText("No apps to show", substring = true).assertExists()
+        compose.onNodeWithText("MOST USED").assertIsFocused()
+        press(Key.DirectionLeft)
+        compose.onNodeWithText("A TO Z").assertIsFocused()
     }
 
     @Test

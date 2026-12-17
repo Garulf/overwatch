@@ -98,6 +98,25 @@ fun GamesScreen(
 
 private data class GamesTab(val filter: GameFilter, val games: List<LibraryGame>)
 
+private val GamesUiState.awaitingLibrary: Boolean
+    get() = games == null && when (steam) {
+        SteamStatus.Loading -> true
+        SteamStatus.NotSetUp -> host == HostState.Checking || host == HostState.Waking
+        else -> false
+    }
+
+private fun GamesUiState.emptyNote(): String? = when {
+    !games.isNullOrEmpty() -> null
+    awaitingLibrary -> "Loading games…"
+    filter == GameFilter.INSTALLED -> "No Android games available for this profile."
+    filter == GameFilter.STREAMS -> "No games available to stream from your PC."
+    filter == GameFilter.RECENT -> "No games played in the last two weeks."
+    GameFilter.HIDDEN in counts -> "Choose Hidden to see your hidden games."
+    steam == SteamStatus.Unreachable -> "Couldn't reach Steam."
+    steam == SteamStatus.Private || steam == SteamStatus.KeyRejected -> null
+    else -> "No games available for this profile."
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Games(
@@ -125,11 +144,11 @@ private fun Games(
     val restoreFocus = remember { FocusRequester() }
     val pillFocus = remember { FocusRequester() }
     val gridEntry = remember { FocusRequester() }
-    val overlayOpenNow by rememberUpdatedState(overlayOpen)
     var screenHasFocus by remember { mutableStateOf(false) }
     val keys = remember(games) { games.mapTo(HashSet()) { it.key } }
     val target = remember(games, keys) { restorePoint.id?.takeIf { it in keys } ?: games.firstOrNull()?.key }
     val hasTarget = target != null
+    val downFromHeader = if (hasTarget) gridEntry else FocusRequester.Cancel
     val keepPlace = { restorePoint.id = lastFocusedKey }
     val openMenu = { keepPlace(); onOpenMenu() }
     val wakeShown = showsWakePill(state.host, state.canWake)
@@ -146,14 +165,14 @@ private fun Games(
     }
 
     var previousFilter by remember { mutableStateOf(state.filter) }
-    LaunchedEffect(keys, state.filter) {
+    LaunchedEffect(keys, state.filter, state.awaitingLibrary, overlayOpen) {
+        if (overlayOpen || state.awaitingLibrary) return@LaunchedEffect
         val tabRemoved = previousFilter.optional && previousFilter !in state.counts
         previousFilter = state.filter
-        if (state.games == null) return@LaunchedEffect
         val focus = if (hasTarget && !tabRemoved) restoreFocus else pillFocus
         repeat(FOCUS_ATTEMPTS) {
             withFrameNanos {}
-            if (overlayOpenNow || (screenHasFocus && !tabRemoved) || focus.requestFocusIfAttached()) return@LaunchedEffect
+            if ((screenHasFocus && !tabRemoved) || focus.requestFocusIfAttached()) return@LaunchedEffect
         }
     }
 
@@ -182,7 +201,7 @@ private fun Games(
                 pillModifier = { option ->
                     Modifier
                         .then(if (option == state.filter) Modifier.focusRequester(pillFocus) else Modifier)
-                        .focusProperties { down = gridEntry }
+                        .focusProperties { down = downFromHeader }
                 },
             ) {
                 if (nativeOnly) {
@@ -190,7 +209,7 @@ private fun Games(
                         label = SET_UP_STEAM_LABEL,
                         selected = false,
                         onClick = onSetUpSteam,
-                        modifier = Modifier.testTag(SET_UP_STEAM_TAG).focusProperties { down = gridEntry },
+                        modifier = Modifier.testTag(SET_UP_STEAM_TAG).focusProperties { down = downFromHeader },
                     )
                 } else HostStrip(
                     state = state.host,
@@ -204,17 +223,12 @@ private fun Games(
                     },
                     wakeModifier = Modifier
                         .testTag(WAKE_PC_TAG)
-                        .focusProperties { down = gridEntry }
+                        .focusProperties { down = downFromHeader }
                         .onFocusChanged { if (it.isFocused || wakeShownNow) wakeHeldFocus = it.isFocused },
                 )
             }
             headerNotes(state.steam, state.total, state.message).forEach { LibraryNote(it) }
-            if (state.filter == GameFilter.INSTALLED && state.games?.isEmpty() == true) {
-                LibraryNote("No Android games available for this profile.")
-            }
-            if (state.filter == GameFilter.ALL && state.total == 0 && GameFilter.HIDDEN in state.counts) {
-                LibraryNote("Choose Hidden to see your hidden games.")
-            }
+            state.emptyNote()?.let { LibraryNote(it) }
             TabContent(
                 state = GamesTab(state.filter, games),
                 key = { it.filter },

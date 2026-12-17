@@ -105,7 +105,7 @@ internal fun ClientLibrary(
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().padding(start = LIBRARY_EDGE - 12.dp, top = 12.dp)
+                Modifier.fillMaxWidth().padding(start = LIBRARY_EDGE - 12.dp, end = LIBRARY_EDGE - 12.dp, top = 12.dp)
                     .focusRequester(filters).focusRestorer().focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
@@ -118,11 +118,12 @@ internal fun ClientLibrary(
                         Picker.WATCHED -> filter.label
                         Picker.ORDER -> "Sort by ${order.label}"
                     }
+                    val width = if (option == Picker.LIBRARY) Modifier.weight(1f, fill = false) else Modifier
                     TabPill(
                         label = label,
                         selected = picker == option,
                         onClick = { picker = option },
-                        modifier = Modifier.focusRequester(controls.getValue(option)).focusProperties {
+                        modifier = width.focusRequester(controls.getValue(option)).focusProperties {
                             up = tabs
                             if (!titles.isNullOrEmpty()) down = entry
                         }.footerHints(FooterHint.ok("Change"))
