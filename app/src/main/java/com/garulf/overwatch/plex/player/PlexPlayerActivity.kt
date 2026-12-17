@@ -1,6 +1,7 @@
 package com.garulf.overwatch.plex.player
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
@@ -39,14 +40,15 @@ private const val FROM_START = "fromStart"
 
 internal fun Activity.startPlexPlayer(item: PlexItem, option: PlayOption, profile: ProfileId, machine: String) =
     startedWithoutError {
-        startActivity(
-            Intent(this, PlexPlayerActivity::class.java)
-                .putExtra(PROFILE, profile.value)
-                .putExtra(SERVER, machine)
-                .putExtra(RATING_KEY, item.ratingKey)
-                .putExtra(FROM_START, option == PlayOption.FROM_START),
-        )
+        startActivity(plexPlayerIntent(item.ratingKey, option == PlayOption.FROM_START, profile, machine))
     }
+
+internal fun Context.plexPlayerIntent(ratingKey: String, fromStart: Boolean, profile: ProfileId, machine: String) =
+    Intent(this, PlexPlayerActivity::class.java)
+        .putExtra(PROFILE, profile.value)
+        .putExtra(SERVER, machine)
+        .putExtra(RATING_KEY, ratingKey)
+        .putExtra(FROM_START, fromStart)
 
 class PlexPlayerActivity : ComponentActivity() {
     private val app get() = (application as OverwatchApp).container
