@@ -2,6 +2,7 @@ package com.garulf.overwatch.plex
 
 import android.util.Log
 import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -23,6 +24,7 @@ interface PlexServerApi {
     suspend fun unwatchedMovies(section: PlexSection): List<PlexItem>
     suspend fun children(ratingKey: String): List<PlexItem>
     suspend fun detail(ratingKey: String, includeOnDeck: Boolean = false): PlexDetail?
+    suspend fun playback(ratingKey: String): PlexPlayback? = null
     suspend fun continueWatching(): List<PlexItem>
     suspend fun sessions(): List<PlexSession>
     suspend fun setWatched(ratingKey: String, watched: Boolean)
@@ -98,6 +100,25 @@ class PlexServerClient(
         val query = if (includeOnDeck) mapOf("includeOnDeck" to "1") else emptyMap()
         val response = fetchOrNull("library/metadata/$ratingKey", query) ?: return null
         return parsing { parsePlexDetail(response) }
+    }
+
+    override suspend fun playback(ratingKey: String): PlexPlayback? {
+        if (ratingKey.toLongOrNull() == null) return null
+        val query = mapOf("includeMarkers" to "1", "includeChapters" to "1")
+        val body = fetchOrNull("library/metadata/$ratingKey", query) ?: return null
+        val dto = parsing { parseContainer(body) }.metadata.firstOrNull { it.ratingKey == ratingKey } ?: return null
+        val sessionId = UUID.randomUUID().toString()
+        return dto.toPlayback(this, base, http.playbackClient(base, headers(), token, sessionId), sessionId)
+    }
+
+    internal suspend fun timeline(sessionId: String, query: Map<String, String>) {
+        val builder = request(":/timeline", query).header(SESSION_HEADER, sessionId).post(EMPTY)
+        execute(builder, allowNotFound = false)
+    }
+
+    internal suspend fun stopTranscode(sessionId: String, transcodeId: String) {
+        val builder = request("video/:/transcode/universal/stop", mapOf("session" to transcodeId))
+        execute(builder.header(SESSION_HEADER, sessionId), allowNotFound = true)
     }
 
     override suspend fun continueWatching(): List<PlexItem> {

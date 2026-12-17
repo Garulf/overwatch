@@ -67,6 +67,8 @@ internal class ItemDto(
     val viewedLeafCount: Int? = null,
     @SerialName("Image") val images: List<ImageDto> = emptyList(),
     @SerialName("Media") val media: List<MediaDto> = emptyList(),
+    @SerialName("Marker") val markers: List<MarkerDto> = emptyList(),
+    @SerialName("Chapter") val chapters: List<ChapterDto> = emptyList(),
     @SerialName("OnDeck") val onDeck: OnDeckDto? = null,
     @SerialName("User") val user: SessionUserDto? = null,
     @SerialName("Player") val player: SessionPlayerDto? = null,
@@ -115,13 +117,35 @@ internal class ImageDto(val type: String? = null, val url: String? = null)
 internal class OnDeckDto(@SerialName("Metadata") val metadata: JsonElement? = null)
 
 @Serializable
+internal class MarkerDto(
+    val type: String = "",
+    val startTimeOffset: Long? = null,
+    val endTimeOffset: Long? = null,
+)
+
+@Serializable
+internal class ChapterDto(
+    val tag: String? = null,
+    val title: String? = null,
+    val startTimeOffset: Long? = null,
+)
+
+@Serializable
 internal class MediaDto(
     val videoResolution: String? = null,
+    val videoCodec: String? = null,
+    val audioCodec: String? = null,
+    val bitrate: Int? = null,
     @SerialName("Part") val parts: List<PartDto> = emptyList(),
 )
 
 @Serializable
-internal class PartDto(val id: Long, @SerialName("Stream") val streams: List<StreamDto> = emptyList())
+internal class PartDto(
+    val id: Long,
+    val key: String? = null,
+    val duration: Long? = null,
+    @SerialName("Stream") val streams: List<StreamDto> = emptyList(),
+)
 
 @Serializable
 internal class StreamDto(
@@ -130,6 +154,11 @@ internal class StreamDto(
     val displayTitle: String? = null,
     val title: String? = null,
     val selected: Boolean = false,
+    val key: String? = null,
+    val index: Int? = null,
+    val codec: String? = null,
+    val languageCode: String? = null,
+    val languageTag: String? = null,
     val colorTrc: String? = null,
     @SerialName("DOVIPresent") val doviPresent: JsonPrimitive? = null,
 )
@@ -237,7 +266,7 @@ internal fun parsePlexDetail(body: String): PlexDetail? {
     )
 }
 
-private fun StreamDto.toStream(): PlexStream? {
+internal fun StreamDto.toStream(): PlexStream? {
     val kind = when (streamType) {
         2 -> StreamKind.AUDIO
         3 -> StreamKind.SUBTITLE
