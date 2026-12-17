@@ -84,6 +84,7 @@ import com.garulf.overwatch.settings.ui.settingsCategoryFor
 import com.garulf.overwatch.settings.hiddenApps
 import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.ha.LocalHomeAssistant
 import com.garulf.overwatch.status.LocalStatusRuntime
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -231,6 +232,7 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(
                         LocalUiSounds provides container.uiSounds,
                         LocalStatusRuntime provides container.statusRuntime,
+                        LocalHomeAssistant provides container.homeAssistant,
                         LocalPhoneAccess provides phoneAccessControls,
                         LocalRemoteControls provides container.remoteControls,
                         LocalPairedTvs provides container,

@@ -12,6 +12,7 @@ import com.garulf.overwatch.settings.ui.BackupActions
 import com.garulf.overwatch.settings.ui.CopyFromTvActions
 import com.garulf.overwatch.settings.ui.GridActions
 import com.garulf.overwatch.settings.ui.HiddenApp
+import com.garulf.overwatch.settings.ui.HomeAssistantActions
 import com.garulf.overwatch.settings.ui.MoonlightActions
 import com.garulf.overwatch.settings.ui.NotificationActions
 import com.garulf.overwatch.settings.ui.PeerSignOut
@@ -91,6 +92,11 @@ fun AppContainer.settingsActions(
         setUiSounds = { on -> scope.launch { container.settingsStore.setUiSounds(on) } },
         setNavigationSounds = { on -> scope.launch { container.settingsStore.setNavigationSounds(on) } },
         setAppsOrder = { order -> scope.launch { container.settingsStore.setAppsOrder(order) } },
+        homeAssistant = HomeAssistantActions(
+            address = container.homeAssistant.address,
+            connect = container.homeAssistant::connect,
+            disconnect = container.homeAssistant::disconnect,
+        ),
         notifications = NotificationActions(
             access = container.notificationAccess.enabled,
             openAccess = { hooks.openSettings(container.notificationAccess.settingsIntent()) },

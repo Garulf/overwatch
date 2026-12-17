@@ -805,6 +805,10 @@ renderers.text = function (entry) {
 };
 
 const SECRET_FIELDS = {
+  "homeAssistant.connection": [
+    { name: "address", label: "Home Assistant server URL including protocol and port", secret: false },
+    { name: "token", label: "Long-lived access token from your Home Assistant profile under Security", secret: true },
+  ],
   "youtube.client": [
     { name: "clientId", label: "OAuth client ID", secret: false },
     { name: "clientSecret", label: "OAuth client secret", secret: true },
@@ -835,11 +839,11 @@ renderers.secret = function (entry) {
     const values = readAll();
     if (values.some((text) => !text)) return setNote(entry.id, "Fill in every field.", "error");
     const wire = fields.length > 1 ? Object.fromEntries(fields.map((field, index) => [field.name, values[index]])) : values[0];
-    const ok = await write(entry, wire, () => { entry.value = Object.assign({}, entry.value, { set: true, rejected: false }); });
-    if (ok) {
+    const ok = await write(entry, wire, () => {
       fields.forEach((field) => clearDraft(entry, field.name));
-      setNote(entry.id, "Saved.", "ok");
-    }
+      entry.value = Object.assign({}, entry.value, { set: true, rejected: false });
+    });
+    if (ok) setNote(entry.id, "Saved.", "ok");
   }, { primary: true });
   const buttons = [save];
   if (entry.actions.includes("clear") && entry.value && entry.value.set) {

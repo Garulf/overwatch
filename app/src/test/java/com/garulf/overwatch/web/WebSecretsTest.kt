@@ -16,6 +16,7 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.ui.GridActions
+import com.garulf.overwatch.settings.ui.HomeAssistantActions
 import com.garulf.overwatch.settings.ui.PlexActions
 import com.garulf.overwatch.settings.ui.ProfilesActions
 import com.garulf.overwatch.settings.ui.SettingsActions
@@ -57,6 +58,9 @@ class WebSecretsTest {
     private val gridKey = "GRIDKEY321"
     private val youtubeSecret = "YTSECRET789"
     private val receiverToken = "RECEIVERTOKEN654"
+    private val homeToken = "HACONTROL321"
+    private val homeUrl = "https://ha.example"
+    private val homeAddress = MutableStateFlow<String?>(null)
     private val pinHash = "pbkdf2:PINHASH987"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -112,6 +116,14 @@ class WebSecretsTest {
             clearKey = {},
         ),
         grid = GridActions(enabled = flowOf(true), rejected = flowOf(false), setKey = { key -> held["grid"] = key.orEmpty(); null }),
+        homeAssistant = HomeAssistantActions(
+            address = homeAddress,
+            connect = { url, token ->
+                held["home"] = token
+                homeAddress.value = url
+                null
+            },
+        ),
         youtube = YouTubeActions.Unavailable.copy(
             account = YouTubeAccountActions.Unavailable.copy(
                 clientSet = flowOf(true),
@@ -165,6 +177,8 @@ class WebSecretsTest {
             seen += http.post("/api/set", """{"id":"appearance.lowEffects","value":${round % 2 == 0}}""").body
             seen += http.post("/api/set", """{"id":"steam.apiKey","value":"$steamKey"}""").body
             seen += http.post("/api/set", """{"id":"steamgrid.key","value":"$gridKey"}""").body
+            val home = """{"address":"$homeUrl","token":"$homeToken"}"""
+            seen += http.post("/api/set", """{"id":"homeAssistant.connection","value":$home}""").body
             val client = """{"clientId":"123-abc.apps.googleusercontent.com","clientSecret":"$youtubeSecret"}"""
             seen += http.post("/api/set", """{"id":"youtube.client","value":$client}""").body
         }
@@ -173,6 +187,7 @@ class WebSecretsTest {
             assertEquals(200, events.code)
             fetchStates()
             writeEverything(0)
+            assertFalse(held.containsKey("home"))
             assertEquals(200, http.post("/api/unlock", """{"pin":"1234"}""").code)
             fetchStates()
             val until = System.currentTimeMillis() + 3_000
@@ -190,7 +205,8 @@ class WebSecretsTest {
         assertTrue(seen.any { it.contains("appearance.lowEffects") })
         assertEquals(steamKey, held["steam"])
         assertEquals(gridKey, held["grid"])
-        val secrets = listOf(plexToken, steamKey, gridKey, youtubeSecret, receiverToken, pinHash, phoneToken)
+        assertEquals(homeToken, held["home"])
+        val secrets = listOf(plexToken, steamKey, gridKey, youtubeSecret, homeUrl, homeToken, receiverToken, pinHash, phoneToken)
         secrets.forEach { secret ->
             seen.forEach { payload -> assertFalse("$secret leaked in $payload", payload.contains(secret)) }
         }

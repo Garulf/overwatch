@@ -10,6 +10,7 @@ import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.ui.GridActions
+import com.garulf.overwatch.settings.ui.HomeAssistantActions
 import com.garulf.overwatch.settings.ui.MoonlightActions
 import com.garulf.overwatch.settings.ui.PlexActions
 import com.garulf.overwatch.settings.ui.SettingsActions
@@ -53,6 +54,8 @@ class IntegrationEntriesTest {
     private val steamKeySet = MutableStateFlow(true)
     private var gridResult: String? = null
     private val gridCalls = mutableListOf<String?>()
+    private val homeAddress = MutableStateFlow<String?>(null)
+    private var homeToken: String? = null
     private val pairing = MutableStateFlow<PairingState>(PairingState.Idle)
     private val clientSet = MutableStateFlow(true)
     private val signIn = MutableStateFlow<YouTubeSignInState>(YouTubeSignInState.Idle)
@@ -90,6 +93,23 @@ class IntegrationEntriesTest {
             enabled = MutableStateFlow(true),
             rejected = MutableStateFlow(false),
             setKey = { gridCalls += it; gridResult },
+        ),
+        homeAssistant = HomeAssistantActions(
+            address = homeAddress,
+            connect = { address, token ->
+                if (token == "reject") {
+                    "Invalid token."
+                } else {
+                    homeAddress.value = address
+                    homeToken = token
+                    null
+                }
+            },
+            disconnect = {
+                homeAddress.value = null
+                homeToken = null
+                null
+            },
         ),
         moonlight = MoonlightActions(
             config = MutableStateFlow(GameHostConfig("10.0.0.5", name = "Desk")),
@@ -266,6 +286,36 @@ class IntegrationEntriesTest {
         val code = read("youtube.account").jsonObject.getValue("state").jsonObject
         assertEquals("https://google.com/device", code.getValue("link").jsonPrimitive.content)
         assertEquals("WXYZ", code.getValue("code").jsonPrimitive.content)
+    }
+
+    @Test
+    fun directHomeAssistantConnectionRequiresBothFieldsAndNeverReadsCredentials() = runBlocking {
+        val connection = entry("homeAssistant.connection")
+        assertEquals(Gate.OWNER, connection.gate)
+        assertEquals(Scope.DEVICE, connection.scope)
+        assertEquals(Kind.Secret, connection.kind)
+        val ctx = context()
+        val write = requireNotNull(connection.write)
+        val unset = buildJsonObject { put("set", false) }
+        assertEquals(unset, connection.read(ctx).first())
+        fun credentials(address: String, token: String) = buildJsonObject {
+            put("address", address)
+            put("token", token)
+        }
+        assertTrue(write(ctx, JsonPrimitive("token")) is WriteResult.Invalid)
+        assertTrue(write(ctx, credentials(" ", "token")) is WriteResult.Invalid)
+        assertTrue(write(ctx, credentials("https://ha.example", " ")) is WriteResult.Invalid)
+        assertEquals(null, homeAddress.value)
+        assertEquals(WriteResult.Ok, write(ctx, credentials(" https://ha.example ", " example-token ")))
+        assertEquals("https://ha.example", homeAddress.value)
+        assertEquals("example-token", homeToken)
+        assertEquals(buildJsonObject { put("set", true) }, connection.read(ctx).first())
+        assertEquals(WriteResult.Invalid("Invalid token."), write(ctx, credentials("https://different.example", "reject")))
+        assertEquals("https://ha.example", homeAddress.value)
+        assertEquals("example-token", homeToken)
+        assertEquals(ActionResult.Ok(), connection.actions.getValue("clear")(ctx, JsonObject(emptyMap())))
+        assertEquals(unset, connection.read(ctx).first())
+        assertEquals(null, homeToken)
     }
 
     @Test

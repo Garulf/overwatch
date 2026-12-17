@@ -126,6 +126,7 @@ data class SettingsActions(
     val setAppsOrder: (AppOrder) -> Unit = {},
     val updates: UpdateActions = UpdateActions.Unavailable,
     val homeKeyConnected: StateFlow<Boolean> = MutableStateFlow(false),
+    val homeAssistant: HomeAssistantActions = HomeAssistantActions(),
 )
 
 @Composable
@@ -432,6 +433,8 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
     YouTubeIntegration(actions.youtube)
     MoonlightIntegration(actions.moonlight)
     SteamGridIntegration(actions.grid)
+    SectionHeader("Home Assistant")
+    HomeAssistantIntegration(actions.homeAssistant)
     StatusIntegration()
 }
 

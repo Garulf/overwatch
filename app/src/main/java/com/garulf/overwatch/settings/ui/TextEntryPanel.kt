@@ -57,6 +57,7 @@ internal fun TextEntryPanel(
     hint: String?,
     error: String?,
     secret: Boolean = false,
+    submitLabel: String = "Save",
     onSubmit: (String) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -81,7 +82,7 @@ internal fun TextEntryPanel(
     )
     if (hint != null) InfoRow(hint)
     if (error != null) InfoRow(error)
-    SettingRow(title = "Save", onClick = { onSubmit(text) })
+    SettingRow(title = submitLabel, onClick = { onSubmit(text) })
 }
 
 @Composable

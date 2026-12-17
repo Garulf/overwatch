@@ -166,7 +166,6 @@ internal fun StatusIntegration() {
     val error by runtime.receiverError.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var reveal by remember { mutableStateOf(false) }
-    SectionHeader("Home Assistant")
     ToggleRow("Receive status indicators", "Accept Perch status updates on this network. Use only on a trusted LAN.", enabled) {
         runtime.enableReceiver(it)
     }
