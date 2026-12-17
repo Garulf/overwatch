@@ -4,6 +4,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.util.Log
 import com.garulf.overwatch.profile.PlexUserLink
+import com.garulf.overwatch.plex.player.followingEpisode
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.settings.PlexSecrets
@@ -85,6 +86,14 @@ interface PlexLibrary {
 
 private class Fetched<T>(val value: T)
 private class ProfileFetch<T>(val cacheId: String, val value: T)
+
+internal data class PlexViewer(val profile: ProfileId, val server: String, val user: String?, val admin: Boolean)
+
+private fun PlexAccount.viewer(profile: ProfileId): PlexViewer? {
+    if (!isLinked(profile) || (tokenFor(profile) == null && userTokenFor(profile) == null)) return null
+    val link = links[profile.value]
+    return PlexViewer(profile, server.machineId, link?.uuid, link?.admin != false)
+}
 
 // A separate Android user's local "owner" cache may contain the Plex admin's history from older versions.
 private fun PlexAccount.cacheIdFor(profile: ProfileId, link: PlexUserLink? = links[profile.value]): String =
@@ -261,6 +270,17 @@ class PlexRepository(
         ) { current.secrets.serverToken }?.value
     }
 
+    internal fun viewer(profile: ProfileId): Flow<PlexViewer?> =
+        combine(account, flagged) { current, flags ->
+            current?.viewer(profile)?.takeUnless { profile.value in flags }
+        }.distinctUntilChanged()
+
+    internal suspend fun playback(ratingKey: String, viewer: PlexViewer): PlexPlayback? =
+        withServer(viewer.profile, bypassCooldown = true, expected = viewer) { it.playback(ratingKey) }?.value
+
+    internal suspend fun nextEpisode(item: PlexItem, viewer: PlexViewer): PlexItem? =
+        withServer(viewer.profile, expected = viewer) { server -> followingEpisode(item, server::children) }?.value
+
     override suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long) {
         refreshList(ListKeys.CONTINUE, profile, maxAgeMs) { it.continueWatching() }
     }
@@ -400,9 +420,11 @@ class PlexRepository(
     private suspend fun <T> withServer(
         profile: ProfileId,
         bypassCooldown: Boolean = false,
+        expected: PlexViewer? = null,
         block: suspend (PlexServerApi) -> T,
     ): ProfileFetch<T>? {
         val current = account.first() ?: return null
+        if (expected != null && current.viewer(profile) != expected) return null
         if (!current.isLinked(profile) || profile.value in flagged.value) return null
         val ownToken = current.tokenFor(profile)
         val profileScoped = ownToken == null || current.usesProfileToken(profile)
@@ -413,6 +435,7 @@ class PlexRepository(
             block,
             recover = { recoverProfile(profile, current, ownToken, bypassCooldown, block) },
         ) { ownToken ?: deriveServerToken(profile, current) } ?: return null
+        if (expected != null && account.first()?.viewer(profile) != expected) return null
         return ProfileFetch(current.cacheIdFor(profile), fetched.value)
     }
 
