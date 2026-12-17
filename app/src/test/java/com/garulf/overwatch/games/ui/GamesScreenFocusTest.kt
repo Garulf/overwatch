@@ -5,6 +5,7 @@ import android.app.Application
 import android.view.View
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -85,6 +86,36 @@ class GamesScreenFocusTest {
     private fun press(key: Key) {
         compose.onRoot().performKeyInput { pressKey(key) }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun offlineWithoutSavedGamesExplainsTheProblemAndFocusesAllGames() {
+        host = FakeHost(HostState.NotSetUp, initialApps = null)
+        val steam = FakeSteam(null, SteamStatus.Loading)
+        render(steam = steam)
+        compose.onNodeWithText("Loading games…").assertIsDisplayed()
+        compose.runOnUiThread { steam.status.value = SteamStatus.Unreachable }
+        compose.waitUntil(5000) { viewModel.state.value.steam == SteamStatus.Unreachable }
+        compose.waitForIdle()
+        compose.onNodeWithText("Loading games…").assertDoesNotExist()
+        compose.onNodeWithText("Couldn't reach Steam.").assertIsDisplayed()
+        compose.onNodeWithText(GameFilter.ALL.label).assertIsFocused()
+    }
+
+    @Test
+    fun emptyFiltersExplainTheGapAndKeepFocusOnTheTabs() {
+        host = FakeHost(HostState.NotSetUp, initialApps = null)
+        render(steam = FakeSteam(listOf(portalGame)))
+        compose.onNodeWithText(GameFilter.STREAMS.label).requestFocus()
+        compose.waitUntil(5000) { viewModel.state.value.filter == GameFilter.STREAMS }
+        compose.onNodeWithText("No games available to stream from your PC.").assertIsDisplayed()
+        press(Key.DirectionDown)
+        compose.onNodeWithText(GameFilter.STREAMS.label).assertIsFocused()
+        press(Key.DirectionRight)
+        compose.waitUntil(5000) { viewModel.state.value.filter == GameFilter.RECENT }
+        compose.onNodeWithText("No games played in the last two weeks.").assertIsDisplayed()
+        compose.onNodeWithText("No games available to stream from your PC.").assertDoesNotExist()
+        compose.onNodeWithText(GameFilter.RECENT.label).assertIsFocused()
     }
 
     @Test
