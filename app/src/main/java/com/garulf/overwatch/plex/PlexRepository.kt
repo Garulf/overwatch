@@ -64,11 +64,13 @@ interface PlexLibrary {
     fun recent(profile: ProfileId): Flow<List<PlexItem>>
     fun unwatched(profile: ProfileId): Flow<List<PlexItem>>
     fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?>
+    fun recentlyPlayed(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> = flowOf(emptyList())
     fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?>
     fun item(ratingKey: String, profile: ProfileId): Flow<PlexItem?>
     suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long = CONTINUE_MAX_AGE_MS)
     suspend fun refreshRecent(profile: ProfileId, maxAgeMs: Long = RECENT_MAX_AGE_MS)
     suspend fun refreshLibraries(profile: ProfileId, maxAgeMs: Long = LIBRARY_MAX_AGE_MS)
+    suspend fun refreshRecentlyPlayed(kind: PlexKind, profile: ProfileId) {}
     suspend fun refreshChildren(ratingKey: String, profile: ProfileId, maxAgeMs: Long = CHILDREN_MAX_AGE_MS)
     suspend fun refreshItem(ratingKey: String, profile: ProfileId, includeOnDeck: Boolean = false): ItemRefresh
     suspend fun setWatched(item: PlexItem, watched: Boolean, profile: ProfileId): Boolean
@@ -250,6 +252,11 @@ class PlexRepository(
     override fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> =
         observeList(ListKeys.library(kind), profile)
 
+    override fun recentlyPlayed(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> =
+        observeList(ListKeys.recentlyPlayed(kind), profile).map { items ->
+            items?.filter { (it.lastViewedAt ?: 0L) > 0 }?.sortedByDescending { it.lastViewedAt }
+        }
+
     override fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?> =
         observeList(ListKeys.children(ratingKey), profile)
 
@@ -278,6 +285,9 @@ class PlexRepository(
     internal suspend fun playback(ratingKey: String, viewer: PlexViewer): PlexPlayback? =
         withServer(viewer.profile, bypassCooldown = true, expected = viewer) { it.playback(ratingKey) }?.value
 
+    internal suspend fun <T> browse(viewer: PlexViewer, block: suspend (PlexServerApi) -> T): T? =
+        withServer(viewer.profile, expected = viewer, block = block)?.value
+
     internal suspend fun nextEpisode(item: PlexItem, viewer: PlexViewer): PlexItem? =
         withServer(viewer.profile, expected = viewer) { server -> followingEpisode(item, server::children) }?.value
 
@@ -298,6 +308,20 @@ class PlexRepository(
 
     override suspend fun refreshChildren(ratingKey: String, profile: ProfileId, maxAgeMs: Long) {
         refreshList(ListKeys.children(ratingKey), profile, maxAgeMs) { it.children(ratingKey) }
+    }
+
+    override suspend fun refreshRecentlyPlayed(kind: PlexKind, profile: ProfileId) {
+        val expected = viewer(profile).first() ?: return
+        val key = ListKeys.recentlyPlayed(kind)
+        lockFor(key).withLock {
+            val items = withServer(profile, bypassCooldown = true, expected = expected) { api ->
+                api.sections().filter { it.kind == kind }.flatMap { api.recentlyPlayed(it) }
+                    .sortedByDescending { it.lastViewedAt }
+                    .distinctBy { it.ratingKey }
+                    .take(RECENTLY_PLAYED_LIMIT)
+            } ?: return
+            cache.replaceList(items.cacheId, key, items.value, clock())
+        }
     }
 
     private suspend fun refreshList(

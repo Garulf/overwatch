@@ -13,6 +13,7 @@ object ListKeys {
     const val RECENT = "recent"
     const val UNWATCHED = "unwatched"
     fun library(kind: PlexKind) = "library:${kind.apiType}"
+    fun recentlyPlayed(kind: PlexKind) = "recentlyPlayed:${kind.apiType}"
     fun children(ratingKey: String) = "children:$ratingKey"
 }
 
