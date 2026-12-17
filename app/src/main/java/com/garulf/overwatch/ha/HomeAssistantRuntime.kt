@@ -72,7 +72,11 @@ internal class HomeAssistantRuntime(
         current.value = null
     }
 
-    suspend fun setFavorite(source: HaSession, id: String, pinned: Boolean): String? = change {
+    fun setFavorite(source: HaSession, id: String, pinned: Boolean) = scope.async {
+        saveFavorite(source, id, pinned)
+    }
+
+    private suspend fun saveFavorite(source: HaSession, id: String, pinned: Boolean): String? = change {
         if (source !== current.value) throw HaFailure("Home Assistant connection changed.")
         val pins = if (pinned) (source.pins + id).distinct() else source.pins - id
         val saved = store.data.first()[connectionKey] ?: throw HaFailure("Home Assistant disconnected.")

@@ -63,7 +63,8 @@ private fun FavoritePicker(runtime: HomeAssistantRuntime, session: HaSession, cl
                             else -> null
                         }
                         ToggleRow(entity.name, detail, on = entity in pinned) { on ->
-                            scope.launch { saveError = runtime.setFavorite(session, entity.id, on) }
+                            val saving = runtime.setFavorite(session, entity.id, on)
+                            scope.launch { saveError = saving.await() }
                         }
                     }
                 }

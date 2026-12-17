@@ -9,6 +9,7 @@ import com.garulf.overwatch.sync.ProtectedPreferences
 import com.garulf.overwatch.sync.SealedValue
 import javax.crypto.KeyGenerator
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -64,8 +65,8 @@ class HomeAssistantRuntimeTest {
         val runtime = HomeAssistantRuntime(backgroundScope, protected) { _, _ -> api }
         assertNull(runtime.connect(api.address, "private-value"))
         val session = runtime.session.value!!
-        assertNull(runtime.setFavorite(session, fan.id, true))
-        assertNull(runtime.setFavorite(session, scene.id, true))
+        assertNull(runtime.setFavorite(session, fan.id, true).await())
+        assertNull(runtime.setFavorite(session, scene.id, true).await())
         val saved = store.data.value[connectionKey]!!
         assertFalse(saved.contains("private-value"))
         assertFalse(saved.contains(api.address))
@@ -85,14 +86,25 @@ class HomeAssistantRuntimeTest {
         next.refresh()
         assertEquals(listOf(fan), next.state.value.favorites)
         assertEquals(listOf(scene), next.state.value.scenes)
-        assertNull(restored.setFavorite(next, fan.id, false))
+        assertNull(restored.setFavorite(next, fan.id, false).await())
         assertTrue(next.state.value.favorites.isEmpty())
         assertEquals(listOf(fan), next.state.value.rooms.first().entities)
         assertNull(restored.disconnect())
         assertNull(restored.session.value)
         assertNull(store.data.value[connectionKey])
-        assertNotNull(restored.setFavorite(next, scene.id, false))
+        assertNotNull(restored.setFavorite(next, scene.id, false).await())
         assertNull(store.data.value[connectionKey])
+    }
+
+    @Test fun leavingThePickerDoesNotCancelAnAcceptedChange() = runTest {
+        val runtime = HomeAssistantRuntime(backgroundScope, store) { _, _ -> api }
+        assertNull(runtime.connect(api.address, "test"))
+        val session = runtime.session.value!!
+        val save = runtime.setFavorite(session, lamp.id, true)
+        val dialog = launch { save.await() }
+        dialog.cancel()
+        runCurrent()
+        assertEquals(listOf(lamp), session.state.value.favorites)
     }
 
     @Test fun commandsRefreshBothFavoritesAndRoomsAndIgnoreRepeatedOrUnavailableRequests() = runTest {
