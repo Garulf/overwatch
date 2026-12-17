@@ -41,6 +41,7 @@ import com.garulf.overwatch.ui.split.SplitModalState
 import com.garulf.overwatch.ui.split.SplitButtonUi
 import com.garulf.overwatch.ui.split.PlayBar
 import com.garulf.overwatch.ui.split.SplitModalLayer
+import com.garulf.overwatch.ui.split.SplitRow
 import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.ui.split.rememberSplitModalState
 import com.garulf.overwatch.plex.play.PLEX_CHOICES_TITLE
@@ -66,7 +67,12 @@ fun DetailsPage(
         }
     }
     val item = state.item
-    val ui = remember(state.model) { state.model?.toSplitUi() }
+    val show = item?.parentShowPage()
+    val ui = remember(state.model, show) {
+        state.model?.toSplitUi()?.let { button ->
+            if (show == null) button else button.copy(rows = button.rows + SplitRow.Action(PlayAction.GO_TO_SHOW, "Go to show"))
+        }
+    }
     val restore = rememberPageRestore()
 
     LaunchedEffect(state.model != null) { if (state.model != null && !restore.pending) playFocus.requestFocusIfAttached() }
@@ -107,7 +113,13 @@ fun DetailsPage(
             itemTitle = item?.title,
             modals = modals,
             onPick = viewModel::pick,
-            onAction = { action -> if (action == PlayAction.AUDIO_SUBTITLES) pickingStreams = true else viewModel.runAction(action) },
+            onAction = { action ->
+                when (action) {
+                    PlayAction.GO_TO_SHOW -> show?.let(onOpenPage)
+                    PlayAction.AUDIO_SUBTITLES -> pickingStreams = true
+                    else -> viewModel.runAction(action)
+                }
+            },
         )
         val streams = state.detail?.streams
         if (pickingStreams && streams != null && !pickerOpen) {
@@ -122,6 +134,13 @@ fun DetailsPage(
             )
         }
     }
+}
+
+internal fun PlexItem.parentShowPage(): Page.Show? {
+    if (kind != PlexKind.EPISODE) return null
+    val key = grandparentRatingKey ?: return null
+    if (key == ratingKey || key == parentRatingKey || (key.toLongOrNull() ?: 0) <= 0) return null
+    return Page.Show(key)
 }
 
 private fun titleOf(item: PlexItem) = if (item.kind == PlexKind.EPISODE) item.grandparentTitle ?: item.title else item.title

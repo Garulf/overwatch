@@ -25,6 +25,7 @@ import com.garulf.overwatch.plex.play.plexItem
 import com.garulf.overwatch.plex.play.startedItem
 import com.garulf.overwatch.plex.play.subtitle
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.ui.modal.CHOICE_MODAL_TAG
 import com.garulf.overwatch.ui.split.SPLIT_CHEVRON_TAG
 import com.garulf.overwatch.ui.split.SPLIT_GEAR_TAG
@@ -32,6 +33,7 @@ import com.garulf.overwatch.ui.theme.OverwatchTheme
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -60,7 +62,7 @@ class DetailsPageModalTest {
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
     }
 
-    private fun render(caps: LinkCapabilities = FULL_CAPS) {
+    private fun render(caps: LinkCapabilities = FULL_CAPS, onOpenPage: (Page) -> Unit = {}) {
         val library = FakePlexLibrary(item).apply {
             onRefreshItem = {
                 ItemRefresh.Ok(plexDetail(item, audio(1, "English", selected = true), audio(2, "French"), subtitle(3, "English SDH")))
@@ -68,7 +70,7 @@ class DetailsPageModalTest {
         }
         val viewModel = DetailsViewModel(item.ratingKey, ProfileId("owner"), library, FakePlayDefaults(), handoff, caps)
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
-        compose.setContent { OverwatchTheme { DetailsPage(viewModel, loader, now = { Instant.EPOCH }) } }
+        compose.setContent { OverwatchTheme { DetailsPage(viewModel, loader, onOpenPage, now = { Instant.EPOCH }) } }
         repeat(6) {
             compose.mainClock.advanceTimeBy(250)
             compose.waitForIdle()
@@ -109,6 +111,28 @@ class DetailsPageModalTest {
         inModal("Arrival", unmerged = true).assertExists()
         compose.onNodeWithText("Audio and subtitles...").assertExists()
         compose.onNodeWithText("Mark as watched").assertExists()
+        compose.onNodeWithText("Go to show").assertDoesNotExist()
+    }
+
+    @Test
+    fun episodeOptionsCloseAndOpenTheParentShow() {
+        item = episodeItem("42", season = 2, index = 3, showKey = "15")
+        val opened = mutableListOf<Page>()
+        render { opened += it }
+        compose.onNodeWithTag(SPLIT_GEAR_TAG).performClick()
+        compose.onNodeWithText("Go to show").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(Page.Show("15")), opened)
+        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun onlyEpisodesWithAValidSeriesKeyHaveAShowDestination() {
+        val episode = episodeItem("42", season = 2, index = 3)
+        for (key in listOf(null, "", "0", "-1", "../other", episode.ratingKey, episode.parentRatingKey)) {
+            assertNull(episode.copy(grandparentRatingKey = key).parentShowPage())
+        }
+        assertNull(plexItem(grandparentRatingKey = "15").parentShowPage())
     }
 
     @Test

@@ -37,7 +37,7 @@ class PlaybackActions(
     suspend fun runAction(item: PlexItem, action: PlayAction): String? = when (action) {
         PlayAction.MARK_WATCHED -> setWatched(item, true)
         PlayAction.MARK_UNWATCHED -> setWatched(item, false)
-        PlayAction.AUDIO_SUBTITLES -> null
+        PlayAction.AUDIO_SUBTITLES, PlayAction.GO_TO_SHOW -> null
     }
 
     private suspend fun setWatched(item: PlexItem, watched: Boolean): String? =

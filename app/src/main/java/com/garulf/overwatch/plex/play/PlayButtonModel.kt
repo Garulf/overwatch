@@ -8,7 +8,7 @@ const val PLEX_CHOICES_TITLE = "How to watch"
 
 enum class PlayOption { RESUME, FROM_START, PLEX_APP }
 
-enum class PlayAction { AUDIO_SUBTITLES, MARK_WATCHED, MARK_UNWATCHED }
+enum class PlayAction { AUDIO_SUBTITLES, MARK_WATCHED, MARK_UNWATCHED, GO_TO_SHOW }
 
 data class LinkCapabilities(val autoplay: Boolean, val startAt: Boolean)
 
