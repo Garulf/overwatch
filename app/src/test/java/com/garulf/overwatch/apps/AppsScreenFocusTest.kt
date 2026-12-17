@@ -84,7 +84,7 @@ class AppsScreenFocusTest {
         render()
         compose.onNodeWithText("No apps to show", substring = true).assertDoesNotExist()
         compose.runOnIdle { installedApps.value = apps }
-        compose.onAllNodes(hasClickAction())[0].assertIsFocused()
+        compose.onNodeWithText(apps.first().label).assertIsFocused()
     }
 
     @Test
