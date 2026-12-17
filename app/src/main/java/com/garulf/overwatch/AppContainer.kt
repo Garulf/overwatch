@@ -115,6 +115,7 @@ import com.garulf.overwatch.plex.HttpServerProbe
 import com.garulf.overwatch.plex.clearPlexForEveryProfile
 import com.garulf.overwatch.plex.withDerivedServerToken
 import com.garulf.overwatch.plex.PlexAccount
+import com.garulf.overwatch.plex.PlexBrowser
 import com.garulf.overwatch.plex.PlexArtGate
 import com.garulf.overwatch.plex.ServerProbe
 import com.garulf.overwatch.plex.LazyPlexTv
@@ -1216,7 +1217,10 @@ class AppContainer(val context: Context) {
     }
 
     fun libraryViewModelFactory(profile: ProfileId, kind: PlexKind) = LibraryViewModel.Factory {
-        LibraryViewModel(kind, profile, plexRepository, profileName = profileNameOf(profile))
+        LibraryViewModel(
+            kind, profile, plexRepository, profileName = profileNameOf(profile),
+            browser = PlexBrowser(plexRepository, profile, kind, plexHandoff.builtIn),
+        )
     }
 
     private fun profileNameOf(profile: ProfileId): Flow<String> =

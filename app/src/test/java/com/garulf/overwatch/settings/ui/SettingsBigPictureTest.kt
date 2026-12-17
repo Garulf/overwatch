@@ -131,7 +131,7 @@ class SettingsBigPictureTest {
         }
         compose.onNodeWithText("Plex").requestFocus()
         compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        val player = compose.onNodeWithText("Use built-in Plex player")
+        val player = compose.onNodeWithText("Use built-in Plex client")
         for (expected in listOf(true, false)) {
             player.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
             compose.waitForIdle()

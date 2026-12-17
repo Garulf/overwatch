@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexBrowser
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexLibrary
 import com.garulf.overwatch.plex.PlexStatus
@@ -31,6 +32,7 @@ data class LibraryUiState(
     val status: PlexStatus,
     val total: Int? = null,
     val profileName: String = "",
+    val builtIn: Boolean = false,
 )
 
 class LibraryViewModel(
@@ -39,14 +41,16 @@ class LibraryViewModel(
     private val library: PlexLibrary,
     private val sortDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val profileName: Flow<String> = flowOf(""),
+    val browser: PlexBrowser? = null,
 ) : ViewModel() {
     private val sort = MutableStateFlow(LibrarySort.RECENTLY_ADDED)
     private var refreshJob: Job? = null
 
-    private data class Sorted(val sort: LibrarySort, val items: List<PlexItem>?, val total: Int?)
+    private data class Sorted(val sort: LibrarySort, val items: List<PlexItem>?, val total: Int?, val builtIn: Boolean)
 
-    private val sorted = combine(library.library(kind, profile), sort) { items, sort ->
-        Sorted(sort, items?.let { sortLibrary(it, sort) }, items?.size)
+    private val sorted = combine(library.library(kind, profile), sort, browser?.enabled ?: flowOf(false)) { items, sort, enabled ->
+        val selected = if (enabled) LibrarySort.RECENTLY_ADDED else sort
+        Sorted(selected, items?.let { sortLibrary(it, selected) }, items?.size, enabled)
     }.flowOn(sortDispatcher)
 
     val state: StateFlow<LibraryUiState> = combine(
@@ -55,7 +59,7 @@ class LibraryViewModel(
         library.status(profile),
         profileName,
     ) { sorted, continuing, status, name ->
-        LibraryUiState(sorted.items, continueFor(kind, continuing), sorted.sort, status, sorted.total, name)
+        LibraryUiState(sorted.items, continueFor(kind, continuing), sorted.sort, status, sorted.total, name, sorted.builtIn)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),

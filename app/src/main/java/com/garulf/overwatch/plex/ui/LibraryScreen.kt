@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -45,10 +46,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import coil3.ImageLoader
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexStatus
+import com.garulf.overwatch.plex.PlexViewer
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.ui.GridMetrics
 import com.garulf.overwatch.ui.RestorePoint
@@ -105,6 +108,7 @@ fun LibraryScreen(
     onOpenSettings: () -> Unit = onSignIn,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val browser = viewModel.browser?.takeIf { state.builtIn }
     LaunchedEffect(Unit) { viewModel.onOpen() }
     FooterScreenHints(BrowseFooterHints) {
         when (state.status) {
@@ -112,10 +116,25 @@ fun LibraryScreen(
                 EmptyState(kind, if (kind == PlexKind.SHOW) SIGNED_OUT_SHOWS else SIGNED_OUT_MOVIES, SIGN_IN_LABEL, onSignIn, onOpenMenu)
             PlexStatus.NotLinked ->
                 EmptyState(kind, notLinkedMessage(state.profileName), OPEN_SETTINGS_LABEL, onOpenSettings, onOpenMenu)
-            else -> Library(state, viewModel::setSort, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
+            else -> if (browser == null) {
+                Library(state, viewModel::setSort, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
+            } else {
+                val session = remember(browser) { browser.viewer.map(::ViewerSession) }
+                    .collectAsStateWithLifecycle(initialValue = null).value
+                val viewer = session?.viewer
+                when {
+                    viewer != null -> key(viewer) {
+                        PlexClient(browser, viewer, state, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
+                    }
+                    session == null || state.status == PlexStatus.Loading -> BrowseMessage("Loading Plex…")
+                    else -> EmptyState(kind, notLinkedMessage(state.profileName), OPEN_SETTINGS_LABEL, onOpenSettings, onOpenMenu)
+                }
+            }
         }
     }
 }
+
+private data class ViewerSession(val viewer: PlexViewer?)
 
 private data class SortedLibrary(val sort: LibrarySort, val items: List<PlexItem>, val continueItems: List<PlexItem>)
 

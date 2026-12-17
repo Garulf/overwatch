@@ -28,8 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 
 internal const val PLEX_LINK_URL = "https://plex.tv/link"
-internal const val PLEX_PLAYER_LABEL = "Use built-in Plex player"
-internal const val PLEX_PLAYER_DESCRIPTION = "Play movies and episodes in Overwatch. Turn off to open the Plex app."
+internal const val PLEX_PLAYER_LABEL = "Use built-in Plex client"
+internal const val PLEX_PLAYER_DESCRIPTION = "Browse and watch in Overwatch. Turn off for the original grid and Plex app playback."
 
 data class PlexActions(
     val state: StateFlow<SignInState>,
