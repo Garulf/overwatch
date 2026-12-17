@@ -112,13 +112,24 @@ internal data class RemoteLayout(
     val bindings: List<Binding> = emptyList(),
     val enabled: Boolean = true,
 ) {
-    fun resolve(key: RemoteKey): Binding? = if (enabled) bindings.firstOrNull { it.key == key } else null
+    fun resolve(key: RemoteKey): Binding? {
+        if (!enabled) return null
+        bindings.firstOrNull { it.key == key }?.let { return it }
+        // A paired TV knows the key and scan codes, but only this TV can learn the device descriptor.
+        val portable = bindings.singleOrNull { it.key.descriptor.isEmpty() && it.key.sameSignal(key) } ?: return null
+        return portable.takeUnless { bindings.any { it.key.descriptor == key.descriptor && it.model != portable.model } }
+    }
+
+    fun conflict(key: RemoteKey, model: RemoteModel): Binding? =
+        bindings.firstOrNull { it.key == key && key.descriptor.isNotEmpty() }
+            ?: bindings.firstOrNull { it.model == model && it.key.sameSignal(key) }
 
     fun assign(binding: Binding): RemoteLayout {
         require(binding.button.availableOn(binding.model))
         require((binding.action == RemoteAction.OPEN_APP) == !binding.packageName.isNullOrBlank())
         val others = bindings.filterNot {
-            it.key == binding.key ||
+            it.key == binding.key && binding.key.descriptor.isNotEmpty() ||
+                it.model == binding.model && it.key.sameSignal(binding.key) ||
                 (it.model == binding.model && it.button == binding.button && it.button != RemoteButton.EXTRA)
         }
         return copy(bindings = others + binding)
@@ -128,3 +139,5 @@ internal data class RemoteLayout(
 
     fun reset() = copy(bindings = bindings.filterNot { it.model == model })
 }
+
+private fun RemoteKey.sameSignal(other: RemoteKey) = code == other.code && scan == other.scan

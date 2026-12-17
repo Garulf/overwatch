@@ -23,6 +23,7 @@ import com.garulf.overwatch.remote.KeyPresses
 import com.garulf.overwatch.remote.RemoteAction
 import com.garulf.overwatch.remote.RemoteButton
 import com.garulf.overwatch.remote.RemoteControls
+import com.garulf.overwatch.remote.RemoteEditorState
 import com.garulf.overwatch.remote.RemoteKey
 import com.garulf.overwatch.remote.globalAction
 import com.garulf.overwatch.remote.shellEvent
@@ -37,39 +38,45 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun EditRemoteButton(
     controls: RemoteControls,
+    editor: RemoteEditorState,
     button: RemoteButton,
     original: Binding?,
     connected: Boolean,
     close: () -> Unit,
 ) {
-    val layout by controls.layout.collectAsStateWithLifecycle()
+    val layout = editor.layout
     var learned by remember { mutableStateOf(original?.key) }
     var replacement by remember { mutableStateOf<Binding?>(null) }
     val pending = replacement
     val physical = learned
-    val conflict = layout.bindings.find { it.key == physical && it != original }
+    val conflict = physical?.let { layout.conflict(it, layout.model) }?.takeUnless { it == original }
     fun save(binding: Binding) {
-        val base = if (original != null) layout.clear(original) else layout
-        controls.save(base.assign(binding))
+        controls.assign(editor, original, binding)
         close()
     }
     when {
         physical == null -> LearnButton(controls, button, connected, close) { learned = it }
         pending != null && conflict != null -> ConfirmDialog(
             "Move this button?",
-            "This press already controls ${conflict.button.label} on ${conflict.model.label}. Replace that binding?",
+            if (editor.owner) "This press already controls ${conflict.button.label} on ${conflict.model.label}. Replace that binding?"
+            else "This press already controls ${conflict.button.label} on ${conflict.model.label}. Replace it for your profile?",
             "Replace", onConfirm = { save(pending) }, onCancel = close,
         )
         else -> SettingsOverlay(close) {
             ActionPicker(
                 controls, "${button.label}  ·  ${physical.label}", original, connected,
+                resetLabel = when {
+                    original == null || original !in editor.editable -> null
+                    editor.owner -> "Restore default"
+                    else -> "Use owner default"
+                },
                 onPick = { pick ->
                     val binding = Binding(layout.model, button, physical, pick.action, pick.packageName)
                     if (conflict == null) save(binding) else replacement = binding
                 },
                 onLearn = { learned = null },
                 onReset = {
-                    if (original != null) controls.save(layout.clear(original))
+                    if (original != null) controls.clear(editor, original)
                     close()
                 },
                 onDismiss = close,
@@ -155,6 +162,7 @@ private fun ActionPicker(
     title: String,
     original: Binding?,
     connected: Boolean,
+    resetLabel: String?,
     onPick: (Pick.Command) -> Unit,
     onLearn: () -> Unit,
     onReset: () -> Unit,
@@ -191,7 +199,7 @@ private fun ActionPicker(
             choices + listOf(row(RemoteAction.ANDROID_SETTINGS), row(RemoteAction.NONE)),
             buildList {
                 add(ModalRow<Pick>(Pick.Learn, "Learn again"))
-                if (original != null) add(ModalRow<Pick>(Pick.Default, "Restore default"))
+                if (resetLabel != null) add(ModalRow<Pick>(Pick.Default, resetLabel))
             },
         ),
         submenus = submenus,

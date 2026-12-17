@@ -595,6 +595,8 @@ internal class PairedTvs(private val app: AppContainer) {
         val authorized = state.value.links.filterValues { link ->
             caller.value in link.plan.managed && link.plan.playback && !link.initial && link.conflicts.isEmpty()
         }.keys
-        return Json.encodeToString(result.copy(enabled = enabled, authorized = authorized))
+        // The same TV's owner supplies the caller's buttons even when no peer TVs are connected.
+        val buttons = app.remoteControls.forManaged(caller, poll.buttons.takeIf { poll.ready })
+        return Json.encodeToString(result.copy(enabled = enabled, authorized = authorized, buttons = buttons))
     }
 }

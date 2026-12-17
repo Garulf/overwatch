@@ -35,6 +35,7 @@ import com.garulf.overwatch.remote.ButtonGroup
 import com.garulf.overwatch.remote.RemoteAction
 import com.garulf.overwatch.remote.RemoteButton
 import com.garulf.overwatch.remote.RemoteControls
+import com.garulf.overwatch.remote.RemoteEditorState
 import com.garulf.overwatch.remote.RemoteModel
 import com.garulf.overwatch.remote.globalAction
 import com.garulf.overwatch.ui.SettingsPaneFill
@@ -49,10 +50,20 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 internal val LocalRemoteControls = staticCompositionLocalOf<RemoteControls?> { null }
 
 @Composable
-internal fun RemoteButtonsRow(connected: Boolean, accessibility: () -> Unit) {
+internal fun RemoteButtonsRow(connected: Boolean, accessibility: (() -> Unit)? = null) {
     val controls = LocalRemoteControls.current ?: return
-    val layout by controls.layout.collectAsStateWithLifecycle()
-    var open by remember { mutableStateOf(false) }
+    val editor by controls.editor.collectAsStateWithLifecycle()
+    if (editor.profile == null || (editor.owner && accessibility == null)) return
+    val layout = editor.layout
+    if (!editor.canEdit) {
+        if (!layout.enabled) {
+            SettingRow("Resume remote buttons", "Use the owner's bindings on this TV again.") {
+                controls.setEnabled(editor, true)
+            }
+        }
+        return
+    }
+    var open by remember(editor.profile) { mutableStateOf(false) }
     val row = remember { FocusRequester() }
     var refocus by remember { mutableStateOf(false) }
     LaunchedEffect(refocus) {
@@ -63,7 +74,8 @@ internal fun RemoteButtonsRow(connected: Boolean, accessibility: () -> Unit) {
         }
     }
     SettingRow(
-        "Remote buttons", "Change what buttons do on onn. and Google TV remotes.",
+        "Remote buttons",
+        if (editor.owner) "Set default actions for everyone." else "Change button actions for your profile.",
         value = when {
             !layout.enabled -> "Paused"
             layout.bindings.isEmpty() -> "Default"
@@ -77,14 +89,19 @@ internal fun RemoteButtonsRow(connected: Boolean, accessibility: () -> Unit) {
             open = false
             refocus = true
         }) {
-            RemoteEditor(controls, connected, accessibility)
+            RemoteEditor(controls, editor, connected, accessibility)
         }
     }
 }
 
 @Composable
-private fun RemoteEditor(controls: RemoteControls, connected: Boolean, accessibility: () -> Unit) {
-    val layout by controls.layout.collectAsStateWithLifecycle()
+private fun RemoteEditor(
+    controls: RemoteControls,
+    editor: RemoteEditorState,
+    connected: Boolean,
+    accessibility: (() -> Unit)?,
+) {
+    val layout = editor.layout
     val apps by controls.apps.collectAsStateWithLifecycle()
     val systemActions by controls.systemActions.collectAsStateWithLifecycle()
     val model = layout.model
@@ -116,7 +133,10 @@ private fun RemoteEditor(controls: RemoteControls, connected: Boolean, accessibi
                 .padding(horizontal = 30.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Remote buttons", color = OverwatchColors.Text, fontSize = 21.sp, fontWeight = FontWeight.Medium)
+            Text(
+                if (editor.owner) "Defaults for everyone" else "Personal bindings",
+                color = OverwatchColors.Text, fontSize = 21.sp, fontWeight = FontWeight.Medium,
+            )
             Text(model.label, color = OverwatchColors.MenuIdle, fontSize = 12.sp)
             RemoteDiagram(model, selected, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp))
             Text(
@@ -134,18 +154,27 @@ private fun RemoteEditor(controls: RemoteControls, connected: Boolean, accessibi
             ) {
                 ValueRow(
                     "Remote model", RemoteModel.entries, model, { it.label },
-                    onPick = { controls.save(layout.copy(model = it)) },
+                    onPick = { controls.setModel(editor, it) },
                 )
-                ToggleRow("Custom bindings", "Settings and PIN entry keep the original controls.", layout.enabled) {
-                    controls.save(layout.copy(enabled = it))
+                ToggleRow("Custom bindings", "Pause or resume for your profile on this TV.", layout.enabled) {
+                    controls.setEnabled(editor, it)
                 }
-                SettingRow(
-                    "Use across apps",
-                    if (connected) "Overwatch Home button is connected."
-                    else "Enable Overwatch Home button in Android Accessibility for Home and TV-wide controls.",
-                    value = if (connected) "Active" else "Overwatch only",
-                    onClick = accessibility,
-                )
+                if (editor.owner) {
+                    ToggleRow(
+                        "Allow personal bindings",
+                        "Let people change individual buttons for their own profile.",
+                        editor.allowOverrides,
+                    ) { controls.setAllowOverrides(editor, it) }
+                }
+                if (accessibility != null) {
+                    SettingRow(
+                        "Use across apps",
+                        if (connected) "Overwatch Home button is connected."
+                        else "Enable Overwatch Home button in Android Accessibility for Home and TV-wide controls.",
+                        value = if (connected) "Active" else "Overwatch only",
+                        onClick = accessibility,
+                    )
+                }
             }
             @Composable
             fun buttonRow(button: RemoteButton, binding: Binding?) {
@@ -159,9 +188,19 @@ private fun RemoteEditor(controls: RemoteControls, connected: Boolean, accessibi
                     else -> binding.action.label
                 }
                 val global = binding?.action?.globalAction
+                val source = when {
+                    editor.owner || binding == null -> null
+                    binding in editor.editable -> "Personal"
+                    else -> "Owner default"
+                }
+                val localOnly = global != null && connected && global !in systemActions
                 SettingRow(
                     title = name,
-                    subtitle = if (global != null && connected && global !in systemActions) "Overwatch only" else null,
+                    subtitle = when {
+                        !localOnly -> source
+                        source == null -> "Overwatch only"
+                        else -> "$source · Overwatch only"
+                    },
                     trailing = { focused ->
                         Text(
                             target,
@@ -178,7 +217,7 @@ private fun RemoteEditor(controls: RemoteControls, connected: Boolean, accessibi
                         .onFocusChanged { if (it.isFocused) selected = button },
                 ) { editing = true }
                 if (editing) {
-                    EditRemoteButton(controls, button, binding, connected) {
+                    EditRemoteButton(controls, editor, button, binding, connected) {
                         editing = false
                         returnTo = if (extra) addButton else request
                     }
@@ -195,10 +234,12 @@ private fun RemoteEditor(controls: RemoteControls, connected: Boolean, accessibi
                 key(binding.key) { buttonRow(RemoteButton.EXTRA, binding) }
             }
             buttonRow(RemoteButton.EXTRA, null)
-            if (bindings.isNotEmpty()) {
+            if (editor.editable.any { it.model == model }) {
                 SectionHeader("Defaults")
                 SettingRow(
-                    "Reset this remote", "Remove all custom bindings for ${model.label}.",
+                    if (editor.owner) "Reset this remote" else "Reset personal bindings",
+                    if (editor.owner) "Remove the shared defaults for ${model.label}."
+                    else "Use the owner's defaults for ${model.label}.",
                     modifier = Modifier.focusRequester(resetRow).onFocusChanged { if (it.isFocused) selected = null },
                 ) { reset = true }
             }
@@ -206,9 +247,12 @@ private fun RemoteEditor(controls: RemoteControls, connected: Boolean, accessibi
     }
     if (reset) {
         ConfirmDialog(
-            "Reset ${model.label}?", "All buttons on this layout will return to their original actions.", "Reset",
+            "Reset ${model.label}?",
+            if (editor.owner) "Remove shared bindings for everyone? Personal bindings will stay in place."
+            else "Remove your changes and use the owner's defaults?",
+            "Reset",
             onConfirm = {
-                controls.save(layout.reset())
+                controls.reset(editor)
                 reset = false
                 returnTo = first
             },

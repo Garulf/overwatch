@@ -3,6 +3,7 @@ package com.garulf.overwatch.remote
 import android.view.KeyEvent
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -45,6 +46,18 @@ class RemoteLayoutTest {
         val layout = RemoteLayout().assign(onn).assign(chromecast)
         assertEquals(listOf(onn, chromecast), layout.bindings)
         assertEquals(listOf(chromecast), layout.clear(onn).bindings)
+    }
+
+    @Test
+    fun matchingASyncedKeySkipsAmbiguousSignalsAndRemotesKnownToBeAnotherModel() {
+        val portable = onn.copy(key = onn.key.copy(descriptor = ""))
+        val other = chromecast.copy(key = portable.key)
+        val layout = RemoteLayout().assign(portable)
+        assertEquals(portable, layout.resolve(onn.key))
+        assertNull(layout.assign(other).resolve(onn.key))
+        val back = chromecast.copy(button = RemoteButton.BACK, key = RemoteKey("chromecast", KeyEvent.KEYCODE_BACK, 158))
+        assertNull(layout.assign(back).resolve(chromecast.key))
+        assertEquals(chromecast, layout.assign(chromecast).resolve(chromecast.key))
     }
 
     @Test

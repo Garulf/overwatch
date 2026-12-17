@@ -202,6 +202,10 @@ fun SettingsScreen(
             if (loadedProfiles == null && shown.gated) {
                 Unit
             } else if (shown.gated && !unlocked) {
+                if (shown == SettingsCategory.DEVICE) {
+                    val connected by actions.homeKeyConnected.collectAsStateWithLifecycle()
+                    RemoteButtonsRow(connected)
+                }
                 ownerGate()
             } else {
                 CategoryPane(shown, settings, hiddenApps, imageLoader, actions, active, unlocked) {

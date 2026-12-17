@@ -130,6 +130,8 @@ internal fun resolve(
         key == PIN && remote.value == null && remote.version == Version.first(remote.version.writer) -> local
         preference == SyncPreference.LOCAL -> local
         preference == SyncPreference.REMOTE -> remote
+        local.untouchedRemoteSetting(key) -> remote
+        remote.untouchedRemoteSetting(key) -> local
         protected -> return null
         key.startsWith(APP) && local.value == HIDDEN -> local
         key.startsWith(APP) && remote.value == HIDDEN -> remote
@@ -139,5 +141,12 @@ internal fun resolve(
     val resolved = !same && preference != SyncPreference.MERGE
     return Field(chosen.value, if (resolved) joined.next(origin) else joined)
 }
+
+// Already paired TVs first see these fields after upgrading. An untouched TV must not erase existing bindings.
+private fun Field.untouchedRemoteSetting(key: String): Boolean = when (key) {
+    REMOTE_BUTTONS, REMOTE_OVERRIDES -> value == null
+    ALLOW_REMOTE_OVERRIDES -> value == "false"
+    else -> false
+} && version == Version.first(version.writer)
 
 private val precedence = compareBy<Field>({ it.version.seen.getValue(it.version.writer) }, { it.version.writer })

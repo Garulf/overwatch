@@ -24,6 +24,12 @@ class RemoteControlsTest {
         .getSharedPreferences("remote", Context.MODE_PRIVATE)
     private fun load() = RemoteControls(preferences, MutableStateFlow(null))
 
+    private fun RemoteControls.save(layout: RemoteLayout) {
+        setModel(editor.value, layout.model)
+        setEnabled(editor.value, layout.enabled)
+        layout.bindings.forEach { assign(editor.value, null, it) }
+    }
+
     private val controls = load()
     private val guide = RemoteKey("onn", KeyEvent.KEYCODE_GUIDE, 358)
     private val back = RemoteKey("onn", KeyEvent.KEYCODE_BACK, 158)
@@ -55,15 +61,15 @@ class RemoteControlsTest {
 
     @Test fun corruptLayoutFallsBackToDefaultsAndCanBeReplaced() {
         preferences.edit().putBoolean("layout", true).apply()
-        assertEquals(RemoteLayout(), load().layout.value)
+        assertEquals(RemoteLayout(), load().layout)
         preferences.edit().putString("layout", "{").apply()
         val restored = load()
-        assertEquals(RemoteLayout(), restored.layout.value)
+        assertEquals(RemoteLayout(), restored.layout)
         val next = RemoteLayout(model = RemoteModel.STREAMER)
             .assign(shortcut.copy(action = RemoteAction.OPEN_APP, packageName = "org.example.player"))
         restored.save(next)
-        assertEquals(next, restored.layout.value)
-        assertEquals(next, load().layout.value)
+        assertEquals(next, restored.layout)
+        assertEquals(next, load().layout)
     }
 
     @Test fun onlyTheMatchingReleaseRunsTheActionChosenOnFirstDown() {
@@ -144,7 +150,7 @@ class RemoteControlsTest {
         assertTrue(dispatch(back, ACTION_UP, elapsed = 3_000))
         assertEquals(1, pauses)
         assertEquals(listOf(remapped), actions)
-        assertEquals(layout.copy(enabled = false), load().layout.value)
+        assertEquals(layout.copy(enabled = false), load().layout)
         assertFalse(dispatch(back, ACTION_DOWN))
     }
 
@@ -157,7 +163,7 @@ class RemoteControlsTest {
         assertEquals(0, pauses)
         launcher.watchBack(KeyEvent(100, 3100, ACTION_UP, back.code, 0))
         assertEquals(1, pauses)
-        assertFalse(controls.layout.value.enabled)
+        assertFalse(controls.layout.enabled)
     }
 
     @Test fun otherAppsKeepTheOriginalKeyWhenAndroidCannotSendTheTarget() {

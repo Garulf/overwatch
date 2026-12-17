@@ -8,6 +8,8 @@ import com.garulf.overwatch.AppContainer
 import com.garulf.overwatch.profile.ManagedPickerClient
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.remote.ManagedRemote
+import com.garulf.overwatch.remote.PersonalEdit
 import com.garulf.overwatch.sync.data.SyncData
 import com.garulf.overwatch.sync.media.MediaHandoff
 import kotlinx.coroutines.CancellationException
@@ -25,7 +27,7 @@ import okio.ByteString.Companion.encodeUtf8
 internal class Routed(val peer: String, val kind: Kind, val raw: String, val route: String)
 
 @Serializable
-internal class ManagedPoll(val ready: Boolean, val outgoing: List<Routed>)
+internal class ManagedPoll(val ready: Boolean, val outgoing: List<Routed>, val buttons: PersonalEdit? = null)
 
 @Serializable
 internal data class ManagedView(
@@ -36,6 +38,7 @@ internal data class ManagedView(
     val playback: Map<String, String> = emptyMap(),
     val routes: Map<String, String> = emptyMap(),
     val incoming: List<Routed> = emptyList(),
+    val buttons: ManagedRemote? = null,
 ) {
     fun accepts(message: Routed): Boolean =
         message.raw.length <= BINDER_LIMIT && message.peer in peers &&
@@ -204,7 +207,8 @@ internal class ManagedEndpoint(
         rooms.value = next.rooms.mapKeys { ProfileId(it.key) }
     }
 
-    private fun clear(next: ManagedView = ManagedView()) {
+    private fun clear(next: ManagedView = ManagedView(), keepButtons: Boolean = false) {
+        if (!keepButtons) app.remoteControls.disconnectManaged()
         if (service.active) media.update(null, emptyMap(), false)
         setView(next)
         service.update(false)
@@ -213,9 +217,16 @@ internal class ManagedEndpoint(
     private suspend fun update() {
         val ready = app.profileSession.managedReady.value
         if (!ready && service.active) clear(ManagedView(enabled = true, rooms = outgoing.view.rooms))
-        val request = ManagedPoll(ready, if (ready) outgoing.next() else emptyList())
+        val edit = if (ready) app.remoteControls.pendingEdit() else null
+        val request = ManagedPoll(ready, if (ready) outgoing.next() else emptyList(), edit)
         val result = Json.decodeFromString<ManagedView>(client.exchange(Json.encodeToString(request)))
-        if (!result.enabled || !foreground()) return clear()
+        if (!foreground()) return clear()
+        if (ready && app.profileSession.managedReady.value && result.buttons != null) {
+            app.remoteControls.receiveManaged(result.buttons, edit)
+        } else {
+            app.remoteControls.disconnectManaged()
+        }
+        if (!result.enabled) return clear(keepButtons = true)
         if (!ready || !app.profileSession.managedReady.value) {
             return clear(ManagedView(enabled = true, rooms = result.rooms))
         }
