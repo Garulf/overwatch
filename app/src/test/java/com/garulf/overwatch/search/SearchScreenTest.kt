@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
@@ -109,6 +110,30 @@ class SearchScreenTest {
         compose.onNodeWithTag(searchTabTag(SearchTab.MOVIES_TV)).assertExists()
         compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).assertExists()
         compose.onNodeWithTag(searchTabTag(SearchTab.GAMES)).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h720dp-land-television-xhdpi")
+    fun wideResultArtLeavesRoomForTheTypeLabel() {
+        render("plex")
+        val label = compose.onNodeWithText("MOVIE", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue("movie label was clipped: $label", label.height >= 9.dp)
+    }
+
+    @Test
+    fun footerFollowsTheFocusedResultAction() {
+        render("plex", inShell = true)
+        compose.onNodeWithTag(searchResultTag(SearchResult.App(plexApp))).requestFocus()
+        compose.onNodeWithText("LAUNCH").assertExists()
+        compose.onNodeWithText("OPTIONS").assertExists()
+
+        compose.onNodeWithTag(searchResultTag(SearchResult.Media(movie))).requestFocus()
+        compose.onNodeWithText("OPEN").assertExists()
+        compose.onNodeWithText("OPTIONS").assertDoesNotExist()
+
+        compose.onNodeWithTag(searchResultTag(SearchResult.Video(video))).requestFocus()
+        compose.onNodeWithText("PLAY").assertExists()
+        compose.onNodeWithText("OPTIONS").assertDoesNotExist()
     }
 
     @Test
