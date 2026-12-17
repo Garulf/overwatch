@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
@@ -107,8 +107,8 @@ internal fun QuickOverlayContent(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .onPreviewKeyEvent { event ->
-                            if (event.key != Key.Back) return@onPreviewKeyEvent false
+                        .onKeyEvent { event ->
+                            if (event.key != Key.Back) return@onKeyEvent false
                             if (event.type == KeyEventType.KeyUp) onClose()
                             true
                         }

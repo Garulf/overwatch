@@ -14,7 +14,7 @@ enum class MenuItem(val label: String) {
 
 enum class Section { HOME, GAMES, MOVIES, TV_SHOWS, YOUTUBE, APPS, HOUSEHOLD, SETTINGS }
 
-enum class QuickTab { NOTIFICATIONS, QUICK_SETTINGS, WEATHER }
+enum class QuickTab { NOTIFICATIONS, QUICK_SETTINGS, WEATHER, HOME_ASSISTANT }
 
 sealed interface Overlay {
     data object Menu : Overlay

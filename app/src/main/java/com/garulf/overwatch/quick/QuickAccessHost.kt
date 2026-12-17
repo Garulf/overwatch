@@ -46,10 +46,12 @@ fun QuickAccessHost(
     val uiSounds by remember { settings.settings.map { it.uiSounds } }.collectAsStateWithLifecycle(true)
     val status by container.statusRuntime.settings.collectAsStateWithLifecycle()
     val paused by container.statusRuntime.paused.collectAsStateWithLifecycle()
+    val homeAssistant by container.homeAssistant.session.collectAsStateWithLifecycle()
     val scope = container.appScope
     QuickAccessPanel(
         onLaunchSettings = routes.launchSettings,
         initialTab = tab,
+        homeAssistant = homeAssistant,
         focusConnections = tab == QuickTab.QUICK_SETTINGS,
         bottomInset = bottomInset,
         weather = weather,
