@@ -99,6 +99,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".plex.player.PlexPlayerActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation|uiMode|density"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
         <service
             android:name=".sync.PeerService"
             android:exported="false"

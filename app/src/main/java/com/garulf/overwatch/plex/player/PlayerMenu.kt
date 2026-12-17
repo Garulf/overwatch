@@ -1,0 +1,102 @@
+package com.garulf.overwatch.plex.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import com.garulf.overwatch.plex.StreamKind
+import com.garulf.overwatch.ui.modal.MenuCheck
+import com.garulf.overwatch.ui.modal.MenuRow
+import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.OverwatchColors
+
+internal enum class PlayerMenu(val label: String) {
+    AUDIO("Audio"), SUBTITLES("Subtitles"), QUALITY("Quality"), VERSION("Version"),
+    CHAPTERS("Chapters"), SPEED("Speed"),
+}
+
+private class Option(val label: String, val selected: Boolean, val choose: () -> Unit)
+
+private fun PlayerSession.options(menu: PlayerMenu): List<Option> = when (menu) {
+    PlayerMenu.AUDIO -> part.tracks.filter { it.kind == StreamKind.AUDIO }.map {
+        Option(it.label, it.id == selection.audio) { select(selection.copy(audio = it.id)) }
+    }
+    PlayerMenu.SUBTITLES -> listOf(
+        Option("Off", selection.subtitles == 0L) { select(selection.copy(subtitles = 0L)) },
+    ) + part.tracks.filter { it.kind == StreamKind.SUBTITLE }.map {
+        Option(it.label, it.id == selection.subtitles) { select(selection.copy(subtitles = it.id)) }
+    }
+    PlayerMenu.QUALITY -> Quality.entries.map {
+        Option(it.label, quality == it) { changeQuality(it) }
+    }
+    PlayerMenu.VERSION -> media.versions.map {
+        Option(it.label, version == it) { changeVersion(it) }
+    }
+    PlayerMenu.CHAPTERS -> {
+        val current = media.chapters.lastOrNull { it.startMs <= position }
+        media.chapters.map {
+            Option("${playbackTime(it.startMs)}   ${it.title}", it == current) { seek(it.startMs) }
+        }
+    }
+    PlayerMenu.SPEED -> listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).map {
+        Option(if (it == 1f) "Normal" else "$it×", it == speed) { changeSpeed(it) }
+    }
+}
+
+internal fun PlayerSession.menus() = PlayerMenu.entries.filter { menu ->
+    when (menu) {
+        PlayerMenu.AUDIO -> part.tracks.any { it.kind == StreamKind.AUDIO }
+        PlayerMenu.SUBTITLES -> part.tracks.any { it.kind == StreamKind.SUBTITLE }
+        PlayerMenu.VERSION -> media.versions.size > 1
+        PlayerMenu.CHAPTERS -> media.chapters.isNotEmpty()
+        else -> true
+    }
+}
+
+@Composable
+internal fun OptionsPanel(session: PlayerSession, menu: PlayerMenu, close: () -> Unit) {
+    val options = remember(menu, session.part) { session.options(menu) }
+    val selected = options.indexOfFirst { it.selected }.coerceAtLeast(0)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(menu, options) {
+        if (options.isEmpty()) close() else focus.requestFocusIfAttached()
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.CenterEnd) {
+        Column(
+            Modifier.width(340.dp).fillMaxHeight().background(OverwatchColors.Deep).padding(26.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(menu.label, color = Color.White, fontSize = 22.sp, modifier = Modifier.padding(bottom = 16.dp))
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                options.forEachIndexed { index, option ->
+                    MenuRow(
+                        label = option.label,
+                        check = if (option.selected) MenuCheck.CHECKED else MenuCheck.UNCHECKED,
+                        modifier = if (index == selected) Modifier.focusRequester(focus) else Modifier,
+                        onClick = {
+                            option.choose()
+                            close()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}

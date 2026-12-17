@@ -1,0 +1,182 @@
+package com.garulf.overwatch.plex.player
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.WindowInsets
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
+import com.garulf.overwatch.OverwatchApp
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.PlexViewer
+import com.garulf.overwatch.plex.play.HandoffResult
+import com.garulf.overwatch.plex.play.PlayOption
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.shelf.startedWithoutError
+import com.garulf.overwatch.ui.theme.LocalAccent
+import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.ui.theme.color
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+private const val PROFILE = "profile"
+private const val SERVER = "server"
+private const val RATING_KEY = "ratingKey"
+private const val FROM_START = "fromStart"
+
+internal fun Activity.startPlexPlayer(item: PlexItem, option: PlayOption, profile: ProfileId, machine: String) =
+    startedWithoutError {
+        startActivity(
+            Intent(this, PlexPlayerActivity::class.java)
+                .putExtra(PROFILE, profile.value)
+                .putExtra(SERVER, machine)
+                .putExtra(RATING_KEY, item.ratingKey)
+                .putExtra(FROM_START, option == PlayOption.FROM_START),
+        )
+    }
+
+class PlexPlayerActivity : ComponentActivity() {
+    private val app get() = (application as OverwatchApp).container
+    private val library get() = app.plexRepository
+    private lateinit var viewer: PlexViewer
+    private lateinit var key: String
+    private var queuedItem: PlexItem? = null
+    private var fromStart = false
+    private var loading: Job? = null
+    private var session by mutableStateOf<PlayerSession?>(null)
+    private var error by mutableStateOf<String?>(null)
+    private var stopped = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val profile = intent.getStringExtra(PROFILE)?.let(::ProfileId)
+        val ratingKey = intent.getStringExtra(RATING_KEY)
+        if (savedInstanceState != null || profile == null || ratingKey.isNullOrEmpty()) {
+            finish()
+            return
+        }
+        window.insetsController?.hide(WindowInsets.Type.systemBars())
+        key = ratingKey
+        fromStart = intent.getBooleanExtra(FROM_START, false)
+        lifecycleScope.launch {
+            combine(app.mediaViewer, library.viewer(profile)) { active, linked ->
+                linked?.takeIf { active == profile && it.server == intent.getStringExtra(SERVER) }
+            }.distinctUntilChanged().collect { current ->
+                when {
+                    current == null || (::viewer.isInitialized && current != viewer) -> exitPlayer()
+                    !stopped -> {
+                        viewer = current
+                        load()
+                    }
+                }
+            }
+        }
+        setContent {
+            val profiles by app.settingsStore.profiles.collectAsStateWithLifecycle(initialValue = emptyList())
+            val accent = profiles.firstOrNull { it.id == profile }?.accent?.color ?: OverwatchColors.Accent
+            OverwatchTheme {
+                CompositionLocalProvider(LocalAccent provides accent) {
+                    PlayerScreen(session, error, ::load, ::next, ::openExternal, ::exitPlayer)
+                }
+            }
+        }
+    }
+
+    private fun load() {
+        if (stopped) return
+        loading?.cancel()
+        session?.close()
+        session = null
+        error = null
+        loading = lifecycleScope.launch {
+            app.playbackSync.awaitStop()
+            val media = library.playback(key, viewer)
+            if (media == null) {
+                error = "Couldn't open this video on your Plex server."
+                return@launch
+            }
+            val current = lifecycle.withResumed {
+                PlayerSession(this@PlexPlayerActivity, media, app.playbackSync, lifecycleScope, app.appScope, ::exitPlayer).also {
+                    session = it
+                    it.start(fromStart)
+                }
+            }
+            if (media.item.kind == PlexKind.EPISODE) current.next = library.nextEpisode(media.item, viewer)
+        }
+    }
+
+    private fun next() {
+        val item = session?.next ?: return
+        queuedItem = item
+        key = item.ratingKey
+        fromStart = false
+        load()
+    }
+
+    private fun openExternal() {
+        lifecycleScope.launch {
+            val item = session?.media?.item ?: queuedItem ?: library.item(key, viewer.profile).first()
+            if (item != null && app.plexHandoff.open(item, PlayOption.PLEX_APP, viewer.profile) == HandoffResult.Started) {
+                exitPlayer()
+            } else error = "Couldn't open the Plex app on this TV."
+        }
+    }
+
+    private fun releasePlayer() {
+        stopped = true
+        loading?.cancel()
+        session?.close()
+        session = null
+    }
+
+    private fun exitPlayer() {
+        releasePlayer()
+        finish()
+    }
+
+    override fun onPause() {
+        if (isFinishing) releasePlayer() else session?.player?.pause()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        if (!stopped) exitPlayer()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        releasePlayer()
+        super.onDestroy()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val current = session
+        if (current == null || current.failed || current.ended) return super.dispatchKeyEvent(event)
+        val action: () -> Unit = when (event.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY -> ({ current.player.play() })
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> ({ current.player.pause() })
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> ({ current.player.playWhenReady = !current.player.playWhenReady })
+            KeyEvent.KEYCODE_MEDIA_REWIND -> ({ current.seek(current.position - 10_000L) })
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> ({ current.seek(current.position + 30_000L) })
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> ({ current.seek(0) })
+            KeyEvent.KEYCODE_MEDIA_NEXT -> ::next
+            KeyEvent.KEYCODE_MEDIA_STOP -> ::exitPlayer
+            else -> return super.dispatchKeyEvent(event)
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) action()
+        return true
+    }
+}

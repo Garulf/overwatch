@@ -138,6 +138,8 @@ import com.garulf.overwatch.plex.ui.LibraryViewModel
 import com.garulf.overwatch.plex.ui.ShowViewModel
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlexHandoff
+import com.garulf.overwatch.plex.player.PlaybackSync
+import com.garulf.overwatch.plex.player.startPlexPlayer
 import com.garulf.overwatch.plex.play.currentMachineId
 import com.garulf.overwatch.plex.play.RoomPlayDefaultStore
 import com.garulf.overwatch.profile.ManagedPickerClient
@@ -694,7 +696,7 @@ class AppContainer(val context: Context) {
     internal val youtubeHistory by lazy {
         YouTubeHistory(File(context.noBackupFilesDir, "youtube-history"), applicationScope)
     }
-    private val youtubeViewer by lazy {
+    internal val mediaViewer by lazy {
         if (managedUsers.secondary) {
             combine(profileSession.active, profileSession.managedReady) { active, ready ->
                 active.takeIf { ready }
@@ -705,7 +707,7 @@ class AppContainer(val context: Context) {
     private fun activeYouTubeProfile(): ProfileId? {
         val users = context.getSystemService(UserManager::class.java) ?: return null
         val power = context.getSystemService(PowerManager::class.java) ?: return null
-        return youtubeViewer.value?.takeIf { users.isUserForeground && users.isUserUnlocked && power.isInteractive }
+        return mediaViewer.value?.takeIf { users.isUserForeground && users.isUserUnlocked && power.isInteractive }
     }
 
     private val youtubePlayback by lazy {
@@ -935,12 +937,20 @@ class AppContainer(val context: Context) {
         )
     }
 
+    internal val playbackSync = PlaybackSync(applicationScope)
+    internal var playbackHost: MainActivity? = null
+
     val plexHandoff by lazy {
         PlexHandoff(
             starter = launchSounds.wrap(AndroidUriStarter(context)),
             recorder = database.launchDao()::recordLaunch,
             machineId = { plexAccountSource.currentMachineId() },
             clock = Instant::now,
+            builtIn = settingsStore.settings.map { it.builtInPlexPlayer }.distinctUntilChanged(),
+            startBuiltIn = { item, option, profile, machine ->
+                mediaViewer.value == profile && playbackHost?.startPlexPlayer(item, option, profile, machine) == true
+            },
+            awaitPlaybackSync = playbackSync::awaitStop,
         )
     }
 
@@ -1089,7 +1099,7 @@ class AppContainer(val context: Context) {
             postOwnEvents()
             followNoticeFamilies()
             youtubePlayback.start(
-                combine(youtubeViewer, notificationAccess.enabled, notificationAccess.connected) { viewer, allowed, connected ->
+                combine(mediaViewer, notificationAccess.enabled, notificationAccess.connected) { viewer, allowed, connected ->
                     viewer.takeIf { allowed && connected }
                 },
             )
@@ -1244,6 +1254,7 @@ class AppContainer(val context: Context) {
             refreshApps = appRepository::refresh,
             continueWatching = plexRepository.continueWatching(profile),
             refreshPlex = { force ->
+                if (force) playbackSync.awaitStop()
                 if (force) plexRepository.refreshContinue(profile, maxAgeMs = 0)
                 else plexRepository.refreshContinue(profile)
                 plexRepository.refreshLibraries(profile)
@@ -1267,7 +1278,10 @@ class AppContainer(val context: Context) {
             unwatched = plexRepository.unwatched(profile),
             household = householdRepository.state(),
             profileCount = settingsStore.profiles.map { it.size },
-            refreshRecent = { force -> plexRepository.refreshRecentForHome(profile, force) },
+            refreshRecent = { force ->
+                if (force) playbackSync.awaitStop()
+                plexRepository.refreshRecentForHome(profile, force)
+            },
             openHousehold = openHousehold,
         )
     }
