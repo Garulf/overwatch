@@ -23,6 +23,7 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
 import com.garulf.overwatch.ui.TransientMessage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,7 +56,7 @@ class DetailsViewModel(
     private val profile: ProfileId,
     private val library: PlexLibrary,
     defaults: PlayDefaultStore,
-    handoff: PlexHandoff,
+    private val handoff: PlexHandoff,
     private val caps: LinkCapabilities = ACTIVE_LINK_FORM.caps,
 ) : ViewModel() {
     private val actions = PlaybackActions(library, defaults, handoff, profile)
@@ -90,8 +91,8 @@ class DetailsViewModel(
     }
 
     private val model: Flow<PlayButtonModel?> =
-        combine(item, detail, storedDefault, notFound) { item, detail, stored, gone ->
-            item?.takeUnless { gone }?.let { playButtonModel(it, detail, stored, caps) }
+        combine(item, detail, storedDefault, notFound, handoff.builtIn) { item, detail, stored, gone, builtIn ->
+            item?.takeUnless { gone }?.let { playButtonModel(it, detail, stored, caps, builtIn = builtIn) }
         }
 
     private val shownMessage: Flow<String?> =
@@ -116,19 +117,29 @@ class DetailsViewModel(
                 DetailsUiState(item = null, detail = null, model = null, notFound = false, message = null),
             )
 
+    private var skipNextResume = true
+    private var refreshJob: Job? = null
+
     init {
         refresh()
     }
 
-    fun refresh() {
-        viewModelScope.launch {
+    fun onResume() {
+        if (skipNextResume) skipNextResume = false else refresh(afterResume = true)
+    }
+
+    fun refresh(afterResume: Boolean = false) {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            handoff.awaitPlaybackSync()
+            if (afterResume) launch { library.refreshContinue(profile, 0) }
             when (val result = library.refreshItem(ratingKey, profile)) {
                 is ItemRefresh.Ok -> {
                     detail.value = result.detail
                     result.detail.rich?.let { rich.value = it }
                     notFound.value = false
                     loadFailed.value = false
-                    loadLowerSections(result.detail.item)
+                    loadLowerSections(result.detail.item, afterResume)
                 }
                 ItemRefresh.NotFound -> notFound.value = true
                 ItemRefresh.Failed -> loadFailed.value = true
@@ -136,15 +147,17 @@ class DetailsViewModel(
         }
     }
 
-    private fun loadLowerSections(item: PlexItem) {
-        if (lowerSectionsLoaded) return
+    private fun loadLowerSections(item: PlexItem, afterResume: Boolean) {
+        val refreshSeason = afterResume && item.kind == PlexKind.EPISODE
+        if (lowerSectionsLoaded && !refreshSeason) return
         lowerSectionsLoaded = true
         viewModelScope.launch {
             when (item.kind) {
                 PlexKind.MOVIE -> loadRelated(item)
                 PlexKind.EPISODE -> {
                     item.grandparentRatingKey?.let { showRich.value = library.cachedRich(it, profile) }
-                    item.parentRatingKey?.let { library.refreshChildren(it, profile, CHILDREN_OPEN_MAX_AGE_MS) }
+                    val maxAgeMs = if (afterResume) 0L else CHILDREN_OPEN_MAX_AGE_MS
+                    item.parentRatingKey?.let { library.refreshChildren(it, profile, maxAgeMs) }
                 }
                 else -> Unit
             }

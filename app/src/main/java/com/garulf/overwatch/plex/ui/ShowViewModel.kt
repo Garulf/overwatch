@@ -3,6 +3,7 @@ package com.garulf.overwatch.plex.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.garulf.overwatch.plex.CONTINUE_MAX_AGE_MS
 import com.garulf.overwatch.plex.ItemRefresh
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexLibrary
@@ -21,6 +22,7 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
 import com.garulf.overwatch.ui.TransientMessage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,7 +59,7 @@ class ShowViewModel(
     private val profile: ProfileId,
     private val library: PlexLibrary,
     defaults: PlayDefaultStore,
-    handoff: PlexHandoff,
+    private val handoff: PlexHandoff,
     private val caps: LinkCapabilities = ACTIVE_LINK_FORM.caps,
 ) : ViewModel() {
     private val actions = PlaybackActions(library, defaults, handoff, profile)
@@ -99,8 +101,8 @@ class ShowViewModel(
                 if (next == null) {
                     flowOf(null)
                 } else {
-                    defaults.observe(profile.value, defaultKey(next)).map { stored ->
-                        playButtonModel(next, null, stored, caps, episodeSuffix(next))
+                    combine(defaults.observe(profile.value, defaultKey(next)), handoff.builtIn) { stored, builtIn ->
+                        playButtonModel(next, null, stored, caps, episodeSuffix(next), builtIn)
                     }
                 }
             }
@@ -142,6 +144,7 @@ class ShowViewModel(
     private class Extras(val gone: Boolean, val logo: String?, val rich: PlexRichDetail?, val related: List<RelatedRow>)
 
     private var skipNextResume = true
+    private var refreshJob: Job? = null
 
     init {
         refresh(CHILDREN_OPEN_MAX_AGE_MS)
@@ -152,10 +155,12 @@ class ShowViewModel(
     }
 
     fun refresh(maxAgeMs: Long = 0) {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            handoff.awaitPlaybackSync()
             coroutineScope {
                 launch { refreshShow() }
-                launch { library.refreshContinue(profile) }
+                launch { library.refreshContinue(profile, minOf(maxAgeMs, CONTINUE_MAX_AGE_MS)) }
                 launch { library.refreshChildren(showKey, profile, maxAgeMs) }
             }
             selectedSeason.first()?.let { library.refreshChildren(it, profile, maxAgeMs) }

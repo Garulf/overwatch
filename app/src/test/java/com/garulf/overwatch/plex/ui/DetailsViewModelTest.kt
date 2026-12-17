@@ -15,6 +15,7 @@ import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -38,6 +39,9 @@ class DetailsViewModelTest {
     private val machine = "0123456789abcdef0123456789abcdef01234567"
     private val defaults = FakePlayDefaults()
     private val started = mutableListOf<String>()
+    private val builtInEnabled = MutableStateFlow(false)
+    private val internalStarts = mutableListOf<Pair<String, PlayOption>>()
+    private var pendingSync: CompletableDeferred<Unit>? = null
     private var plexInstalled = true
 
     @Before
@@ -55,6 +59,12 @@ class DetailsViewModelTest {
         recorder = { _, _, _ -> },
         machineId = { machine },
         clock = { Instant.EPOCH },
+        builtIn = builtInEnabled,
+        startBuiltIn = { item, option, _, _ ->
+            internalStarts += item.ratingKey to option
+            true
+        },
+        awaitPlaybackSync = { pendingSync?.await() },
     )
 
     private fun TestScope.viewModel(library: FakePlexLibrary, ratingKey: String): DetailsViewModel {
@@ -110,6 +120,54 @@ class DetailsViewModelTest {
         advanceUntilIdle()
         assertEquals(1, started.size)
         assertEquals(mapOf((profile.value to "plex:7") to PlayOption.PLEX_APP), defaults.stored.value)
+    }
+
+    @Test
+    fun switchingPlayersIsLiveAndBuiltInChoicesApplyToOnePlayOnly() = runTest {
+        defaults.set(profile.value, "plex:7", PlayOption.PLEX_APP)
+        val viewModel = viewModel(FakePlexLibrary(startedItem()), "7")
+        runCurrent()
+        assertEquals(PlayOption.PLEX_APP, viewModel.state.value.model?.default)
+
+        builtInEnabled.value = true
+        runCurrent()
+        assertEquals("in Overwatch", viewModel.state.value.model?.how)
+        viewModel.pick(PlayOption.FROM_START)
+        runCurrent()
+        viewModel.pick(PlayOption.PLEX_APP)
+        runCurrent()
+        viewModel.play()
+        runCurrent()
+        assertEquals(listOf("7" to PlayOption.FROM_START, "7" to PlayOption.RESUME), internalStarts)
+        assertEquals(1, started.size)
+        assertEquals(PlayOption.RESUME, viewModel.state.value.model?.default)
+
+        builtInEnabled.value = false
+        runCurrent()
+        assertEquals(PlayOption.PLEX_APP, viewModel.state.value.model?.default)
+        assertEquals("in the Plex app", viewModel.state.value.model?.how)
+    }
+
+    @Test
+    fun returningWaitsForTheLastTimelineUpdateThenReloadsTheEpisodeAndItsSeason() = runTest {
+        val ep = episode().copy(parentRatingKey = "11")
+        val library = FakePlexLibrary(ep).apply { onRefreshItem = { ItemRefresh.Ok(plexDetail(ep)) } }
+        val viewModel = viewModel(library, ep.ratingKey)
+        viewModel.onResume()
+        runCurrent()
+        val sync = CompletableDeferred<Unit>()
+        pendingSync = sync
+        viewModel.onResume()
+        runCurrent()
+        assertEquals(1, library.itemRefreshes.size)
+        assertTrue(library.continueRefreshes.isEmpty())
+        assertEquals(listOf("11" to CHILDREN_OPEN_MAX_AGE_MS), library.childRefreshes)
+
+        sync.complete(Unit)
+        runCurrent()
+        assertEquals(2, library.itemRefreshes.size)
+        assertEquals(listOf(0L), library.continueRefreshes)
+        assertEquals("11" to 0L, library.childRefreshes.last())
     }
 
     @Test

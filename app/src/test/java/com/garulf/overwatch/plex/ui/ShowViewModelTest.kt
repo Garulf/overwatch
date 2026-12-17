@@ -8,8 +8,10 @@ import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.play.plexDetail
 import com.garulf.overwatch.profile.ProfileId
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -30,6 +32,9 @@ class ShowViewModelTest {
     private val defaults = FakePlayDefaults()
     private val started = mutableListOf<String>()
     private val recorded = mutableListOf<String>()
+    private val builtInEnabled = MutableStateFlow(false)
+    private val internalStarts = mutableListOf<Pair<String, PlayOption>>()
+    private var pendingSync: CompletableDeferred<Unit>? = null
 
     @Before
     fun setUp() {
@@ -46,6 +51,12 @@ class ShowViewModelTest {
         recorder = { _, key, _ -> recorded += key },
         machineId = { "0123456789abcdef0123456789abcdef01234567" },
         clock = { Instant.EPOCH },
+        builtIn = builtInEnabled,
+        startBuiltIn = { item, option, _, _ ->
+            internalStarts += item.ratingKey to option
+            true
+        },
+        awaitPlaybackSync = { pendingSync?.await() },
     )
 
     private val seasons = listOf(seasonItem("11", 1), seasonItem("12", 2), seasonItem("13", 3))
@@ -122,6 +133,38 @@ class ShowViewModelTest {
     }
 
     @Test
+    fun builtInPlaysNextUpAndWaitsForProgressBeforeChoosingTheFollowingEpisode() = runTest {
+        builtInEnabled.value = true
+        val library = library()
+        val viewModel = viewModel(library)
+        viewModel.onResume()
+        advanceUntilIdle()
+        assertEquals("Resume S3 E4", viewModel.state.value.model?.label)
+        assertEquals("in Overwatch", viewModel.state.value.model?.how)
+        viewModel.pick(PlayOption.PLEX_APP)
+        advanceUntilIdle()
+        assertEquals(1, started.size)
+        assertEquals(0, defaults.stored.value.size)
+        viewModel.play()
+        advanceUntilIdle()
+        assertEquals(listOf("40" to PlayOption.RESUME), internalStarts)
+
+        val sync = CompletableDeferred<Unit>()
+        pendingSync = sync
+        val next = episodeItem("41", 3, 5)
+        library.onRefreshItem = { ItemRefresh.Ok(plexDetail(showItem()).copy(onDeck = next)) }
+        viewModel.onResume()
+        advanceUntilIdle()
+        assertEquals(1, library.itemRefreshes.size)
+        sync.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("Play S3 E5", viewModel.state.value.model?.label)
+        assertEquals(next, viewModel.state.value.nextUp)
+        assertEquals(0L, library.continueRefreshes.last())
+        assertEquals("13" to 0L, library.childRefreshes.last())
+    }
+
+    @Test
     fun pickStoresTheDefaultUnderTheShow() = runTest {
         val viewModel = viewModel(library())
         advanceUntilIdle()
@@ -193,6 +236,23 @@ class ShowViewModelTest {
         viewModel.onResume()
         advanceUntilIdle()
         assertEquals(2, library.itemRefreshes.count { it == "5" to true })
+    }
+
+    @Test
+    fun anOlderInFlightRequestCannotReplaceNextUpAfterReturning() = runTest {
+        val stale = CompletableDeferred<ItemRefresh>()
+        val library = library().apply { onRefreshItem = { stale.await() } }
+        val viewModel = viewModel(library)
+        viewModel.onResume()
+        advanceUntilIdle()
+
+        val next = episodeItem("41", 3, 5)
+        library.onRefreshItem = { ItemRefresh.Ok(plexDetail(showItem()).copy(onDeck = next)) }
+        viewModel.onResume()
+        advanceUntilIdle()
+        stale.complete(ItemRefresh.Ok(plexDetail(showItem()).copy(onDeck = seasonThreeEpisodes.last())))
+        advanceUntilIdle()
+        assertEquals(next, viewModel.state.value.nextUp)
     }
 
     @Test

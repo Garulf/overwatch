@@ -70,10 +70,7 @@ fun DetailsPage(
     val restore = rememberPageRestore()
 
     LaunchedEffect(state.model != null) { if (state.model != null && !restore.pending) playFocus.requestFocusIfAttached() }
-    var firstResume by remember { mutableStateOf(true) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (firstResume) firstResume = false else viewModel.refresh()
-    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
 
     Box(Modifier.fillMaxSize().pageBackground()) {
         if (item != null) {

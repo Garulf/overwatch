@@ -13,6 +13,7 @@ import com.garulf.overwatch.shelf.startedWithoutError
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlin.coroutines.cancellation.CancellationException
 
 const val PLEX_PACKAGE = "com.plexapp.android"
@@ -20,6 +21,7 @@ const val PLEX_PACKAGE = "com.plexapp.android"
 sealed interface HandoffResult {
     data object Started : HandoffResult
     data object NotInstalled : HandoffResult
+    data object BuiltInUnavailable : HandoffResult
     data object NoServer : HandoffResult
 }
 
@@ -35,6 +37,10 @@ class PlexHandoff(
     private val machineId: suspend () -> String?,
     private val clock: () -> Instant,
     private val form: PlexLinkForm = ACTIVE_LINK_FORM,
+    val builtIn: Flow<Boolean> = flowOf(false),
+    private val startBuiltIn: (item: PlexItem, option: PlayOption, profile: ProfileId, machineId: String) -> Boolean =
+        { _, _, _, _ -> false },
+    val awaitPlaybackSync: suspend () -> Unit = {},
 ) {
     @Volatile
     private var started = false
@@ -44,7 +50,11 @@ class PlexHandoff(
 
     suspend fun open(item: PlexItem, option: PlayOption, profile: ProfileId): HandoffResult {
         val machine = machineId() ?: return HandoffResult.NoServer
-        if (!starter.start(plexLinkUri(form, machine, item, option), PLEX_PACKAGE)) return HandoffResult.NotInstalled
+        if (option != PlayOption.PLEX_APP && builtIn.first()) {
+            if (!startBuiltIn(item, option, profile, machine)) return HandoffResult.BuiltInUnavailable
+        } else if (!starter.start(plexLinkUri(form, machine, item, option), PLEX_PACKAGE)) {
+            return HandoffResult.NotInstalled
+        }
         try {
             val at = clock().toEpochMilli()
             recorder.record(profile.value, item.itemKey, at)

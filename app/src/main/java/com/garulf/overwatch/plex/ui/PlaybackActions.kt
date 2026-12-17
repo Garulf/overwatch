@@ -9,6 +9,7 @@ import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.play.defaultKey
 import com.garulf.overwatch.profile.ProfileId
+import kotlinx.coroutines.flow.first
 
 const val PLEX_NOT_INSTALLED_MESSAGE = "Plex isn't installed on this TV."
 const val PLEX_UNREACHABLE_MESSAGE = "Couldn't reach your Plex server."
@@ -24,11 +25,12 @@ class PlaybackActions(
         when (handoff.open(item, option, profile)) {
             HandoffResult.Started -> null
             HandoffResult.NotInstalled -> PLEX_NOT_INSTALLED_MESSAGE
+            HandoffResult.BuiltInUnavailable -> "Couldn't open the built-in player."
             HandoffResult.NoServer -> PLEX_UNREACHABLE_MESSAGE
         }
 
     suspend fun pick(item: PlexItem, option: PlayOption): String? {
-        defaults.set(profile.value, defaultKey(item), option)
+        if (!handoff.builtIn.first()) defaults.set(profile.value, defaultKey(item), option)
         return play(item, option)
     }
 
