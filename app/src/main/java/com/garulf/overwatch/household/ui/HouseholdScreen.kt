@@ -44,6 +44,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,9 @@ import com.garulf.overwatch.ui.ART_CORNER
 import com.garulf.overwatch.ui.ProgressBar
 import com.garulf.overwatch.ui.consumeLeft
 import com.garulf.overwatch.ui.focusFlash
+import com.garulf.overwatch.ui.footer.FooterButton
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
@@ -121,9 +125,9 @@ fun HouseholdScreen(
     val emptyFocus = remember { FocusRequester() }
     val overlayOpenNow by rememberUpdatedState(overlayOpen)
     var screenHasFocus by remember { mutableStateOf(false) }
-    var userMoved by remember { mutableStateOf(false) }
     val target = remember(rows, restoreKey) { rows.firstOrNull { it.key == restoreKey }?.key ?: rows.firstOrNull()?.key }
     val hasTarget = target != null
+    var userMoved by remember(hasTarget) { mutableStateOf(false) }
 
     LaunchedEffect(overlayOpen) {
         if (overlayOpen) restoreKey = focusMemory.key
@@ -152,9 +156,18 @@ fun HouseholdScreen(
                 Modifier
                     .fillMaxSize()
                     .focusRequester(emptyFocus)
+                    .footerHints(FooterHint.hidden(FooterButton.Ok))
                     .onPreviewKeyEvent { consumeLeft(it, onOpenMenu) }
                     .focusable(),
-            )
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Text(
+                    if (state.rows == null) "Loading household…" else HOUSEHOLD_ALONE,
+                    color = OverwatchColors.Muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 24.dp),
+                )
+            }
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(COLUMNS),
@@ -167,7 +180,7 @@ fun HouseholdScreen(
                 HouseholdCard(
                     row = row,
                     imageLoader = imageLoader,
-                    onClick = { if (!row.you) onPickProfile(row.profile.id) },
+                    onClick = { onPickProfile(row.profile.id) },
                     onFocused = { focusMemory.key = row.key },
                     modifier = Modifier
                         .then(if (row.key == target) Modifier.focusRequester(restoreFocus) else Modifier)
@@ -210,6 +223,12 @@ private fun HouseholdCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val accent = row.profile.accent.color
+    val action = if (row.you) {
+        Modifier.footerHints(FooterHint.hidden(FooterButton.Ok)).semantics(mergeDescendants = true) {}.focusable()
+    } else {
+        Modifier.footerHints(FooterHint.ok("Switch person"))
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
+    }
     Row(
         modifier
             .testTag(householdCardTag(row.profile.id))
@@ -221,7 +240,7 @@ private fun HouseholdCard(
             }
             .background(CARD_COLOR, RoundedCornerShape(ART_CORNER))
             .focusFlash(focused, flash = FocusFlash, settle = FocusFill)
-            .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .then(action)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
