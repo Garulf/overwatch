@@ -35,6 +35,25 @@ For custom artwork, add a [SteamGridDB API key](https://www.steamgriddb.com/prof
 
 Search for a title, then choose an image for the portrait **Cover** or wide **Header**. Games also have a **Hero** background and **Logo**. Each choice is saved for the current profile on this TV. Select **Use automatic** to reset just that image.
 
+## Plex playback
+
+Connect your Plex server in **Settings > Integrations > Plex**. By default, Overwatch shows the poster grid and opens the Plex app for playback. Turn on **Settings > Integrations > Use built-in Plex client** to browse and watch in Overwatch. The choice applies to this TV and is included in backups.
+
+With the built-in client on, **Movies** and **TV Shows** each have four tabs. Press Left or Right across the tabs, then Down to browse.
+
+- **Recommended** opens with Continue Watching and suggestions from your Plex server. Move between titles to see artwork, a description and how much is left to watch.
+- **Library** lets you choose a library, filter by watch status and sort by title, date added, release year or last played.
+- **Collections** shows the collections on your server. Press Back inside a collection to return to its poster.
+- **Recently played** shows up to 100 movies or episodes for the linked Plex Home user. Choose **Go to show** in an episode's options to see its seasons.
+
+Open a movie or show and select **Play** or **Resume**. The arrow beside the button offers **Play from beginning** for partially watched videos and **Open in Plex app** for a single handoff. The built-in player uses the profile's Plex Home user for both playback and Continue Watching.
+
+- Press OK to pause or play. Use Left or Right on the timeline to seek ten seconds at a time. Hold to move faster.
+- Press Up or Down to show the controls. Move down from the timeline to change audio, subtitles, quality or speed. Chapters, alternate versions and skip prompts appear when available.
+- Press Back to close a menu, hide the controls or leave the player. At the end of an episode, move to **Back to show** to cancel the ten-second countdown.
+
+Overwatch tries the original file first. If the TV can't decode a track, the player asks your Plex server to convert it. Conversion requires a server that supports transcoding. You can also choose a lower bitrate under **Quality**.
+
 ## YouTube
 
 Open **Settings > Integrations > YouTube** on the TV. Turn on **YouTube recommendations** and allow TV listings to see the shelves the YouTube app shares with Android TV. You can use them without signing in to Overwatch. YouTube chooses a short list for each shelf, so the videos can differ from the full feeds in the app. Profiles sharing an Android user can see the same videos.
@@ -199,7 +218,7 @@ The profile admin is separate from the optional Sleep admin. Enrollment leaves t
 
 ### Plex in a separate Android user
 
-Switch to that person in Overwatch. Connect Plex in **Settings > Integrations > Plex** if needed, then open **Settings > Profiles > Plex user** and choose their Plex Home user. Enter their Plex PIN if prompted. Choose the same user in the Plex app when you play a movie or show.
+Switch to that person in Overwatch. Connect Plex in **Settings > Integrations > Plex** if needed, then open **Settings > Profiles > Plex user** and choose their Plex Home user. Enter their Plex PIN if prompted. If you use the external Plex app, choose the same user there.
 
 Overwatch keeps Plex titles off that person’s Recent shelf until you choose a Plex user. Select **Don't use Plex** to remove the link. Choosing the same Plex Home user for two people gives them the same Continue Watching list.
 

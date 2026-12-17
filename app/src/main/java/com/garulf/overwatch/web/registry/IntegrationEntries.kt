@@ -2,6 +2,8 @@ package com.garulf.overwatch.web.registry
 
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.displayLabel
+import com.garulf.overwatch.settings.ui.PLEX_PLAYER_DESCRIPTION
+import com.garulf.overwatch.settings.ui.PLEX_PLAYER_LABEL
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.settings.ui.SYNCED_CHANNEL_PROMPT
 import com.garulf.overwatch.settings.ui.addChannelOrLog
@@ -150,6 +152,16 @@ private fun plexEntry() = integration(
         },
         "signOut" to plainAction { it.actions.plex.signOut() },
     ),
+)
+
+private fun plexPlayerEntry() = integration(
+    id = "plex.builtInPlayer",
+    label = PLEX_PLAYER_LABEL,
+    subtitle = PLEX_PLAYER_DESCRIPTION,
+    kind = Kind.Toggle,
+    covers = setOf("plex.setBuiltInPlayer", "settings.builtInPlexPlayer"),
+    read = { ctx -> ctx.settings.json { JsonPrimitive(it.builtInPlexPlayer) } },
+    write = toggleWrite { ctx, on -> ctx.actions.plex.setBuiltInPlayer(on) },
 )
 
 private fun steamEntries() = listOf(
@@ -370,4 +382,5 @@ private fun statusReceiverEntry() = integration(
 )
 
 fun integrationEntries(): List<SettingEntry> =
-    listOf(weatherLocationEntry(), plexEntry()) + steamEntries() + steamGridEntry() + moonlightEntries() + youtubeEntries() + statusReceiverEntry()
+    listOf(weatherLocationEntry(), plexEntry(), plexPlayerEntry()) + steamEntries() + steamGridEntry() +
+        moonlightEntries() + youtubeEntries() + statusReceiverEntry()

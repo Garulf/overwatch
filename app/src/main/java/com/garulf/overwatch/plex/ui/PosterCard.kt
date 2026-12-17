@@ -21,7 +21,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,9 +56,11 @@ fun PosterCard(
     onClick: () -> Unit,
     onFocused: () -> Unit,
     modifier: Modifier = Modifier,
+    showMissingTitle: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
     val art = posterPath(item)?.let { PlexArt(it, PlexArtSizes.POSTER) }
+    var missing by remember(art) { mutableStateOf(art == null) }
     val glow = rememberArtGlow(art, imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     Box(
         modifier
@@ -70,13 +75,22 @@ fun PosterCard(
             .background(OverwatchColors.Card)
             .clickable(interactionSource = null, indication = null, onClick = onClick),
     ) {
-        AsyncImage(
-            model = art,
-            contentDescription = null,
-            imageLoader = imageLoader,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxHeight().fillMaxWidth(),
-        )
+        if (showMissingTitle && missing) {
+            Text(
+                item.title, color = OverwatchColors.Text, fontWeight = FontWeight.Bold,
+                fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 5, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.Center).padding(8.dp).clearAndSetSemantics {},
+            )
+        } else {
+            AsyncImage(
+                model = art,
+                contentDescription = null,
+                imageLoader = imageLoader,
+                contentScale = ContentScale.Crop,
+                onError = { if (showMissingTitle) missing = true },
+                modifier = Modifier.fillMaxHeight().fillMaxWidth(),
+            )
+        }
         if (isWatched(item)) WatchedCheck(Modifier.align(Alignment.TopStart).padding(4.dp))
         ProgressBar(progressOf(item), Modifier.align(Alignment.BottomStart))
         if (focused) CapsuleBadge("PLEX", PlexYellow, Modifier.align(Alignment.BottomEnd).padding(CAPSULE_BADGE_INSET))

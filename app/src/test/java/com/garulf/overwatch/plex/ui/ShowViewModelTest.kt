@@ -8,8 +8,10 @@ import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.play.plexDetail
 import com.garulf.overwatch.profile.ProfileId
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -30,6 +32,9 @@ class ShowViewModelTest {
     private val defaults = FakePlayDefaults()
     private val started = mutableListOf<String>()
     private val recorded = mutableListOf<String>()
+    private val builtInEnabled = MutableStateFlow(false)
+    private val internalStarts = mutableListOf<Pair<String, PlayOption>>()
+    private var pendingSync: CompletableDeferred<Unit>? = null
 
     @Before
     fun setUp() {
@@ -46,6 +51,12 @@ class ShowViewModelTest {
         recorder = { _, key, _ -> recorded += key },
         machineId = { "0123456789abcdef0123456789abcdef01234567" },
         clock = { Instant.EPOCH },
+        builtIn = builtInEnabled,
+        startBuiltIn = { item, option, _, _ ->
+            internalStarts += item.ratingKey to option
+            true
+        },
+        awaitPlaybackSync = { pendingSync?.await() },
     )
 
     private val seasons = listOf(seasonItem("11", 1), seasonItem("12", 2), seasonItem("13", 3))
@@ -100,6 +111,58 @@ class ShowViewModelTest {
     }
 
     @Test
+    fun noServerSuggestionRequestsOnlyTheUnfinishedSeasonEvenBeforeEpisodesAreCached() = runTest {
+        val library = library(onDeck = null)
+        val one = seasons[0].copy(leafCount = 2, viewedLeafCount = 2)
+        val two = seasons[1].copy(leafCount = 3, viewedLeafCount = 1)
+        library.childItems.value = mapOf("5" to listOf(one, two, seasons[2]))
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        assertEquals(listOf("5", "12"), library.childRefreshes.map { it.first })
+        assertEquals("12", viewModel.state.value.selectedSeason)
+        assertNull(viewModel.state.value.nextUp)
+
+        val rewatch = episodeItem("32", 2, 2, viewCount = 1, viewOffsetMs = 20_000)
+        val episodes = listOf(episodeItem("31", 2, 1), rewatch, episodeItem("33", 2, 3))
+        library.childItems.value += "12" to episodes
+        advanceUntilIdle()
+        assertEquals(episodes, viewModel.state.value.episodes)
+        assertEquals(rewatch, viewModel.state.value.nextUp)
+        assertEquals("Resume S2 E2", viewModel.state.value.model?.label)
+    }
+
+    @Test
+    fun continueWatchingOverridesTheFallbackSeasonWithoutFetchingBoth() = runTest {
+        val library = library(onDeck = null)
+        val continuing = seasonThreeEpisodes.last()
+        library.continueItems.value = listOf(continuing)
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        assertEquals(listOf("5", "13"), library.childRefreshes.map { it.first })
+        assertEquals("13", viewModel.state.value.selectedSeason)
+        assertEquals(continuing, viewModel.state.value.nextUp)
+    }
+
+    @Test
+    fun finishingASeasonAdvancesThePlayButtonWithoutChangingTheSeasonBeingBrowsed() = runTest {
+        val library = library(onDeck = null)
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        viewModel.selectSeason("11")
+        advanceUntilIdle()
+        library.childRefreshes.clear()
+
+        val finished = seasons[0].copy(leafCount = 2, viewedLeafCount = 2)
+        val next = episodeItem("31", 2, 1)
+        library.childItems.value += mapOf("5" to listOf(finished, seasons[1], seasons[2]), "12" to listOf(next))
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(setOf("5", "11", "12"), library.childRefreshes.map { it.first }.toSet())
+        assertEquals("11", viewModel.state.value.selectedSeason)
+        assertEquals(next, viewModel.state.value.nextUp)
+    }
+
+    @Test
     fun selectingSeasonLoadsEpisodes() = runTest {
         val library = library()
         val viewModel = viewModel(library)
@@ -119,6 +182,38 @@ class ShowViewModelTest {
         viewModel.play()
         advanceUntilIdle()
         assertEquals(listOf("plex:40", "plex:5"), recorded)
+    }
+
+    @Test
+    fun builtInPlaysNextUpAndWaitsForProgressBeforeChoosingTheFollowingEpisode() = runTest {
+        builtInEnabled.value = true
+        val library = library()
+        val viewModel = viewModel(library)
+        viewModel.onResume()
+        advanceUntilIdle()
+        assertEquals("Resume S3 E4", viewModel.state.value.model?.label)
+        assertEquals("in Overwatch", viewModel.state.value.model?.how)
+        viewModel.pick(PlayOption.PLEX_APP)
+        advanceUntilIdle()
+        assertEquals(1, started.size)
+        assertEquals(0, defaults.stored.value.size)
+        viewModel.play()
+        advanceUntilIdle()
+        assertEquals(listOf("40" to PlayOption.RESUME), internalStarts)
+
+        val sync = CompletableDeferred<Unit>()
+        pendingSync = sync
+        val next = episodeItem("41", 3, 5)
+        library.onRefreshItem = { ItemRefresh.Ok(plexDetail(showItem()).copy(onDeck = next)) }
+        viewModel.onResume()
+        advanceUntilIdle()
+        assertEquals(1, library.itemRefreshes.size)
+        sync.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("Play S3 E5", viewModel.state.value.model?.label)
+        assertEquals(next, viewModel.state.value.nextUp)
+        assertEquals(0L, library.continueRefreshes.last())
+        assertEquals("13" to 0L, library.childRefreshes.last())
     }
 
     @Test
@@ -193,6 +288,23 @@ class ShowViewModelTest {
         viewModel.onResume()
         advanceUntilIdle()
         assertEquals(2, library.itemRefreshes.count { it == "5" to true })
+    }
+
+    @Test
+    fun anOlderInFlightRequestCannotReplaceNextUpAfterReturning() = runTest {
+        val stale = CompletableDeferred<ItemRefresh>()
+        val library = library().apply { onRefreshItem = { stale.await() } }
+        val viewModel = viewModel(library)
+        viewModel.onResume()
+        advanceUntilIdle()
+
+        val next = episodeItem("41", 3, 5)
+        library.onRefreshItem = { ItemRefresh.Ok(plexDetail(showItem()).copy(onDeck = next)) }
+        viewModel.onResume()
+        advanceUntilIdle()
+        stale.complete(ItemRefresh.Ok(plexDetail(showItem()).copy(onDeck = seasonThreeEpisodes.last())))
+        advanceUntilIdle()
+        assertEquals(next, viewModel.state.value.nextUp)
     }
 
     @Test

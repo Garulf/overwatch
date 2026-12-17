@@ -29,6 +29,37 @@ class NextUpTest {
     }
 
     @Test
+    fun theMostRecentPartialRewatchWinsOverAnUnstartedEpisode() {
+        val older = first.copy(viewOffsetMs = 5000, lastViewedAt = 10)
+        val latest = third.copy(viewCount = 2, viewOffsetMs = 9000, lastViewedAt = 20)
+        val episodes = listOf(older, second, latest)
+        assertEquals(latest, nextUp("5", null, emptyList(), episodes))
+        val finished = first.copy(durationMs = 10_000, viewOffsetMs = 10_000)
+        assertEquals(second, nextUp("5", null, emptyList(), listOf(finished, second)))
+    }
+
+    @Test
+    fun theEarliestUnfinishedRegularSeasonSkipsCompletedAndEmptySeasons() {
+        val specials = seasonItem("10", 0).copy(leafCount = 4)
+        val one = seasonItem("11", 1).copy(leafCount = 3, viewedLeafCount = 3)
+        val two = seasonItem("12", 2).copy(leafCount = 0)
+        val three = seasonItem("13", 3).copy(leafCount = 4, viewedLeafCount = 1)
+        val four = seasonItem("14", 4).copy(leafCount = 5)
+        assertEquals(three, fallbackSeason(listOf(specials, four, one, two, three)))
+        assertEquals(four, fallbackSeason(listOf(specials, one, two, four)))
+    }
+
+    @Test
+    fun replayStartsWithTheFirstRegularSeasonAndSpecialsCanStandAlone() {
+        val specials = seasonItem("10", 0)
+        val one = seasonItem("11", 1).copy(leafCount = 3, viewedLeafCount = 3)
+        val two = seasonItem("12", 2).copy(leafCount = 2, viewedLeafCount = 2)
+        assertEquals(one, fallbackSeason(listOf(specials, two, one)))
+        assertEquals(specials, fallbackSeason(listOf(specials)))
+        assertNull(fallbackSeason(emptyList()))
+    }
+
+    @Test
     fun allWatchedGivesFirst() {
         val watched = listOf(first, second.copy(viewCount = 2))
         assertEquals(first, nextUp("5", null, emptyList(), watched))

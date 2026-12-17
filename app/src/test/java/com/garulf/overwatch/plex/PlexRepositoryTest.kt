@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -48,6 +49,7 @@ class PlexRepositoryTest {
         var continueItems = listOf(plexItem("1"))
         var sections = listOf<PlexSection>()
         var sectionItems = mapOf<String, List<PlexItem>>()
+        var childrenByKey = mapOf<String, List<PlexItem>>()
         var details = mapOf<String, PlexDetail?>()
         var continueCalls = 0
         var sectionCalls = 0
@@ -66,6 +68,7 @@ class PlexRepositoryTest {
         val savedProfileTokens = mutableListOf<Pair<ProfileId, String>>()
         var sessions = listOf<PlexSession>()
         var recentBySection = mapOf<String, List<PlexItem>>()
+        var playedBySection = mapOf<String, List<PlexItem>>()
         var unwatchedBySection = mapOf<String, List<PlexItem>>()
         var recentCalls = 0
         var unwatchedCalls = 0
@@ -89,9 +92,20 @@ class PlexRepositoryTest {
             override suspend fun sections(): List<PlexSection> { guard(); sectionCalls++; return sections }
             override suspend fun sectionItems(section: PlexSection): List<PlexItem> { guard(); return sectionItems.getValue(section.key) }
             override suspend fun recentlyAdded(section: PlexSection): List<PlexItem> { guard(); recentCalls++; return recentBySection[section.key].orEmpty() }
+            override suspend fun recentlyPlayed(section: PlexSection): List<PlexItem> {
+                guard()
+                return playedBySection.getValue(section.key)
+            }
             override suspend fun unwatchedMovies(section: PlexSection): List<PlexItem> { guard(); unwatchedCalls++; return unwatchedBySection[section.key].orEmpty() }
-            override suspend fun children(ratingKey: String): List<PlexItem> { guard(); return emptyList() }
+            override suspend fun children(ratingKey: String): List<PlexItem> { guard(); return childrenByKey[ratingKey].orEmpty() }
             override suspend fun detail(ratingKey: String, includeOnDeck: Boolean): PlexDetail? { guard(); return details[ratingKey] }
+            override suspend fun playback(ratingKey: String): PlexPlayback? {
+                guard()
+                val http = OkHttpClient()
+                val client = PlexServerClient(http, uri, token, { PlexHeaders("id", "1", "14", "TV") })
+                val media = MediaDto(parts = listOf(PartDto(1, "/library/parts/1/file.mkv")))
+                return ItemDto(ratingKey, "movie", media = listOf(media)).toPlayback(client, uri.toHttpUrl(), http, "session")
+            }
             override suspend fun continueWatching(): List<PlexItem> { guard(); continueCalls++; return continueItems }
             override suspend fun sessions(): List<PlexSession> { guard(); return sessions }
             override suspend fun setWatched(ratingKey: String, watched: Boolean) { guard(); setWatchedCalls++ }
@@ -242,6 +256,62 @@ class PlexRepositoryTest {
         sections = listOf(movieSection, showSection)
         recentBySection = mapOf("1" to listOf(plexItem("m1")), "2" to listOf(plexItem("e1", PlexKind.EPISODE)))
         unwatchedBySection = mapOf("1" to listOf(plexItem("u1"), plexItem("u2")))
+    }
+
+    @Test
+    fun recentlyPlayedMergesOnlyTheRequestedKindAndUsesTheViewersToken() = runTest {
+        val env = Env().withRecentContent().apply {
+            sections += movieSection.copy(key = "3")
+            playedBySection = mapOf(
+                "1" to listOf(plexItem("1").copy(lastViewedAt = 1500), plexItem("2").copy(lastViewedAt = 500)),
+                "3" to listOf(plexItem("3").copy(lastViewedAt = 2000), plexItem("2").copy(lastViewedAt = 1000)),
+            )
+        }
+        val h = harness(kidAccount(), env = env)
+        val movies = h.repository.recentlyPlayed(PlexKind.MOVIE, kid)
+        assertNull(movies.first())
+        assertTrue(env.tokensUsed.isEmpty())
+        h.repository.refreshRecentlyPlayed(PlexKind.MOVIE, kid)
+        assertEquals(listOf("3", "1", "2"), movies.first()?.map { it.ratingKey })
+        assertEquals(listOf(2000L, 1500L, 1000L), movies.first()?.map { it.lastViewedAt })
+        assertEquals(List(3) { kidTokens.serverToken }, env.tokensUsed)
+        assertNull(h.repository.recentlyPlayed(PlexKind.SHOW, kid).first())
+        assertNull(h.repository.recentlyPlayed(PlexKind.MOVIE, profile).first())
+        env.failure = IOException("offline")
+        h.repository.refreshRecentlyPlayed(PlexKind.MOVIE, kid)
+        assertEquals(listOf("3", "1", "2"), movies.first()?.map { it.ratingKey })
+    }
+
+    @Test
+    fun recentlyPlayedKeepsTheNewestHundredEpisodesAndReplacesAnEmptyHistory() = runTest {
+        val env = Env().withRecentContent().apply {
+            sections += showSection.copy(key = "3")
+            playedBySection = mapOf(
+                "2" to (1L..100L).map { plexItem(it.toString(), PlexKind.EPISODE).copy(lastViewedAt = it) },
+                "3" to listOf(episode.copy(ratingKey = "101", lastViewedAt = 101)),
+            )
+        }
+        val h = harness(managedViewer(), env = env)
+        val episodes = h.repository.recentlyPlayed(PlexKind.SHOW, profile)
+        h.repository.refreshRecentlyPlayed(PlexKind.SHOW, profile)
+        assertEquals((101 downTo 2).map { it.toString() }, episodes.first()?.map { it.ratingKey })
+        assertNull(h.cache.observeList(profile.value, ListKeys.recentlyPlayed(PlexKind.SHOW)).first())
+        env.playedBySection = mapOf("2" to emptyList(), "3" to emptyList())
+        h.repository.refreshRecentlyPlayed(PlexKind.SHOW, profile)
+        assertEquals(emptyList<PlexItem>(), episodes.first())
+    }
+
+    @Test
+    fun relinkingDuringHistoryFetchDiscardsTheOldViewersResults() = runTest {
+        val env = Env().withRecentContent().apply {
+            playedBySection = mapOf("1" to listOf(plexItem("old").copy(lastViewedAt = 1000)))
+        }
+        val h = harness(kidAccount(), env = env)
+        env.onRequest = { h.account.value = relinkedKid() }
+        h.repository.refreshRecentlyPlayed(PlexKind.MOVIE, kid)
+        runCurrent()
+        assertNull(h.repository.recentlyPlayed(PlexKind.MOVIE, kid).first())
+        assertNull(h.cache.observeItem(kid.value, "old").first())
     }
 
     @Test
@@ -729,6 +799,62 @@ class PlexRepositoryTest {
         links = mapOf(profile.value to kidLink),
         profileTokens = mapOf(profile.value to kidTokens),
     )
+
+    private val episode = plexItem("7", PlexKind.EPISODE).copy(parentRatingKey = "6", grandparentRatingKey = "5", index = 1)
+
+    @Test
+    fun playbackAndNextEpisodeUseTheSelectedPlexHomeViewer() = runTest {
+        val h = harness(managedViewer())
+        val viewer = checkNotNull(h.repository.viewer(profile).first())
+        assertEquals(PlexViewer(profile, machineId, kidLink.uuid, false), viewer)
+        val next = episode.copy(ratingKey = "8", index = 2)
+        h.env.childrenByKey = mapOf("6" to listOf(episode, next))
+        assertEquals("7", h.repository.playback("7", viewer)?.item?.ratingKey)
+        assertEquals(next, h.repository.nextEpisode(episode, viewer))
+        assertEquals(listOf(kidTokens.serverToken, kidTokens.serverToken), h.env.tokensUsed)
+    }
+
+    @Test
+    fun playbackRecoversRejectedViewerTokenWithoutUsingAdminCredentials() = runTest {
+        val h = harness(kidAccount(kidTokens.copy(serverToken = "expired")))
+        h.env.rejectedTokens += "expired"
+        h.env.resources = homeUserResources()
+        val viewer = checkNotNull(h.repository.viewer(kid).first())
+        assertEquals("7", h.repository.playback("7", viewer)?.item?.ratingKey)
+        assertEquals(listOf(kidTokens.userToken), h.env.resourcesTokens)
+        assertEquals(listOf("expired", kidTokens.serverToken), h.env.tokensUsed)
+        assertEquals(viewer, h.repository.viewer(kid).first())
+    }
+
+    @Test
+    fun relinkingDiscardsInFlightPlaybackAndNextEpisodeResults() = runTest {
+        val h = harness(kidAccount())
+        val viewer = checkNotNull(h.repository.viewer(kid).first())
+        h.env.onRequest = { h.account.value = relinkedKid() }
+        assertNull(h.repository.playback("7", viewer))
+        h.env.onRequest = {}
+        h.account.value = kidAccount()
+        runCurrent()
+        h.env.onRequest = { h.account.value = relinkedKid() }
+        h.env.childrenByKey = mapOf("6" to listOf(episode, episode.copy(ratingKey = "8", index = 2)))
+        assertNull(h.repository.nextEpisode(episode, viewer))
+        runCurrent()
+        val requestsAfterRelink = h.env.requestedUris.size
+        assertNull(h.repository.playback("7", viewer))
+        assertNull(h.repository.nextEpisode(episode, viewer))
+        assertEquals(requestsAfterRelink, h.env.requestedUris.size)
+    }
+
+    @Test
+    fun removingManagedViewerLinkBlocksPlaybackEvenWithAnOldViewer() = runTest {
+        val h = harness(managedViewer())
+        val viewer = checkNotNull(h.repository.viewer(profile).first())
+        h.account.value = managedAccount()
+        assertNull(h.repository.viewer(profile).first())
+        assertNull(h.repository.playback("7", viewer))
+        assertNull(h.repository.nextEpisode(episode, viewer))
+        assertTrue(h.env.tokensUsed.isEmpty())
+    }
 
     @Test
     fun managedLocalOwnerCannotSeeOrRefreshTheAccountOwnersCachedMovie() = runTest {

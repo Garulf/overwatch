@@ -10,12 +10,15 @@ fun nextUp(
     showKey: String,
     onDeck: PlexItem?,
     continueItems: List<PlexItem>,
-    firstSeasonEpisodes: List<PlexItem>,
+    fallbackEpisodes: List<PlexItem>,
 ): PlexItem? =
     onDeck
         ?: continueItems.firstOrNull { it.grandparentRatingKey == showKey }
-        ?: firstSeasonEpisodes.firstOrNull { it.viewCount == 0 }
-        ?: firstSeasonEpisodes.firstOrNull()
+        ?: fallbackEpisodes.asSequence()
+            .filter { it.viewOffsetMs > 0 && it.viewOffsetMs < (it.durationMs ?: Long.MAX_VALUE) }
+            .maxByOrNull { it.lastViewedAt ?: 0L }
+        ?: fallbackEpisodes.firstOrNull { it.viewCount == 0 }
+        ?: fallbackEpisodes.firstOrNull()
 
 fun episodeSuffix(episode: PlexItem): String =
     listOfNotNull(episode.parentIndex?.let { "S$it" }, episode.index?.let { "E$it" })
@@ -24,7 +27,16 @@ fun episodeSuffix(episode: PlexItem): String =
 
 private fun isRegular(season: PlexItem) = (season.index ?: 0) >= 1
 
-fun firstRegularSeason(seasons: List<PlexItem>): PlexItem? = seasons.firstOrNull(::isRegular) ?: seasons.firstOrNull()
+fun firstRegularSeason(seasons: List<PlexItem>): PlexItem? =
+    seasons.filter(::isRegular).minByOrNull { it.index ?: 0 } ?: seasons.firstOrNull()
+
+internal fun fallbackSeason(seasons: List<PlexItem>): PlexItem? {
+    val playable = seasons.filter { it.leafCount != 0 }
+    val unfinished = playable.filter {
+        isRegular(it) && (it.leafCount == null || (it.viewedLeafCount ?: 0) < it.leafCount)
+    }
+    return firstRegularSeason(unfinished.ifEmpty { playable })
+}
 
 fun countedSeasons(seasons: List<PlexItem>): Int = seasons.count(::isRegular)
 

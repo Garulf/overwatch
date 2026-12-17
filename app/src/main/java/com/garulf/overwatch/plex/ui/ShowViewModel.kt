@@ -3,6 +3,7 @@ package com.garulf.overwatch.plex.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.garulf.overwatch.plex.CONTINUE_MAX_AGE_MS
 import com.garulf.overwatch.plex.ItemRefresh
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexLibrary
@@ -21,6 +22,7 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
 import com.garulf.overwatch.ui.TransientMessage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,7 +59,7 @@ class ShowViewModel(
     private val profile: ProfileId,
     private val library: PlexLibrary,
     defaults: PlayDefaultStore,
-    handoff: PlexHandoff,
+    private val handoff: PlexHandoff,
     private val caps: LinkCapabilities = ACTIVE_LINK_FORM.caps,
 ) : ViewModel() {
     private val actions = PlaybackActions(library, defaults, handoff, profile)
@@ -74,20 +76,23 @@ class ShowViewModel(
     private val show: Flow<PlexItem?> = library.item(showKey, profile)
     private val seasons: Flow<List<PlexItem>?> = library.children(showKey, profile)
 
-    private val firstSeasonEpisodes: Flow<List<PlexItem>> =
-        seasons.map { it?.let(::firstRegularSeason)?.ratingKey }.distinctUntilChanged().flatMapLatest { key ->
+    private val fallbackEpisodes: Flow<List<PlexItem>> =
+        seasons.map { it?.let(::fallbackSeason)?.ratingKey }.distinctUntilChanged().flatMapLatest { key ->
             if (key == null) flowOf(emptyList()) else library.children(key, profile).map { it.orEmpty() }
         }
 
     private val nextUp: Flow<PlexItem?> =
-        combine(onDeck, library.continueWatching(profile), firstSeasonEpisodes) { deck, continuing, first ->
-            nextUp(showKey, deck, continuing, first)
+        combine(onDeck, library.continueWatching(profile), fallbackEpisodes) { deck, continuing, episodes ->
+            nextUp(showKey, deck, continuing, episodes)
         }
 
-    private val selectedSeason: Flow<String?> = combine(chosenSeason, seasons, nextUp) { chosen, seasons, next ->
-        val keys = seasons.orEmpty().map { it.ratingKey }
-        chosen ?: next?.parentRatingKey?.takeIf { it in keys } ?: firstRegularSeason(seasons.orEmpty())?.ratingKey
+    private val playbackSeason: Flow<String?> = combine(seasons, nextUp) { seasons, next ->
+        next?.parentRatingKey?.takeIf { key -> seasons.orEmpty().any { it.ratingKey == key } }
+            ?: fallbackSeason(seasons.orEmpty())?.ratingKey
     }.distinctUntilChanged()
+
+    private val selectedSeason: Flow<String?> =
+        combine(chosenSeason, playbackSeason) { chosen, next -> chosen ?: next }.distinctUntilChanged()
 
     private val episodes: Flow<List<PlexItem>?> = selectedSeason.flatMapLatest { key ->
         if (key == null) flowOf(null) else library.children(key, profile)
@@ -99,8 +104,8 @@ class ShowViewModel(
                 if (next == null) {
                     flowOf(null)
                 } else {
-                    defaults.observe(profile.value, defaultKey(next)).map { stored ->
-                        playButtonModel(next, null, stored, caps, episodeSuffix(next))
+                    combine(defaults.observe(profile.value, defaultKey(next)), handoff.builtIn) { stored, builtIn ->
+                        playButtonModel(next, null, stored, caps, episodeSuffix(next), builtIn)
                     }
                 }
             }
@@ -142,6 +147,7 @@ class ShowViewModel(
     private class Extras(val gone: Boolean, val logo: String?, val rich: PlexRichDetail?, val related: List<RelatedRow>)
 
     private var skipNextResume = true
+    private var refreshJob: Job? = null
 
     init {
         refresh(CHILDREN_OPEN_MAX_AGE_MS)
@@ -152,13 +158,16 @@ class ShowViewModel(
     }
 
     fun refresh(maxAgeMs: Long = 0) {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            handoff.awaitPlaybackSync()
             coroutineScope {
                 launch { refreshShow() }
-                launch { library.refreshContinue(profile) }
+                launch { library.refreshContinue(profile, minOf(maxAgeMs, CONTINUE_MAX_AGE_MS)) }
                 launch { library.refreshChildren(showKey, profile, maxAgeMs) }
             }
-            selectedSeason.first()?.let { library.refreshChildren(it, profile, maxAgeMs) }
+            val targets = listOfNotNull(chosenSeason.value, playbackSeason.first()).distinct()
+            for (season in targets) launch { library.refreshChildren(season, profile, maxAgeMs) }
         }
     }
 
@@ -203,7 +212,7 @@ class ShowViewModel(
         val episode = state.value.nextUp ?: return
         viewModelScope.launch {
             val failure = actions.runAction(episode, action)
-            if (failure == null) refreshShow() else message.show(failure)
+            if (failure == null) refresh() else message.show(failure)
         }
     }
 

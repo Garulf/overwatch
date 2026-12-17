@@ -354,6 +354,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        container.playbackHost = this
         container.remoteControls.launcher = remote
         userSwitch.onResume()
         container.phoneAccess.appInFront = true
@@ -370,6 +371,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        if (container.playbackHost === this) container.playbackHost = null
         if (container.remoteControls.launcher === remote) container.remoteControls.launcher = null
         remotePresses.clear()
         container.phoneAccess.appInFront = false

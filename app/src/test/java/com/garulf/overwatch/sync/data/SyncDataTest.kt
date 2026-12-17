@@ -95,6 +95,7 @@ class SyncDataTest {
         a.settings.setUnit(TemperatureUnit.CELSIUS)
         a.settings.setNavigationSounds(false)
         a.settings.setLowEffects(true)
+        a.settings.setBuiltInPlexPlayer(true)
         a.settings.setUiScale(110)
         a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
         b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "Local") }
@@ -105,6 +106,8 @@ class SyncDataTest {
         assertEquals(TemperatureUnit.CELSIUS, current.unit)
         assertFalse(current.navigationSounds)
         assertFalse(current.lowEffects)
+        assertFalse(current.builtInPlexPlayer)
+        assertTrue(a.settings.settings.first().builtInPlexPlayer)
         assertEquals(100, current.display.uiScale)
         assertEquals(listOf(owner, other.value), current.profiles.map { it.id.value })
         assertEquals("Local", current.profiles.last().name)

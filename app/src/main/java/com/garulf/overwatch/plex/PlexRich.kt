@@ -22,7 +22,7 @@ internal fun ItemDto.toRichDetail(): PlexRichDetail {
         directors = directors.toPeople(CREW_CAP),
         writers = writers.toPeople(CREW_CAP),
         ratings = ratingsOf(this),
-        video = videoBadge(media.firstOrNull()?.videoResolution, streams.firstOrNull { it.streamType == VIDEO_STREAM }),
+        video = media.firstOrNull()?.videoBadge(),
         audio = streams.filter { it.streamType == AUDIO_STREAM }.let { audio -> audio.firstOrNull { it.selected } ?: audio.firstOrNull() }
             ?.let { it.displayTitle ?: it.title },
     )
@@ -65,7 +65,9 @@ private fun ratingText(rating: PlexRating): String = when (rating.source) {
 
 private fun tenths(value: Double) = String.format(java.util.Locale.ROOT, "%.1f", value)
 
-private fun videoBadge(resolution: String?, video: StreamDto?): String? {
+internal fun MediaDto.videoBadge(): String? {
+    val resolution = videoResolution
+    val video = parts.firstOrNull()?.streams?.firstOrNull { it.streamType == VIDEO_STREAM }
     val size = when (resolution?.lowercase()) {
         null, "" -> null
         "4k" -> "4K"

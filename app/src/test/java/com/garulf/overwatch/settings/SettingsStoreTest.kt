@@ -64,6 +64,15 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun plexUsesExternalAppUntilEnabledAndRemembersBothChoices() = runBlocking {
+        assertEquals(false, store().settings.first().builtInPlexPlayer)
+        store().setBuiltInPlexPlayer(true)
+        assertEquals(true, store().settings.first().builtInPlexPlayer)
+        store().setBuiltInPlexPlayer(false)
+        assertEquals(false, store().settings.first().builtInPlexPlayer)
+    }
+
+    @Test
     fun displaySettingsPersistIndependentlyAndIgnoreUnsupportedValues() = runBlocking {
         store().setUiScale(110)
         store().setScreenSize(94)
@@ -290,7 +299,7 @@ class SettingsStoreTest {
     @Test
     fun everyKeyIsListed() {
         assertEquals(
-            setOf("location_json", "temperature_unit", "low_effects", "apps_order", "plex_server_json",
+            setOf("location_json", "temperature_unit", "low_effects", "apps_order", "plex_server_json", "built_in_plex_player",
                 "steam_ids_json", "game_host_json", "youtube_channels_json", "profiles_json", "picker_rule",
                 "ui_sounds", "navigation_sounds",
                 "youtube_account_channels_json",
@@ -298,7 +307,7 @@ class SettingsStoreTest {
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertTrue(SettingsKeys.all.size == 20)
+        assertEquals(21, SettingsKeys.all.size)
     }
 
     @Test

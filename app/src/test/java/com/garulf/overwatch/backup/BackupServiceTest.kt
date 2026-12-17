@@ -172,6 +172,18 @@ class BackupServiceTest {
     }
 
     @Test
+    fun olderBackupsPreserveThePlayerChoice() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "plex"))
+        val service = service(store, FakeAppPrefStore())
+        val snapshot = service.snapshot(includeSecrets = false)
+        store.setBuiltInPlexPlayer(true)
+        service.apply(snapshot.copy(launcher = snapshot.launcher.copy(builtInPlexPlayer = null)))
+        assertTrue(store.settings.first().builtInPlexPlayer)
+        service.apply(snapshot)
+        assertFalse(store.settings.first().builtInPlexPlayer)
+    }
+
+    @Test
     fun soundTogglesRoundTrip() = runBlocking {
         val store = settingsStore(dataStore(folder.root, "a"))
         val service = service(store, FakeAppPrefStore())
@@ -268,6 +280,7 @@ class BackupServiceTest {
         Pair(SettingsKeys.AUTO_SCREEN_SIZE, false),
         Pair(SettingsKeys.SCREEN_SIZE, 96),
         Pair(SettingsKeys.APPS_ORDER, AppOrder.MOST_USED.name),
+        Pair(SettingsKeys.BUILT_IN_PLEX_PLAYER, true),
         Pair(SettingsKeys.PLEX_SERVER_JSON, Json.encodeToString(PlexServerConfig.serializer(), server)),
         Pair(SettingsKeys.STEAM_IDS_JSON, Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), mapOf("owner" to steamId))),
         Pair(SettingsKeys.GAME_HOST_JSON, Json.encodeToString(GameHostConfig.serializer(), gameHost)),

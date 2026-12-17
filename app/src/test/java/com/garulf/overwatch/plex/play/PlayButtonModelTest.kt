@@ -21,6 +21,32 @@ class PlayButtonModelTest {
     }
 
     @Test
+    fun builtInDoesNotInheritAnExternalAppDefaultOrNeedDeepLinkSupport() {
+        val model = playButtonModel(startedItem(18), null, PlayOption.PLEX_APP, NO_CAPS, builtIn = true)
+        assertEquals("Resume", model.label)
+        assertEquals("in Overwatch", model.how)
+        assertTrue(model.resuming)
+        assertEquals(PlayOption.RESUME, model.default)
+        assertEquals(
+            listOf(
+                PlayRow.Pick(PlayOption.RESUME, "Resume", "18 MIN LEFT"),
+                PlayRow.Pick(PlayOption.FROM_START, "Play from beginning", null),
+                PlayRow.Pick(PlayOption.PLEX_APP, "Open in Plex app", null),
+            ),
+            picks(model),
+        )
+    }
+
+    @Test
+    fun builtInWithoutProgressOnlyOffersPlayAndTheExternalApp() {
+        val model = playButtonModel(plexItem(), null, PlayOption.FROM_START, NO_CAPS, " S1 E3", builtIn = true)
+        assertEquals("Play S1 E3", model.label)
+        assertFalse(model.resuming)
+        assertEquals(PlayOption.RESUME, model.default)
+        assertEquals(listOf(PlayOption.RESUME, PlayOption.PLEX_APP), picks(model).map { it.option })
+    }
+
+    @Test
     fun startedFullCapsHasAllPicks() {
         val model = playButtonModel(startedItem(18), null, null, FULL_CAPS)
         assertEquals(

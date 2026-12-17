@@ -2,6 +2,7 @@ package com.garulf.overwatch.plex
 
 import android.util.Log
 import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -18,11 +19,19 @@ import okhttp3.RequestBody.Companion.EMPTY
 
 interface PlexServerApi {
     suspend fun sections(): List<PlexSection>
+    suspend fun browse(
+        path: String,
+        query: Map<String, String>,
+        pageStart: Int? = null,
+        pageSize: Int = 100,
+    ): String? = null
     suspend fun sectionItems(section: PlexSection): List<PlexItem>
     suspend fun recentlyAdded(section: PlexSection): List<PlexItem>
+    suspend fun recentlyPlayed(section: PlexSection): List<PlexItem>
     suspend fun unwatchedMovies(section: PlexSection): List<PlexItem>
     suspend fun children(ratingKey: String): List<PlexItem>
     suspend fun detail(ratingKey: String, includeOnDeck: Boolean = false): PlexDetail?
+    suspend fun playback(ratingKey: String): PlexPlayback? = null
     suspend fun continueWatching(): List<PlexItem>
     suspend fun sessions(): List<PlexSession>
     suspend fun setWatched(ratingKey: String, watched: Boolean)
@@ -34,6 +43,7 @@ interface PlexServerApi {
 
 internal const val RECENT_EPISODES_PAGE_SIZE = 100
 internal const val RECENT_MOVIES_PAGE_SIZE = 40
+internal const val RECENTLY_PLAYED_LIMIT = 100
 internal const val UNWATCHED_PAGE_SIZE = 60
 internal const val FILTERED_PAGE_SIZE = 24
 private const val LIBRARY_IDENTIFIER = "com.plexapp.plugins.library"
@@ -49,6 +59,13 @@ class PlexServerClient(
 
     override suspend fun sections(): List<PlexSection> =
         parsing { parseSections(fetch("library/sections")) }
+
+    override suspend fun browse(
+        path: String,
+        query: Map<String, String>,
+        pageStart: Int?,
+        pageSize: Int,
+    ): String? = execute(request(path, query, pageStart, pageSize), allowNotFound = true)
 
     override suspend fun sectionItems(section: PlexSection): List<PlexItem> {
         val collected = mutableListOf<PlexItem>()
@@ -71,20 +88,35 @@ class PlexServerClient(
     override suspend fun recentlyAdded(section: PlexSection): List<PlexItem> {
         val type = if (section.kind == PlexKind.SHOW) PlexKind.EPISODE else section.kind
         val size = if (type == PlexKind.EPISODE) RECENT_EPISODES_PAGE_SIZE else RECENT_MOVIES_PAGE_SIZE
-        return newestFirst(section, size, mapOf("type" to type.typeNumber.toString()))
+        return sectionPage(section, size, mapOf("type" to type.typeNumber.toString()))
+    }
+
+    override suspend fun recentlyPlayed(section: PlexSection): List<PlexItem> {
+        val type = if (section.kind == PlexKind.SHOW) PlexKind.EPISODE else section.kind
+        return sectionPage(
+            section,
+            RECENTLY_PLAYED_LIMIT,
+            mapOf("type" to type.typeNumber.toString()),
+            sort = "lastViewedAt:desc",
+        ).filter { it.kind == type && (it.lastViewedAt ?: 0L) > 0 }
     }
 
     override suspend fun unwatchedMovies(section: PlexSection): List<PlexItem> =
-        newestFirst(
+        sectionPage(
             section,
             UNWATCHED_PAGE_SIZE,
             mapOf("type" to PlexKind.MOVIE.typeNumber.toString(), "unwatched" to "1"),
         )
 
-    private suspend fun newestFirst(section: PlexSection, size: Int, query: Map<String, String>): List<PlexItem> {
+    private suspend fun sectionPage(
+        section: PlexSection,
+        size: Int,
+        query: Map<String, String>,
+        sort: String = "addedAt:desc",
+    ): List<PlexItem> {
         val body = fetch(
             "library/sections/${section.key}/all",
-            query = query + ("sort" to "addedAt:desc"),
+            query = query + ("sort" to sort),
             pageStart = 0,
             pageSize = size,
         )
@@ -98,6 +130,25 @@ class PlexServerClient(
         val query = if (includeOnDeck) mapOf("includeOnDeck" to "1") else emptyMap()
         val response = fetchOrNull("library/metadata/$ratingKey", query) ?: return null
         return parsing { parsePlexDetail(response) }
+    }
+
+    override suspend fun playback(ratingKey: String): PlexPlayback? {
+        if (ratingKey.toLongOrNull() == null) return null
+        val query = mapOf("includeMarkers" to "1", "includeChapters" to "1")
+        val body = fetchOrNull("library/metadata/$ratingKey", query) ?: return null
+        val dto = parsing { parseContainer(body) }.metadata.firstOrNull { it.ratingKey == ratingKey } ?: return null
+        val sessionId = UUID.randomUUID().toString()
+        return dto.toPlayback(this, base, http.playbackClient(base, headers(), token, sessionId), sessionId)
+    }
+
+    internal suspend fun timeline(sessionId: String, query: Map<String, String>) {
+        val builder = request(":/timeline", query).header(SESSION_HEADER, sessionId).post(EMPTY)
+        execute(builder, allowNotFound = false)
+    }
+
+    internal suspend fun stopTranscode(sessionId: String, transcodeId: String) {
+        val builder = request("video/:/transcode/universal/stop", mapOf("session" to transcodeId))
+        execute(builder.header(SESSION_HEADER, sessionId), allowNotFound = true)
     }
 
     override suspend fun continueWatching(): List<PlexItem> {

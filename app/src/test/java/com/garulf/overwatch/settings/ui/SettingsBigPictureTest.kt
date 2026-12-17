@@ -122,6 +122,24 @@ class SettingsBigPictureTest {
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
 
     @Test
+    fun plexPlayerSwitchesBothWaysWithTheRemote() {
+        leaveTouchMode()
+        val builtIn = mutableStateOf(false)
+        val actions = PlexActions.Unavailable.copy(setBuiltInPlayer = { builtIn.value = it })
+        compose.setContent {
+            OverwatchTheme { Column { PlexIntegration(actions, builtIn.value) } }
+        }
+        compose.onNodeWithText("Plex").requestFocus()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        val player = compose.onNodeWithText("Use built-in Plex client")
+        for (expected in listOf(true, false)) {
+            player.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+            compose.waitForIdle()
+            assertEquals(expected, builtIn.value)
+        }
+    }
+
+    @Test
     fun ownerPinHandsFocusToPairingAndShowsTheCodeWithItsRemainingTime() {
         leaveTouchMode()
         val unlocked = mutableStateOf(false)

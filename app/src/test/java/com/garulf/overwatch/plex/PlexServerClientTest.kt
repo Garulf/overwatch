@@ -170,6 +170,49 @@ class PlexServerClientTest {
     }
 
     @Test
+    fun recentlyPlayedSortsByTheViewersPlayTimeAndSkipsUndatedTitles() = runTest {
+        route = {
+            ok(
+                """{"MediaContainer":{"Metadata":[
+                    {"type":"movie","ratingKey":"1","lastViewedAt":123},
+                    {"type":"episode","ratingKey":"2","lastViewedAt":789},
+                    {"type":"show","ratingKey":"3","lastViewedAt":555},
+                    {"type":"movie","ratingKey":"4","viewCount":1},
+                    {"type":"movie","ratingKey":"5","lastViewedAt":0},
+                    {"type":"movie","ratingKey":"6","lastViewedAt":-1}
+                ]}}""",
+            )
+        }
+        val movie = client.recentlyPlayed(PlexSection("10", PlexKind.MOVIE, "Movies")).single()
+        val episode = client.recentlyPlayed(PlexSection("11", PlexKind.SHOW, "TV")).single()
+        assertEquals("1", movie.ratingKey)
+        assertEquals(123_000L, movie.lastViewedAt)
+        assertEquals("2", episode.ratingKey)
+        assertEquals("11", episode.sectionKey)
+        assertEquals(listOf("/library/sections/10/all", "/library/sections/11/all"), recorded.map { path(it) })
+        assertEquals(listOf("1", "4"), recorded.map { it.requestUrl?.queryParameter("type") })
+        recorded.forEach {
+            assertEquals("lastViewedAt:desc", it.requestUrl?.queryParameter("sort"))
+            assertEquals("0", it.getHeader("X-Plex-Container-Start"))
+            assertEquals("100", it.getHeader("X-Plex-Container-Size"))
+        }
+    }
+
+    @Test
+    fun browsingPreservesPagingAndHandlesMissingOptionalEndpoints() = runTest {
+        route = { ok("page") }
+        assertEquals("page", client.browse("library/sections/1/collections", mapOf("type" to "1"), pageStart = 100))
+        val page = recorded.single()
+        assertEquals("/library/sections/1/collections", path(page))
+        assertEquals("1", page.requestUrl?.queryParameter("type"))
+        assertEquals("100", page.getHeader("X-Plex-Container-Start"))
+        assertEquals("100", page.getHeader("X-Plex-Container-Size"))
+        route = { MockResponse().setResponseCode(404) }
+        assertNull(client.browse("hubs/sections/1", emptyMap()))
+        assertNull(recorded.last().getHeader("X-Plex-Container-Start"))
+    }
+
+    @Test
     fun unwatchedMoviesRequestsUnwatchedOnly() = runTest {
         route = { ok(fixture("unwatched-movies.json")) }
         val items = client.unwatchedMovies(PlexSection("1", PlexKind.MOVIE, "Movies"))

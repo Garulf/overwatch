@@ -191,6 +191,7 @@ internal class DevWebServer(private val flags: Set<String>, private val dir: Fil
             cancel = { plexState.value = SignInState.Idle },
             choose = {},
             signOut = {},
+            setBuiltInPlayer = { on -> settings.update { it.copy(builtInPlexPlayer = on) } },
         ),
         steam = SteamActions(
             status = MutableStateFlow(SteamStatus.Ready),

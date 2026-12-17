@@ -4,6 +4,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.util.Log
 import com.garulf.overwatch.profile.PlexUserLink
+import com.garulf.overwatch.plex.player.followingEpisode
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.settings.PlexSecrets
@@ -63,11 +64,13 @@ interface PlexLibrary {
     fun recent(profile: ProfileId): Flow<List<PlexItem>>
     fun unwatched(profile: ProfileId): Flow<List<PlexItem>>
     fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?>
+    fun recentlyPlayed(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> = flowOf(emptyList())
     fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?>
     fun item(ratingKey: String, profile: ProfileId): Flow<PlexItem?>
     suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long = CONTINUE_MAX_AGE_MS)
     suspend fun refreshRecent(profile: ProfileId, maxAgeMs: Long = RECENT_MAX_AGE_MS)
     suspend fun refreshLibraries(profile: ProfileId, maxAgeMs: Long = LIBRARY_MAX_AGE_MS)
+    suspend fun refreshRecentlyPlayed(kind: PlexKind, profile: ProfileId) {}
     suspend fun refreshChildren(ratingKey: String, profile: ProfileId, maxAgeMs: Long = CHILDREN_MAX_AGE_MS)
     suspend fun refreshItem(ratingKey: String, profile: ProfileId, includeOnDeck: Boolean = false): ItemRefresh
     suspend fun setWatched(item: PlexItem, watched: Boolean, profile: ProfileId): Boolean
@@ -85,6 +88,14 @@ interface PlexLibrary {
 
 private class Fetched<T>(val value: T)
 private class ProfileFetch<T>(val cacheId: String, val value: T)
+
+internal data class PlexViewer(val profile: ProfileId, val server: String, val user: String?, val admin: Boolean)
+
+private fun PlexAccount.viewer(profile: ProfileId): PlexViewer? {
+    if (!isLinked(profile) || (tokenFor(profile) == null && userTokenFor(profile) == null)) return null
+    val link = links[profile.value]
+    return PlexViewer(profile, server.machineId, link?.uuid, link?.admin != false)
+}
 
 // A separate Android user's local "owner" cache may contain the Plex admin's history from older versions.
 private fun PlexAccount.cacheIdFor(profile: ProfileId, link: PlexUserLink? = links[profile.value]): String =
@@ -241,6 +252,11 @@ class PlexRepository(
     override fun library(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> =
         observeList(ListKeys.library(kind), profile)
 
+    override fun recentlyPlayed(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> =
+        observeList(ListKeys.recentlyPlayed(kind), profile).map { items ->
+            items?.filter { (it.lastViewedAt ?: 0L) > 0 }?.sortedByDescending { it.lastViewedAt }
+        }
+
     override fun children(ratingKey: String, profile: ProfileId): Flow<List<PlexItem>?> =
         observeList(ListKeys.children(ratingKey), profile)
 
@@ -261,6 +277,20 @@ class PlexRepository(
         ) { current.secrets.serverToken }?.value
     }
 
+    internal fun viewer(profile: ProfileId): Flow<PlexViewer?> =
+        combine(account, flagged) { current, flags ->
+            current?.viewer(profile)?.takeUnless { profile.value in flags }
+        }.distinctUntilChanged()
+
+    internal suspend fun playback(ratingKey: String, viewer: PlexViewer): PlexPlayback? =
+        withServer(viewer.profile, bypassCooldown = true, expected = viewer) { it.playback(ratingKey) }?.value
+
+    internal suspend fun <T> browse(viewer: PlexViewer, block: suspend (PlexServerApi) -> T): T? =
+        withServer(viewer.profile, expected = viewer, block = block)?.value
+
+    internal suspend fun nextEpisode(item: PlexItem, viewer: PlexViewer): PlexItem? =
+        withServer(viewer.profile, expected = viewer) { server -> followingEpisode(item, server::children) }?.value
+
     override suspend fun refreshContinue(profile: ProfileId, maxAgeMs: Long) {
         refreshList(ListKeys.CONTINUE, profile, maxAgeMs) { it.continueWatching() }
     }
@@ -278,6 +308,20 @@ class PlexRepository(
 
     override suspend fun refreshChildren(ratingKey: String, profile: ProfileId, maxAgeMs: Long) {
         refreshList(ListKeys.children(ratingKey), profile, maxAgeMs) { it.children(ratingKey) }
+    }
+
+    override suspend fun refreshRecentlyPlayed(kind: PlexKind, profile: ProfileId) {
+        val expected = viewer(profile).first() ?: return
+        val key = ListKeys.recentlyPlayed(kind)
+        lockFor(key).withLock {
+            val items = withServer(profile, bypassCooldown = true, expected = expected) { api ->
+                api.sections().filter { it.kind == kind }.flatMap { api.recentlyPlayed(it) }
+                    .sortedByDescending { it.lastViewedAt }
+                    .distinctBy { it.ratingKey }
+                    .take(RECENTLY_PLAYED_LIMIT)
+            } ?: return
+            cache.replaceList(items.cacheId, key, items.value, clock())
+        }
     }
 
     private suspend fun refreshList(
@@ -400,9 +444,11 @@ class PlexRepository(
     private suspend fun <T> withServer(
         profile: ProfileId,
         bypassCooldown: Boolean = false,
+        expected: PlexViewer? = null,
         block: suspend (PlexServerApi) -> T,
     ): ProfileFetch<T>? {
         val current = account.first() ?: return null
+        if (expected != null && current.viewer(profile) != expected) return null
         if (!current.isLinked(profile) || profile.value in flagged.value) return null
         val ownToken = current.tokenFor(profile)
         val profileScoped = ownToken == null || current.usesProfileToken(profile)
@@ -413,6 +459,7 @@ class PlexRepository(
             block,
             recover = { recoverProfile(profile, current, ownToken, bypassCooldown, block) },
         ) { ownToken ?: deriveServerToken(profile, current) } ?: return null
+        if (expected != null && account.first()?.viewer(profile) != expected) return null
         return ProfileFetch(current.cacheIdFor(profile), fetched.value)
     }
 

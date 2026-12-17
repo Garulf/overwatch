@@ -50,6 +50,44 @@ class PlexHandoffTest {
     }
 
     @Test
+    fun builtInStartsTheExactEpisodeForTheViewerAndRecordsBothKeys() = runTest {
+        val episode = plexItem(ratingKey = "17", kind = PlexKind.EPISODE, grandparentRatingKey = "3")
+        val viewer = ProfileId("viewer")
+        val handoff = PlexHandoff(
+            starter = { _, _ -> error("Unexpected Plex app launch") },
+            recorder = recorder,
+            machineId = { machine },
+            clock = { Instant.ofEpochMilli(1234) },
+            builtIn = flowOf(true),
+            startBuiltIn = { item, option, profile, machineId ->
+                assertEquals(episode, item)
+                assertEquals(PlayOption.FROM_START, option)
+                assertEquals(viewer, profile)
+                assertEquals(machine, machineId)
+                true
+            },
+        )
+        assertEquals(HandoffResult.Started, handoff.open(episode, PlayOption.FROM_START, viewer))
+        assertEquals(listOf(Triple("viewer", "plex:17", 1234L), Triple("viewer", "plex:3", 1234L)), recorded)
+        assertEquals(true, handoff.consumeStarted())
+    }
+
+    @Test
+    fun failedBuiltInLaunchDoesNotOpenAnotherPlayerOrRecordAPlay() = runTest {
+        val handoff = PlexHandoff(
+            starter = { _, _ -> error("Unexpected Plex app launch") },
+            recorder = recorder,
+            machineId = { machine },
+            clock = { Instant.EPOCH },
+            builtIn = flowOf(true),
+            startBuiltIn = { _, _, _, _ -> false },
+        )
+        assertEquals(HandoffResult.BuiltInUnavailable, handoff.open(plexItem(), PlayOption.RESUME, ProfileId("owner")))
+        assertEquals(false, handoff.consumeStarted())
+        assertEquals(0, recorded.size)
+    }
+
+    @Test
     fun startedHandoffIsConsumedOnce() = runTest {
         val handoff = handoff()
         assertEquals(false, handoff.consumeStarted())
