@@ -2,6 +2,8 @@ package com.garulf.overwatch.web.registry
 
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.displayLabel
+import com.garulf.overwatch.settings.ui.HOME_ASSISTANT_ACCESS
+import com.garulf.overwatch.settings.ui.HOME_ASSISTANT_NETWORK
 import com.garulf.overwatch.settings.ui.PLEX_PLAYER_DESCRIPTION
 import com.garulf.overwatch.settings.ui.PLEX_PLAYER_LABEL
 import com.garulf.overwatch.settings.ui.SettingsCategory
@@ -348,6 +350,33 @@ private fun youtubeEntries() = listOf(
     ),
 )
 
+private fun homeAssistantEntry() = integration(
+    id = "homeAssistant.connection",
+    label = "Home Assistant controls",
+    subtitle = "$HOME_ASSISTANT_ACCESS $HOME_ASSISTANT_NETWORK",
+    kind = Kind.Secret,
+    covers = setOf("homeAssistant.address", "homeAssistant.connect", "homeAssistant.disconnect"),
+    read = { ctx ->
+        ctx.actions.homeAssistant.address.json { address -> buildJsonObject { put("set", address != null) } }
+    },
+    write = { ctx, value ->
+        val body = value as? JsonObject
+        val address = body?.text("address")?.trim()
+        val token = body?.text("token")?.trim()
+        if (address.isNullOrEmpty() || token.isNullOrEmpty()) {
+            WriteResult.Invalid("Enter the Home Assistant server URL and a long-lived access token.")
+        } else {
+            errorOrOk(ctx.actions.homeAssistant.connect(address, token))
+        }
+    },
+    actions = mapOf(
+        "clear" to { ctx, _ ->
+            val error = ctx.actions.homeAssistant.disconnect()
+            if (error == null) ActionResult.Ok() else ActionResult.Invalid(error)
+        },
+    ),
+)
+
 private fun statusReceiverEntry() = integration(
     id = "statusReceiver.enabled",
     label = "Receive status indicators",
@@ -383,4 +412,4 @@ private fun statusReceiverEntry() = integration(
 
 fun integrationEntries(): List<SettingEntry> =
     listOf(weatherLocationEntry(), plexEntry(), plexPlayerEntry()) + steamEntries() + steamGridEntry() +
-        moonlightEntries() + youtubeEntries() + statusReceiverEntry()
+        moonlightEntries() + youtubeEntries() + homeAssistantEntry() + statusReceiverEntry()

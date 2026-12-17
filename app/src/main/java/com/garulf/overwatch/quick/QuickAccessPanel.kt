@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ha.HaSession
 import com.garulf.overwatch.home.WeatherGlyph
 import com.garulf.overwatch.home.bellIcon
 import com.garulf.overwatch.home.circle
@@ -106,7 +107,7 @@ private val SwitchInEasing = CubicBezierEasing(0f, 0f, 0.1f, 1f)
 private val SwitchOutEasing = CubicBezierEasing(0.6f, 0f, 1f, 1f)
 
 @Composable
-fun QuickAccessPanel(
+internal fun QuickAccessPanel(
     initialTab: QuickTab,
     weather: WeatherState,
     lowEffects: Boolean,
@@ -121,6 +122,7 @@ fun QuickAccessPanel(
     systemActions: QuickSystemActions = QuickSystemActions(),
     focusConnections: Boolean = false,
     bottomInset: Dp = FOOTER_HEIGHT,
+    homeAssistant: HaSession? = null,
 ) {
     var tab by remember(initialTab) { mutableStateOf(initialTab) }
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
@@ -129,6 +131,12 @@ fun QuickAccessPanel(
     val connectionsRequester = remember { FocusRequester() }
     var enterConnections by remember(initialTab) { mutableStateOf(focusConnections && initialTab == QuickTab.QUICK_SETTINGS) }
 
+    LaunchedEffect(tab, homeAssistant) {
+        if (tab == QuickTab.HOME_ASSISTANT && homeAssistant == null) {
+            tab = QuickTab.QUICK_SETTINGS
+            tabRequesters.getValue(tab).requestFocusIfAttached()
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visibleState = visible,
@@ -152,12 +160,15 @@ fun QuickAccessPanel(
             ) {
                 TabRail(
                     selected = tab,
+                    showHomeAssistant = homeAssistant != null,
                     onSelect = { tab = it },
                     requesters = tabRequesters,
                     bodyRequester = bodyRequester,
                 )
                 TabBody(
                     tab = tab,
+                    homeAssistant = homeAssistant,
+                    onExitToRail = { tabRequesters.getValue(tab).requestFocusIfAttached() },
                     weather = weather,
                     lowEffects = lowEffects,
                     onLowEffects = onLowEffects,
@@ -184,6 +195,7 @@ fun QuickAccessPanel(
 @Composable
 private fun TabRail(
     selected: QuickTab,
+    showHomeAssistant: Boolean,
     onSelect: (QuickTab) -> Unit,
     requesters: Map<QuickTab, FocusRequester>,
     bodyRequester: FocusRequester,
@@ -202,6 +214,7 @@ private fun TabRail(
         verticalArrangement = Arrangement.Center,
     ) {
         QuickTab.entries.forEach { entry ->
+            if (entry == QuickTab.HOME_ASSISTANT && !showHomeAssistant) return@forEach
             RailTab(
                 tab = entry,
                 selected = entry == selected,
@@ -262,6 +275,7 @@ private fun TabIcon(tab: QuickTab, tint: Color) {
         QuickTab.WEATHER -> WeatherGlyph(WeatherKind.PARTLY_CLOUDY, isDay = true, Modifier.size(TabIconSize))
         QuickTab.NOTIFICATIONS -> TintedIcon(bellIcon, tint)
         QuickTab.QUICK_SETTINGS -> TintedIcon(slidersIcon, tint)
+        QuickTab.HOME_ASSISTANT -> TintedIcon(houseIcon, tint)
     }
 }
 
@@ -269,6 +283,11 @@ private fun TabIcon(tab: QuickTab, tint: Color) {
 private fun TintedIcon(vector: ImageVector, tint: Color) {
     Image(vector, contentDescription = null, modifier = Modifier.size(TabIconSize), colorFilter = ColorFilter.tint(tint))
 }
+
+private val houseIcon: ImageVector =
+    ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        .apply { stroke("M3 10L12 3L21 10V21H15V14H9V21H3Z", Color.White, width = 2f) }
+        .build()
 
 private val slidersIcon: ImageVector =
     ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
@@ -283,6 +302,8 @@ private val slidersIcon: ImageVector =
 @Composable
 private fun TabBody(
     tab: QuickTab,
+    homeAssistant: HaSession?,
+    onExitToRail: () -> Unit,
     weather: WeatherState,
     lowEffects: Boolean,
     onLowEffects: (Boolean) -> Unit,
@@ -324,6 +345,9 @@ private fun TabBody(
                 }
                 QuickTab.QUICK_SETTINGS -> QuickSettingsTab(lowEffects, onLowEffects, onLaunch, system, systemActions, connectionsRequester)
                 QuickTab.WEATHER -> WeatherTab(weather, now(), onOpenSettings)
+                QuickTab.HOME_ASSISTANT -> if (homeAssistant != null && tab == shown) {
+                    HomeAssistantContent(homeAssistant, onExitToRail)
+                }
             }
         }
     }
@@ -360,4 +384,5 @@ internal fun QuickTab.title() = when (this) {
     QuickTab.NOTIFICATIONS -> "Notifications"
     QuickTab.QUICK_SETTINGS -> "Quick settings"
     QuickTab.WEATHER -> "Weather"
+    QuickTab.HOME_ASSISTANT -> "Home Assistant"
 }

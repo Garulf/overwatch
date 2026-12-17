@@ -87,6 +87,7 @@ import com.garulf.overwatch.gamestream.PairingStore
 import com.garulf.overwatch.gamestream.UdpDatagramSender
 import com.garulf.overwatch.gamestream.WakeOnLan
 import com.garulf.overwatch.gamestream.newClientIdentity
+import com.garulf.overwatch.ha.HomeAssistantRuntime
 import com.garulf.overwatch.home.BackdropArtLoader
 import com.garulf.overwatch.steam.SteamArtFetcher
 import com.garulf.overwatch.steam.SteamArtKeyer
@@ -252,6 +253,7 @@ import kotlinx.coroutines.flow.flowOf
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings", corruptionHandler = resetOnCorruption())
 private val Context.secretsDataStore by preferencesDataStore(name = "secrets", corruptionHandler = resetOnCorruption())
+private val Context.homeAssistantDataStore by preferencesDataStore(name = "home_assistant", corruptionHandler = resetOnCorruption())
 private val Context.deviceIdentityDataStore by preferencesDataStore(name = "device_identity", corruptionHandler = resetOnCorruption())
 private val Context.plexStateDataStore by preferencesDataStore(name = "plex_state", corruptionHandler = resetOnCorruption())
 private val Context.gameStreamPairingDataStore by preferencesDataStore(name = "gamestream_pairing", corruptionHandler = resetOnCorruption())
@@ -369,6 +371,7 @@ class AppContainer(val context: Context) {
     )
 
     val secretStore = SecretStore(secretPrefs)
+    internal val homeAssistant by lazy { HomeAssistantRuntime.local(applicationScope, context.homeAssistantDataStore) }
     private val syncPrefs by lazy { context.getSharedPreferences("paired_tv_state", Context.MODE_PRIVATE) }
     internal fun hasUsedPeerSync() = syncPrefs.getBoolean("used", false)
 
