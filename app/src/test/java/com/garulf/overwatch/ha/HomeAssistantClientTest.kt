@@ -82,7 +82,10 @@ class HomeAssistantClientTest {
         val devices = client.load()
         assertEquals(4, devices.size)
         assertEquals(HaEntity("light.desk", "Desk", "Bedroom", HaKind.LIGHT, on = true, level = 65), devices[0])
-        assertEquals(HaEntity("fan.ceiling", "ceiling", "Kitchen", HaKind.FAN, on = true, level = 33, step = 33), devices[1])
+        assertEquals(HaEntity("fan.ceiling", "ceiling", "Kitchen", HaKind.FAN, on = true, level = 33, fanSpeeds = 3), devices[1])
+        val fan = devices[1]
+        assertEquals(listOf(33, 66, 100, 100), listOf(0, 33, 66, 100).map { fan.adjacentLevel(it, 1) })
+        assertEquals(listOf(66, 33, 0, 0), listOf(100, 66, 33, 0).map { fan.adjacentLevel(it, -1) })
         assertFalse(devices[2].available)
         assertEquals(HaEntity("scene.movie_night", "movie night", "Other", HaKind.SCENE), devices[3])
         val updated = client.load().single()

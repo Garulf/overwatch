@@ -401,8 +401,8 @@ private fun LevelEditor(edit: Adjustment, onDone: () -> Unit) {
                 when (event.key) {
                     Key.DirectionLeft, Key.DirectionRight -> {
                         if (event.type == KeyEventType.KeyDown) {
-                            val delta = if (event.key == Key.DirectionLeft) -device.step else device.step
-                            edit.value = (edit.value + delta).coerceIn(0, 100)
+                            val direction = if (event.key == Key.DirectionLeft) -1 else 1
+                            edit.value = device.adjacentLevel(edit.value, direction)
                         }
                         true
                     }

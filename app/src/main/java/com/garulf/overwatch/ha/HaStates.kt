@@ -37,7 +37,9 @@ internal fun JsonObject.asEntity(rooms: HaRegistry): HaEntity? {
     val on = state == "on" || state == "open"
     val features = attributes.text("supported_features")?.toIntOrNull() ?: 0
     fun number(key: String) = attributes.text(key)?.toDoubleOrNull()?.takeIf { it.isFinite() }
-    val step = if (kind == HaKind.FAN) number("percentage_step")?.roundToInt()?.coerceIn(1, 100) else null
+    val fanSpeeds = if (kind == HaKind.FAN) {
+        number("percentage_step")?.takeIf { it in 1.0..100.0 }?.let { (100 / it).roundToInt() }
+    } else null
     val level = when {
         !available -> null
         kind == HaKind.LIGHT -> {
@@ -59,7 +61,7 @@ internal fun JsonObject.asEntity(rooms: HaRegistry): HaEntity? {
     val name = attributes.text("friendly_name")?.trim()?.ifBlank { null }
         ?: id.substringAfter('.').replace('_', ' ')
     val room = rooms.areas[id]?.trim()?.ifBlank { null } ?: "Other"
-    return HaEntity(id, name, room, kind, on, available, level?.coerceIn(0, 100), step ?: 5)
+    return HaEntity(id, name, room, kind, on, available, level?.coerceIn(0, 100), fanSpeeds)
 }
 
 internal fun HaEntity.command(target: Int?): Pair<String, JsonObject> {

@@ -1,5 +1,7 @@
 package com.garulf.overwatch.ha
 
+import kotlin.math.roundToInt
+
 internal enum class HaKind { LIGHT, SWITCH, FAN, COVER, SCENE }
 
 internal data class HaEntity(
@@ -10,8 +12,14 @@ internal data class HaEntity(
     val on: Boolean = false,
     val available: Boolean = true,
     val level: Int? = null,
-    val step: Int = 5,
-)
+    val fanSpeeds: Int? = null,
+) {
+    fun adjacentLevel(current: Int, direction: Int): Int {
+        val speeds = fanSpeeds ?: return (current + direction * 5).coerceIn(0, 100)
+        val position = (current * speeds / 100f).roundToInt()
+        return (position + direction).coerceIn(0, speeds) * 100 / speeds
+    }
+}
 
 internal interface HaClient {
     val address: String
