@@ -3,7 +3,7 @@ package com.garulf.overwatch.remote
 import android.content.SharedPreferences
 import android.view.KeyEvent
 import com.garulf.overwatch.apps.LaunchableApp
-import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +19,7 @@ internal const val PAUSED_MESSAGE = "Remote bindings paused. Turn them back on i
 internal class RemoteControls(
     private val preferences: SharedPreferences,
     internal val apps: StateFlow<List<LaunchableApp>?>,
-    private val active: StateFlow<ProfileId?> = MutableStateFlow(OWNER_PROFILE),
+    private val active: StateFlow<ProfileId?>,
     private val secondary: Boolean = false,
 ) : RemoteBindingStore {
     private var saved = load()
@@ -37,7 +37,7 @@ internal class RemoteControls(
         return try {
             (values[PROFILES_KEY] as? String)?.let { return Json.decodeFromString<RemotePreferences>(it) }
             val old = Json.decodeFromString<RemoteLayout>(values[LAYOUT_KEY] as? String ?: return defaults)
-            val id = if (secondary) MANAGED else OWNER_PROFILE.value
+            val id = if (secondary) MANAGED else OWNER_SEED.id.value
             defaults.copy(models = mapOf(id to old.model)).withEnabled(id, old.enabled).withLayer(id, old.bindings)
         } catch (_: IllegalArgumentException) {
             defaults

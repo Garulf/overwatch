@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_UP
 import androidx.test.core.app.ApplicationProvider
+import com.garulf.overwatch.profile.OWNER_SEED
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,7 +23,7 @@ import org.robolectric.annotation.Config
 class RemoteControlsTest {
     private val preferences = ApplicationProvider.getApplicationContext<Application>()
         .getSharedPreferences("remote", Context.MODE_PRIVATE)
-    private fun load() = RemoteControls(preferences, MutableStateFlow(null))
+    private fun load() = RemoteControls(preferences, MutableStateFlow(null), MutableStateFlow(OWNER_SEED.id))
 
     private fun RemoteControls.save(layout: RemoteLayout) {
         setModel(editor.value, layout.model)

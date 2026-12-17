@@ -1,7 +1,7 @@
 package com.garulf.overwatch.remote
 
 import android.view.KeyEvent
-import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
 import kotlinx.serialization.Serializable
@@ -57,7 +57,7 @@ internal data class ManagedRemote(
     val personal: List<Binding>,
 )
 
-private val ownerId = OWNER_PROFILE.value
+private val ownerId = OWNER_SEED.id.value
 internal const val MANAGED = "managed"
 
 private val Binding.slot: String
