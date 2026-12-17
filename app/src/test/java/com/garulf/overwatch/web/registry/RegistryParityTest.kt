@@ -38,6 +38,7 @@ class RegistryParityTest {
         "lowEffects" to "appearance.lowEffects",
         "appsOrder" to "apps.order",
         "plexServer" to "plex.account",
+        "builtInPlexPlayer" to "plex.builtInPlayer",
         "steamIds" to "steam.id",
         "gameHost" to "moonlight.host",
         "youtubeChannels" to "youtube.channels",

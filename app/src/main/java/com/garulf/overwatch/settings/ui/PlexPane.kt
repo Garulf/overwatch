@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 
 internal const val PLEX_LINK_URL = "https://plex.tv/link"
+internal const val PLEX_PLAYER_LABEL = "Use built-in Plex player"
+internal const val PLEX_PLAYER_DESCRIPTION = "Play movies and episodes in Overwatch. Turn off to open the Plex app."
 
 data class PlexActions(
     val state: StateFlow<SignInState>,
@@ -37,6 +39,7 @@ data class PlexActions(
     val cancel: () -> Unit,
     val choose: (String) -> Unit,
     val signOut: () -> Unit,
+    val setBuiltInPlayer: (Boolean) -> Unit = {},
 ) {
     companion object {
         val Unavailable = PlexActions(
@@ -61,7 +64,7 @@ internal fun plexSubtitle(status: PlexStatus, serverName: String?): String = whe
 }
 
 @Composable
-internal fun PlexIntegration(actions: PlexActions) {
+internal fun PlexIntegration(actions: PlexActions, builtInPlayer: Boolean = false) {
     val status by actions.status.collectAsState()
     val serverName by actions.serverName.collectAsState(null)
     val state by actions.state.collectAsState()
@@ -116,6 +119,12 @@ internal fun PlexIntegration(actions: PlexActions) {
         },
     )
     if (panelOpen) SignInPanel(state, actions, onCancel = closePanel)
+    ToggleRow(
+        title = PLEX_PLAYER_LABEL,
+        subtitle = PLEX_PLAYER_DESCRIPTION,
+        on = builtInPlayer,
+        onToggle = actions.setBuiltInPlayer,
+    )
     if (status != PlexStatus.SignedOut) SettingRow(title = "Sign out", onClick = { confirmingSignOut = true })
     if (confirmingSignOut) {
         SignOutConfirm(

@@ -74,7 +74,10 @@ class IntegrationEntriesTest {
         unhide = {},
         launchSettings = {},
         openMenu = {},
-        plex = PlexActions(plexState, plexStatus, flowOf("Den"), {}, {}, { chosen = it }, {}),
+        plex = PlexActions(
+            plexState, plexStatus, flowOf("Den"), {}, {}, { chosen = it }, {},
+            setBuiltInPlayer = { settings.value = settings.value.copy(builtInPlexPlayer = it) },
+        ),
         steam = SteamActions(
             status = MutableStateFlow(SteamStatus.Ready),
             keySet = steamKeySet,
@@ -152,6 +155,18 @@ class IntegrationEntriesTest {
         assertEquals("AB12", state.getValue("code").jsonPrimitive.content)
         assertEquals("https://plex.tv/link", state.getValue("link").jsonPrimitive.content)
         assertEquals(1234L, state.getValue("expiresAt").jsonPrimitive.content.toLong())
+    }
+
+    @Test
+    fun plexPlayerUsesOwnerGatedDeviceToggle() = runBlocking {
+        val player = entry("plex.builtInPlayer")
+        assertEquals(Gate.OWNER, player.gate)
+        assertEquals(Scope.DEVICE, player.scope)
+        assertEquals(JsonPrimitive(false), player.read(context()).first())
+        val write = requireNotNull(player.write)
+        assertTrue(write(context(), JsonPrimitive("true")) is WriteResult.Invalid)
+        assertEquals(WriteResult.Ok, write(context(), JsonPrimitive(true)))
+        assertEquals(JsonPrimitive(true), player.read(context()).first())
     }
 
     @Test

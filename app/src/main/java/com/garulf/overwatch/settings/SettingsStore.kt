@@ -48,6 +48,7 @@ object SettingsKeys {
     val APPS_ORDER = stringPreferencesKey("apps_order")
 
     val PLEX_SERVER_JSON = stringPreferencesKey("plex_server_json")
+    val BUILT_IN_PLEX_PLAYER = booleanPreferencesKey("built_in_plex_player")
 
     val STEAM_IDS_JSON = stringPreferencesKey("steam_ids_json")
     val GAME_HOST_JSON = stringPreferencesKey("game_host_json")
@@ -64,7 +65,7 @@ object SettingsKeys {
     val MUTED_NOTICE_FAMILIES = stringPreferencesKey("muted_notice_families")
 
     val all: List<Preferences.Key<*>> = listOf(
-        LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, STEAM_IDS_JSON, GAME_HOST_JSON,
+        LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, BUILT_IN_PLEX_PLAYER, STEAM_IDS_JSON, GAME_HOST_JSON,
         YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
         SHOW_TOASTS, MUTED_NOTICE_FAMILIES, STATUS_BAR, UI_SCALE, SCREEN_SIZE, AUTO_UI_SCALE, AUTO_SCREEN_SIZE,
     )
@@ -121,6 +122,7 @@ class SettingsStore(
             ),
             appsOrder = prefs[SettingsKeys.APPS_ORDER]?.let(::decodeAppOrder) ?: AppOrder.A_TO_Z,
             plexServer = prefs[SettingsKeys.PLEX_SERVER_JSON]?.let(::decodePlexServer),
+            builtInPlexPlayer = prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] ?: false,
             steamIds = prefs[SettingsKeys.STEAM_IDS_JSON]?.let(::decodeSteamIds).orEmpty(),
             gameHost = prefs[SettingsKeys.GAME_HOST_JSON]?.let(::decodeGameHost),
             youtubeChannels = prefs[SettingsKeys.YOUTUBE_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty(),
@@ -246,6 +248,10 @@ class SettingsStore(
         dataStore.edit { it[SettingsKeys.APPS_ORDER] = order.name }
     }
 
+    suspend fun setBuiltInPlexPlayer(enabled: Boolean) {
+        dataStore.edit { it[SettingsKeys.BUILT_IN_PLEX_PLAYER] = enabled }
+    }
+
     suspend fun setPlexServer(config: PlexServerConfig?) {
         dataStore.edit { it.writePlexServer(config) }
     }
@@ -324,6 +330,7 @@ class SettingsStore(
         autoUiScale: Boolean? = null,
         autoScreenSize: Boolean? = null,
         statusBar: StatusSettings? = null,
+        builtInPlexPlayer: Boolean? = null,
     ) {
         dataStore.edit { prefs ->
             if (location == null) {
@@ -341,6 +348,7 @@ class SettingsStore(
             if (autoScreenSize != null) prefs[SettingsKeys.AUTO_SCREEN_SIZE] = autoScreenSize
             prefs[SettingsKeys.APPS_ORDER] = appsOrder.name
             prefs.writePlexServer(plexServer)
+            if (builtInPlexPlayer != null) prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = builtInPlexPlayer
             prefs.writeSteamIds(steamIds)
             prefs.writeGameHost(gameHost)
             prefs.writeYouTubeChannels(youtubeChannels)

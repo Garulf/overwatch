@@ -63,6 +63,7 @@ data class LauncherSettings(
     val noticeFamilies: Set<NoticeFamily> = NoticeFamily.entries.toSet(),
     val statusBar: StatusSettings = StatusSettings(),
     val display: DisplaySettings = DisplaySettings(),
+    val builtInPlexPlayer: Boolean = false,
 )
 
 fun GeoLocation.displayLabel(): String =

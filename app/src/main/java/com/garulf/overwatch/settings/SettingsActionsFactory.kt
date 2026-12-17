@@ -57,15 +57,16 @@ fun AppContainer.settingsActions(
     scope: CoroutineScope = appScope,
 ): SettingsActions {
     val container = this
-    fun saveYouTubePreference(change: suspend () -> Unit) {
+    fun saveIntegrationPreference(service: String, change: suspend () -> Unit) {
         scope.launch {
             try {
                 change()
             } catch (_: java.io.IOException) {
-                hooks.showMessage("Couldn't save the YouTube setting on this TV.")
+                hooks.showMessage("Couldn't save the $service setting on this TV.")
             }
         }
     }
+    fun saveYouTubePreference(change: suspend () -> Unit) = saveIntegrationPreference("YouTube", change)
     val share = ShareActions(
         lanIp = { hooks.lanIp() },
         exportText = container.backupManager::exportText,
@@ -109,6 +110,7 @@ fun AppContainer.settingsActions(
             cancel = container.plexSignIn::cancel,
             choose = container.plexSignIn::choose,
             signOut = container::signOutOfPlex,
+            setBuiltInPlayer = { on -> saveIntegrationPreference("Plex") { container.settingsStore.setBuiltInPlexPlayer(on) } },
         ),
         steam = SteamActions(
             status = container.steamRepository.status(profile),
