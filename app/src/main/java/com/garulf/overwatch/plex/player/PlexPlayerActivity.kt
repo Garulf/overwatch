@@ -70,7 +70,7 @@ class PlexPlayerActivity : ComponentActivity() {
             finish()
             return
         }
-        window.insetsController?.hide(WindowInsets.Type.systemBars())
+        window.decorView.windowInsetsController?.hide(WindowInsets.Type.systemBars())
         key = ratingKey
         fromStart = intent.getBooleanExtra(FROM_START, false)
         lifecycleScope.launch {
