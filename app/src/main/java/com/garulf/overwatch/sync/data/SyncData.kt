@@ -8,6 +8,7 @@ import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.profile.isPinHash
+import com.garulf.overwatch.remote.RemoteBindingStore
 import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SettingsStore
 import com.garulf.overwatch.settings.SyncSecrets
@@ -45,6 +46,7 @@ internal class SyncData(
     private val plex: PlexTvApi? = null,
     private val google: GoogleAuthApi? = null,
     private val youtube: YouTubeDataApi? = null,
+    private val remotes: RemoteBindingStore? = null,
 ) {
     constructor(
         settings: SettingsStore,
@@ -55,7 +57,8 @@ internal class SyncData(
         plex: PlexTvApi? = null,
         google: GoogleAuthApi? = null,
         youtube: YouTubeDataApi? = null,
-    ) : this(settings, secrets, appPrefs, defaults, file::read, file::write, plex, google, youtube)
+        remotes: RemoteBindingStore? = null,
+    ) : this(settings, secrets, appPrefs, defaults, file::read, file::write, plex, google, youtube, remotes)
 
     private val serial = Mutex()
 
@@ -111,6 +114,7 @@ internal class SyncData(
             clean,
             appPrefs.all(),
             defaults.all(),
+            remotes?.snapshot(),
         )
     }
 
@@ -218,6 +222,9 @@ internal class SyncData(
         if (disconnectPlex) settings.applySync(before.settings, before.settings.copy(plexServer = null))
         secrets.applySync(before.secrets, patch.secrets)
         settings.applySync(if (disconnectPlex) before.settings.copy(plexServer = null) else before.settings, updated)
+        if (before.remotes != null && before.remotes != patch.remotes) {
+            remotes?.applySync(before.remotes, patch.remotes)
+        }
         for ((id, prefs) in patch.apps) {
             val expected = before.apps.filter { it.profileId == id }
             if (appPrefs.all().filter { it.profileId == id } == expected) appPrefs.replaceProfile(id, prefs)

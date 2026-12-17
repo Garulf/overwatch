@@ -27,6 +27,7 @@ class RoomProfileEraser(
     private val revokeYouTube: (String) -> Unit,
     private val forgetArtwork: suspend (ProfileId) -> Unit,
     private val forgetGameLists: suspend (ProfileId) -> Unit,
+    private val forgetRemoteButtons: (ProfileId) -> Unit,
     private val forgetYouTubeActivity: suspend (ProfileId) -> Unit,
 ) : ProfileEraser {
     override suspend fun erase(id: ProfileId) {
@@ -41,6 +42,7 @@ class RoomProfileEraser(
         settings.forgetProfile(id)
         forgetArtwork(id)
         forgetGameLists(id)
+        forgetRemoteButtons(id)
         forgetYouTubeActivity(id)
         secrets.updatePlexProfileTokens { it - id.value }
         val youtubeToken = secrets.youtubeAccounts.first()[id.value]?.refreshToken

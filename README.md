@@ -111,15 +111,19 @@ adb shell cmd role add-role-holder android.app.role.HOME com.spocky.projengmenu
 
 ## Remote buttons
 
-Open **Settings > Device > Remote buttons** and choose **onn. Google TV**, **Chromecast with Google TV** or **Google TV Streamer**. The diagram highlights each button as you move through the list. The onn. layout includes buttons from several versions of the remote.
+From the owner profile, open **Settings > Device > Remote buttons** to set defaults for everyone. Choose **onn. Google TV**, **Chromecast with Google TV** or **Google TV Streamer**. The diagram highlights each button as you move through the list. The onn. layout includes buttons from several versions of the remote.
 
 1. Select **Use across apps** and enable **Overwatch Home button** in Android Accessibility. Without it, bindings work only for keys the launcher receives directly.
 2. Select a button, then press and release it on the remote. Choose **Add another button** for a key missing from the list.
-3. Pick an app, an Overwatch screen, a navigation or media control, or **Do nothing**. Changes take effect immediately. Each Android user has their own bindings on this TV. Switching diagrams leaves other remotes working.
+3. Pick an app, an Overwatch screen, a navigation or media control, or **Do nothing**. Changes take effect immediately. Switching diagrams leaves other remotes working.
+
+Turn on **Allow personal bindings** to let other profiles change individual buttons in the same menu. Each person keeps the owner's defaults for buttons they haven't changed. Select **Use owner default** on one button or **Reset personal bindings** for the selected model. Turning permission off puts everyone back on the owner's defaults and keeps their changes for later.
+
+On [paired TVs](#pair-two-tvs), **Launcher settings and integrations** syncs the owner's bindings and permission switch. Personal bindings follow linked profiles, including those with separate app sign-ins. If the second remote sends different codes, select the button and choose **Learn again** on that TV.
 
 Android can reserve keys, and some remotes send power, input or volume straight to the TV over infrared. Overwatch can only learn buttons Android reports. If Android cannot send a navigation action to other apps, the editor marks it **Overwatch only** and leaves the original button alone outside the launcher.
 
-**Hold Back for three seconds and release** to pause all bindings, even if you changed Back. Use **Custom bindings** to turn them on again. Overwatch keeps the original controls in its settings and PIN prompts. Select **Restore default** on a button or **Reset this remote** to clear the selected layout.
+**Hold Back for three seconds and release** to pause bindings for your profile on this TV, even if you changed Back. Turn **Custom bindings** back on, or select **Resume remote buttons** under **Settings > Device** if the owner manages your buttons. Settings and PIN prompts always use the original controls. The owner can select **Restore default** on one button or **Reset this remote** to clear the shared defaults for the selected model.
 
 ## Hold Home for quick settings
 

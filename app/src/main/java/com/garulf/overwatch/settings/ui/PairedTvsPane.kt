@@ -256,7 +256,11 @@ internal fun MatchPeople(
         )
     }
     if (setup?.settings != false) {
-        ToggleRow("Launcher settings and integrations", "Includes supported Overwatch credentials", settings) { settings = it }
+        ToggleRow(
+            "Launcher settings and integrations",
+            "Includes remote defaults, permission for personal bindings and supported sign-ins.",
+            settings,
+        ) { settings = it }
     }
     if (profiles.isNotEmpty()) {
         ToggleRow("Share playback", "Show Resume here for linked profiles", playback) { playback = it }
@@ -287,7 +291,7 @@ internal fun MatchPeople(
         SettingRow(
             if (quick) "Start sync" else "Send for approval",
             if (plan.links.isEmpty()) "Share launcher settings and supported sign-ins."
-            else "Linked profiles share PINs, app preferences and supported account sign-ins.",
+            else "Linked profiles share PINs, app preferences, personal bindings and supported sign-ins.",
         ) { confirming = true }
         if (confirming) ConfirmDialog(
             "Share with ${peer.name}?",

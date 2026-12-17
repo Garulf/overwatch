@@ -19,6 +19,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.remote.Binding
 import com.garulf.overwatch.remote.RemoteAction
 import com.garulf.overwatch.remote.RemoteButton
@@ -31,7 +33,9 @@ import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,6 +50,8 @@ class RemoteButtonsTest {
 
     private val player = LaunchableApp("org.example.player", "PlayerActivity", "Test player", true)
     private val netflix = RemoteKey("onn", KeyEvent.KEYCODE_VIDEO_APP_1, 590)
+    private val active = MutableStateFlow<ProfileId?>(OWNER_PROFILE)
+    private val other = ProfileId("p00000002")
     private lateinit var controls: RemoteControls
 
     private fun row(label: String) = compose.onNode(hasText(label) and hasClickAction())
@@ -57,8 +63,9 @@ class RemoteButtonsTest {
         controls = RemoteControls(
             compose.activity.getSharedPreferences("remote", Context.MODE_PRIVATE),
             MutableStateFlow(listOf(player)),
+            active = active,
         )
-        controls.save(layout)
+        layout.bindings.forEach { controls.assign(controls.editor.value, null, it) }
         compose.setContent {
             OverwatchTheme {
                 LauncherDisplay(DisplaySettings()) {
@@ -70,6 +77,63 @@ class RemoteButtonsTest {
         }
         row("Remote buttons").performClick()
         row("Remote model").assertIsFocused()
+    }
+
+    private fun switchTo(profile: ProfileId) {
+        compose.runOnIdle {
+            active.value = profile
+            controls.refresh()
+        }
+        row("Remote model").assertDoesNotExist()
+    }
+
+    @Test
+    fun personalChangesCanBeRestoredToTheOwnersBinding() {
+        val shared = Binding(RemoteModel.ONN, RemoteButton.NETFLIX, netflix, RemoteAction.QUICK)
+        openEditor(RemoteLayout().assign(shared))
+        assertFalse(controls.editor.value.allowOverrides)
+        row("Allow personal bindings").performClick()
+        switchTo(other)
+        row("Remote buttons").performClick()
+        row("Allow personal bindings").assertDoesNotExist()
+        row("Reset personal bindings").assertDoesNotExist()
+        compose.onNode(hasText("Netflix") and hasText("Owner default")).performScrollTo().performClick()
+        row("Use owner default").assertDoesNotExist()
+        row("Restore default").assertDoesNotExist()
+        row("Do nothing").performScrollTo().performClick()
+        compose.onNode(hasText("Netflix") and hasText("Personal")).assertIsFocused()
+        assertEquals(RemoteAction.NONE, controls.layout.resolve(netflix)?.action)
+        row("Netflix").performClick()
+        row("Use owner default").performScrollTo().performClick()
+        compose.onNode(hasText("Netflix") and hasText("Owner default")).assertIsFocused()
+        assertEquals(shared, controls.layout.resolve(netflix))
+        row("Reset personal bindings").assertDoesNotExist()
+    }
+
+    @Test
+    fun switchingProfilesOrRevokingPermissionEndsCapture() {
+        openEditor()
+        row("Netflix").performScrollTo().performClick()
+        compose.onNodeWithText("Press Netflix on your remote").assertExists()
+        switchTo(other)
+        assertNull(controls.listening)
+        row("Remote buttons").assertDoesNotExist()
+        switchTo(OWNER_PROFILE)
+        row("Remote buttons").performClick()
+        row("Allow personal bindings").performClick()
+        compose.waitForIdle()
+        assertTrue(controls.editor.value.allowOverrides)
+        switchTo(other)
+        row("Remote buttons").performClick()
+        row("Netflix").performScrollTo().performClick()
+        compose.onNodeWithText("Press Netflix on your remote").assertExists()
+        compose.runOnIdle {
+            val before = controls.snapshot()
+            controls.applySync(before, before.copy(allowOverrides = false))
+        }
+        row("Remote buttons").assertDoesNotExist()
+        compose.onNodeWithText("Press Netflix on your remote").assertDoesNotExist()
+        assertNull(controls.listening)
     }
 
     @Test
@@ -94,7 +158,7 @@ class RemoteButtonsTest {
         row("Input").assertDoesNotExist()
         row("Star").performScrollTo().requestFocus()
         compose.onNodeWithContentDescription("Google TV Streamer, Star").assertExists()
-        assertEquals(RemoteModel.STREAMER, controls.layout.value.model)
+        assertEquals(RemoteModel.STREAMER, controls.layout.model)
     }
 
     @Test
@@ -111,13 +175,13 @@ class RemoteButtonsTest {
         assertNull(controls.listening)
         assertEquals(
             Binding(RemoteModel.ONN, RemoteButton.NETFLIX, netflix, RemoteAction.OPEN_APP, player.packageName),
-            controls.layout.value.resolve(netflix),
+            controls.layout.resolve(netflix),
         )
 
         row("Netflix").performClick()
         row("Restore default").performScrollTo().performClick()
         compose.onNode(hasText("Netflix") and hasText("Default")).assertIsFocused()
-        assertNull(controls.layout.value.resolve(netflix))
+        assertNull(controls.layout.resolve(netflix))
     }
 
     @Test
@@ -129,12 +193,12 @@ class RemoteButtonsTest {
         row("Reset this remote").performScrollTo().performClick()
         row("Cancel").performClick()
         row("Reset this remote").assertIsFocused()
-        assertEquals(initial, controls.layout.value)
+        assertEquals(initial, controls.layout)
         row("Reset this remote").performClick()
         row("Reset").performClick()
         row("Remote model").assertIsFocused()
         row("Reset this remote").assertDoesNotExist()
-        assertEquals(listOf(other), controls.layout.value.bindings)
+        assertEquals(listOf(other), controls.layout.bindings)
     }
 
     @Test

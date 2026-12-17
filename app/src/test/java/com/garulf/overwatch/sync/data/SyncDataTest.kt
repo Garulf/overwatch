@@ -1,5 +1,6 @@
 package com.garulf.overwatch.sync.data
 
+import android.view.KeyEvent
 import androidx.datastore.preferences.core.edit
 import com.garulf.overwatch.backup.FakeAppPrefStore
 import com.garulf.overwatch.backup.FakePlayDefaultStore
@@ -21,6 +22,13 @@ import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PlexUserLink
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.remote.Binding
+import com.garulf.overwatch.remote.RemoteAction
+import com.garulf.overwatch.remote.RemoteBindingStore
+import com.garulf.overwatch.remote.RemoteBindings
+import com.garulf.overwatch.remote.RemoteButton
+import com.garulf.overwatch.remote.RemoteKey
+import com.garulf.overwatch.remote.RemoteModel
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.PlexSecrets
 import com.garulf.overwatch.settings.SettingsKeys
@@ -39,6 +47,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,18 +60,30 @@ class SyncDataTest {
     private val pin = "pbkdf2-sha256\$10000\$AQIDBAUGBwgJCgsMDQ4PEA\$s+XxWKzEMmVhQgG/QA8ewfWpR5xshANaHnOTCi8IigY"
     private val baby = ProfileId("p12345678")
     private val other = ProfileId("pfedcba98")
+    private val home = Binding(
+        RemoteModel.ONN, RemoteButton.HOME, RemoteKey("", KeyEvent.KEYCODE_HOME, 102), RemoteAction.MENU,
+    )
 
-    private inner class Tv(val name: String) {
+    private inner class Tv(val name: String) : RemoteBindingStore {
         val prefs = dataStore(folder.root, "$name-settings")
         val settings = settingsStore(prefs)
         val secrets = secretStore(dataStore(folder.root, "$name-secrets"))
         val apps = FakeAppPrefStore()
         val defaults = FakePlayDefaultStore()
+        var remotes = RemoteBindings()
         var journal: String? = null
         var sync = newSync()
 
+        override fun snapshot() = remotes
+
+        override fun applySync(before: RemoteBindings, after: RemoteBindings) {
+            assertEquals(remotes, before)
+            remotes = after
+        }
+
         fun newSync() = SyncData(
             settings, secrets, apps, defaults, { journal }, { journal = it }, FakePlex, FakeGoogle,
+            remotes = this,
         )
 
         suspend fun send(peer: Tv) = sync.export(peer.name, setOf(owner), true)
@@ -85,6 +106,72 @@ class SyncDataTest {
     private suspend fun pair(a: Tv, b: Tv) {
         assertTrue(b.receive(a, a.send(b), SyncPreference.REMOTE).isEmpty())
         assertTrue(a.receive(b, b.send(a)).isEmpty())
+    }
+
+    @Test
+    fun upgradesPreserveBindingsAndAllowIndependentEditsToPermissionAndButtons() = test { a, b ->
+        a.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000001"))
+        b.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000002"))
+        val existing = RemoteBindings(owner = listOf(home), allowOverrides = true)
+        a.remotes = existing
+        val populated = a.send(b)
+        val empty = b.send(a)
+        a.receive(b, empty)
+        b.receive(a, populated)
+        assertEquals(existing, a.remotes)
+        assertEquals(existing, b.remotes)
+
+        a.remotes = existing.copy(allowOverrides = false)
+        b.remotes = existing.copy(owner = emptyList())
+        val revoked = a.send(b)
+        val reset = b.send(a)
+        a.receive(b, reset)
+        b.receive(a, revoked)
+        b.sync = b.newSync()
+        b.receive(a, populated)
+        assertEquals(RemoteBindings(), a.remotes)
+        assertEquals(RemoteBindings(), b.remotes)
+    }
+
+    @Test
+    fun overridesFollowLinkedProfilesWithoutSharingOwnerSettingsOrUnmatchedBindings() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") + OWNER_SEED.copy(id = other, name = "B") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "A") }
+        val custom = listOf(home.copy(action = RemoteAction.SEARCH))
+        a.remotes = RemoteBindings(
+            owner = listOf(home), allowOverrides = true,
+            overrides = mapOf(baby.value to custom, other.value to listOf(home.copy(action = RemoteAction.POWER))),
+        )
+        val linked = mapOf(other.value to baby.value)
+        val packet = a.sync.export(b.name, setOf(baby.value), false, setOf(baby.value))
+        assertFalse(packet.contains(REMOTE_BUTTONS))
+        assertFalse(packet.contains(ALLOW_REMOTE_OVERRIDES))
+        assertFalse(packet.contains("POWER"))
+        b.sync.receive(a.name, packet, linked, false, SyncPreference.REMOTE, setOf(other.value))
+        assertEquals(RemoteBindings(overrides = mapOf(other.value to custom)), b.remotes)
+        val reply = b.sync.export(a.name, linked.keys, false, setOf(other.value))
+        a.sync.receive(b.name, reply, mapOf(baby.value to other.value), false, managedIds = setOf(baby.value))
+
+        a.remotes = a.remotes.copy(overrides = a.remotes.overrides - baby.value)
+        b.sync.receive(a.name, a.sync.export(b.name, setOf(baby.value), true), linked, false)
+        assertEquals(RemoteBindings(), b.remotes)
+        val personal = a.sync.export(b.name, setOf(owner), false, personalOnly = true)
+        for (key in listOf(REMOTE_BUTTONS, ALLOW_REMOTE_OVERRIDES, REMOTE_OVERRIDES)) {
+            assertFalse(personal.contains(key))
+        }
+    }
+
+    @Test
+    fun rejectsPrivateDeviceIdsAndInvalidAssignmentsFromPeers() {
+        for (key in listOf(REMOTE_BUTTONS, REMOTE_OVERRIDES)) {
+            assertThrows(IllegalArgumentException::class.java) {
+                verifyField(key, Json.encodeToString(listOf(home.copy(key = home.key.copy(descriptor = "local")))))
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                verifyField(key, Json.encodeToString(listOf(home.copy(action = RemoteAction.OPEN_APP))))
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) { verifyField(ALLOW_REMOTE_OVERRIDES, "yes") }
     }
 
     @Test

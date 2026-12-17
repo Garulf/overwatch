@@ -156,6 +156,7 @@ import com.garulf.overwatch.profile.ScreenWatch
 import com.garulf.overwatch.profile.shouldShowPicker
 import com.garulf.overwatch.profile.ui.PickerViewModel
 import com.garulf.overwatch.profile.RoomProfileEraser
+import com.garulf.overwatch.remote.RemoteControls
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamRefreshWorker
 import com.garulf.overwatch.steam.SteamRepository
@@ -307,10 +308,13 @@ class AppContainer(val context: Context) {
     )
     val launcherRequests = com.garulf.overwatch.quick.LauncherRequests()
     val homeKeyConnected = MutableStateFlow(false)
-    internal val remoteControls by lazy {
-        com.garulf.overwatch.remote.RemoteControls(
+    internal val remoteControls: RemoteControls by lazy {
+        RemoteControls(
             context.getSharedPreferences("remote_buttons", Context.MODE_PRIVATE), appRepository.apps,
-        )
+            profileSession.active, managedUsers.secondary,
+        ).also { controls ->
+            applicationScope.launch { profileSession.active.collect { controls.refresh() } }
+        }
     }
 
     val notificationCenter = NotificationCenter(database.ownEventDao(), applicationScope, System::currentTimeMillis)
@@ -386,7 +390,7 @@ class AppContainer(val context: Context) {
     internal val syncData: SyncData by lazy {
         SyncData(
             settingsStore, secretStore, database.appPrefDao(), playDefaults,
-            ProtectedFile(context, "sync-revisions"), plexTv, googleAuth, youtubeData,
+            ProtectedFile(context, "sync-revisions"), plexTv, googleAuth, youtubeData, remoteControls,
         )
     }
 
@@ -831,6 +835,7 @@ class AppContainer(val context: Context) {
             session = profileSession,
             forgetArtwork = artworkStore::forget,
             forgetGameLists = gameLists::forget,
+            forgetRemoteButtons = remoteControls::forget,
             forgetYouTubeActivity = { profile ->
                 youtubeHistory.remove(profile)
                 youtubeListings.setEnabled(profile, false)

@@ -1,6 +1,8 @@
 package com.garulf.overwatch.settings.ui
 
 import android.app.Application
+import android.content.Context
+import android.view.KeyEvent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasText
@@ -21,9 +23,16 @@ import com.garulf.overwatch.profile.PinCheck
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
+import com.garulf.overwatch.remote.Binding
+import com.garulf.overwatch.remote.RemoteAction
+import com.garulf.overwatch.remote.RemoteButton
+import com.garulf.overwatch.remote.RemoteControls
+import com.garulf.overwatch.remote.RemoteKey
+import com.garulf.overwatch.remote.RemoteModel
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -63,7 +72,7 @@ class OwnerGateTest {
         digits.forEach { compose.onNodeWithTag("pin:$it").performClick() }
     }
 
-    private fun renderSettings(profiles: List<Profile>, active: Profile) {
+    private fun renderSettings(profiles: List<Profile>, active: Profile, controls: RemoteControls? = null) {
         val actions = SettingsActions(
             setUnit = {}, setLocation = {}, setLowEffects = {}, searchPlaces = { emptyList() },
             unhide = {}, launchSettings = {}, openMenu = {},
@@ -71,13 +80,15 @@ class OwnerGateTest {
         )
         compose.setContent {
             OverwatchTheme {
-                SettingsScreen(
-                    settings = LauncherSettings(null, TemperatureUnit.CELSIUS, false),
-                    hiddenApps = emptyList(),
-                    imageLoader = ImageLoader.Builder(compose.activity).build(),
-                    actions = actions,
-                    initialCategory = SettingsCategory.DEVICE,
-                )
+                CompositionLocalProvider(LocalRemoteControls provides controls) {
+                    SettingsScreen(
+                        settings = LauncherSettings(null, TemperatureUnit.CELSIUS, false),
+                        hiddenApps = emptyList(),
+                        imageLoader = ImageLoader.Builder(compose.activity).build(),
+                        actions = actions,
+                        initialCategory = SettingsCategory.DEVICE,
+                    )
+                }
             }
         }
         compose.waitForIdle()
@@ -140,6 +151,43 @@ class OwnerGateTest {
         compose.onNodeWithText("Wi-Fi").assertDoesNotExist()
         compose.onNodeWithText("Hold Home for quick settings").assertDoesNotExist()
         compose.onNodeWithText("Test Kid \u00B7 some settings need the owner's PIN").assertExists()
+    }
+
+    private fun remoteForKid(allow: Boolean): RemoteControls {
+        val active = MutableStateFlow<ProfileId?>(OWNER_SEED.id)
+        val controls = RemoteControls(
+            compose.activity.getSharedPreferences("remote", Context.MODE_PRIVATE), MutableStateFlow(null), active = active,
+        )
+        val guide = RemoteKey("onn", KeyEvent.KEYCODE_GUIDE, 362)
+        controls.assign(controls.editor.value, null, Binding(RemoteModel.ONN, RemoteButton.GUIDE, guide, RemoteAction.QUICK))
+        if (allow) controls.setAllowOverrides(controls.editor.value, true)
+        active.value = kid.id
+        controls.refresh()
+        return controls
+    }
+
+    @Test
+    fun personalBindingsDoNotUnlockDeviceOrAccessibilitySettings() {
+        renderSettings(listOf(OWNER_SEED.copy(pinHash = hash), kid), kid, remoteForKid(allow = true))
+        compose.onNodeWithText("Ask the owner to unlock").assertExists()
+        compose.onNodeWithText("Wi-Fi").assertDoesNotExist()
+        compose.onNodeWithText("Remote buttons").performClick()
+        compose.onNodeWithText("Remote model").assertExists()
+        compose.onNodeWithText("Allow personal bindings").assertDoesNotExist()
+        compose.onNodeWithText("Use across apps").assertDoesNotExist()
+    }
+
+    @Test
+    fun lockedProfileCanResumePausedButtonsWithoutEditingThem() {
+        val controls = remoteForKid(allow = false)
+        val back = KeyEvent(0L, 3_000L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0)
+        assertTrue(controls.pauseOnBack(back) {})
+        renderSettings(listOf(OWNER_SEED.copy(pinHash = hash), kid), kid, controls)
+        compose.onNodeWithText("Resume remote buttons").performClick()
+        compose.onNodeWithText("Resume remote buttons").assertDoesNotExist()
+        compose.onNodeWithText("Remote buttons").assertDoesNotExist()
+        compose.onNodeWithText("Ask the owner to unlock").assertExists()
+        assertTrue(controls.layout.enabled)
     }
 
     @Test

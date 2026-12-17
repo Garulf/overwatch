@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_UP
 import androidx.test.core.app.ApplicationProvider
+import com.garulf.overwatch.profile.OWNER_SEED
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,7 +23,13 @@ import org.robolectric.annotation.Config
 class RemoteControlsTest {
     private val preferences = ApplicationProvider.getApplicationContext<Application>()
         .getSharedPreferences("remote", Context.MODE_PRIVATE)
-    private fun load() = RemoteControls(preferences, MutableStateFlow(null))
+    private fun load() = RemoteControls(preferences, MutableStateFlow(null), MutableStateFlow(OWNER_SEED.id))
+
+    private fun RemoteControls.save(layout: RemoteLayout) {
+        setModel(editor.value, layout.model)
+        setEnabled(editor.value, layout.enabled)
+        layout.bindings.forEach { assign(editor.value, null, it) }
+    }
 
     private val controls = load()
     private val guide = RemoteKey("onn", KeyEvent.KEYCODE_GUIDE, 358)
@@ -55,15 +62,15 @@ class RemoteControlsTest {
 
     @Test fun corruptLayoutFallsBackToDefaultsAndCanBeReplaced() {
         preferences.edit().putBoolean("layout", true).apply()
-        assertEquals(RemoteLayout(), load().layout.value)
+        assertEquals(RemoteLayout(), load().layout)
         preferences.edit().putString("layout", "{").apply()
         val restored = load()
-        assertEquals(RemoteLayout(), restored.layout.value)
+        assertEquals(RemoteLayout(), restored.layout)
         val next = RemoteLayout(model = RemoteModel.STREAMER)
             .assign(shortcut.copy(action = RemoteAction.OPEN_APP, packageName = "org.example.player"))
         restored.save(next)
-        assertEquals(next, restored.layout.value)
-        assertEquals(next, load().layout.value)
+        assertEquals(next, restored.layout)
+        assertEquals(next, load().layout)
     }
 
     @Test fun onlyTheMatchingReleaseRunsTheActionChosenOnFirstDown() {
@@ -144,7 +151,7 @@ class RemoteControlsTest {
         assertTrue(dispatch(back, ACTION_UP, elapsed = 3_000))
         assertEquals(1, pauses)
         assertEquals(listOf(remapped), actions)
-        assertEquals(layout.copy(enabled = false), load().layout.value)
+        assertEquals(layout.copy(enabled = false), load().layout)
         assertFalse(dispatch(back, ACTION_DOWN))
     }
 
@@ -157,7 +164,7 @@ class RemoteControlsTest {
         assertEquals(0, pauses)
         launcher.watchBack(KeyEvent(100, 3100, ACTION_UP, back.code, 0))
         assertEquals(1, pauses)
-        assertFalse(controls.layout.value.enabled)
+        assertFalse(controls.layout.enabled)
     }
 
     @Test fun otherAppsKeepTheOriginalKeyWhenAndroidCannotSendTheTarget() {

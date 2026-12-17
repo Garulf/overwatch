@@ -12,7 +12,11 @@ import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PlexUserLink
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.profile.isPinHash
+import com.garulf.overwatch.remote.Binding
+import com.garulf.overwatch.remote.RemoteBindings
+import com.garulf.overwatch.remote.validateBindings
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.SyncSecrets
@@ -42,6 +46,9 @@ internal const val HOST = "host"
 internal const val STEAM_ID = "steamId"
 internal const val CHANNELS = "channels"
 internal const val ORDER = "order"
+internal const val REMOTE_BUTTONS = "remoteButtons"
+internal const val ALLOW_REMOTE_OVERRIDES = "allowRemoteOverrides"
+internal const val REMOTE_OVERRIDES = "remoteOverrides"
 
 private val packageId = Regex("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)*")
 
@@ -63,6 +70,7 @@ internal class Projection(
     val secrets: SyncSecrets,
     val apps: List<AppPref>,
     val defaults: List<PlayDefaultEntity>,
+    val remotes: RemoteBindings?,
 ) {
     fun groups(
         ids: Set<String>,
@@ -81,6 +89,9 @@ internal class Projection(
                     put(ACCENT, person.accent.name)
                     put(AVATAR, person.avatar.name)
                     put(PIN, person.pinHash)
+                    if (!person.id.isOwner && remotes != null) {
+                        put(REMOTE_OVERRIDES, encodeBindings(remotes.overrides[id].orEmpty()))
+                    }
                 }
                 if (id in managedIds) return@buildMap
                 put(STEAM_ID, settings.steamIds[id])
@@ -111,6 +122,10 @@ internal class Projection(
             put(NAVIGATION, settings.navigationSounds.toString())
             put(TOASTS, settings.showToasts.toString())
             put(HOST, settings.gameHost?.address)
+            if (remotes != null) {
+                put(REMOTE_BUTTONS, encodeBindings(remotes.owner))
+                put(ALLOW_REMOTE_OVERRIDES, remotes.allowOverrides.toString())
+            }
             NoticeFamily.entries.forEach { put(NOTICE + it.name, (it in settings.noticeFamilies).toString()) }
         }
     }
@@ -136,6 +151,9 @@ internal class Projection(
         put(ORDER, Json.encodeToString(rows.filter { it.pinned && !it.hidden }.sortedBy { it.pinOrder }.map { it.packageName }))
     }
 }
+
+private fun encodeBindings(bindings: List<Binding>): String? =
+    bindings.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(it) }
 
 internal fun defaultField(item: String, machine: String?): String? = when {
     item.startsWith("plex:") -> machine?.let { DEFAULT + it + "/" + item }
@@ -171,12 +189,18 @@ internal fun verifyField(key: String, value: String?) {
         key == AVATAR -> AvatarArt.valueOf(requireNotNull(value))
         key == UNIT -> TemperatureUnit.valueOf(requireNotNull(value))
         key == APPS_ORDER -> AppOrder.valueOf(requireNotNull(value))
-        key == SOUNDS || key == NAVIGATION || key == TOASTS || key.startsWith(NOTICE) -> requireNotNull(value).toBooleanStrict()
+        key == SOUNDS || key == NAVIGATION || key == TOASTS || key == ALLOW_REMOTE_OVERRIDES ||
+            key.startsWith(NOTICE) -> requireNotNull(value).toBooleanStrict()
         key == ORDER -> require(Json.decodeFromString<List<String>>(requireNotNull(value)).all {
             it.length <= 255 && packageId.matches(it)
         })
         key == CHANNELS -> verifyChannels(Json.decodeFromString(requireNotNull(value)))
         value == null -> Unit
+        key == REMOTE_BUTTONS || key == REMOTE_OVERRIDES -> {
+            val bindings = Json.decodeFromString<List<Binding>>(value)
+            require(bindings.isNotEmpty() && bindings.all { it.key.descriptor.isEmpty() })
+            validateBindings(bindings)
+        }
         key == STEAM_ID -> require(parseSteamId(value) == value)
         key == STEAM -> require(parseSteamApiKey(value) != null)
         key == GRID -> require(token(value))

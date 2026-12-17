@@ -14,6 +14,8 @@ import com.garulf.overwatch.profile.AvatarArt
 import com.garulf.overwatch.profile.NameCheck
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.checkName
+import com.garulf.overwatch.remote.Binding
+import com.garulf.overwatch.remote.RemoteBindings
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.PlexSecrets
 import com.garulf.overwatch.settings.TemperatureUnit
@@ -33,6 +35,8 @@ internal class SyncApply(
     var settings = local.settings
         private set
     var secrets = local.secrets
+        private set
+    var remotes = local.remotes ?: RemoteBindings()
         private set
     val apps = mutableMapOf<String, List<AppPref>>()
     val defaults = mutableMapOf<String, List<PlayDefaultEntity>>()
@@ -82,6 +86,11 @@ internal class SyncApply(
         for (key in changed) {
             val value = fields.getValue(key).value
             when {
+                key == REMOTE_BUTTONS || key == REMOTE_OVERRIDES -> {
+                    val bindings = value?.let { Json.decodeFromString<List<Binding>>(it) }.orEmpty()
+                    remotes = if (group == SHARED) remotes.copy(owner = bindings) else remotes.withPersonal(group, bindings)
+                }
+                key == ALLOW_REMOTE_OVERRIDES -> remotes = remotes.copy(allowOverrides = value.toBoolean())
                 isGrant(key) -> {
                     val accepted = try {
                         value != null && installGrant(group, key, value)
