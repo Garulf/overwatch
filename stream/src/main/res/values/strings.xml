@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perf_overlay_streamdetails">%1$s at %2$.2f fps</string>
+    <string name="perf_overlay_decoder">Decoder: %1$s</string>
+    <string name="perf_overlay_incomingfps">Received: %1$.2f fps</string>
+    <string name="perf_overlay_renderingfps">Shown: %1$.2f fps</string>
+    <string name="perf_overlay_hostprocessinglatency">PC encode min/max/avg: %1$.1f/%2$.1f/%3$.1f ms</string>
+    <string name="perf_overlay_netdrops">Frames lost on the network: %1$.2f%%</string>
+    <string name="perf_overlay_netlatency">Network latency: %1$d ms (variance %2$d ms)</string>
+    <string name="perf_overlay_dectime">Decode time: %1$.2f ms</string>
+</resources>
