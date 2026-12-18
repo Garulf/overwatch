@@ -10,9 +10,10 @@ repos:
     hooks:
       - id: trailing-whitespace
         stages: [pre-commit]
+        exclude: ^stream/src/main/(jni|java/com/limelight)/
       - id: end-of-file-fixer
         stages: [pre-commit]
-        exclude: ^(app/schemas/|app/src/release/generated/baselineProfiles/)
+        exclude: ^(app/schemas/|app/src/release/generated/baselineProfiles/|stream/src/main/(jni|java/com/limelight)/)
       - id: check-added-large-files
         stages: [pre-commit]
         exclude: ^app/src/release/generated/baselineProfiles/

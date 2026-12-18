@@ -157,6 +157,7 @@ dependencies {
     implementation(libs.palette)
     implementation(libs.profileinstaller)
     implementation(libs.zxing.core)
+    implementation(project(":stream"))
     baselineProfile(project(":baselineprofile"))
 
     debugImplementation(libs.compose.ui.tooling)

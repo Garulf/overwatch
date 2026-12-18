@@ -1,0 +1,4 @@
+-keep class com.limelight.nvstream.jni.** { *; }
+-keep class com.limelight.nvstream.NvConnectionListener { *; }
+-keep class com.limelight.nvstream.av.** { *; }
+-dontwarn org.jcodec.**

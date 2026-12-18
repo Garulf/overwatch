@@ -303,3 +303,7 @@ gh workflow run release.yml --repo Garulf/overwatch -f version=0.23.0
 ### Signing key
 
 The `release` environment holds the original TV keystore in the `TV_SIGNING_KEYSTORE` secret. Keep an offline backup. The release script checks the APK against the pinned certificate fingerprint before publication. If Android reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, check the signing key before proceeding. Uninstalling Overwatch deletes settings, profiles and sign-ins.
+
+## License
+
+Overwatch is licensed under the [GNU General Public License v3.0](LICENSE). The `:stream` module includes code from [moonlight-android](https://github.com/moonlight-stream/moonlight-android) and [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c), which are also GPLv3, plus [ENet](https://github.com/cgutman/enet) (MIT) and [nanors](https://github.com/sleepybishop/nanors) (MIT). Copied files keep their upstream headers.
