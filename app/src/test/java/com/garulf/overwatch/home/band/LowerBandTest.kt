@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -94,6 +95,15 @@ class LowerBandTest {
         }
         assertEquals(tops.sorted(), tops)
         assertEquals(BAND_ROW_HEIGHT, row(BandRowKind.HOUSEHOLD).top - row(BandRowKind.WHATS_NEW).top)
+    }
+
+    @Test
+    fun rowsTallerThanTheScreenKeepTheirFullHeight() {
+        render()
+        BandRowKind.entries.forEach { kind ->
+            val bounds = compose.onNodeWithTag(bandRowTag(kind)).getUnclippedBoundsInRoot()
+            assertEquals(kind.name, BAND_ROW_HEIGHT, bounds.bottom - bounds.top)
+        }
     }
 
     @Test
