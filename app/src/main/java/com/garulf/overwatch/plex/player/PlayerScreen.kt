@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -298,7 +299,7 @@ private fun PlayerIconButton(icon: ImageVector, label: String, modifier: Modifie
             if (focused) {
                 Text(
                     label, color = Color.White, fontSize = 13.sp, maxLines = 1, softWrap = false,
-                    modifier = Modifier.wrapContentWidth(unbounded = true),
+                    modifier = Modifier.wrapContentWidth(unbounded = true).clearAndSetSemantics {},
                 )
             }
         }
