@@ -12,6 +12,8 @@ import com.garulf.overwatch.profile.PinCheck
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileChange
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.SettingsArea
+import com.garulf.overwatch.settings.SettingsLocks
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
@@ -35,6 +37,9 @@ data class ProfilesActions(
     val androidUsers: AndroidProfileActions? = null,
     val returnToPicker: (() -> Unit)? = null,
     val managedSecondary: Boolean = false,
+    val locks: Flow<SettingsLocks> = flowOf(SettingsLocks()),
+    val setAreaLocked: (SettingsArea, Boolean) -> Unit = { _, _ -> },
+    val setCanChangeSettings: (ProfileId, Boolean) -> Unit = { _, _ -> },
 ) {
     fun requiresPlexPin(user: PlexHomeUser) = user.requiresPin(managedSecondary)
 

@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.garulf.overwatch.AppContainer
 import com.garulf.overwatch.notify.Notice
+import com.garulf.overwatch.settings.SettingsAccess
+import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
@@ -27,7 +29,7 @@ class QuickAccessRoutes(
 fun QuickAccessHost(
     container: AppContainer,
     tab: QuickTab,
-    ownerLocked: Boolean,
+    access: SettingsAccess,
     deviceVolume: DeviceVolume,
     routes: QuickAccessRoutes,
     bottomInset: Dp = FOOTER_HEIGHT,
@@ -67,7 +69,8 @@ fun QuickAccessHost(
             remote = remote,
             devices = container.accessories.devices,
             uiSounds = uiSounds,
-            ownerLocked = ownerLocked,
+            ownerLocked = access.isLocked(SettingsArea.DEVICE),
+            appearanceLocked = access.isLocked(SettingsArea.APPEARANCE),
             availableLinks = links,
             statusBarHidden = paused.takeIf { status.enabled },
         ),

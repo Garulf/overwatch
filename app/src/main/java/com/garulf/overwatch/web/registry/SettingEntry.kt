@@ -9,7 +9,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
-enum class Gate { NONE, OWNER }
+enum class Gate { NONE, AREA, OWNER }
 
 enum class Scope { DEVICE, PERSON }
 

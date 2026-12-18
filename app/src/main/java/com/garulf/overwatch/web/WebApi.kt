@@ -4,6 +4,7 @@ import com.garulf.overwatch.http.LocalHttpServer.Response
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
+import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.web.pairing.PairedPhone
 import com.garulf.overwatch.web.registry.Kind
@@ -31,6 +32,7 @@ internal class StateView(
     val entries: List<SettingEntry>,
     val values: Map<String, JsonElement>,
     val readOnly: (SettingEntry) -> Boolean,
+    val lockedAreas: Set<SettingsArea> = emptySet(),
 )
 
 internal fun jsonResponse(status: Int, body: JsonElement, headers: Map<String, String> = emptyMap()) =
@@ -60,7 +62,7 @@ private fun categoriesJson(view: StateView): JsonArray = buildJsonArray {
             buildJsonObject {
                 put("id", category.name.lowercase())
                 put("label", category.label)
-                put("gated", category.gated)
+                put("gated", category.area?.let { it in view.lockedAreas } == true)
                 put(
                     "entries",
                     buildJsonArray {

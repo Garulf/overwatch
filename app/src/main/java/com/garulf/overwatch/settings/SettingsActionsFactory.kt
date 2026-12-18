@@ -34,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -276,6 +277,9 @@ internal fun AppContainer.profilesActions(profile: ProfileId, hooks: SettingsHoo
         linkPlex = linker::link,
         unlinkPlex = { id -> scope.launch { linker.unlink(id) } },
         openAddOnStart = hooks.openAddOnStart,
+        locks = store.settings.map { it.locks }.distinctUntilChanged(),
+        setAreaLocked = { area, locked -> scope.launch { store.setAreaLocked(area, locked) } },
+        setCanChangeSettings = { id, allowed -> scope.launch { store.setCanChangeSettings(id, allowed) } },
     )
 }
 

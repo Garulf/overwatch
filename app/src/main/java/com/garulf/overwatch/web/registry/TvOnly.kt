@@ -3,6 +3,7 @@ package com.garulf.overwatch.web.registry
 private const val TV_NAVIGATION = "TV navigation"
 private const val SHARE_SCREEN = "Share over network is a TV screen"
 private const val PAGE_SHOWS_RESULTS = "the page shows its own results"
+private const val SETTINGS_LOCKS = "the owner sets who can change what at the TV"
 
 val TV_ONLY_ACTIONS: Map<String, String> = mapOf(
     "openMenu" to TV_NAVIGATION,
@@ -12,6 +13,9 @@ val TV_ONLY_ACTIONS: Map<String, String> = mapOf(
     "profiles.active" to "the page uses Editing for",
     "profiles.checkPin" to "owner unlock uses PinGate directly",
     "profiles.androidUsers" to "creates Android users and restarts the UI on the TV",
+    "profiles.locks" to SETTINGS_LOCKS,
+    "profiles.setAreaLocked" to SETTINGS_LOCKS,
+    "profiles.setCanChangeSettings" to SETTINGS_LOCKS,
     "backup.showMessage" to PAGE_SHOWS_RESULTS,
     "backup.copy.showMessage" to PAGE_SHOWS_RESULTS,
     "youtube.share" to SHARE_SCREEN,

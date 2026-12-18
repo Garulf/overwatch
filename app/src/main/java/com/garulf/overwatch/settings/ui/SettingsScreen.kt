@@ -65,6 +65,7 @@ import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.quick.SettingsIntents
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.LauncherSettings
+import com.garulf.overwatch.settings.SettingsAccess
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.displayLabel
 import com.garulf.overwatch.shelf.AppOrder
@@ -149,7 +150,13 @@ fun SettingsScreen(
     val owner = profiles.firstOrNull { it.id.isOwner } ?: OWNER_SEED
     var ownerUnlocked by remember(activeId, ownerLockGeneration, owner.pinHash) { mutableStateOf(false) }
     var refocusRows by remember { mutableStateOf(false) }
-    val unlocked = loadedProfiles != null && (ownerUnlocked || active.id.isOwner || !owner.hasPin)
+    val ownerPresent = ownerUnlocked || active.id.isOwner || !owner.hasPin
+    val access = SettingsAccess(settings.locks, ownerPresent, personAllowed = settings.locks.isAllowed(active.id))
+    fun paneUnlocked(category: SettingsCategory): Boolean = when (val area = category.area) {
+        null -> loadedProfiles != null && ownerPresent
+        !in settings.locks.locked -> true
+        else -> loadedProfiles != null && access.canChange(area)
+    }
     LaunchedEffect(refocusRows) {
         if (!refocusRows) return@LaunchedEffect
         withFrameNanos {}
@@ -188,7 +195,8 @@ fun SettingsScreen(
             if (shown == SettingsCategory.DISPLAY) {
                 Column(Modifier.padding(horizontal = PaneSidePadding)) { PaneHeading(shown.label, null) }
             } else {
-                PaneHeading(shown.label, if (loadedProfiles == null) "" else settingsHeader(active, owner.hasPin))
+                val header = settingsHeader(active, owner.hasPin, access.personAllowed)
+                PaneHeading(shown.label, if (loadedProfiles == null) "" else header)
             }
             val ownerGate: @Composable () -> Unit = {
                 OwnerGatePane(
@@ -200,14 +208,16 @@ fun SettingsScreen(
                     },
                 )
             }
-            if (loadedProfiles == null && shown.gated) {
-                Unit
-            } else if (shown.gated && !unlocked) {
-                if (shown == SettingsCategory.DEVICE) {
-                    val connected by actions.homeKeyConnected.collectAsStateWithLifecycle()
-                    RemoteButtonsRow(connected)
+            val unlocked = paneUnlocked(shown)
+            val wholePaneLocked = shown.area != null && shown != SettingsCategory.SYSTEM
+            if (wholePaneLocked && !unlocked) {
+                if (loadedProfiles != null) {
+                    val gatePadding = if (shown == SettingsCategory.DISPLAY) PaneSidePadding else 0.dp
+                    Column(Modifier.padding(horizontal = gatePadding)) {
+                        LockedPaneRows(shown, actions, active)
+                        ownerGate()
+                    }
                 }
-                ownerGate()
             } else {
                 CategoryPane(shown, settings, hiddenApps, imageLoader, actions, active, unlocked) {
                     if (loadedProfiles != null) ownerGate()
@@ -215,6 +225,18 @@ fun SettingsScreen(
                 if (shown == SettingsCategory.PROFILES && loadedProfiles != null && !unlocked) ownerGate()
             }
         }
+    }
+}
+
+@Composable
+private fun LockedPaneRows(category: SettingsCategory, actions: SettingsActions, active: Profile) {
+    when (category) {
+        SettingsCategory.DEVICE -> {
+            val connected by actions.homeKeyConnected.collectAsStateWithLifecycle()
+            RemoteButtonsRow(connected)
+        }
+        SettingsCategory.APPEARANCE -> AccentRow(active.accent) { actions.profiles.setAccent(active.id, it) }
+        else -> Unit
     }
 }
 

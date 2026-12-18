@@ -4,8 +4,10 @@ import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.SettingsLocks
 import com.garulf.overwatch.web.registry.EntryContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 class WebContext(
     val tvName: () -> String,
@@ -16,4 +18,5 @@ class WebContext(
     val backupFileName: () -> String,
     val previewBackup: suspend (String) -> DecodeResult,
     val importBackup: suspend (DecodeResult) -> ImportResult,
+    val locks: Flow<SettingsLocks> = flowOf(SettingsLocks()),
 )

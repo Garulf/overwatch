@@ -6,7 +6,11 @@ import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.home.RemoteStatus
 import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.SettingsArea
+import com.garulf.overwatch.settings.SettingsLocks
+import com.garulf.overwatch.settings.settingsAccess
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -72,10 +76,12 @@ class QuickSettingsModelTest {
     fun onlyGuestsOfAPinProtectedOwnerAreLocked() {
         val guest = OWNER_SEED.copy(id = ProfileId("guest"), name = "Guest")
         val protectedOwner = OWNER_SEED.copy(pinHash = "hash")
-        assertTrue(ownerLocked(guest.id, emptyList()))
-        assertTrue(ownerLocked(guest.id, listOf(protectedOwner, guest)))
-        assertFalse(ownerLocked(OWNER_PROFILE, listOf(protectedOwner, guest)))
-        assertFalse(ownerLocked(guest.id, listOf(OWNER_SEED, guest)))
+        fun deviceLocked(active: ProfileId, profiles: List<Profile>) =
+            settingsAccess(active, profiles, SettingsLocks()).isLocked(SettingsArea.DEVICE)
+        assertTrue(deviceLocked(guest.id, emptyList()))
+        assertTrue(deviceLocked(guest.id, listOf(protectedOwner, guest)))
+        assertFalse(deviceLocked(OWNER_PROFILE, listOf(protectedOwner, guest)))
+        assertFalse(deviceLocked(guest.id, listOf(OWNER_SEED, guest)))
     }
 
     @Test

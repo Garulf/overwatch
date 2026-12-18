@@ -33,9 +33,18 @@ import com.garulf.overwatch.profile.ui.LocalLockClock
 import com.garulf.overwatch.profile.ui.LockCountdownEffect
 import com.garulf.overwatch.profile.ui.AvatarTile
 import com.garulf.overwatch.profile.ui.PinEntry
+import com.garulf.overwatch.settings.SettingsArea
+import com.garulf.overwatch.settings.SettingsLocks
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import kotlinx.coroutines.launch
 
+internal const val LOCKED_SECTION = "Locked settings"
+internal const val LOCKED_NOTE =
+    "Locked settings need the owner's PIN, except for people allowed to change them. " +
+        "Each person's avatar, accent, PIN and accounts stay their own."
+internal const val LOCKED_NEEDS_PIN = "Set a PIN on the owner's profile so these locks apply."
+internal const val CAN_CHANGE_TITLE = "Can change locked settings"
+internal const val CAN_CHANGE_SUBTITLE = "Without the owner's PIN. Adding people and these permissions stay with the owner."
 private const val NAME_HINT = "Up to 20 letters. Each person needs a different name."
 private const val PICKER_NOTE =
     "A profile changes what this launcher shows: the Recent shelf, pins, hidden apps, Steam ID, Plex user, " +
@@ -148,6 +157,7 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
         label = { it.label },
         onPick = actions.setPickerRule,
     )
+    LockedSettingsSection(actions, ownerHasPin = profiles.firstOrNull { it.id.isOwner }?.hasPin == true)
     val androidUsers = actions.androidUsers
     if (androidUsers == null) {
         InfoRow(PICKER_NOTE)
@@ -325,6 +335,15 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
         )
     }
     notice?.let { InfoRow(it) }
+    if (unlocked && !profile.id.isOwner) {
+        val locks by actions.locks.collectAsState(SettingsLocks())
+        ToggleRow(
+            title = CAN_CHANGE_TITLE,
+            subtitle = CAN_CHANGE_SUBTITLE,
+            on = profile.id in locks.allowed,
+            onToggle = { actions.setCanChangeSettings(profile.id, it) },
+        )
+    }
     if (unlocked) {
         val users = actions.androidUsers
         val linked = users?.linked?.collectAsState()?.value?.contains(profile.id) == true
@@ -370,6 +389,23 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
             },
             onCancel = { confirmRemove = false },
         )
+    }
+}
+
+@Composable
+private fun LockedSettingsSection(actions: ProfilesActions, ownerHasPin: Boolean) {
+    val locks by actions.locks.collectAsState(SettingsLocks())
+    SectionHeader(LOCKED_SECTION)
+    InfoRow(if (ownerHasPin) LOCKED_NOTE else LOCKED_NEEDS_PIN)
+    SettingsArea.entries.forEach { area ->
+        key(area) {
+            ToggleRow(
+                title = area.label,
+                subtitle = area.detail,
+                on = area in locks.locked,
+                onToggle = { actions.setAreaLocked(area, it) },
+            )
+        }
     }
 }
 

@@ -11,7 +11,8 @@ import com.garulf.overwatch.quick.OWNER_ONLY_MESSAGE
 import com.garulf.overwatch.quick.SETTINGS_UNAVAILABLE_MESSAGE
 import com.garulf.overwatch.quick.SettingsIntents
 import com.garulf.overwatch.quick.launchSettings
-import com.garulf.overwatch.quick.ownerLocked
+import com.garulf.overwatch.settings.SettingsArea
+import com.garulf.overwatch.settings.settingsAccess
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import com.garulf.overwatch.shell.MenuItem
@@ -62,9 +63,9 @@ internal fun AppContainer.runDeviceAction(binding: Binding) {
             }
         }
         RemoteAction.ANDROID_SETTINGS -> appScope.launch {
-            val profiles = settingsStore.profiles.first()
+            val settings = settingsStore.settings.first()
             val active = profileSession.active.value
-            if (active == null || ownerLocked(active, profiles)) message(OWNER_ONLY_MESSAGE)
+            if (settingsAccess(active, settings.profiles, settings.locks).isLocked(SettingsArea.DEVICE)) message(OWNER_ONLY_MESSAGE)
             else if (!context.launchSettings(SettingsIntents.all())) message(SETTINGS_UNAVAILABLE_MESSAGE)
         }
         RemoteAction.NONE -> Unit

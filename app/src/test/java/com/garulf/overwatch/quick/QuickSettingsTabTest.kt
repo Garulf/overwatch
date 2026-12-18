@@ -172,6 +172,15 @@ class QuickSettingsTabTest {
     }
 
     @Test
+    fun lockedAppearanceKeepsLauncherSoundsAsTheOwnerSetThem() {
+        show(QuickSystemState(appearanceLocked = true, uiSounds = true))
+        compose.onNodeWithText("Launcher sounds").performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<Boolean>(), uiSounds)
+        assertEquals(1, lockedTaps)
+    }
+
+    @Test
     fun remoteShortcutTargetsConnectionsAsDevicesLoad() {
         val devices = MutableStateFlow(emptyList<ConnectedAccessory>())
         show(QuickSystemState(volume = VolumeLevel(5, 15), devices = devices, availableLinks = emptySet()), focusConnections = true)

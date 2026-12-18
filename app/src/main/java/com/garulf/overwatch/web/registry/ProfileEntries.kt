@@ -199,7 +199,7 @@ private fun hiddenAppsEntry(
     id = "homeRows.hidden",
     category = SettingsCategory.HOME_ROWS,
     label = "Hidden apps",
-    gate = Gate.OWNER,
+    gate = Gate.AREA,
     scope = Scope.PERSON,
     kind = Kind.ListOf(listOf("unhide")),
     covers = setOf("unhide"),

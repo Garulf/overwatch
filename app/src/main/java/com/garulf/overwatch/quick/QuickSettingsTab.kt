@@ -71,7 +71,7 @@ private fun QuickItemRow(
     when (item) {
         is QuickItem.Device -> AccessoryRow(item.device, ownerLocked, if (ownerLocked) onLocked else openDevice)
         is QuickItem.Volume -> QuickSliderRow(VOLUME_LABEL, item.level, actions.setVolume)
-        is QuickItem.Toggle -> QuickToggleRow(item.toggle.label, item.on, onToggle = { on ->
+        is QuickItem.Toggle -> QuickToggleRow(item.toggle.label, item.on, locked = item.locked, onLocked = onLocked, onToggle = { on ->
             sounds.play(toggleSound(on))
             when (item.toggle) {
                 QuickToggle.LAUNCHER_SOUNDS -> actions.setUiSounds(on)

@@ -1,17 +1,18 @@
 package com.garulf.overwatch.settings.ui
 
 import com.garulf.overwatch.notify.NoticeTarget
+import com.garulf.overwatch.settings.SettingsArea
 
-enum class SettingsCategory(val label: String, val gated: Boolean = false) {
+enum class SettingsCategory(val label: String, val area: SettingsArea? = null) {
     PROFILES("Profiles"),
-    HOME_ROWS("Home rows", gated = true),
-    INTEGRATIONS("Integrations", gated = true),
-    DISPLAY("Display"),
-    APPEARANCE("Appearance"),
-    NOTIFICATIONS("Notifications"),
-    BACKUP("Backup", gated = true),
-    DEVICE("Device", gated = true),
-    SYSTEM("System"),
+    HOME_ROWS("Home rows", SettingsArea.HOME_ROWS),
+    INTEGRATIONS("Integrations", SettingsArea.INTEGRATIONS),
+    DISPLAY("Display", SettingsArea.DISPLAY),
+    APPEARANCE("Appearance", SettingsArea.APPEARANCE),
+    NOTIFICATIONS("Notifications", SettingsArea.NOTIFICATIONS),
+    BACKUP("Backup", SettingsArea.BACKUP),
+    DEVICE("Device", SettingsArea.DEVICE),
+    SYSTEM("System", SettingsArea.SYSTEM),
     ABOUT("About"),
 }
 

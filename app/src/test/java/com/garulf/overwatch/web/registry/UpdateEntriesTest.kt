@@ -3,6 +3,7 @@ package com.garulf.overwatch.web.registry
 import com.garulf.overwatch.notify.NoticeTarget
 import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.settings.LauncherSettings
+import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.ui.SettingsActions
 import com.garulf.overwatch.settings.ui.SettingsCategory
@@ -80,7 +81,7 @@ class UpdateEntriesTest {
         val order = SettingsCategory.entries
         assertEquals(order.indexOf(SettingsCategory.ABOUT) - 1, order.indexOf(SettingsCategory.SYSTEM))
         assertEquals("System", SettingsCategory.SYSTEM.label)
-        assertTrue(!SettingsCategory.SYSTEM.gated)
+        assertEquals(SettingsArea.SYSTEM, SettingsCategory.SYSTEM.area)
     }
 
     @Test
@@ -109,7 +110,7 @@ class UpdateEntriesTest {
     @Test
     fun channelWriteNeedsOwner() = runBlocking {
         val channel = entry("system.updates.channel")
-        assertEquals(Gate.OWNER, channel.gate)
+        assertEquals(Gate.AREA, channel.gate)
         assertEquals("STABLE", channel.read(context()).first().jsonPrimitive.content)
         assertEquals(WriteResult.Ok, channel.write!!(context(), JsonPrimitive("BETA")))
         assertTrue(channel.write!!(context(), JsonPrimitive("NIGHTLY")) is WriteResult.Invalid)
@@ -119,7 +120,7 @@ class UpdateEntriesTest {
     @Test
     fun intervalChoiceNeedsOwnerAndAcceptsOnlyListedIntervals() = runBlocking {
         val interval = entry("system.updates.interval")
-        assertEquals(Gate.OWNER, interval.gate)
+        assertEquals(Gate.AREA, interval.gate)
         assertEquals(Scope.DEVICE, interval.scope)
         assertEquals(Kind.Choice(UpdateInterval.entries.map { Kind.Option(it.name, it.label) }), interval.kind)
         prefs.value = UpdatePrefs(interval = UpdateInterval.HOURS_6)
@@ -132,7 +133,7 @@ class UpdateEntriesTest {
     @Test
     fun autoInstallToggleNeedsOwner() = runBlocking {
         val auto = entry("system.updates.auto")
-        assertEquals(Gate.OWNER, auto.gate)
+        assertEquals(Gate.AREA, auto.gate)
         assertEquals("Install updates automatically", auto.label)
         assertEquals(true, auto.read(context()).first().jsonPrimitive.content.toBoolean())
         assertEquals(WriteResult.Ok, auto.write!!(context(), JsonPrimitive(false)))

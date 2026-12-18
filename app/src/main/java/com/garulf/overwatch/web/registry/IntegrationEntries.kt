@@ -44,7 +44,7 @@ private fun integration(
     kind: Kind,
     covers: Set<String>,
     scope: Scope = Scope.DEVICE,
-    gate: Gate = Gate.OWNER,
+    gate: Gate = Gate.AREA,
     subtitle: String? = null,
     read: (EntryContext) -> Flow<JsonElement>,
     write: (suspend (EntryContext, JsonElement) -> WriteResult)? = null,

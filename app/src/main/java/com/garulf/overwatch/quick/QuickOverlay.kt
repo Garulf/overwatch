@@ -34,6 +34,8 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.garulf.overwatch.AppContainer
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.settings.SettingsLocks
+import com.garulf.overwatch.settings.settingsAccess
 import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.status.FullStatusStrip
 import com.garulf.overwatch.ui.LauncherDisplay
@@ -91,7 +93,8 @@ internal fun QuickOverlayContent(
     val active by container.profileSession.active.collectAsStateWithLifecycle()
     val profiles by settings.profiles.collectAsStateWithLifecycle(emptyList())
     val person = profiles.firstOrNull { it.id == active } ?: OWNER_SEED
-    val locked = active?.let { ownerLocked(it, profiles) } ?: true
+    val locks by settings.locks.collectAsStateWithLifecycle(SettingsLocks())
+    val access = settingsAccess(active, profiles, locks)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         withFrameNanos {}
@@ -116,7 +119,7 @@ internal fun QuickOverlayContent(
                         .background(Color.Black.copy(alpha = OVERLAY_SCRIM_ALPHA)),
                 ) {
                     Box(Modifier.fillMaxSize().focusRequester(focus).focusGroup()) {
-                        QuickAccessHost(container, QuickTab.QUICK_SETTINGS, locked, deviceVolume, routes, bottomInset = 0.dp)
+                        QuickAccessHost(container, QuickTab.QUICK_SETTINGS, access, deviceVolume, routes, bottomInset = 0.dp)
                     }
                     FullStatusStrip(container)
                 }
