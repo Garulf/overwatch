@@ -6,6 +6,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -56,10 +57,10 @@ class PlayerScreenTest {
             compose.onNodeWithText("0:10").assertExists()
             compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
             compose.onNodeWithText("0:20").assertExists()
-            compose.onNodeWithText("Speed").performClick()
+            compose.onNodeWithContentDescription("Speed").performClick()
             compose.onNodeWithText("Normal").assertIsFocused()
             compose.onNodeWithText("1.5×").performClick()
-            compose.onNodeWithText("Speed").assertIsFocused()
+            compose.onNodeWithContentDescription("Speed").assertIsFocused()
             compose.runOnIdle { assertEquals(1.5f, session.player.playbackParameters.speed, 0.001f) }
         } finally {
             compose.runOnIdle { session.close() }
@@ -73,11 +74,11 @@ class PlayerScreenTest {
         compose.setContent {
             OverwatchTheme { UpNext(episodeItem("8", 1, 2), { next++ }, { exits++ }) }
         }
-        compose.onNodeWithText("Play now").assertIsFocused()
-        compose.onNodeWithText("Back to show").requestFocus()
+        compose.onNodeWithContentDescription("Play now").assertIsFocused()
+        compose.onNodeWithContentDescription("Back to show").requestFocus()
         compose.mainClock.advanceTimeBy(11_000)
         compose.onNodeWithText("Up next").assertExists()
-        compose.onNodeWithText("Back to show").performClick()
+        compose.onNodeWithContentDescription("Back to show").performClick()
         assertEquals(0, next)
         assertEquals(1, exits)
     }
@@ -90,9 +91,9 @@ class PlayerScreenTest {
                 PlayerScreen(null, "Unavailable", { action = "retry" }, {}, { action = "plex" }, {})
             }
         }
-        compose.onNodeWithText("Try again").assertIsFocused().performClick()
+        compose.onNodeWithContentDescription("Try again").assertIsFocused().performClick()
         assertEquals("retry", action)
-        compose.onNodeWithText("Open in Plex app").performClick()
+        compose.onNodeWithContentDescription("Open in Plex app").performClick()
         assertEquals("plex", action)
     }
 }
