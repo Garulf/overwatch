@@ -1254,7 +1254,7 @@ class AppContainer(val context: Context) {
         )
     }
 
-    fun homeViewModelFactory(profile: ProfileId, openPage: (Page) -> Unit = {}, openHousehold: () -> Unit = {}) = HomeViewModel.Factory {
+    fun homeViewModelFactory(profile: ProfileId, openPage: (Page) -> Unit = {}) = HomeViewModel.Factory {
         HomeViewModel(
             apps = appRepository.apps,
             launchStats = database.launchDao().observe(profile.value),
@@ -1289,13 +1289,10 @@ class AppContainer(val context: Context) {
             playVideo = { videoLauncher.play(it, profile) },
             recent = plexRepository.recent(profile),
             unwatched = plexRepository.unwatched(profile),
-            household = householdRepository.state(),
-            profileCount = settingsStore.profiles.map { it.size },
             refreshRecent = { force ->
                 if (force) playbackSync.awaitStop()
                 plexRepository.refreshRecentForHome(profile, force)
             },
-            openHousehold = openHousehold,
         )
     }
 }

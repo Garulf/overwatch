@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,12 +51,10 @@ import coil3.ImageLoader
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.RecomposeProbe
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.flow.StateFlow
 
 const val LOWER_BAND_TAG = "lower-band"
-const val BAND_COUNT_TAG = "band-count"
 
 fun bandRowTag(kind: BandRowKind) = "band-row-${kind.name}"
 
@@ -151,7 +147,7 @@ class BandFocus {
 }
 
 /**
- * Home's rows under the Recent shelf: What's New, Household and Recommended, each a heading over
+ * Home's rows under the Recent shelf: What's New and Recommended, each a heading over
  * a rail of capsules. A row with nothing in it is not shown. It collects [band] itself, so a band
  * update never recomposes the shelf. [onRowFocused] reports the focused row's position so Home can
  * slide it into view; [isActive] says whether focus belongs to the band, so a removed card or row
@@ -206,7 +202,6 @@ fun LowerBand(
             key(row.kind) {
                 BandRowView(
                     row = row,
-                    count = if (row.kind == BandRowKind.HOUSEHOLD) state.householdCount else 0,
                     imageLoader = imageLoader,
                     focus = focus,
                     onOpen = onOpen,
@@ -253,7 +248,6 @@ private fun LostRowRecovery(
 @Composable
 private fun BandRowView(
     row: BandRow,
-    count: Int,
     imageLoader: ImageLoader,
     focus: BandFocus,
     onOpen: (BandCard) -> Unit,
@@ -282,7 +276,7 @@ private fun BandRowView(
             .fillMaxWidth()
             .onFocusChanged { if (it.hasFocus) currentOnFocused() },
     ) {
-        RowHeading(row.kind, count)
+        RowHeading(row.kind)
         Spacer(Modifier.height(HEADING_GAP))
         LazyRow(
             state = rememberLazyListState(),
@@ -331,30 +325,14 @@ private fun BandRowView(
 }
 
 @Composable
-private fun RowHeading(kind: BandRowKind, count: Int) {
+private fun RowHeading(kind: BandRowKind) {
     Row(
         modifier = Modifier.padding(start = ROW_START).height(HEADING_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.5.dp),
     ) {
         Text(kind.heading, style = ROW_HEADING_STYLE)
-        if (count > 0) CountBadge(count)
     }
-}
-
-@Composable
-private fun CountBadge(count: Int) {
-    Text(
-        text = count.toString(),
-        color = Color.White,
-        fontSize = 10.5.sp,
-        lineHeight = 13.5.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .testTag(BAND_COUNT_TAG)
-            .background(LocalAccent.current, RoundedCornerShape(50))
-            .padding(horizontal = 6.dp, vertical = 1.dp),
-    )
 }
 
 /** The focused card's title, then its category and details, under the capsule like the Recent shelf's now line. */
@@ -385,7 +363,7 @@ private fun CaptionDetail(card: BandCard) {
         if (card.category.isNotEmpty()) {
             Text(
                 text = card.category + if (details.isEmpty()) "" else DETAIL_SEPARATOR,
-                color = categoryColor(card.category),
+                color = OverwatchColors.Accent,
                 style = detailStyle,
                 maxLines = 1,
             )

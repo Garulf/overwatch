@@ -16,8 +16,6 @@ import com.garulf.overwatch.home.band.HomeBand
 import com.garulf.overwatch.home.band.homeBand
 import com.garulf.overwatch.home.band.recommendedCards
 import com.garulf.overwatch.home.band.whatsNewCards
-import com.garulf.overwatch.household.HOUSEHOLD_POLL_MS
-import com.garulf.overwatch.household.HouseholdState
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shelf.GameShelfEntry
@@ -54,7 +52,6 @@ import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -68,14 +65,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -115,7 +108,6 @@ private fun periodicTick(periodMs: Long): Flow<Unit> = flow {
 
 const val APP_NOT_INSTALLED_MESSAGE = "That app is no longer installed."
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(
     private val apps: StateFlow<List<LaunchableApp>?>,
     launchStats: Flow<List<LaunchStat>>,
@@ -141,10 +133,7 @@ class HomeViewModel(
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     recent: Flow<List<PlexItem>> = flowOf(emptyList()),
     unwatched: Flow<List<PlexItem>> = flowOf(emptyList()),
-    household: Flow<HouseholdState> = emptyFlow(),
-    profileCount: Flow<Int> = flowOf(1),
     private val refreshRecent: suspend (force: Boolean) -> Unit = {},
-    private val openHousehold: () -> Unit = {},
     bandTick: Flow<Unit> = periodicTick(BAND_TICK_MS),
     private val recommendations: Flow<YouTubeRecommendations> = flowOf(YouTubeRecommendations()),
     private val history: StateFlow<HistoryState> = MutableStateFlow(HistoryState()),
@@ -232,24 +221,6 @@ class HomeViewModel(
                 HomeUiState(shelf = null, weather = weather.value, lowEffects = false, message = null),
             )
 
-    private val profileCountChanges: Flow<Int> = profileCount.distinctUntilChanged()
-
-    /** Household polls the network, so it waits for the first shelf frame and for a second profile. */
-    private val gatedHousehold: Flow<HouseholdState?> = profileCountChanges
-        .map { it >= 2 }
-        .distinctUntilChanged()
-        .flatMapLatest { shown ->
-            if (!shown) {
-                flowOf(null)
-            } else {
-                flow {
-                    emit(null)
-                    state.first { it.shelf != null }
-                    emitAll(household.retryWhen { _, _ -> delay(HOUSEHOLD_POLL_MS); true })
-                }
-            }
-        }
-
     private val whatsNew: Flow<List<BandCard>> = combine(
         recent.catch { emit(emptyList()) },
         sharedVideos.map { it.orEmpty() },
@@ -264,9 +235,7 @@ class HomeViewModel(
     ) { unwatchedItems, gameList, videos, _ -> recommendedCards(unwatchedItems, gameList, now(), zone(), videos) }
 
     val band: StateFlow<HomeBand> =
-        combine(whatsNew, recommended, profileCountChanges, gatedHousehold) { new, picks, count, householdState ->
-            homeBand(profileCount = count, whatsNew = new, recommended = picks, household = householdState)
-        }.flowOn(computeDispatcher)
+        combine(whatsNew, recommended, ::homeBand).flowOn(computeDispatcher)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS, replayExpirationMillis = 0), LOADING_BAND)
 
     /** How many rows the band shows, so Home can place what sits below it without collecting every band change. */
@@ -288,7 +257,6 @@ class HomeViewModel(
         when (target) {
             is BandTarget.Open -> openPage(target.page)
             is BandTarget.Play -> play(target.video, onStarted, recommendation = target.recommendation)
-            BandTarget.Household -> openHousehold()
         }
     }
 
