@@ -5,19 +5,23 @@ import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +39,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -165,7 +171,7 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit)
                 next = next,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
-            marker != null -> PlayerButton(
+            marker != null -> SkipButton(
                 skipLabel, Modifier.align(Alignment.BottomEnd).padding(36.dp).focusRequester(focus),
             ) { session.seek(marker.endMs) }
             else -> Box(Modifier.fillMaxSize().focusRequester(focus).focusable())
@@ -211,18 +217,24 @@ private fun Transport(
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (skipLabel != null) PlayerButton(skipLabel, onClick = skip)
-            if (session.next != null) PlayerButton("Next episode", onClick = next)
+            if (skipLabel != null) SkipButton(skipLabel, onClick = skip)
         }
         SeekBar(session, if (target == null) Modifier.focusRequester(focus) else Modifier, toggle)
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            PlayerButton(if (session.playing) "Pause" else "Play", onClick = toggle)
-            PlayerButton("Start over") { session.seek(0) }
-            menus.forEach { menu ->
-                PlayerButton(menu.label, if (target == menu) Modifier.focusRequester(focus) else Modifier) { open(menu) }
+        Row(Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
+                val playing = session.playing
+                PlayerIconButton(
+                    if (playing) PlayerIcons.Pause else PlayerIcons.Play, if (playing) "Pause" else "Play", onClick = toggle,
+                )
+                PlayerIconButton(PlayerIcons.Restart, "Start over") { session.seek(0) }
+                if (session.next != null) PlayerIconButton(PlayerIcons.NextEpisode, "Next episode", onClick = next)
+            }
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
+                menus.forEach { menu ->
+                    val modifier = if (target == menu) Modifier.focusRequester(focus) else Modifier
+                    PlayerIconButton(menu.icon, menu.label, modifier) { open(menu) }
+                }
             }
         }
     }
@@ -265,16 +277,53 @@ private fun SeekBar(session: PlayerSession, modifier: Modifier, toggle: () -> Un
     }
 }
 
+private val ButtonSize = 48.dp
+private val ButtonGap = 10.dp
+private val GlyphSize = 24.dp
+
 @Composable
-private fun PlayerButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun PlayerIconButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    Text(
-        text, color = if (focused) OverwatchColors.Deep else Color.White, maxLines = 1,
-        fontSize = 14.sp, fontWeight = FontWeight.Medium,
-        modifier = modifier.onFocusChanged { focused = it.isFocused }
-            .background(if (focused) Color.White else OverwatchColors.Card, RoundedCornerShape(5.dp))
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
-    )
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier.size(ButtonSize).onFocusChanged { focused = it.isFocused }
+                .background(if (focused) Color.White else OverwatchColors.Card, CircleShape)
+                .semantics { contentDescription = label }
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Glyph(icon, if (focused) OverwatchColors.Deep else Color.White)
+        }
+        Box(Modifier.width(ButtonSize).height(26.dp), contentAlignment = Alignment.BottomCenter) {
+            if (focused) {
+                Text(
+                    label, color = Color.White, fontSize = 13.sp, maxLines = 1, softWrap = false,
+                    modifier = Modifier.wrapContentWidth(unbounded = true),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkipButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val tint = if (focused) OverwatchColors.Deep else Color.White
+    Row(
+        modifier.onFocusChanged { focused = it.isFocused }
+            .background(if (focused) Color.White else OverwatchColors.Card, RoundedCornerShape(ButtonSize / 2))
+            .clickable(onClick = onClick).padding(start = 14.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Glyph(PlayerIcons.Skip, tint)
+        Text(text, color = tint, maxLines = 1, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun Glyph(icon: ImageVector, tint: Color) {
+    Image(icon, contentDescription = null, modifier = Modifier.size(GlyphSize), colorFilter = ColorFilter.tint(tint))
 }
 
 @Composable
@@ -283,10 +332,10 @@ private fun PlayerError(message: String, retry: () -> Unit, external: () -> Unit
     LaunchedEffect(Unit) { focus.requestFocusIfAttached() }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Text(message, color = Color.White, fontSize = 20.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PlayerButton("Try again", Modifier.focusRequester(focus), retry)
-            PlayerButton("Open in Plex app", onClick = external)
-            PlayerButton("Back", onClick = exit)
+        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap * 2)) {
+            PlayerIconButton(PlayerIcons.Restart, "Try again", Modifier.focusRequester(focus), retry)
+            PlayerIconButton(PlayerIcons.OpenExternal, "Open in Plex app", onClick = external)
+            PlayerIconButton(PlayerIcons.Back, "Back", onClick = exit)
         }
     }
 }
@@ -313,9 +362,9 @@ internal fun UpNext(item: PlexItem, next: () -> Unit, exit: () -> Unit) {
         Text(if (countdown) "Playing next in $remaining" else "Up next", fontSize = 16.sp, color = LocalAccent.current)
         Text(item.videoTitle, fontSize = 28.sp, color = Color.White, fontWeight = FontWeight.Bold)
         item.summary?.let { Text(it, color = OverwatchColors.Soft, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PlayerButton("Play now", Modifier.focusRequester(focus), next)
-            PlayerButton("Back to show", Modifier.onFocusChanged { if (it.isFocused) countdown = false }, exit)
+        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap * 2)) {
+            PlayerIconButton(PlayerIcons.Play, "Play now", Modifier.focusRequester(focus), next)
+            PlayerIconButton(PlayerIcons.Back, "Back to show", Modifier.onFocusChanged { if (it.isFocused) countdown = false }, exit)
         }
     }
 }
