@@ -284,7 +284,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
     }
 
     private fun gamepadMask(): Int {
-        val pads = InputDevice.getDeviceIds().mapNotNull(InputDevice::getDevice).count {
+        val pads = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }.count {
             !it.isVirtual && (it.supportsSource(InputDevice.SOURCE_GAMEPAD) || it.supportsSource(InputDevice.SOURCE_JOYSTICK))
         }
         return (1 shl pads.coerceIn(1, 4)) - 1
