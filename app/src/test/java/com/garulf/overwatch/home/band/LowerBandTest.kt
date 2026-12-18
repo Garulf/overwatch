@@ -122,7 +122,7 @@ class LowerBandTest {
     fun downFromAboveEntersTheFirstRow() {
         render()
         press(Key.DirectionDown)
-        card("new1").assertIsFocused()
+        cardNode("new1").assertIsFocused()
     }
 
     @Test
@@ -130,15 +130,15 @@ class LowerBandTest {
         render()
         press(Key.DirectionDown)
         press(Key.DirectionDown)
-        card("house1").assertIsFocused()
+        cardNode("house1").assertIsFocused()
         press(Key.DirectionDown)
-        card("rec1").assertIsFocused()
+        cardNode("rec1").assertIsFocused()
         press(Key.DirectionDown)
-        card("rec1").assertIsFocused()
+        cardNode("rec1").assertIsFocused()
         press(Key.DirectionUp)
-        card("house1").assertIsFocused()
+        cardNode("house1").assertIsFocused()
         press(Key.DirectionUp)
-        card("new1").assertIsFocused()
+        cardNode("new1").assertIsFocused()
         press(Key.DirectionUp)
         compose.onNodeWithTag(SHELF_TAG).assertIsFocused()
     }
@@ -148,18 +148,18 @@ class LowerBandTest {
         render()
         press(Key.DirectionDown)
         press(Key.DirectionRight)
-        card("new2").assertIsFocused()
+        cardNode("new2").assertIsFocused()
         press(Key.DirectionDown)
-        card("house1").assertIsFocused()
+        cardNode("house1").assertIsFocused()
         press(Key.DirectionRight)
         press(Key.DirectionUp)
-        card("new2").assertIsFocused()
+        cardNode("new2").assertIsFocused()
         press(Key.DirectionDown)
-        card("house2").assertIsFocused()
+        cardNode("house2").assertIsFocused()
         press(Key.DirectionUp)
         press(Key.DirectionUp)
         press(Key.DirectionDown)
-        card("new2").assertIsFocused()
+        cardNode("new2").assertIsFocused()
     }
 
     @Test
@@ -167,9 +167,9 @@ class LowerBandTest {
         render()
         press(Key.DirectionDown)
         press(Key.DirectionLeft)
-        card("new1").assertIsFocused()
+        cardNode("new1").assertIsFocused()
         repeat(3) { press(Key.DirectionRight) }
-        card("new3").assertIsFocused()
+        cardNode("new3").assertIsFocused()
     }
 
     @Test
@@ -213,26 +213,26 @@ class LowerBandTest {
         press(Key.DirectionDown)
         press(Key.DirectionRight)
         press(Key.DirectionRight)
-        card("new3").assertIsFocused()
+        cardNode("new3").assertIsFocused()
 
         bandState.value = band(whatsNew = listOf(card("new1"), card("new2")))
         settle()
-        card("new2").assertIsFocused()
+        cardNode("new2").assertIsFocused()
 
         bandState.value = band(whatsNew = emptyList())
         settle()
-        card("house1").assertIsFocused()
+        cardNode("house1").assertIsFocused()
     }
 
     @Test
     fun lastRowRemovedMovesFocusUpThenToTheShelf() {
         render()
         repeat(3) { press(Key.DirectionDown) }
-        card("rec1").assertIsFocused()
+        cardNode("rec1").assertIsFocused()
 
         bandState.value = band(recommended = emptyList())
         settle()
-        card("house1").assertIsFocused()
+        cardNode("house1").assertIsFocused()
 
         bandState.value = band(whatsNew = emptyList(), household = null, recommended = emptyList())
         settle()
@@ -242,8 +242,8 @@ class LowerBandTest {
     @Test
     fun capsulesSitUnderTheHeadingAtSpecSizes() {
         render()
-        val first = card("new1").getBoundsInRoot()
-        val second = card("new2").getBoundsInRoot()
+        val first = cardNode("new1").getBoundsInRoot()
+        val second = cardNode("new2").getBoundsInRoot()
         assertEquals(256.dp, first.right - first.left)
         assertEquals(144.dp, first.bottom - first.top)
         assertEquals(9.dp, second.left - first.right)
@@ -251,7 +251,7 @@ class LowerBandTest {
         assertEquals(row(BandRowKind.WHATS_NEW).top + 33.dp, first.top)
     }
 
-    private fun card(key: String) = compose.onNodeWithTag(bandCardTag(key))
+    private fun cardNode(key: String) = compose.onNodeWithTag(bandCardTag(key))
 
     private fun row(kind: BandRowKind) = compose.onNodeWithTag(bandRowTag(kind)).getBoundsInRoot()
 
