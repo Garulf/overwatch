@@ -932,6 +932,7 @@ class AppContainer(val context: Context) {
             recorder = database.launchDao()::recordLaunch,
             findGame = { key, profile -> gameLibrary.game(key, profile).first() },
             clock = Instant::now,
+            streamClient = settingsStore.settings.map { it.streaming.client }.distinctUntilChanged(),
         )
     }
 

@@ -8,6 +8,7 @@ import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerRule
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.shelf.AppOrder
+import com.garulf.overwatch.stream.StreamingSettings
 import java.util.Locale
 import kotlinx.serialization.Serializable
 
@@ -66,6 +67,7 @@ data class LauncherSettings(
     val builtInPlexPlayer: Boolean = false,
     val recentPortraits: Boolean = false,
     val locks: SettingsLocks = SettingsLocks(),
+    val streaming: StreamingSettings = StreamingSettings(),
 )
 
 fun GeoLocation.displayLabel(): String =

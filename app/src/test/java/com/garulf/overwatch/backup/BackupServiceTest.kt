@@ -34,6 +34,8 @@ import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.steam.SteamApiKey
 import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
+import com.garulf.overwatch.stream.StreamClient
+import com.garulf.overwatch.stream.StreamingSettings
 import java.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -287,6 +289,7 @@ class BackupServiceTest {
         Pair(SettingsKeys.PLEX_SERVER_JSON, Json.encodeToString(PlexServerConfig.serializer(), server)),
         Pair(SettingsKeys.STEAM_IDS_JSON, Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), mapOf("owner" to steamId))),
         Pair(SettingsKeys.GAME_HOST_JSON, Json.encodeToString(GameHostConfig.serializer(), gameHost)),
+        Pair(SettingsKeys.STREAMING_JSON, Json.encodeToString(StreamingSettings.serializer(), StreamingSettings(StreamClient.OVERWATCH))),
         Pair(SettingsKeys.YOUTUBE_CHANNELS_JSON, Json.encodeToString(channelsSerializer, mapOf("owner" to listOf(channelOne, channelTwo)))),
         Pair(SettingsKeys.PROFILES_JSON, Json.encodeToString(ListSerializer(StoredProfile.serializer()), sampleProfiles)),
         Pair(SettingsKeys.PICKER_RULE, PickerRule.EVERY_WAKE.name),

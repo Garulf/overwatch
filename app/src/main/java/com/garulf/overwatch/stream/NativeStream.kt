@@ -1,0 +1,88 @@
+package com.garulf.overwatch.stream
+
+import com.garulf.overwatch.gamestream.ServerInfo
+import com.limelight.binding.input.KeyboardTranslator
+import com.limelight.nvstream.NvConnectionListener
+import com.limelight.nvstream.av.audio.AudioRenderer
+import com.limelight.nvstream.av.video.VideoDecoderRenderer
+import com.limelight.nvstream.jni.MoonBridge
+import java.nio.ByteBuffer
+
+private const val KEY_DOWN: Byte = 0x03
+private const val KEY_UP: Byte = 0x04
+private const val PRESS: Byte = 0x07
+private const val RELEASE: Byte = 0x08
+private const val CAPABILITIES = (0x01 or 0x02).toShort()
+
+/** The one place that talks to moonlight-common-c. Its calls are not thread-safe, so starts and stops are serialized. */
+object NativeStream {
+    private val lock = Any()
+
+    fun coreLaunchParameters(): String = MoonBridge.getLaunchUrlQueryParameters()
+
+    fun stageName(stage: Int): String = MoonBridge.getStageName(stage)
+
+    /** Blocks until the connection is up or has failed. Returns 0 on success. */
+    fun start(
+        address: String,
+        server: ServerInfo,
+        sessionUrl: String?,
+        plan: StreamPlan,
+        riKey: ByteArray,
+        riKeyId: Int,
+        colorSpace: Int,
+        colorRange: Int,
+        videoCapabilities: Int,
+        video: VideoDecoderRenderer,
+        audio: AudioRenderer,
+        listener: NvConnectionListener,
+    ): Int = synchronized(lock) {
+        MoonBridge.setupBridge(video, audio, listener)
+        MoonBridge.startConnection(
+            address, server.appVersion, server.gfeVersion, sessionUrl, server.codecModeSupport.toInt(),
+            plan.width, plan.height, plan.fps, plan.bitrateKbps, plan.packetSize, plan.remoteMode,
+            plan.audioConfiguration, plan.videoFormats, plan.refreshRateX100,
+            riKey, ByteBuffer.allocate(16).putInt(riKeyId).array(),
+            videoCapabilities, colorSpace, colorRange,
+        )
+    }
+
+    fun interrupt() = MoonBridge.interruptConnection()
+
+    fun stop() = synchronized(lock) {
+        MoonBridge.stopConnection()
+        MoonBridge.cleanupBridge()
+    }
+
+    fun estimatedRttMs(): Int = (MoonBridge.getEstimatedRttInfo() shr 32).toInt()
+}
+
+class NativeSink(private val keyboard: KeyboardTranslator) : StreamSink {
+    override fun controllerArrived(slot: Int, mask: Int, vendorId: Int, productId: Int, buttons: Int, rumble: Boolean) {
+        val type = if (vendorId == 0) MoonBridge.LI_CTYPE_UNKNOWN else MoonBridge.guessControllerType(vendorId, productId)
+        val caps = if (rumble) CAPABILITIES else MoonBridge.LI_CCAP_ANALOG_TRIGGERS
+        MoonBridge.sendControllerArrivalEvent(slot.toByte(), mask.toShort(), type, buttons, caps)
+    }
+
+    override fun controller(slot: Int, mask: Int, state: PadState) {
+        MoonBridge.sendMultiControllerInput(
+            slot.toShort(), mask.toShort(), state.allButtons,
+            state.leftTrigger.toByte(), state.rightTrigger.toByte(),
+            state.leftX.toShort(), state.leftY.toShort(), state.rightX.toShort(), state.rightY.toShort(),
+        )
+    }
+
+    override fun key(keyCode: Int, deviceId: Int, down: Boolean, modifiers: Int) {
+        val translated = keyboard.translate(keyCode, deviceId)
+        if (translated == 0.toShort()) return
+        val flags = if (keyboard.hasNormalizedMapping(keyCode, deviceId)) 0 else MoonBridge.SS_KBE_FLAG_NON_NORMALIZED.toInt()
+        MoonBridge.sendKeyboardInput(translated, if (down) KEY_DOWN else KEY_UP, modifiers.toByte(), flags.toByte())
+    }
+
+    override fun mouseMove(dx: Int, dy: Int) = MoonBridge.sendMouseMove(dx.toShort(), dy.toShort())
+
+    override fun mouseButton(button: Int, down: Boolean) =
+        MoonBridge.sendMouseButton(if (down) PRESS else RELEASE, button.toByte())
+
+    override fun scroll(amount: Int) = MoonBridge.sendMouseHighResScroll(amount.toShort())
+}

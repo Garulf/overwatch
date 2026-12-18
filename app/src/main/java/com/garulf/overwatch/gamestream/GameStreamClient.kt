@@ -28,6 +28,7 @@ private const val DEVICE_NAME = "Overwatch"
 private const val LIST_READ_SECONDS = 5L
 private const val PIN_READ_SECONDS = 180L
 private const val CANCEL_READ_SECONDS = 15L
+private const val LAUNCH_READ_SECONDS = 120L
 private const val ASSET_TYPE_BOX_ART = "2"
 
 interface GameStreamApi {
@@ -46,6 +47,14 @@ interface GameStreamApi {
 
     /** Ends the host's running app, as Moonlight's "Quit session" does. False when the host says it did not. */
     suspend fun cancel(host: GameHostConfig, pairing: Pairing): Boolean
+
+    /** Starts (`launch`) or rejoins (`resume`) an app for a stream. */
+    suspend fun launch(
+        host: GameHostConfig,
+        pairing: Pairing,
+        verb: String,
+        query: List<Pair<String, String>>,
+    ): LaunchAnswer = throw UnsupportedOperationException("launch")
 }
 
 class GameStreamClient(
@@ -88,6 +97,16 @@ class GameStreamClient(
 
     override suspend fun cancel(host: GameHostConfig, pairing: Pairing): Boolean =
         parseBody(clientFor(pairing, CANCEL_READ_SECONDS), request(host, pairing, "cancel"), ::parseCancel)
+
+    override suspend fun launch(
+        host: GameHostConfig,
+        pairing: Pairing,
+        verb: String,
+        query: List<Pair<String, String>>,
+    ): LaunchAnswer {
+        val request = request(host, pairing, verb, *query.toTypedArray())
+        return parseBody(clientFor(pairing, LAUNCH_READ_SECONDS), request) { parseLaunch(it, verb) }
+    }
 
     private suspend fun request(
         host: GameHostConfig,

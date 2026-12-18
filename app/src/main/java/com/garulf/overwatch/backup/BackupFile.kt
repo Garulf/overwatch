@@ -12,6 +12,7 @@ import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
+import com.garulf.overwatch.stream.StreamingSettings
 import kotlinx.serialization.Serializable
 
 const val BACKUP_SCHEMA_VERSION = 6
@@ -48,6 +49,7 @@ data class LauncherSection(
     val builtInPlexPlayer: Boolean? = null,
     val recentPortraits: Boolean? = null,
     val lockedAreas: List<String>? = null,
+    val streaming: StreamingSettings? = null,
 )
 
 @Serializable

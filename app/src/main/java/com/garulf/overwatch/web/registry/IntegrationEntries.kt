@@ -6,6 +6,7 @@ import com.garulf.overwatch.settings.ui.HOME_ASSISTANT_ACCESS
 import com.garulf.overwatch.settings.ui.HOME_ASSISTANT_NETWORK
 import com.garulf.overwatch.settings.ui.PLEX_PLAYER_DESCRIPTION
 import com.garulf.overwatch.settings.ui.PLEX_PLAYER_LABEL
+import com.garulf.overwatch.settings.ui.STREAM_CLIENT_LABEL
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.settings.ui.SYNCED_CHANNEL_PROMPT
 import com.garulf.overwatch.settings.ui.addChannelOrLog
@@ -14,6 +15,7 @@ import com.garulf.overwatch.settings.ui.checkClientSecret
 import com.garulf.overwatch.settings.ui.gamingPcAddressError
 import com.garulf.overwatch.settings.ui.steamSubtitle
 import com.garulf.overwatch.settings.ui.syncResultMessage
+import com.garulf.overwatch.stream.StreamClient
 import com.garulf.overwatch.youtube.SyncResult
 import com.garulf.overwatch.youtube.parseChannelId
 import kotlinx.coroutines.CancellationException
@@ -251,7 +253,19 @@ private fun moonlightEntries() = listOf(
             "forget" to plainAction { it.actions.moonlight.forget() },
         ),
     ),
+    integration(
+        id = "moonlight.streamClient",
+        label = STREAM_CLIENT_LABEL,
+        kind = Kind.Choice(streamClientOptions),
+        covers = setOf("moonlight.streaming", "moonlight.setStreaming", "settings.streaming"),
+        read = { ctx -> ctx.actions.moonlight.streaming.json { JsonPrimitive(it.client.name) } },
+        write = choiceWrite(streamClientOptions) { ctx, choice ->
+            ctx.actions.moonlight.setStreaming { it.copy(client = StreamClient.valueOf(choice)) }
+        },
+    ),
 )
+
+private val streamClientOptions = StreamClient.entries.map { Kind.Option(it.name, it.label) }
 
 private fun youtubeEntries() = listOf(
     integration(
