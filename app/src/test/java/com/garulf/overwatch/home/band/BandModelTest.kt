@@ -2,20 +2,10 @@ package com.garulf.overwatch.home.band
 
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.StreamTarget
-import com.garulf.overwatch.household.HouseholdActivity
-import com.garulf.overwatch.household.HouseholdCard
-import com.garulf.overwatch.household.HouseholdState
-import com.garulf.overwatch.household.LastLaunch
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
-import com.garulf.overwatch.plex.PlexSession
-import com.garulf.overwatch.profile.AccentColor
-import com.garulf.overwatch.profile.AvatarArt
-import com.garulf.overwatch.profile.Profile
-import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamGame
-import com.garulf.overwatch.steam.SteamPresence
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.YouTubeVideo
 import java.time.Instant
@@ -60,12 +50,6 @@ private fun video(id: String, publishedAt: Long, channel: String = "chan-a") =
 
 private fun steam(appId: Int, minutes: Int, lastPlayedAt: Long?, name: String = "Game $appId") =
     GameEntry("steam:$appId", name, SteamGame(appId, name, minutes, 0, lastPlayedAt), null, StreamTarget.None)
-
-private fun profile(id: String, name: String) =
-    Profile(ProfileId(id), name, AvatarArt.ORBIT, AccentColor.BLUE, pinHash = null, plexUser = null)
-
-private fun session(title: String = "Show", season: Int? = null, episode: Int? = null, paused: Boolean = false) =
-    PlexSession(1L, title, season, episode, null, null, null, paused, "/session-art")
 
 class BandModelTest {
     @Test
@@ -292,100 +276,17 @@ class BandModelTest {
     }
 
     @Test
-    fun householdCardsSkipYouAndLabelActivity() {
-        val me = profile("me", "Me")
-        val state = HouseholdState(
-            cards = listOf(
-                HouseholdCard(me, you = true, activity = HouseholdActivity.LastHere(LastLaunch("Mine", 1L))),
-                HouseholdCard(profile("a", "Ann"), false, HouseholdActivity.Watching(session("Show", 1, 2))),
-                HouseholdCard(profile("b", "Bo"), false, HouseholdActivity.Watching(session("Movie", paused = true))),
-                HouseholdCard(profile("c", "Cy"), false, HouseholdActivity.Playing(SteamPresence("s", "Portal", 400))),
-                HouseholdCard(profile("d", "Di"), false, HouseholdActivity.Playing(SteamPresence("s", "Quake", null))),
-                HouseholdCard(profile("e", "Ed"), false, HouseholdActivity.LastHere(LastLaunch("Netflix", 1L))),
-                HouseholdCard(profile("f", "Flo"), false, HouseholdActivity.LastHere(LastLaunch(null, 1L))),
-                HouseholdCard(profile("g", "Gus"), false, null),
-            ),
-            partial = false,
-        )
-        val cards = householdCards(state)
-        assertEquals(
-            listOf("household:a", "household:b", "household:c", "household:d", "household:e", "household:f", "household:g"),
-            cards.map { it.key },
-        )
-        assertEquals(listOf("Ann", "Bo", "Cy", "Di", "Ed", "Flo", "Gus"), cards.map { it.dateLabel })
-        assertEquals(
-            listOf("Show S1 E2", "Movie", "Portal", "Quake", "Netflix", "Nothing yet", "Nothing yet"),
-            cards.map { it.title },
-        )
-        assertEquals(
-            listOf("WATCHING NOW", "PAUSED", "PLAYING NOW", "PLAYING NOW", "LAST HERE", "", ""),
-            cards.map { it.category },
-        )
-        assertEquals(BandArt.Plex("/session-art"), cards[0].art)
-        assertEquals(BandArt.Steam(400), cards[2].art)
-        assertEquals(BandArt.Avatar(profile("d", "Di")), cards[3].art)
-        assertEquals(BandArt.Avatar(profile("e", "Ed")), cards[4].art)
-        assertEquals(BandArt.Avatar(profile("f", "Flo")), cards[5].art)
-        assertEquals(BandArt.Avatar(profile("g", "Gus")), cards[6].art)
-        assertTrue(cards.all { it.target == BandTarget.Household })
-    }
-
-    @Test
-    fun watchingWithoutSessionArtFallsBackToAvatar() {
-        val artless = PlexSession(1L, "Show", null, null, null, null, null, false, null)
-        val state = HouseholdState(
-            cards = listOf(HouseholdCard(profile("a", "Ann"), false, HouseholdActivity.Watching(artless))),
-            partial = false,
-        )
-        assertEquals(BandArt.Avatar(profile("a", "Ann")), householdCards(state).single().art)
-    }
-
-    @Test
-    fun householdCountCountsUnpausedAndPlaying() {
-        val state = HouseholdState(
-            cards = listOf(
-                HouseholdCard(profile("me", "Me"), true, HouseholdActivity.Watching(session())),
-                HouseholdCard(profile("a", "Ann"), false, HouseholdActivity.Watching(session())),
-                HouseholdCard(profile("b", "Bo"), false, HouseholdActivity.Watching(session(paused = true))),
-                HouseholdCard(profile("c", "Cy"), false, HouseholdActivity.Playing(SteamPresence("s", "Portal", 400))),
-                HouseholdCard(profile("d", "Di"), false, HouseholdActivity.LastHere(LastLaunch("X", 1L))),
-                HouseholdCard(profile("e", "Ed"), false, null),
-            ),
-            partial = false,
-        )
-        assertEquals(2, householdCount(state))
-    }
-
-    @Test
-    fun bandHidesHouseholdWithOneProfile() {
-        val state = HouseholdState(
-            listOf(HouseholdCard(profile("a", "Ann"), false, HouseholdActivity.Watching(session()))),
-            partial = false,
-        )
-        val new = listOf(rowCard("new"))
-        val picks = listOf(rowCard("pick"))
-        val one = homeBand(1, new, picks, state)
-        assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED), one.rows.map { it.kind })
-        assertEquals(0, one.householdCount)
-
-        val two = homeBand(2, new, picks, state)
-        assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.HOUSEHOLD, BandRowKind.RECOMMENDED), two.rows.map { it.kind })
-        assertEquals(1, two.householdCount)
-        assertEquals(listOf("household:a"), two.cards(BandRowKind.HOUSEHOLD).map { it.key })
-
-        val noState = homeBand(2, new, picks, null)
-        assertEquals(emptyList<BandCard>(), noState.cards(BandRowKind.HOUSEHOLD))
-        assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED), noState.rows.map { it.kind })
-    }
-
-    @Test
     fun bandLeavesOutEmptyRows() {
-        val band = homeBand(1, emptyList(), listOf(rowCard("pick")), null)
+        val band = homeBand(emptyList(), listOf(rowCard("pick")))
         assertEquals(listOf(BandRowKind.RECOMMENDED), band.rows.map { it.kind })
-        assertEquals(emptyList<BandRow>(), homeBand(1, emptyList(), emptyList(), null).rows)
+        assertEquals(emptyList<BandRow>(), homeBand(emptyList(), emptyList()).rows)
+        assertEquals(
+            listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED),
+            homeBand(listOf(rowCard("new")), listOf(rowCard("pick"))).rows.map { it.kind },
+        )
     }
 
-    private fun rowCard(key: String) = BandCard(key, "Today", key, "", BandArt.Plex(null), BandTarget.Household, "", null)
+    private fun rowCard(key: String) = BandCard(key, "Today", key, "", BandArt.Plex(null), BandTarget.Open(Page.Details(key)), "", null)
 
     @Test
     fun capPerGroupFallsBackToShowTitleWithoutShowKey() {
@@ -422,21 +323,5 @@ class BandModelTest {
         val picks = recommendedCards(listOf(old), listOf(game), NOW, UTC).associateBy { it.key }
         assertEquals("Movie \u00B7 1999" to "Old film.", picks.getValue("plex:old").let { it.subtitle to it.summary })
         assertEquals("Steam" to null, picks.getValue("game:steam:7").let { it.subtitle to it.summary })
-
-        val household = householdCards(
-            HouseholdState(
-                cards = listOf(
-                    HouseholdCard(profile("a", "Ann"), false, HouseholdActivity.Watching(session("Show").copy(player = "Den TV"))),
-                    HouseholdCard(profile("b", "Bo"), false, HouseholdActivity.Watching(session("Movie"))),
-                    HouseholdCard(profile("c", "Cy"), false, HouseholdActivity.Playing(SteamPresence("s", "Portal", 400))),
-                    HouseholdCard(profile("d", "Di"), false, HouseholdActivity.LastHere(LastLaunch("Netflix", 1L))),
-                    HouseholdCard(profile("e", "Ed"), false, HouseholdActivity.LastHere(LastLaunch(null, 1L))),
-                    HouseholdCard(profile("f", "Flo"), false, null),
-                ),
-                partial = false,
-            ),
-        )
-        assertEquals(listOf("Den TV", "Plex", "Steam", "On this TV", "", ""), household.map { it.subtitle })
-        assertTrue(household.all { it.summary == null })
     }
 }

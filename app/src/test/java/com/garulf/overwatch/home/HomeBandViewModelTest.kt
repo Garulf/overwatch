@@ -5,20 +5,11 @@ import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.StreamTarget
-import com.garulf.overwatch.household.HOUSEHOLD_POLL_MS
-import com.garulf.overwatch.household.HouseholdActivity
-import com.garulf.overwatch.household.HouseholdCard
-import com.garulf.overwatch.household.HouseholdState
-import com.garulf.overwatch.household.LastLaunch
 import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.BandTarget
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.plexItem
-import com.garulf.overwatch.profile.AccentColor
-import com.garulf.overwatch.profile.AvatarArt
-import com.garulf.overwatch.profile.Profile
-import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamGame
@@ -36,8 +27,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onCompletion
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -66,18 +55,13 @@ class HomeBandViewModelTest {
     private val continueItems = MutableSharedFlow<List<PlexItem>>(replay = 1)
     private val recent = MutableStateFlow<List<PlexItem>>(emptyList())
     private val unwatched = MutableStateFlow<List<PlexItem>>(emptyList())
-    private val householdState = MutableStateFlow(HouseholdState(emptyList(), partial = false))
-    private val profileCount = MutableStateFlow(2)
     private val games = MutableStateFlow<List<GameEntry>?>(emptyList())
     private val videos = MutableStateFlow<List<YouTubeVideo>?>(emptyList())
     private val tick = MutableSharedFlow<Unit>(replay = 1).apply { tryEmit(Unit) }
     private var clock = NOW
-    private var householdStops = 0
-    private val householdCollections = mutableListOf<String>()
     private val recentRefreshes = mutableListOf<Boolean>()
     private val openedPages = mutableListOf<Page>()
     private val played = mutableListOf<String>()
-    private var householdOpened = 0
     private var handoffPending = false
 
     private val scheduler = TestCoroutineScheduler()
@@ -92,16 +76,10 @@ class HomeBandViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private val recordedHousehold: Flow<HouseholdState> = flow {
-        householdCollections += "collected"
-        emitAll(householdState)
-    }.onCompletion { householdStops++ }
-
     private fun viewModel(
         games: Flow<List<GameEntry>?> = this.games,
         videos: Flow<List<YouTubeVideo>?> = this.videos,
         recent: Flow<List<PlexItem>> = this.recent,
-        household: Flow<HouseholdState> = recordedHousehold,
         recommendations: Flow<YouTubeRecommendations> = flowOf(YouTubeRecommendations()),
     ) = HomeViewModel(
         apps = apps,
@@ -122,10 +100,7 @@ class HomeBandViewModelTest {
         videos = videos,
         recent = recent,
         unwatched = unwatched,
-        household = household,
-        profileCount = profileCount,
         refreshRecent = { force -> recentRefreshes += force },
-        openHousehold = { householdOpened++ },
         bandTick = tick,
         recommendations = recommendations,
     )
@@ -138,51 +113,17 @@ class HomeBandViewModelTest {
     private fun added(key: String, ago: Long, kind: PlexKind = PlexKind.MOVIE) =
         plexItem(key, kind).copy(addedAt = NOW - ago)
 
-    private fun other(name: String) = HouseholdCard(
-        Profile(ProfileId(name), name, AvatarArt.ORBIT, AccentColor.BLUE, pinHash = null, plexUser = null),
-        you = false,
-        activity = HouseholdActivity.LastHere(LastLaunch("Zelda", NOW)),
-    )
-
     @Test
     fun bandCombinesSources() = runTest {
         continueItems.tryEmit(emptyList())
         recent.value = listOf(added("r1", DAY))
         unwatched.value = listOf(added("u1", 10 * DAY))
-        householdState.value = HouseholdState(listOf(other("sam")), partial = false)
         val vm = subscribed(viewModel())
 
         val band = vm.band.value
         assertEquals(listOf("plex:r1"), band.cards(BandRowKind.WHATS_NEW).map { it.key })
         assertEquals(listOf("plex:u1"), band.cards(BandRowKind.RECOMMENDED).map { it.key })
-        assertEquals(listOf("household:sam"), band.cards(BandRowKind.HOUSEHOLD).map { it.key })
-        assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.HOUSEHOLD, BandRowKind.RECOMMENDED), band.rows.map { it.kind })
-    }
-
-    @Test
-    fun bandWaitsForShelfBeforeHousehold() = runTest {
-        apps.value = null
-        continueItems.tryEmit(emptyList())
-        subscribed(viewModel())
-        assertEquals(0, householdCollections.size)
-
-        apps.value = listOf(terminal)
-        runCurrent()
-
-        assertEquals(1, householdCollections.size)
-    }
-
-    @Test
-    fun householdNotCollectedWithOneProfile() = runTest {
-        continueItems.tryEmit(emptyList())
-        profileCount.value = 1
-        subscribed(viewModel())
-        assertEquals(0, householdCollections.size)
-
-        profileCount.value = 2
-        runCurrent()
-
-        assertEquals(1, householdCollections.size)
+        assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED), band.rows.map { it.kind })
     }
 
     @Test
@@ -216,13 +157,11 @@ class HomeBandViewModelTest {
         vm.open(BandTarget.Open(Page.Game("steam:620")))
         var started = 0
         vm.open(BandTarget.Play(video)) { started++ }
-        vm.open(BandTarget.Household)
         runCurrent()
 
         assertEquals(listOf(Page.Details("9"), Page.Show("s1"), Page.Game("steam:620")), openedPages)
         assertEquals(listOf("v1"), played)
         assertEquals(1, started)
-        assertEquals(1, householdOpened)
     }
 
     @Test
@@ -237,14 +176,12 @@ class HomeBandViewModelTest {
 
         recent.value = listOf(added("r1", DAY))
         unwatched.value = listOf(added("u1", 10 * DAY))
-        householdState.value = HouseholdState(listOf(other("sam")), partial = false)
-        profileCount.value = 3
         clock += DAY
         tick.tryEmit(Unit)
         runCurrent()
 
         assertTrue(vm.band.value.cards(BandRowKind.WHATS_NEW).isNotEmpty())
-        assertTrue(vm.band.value.cards(BandRowKind.HOUSEHOLD).isNotEmpty())
+        assertTrue(vm.band.value.cards(BandRowKind.RECOMMENDED).isNotEmpty())
         assertSame(before, vm.state.value)
         assertEquals(emissions, shelfStates.size)
     }
@@ -447,17 +384,6 @@ class HomeBandViewModelTest {
     }
 
     @Test
-    fun throwingHouseholdKeepsBand() = runTest {
-        continueItems.tryEmit(emptyList())
-        recent.value = listOf(added("r1", DAY))
-        val vm = subscribed(viewModel(household = flow { error("poll failed") }))
-
-        val band = vm.band.value
-        assertEquals(listOf("plex:r1"), band.cards(BandRowKind.WHATS_NEW).map { it.key })
-        assertTrue(band.cards(BandRowKind.HOUSEHOLD).isEmpty())
-    }
-
-    @Test
     fun bandIsNotLoadedUntilItsSourcesAnswer() = runTest {
         continueItems.tryEmit(emptyList())
         val vm = viewModel()
@@ -466,53 +392,6 @@ class HomeBandViewModelTest {
         subscribed(vm)
 
         assertEquals(true, vm.band.value.loaded)
-    }
-
-    @Test
-    fun householdRetriesAfterTheSourceThrows() = runTest {
-        continueItems.tryEmit(emptyList())
-        var attempts = 0
-        val flaky = flow<HouseholdState> {
-            if (attempts++ == 0) error("room failed")
-            emit(HouseholdState(listOf(other("sam")), partial = false))
-        }
-        val vm = subscribed(viewModel(household = flaky))
-        assertTrue(vm.band.value.cards(BandRowKind.HOUSEHOLD).isEmpty())
-
-        advanceTimeBy(HOUSEHOLD_POLL_MS + 1)
-        runCurrent()
-
-        assertEquals(2, attempts)
-        assertEquals(listOf("household:sam"), vm.band.value.cards(BandRowKind.HOUSEHOLD).map { it.key })
-    }
-
-    @Test
-    fun householdKeepsPollingWhenProfilesGoFromTwoToThree() = runTest {
-        continueItems.tryEmit(emptyList())
-        subscribed(viewModel())
-        assertEquals(1, householdCollections.size)
-
-        profileCount.value = 3
-        runCurrent()
-
-        assertEquals(1, householdCollections.size)
-        assertEquals(0, householdStops)
-    }
-
-    @Test
-    fun householdStopsPollingWhenProfilesGoFromTwoToOne() = runTest {
-        continueItems.tryEmit(emptyList())
-        householdState.value = HouseholdState(listOf(other("sam")), partial = false)
-        val vm = subscribed(viewModel())
-        assertEquals(1, householdCollections.size)
-        assertEquals(0, householdStops)
-
-        profileCount.value = 1
-        runCurrent()
-
-        assertEquals(1, householdStops)
-        assertTrue(vm.band.value.rows.none { it.kind == BandRowKind.HOUSEHOLD })
-        assertTrue(vm.band.value.cards(BandRowKind.HOUSEHOLD).isEmpty())
     }
 
     @Test

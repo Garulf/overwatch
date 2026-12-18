@@ -52,17 +52,9 @@ import com.garulf.overwatch.home.band.LOWER_BAND_TAG
 import com.garulf.overwatch.home.band.bandCardTag
 import com.garulf.overwatch.home.band.bandHeight
 import com.garulf.overwatch.home.band.bandRowTag
-import com.garulf.overwatch.household.HouseholdActivity
-import com.garulf.overwatch.household.HouseholdCard
-import com.garulf.overwatch.household.HouseholdState
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.plexItem
-import com.garulf.overwatch.plex.PlexSession
-import com.garulf.overwatch.profile.AccentColor
-import com.garulf.overwatch.profile.AvatarArt
-import com.garulf.overwatch.profile.Profile
-import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
@@ -98,9 +90,6 @@ private const val DAY = 24 * 60 * 60_000L
 private val UNSLID_BAND_TOP = 73.5.dp + 193.5.dp + 73.5.dp
 private val SLID_ROW_TOP = TOP_BAR_HEIGHT + 30.dp
 
-private fun profile(id: String, name: String) =
-    Profile(ProfileId(id), name, AvatarArt.ORBIT, AccentColor.BLUE, pinHash = null, plexUser = null)
-
 private fun recentMovie(key: String, addedAt: Long = NOW - DAY) = plexItem(key).copy(addedAt = addedAt)
 
 private fun recentEpisode(key: String, showKey: String) = plexItem(key, kind = PlexKind.EPISODE).copy(
@@ -125,24 +114,11 @@ class HomeBandFocusTest {
     private val videoKey = "youtube:${video.videoId}"
     private val oldMovie = plexItem("old").copy(addedAt = NOW - 30 * DAY)
     private val backToIt = steamEntry(70, "Game Seventy", lastPlayedAt = NOW - 30 * DAY, foreverMin = 900)
-    private val household = HouseholdState(
-        cards = listOf(
-            HouseholdCard(profile("me", "Me"), you = true, activity = null),
-            HouseholdCard(
-                profile("ann", "Ann"),
-                you = false,
-                activity = HouseholdActivity.Watching(PlexSession(1L, "Show", null, null, null, null, null, false, null)),
-            ),
-        ),
-        partial = false,
-    )
-
     private val openedPages = mutableListOf<Page>()
     private val launchedPackages = mutableListOf<String>()
     private val shellEvents = mutableListOf<ShellEvent>()
     private val statsFlow = MutableStateFlow(stats)
     private val played = mutableListOf<String>()
-    private var householdOpened = 0
     private var overlayOpen by mutableStateOf(false)
     private val homePresses = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -169,10 +145,7 @@ class HomeBandFocusTest {
         press(Key.DirectionDown)
         card(videoKey).assertIsFocused()
         press(Key.DirectionDown)
-        card("household:ann").assertIsFocused()
-        press(Key.DirectionDown)
         card("plex:old").assertIsFocused()
-        press(Key.DirectionUp)
         press(Key.DirectionUp)
         card(videoKey).assertIsFocused()
         press(Key.DirectionUp)
@@ -256,10 +229,8 @@ class HomeBandFocusTest {
         press(Key.DirectionRight)
         assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.WHATS_NEW))
         press(Key.DirectionDown)
-        assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.HOUSEHOLD))
-        press(Key.DirectionDown)
         assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.RECOMMENDED))
-        repeat(3) { press(Key.DirectionUp) }
+        repeat(2) { press(Key.DirectionUp) }
         capsule(0).assertIsFocused()
         assertEquals(UNSLID_BAND_TOP, bandTop())
     }
@@ -279,7 +250,7 @@ class HomeBandFocusTest {
         press(Key.DirectionRight)
         press(Key.DirectionDown)
         press(Key.DirectionDown)
-        card("household:ann").assertIsFocused()
+        card("plex:old").assertIsFocused()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         settle()
         capsule(1).assertIsFocused()
@@ -289,11 +260,10 @@ class HomeBandFocusTest {
     @Test
     fun okOnCardCallsOpen() {
         render()
-        listOf("plex:m1", "plex:e1", videoKey, "plex:old", "game:${backToIt.key}", "household:ann").forEach(::clickCard)
+        listOf("plex:m1", "plex:e1", videoKey, "plex:old", "game:${backToIt.key}").forEach(::clickCard)
 
         assertEquals(listOf(Page.Details("m1"), Page.Show("show-1"), Page.Details("old"), Page.Game(backToIt.key)), openedPages)
         assertEquals(listOf(video.videoId), played)
-        assertEquals(1, householdOpened)
     }
 
     @Test
@@ -323,7 +293,6 @@ class HomeBandFocusTest {
         card("plex:m1").assertIsFocused()
         assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.WHATS_NEW))
 
-        press(Key.DirectionDown)
         press(Key.DirectionDown)
         press(Key.DirectionRight)
         card("game:${backToIt.key}").assertIsFocused()
@@ -400,7 +369,7 @@ class HomeBandFocusTest {
         )
         var active by mutableStateOf("a")
         setHome { key(active) { Home(models.getValue(active)) } }
-        repeat(3) { press(Key.DirectionDown) }
+        repeat(2) { press(Key.DirectionDown) }
         card("plex:old").assertIsFocused()
 
         active = "b"
@@ -464,14 +433,14 @@ class HomeBandFocusTest {
     @Test
     fun appsRowSitsBelowTheBand() {
         render()
-        val expected = UNSLID_BAND_TOP + bandHeight(3) + 9.dp
+        val expected = UNSLID_BAND_TOP + bandHeight(2) + 9.dp
         assertEquals(expected.value, compose.onNodeWithTag(APPS_ROW_TAG).getBoundsInRoot().top.value, 0.5f)
     }
 
     @Test
     fun downFromACardReachesTheRowAndKeepsTheSlide() {
         render()
-        repeat(4) { press(Key.DirectionDown) }
+        repeat(3) { press(Key.DirectionDown) }
         tile("pkg.alpha").assertIsFocused()
         assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.RECOMMENDED))
     }
@@ -480,7 +449,7 @@ class HomeBandFocusTest {
     fun largeUiKeepsTheFocusedAppsRowAboveTheFooter() {
         val viewModel = viewModel()
         setHome { LauncherDisplay(DisplaySettings(uiScale = 110, autoUiScale = false)) { WithFooter { Home(viewModel) } } }
-        repeat(4) { press(Key.DirectionDown) }
+        repeat(3) { press(Key.DirectionDown) }
         tile("pkg.alpha").assertIsFocused()
         val apps = compose.onNodeWithTag(APPS_ROW_TAG).fetchSemanticsNode().boundsInRoot
         val footer = compose.onNodeWithTag(FOOTER_TAG).fetchSemanticsNode().boundsInRoot
@@ -494,7 +463,6 @@ class HomeBandFocusTest {
             videos = flowOf(emptyList()),
             unwatched = emptyList(),
             games = emptyList(),
-            profiles = 1,
         )
         setHome { Home(viewModel) }
         compose.onNodeWithTag(LOWER_BAND_TAG).assertExists()
@@ -508,7 +476,7 @@ class HomeBandFocusTest {
     @Test
     fun upFromTheAppsRowReturnsToTheLastRowsRememberedCard() {
         render()
-        repeat(3) { press(Key.DirectionDown) }
+        repeat(2) { press(Key.DirectionDown) }
         press(Key.DirectionRight)
         card("game:${backToIt.key}").assertIsFocused()
         press(Key.DirectionDown)
@@ -520,7 +488,7 @@ class HomeBandFocusTest {
     @Test
     fun theRowStopsAtItsEnds() {
         render()
-        repeat(4) { press(Key.DirectionDown) }
+        repeat(3) { press(Key.DirectionDown) }
         press(Key.DirectionLeft)
         tile("pkg.alpha").assertIsFocused()
         assertEquals(listOf<ShellEvent>(ShellEvent.OpenMenu), shellEvents)
@@ -537,7 +505,7 @@ class HomeBandFocusTest {
         val many = ('a'..'l').map { LaunchableApp("pkg.app$it", "$it.Main", "App $it", isLeanback = true) }
         val viewModel = viewModel(appsFlow = MutableStateFlow(many))
         setHome { Home(viewModel) }
-        repeat(4) { press(Key.DirectionDown) }
+        repeat(3) { press(Key.DirectionDown) }
         tile("pkg.appa").assertIsFocused()
         press(Key.DirectionRight)
         tile("pkg.appb").assertIsFocused()
@@ -552,7 +520,7 @@ class HomeBandFocusTest {
         val appsFlow = MutableStateFlow<List<LaunchableApp>?>(apps)
         val viewModel = viewModel(appsFlow = appsFlow)
         setHome { Home(viewModel) }
-        repeat(4) { press(Key.DirectionDown) }
+        repeat(3) { press(Key.DirectionDown) }
         press(Key.DirectionRight)
         press(Key.DirectionRight)
         tile("pkg.charlie").assertIsFocused()
@@ -568,7 +536,7 @@ class HomeBandFocusTest {
     @Test
     fun backFromTheRowReturnsToTheShelf() {
         render()
-        repeat(4) { press(Key.DirectionDown) }
+        repeat(3) { press(Key.DirectionDown) }
         tile("pkg.alpha").assertIsFocused()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         settle()
@@ -579,7 +547,7 @@ class HomeBandFocusTest {
     @Test
     fun okOnATileLaunchesItWithoutResettingTheShelf() {
         render()
-        repeat(4) { press(Key.DirectionDown) }
+        repeat(3) { press(Key.DirectionDown) }
         press(Key.DirectionRight)
         press(Key.DirectionCenter)
         assertEquals(listOf("pkg.bravo"), launchedPackages)
@@ -589,7 +557,7 @@ class HomeBandFocusTest {
     @Test
     fun okOnAllAppsOpensTheAppsPage() {
         render()
-        repeat(4) { press(Key.DirectionDown) }
+        repeat(3) { press(Key.DirectionDown) }
         repeat(4) { press(Key.DirectionRight) }
         press(Key.DirectionCenter)
         assertEquals(listOf<ShellEvent>(ShellEvent.Choose(MenuItem.APPS)), shellEvents)
@@ -598,7 +566,7 @@ class HomeBandFocusTest {
     @Test
     fun rowRestoresItsTileByKeyAfterTheOrderChanges() {
         render()
-        repeat(4) { press(Key.DirectionDown) }
+        repeat(3) { press(Key.DirectionDown) }
         press(Key.DirectionRight)
         press(Key.DirectionRight)
         tile("pkg.charlie").assertIsFocused()
@@ -633,7 +601,6 @@ class HomeBandFocusTest {
         appsFlow: MutableStateFlow<List<LaunchableApp>?> = MutableStateFlow(apps),
         unwatched: List<PlexItem> = listOf(oldMovie),
         games: List<GameEntry> = listOf(backToIt),
-        profiles: Int = 2,
     ) = HomeViewModel(
         apps = appsFlow,
         launchStats = statsFlow,
@@ -651,9 +618,6 @@ class HomeBandFocusTest {
         computeDispatcher = Dispatchers.Unconfined,
         recent = recent,
         unwatched = flowOf(unwatched),
-        household = flowOf(household),
-        profileCount = flowOf(profiles),
-        openHousehold = { householdOpened++ },
         bandTick = flowOf(Unit),
     )
 

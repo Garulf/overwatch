@@ -26,9 +26,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
+import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -47,7 +49,7 @@ private fun card(key: String, category: String = "NEW VIDEO") = BandCard(
     title = "Title $key",
     category = category,
     art = BandArt.Plex(null),
-    target = BandTarget.Household,
+    target = BandTarget.Open(Page.Details("$key")),
     subtitle = "Sub $key",
     summary = "Summary $key",
 )
@@ -56,16 +58,12 @@ private fun cards(prefix: String, count: Int) = (1..count).map { card("$prefix$i
 
 private fun band(
     whatsNew: List<BandCard> = cards("new", 3),
-    household: List<BandCard>? = cards("house", 2),
     recommended: List<BandCard> = cards("rec", 3),
-    householdCount: Int = 0,
 ) = HomeBand(
     rows = listOf(
         BandRow(BandRowKind.WHATS_NEW, whatsNew),
-        BandRow(BandRowKind.HOUSEHOLD, household.orEmpty()),
         BandRow(BandRowKind.RECOMMENDED, recommended),
     ).filter { it.cards.isNotEmpty() },
-    householdCount = householdCount,
 )
 
 @OptIn(ExperimentalTestApi::class)
@@ -94,12 +92,12 @@ class LowerBandTest {
             row(kind).top
         }
         assertEquals(tops.sorted(), tops)
-        assertEquals(BAND_ROW_HEIGHT, row(BandRowKind.HOUSEHOLD).top - row(BandRowKind.WHATS_NEW).top)
+        assertEquals(BAND_ROW_HEIGHT, row(BandRowKind.RECOMMENDED).top - row(BandRowKind.WHATS_NEW).top)
     }
 
     @Test
     fun rowsTallerThanTheScreenKeepTheirFullHeight() {
-        render()
+        render(shelfHeight = 200.dp)
         BandRowKind.entries.forEach { kind ->
             val bounds = compose.onNodeWithTag(bandRowTag(kind)).getUnclippedBoundsInRoot()
             assertEquals(kind.name, BAND_ROW_HEIGHT, bounds.bottom - bounds.top)
@@ -108,24 +106,11 @@ class LowerBandTest {
 
     @Test
     fun emptyRowsAreLeftOut() {
-        bandState.value = band(whatsNew = emptyList(), household = null)
+        bandState.value = band(whatsNew = emptyList())
         render()
         compose.onNodeWithTag(bandRowTag(BandRowKind.WHATS_NEW)).assertDoesNotExist()
-        compose.onNodeWithTag(bandRowTag(BandRowKind.HOUSEHOLD)).assertDoesNotExist()
         compose.onNodeWithText(BandRowKind.WHATS_NEW.heading).assertDoesNotExist()
         assertEquals(compose.onNodeWithTag(LOWER_BAND_TAG).getBoundsInRoot().top, row(BandRowKind.RECOMMENDED).top)
-    }
-
-    @Test
-    fun householdHeadingShowsCount() {
-        bandState.value = band(householdCount = 2)
-        render()
-        compose.onNode(hasText("2") and hasAnyAncestor(hasTestTag(bandRowTag(BandRowKind.HOUSEHOLD))), useUnmergedTree = true)
-            .assertExists()
-
-        bandState.value = band(householdCount = 0)
-        settle()
-        compose.onNodeWithTag(BAND_COUNT_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -140,13 +125,9 @@ class LowerBandTest {
         render()
         press(Key.DirectionDown)
         press(Key.DirectionDown)
-        cardNode("house1").assertIsFocused()
-        press(Key.DirectionDown)
         cardNode("rec1").assertIsFocused()
         press(Key.DirectionDown)
         cardNode("rec1").assertIsFocused()
-        press(Key.DirectionUp)
-        cardNode("house1").assertIsFocused()
         press(Key.DirectionUp)
         cardNode("new1").assertIsFocused()
         press(Key.DirectionUp)
@@ -160,12 +141,12 @@ class LowerBandTest {
         press(Key.DirectionRight)
         cardNode("new2").assertIsFocused()
         press(Key.DirectionDown)
-        cardNode("house1").assertIsFocused()
+        cardNode("rec1").assertIsFocused()
         press(Key.DirectionRight)
         press(Key.DirectionUp)
         cardNode("new2").assertIsFocused()
         press(Key.DirectionDown)
-        cardNode("house2").assertIsFocused()
+        cardNode("rec2").assertIsFocused()
         press(Key.DirectionUp)
         press(Key.DirectionUp)
         press(Key.DirectionDown)
@@ -187,8 +168,7 @@ class LowerBandTest {
         render()
         press(Key.DirectionDown)
         press(Key.DirectionDown)
-        press(Key.DirectionDown)
-        assertEquals(listOf(0, 1, 2), reportedRows)
+        assertEquals(listOf(0, 1), reportedRows)
     }
 
     @Test
@@ -231,20 +211,20 @@ class LowerBandTest {
 
         bandState.value = band(whatsNew = emptyList())
         settle()
-        cardNode("house1").assertIsFocused()
+        cardNode("rec1").assertIsFocused()
     }
 
     @Test
     fun lastRowRemovedMovesFocusUpThenToTheShelf() {
         render()
-        repeat(3) { press(Key.DirectionDown) }
+        repeat(2) { press(Key.DirectionDown) }
         cardNode("rec1").assertIsFocused()
 
         bandState.value = band(recommended = emptyList())
         settle()
-        cardNode("house1").assertIsFocused()
+        cardNode("new1").assertIsFocused()
 
-        bandState.value = band(whatsNew = emptyList(), household = null, recommended = emptyList())
+        bandState.value = band(whatsNew = emptyList(), recommended = emptyList())
         settle()
         compose.onNodeWithTag(SHELF_TAG).assertIsFocused()
     }
@@ -265,7 +245,7 @@ class LowerBandTest {
 
     private fun row(kind: BandRowKind) = compose.onNodeWithTag(bandRowTag(kind)).getBoundsInRoot()
 
-    private fun render() {
+    private fun render(shelfHeight: Dp = 40.dp) {
         val imageLoader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
         compose.setContent {
             OverwatchTheme {
@@ -273,7 +253,7 @@ class LowerBandTest {
                     Box(
                         Modifier
                             .testTag(SHELF_TAG)
-                            .size(40.dp)
+                            .size(shelfHeight)
                             .focusRequester(upFocus)
                             .focusProperties { down = focus.entry() ?: FocusRequester.Cancel }
                             .focusable(),

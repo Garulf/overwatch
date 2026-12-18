@@ -404,7 +404,6 @@ class MainActivity : ComponentActivity() {
     private fun ProfileContent(profile: ProfileId, person: Profile, access: SettingsAccess, pickerOpen: Boolean) {
         val shell = viewModel
         val openPage = remember(shell) { { page: Page -> shell.dispatch(ShellEvent.OpenPage(page)) } }
-        val openHousehold = remember(shell) { { shell.dispatch(ShellEvent.Choose(MenuItem.HOUSEHOLD)) } }
         val remote by container.accessories.remoteStatus.collectAsStateWithLifecycle(initialValue = null)
         val message by settingsMessage.text.collectAsStateWithLifecycle()
         val shellState by shell.state.collectAsStateWithLifecycle()
@@ -417,7 +416,7 @@ class MainActivity : ComponentActivity() {
                 viewModel = shell,
                 home = { overlayOpen ->
                     HomeScreen(
-                        viewModel = viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage, openHousehold)),
+                        viewModel = viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage)),
                         network = container.network,
                         remote = remote,
                         imageLoader = container.imageLoader,

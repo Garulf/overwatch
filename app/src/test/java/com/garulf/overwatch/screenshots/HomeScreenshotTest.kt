@@ -20,17 +20,7 @@ import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.plex.PlexItem
-import com.garulf.overwatch.household.HouseholdActivity
-import com.garulf.overwatch.household.HouseholdCard
-import com.garulf.overwatch.household.HouseholdState
-import com.garulf.overwatch.household.LastLaunch
-import com.garulf.overwatch.plex.PlexSession
-import com.garulf.overwatch.profile.AccentColor
-import com.garulf.overwatch.profile.AvatarArt
 import com.garulf.overwatch.profile.OWNER_SEED
-import com.garulf.overwatch.profile.Profile
-import com.garulf.overwatch.profile.ProfileId
-import com.garulf.overwatch.steam.SteamPresence
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
@@ -42,7 +32,6 @@ import com.garulf.overwatch.ui.footer.WithFooter
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
@@ -110,19 +99,6 @@ class HomeScreenshotTest {
         summary = "A noble family takes over a desert planet. Fake summary for the render.",
     )
     private val oldGame = steamEntry(1145360, "Hades", lastPlayedAt = NOW - 30 * 24 * HOUR, foreverMin = 2400)
-    private val ann = Profile(ProfileId("ann"), "Ann", AvatarArt.SUN, AccentColor.ORANGE, pinHash = null, plexUser = null)
-    private val bo = Profile(ProfileId("bo"), "Bo", AvatarArt.AURORA, AccentColor.GREEN, pinHash = null, plexUser = null)
-    private val cy = Profile(ProfileId("cy"), "Cy", AvatarArt.CITY, AccentColor.PINK, pinHash = null, plexUser = null)
-    private val household = HouseholdState(
-        cards = listOf(
-            HouseholdCard(OWNER_SEED, you = true, activity = null),
-            HouseholdCard(ann, false, HouseholdActivity.Watching(PlexSession(2L, "Severance", 2, 4, null, null, "Den TV", false, "/art/202"))),
-            HouseholdCard(bo, false, HouseholdActivity.Playing(SteamPresence("76500000000000001", "Portal 2", 620))),
-            HouseholdCard(cy, false, HouseholdActivity.LastHere(LastLaunch("Netflix", NOW - 5 * HOUR))),
-        ),
-        partial = false,
-    )
-
     private val art = FakeArtBook(
         youtube = mapOf(
             "v0000000001" to FakeArt(0xFF3C6E8F.toInt(), "TEST CHANNEL ONE"),
@@ -235,14 +211,6 @@ class HomeScreenshotTest {
     }
 
     @Test
-    fun bandHousehold() {
-        renderBand()
-        focusShelfItem(0)
-        pressKeys(listOf(Key.DirectionDown, Key.DirectionRight))
-        capture("home-band-household")
-    }
-
-    @Test
     fun bandRecommended() {
         renderBand()
         focusShelfItem(0)
@@ -312,7 +280,6 @@ class HomeScreenshotTest {
         videos = videos,
         recent = listOf(newMovie, newEpisode),
         unwatched = listOf(unwatchedMovie),
-        household = household,
     )
 
     @OptIn(ExperimentalTestApi::class)
@@ -341,7 +308,6 @@ class HomeScreenshotTest {
         videos: List<YouTubeVideo> = emptyList(),
         recent: List<PlexItem> = emptyList(),
         unwatched: List<PlexItem> = emptyList(),
-        household: HouseholdState? = null,
     ) {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -361,8 +327,6 @@ class HomeScreenshotTest {
             computeDispatcher = Dispatchers.Unconfined,
             recent = flowOf(recent),
             unwatched = flowOf(unwatched),
-            household = household?.let { flowOf(it) } ?: emptyFlow(),
-            profileCount = flowOf(if (household == null) 1 else household.cards.size),
             bandTick = flowOf(Unit),
         )
         compose.setContent {

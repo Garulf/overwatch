@@ -1,13 +1,9 @@
 package com.garulf.overwatch.home.band
 
 import com.garulf.overwatch.games.GameEntry
-import com.garulf.overwatch.household.HouseholdActivity
-import com.garulf.overwatch.household.HouseholdCard
-import com.garulf.overwatch.household.HouseholdState
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.widePath
-import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamGame
 import com.garulf.overwatch.ui.formatBandDate
@@ -18,7 +14,6 @@ import java.time.ZoneId
 
 enum class BandRowKind(val heading: String) {
     WHATS_NEW("What's New"),
-    HOUSEHOLD("Household"),
     RECOMMENDED("Recommended"),
 }
 
@@ -28,13 +23,11 @@ sealed interface BandArt {
     data class Plex(val path: String?) : BandArt
     data class Video(val videoId: String) : BandArt
     data class Steam(val appId: Int) : BandArt
-    data class Avatar(val profile: Profile) : BandArt
 }
 
 sealed interface BandTarget {
     data class Open(val page: Page) : BandTarget
     data class Play(val video: YouTubeVideo, val recommendation: Boolean = false) : BandTarget
-    data object Household : BandTarget
 }
 
 data class BandCard(
@@ -51,14 +44,13 @@ data class BandCard(
 /** Home's rows under the Recent shelf, in order. A row with no cards is left out. */
 data class HomeBand(
     val rows: List<BandRow>,
-    val householdCount: Int,
     val loaded: Boolean = true,
 ) {
     fun cards(kind: BandRowKind): List<BandCard> = rows.firstOrNull { it.kind == kind }?.cards.orEmpty()
 }
 
 /** What the band holds before its sources first answer: no rows yet. */
-val LOADING_BAND = HomeBand(rows = emptyList(), householdCount = 0, loaded = false)
+val LOADING_BAND = HomeBand(rows = emptyList(), loaded = false)
 
 private const val DAY_MS = 24 * 60 * 60_000L
 private const val NEW_PLEX_DAYS = 7
@@ -71,7 +63,6 @@ private const val RECOMMENDED_GAMES_MAX = 4
 private const val GAME_MIN_PLAYTIME_MIN = 300
 private const val GAME_IDLE_MIN_DAYS = 14
 private const val GAME_IDLE_MAX_DAYS = 365
-private const val NOTHING_YET = "Nothing yet"
 private const val MOVIE_SUBTITLE = "Movie"
 private const val SUBTITLE_SEPARATOR = " \u00B7 "
 
@@ -206,74 +197,10 @@ private fun <T> interleave(vararg sources: List<T>): List<T> = buildList {
     }
 }
 
-fun householdCards(state: HouseholdState): List<BandCard> =
-    state.cards.filterNot { it.you }.map(::householdCard)
-
-private class HouseholdLine(val title: String, val category: String, val art: BandArt, val subtitle: String)
-
-private fun householdCard(card: HouseholdCard): BandCard {
-    val profile = card.profile
-    val line = when (val activity = card.activity) {
-        is HouseholdActivity.Watching -> HouseholdLine(
-            title = sessionTitle(activity),
-            category = if (activity.session.paused) "PAUSED" else "WATCHING NOW",
-            art = activity.session.artPath?.let { BandArt.Plex(it) } ?: BandArt.Avatar(profile),
-            subtitle = activity.session.player ?: "Plex",
-        )
-        is HouseholdActivity.Playing -> HouseholdLine(
-            title = activity.presence.game.orEmpty(),
-            category = "PLAYING NOW",
-            art = activity.presence.appId?.let { BandArt.Steam(it) } ?: BandArt.Avatar(profile),
-            subtitle = "Steam",
-        )
-        is HouseholdActivity.LastHere -> lastHereLine(activity.launch.title, profile)
-        null -> nothingYet(profile)
-    }
-    return BandCard(
-        key = "household:${profile.id.value}",
-        dateLabel = profile.name,
-        title = line.title,
-        category = line.category,
-        art = line.art,
-        target = BandTarget.Household,
-        subtitle = line.subtitle,
-        summary = null,
-    )
-}
-
-private fun lastHereLine(title: String?, profile: Profile): HouseholdLine =
-    if (title == null) nothingYet(profile) else HouseholdLine(title, "LAST HERE", BandArt.Avatar(profile), "On this TV")
-
-private fun nothingYet(profile: Profile) = HouseholdLine(NOTHING_YET, "", BandArt.Avatar(profile), "")
-
-private fun sessionTitle(watching: HouseholdActivity.Watching): String {
-    val session = watching.session
-    val code = if (session.season != null && session.episode != null) " S${session.season} E${session.episode}" else ""
-    return session.title + code
-}
-
-fun householdCount(state: HouseholdState): Int = state.cards.count { card ->
-    !card.you && when (val activity = card.activity) {
-        is HouseholdActivity.Watching -> !activity.session.paused
-        is HouseholdActivity.Playing -> true
-        else -> false
-    }
-}
-
-fun homeBand(
-    profileCount: Int,
-    whatsNew: List<BandCard>,
-    recommended: List<BandCard>,
-    household: HouseholdState?,
-): HomeBand {
-    val householdState = household.takeIf { profileCount >= 2 }
+fun homeBand(whatsNew: List<BandCard>, recommended: List<BandCard>): HomeBand {
     val rows = listOf(
         BandRow(BandRowKind.WHATS_NEW, whatsNew),
-        BandRow(BandRowKind.HOUSEHOLD, householdState?.let(::householdCards).orEmpty()),
         BandRow(BandRowKind.RECOMMENDED, recommended),
     )
-    return HomeBand(
-        rows = rows.filter { it.cards.isNotEmpty() },
-        householdCount = householdState?.let(::householdCount) ?: 0,
-    )
+    return HomeBand(rows = rows.filter { it.cards.isNotEmpty() })
 }
