@@ -10,7 +10,7 @@ import com.garulf.overwatch.household.HouseholdActivity
 import com.garulf.overwatch.household.HouseholdCard
 import com.garulf.overwatch.household.HouseholdState
 import com.garulf.overwatch.household.LastLaunch
-import com.garulf.overwatch.home.band.BandTab
+import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.BandTarget
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
@@ -153,10 +153,10 @@ class HomeBandViewModelTest {
         val vm = subscribed(viewModel())
 
         val band = vm.band.value
-        assertEquals(listOf("plex:r1"), band.cards.getValue(BandTab.WHATS_NEW).map { it.key })
-        assertEquals(listOf("plex:u1"), band.cards.getValue(BandTab.RECOMMENDED).map { it.key })
-        assertEquals(listOf("household:sam"), band.cards.getValue(BandTab.HOUSEHOLD).map { it.key })
-        assertEquals(listOf(BandTab.WHATS_NEW, BandTab.HOUSEHOLD, BandTab.RECOMMENDED), band.tabs)
+        assertEquals(listOf("plex:r1"), band.cards(BandRowKind.WHATS_NEW).map { it.key })
+        assertEquals(listOf("plex:u1"), band.cards(BandRowKind.RECOMMENDED).map { it.key })
+        assertEquals(listOf("household:sam"), band.cards(BandRowKind.HOUSEHOLD).map { it.key })
+        assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.HOUSEHOLD, BandRowKind.RECOMMENDED), band.rows.map { it.kind })
     }
 
     @Test
@@ -243,8 +243,8 @@ class HomeBandViewModelTest {
         tick.tryEmit(Unit)
         runCurrent()
 
-        assertTrue(vm.band.value.cards.getValue(BandTab.WHATS_NEW).isNotEmpty())
-        assertTrue(vm.band.value.cards.getValue(BandTab.HOUSEHOLD).isNotEmpty())
+        assertTrue(vm.band.value.cards(BandRowKind.WHATS_NEW).isNotEmpty())
+        assertTrue(vm.band.value.cards(BandRowKind.HOUSEHOLD).isNotEmpty())
         assertSame(before, vm.state.value)
         assertEquals(emissions, shelfStates.size)
     }
@@ -259,8 +259,8 @@ class HomeBandViewModelTest {
         val vm = subscribed(viewModel())
 
         val band = vm.band.value
-        assertEquals(listOf("youtube:v1"), band.cards.getValue(BandTab.WHATS_NEW).map { it.key })
-        assertEquals(listOf("game:steam:620"), band.cards.getValue(BandTab.RECOMMENDED).map { it.key })
+        assertEquals(listOf("youtube:v1"), band.cards(BandRowKind.WHATS_NEW).map { it.key })
+        assertEquals(listOf("game:steam:620"), band.cards(BandRowKind.RECOMMENDED).map { it.key })
     }
 
     @Test
@@ -271,15 +271,15 @@ class HomeBandViewModelTest {
         vm.showRecommendations()
         runCurrent()
 
-        fun picks() = vm.band.value.cards.getValue(BandTab.RECOMMENDED)
+        fun picks() = vm.band.value.cards(BandRowKind.RECOMMENDED)
         assertEquals(listOf("youtube:v1"), picks().map { it.key })
-        assertTrue(vm.band.value.cards.getValue(BandTab.WHATS_NEW).isEmpty())
+        assertTrue(vm.band.value.cards(BandRowKind.WHATS_NEW).isEmpty())
         videos.value = listOf(
             YouTubeVideo("v2", ChannelId("other"), "Other", "Title", NOW),
             YouTubeVideo("v1", ChannelId("c"), "Channel", "Title", NOW - DAY),
         )
         runCurrent()
-        assertEquals(listOf("youtube:v2", "youtube:v1"), vm.band.value.cards.getValue(BandTab.WHATS_NEW).map { it.key })
+        assertEquals(listOf("youtube:v2", "youtube:v1"), vm.band.value.cards(BandRowKind.WHATS_NEW).map { it.key })
         val target = picks().single().target as BandTarget.Play
         assertEquals(preview.copy(channelId = ChannelId("c"), channelTitle = "Channel"), target.video)
         vm.open(target)
@@ -294,7 +294,7 @@ class HomeBandViewModelTest {
         val other = preview.copy(videoId = "v2", title = "Other")
         val listings = MutableStateFlow(YouTubeRecommendations())
         val vm = subscribed(viewModel(recommendations = listings))
-        fun picks() = vm.band.value.cards.getValue(BandTab.RECOMMENDED)
+        fun picks() = vm.band.value.cards(BandRowKind.RECOMMENDED)
 
         vm.showRecommendations()
         runCurrent()
@@ -305,7 +305,7 @@ class HomeBandViewModelTest {
         listings.value = YouTubeRecommendations(videos = listOf(other), subscriptions = listOf(preview))
         runCurrent()
         assertEquals(listOf("youtube:v2"), picks().map { it.key })
-        assertTrue(vm.band.value.cards.getValue(BandTab.WHATS_NEW).isEmpty())
+        assertTrue(vm.band.value.cards(BandRowKind.WHATS_NEW).isEmpty())
         vm.open(stale)
         runCurrent()
         assertTrue(played.isEmpty())
@@ -331,7 +331,7 @@ class HomeBandViewModelTest {
                 else -> throw SecurityException()
             }
         }))
-        fun picks() = vm.band.value.cards.getValue(BandTab.RECOMMENDED)
+        fun picks() = vm.band.value.cards(BandRowKind.RECOMMENDED)
         assertEquals(0, loads)
         vm.showRecommendations()
         runCurrent()
@@ -360,7 +360,7 @@ class HomeBandViewModelTest {
             if (!allowed) throw SecurityException()
             YouTubeRecommendations(listOf(preview))
         }))
-        fun picks() = vm.band.value.cards.getValue(BandTab.RECOMMENDED)
+        fun picks() = vm.band.value.cards(BandRowKind.RECOMMENDED)
         vm.showRecommendations()
         runCurrent()
         val stale = picks().single { it.key == "youtube:v1" }.target
@@ -386,7 +386,7 @@ class HomeBandViewModelTest {
         }))
         vm.showRecommendations()
         runCurrent()
-        assertEquals(listOf("plex:u1"), vm.band.value.cards.getValue(BandTab.RECOMMENDED).map { it.key })
+        assertEquals(listOf("plex:u1"), vm.band.value.cards(BandRowKind.RECOMMENDED).map { it.key })
         vm.hideRecommendations()
         runCurrent()
         assertTrue(cancelled)
@@ -400,8 +400,8 @@ class HomeBandViewModelTest {
         val vm = subscribed(viewModel(games = flow { error("room is gone") }))
 
         val band = vm.band.value
-        assertEquals(listOf("plex:r1"), band.cards.getValue(BandTab.WHATS_NEW).map { it.key })
-        assertEquals(listOf("plex:u1"), band.cards.getValue(BandTab.RECOMMENDED).map { it.key })
+        assertEquals(listOf("plex:r1"), band.cards(BandRowKind.WHATS_NEW).map { it.key })
+        assertEquals(listOf("plex:u1"), band.cards(BandRowKind.RECOMMENDED).map { it.key })
     }
 
     @Test
@@ -410,7 +410,7 @@ class HomeBandViewModelTest {
         recent.value = listOf(added("r1", DAY))
         val vm = subscribed(viewModel(videos = flow { error("room is gone") }))
 
-        assertEquals(listOf("plex:r1"), vm.band.value.cards.getValue(BandTab.WHATS_NEW).map { it.key })
+        assertEquals(listOf("plex:r1"), vm.band.value.cards(BandRowKind.WHATS_NEW).map { it.key })
     }
 
     @Test
@@ -422,7 +422,7 @@ class HomeBandViewModelTest {
         advanceTimeBy(FIRST_EMISSION_WAIT_MS + 1)
         runCurrent()
 
-        assertEquals(listOf("plex:r1"), vm.band.value.cards.getValue(BandTab.WHATS_NEW).map { it.key })
+        assertEquals(listOf("plex:r1"), vm.band.value.cards(BandRowKind.WHATS_NEW).map { it.key })
     }
 
     @Test
@@ -434,7 +434,7 @@ class HomeBandViewModelTest {
         advanceTimeBy(FIRST_EMISSION_WAIT_MS + 1)
         runCurrent()
 
-        assertEquals(listOf("plex:u1"), vm.band.value.cards.getValue(BandTab.RECOMMENDED).map { it.key })
+        assertEquals(listOf("plex:u1"), vm.band.value.cards(BandRowKind.RECOMMENDED).map { it.key })
     }
 
     @Test
@@ -443,7 +443,7 @@ class HomeBandViewModelTest {
         unwatched.value = listOf(added("u1", 10 * DAY))
         val vm = subscribed(viewModel(recent = flow { error("cache is gone") }))
 
-        assertEquals(listOf("plex:u1"), vm.band.value.cards.getValue(BandTab.RECOMMENDED).map { it.key })
+        assertEquals(listOf("plex:u1"), vm.band.value.cards(BandRowKind.RECOMMENDED).map { it.key })
     }
 
     @Test
@@ -453,8 +453,8 @@ class HomeBandViewModelTest {
         val vm = subscribed(viewModel(household = flow { error("poll failed") }))
 
         val band = vm.band.value
-        assertEquals(listOf("plex:r1"), band.cards.getValue(BandTab.WHATS_NEW).map { it.key })
-        assertTrue(band.cards.getValue(BandTab.HOUSEHOLD).isEmpty())
+        assertEquals(listOf("plex:r1"), band.cards(BandRowKind.WHATS_NEW).map { it.key })
+        assertTrue(band.cards(BandRowKind.HOUSEHOLD).isEmpty())
     }
 
     @Test
@@ -477,13 +477,13 @@ class HomeBandViewModelTest {
             emit(HouseholdState(listOf(other("sam")), partial = false))
         }
         val vm = subscribed(viewModel(household = flaky))
-        assertTrue(vm.band.value.cards.getValue(BandTab.HOUSEHOLD).isEmpty())
+        assertTrue(vm.band.value.cards(BandRowKind.HOUSEHOLD).isEmpty())
 
         advanceTimeBy(HOUSEHOLD_POLL_MS + 1)
         runCurrent()
 
         assertEquals(2, attempts)
-        assertEquals(listOf("household:sam"), vm.band.value.cards.getValue(BandTab.HOUSEHOLD).map { it.key })
+        assertEquals(listOf("household:sam"), vm.band.value.cards(BandRowKind.HOUSEHOLD).map { it.key })
     }
 
     @Test
@@ -511,8 +511,8 @@ class HomeBandViewModelTest {
         runCurrent()
 
         assertEquals(1, householdStops)
-        assertEquals(listOf(BandTab.WHATS_NEW, BandTab.RECOMMENDED), vm.band.value.tabs)
-        assertTrue(vm.band.value.cards.getValue(BandTab.HOUSEHOLD).isEmpty())
+        assertTrue(vm.band.value.rows.none { it.kind == BandRowKind.HOUSEHOLD })
+        assertTrue(vm.band.value.cards(BandRowKind.HOUSEHOLD).isEmpty())
     }
 
     @Test
@@ -520,15 +520,15 @@ class HomeBandViewModelTest {
         continueItems.tryEmit(emptyList())
         recent.value = listOf(added("r1", 1_000L))
         val vm = subscribed(viewModel())
-        assertEquals("Today", vm.band.value.cards.getValue(BandTab.WHATS_NEW).single().dateLabel)
+        assertEquals("Today", vm.band.value.cards(BandRowKind.WHATS_NEW).single().dateLabel)
 
         clock += 10 * 60 * 60_000L
         runCurrent()
-        assertEquals("Today", vm.band.value.cards.getValue(BandTab.WHATS_NEW).single().dateLabel)
+        assertEquals("Today", vm.band.value.cards(BandRowKind.WHATS_NEW).single().dateLabel)
 
         tick.tryEmit(Unit)
         runCurrent()
 
-        assertEquals("Yesterday", vm.band.value.cards.getValue(BandTab.WHATS_NEW).single().dateLabel)
+        assertEquals("Yesterday", vm.band.value.cards(BandRowKind.WHATS_NEW).single().dateLabel)
     }
 }

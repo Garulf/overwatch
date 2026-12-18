@@ -13,10 +13,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -31,11 +28,9 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
-import com.garulf.overwatch.ui.TAB_PILL_COUNT_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -64,12 +59,11 @@ private fun band(
     recommended: List<BandCard> = cards("rec", 3),
     householdCount: Int = 0,
 ) = HomeBand(
-    tabs = BandTab.entries.filter { it != BandTab.HOUSEHOLD || household != null },
-    cards = mapOf(
-        BandTab.WHATS_NEW to whatsNew,
-        BandTab.HOUSEHOLD to household.orEmpty(),
-        BandTab.RECOMMENDED to recommended,
-    ),
+    rows = listOf(
+        BandRow(BandRowKind.WHATS_NEW, whatsNew),
+        BandRow(BandRowKind.HOUSEHOLD, household.orEmpty()),
+        BandRow(BandRowKind.RECOMMENDED, recommended),
+    ).filter { it.cards.isNotEmpty() },
     householdCount = householdCount,
 )
 
@@ -81,8 +75,8 @@ class LowerBandTest {
 
     private val bandState = MutableStateFlow(band())
     private val upFocus = FocusRequester()
-    private val pillFocus = FocusRequester()
-    private val cardFocus = BandCardFocus()
+    private val focus = BandFocus()
+    private val reportedRows = mutableListOf<Int>()
 
     @Before
     fun leaveTouchMode() {
@@ -92,198 +86,174 @@ class LowerBandTest {
     }
 
     @Test
-    fun pillsShowTabsInOrder() {
+    fun rowsStackInOrderUnderTheirHeadings() {
         render()
-        val lefts = BandTab.entries.map { tab ->
-            compose.onNodeWithTag(bandPillTag(tab)).assert(hasText(tab.label, substring = true)).getBoundsInRoot().left
+        val tops = BandRowKind.entries.map { kind ->
+            compose.onNode(hasText(kind.heading) and hasAnyAncestor(hasTestTag(bandRowTag(kind)))).assertExists()
+            row(kind).top
         }
-        assertEquals(lefts.sorted(), lefts)
+        assertEquals(tops.sorted(), tops)
+        assertEquals(BAND_ROW_HEIGHT, row(BandRowKind.HOUSEHOLD).top - row(BandRowKind.WHATS_NEW).top)
     }
 
     @Test
-    fun householdPillHiddenWithOneProfile() {
-        bandState.value = band(household = null)
+    fun emptyRowsAreLeftOut() {
+        bandState.value = band(whatsNew = emptyList(), household = null)
         render()
-        compose.onNodeWithTag(bandPillTag(BandTab.HOUSEHOLD)).assertDoesNotExist()
-        compose.onNodeWithTag(bandPillTag(BandTab.WHATS_NEW)).assertExists()
-        compose.onNodeWithTag(bandPillTag(BandTab.RECOMMENDED)).assertExists()
+        compose.onNodeWithTag(bandRowTag(BandRowKind.WHATS_NEW)).assertDoesNotExist()
+        compose.onNodeWithTag(bandRowTag(BandRowKind.HOUSEHOLD)).assertDoesNotExist()
+        compose.onNodeWithText(BandRowKind.WHATS_NEW.heading).assertDoesNotExist()
+        assertEquals(compose.onNodeWithTag(LOWER_BAND_TAG).getBoundsInRoot().top, row(BandRowKind.RECOMMENDED).top)
     }
 
     @Test
-    fun householdBadgeShowsCount() {
+    fun householdHeadingShowsCount() {
         bandState.value = band(householdCount = 2)
         render()
-        compose.onNode(hasText("2") and hasAnyAncestor(hasTestTag(bandPillTag(BandTab.HOUSEHOLD))), useUnmergedTree = true)
+        compose.onNode(hasText("2") and hasAnyAncestor(hasTestTag(bandRowTag(BandRowKind.HOUSEHOLD))), useUnmergedTree = true)
             .assertExists()
 
         bandState.value = band(householdCount = 0)
         settle()
-        compose.onNodeWithTag(TAB_PILL_COUNT_TAG, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(BAND_COUNT_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
-    fun focusingPillSelectsTab() {
+    fun downFromAboveEntersTheFirstRow() {
         render()
-        compose.onNodeWithTag(bandPillTag(BandTab.WHATS_NEW)).assertIsSelected()
-        compose.onNodeWithTag(bandPillTag(BandTab.RECOMMENDED)).requestFocus()
-        settle()
-        compose.onNodeWithTag(bandPillTag(BandTab.RECOMMENDED)).assertIsSelected()
-        compose.onNodeWithTag(bandPillTag(BandTab.WHATS_NEW)).assertIsNotSelected()
-        compose.onNodeWithTag(bandCardTag("rec1")).assertExists()
-        compose.onNodeWithTag(bandCardTag("new1")).assertDoesNotExist()
-    }
-
-    @Test
-    fun downFromPillFocusesFirstCard() {
-        render()
-        compose.onNodeWithTag(bandPillTag(BandTab.WHATS_NEW)).requestFocus()
         press(Key.DirectionDown)
-        compose.onNodeWithTag(bandCardTag("new1")).assertIsFocused()
+        card("new1").assertIsFocused()
     }
 
     @Test
-    fun upFromCardFocusesPill() {
+    fun upAndDownMoveBetweenRowsAndOutToTheShelf() {
         render()
-        compose.onNodeWithTag(bandPillTag(BandTab.RECOMMENDED)).requestFocus()
         press(Key.DirectionDown)
-        press(Key.DirectionRight)
-        compose.onNodeWithTag(bandCardTag("rec2")).assertIsFocused()
+        press(Key.DirectionDown)
+        card("house1").assertIsFocused()
+        press(Key.DirectionDown)
+        card("rec1").assertIsFocused()
+        press(Key.DirectionDown)
+        card("rec1").assertIsFocused()
         press(Key.DirectionUp)
-        compose.onNodeWithTag(bandPillTag(BandTab.RECOMMENDED)).assertIsFocused()
-    }
-
-    @Test
-    fun downFromPillReturnsToLastFocusedCard() {
-        render()
-        compose.onNodeWithTag(bandPillTag(BandTab.WHATS_NEW)).requestFocus()
-        press(Key.DirectionDown)
-        press(Key.DirectionRight)
+        card("house1").assertIsFocused()
         press(Key.DirectionUp)
-        press(Key.DirectionDown)
-        compose.onNodeWithTag(bandCardTag("new2")).assertIsFocused()
-    }
-
-    @Test
-    fun upFromPillGoesToUpFocus() {
-        render()
-        compose.onNodeWithTag(bandPillTag(BandTab.WHATS_NEW)).requestFocus()
+        card("new1").assertIsFocused()
         press(Key.DirectionUp)
         compose.onNodeWithTag(SHELF_TAG).assertIsFocused()
     }
 
     @Test
-    fun leftFromFirstPillAndFirstCardStays() {
+    fun eachRowReturnsToItsLastCard() {
         render()
-        compose.onNodeWithTag(bandPillTag(BandTab.WHATS_NEW)).requestFocus()
-        press(Key.DirectionLeft)
-        compose.onNodeWithTag(bandPillTag(BandTab.WHATS_NEW)).assertIsFocused()
         press(Key.DirectionDown)
-        press(Key.DirectionLeft)
-        compose.onNodeWithTag(bandCardTag("new1")).assertIsFocused()
+        press(Key.DirectionRight)
+        card("new2").assertIsFocused()
+        press(Key.DirectionDown)
+        card("house1").assertIsFocused()
+        press(Key.DirectionRight)
+        press(Key.DirectionUp)
+        card("new2").assertIsFocused()
+        press(Key.DirectionDown)
+        card("house2").assertIsFocused()
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        press(Key.DirectionDown)
+        card("new2").assertIsFocused()
     }
 
     @Test
-    fun cardFocusShowsCategoryOverlay() {
+    fun rowsStopAtTheirEnds() {
+        render()
+        press(Key.DirectionDown)
+        press(Key.DirectionLeft)
+        card("new1").assertIsFocused()
+        repeat(3) { press(Key.DirectionRight) }
+        card("new3").assertIsFocused()
+    }
+
+    @Test
+    fun theFocusedRowIsReported() {
+        render()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        assertEquals(listOf(0, 1, 2), reportedRows)
+    }
+
+    @Test
+    fun focusShowsTheCaptionUnderTheCard() {
         bandState.value = band(whatsNew = listOf(card("a", category = "NEW EPISODE"), card("b", category = "NEW VIDEO")))
         render()
-        compose.onNodeWithText("NEW EPISODE").assertDoesNotExist()
-        compose.onNodeWithTag(bandCardTag("a")).requestFocus()
-        settle()
-        compose.onNode(hasText("NEW EPISODE") and hasAnyAncestor(hasTestTag(bandCardTag("a"))), useUnmergedTree = true).assertExists()
-        compose.onNode(hasText("Summary a") and hasAnyAncestor(hasTestTag(bandCardTag("a"))), useUnmergedTree = true).assertExists()
-        compose.onNodeWithText("NEW VIDEO", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Title a").assertDoesNotExist()
+        press(Key.DirectionDown)
+        compose.onNode(hasText("Title a") and hasAnyAncestor(hasTestTag(bandRowTag(BandRowKind.WHATS_NEW))), useUnmergedTree = true)
+            .assertExists()
+        compose.onNodeWithText("NEW EPISODE", substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Today \u00B7 Sub a", useUnmergedTree = true).assertExists()
 
         press(Key.DirectionRight)
-        compose.onNodeWithText("NEW EPISODE", useUnmergedTree = true).assertDoesNotExist()
-        compose.onNode(hasText("NEW VIDEO") and hasAnyAncestor(hasTestTag(bandCardTag("b"))), useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Title a").assertDoesNotExist()
+        compose.onNodeWithText("NEW VIDEO", substring = true, useUnmergedTree = true).assertExists()
     }
 
     @Test
-    fun unloadedBandShowsNeitherPillsNorEmptyLine() {
-        bandState.value = HomeBand(emptyList(), emptyMap(), 0, loaded = false)
+    fun unloadedBandShowsNoRows() {
+        bandState.value = LOADING_BAND
         render()
-        compose.onNodeWithText("Nothing new this week.").assertDoesNotExist()
-        compose.onNodeWithTag(bandPillTag(BandTab.WHATS_NEW)).assertDoesNotExist()
+        BandRowKind.entries.forEach { compose.onNodeWithTag(bandRowTag(it)).assertDoesNotExist() }
         compose.onNodeWithTag(LOWER_BAND_TAG).assertExists()
-    }
-
-    @Test
-    fun emptyTabShowsLine() {
-        bandState.value = band(whatsNew = emptyList(), household = emptyList(), recommended = emptyList())
-        render()
-        compose.onNodeWithText("Nothing new this week.").assertExists()
-        compose.onNodeWithTag(bandPillTag(BandTab.RECOMMENDED)).requestFocus()
-        settle()
-        compose.onNodeWithText("Nothing to suggest yet.").assertExists()
-        compose.onNodeWithText("Nothing new this week.").assertDoesNotExist()
-        compose.onNodeWithTag(bandPillTag(BandTab.HOUSEHOLD)).requestFocus()
-        settle()
-        compose.onNodeWithText("Checking...").assertExists()
-    }
-
-    @Test
-    fun emptyRowKeepsBandHeight() {
-        render()
-        val full = compose.onNodeWithTag(LOWER_BAND_TAG).getBoundsInRoot().let { it.bottom - it.top }
-        bandState.value = band(whatsNew = emptyList())
-        settle()
-        assertEquals(full, compose.onNodeWithTag(LOWER_BAND_TAG).getBoundsInRoot().let { it.bottom - it.top })
-    }
-
-    @Test
-    fun switchingTabsResetsRow() {
-        bandState.value = band(whatsNew = cards("new", 8), recommended = cards("rec", 8))
-        render()
-        compose.onNodeWithTag(bandPillTag(BandTab.RECOMMENDED)).requestFocus()
         press(Key.DirectionDown)
-        repeat(6) { press(Key.DirectionRight) }
-        compose.onNodeWithTag(bandCardTag("rec7")).assertIsFocused()
-        press(Key.DirectionUp)
-        press(Key.DirectionLeft)
-        press(Key.DirectionLeft)
-        compose.onNodeWithTag(bandPillTag(BandTab.WHATS_NEW)).assertIsSelected()
-        press(Key.DirectionRight)
-        press(Key.DirectionRight)
-        compose.onNodeWithTag(bandPillTag(BandTab.RECOMMENDED)).assertIsSelected()
-        assertEquals(27.dp, compose.onNodeWithTag(bandCardTag("rec1")).getBoundsInRoot().left)
-        press(Key.DirectionDown)
-        compose.onNodeWithTag(bandCardTag("rec1")).assertIsFocused()
+        compose.onNodeWithTag(SHELF_TAG).assertIsFocused()
     }
 
     @Test
-    fun focusedCardRemovedMovesFocus() {
+    fun focusedCardRemovedMovesFocusAlongItsRowThenToTheNextRow() {
         render()
-        compose.onNodeWithTag(bandPillTag(BandTab.WHATS_NEW)).requestFocus()
         press(Key.DirectionDown)
         press(Key.DirectionRight)
         press(Key.DirectionRight)
-        compose.onNodeWithTag(bandCardTag("new3")).assertIsFocused()
+        card("new3").assertIsFocused()
 
         bandState.value = band(whatsNew = listOf(card("new1"), card("new2")))
         settle()
-        compose.onNodeWithTag(bandCardTag("new2")).assertIsFocused()
+        card("new2").assertIsFocused()
 
         bandState.value = band(whatsNew = emptyList())
         settle()
-        compose.onNodeWithTag(bandPillTag(BandTab.WHATS_NEW)).assertIsFocused()
+        card("house1").assertIsFocused()
     }
 
     @Test
-    fun cardsSitUnderPillsAtSpecSizes() {
+    fun lastRowRemovedMovesFocusUpThenToTheShelf() {
         render()
-        val pill = compose.onNodeWithTag(bandPillTag(BandTab.WHATS_NEW)).getBoundsInRoot()
-        assertEquals(25.5.dp, pill.bottom - pill.top)
-        val first = compose.onNodeWithTag(bandCardTag("new1")).getBoundsInRoot()
-        val second = compose.onNodeWithTag(bandCardTag("new2")).getBoundsInRoot()
-        assertEquals(225.dp, first.right - first.left)
-        assertEquals(9.dp, second.left - first.right)
-        assertEquals(pill.bottom + 18.dp, first.top)
-        val row = compose.onNodeWithTag(LOWER_BAND_TAG).getBoundsInRoot()
-        val pills = BandTab.entries.map { compose.onNodeWithTag(bandPillTag(it)).getBoundsInRoot() }
-        val leftGap = pills.first().left - row.left
-        val rightGap = row.right - pills.last().right
-        assertTrue("pills centred: $leftGap vs $rightGap", (leftGap - rightGap).value in -1f..1f)
+        repeat(3) { press(Key.DirectionDown) }
+        card("rec1").assertIsFocused()
+
+        bandState.value = band(recommended = emptyList())
+        settle()
+        card("house1").assertIsFocused()
+
+        bandState.value = band(whatsNew = emptyList(), household = null, recommended = emptyList())
+        settle()
+        compose.onNodeWithTag(SHELF_TAG).assertIsFocused()
     }
+
+    @Test
+    fun capsulesSitUnderTheHeadingAtSpecSizes() {
+        render()
+        val first = card("new1").getBoundsInRoot()
+        val second = card("new2").getBoundsInRoot()
+        assertEquals(256.dp, first.right - first.left)
+        assertEquals(144.dp, first.bottom - first.top)
+        assertEquals(9.dp, second.left - first.right)
+        assertEquals(27.dp, first.left)
+        assertEquals(row(BandRowKind.WHATS_NEW).top + 33.dp, first.top)
+    }
+
+    private fun card(key: String) = compose.onNodeWithTag(bandCardTag(key))
+
+    private fun row(kind: BandRowKind) = compose.onNodeWithTag(bandRowTag(kind)).getBoundsInRoot()
 
     private fun render() {
         val imageLoader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
@@ -295,21 +265,23 @@ class LowerBandTest {
                             .testTag(SHELF_TAG)
                             .size(40.dp)
                             .focusRequester(upFocus)
-                            .focusProperties { down = pillFocus }
+                            .focusProperties { down = focus.entry() ?: FocusRequester.Cancel }
                             .focusable(),
                     )
                     LowerBand(
                         band = bandState,
                         imageLoader = imageLoader,
-                        pillFocus = pillFocus,
-                        cardFocus = cardFocus,
+                        focus = focus,
                         upFocus = upFocus,
                         onOpen = {},
                         isActive = { true },
+                        onRowFocused = { if (reportedRows.lastOrNull() != it) reportedRows += it },
                     )
                 }
             }
         }
+        settle()
+        compose.onNodeWithTag(SHELF_TAG).requestFocus()
         settle()
     }
 

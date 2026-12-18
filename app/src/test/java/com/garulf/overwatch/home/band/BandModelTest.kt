@@ -362,18 +362,30 @@ class BandModelTest {
             listOf(HouseholdCard(profile("a", "Ann"), false, HouseholdActivity.Watching(session()))),
             partial = false,
         )
-        val one = homeBand(1, emptyList(), emptyList(), state)
-        assertEquals(listOf(BandTab.WHATS_NEW, BandTab.RECOMMENDED), one.tabs)
+        val new = listOf(rowCard("new"))
+        val picks = listOf(rowCard("pick"))
+        val one = homeBand(1, new, picks, state)
+        assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED), one.rows.map { it.kind })
         assertEquals(0, one.householdCount)
 
-        val two = homeBand(2, emptyList(), emptyList(), state)
-        assertEquals(listOf(BandTab.WHATS_NEW, BandTab.HOUSEHOLD, BandTab.RECOMMENDED), two.tabs)
+        val two = homeBand(2, new, picks, state)
+        assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.HOUSEHOLD, BandRowKind.RECOMMENDED), two.rows.map { it.kind })
         assertEquals(1, two.householdCount)
-        assertEquals(listOf("household:a"), two.cards.getValue(BandTab.HOUSEHOLD).map { it.key })
+        assertEquals(listOf("household:a"), two.cards(BandRowKind.HOUSEHOLD).map { it.key })
 
-        val noState = homeBand(2, emptyList(), emptyList(), null)
-        assertEquals(emptyList<BandCard>(), noState.cards.getValue(BandTab.HOUSEHOLD))
+        val noState = homeBand(2, new, picks, null)
+        assertEquals(emptyList<BandCard>(), noState.cards(BandRowKind.HOUSEHOLD))
+        assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED), noState.rows.map { it.kind })
     }
+
+    @Test
+    fun bandLeavesOutEmptyRows() {
+        val band = homeBand(1, emptyList(), listOf(rowCard("pick")), null)
+        assertEquals(listOf(BandRowKind.RECOMMENDED), band.rows.map { it.kind })
+        assertEquals(emptyList<BandRow>(), homeBand(1, emptyList(), emptyList(), null).rows)
+    }
+
+    private fun rowCard(key: String) = BandCard(key, "Today", key, "", BandArt.Plex(null), BandTarget.Household, "", null)
 
     @Test
     fun capPerGroupFallsBackToShowTitleWithoutShowKey() {

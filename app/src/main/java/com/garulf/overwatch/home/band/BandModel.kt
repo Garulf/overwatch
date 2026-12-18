@@ -16,11 +16,13 @@ import com.garulf.overwatch.youtube.YouTubeVideo
 import java.time.Instant
 import java.time.ZoneId
 
-enum class BandTab(val label: String) {
-    WHATS_NEW("WHAT'S NEW"),
-    HOUSEHOLD("HOUSEHOLD"),
-    RECOMMENDED("RECOMMENDED"),
+enum class BandRowKind(val heading: String) {
+    WHATS_NEW("What's New"),
+    HOUSEHOLD("Household"),
+    RECOMMENDED("Recommended"),
 }
+
+data class BandRow(val kind: BandRowKind, val cards: List<BandCard>)
 
 sealed interface BandArt {
     data class Plex(val path: String?) : BandArt
@@ -46,15 +48,17 @@ data class BandCard(
     val summary: String?,
 )
 
+/** Home's rows under the Recent shelf, in order. A row with no cards is left out. */
 data class HomeBand(
-    val tabs: List<BandTab>,
-    val cards: Map<BandTab, List<BandCard>>,
+    val rows: List<BandRow>,
     val householdCount: Int,
     val loaded: Boolean = true,
-)
+) {
+    fun cards(kind: BandRowKind): List<BandCard> = rows.firstOrNull { it.kind == kind }?.cards.orEmpty()
+}
 
-/** What the band holds before its sources first answer: no pills and no empty-state line. */
-val LOADING_BAND = HomeBand(tabs = emptyList(), cards = emptyMap(), householdCount = 0, loaded = false)
+/** What the band holds before its sources first answer: no rows yet. */
+val LOADING_BAND = HomeBand(rows = emptyList(), householdCount = 0, loaded = false)
 
 private const val DAY_MS = 24 * 60 * 60_000L
 private const val NEW_PLEX_DAYS = 7
@@ -262,16 +266,14 @@ fun homeBand(
     recommended: List<BandCard>,
     household: HouseholdState?,
 ): HomeBand {
-    val showHousehold = profileCount >= 2
-    val tabs = BandTab.entries.filter { it != BandTab.HOUSEHOLD || showHousehold }
-    val householdState = household.takeIf { showHousehold }
+    val householdState = household.takeIf { profileCount >= 2 }
+    val rows = listOf(
+        BandRow(BandRowKind.WHATS_NEW, whatsNew),
+        BandRow(BandRowKind.HOUSEHOLD, householdState?.let(::householdCards).orEmpty()),
+        BandRow(BandRowKind.RECOMMENDED, recommended),
+    )
     return HomeBand(
-        tabs = tabs,
-        cards = mapOf(
-            BandTab.WHATS_NEW to whatsNew,
-            BandTab.HOUSEHOLD to (householdState?.let(::householdCards) ?: emptyList()),
-            BandTab.RECOMMENDED to recommended,
-        ),
+        rows = rows.filter { it.cards.isNotEmpty() },
         householdCount = householdState?.let(::householdCount) ?: 0,
     )
 }

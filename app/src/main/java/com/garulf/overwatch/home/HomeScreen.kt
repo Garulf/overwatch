@@ -47,7 +47,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -62,9 +61,11 @@ import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.games.GridKind
 import com.garulf.overwatch.games.ui.LocalArtwork
-import com.garulf.overwatch.home.band.BAND_HEIGHT
-import com.garulf.overwatch.home.band.BandCardFocus
+import com.garulf.overwatch.home.band.BAND_ROW_HEIGHT
+import com.garulf.overwatch.home.band.BandFocus
 import com.garulf.overwatch.home.band.LowerBand
+import com.garulf.overwatch.home.band.ROW_HEADING_STYLE
+import com.garulf.overwatch.home.band.bandHeight
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.widePath
@@ -114,6 +115,7 @@ private const val RECENT_VISIBLE_MS = 8_000L
 private const val NOW_LINE_FADE_MS = 140
 private val BAND_TOP_WHEN_SLID = TOP_BAR_HEIGHT + 30.dp
 private const val APPS_ARM_DELAY_MS = 1_000L
+private val APPS_GAP = 9.dp
 
 internal fun shelfAlpha(slideFraction: Float): Float = (1f - 2f * slideFraction).coerceIn(0f, 1f)
 private const val SLIDE_MS = 250
@@ -150,8 +152,10 @@ fun HomeScreen(
     val notificationsFocus = remember { FocusRequester() }
     val profileFocus = remember { FocusRequester() }
     val weatherFocus = remember { FocusRequester() }
-    val bandPillFocus = remember { FocusRequester() }
-    val bandCardFocus = remember { BandCardFocus() }
+    val bandFocus = remember { BandFocus() }
+    var bandRow by rememberSaveable { mutableIntStateOf(0) }
+    val bandRows by viewModel.bandRowCount.collectAsStateWithLifecycle()
+    val shelfDownFocus = remember { { bandFocus.entry() ?: FocusRequester.Cancel } }
     val appsFocus = remember { AppsFocus() }
     var appsArmed by rememberSaveable { mutableStateOf(false) }
     val appsDownFocus = remember { { appsFocus.destination() } }
@@ -160,7 +164,7 @@ fun HomeScreen(
     val layout = remember(screen, state.recentPortraits) { ShelfLayout(screen.width, screen.height, state.recentPortraits) }
     val bandY = SHELF_Y + layout.height + 73.5.dp
     val bandSlide = bandY - BAND_TOP_WHEN_SLID
-    val appsY = bandY + BAND_HEIGHT + 27.dp
+    val appsY = bandY + bandHeight(bandRows) + APPS_GAP
     var showHeading by remember { mutableStateOf(true) }
     LaunchedEffect(showHeading) {
         if (showHeading) {
@@ -170,8 +174,11 @@ fun HomeScreen(
     }
     val slide by animateDpAsState(
         targetValue = when (zone) {
-            FocusZone.APPS -> maxOf(bandSlide, appsY + APPS_ROW_HEIGHT + FOOTER_HEIGHT - screen.height)
-            FocusZone.BAND -> bandSlide
+            FocusZone.APPS -> maxOf(
+                bandSlide + BAND_ROW_HEIGHT * (bandRows - 1).coerceAtLeast(0),
+                appsY + APPS_ROW_HEIGHT + FOOTER_HEIGHT - screen.height,
+            )
+            FocusZone.BAND -> bandSlide + BAND_ROW_HEIGHT * bandRow
             else -> 0.dp
         },
         animationSpec = tween(SLIDE_MS, easing = FastOutSlowInEasing),
@@ -307,9 +314,8 @@ fun HomeScreen(
                         val preferred = when {
                             opener != null -> opener.requestFocusIfAttached()
                             zone == FocusZone.TOP_BAR -> false
-                            zone == FocusZone.APPS ->
-                                appsFocus.requestFocus() || bandCardFocus.requestFocus() || bandPillFocus.requestFocusIfAttached()
-                            zone == FocusZone.BAND -> bandCardFocus.requestFocus() || bandPillFocus.requestFocusIfAttached()
+                            zone == FocusZone.APPS -> appsFocus.requestFocus() || bandFocus.requestFocus()
+                            zone == FocusZone.BAND -> bandFocus.requestFocus()
                             else -> capsuleFocus.requestFocusIfAttached()
                         }
                         if (!preferred && !searchFocus.requestFocusIfAttached()) cancelFocusChange()
@@ -339,7 +345,7 @@ fun HomeScreen(
                         },
                         selectedFocus = capsuleFocus,
                         upFocus = searchFocus,
-                        downFocus = bandPillFocus,
+                        downFocus = shelfDownFocus,
                         tint = art?.takeIf { it.key == backdropSource?.key }?.glow ?: OverwatchColors.Pill,
                         imageLoader = imageLoader,
                         hostId = hostId,
@@ -363,11 +369,11 @@ fun HomeScreen(
                     LowerBand(
                         band = viewModel.band,
                         imageLoader = imageLoader,
-                        pillFocus = bandPillFocus,
-                        cardFocus = bandCardFocus,
+                        focus = bandFocus,
                         upFocus = capsuleFocus,
                         onOpen = { card -> viewModel.open(card.target) },
                         isActive = { zone == FocusZone.BAND && !overlayOpenNow },
+                        onRowFocused = { bandRow = it },
                         downFocus = appsDownFocus,
                         modifier = Modifier
                             .offset(y = bandY)
@@ -378,7 +384,7 @@ fun HomeScreen(
                         armed = { appsArmed },
                         imageLoader = imageLoader,
                         focus = appsFocus,
-                        onUp = { bandCardFocus.requestFocus() || bandPillFocus.requestFocusIfAttached() },
+                        onUp = { bandFocus.requestLast() || capsuleFocus.requestFocusIfAttached() },
                         onOpenApp = { viewModel.openApp(it) },
                         onOpenAllApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
                         onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
@@ -453,13 +459,6 @@ private fun backdropSourceOf(item: ShelfItem, hostId: String): BackdropSource? =
     is VideoShelfEntry -> ImageBackdrop(YouTubeThumb(item.video.videoId, ThumbKind.WIDE))
 }
 
-private val headingStyle = TextStyle(
-    color = Color.White.copy(alpha = 0.7f),
-    fontSize = 16.5.sp,
-    lineHeight = 21.sp,
-    fontWeight = FontWeight.Bold,
-)
-
 @Composable
 private fun RecentHeading(visible: Boolean, modifier: Modifier) {
     val duration = if (LocalLowEffects.current) 0 else 500
@@ -470,7 +469,7 @@ private fun RecentHeading(visible: Boolean, modifier: Modifier) {
         enter = fadeIn(tween(duration, easing = ease)) + slideInVertically(tween(duration, easing = ease)) { it / 28 },
         exit = fadeOut(tween(duration, easing = ease)) + slideOutVertically(tween(duration, easing = ease)) { -it / 28 },
     ) {
-        Text("Recent", style = headingStyle)
+        Text("Recent", style = ROW_HEADING_STYLE)
     }
 }
 

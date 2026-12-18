@@ -252,7 +252,7 @@ private fun BoxScope.MediaHeroArt(item: PlexItem, title: String, imageLoader: Im
 }
 
 @Composable
-private fun NewTag(text: String, modifier: Modifier) {
+internal fun NewTag(text: String, modifier: Modifier) {
     val accent = LocalAccent.current
     Text(
         text = text,
@@ -282,7 +282,7 @@ fun EmptyCapsule(style: CapsuleStyle, onClick: () -> Unit, modifier: Modifier = 
 }
 
 @Composable
-private fun CapsuleFrame(
+internal fun CapsuleFrame(
     style: CapsuleStyle,
     onClick: () -> Unit,
     modifier: Modifier,

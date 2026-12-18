@@ -243,7 +243,7 @@ class SoundKeysFocusRulesTest {
                     onSelect = { selected = it },
                     selectedFocus = selectedFocus,
                     upFocus = up,
-                    downFocus = down,
+                    downFocus = { down },
                     tint = Color.Gray,
                     imageLoader = remember { ImageLoader.Builder(compose.activity).build() },
                     hostId = null,

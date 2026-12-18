@@ -269,6 +269,10 @@ class HomeViewModel(
         }.flowOn(computeDispatcher)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS, replayExpirationMillis = 0), LOADING_BAND)
 
+    /** How many rows the band shows, so Home can place what sits below it without collecting every band change. */
+    val bandRowCount: StateFlow<Int> = band.map { it.rows.size }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), 0)
+
     /** Null until the app list has loaded, so the row never shows "All apps" alone and then scrolls past it when the apps arrive. */
     val appsRow: StateFlow<List<LaunchableApp>?> =
         combine(apps, launchStats, appPrefs) { appList, stats, prefs -> appList?.let { homeAppsRow(it, stats, prefs) } }
