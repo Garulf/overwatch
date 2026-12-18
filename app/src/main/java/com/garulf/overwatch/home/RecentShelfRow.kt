@@ -99,7 +99,7 @@ fun RecentShelfRow(
                 val style = CapsuleStyle(
                     width = layout.width(index),
                     height = layout.height,
-                    hero = layout.isHero(index),
+                    hero = layout.isWide(index),
                     focused = entry.itemKey == focusedKey,
                     tint = if (index == selectedIndex) tint else OverwatchColors.Pill,
                 )

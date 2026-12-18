@@ -73,6 +73,15 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun recentShelfUsesWideArtUntilPortraitsAreTurnedOn() = runBlocking {
+        assertEquals(false, store().settings.first().recentPortraits)
+        store().setRecentPortraits(true)
+        assertEquals(true, store().settings.first().recentPortraits)
+        store().setRecentPortraits(false)
+        assertEquals(false, store().settings.first().recentPortraits)
+    }
+
+    @Test
     fun displaySettingsPersistIndependentlyAndIgnoreUnsupportedValues() = runBlocking {
         store().setUiScale(110)
         store().setScreenSize(94)

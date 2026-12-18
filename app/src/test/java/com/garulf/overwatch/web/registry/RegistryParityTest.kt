@@ -36,6 +36,7 @@ class RegistryParityTest {
         "location" to "weather.location",
         "unit" to "weather.unit",
         "lowEffects" to "appearance.lowEffects",
+        "recentPortraits" to "appearance.recentPortraits",
         "appsOrder" to "apps.order",
         "plexServer" to "plex.account",
         "builtInPlexPlayer" to "plex.builtInPlayer",

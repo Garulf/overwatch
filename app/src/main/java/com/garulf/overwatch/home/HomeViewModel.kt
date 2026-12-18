@@ -86,6 +86,7 @@ data class HomeUiState(
     val lowEffects: Boolean,
     val message: String?,
     val visibleApps: List<ShelfEntry> = emptyList(),
+    val recentPortraits: Boolean = false,
 )
 
 /** How long the shelf holds for the first games list and first uploads list, so a recent item is in the first shelf and selection does not shift. */
@@ -148,6 +149,7 @@ class HomeViewModel(
     private val recommendations: Flow<YouTubeRecommendations> = flowOf(YouTubeRecommendations()),
     private val history: StateFlow<HistoryState> = MutableStateFlow(HistoryState()),
     private val resumeVideo: suspend (YouTubeVideo, Long) -> VideoLaunch = { video, _ -> playVideo(video) },
+    recentPortraits: Flow<Boolean> = flowOf(false),
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
 
@@ -221,8 +223,8 @@ class HomeViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), null)
 
     val state: StateFlow<HomeUiState> =
-        combine(shelf, weather, lowEffects, message.text) { recent, forecast, effects, notice ->
-            HomeUiState(recent?.items, forecast, effects, notice, recent?.visibleApps.orEmpty())
+        combine(shelf, weather, combine(lowEffects, recentPortraits, ::Pair), message.text) { recent, forecast, (effects, portraits), notice ->
+            HomeUiState(recent?.items, forecast, effects, notice, recent?.visibleApps.orEmpty(), portraits)
         }
             .stateIn(
                 viewModelScope,

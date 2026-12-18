@@ -6,6 +6,8 @@ import com.garulf.overwatch.profile.PickerRule
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.settings.ui.RECENT_PORTRAITS_SUBTITLE
+import com.garulf.overwatch.settings.ui.RECENT_PORTRAITS_TITLE
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.settings.ui.familyRows
 import com.garulf.overwatch.shelf.AppOrder
@@ -100,6 +102,13 @@ private fun appearanceEntries(): List<SettingEntry> {
             covers = setOf("setLowEffects", "settings.lowEffects"),
             read = { it.lowEffects },
             write = { ctx, on -> ctx.actions.setLowEffects(on) },
+        ),
+        toggleEntry(
+            "appearance.recentPortraits", SettingsCategory.APPEARANCE, RECENT_PORTRAITS_TITLE,
+            subtitle = RECENT_PORTRAITS_SUBTITLE,
+            covers = setOf("setRecentPortraits", "settings.recentPortraits"),
+            read = { it.recentPortraits },
+            write = { ctx, on -> ctx.actions.setRecentPortraits(on) },
         ),
         toggleEntry(
             "appearance.uiSounds", SettingsCategory.APPEARANCE, "UI sounds",

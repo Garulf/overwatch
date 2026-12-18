@@ -1261,6 +1261,7 @@ class AppContainer(val context: Context) {
             appPrefs = database.appPrefDao().observe(profile.value),
             weather = weatherRepository.state,
             lowEffects = settingsStore.settings.map { it.lowEffects },
+            recentPortraits = settingsStore.settings.map { it.recentPortraits },
             launchApp = { appLauncher.launch(it, profile) },
             refreshWeather = { weatherRepository.refreshIfStale() },
             refreshApps = appRepository::refresh,

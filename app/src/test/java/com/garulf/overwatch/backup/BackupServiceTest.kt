@@ -274,6 +274,7 @@ class BackupServiceTest {
         Pair(SettingsKeys.LOCATION_JSON, Json.encodeToString(GeoLocation.serializer(), chicago)),
         Pair(SettingsKeys.TEMPERATURE_UNIT, TemperatureUnit.CELSIUS.name),
         Pair(SettingsKeys.LOW_EFFECTS, true),
+        Pair(SettingsKeys.RECENT_PORTRAITS, true),
         Pair(SettingsKeys.STATUS_BAR, Json.encodeToString(StatusSettings.serializer(), StatusSettings(opacity = 60))),
         Pair(SettingsKeys.UI_SCALE, 105),
         Pair(SettingsKeys.AUTO_UI_SCALE, false),

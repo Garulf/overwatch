@@ -39,6 +39,7 @@ object SettingsKeys {
     val LOCATION_JSON = stringPreferencesKey("location_json")
     val TEMPERATURE_UNIT = stringPreferencesKey("temperature_unit")
     val LOW_EFFECTS = booleanPreferencesKey("low_effects")
+    val RECENT_PORTRAITS = booleanPreferencesKey("recent_portraits")
     val AUTO_UI_SCALE = booleanPreferencesKey("auto_ui_scale")
     val AUTO_SCREEN_SIZE = booleanPreferencesKey("auto_screen_size")
     val STATUS_BAR = stringPreferencesKey("status_bar")
@@ -68,6 +69,7 @@ object SettingsKeys {
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, BUILT_IN_PLEX_PLAYER, STEAM_IDS_JSON, GAME_HOST_JSON,
         YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
         SHOW_TOASTS, MUTED_NOTICE_FAMILIES, STATUS_BAR, UI_SCALE, SCREEN_SIZE, AUTO_UI_SCALE, AUTO_SCREEN_SIZE,
+        RECENT_PORTRAITS,
     )
 }
 
@@ -113,6 +115,7 @@ class SettingsStore(
             location = prefs[SettingsKeys.LOCATION_JSON]?.let(::decodeLocation),
             unit = prefs[SettingsKeys.TEMPERATURE_UNIT]?.let(::decodeUnit) ?: defaultUnit,
             lowEffects = prefs[SettingsKeys.LOW_EFFECTS] ?: false,
+            recentPortraits = prefs[SettingsKeys.RECENT_PORTRAITS] ?: false,
             statusBar = prefs.readStatusBar(),
             display = DisplaySettings(
                 autoUiScale = prefs[SettingsKeys.AUTO_UI_SCALE] ?: true,
@@ -236,6 +239,10 @@ class SettingsStore(
         dataStore.edit { it[SettingsKeys.LOW_EFFECTS] = enabled }
     }
 
+    suspend fun setRecentPortraits(enabled: Boolean) {
+        dataStore.edit { it[SettingsKeys.RECENT_PORTRAITS] = enabled }
+    }
+
     suspend fun setUiSounds(enabled: Boolean) {
         dataStore.edit { it[SettingsKeys.UI_SOUNDS] = enabled }
     }
@@ -331,6 +338,7 @@ class SettingsStore(
         autoScreenSize: Boolean? = null,
         statusBar: StatusSettings? = null,
         builtInPlexPlayer: Boolean? = null,
+        recentPortraits: Boolean? = null,
     ) {
         dataStore.edit { prefs ->
             if (location == null) {
@@ -349,6 +357,7 @@ class SettingsStore(
             prefs[SettingsKeys.APPS_ORDER] = appsOrder.name
             prefs.writePlexServer(plexServer)
             if (builtInPlexPlayer != null) prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = builtInPlexPlayer
+            if (recentPortraits != null) prefs[SettingsKeys.RECENT_PORTRAITS] = recentPortraits
             prefs.writeSteamIds(steamIds)
             prefs.writeGameHost(gameHost)
             prefs.writeYouTubeChannels(youtubeChannels)

@@ -157,7 +157,7 @@ fun HomeScreen(
     val appsDownFocus = remember { { appsFocus.destination() } }
     val inBand = zone == FocusZone.BAND || zone == FocusZone.APPS
     val screen = launcherScreenSize()
-    val layout = remember(screen) { ShelfLayout(screen.width, screen.height) }
+    val layout = remember(screen, state.recentPortraits) { ShelfLayout(screen.width, screen.height, state.recentPortraits) }
     val bandY = SHELF_Y + layout.height + 73.5.dp
     val bandSlide = bandY - BAND_TOP_WHEN_SLID
     val appsY = bandY + BAND_HEIGHT + 27.dp
