@@ -137,7 +137,7 @@ private fun backupFilesEntry(): SettingEntry {
         id = "backup.files",
         category = SettingsCategory.BACKUP,
         label = "Backup files",
-        gate = Gate.OWNER,
+        gate = Gate.AREA,
         scope = Scope.DEVICE,
         kind = Kind.ListOf(listOf("export", "preview", "import")),
         covers = setOf(
@@ -240,7 +240,7 @@ private fun copyFromTvEntry(findWindowMs: Long): SettingEntry {
         category = SettingsCategory.BACKUP,
         label = "Copy from another TV",
         subtitle = "Open Share over network on the other TV first.",
-        gate = Gate.OWNER,
+        gate = Gate.AREA,
         scope = Scope.DEVICE,
         kind = Kind.Flow,
         covers = setOf(

@@ -5,6 +5,7 @@ import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.PickerRule
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.LauncherSettings
+import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.ui.RECENT_PORTRAITS_SUBTITLE
 import com.garulf.overwatch.settings.ui.RECENT_PORTRAITS_TITLE
@@ -23,7 +24,7 @@ private fun toggleEntry(
     label: String,
     covers: Set<String>,
     subtitle: String? = null,
-    gate: Gate = Gate.NONE,
+    gate: Gate = Gate.AREA,
     read: (LauncherSettings) -> Boolean,
     write: suspend (EntryContext, Boolean) -> Unit,
 ) = SettingEntry(
@@ -53,7 +54,7 @@ private fun sliderEntry(
         id = id,
         category = SettingsCategory.DISPLAY,
         label = label,
-        gate = Gate.NONE,
+        gate = Gate.AREA,
         scope = Scope.DEVICE,
         kind = Kind.Slider(values.first(), values.last(), step, autoId),
         covers = covers,
@@ -120,7 +121,7 @@ private fun appearanceEntries(): List<SettingEntry> {
             id = "appearance.navigationSounds",
             category = SettingsCategory.APPEARANCE,
             label = "Navigation sounds",
-            gate = Gate.NONE,
+            gate = Gate.AREA,
             scope = Scope.DEVICE,
             kind = Kind.Toggle,
             covers = setOf("setNavigationSounds", "settings.navigationSounds"),
@@ -176,7 +177,7 @@ private fun weatherUnitEntry(): SettingEntry {
         id = "weather.unit",
         category = SettingsCategory.INTEGRATIONS,
         label = "Temperature unit",
-        gate = Gate.OWNER,
+        gate = Gate.AREA,
         scope = Scope.DEVICE,
         kind = Kind.Choice(options),
         covers = setOf("setUnit", "settings.unit"),
@@ -218,6 +219,17 @@ private fun profileAndAboutEntries(version: String): List<SettingEntry> {
             write = choiceWrite(rules) { ctx, choice -> ctx.actions.profiles.setPickerRule(PickerRule.valueOf(choice)) },
         ),
         SettingEntry(
+            id = "profiles.locks",
+            category = SettingsCategory.PROFILES,
+            label = "Locked settings",
+            subtitle = "The owner changes these on the TV in Settings, Profiles.",
+            gate = Gate.NONE,
+            scope = Scope.DEVICE,
+            kind = Kind.Info,
+            covers = setOf("settings.locks"),
+            read = { ctx -> ctx.settings.json { JsonPrimitive(lockedSummary(it.locks.locked)) } },
+        ),
+        SettingEntry(
             id = "about.version",
             category = SettingsCategory.ABOUT,
             label = "Overwatch",
@@ -229,6 +241,9 @@ private fun profileAndAboutEntries(version: String): List<SettingEntry> {
         ),
     )
 }
+
+internal fun lockedSummary(locked: Set<SettingsArea>): String =
+    if (locked.isEmpty()) "Nothing is locked" else SettingsArea.entries.filter { it in locked }.joinToString(", ") { it.label }
 
 fun simpleEntries(version: String): List<SettingEntry> =
     displayEntries() + appearanceEntries() + notificationEntries() + profileAndAboutEntries(version)

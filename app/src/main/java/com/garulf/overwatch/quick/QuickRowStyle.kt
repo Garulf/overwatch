@@ -108,18 +108,27 @@ internal fun QuickRow(
 }
 
 @Composable
-internal fun QuickToggleRow(label: String, on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+internal fun QuickToggleRow(
+    label: String,
+    on: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    locked: Boolean = false,
+    onLocked: () -> Unit = {},
+) {
     QuickFocusRow(
         label = label,
-        dimmed = false,
+        dimmed = locked,
         modifier = modifier,
-        interaction = Modifier.toggleable(
-            value = on,
-            interactionSource = null,
-            indication = null,
-            role = Role.Switch,
-            onValueChange = onToggle,
-        ),
+        interaction = Modifier
+            .semantics { if (locked) stateDescription = OWNER_ONLY_STATE }
+            .toggleable(
+                value = on,
+                interactionSource = null,
+                indication = null,
+                role = Role.Switch,
+                onValueChange = { value -> if (locked) onLocked() else onToggle(value) },
+            ),
     ) { focused -> SettingsToggle(on, rowFocused = focused) }
 }
 

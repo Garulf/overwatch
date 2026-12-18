@@ -27,7 +27,7 @@ private fun deviceEntry(
     id = id,
     category = SettingsCategory.DEVICE,
     label = label,
-    gate = Gate.OWNER,
+    gate = Gate.AREA,
     scope = Scope.DEVICE,
     kind = Kind.OnTv,
     covers = covers,

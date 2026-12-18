@@ -18,6 +18,7 @@ import com.garulf.overwatch.profile.PickerRule
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.StoredProfile
+import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.profile.isPinHash
 import com.garulf.overwatch.profile.normalizeProfiles
 import com.garulf.overwatch.profile.toProfile
@@ -65,16 +66,20 @@ object SettingsKeys {
     val SHOW_TOASTS = booleanPreferencesKey("show_toasts")
     val MUTED_NOTICE_FAMILIES = stringPreferencesKey("muted_notice_families")
 
+    val LOCKED_AREAS = stringPreferencesKey("locked_areas")
+    val ALLOWED_PEOPLE_JSON = stringPreferencesKey("allowed_people_json")
+
     val all: List<Preferences.Key<*>> = listOf(
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, BUILT_IN_PLEX_PLAYER, STEAM_IDS_JSON, GAME_HOST_JSON,
         YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
         SHOW_TOASTS, MUTED_NOTICE_FAMILIES, STATUS_BAR, UI_SCALE, SCREEN_SIZE, AUTO_UI_SCALE, AUTO_SCREEN_SIZE,
-        RECENT_PORTRAITS,
+        RECENT_PORTRAITS, LOCKED_AREAS, ALLOWED_PEOPLE_JSON,
     )
 }
 
 private val steamIdsSerializer = MapSerializer(String.serializer(), String.serializer())
 private val profilesSerializer = ListSerializer(StoredProfile.serializer())
+private val allowedPeopleSerializer = ListSerializer(String.serializer())
 private val youtubeChannelsSerializer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
 
 fun resetOnCorruption() = ReplaceFileCorruptionHandler<Preferences> { emptyPreferences() }
@@ -136,9 +141,50 @@ class SettingsStore(
             navigationSounds = prefs[SettingsKeys.NAVIGATION_SOUNDS] ?: true,
             showToasts = prefs[SettingsKeys.SHOW_TOASTS] ?: true,
             noticeFamilies = NoticeFamily.entries.toSet() - decodeMutedFamilies(prefs[SettingsKeys.MUTED_NOTICE_FAMILIES]),
+            locks = prefs.readLocks(),
         )
 
+    private fun Preferences.readLocks() = SettingsLocks(
+        locked = decodeLockedAreas(this[SettingsKeys.LOCKED_AREAS]),
+        allowed = readAllowedPeople(),
+    )
+
+    private fun Preferences.readAllowedPeople(): Set<ProfileId> =
+        this[SettingsKeys.ALLOWED_PEOPLE_JSON]
+            ?.let { runCatching { Json.decodeFromString(allowedPeopleSerializer, it) }.getOrNull() }
+            .orEmpty()
+            .mapTo(mutableSetOf(), ::ProfileId)
+
+    private fun MutablePreferences.writeAllowedPeople(people: Set<ProfileId>) {
+        val ids = people.filterNot { it.isOwner }.map { it.value }.sorted()
+        if (ids.isEmpty()) remove(SettingsKeys.ALLOWED_PEOPLE_JSON)
+        else this[SettingsKeys.ALLOWED_PEOPLE_JSON] = Json.encodeToString(allowedPeopleSerializer, ids)
+    }
+
+    suspend fun setAreaLocked(area: SettingsArea, locked: Boolean) {
+        dataStore.edit { prefs ->
+            val current = decodeLockedAreas(prefs[SettingsKeys.LOCKED_AREAS])
+            prefs[SettingsKeys.LOCKED_AREAS] = encodeLockedAreas(if (locked) current + area else current - area)
+        }
+    }
+
+    suspend fun setCanChangeSettings(person: ProfileId, allowed: Boolean) {
+        dataStore.edit { prefs ->
+            val current = prefs.readAllowedPeople()
+            prefs.writeAllowedPeople(if (allowed) current + person else current - person)
+        }
+    }
+
+    suspend fun replaceLocks(locks: SettingsLocks) {
+        dataStore.edit { prefs ->
+            prefs[SettingsKeys.LOCKED_AREAS] = encodeLockedAreas(locks.locked)
+            prefs.writeAllowedPeople(locks.allowed)
+        }
+    }
+
     val profiles: Flow<List<Profile>> = settings.map { it.profiles }.distinctUntilChanged()
+
+    val locks: Flow<SettingsLocks> = settings.map { it.locks }.distinctUntilChanged()
 
     suspend fun updateProfiles(transform: (List<Profile>) -> List<Profile>) {
         dataStore.edit { prefs ->
@@ -161,6 +207,7 @@ class SettingsStore(
                 SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON,
                 prefs[SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty() - id.value,
             )
+            prefs.writeAllowedPeople(prefs.readAllowedPeople() - id)
         }
     }
 

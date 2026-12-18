@@ -18,6 +18,8 @@ import com.garulf.overwatch.profile.PinChecker
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.LauncherSettings
+import com.garulf.overwatch.settings.SettingsArea
+import com.garulf.overwatch.settings.SettingsLocks
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.ui.SettingsActions
 import com.garulf.overwatch.settings.ui.SettingsCategory
@@ -77,6 +79,7 @@ class WebControlServerTest {
     private val profiles = MutableStateFlow(listOf(OWNER_SEED.copy(pinHash = "owner-hash"), kid))
     private val active = MutableStateFlow(OWNER_PROFILE)
     private val lowEffects = MutableStateFlow(false)
+    private val locks = MutableStateFlow(SettingsLocks())
     private val ownerToggle = MutableStateFlow(false)
     private val nicknames = MutableStateFlow(mapOf<String, String>())
     private val pinChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -101,7 +104,7 @@ class WebControlServerTest {
                     },
                 ),
             ),
-            toggle("appearance.lowEffects", SettingsCategory.APPEARANCE, Gate.NONE, lowEffects),
+            toggle("appearance.lowEffects", SettingsCategory.APPEARANCE, Gate.AREA, lowEffects),
             entry(
                 "profiles.nickname", SettingsCategory.PROFILES, Kind.Text("Nickname"), scope = Scope.PERSON,
                 read = { ctx -> nicknames.map { JsonPrimitive(it[ctx.person.value].orEmpty()) } },
@@ -188,6 +191,7 @@ class WebControlServerTest {
                 imports += decoded
                 ImportResult.Applied("undo.json")
             },
+            locks = locks,
         )
         val assets = mapOf("index.html" to "<html>Overwatch</html>", "app.js" to "go()")
         return WebControlServer(
@@ -336,6 +340,20 @@ class WebControlServerTest {
         unlock()
         assertEquals(413, http.post("/api/backup", "x".repeat(1_048_577)).code)
         assertTrue(uploads.isEmpty())
+    }
+
+    @Test
+    fun areaEntriesFollowTheOwnersLocks() {
+        http.pair(pairings)
+        assertEquals(200, set("appearance.lowEffects", "true").code)
+        locks.value = SettingsLocks(locked = setOf(SettingsArea.APPEARANCE))
+        val appearance = state()["categories"]!!.jsonArray.map { it.jsonObject }.first { it["id"]!!.jsonPrimitive.content == "appearance" }
+        assertTrue(appearance["gated"]!!.jsonPrimitive.boolean)
+        assertEquals(403, set("appearance.lowEffects", "false").code)
+        assertTrue(lowEffects.value)
+        assertEquals(200, unlock().code)
+        assertEquals(200, set("appearance.lowEffects", "false").code)
+        assertFalse(lowEffects.value)
     }
 
     @Test

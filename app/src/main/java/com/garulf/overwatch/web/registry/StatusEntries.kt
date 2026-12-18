@@ -44,7 +44,7 @@ private fun statusEntry(
     category = SettingsCategory.DISPLAY,
     label = label,
     subtitle = subtitle,
-    gate = Gate.NONE,
+    gate = Gate.AREA,
     scope = Scope.DEVICE,
     kind = kind,
     covers = covers,

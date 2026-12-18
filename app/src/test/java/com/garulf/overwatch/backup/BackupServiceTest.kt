@@ -26,6 +26,8 @@ import com.garulf.overwatch.plex.PlexServerConfig
 import com.garulf.overwatch.settings.PlexSecrets
 import com.garulf.overwatch.settings.SecretKeys
 import com.garulf.overwatch.settings.SecretStore
+import com.garulf.overwatch.settings.DEFAULT_LOCKED_AREAS
+import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.SettingsKeys
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.AppOrder
@@ -293,6 +295,8 @@ class BackupServiceTest {
         Pair(SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON, Json.encodeToString(channelsSerializer, mapOf(person to listOf(channelTwo)))),
         Pair(SettingsKeys.SHOW_TOASTS, false),
         Pair(SettingsKeys.MUTED_NOTICE_FAMILIES, "BACKUP,GAME_HOST"),
+        Pair(SettingsKeys.LOCKED_AREAS, "BACKUP,DISPLAY"),
+        Pair(SettingsKeys.ALLOWED_PEOPLE_JSON, Json.encodeToString(ListSerializer(String.serializer()), listOf(person))),
     )
 
     private val secretSamples: Map<Preferences.Key<*>, String> = mapOf(
@@ -338,6 +342,17 @@ class BackupServiceTest {
         SettingsKeys.all.forEach { key ->
             assertEquals(key.name, sampleValues[key], copied[key])
         }
+    }
+
+    @Test
+    fun aBackupFromBeforeLocksLeavesTheCurrentOnesAlone() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "locks"))
+        val service = service(store, FakeAppPrefStore())
+        store.setAreaLocked(SettingsArea.DISPLAY, true)
+        val old = service.snapshot(includeSecrets = false).let { it.copy(launcher = it.launcher.copy(lockedAreas = null)) }
+        store.setAreaLocked(SettingsArea.APPEARANCE, true)
+        service.apply(old)
+        assertEquals(DEFAULT_LOCKED_AREAS + SettingsArea.DISPLAY + SettingsArea.APPEARANCE, store.settings.first().locks.locked)
     }
 
     @Test

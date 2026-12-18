@@ -14,12 +14,15 @@ import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerRule
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileEraser
+import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.StoredProfile
 import com.garulf.overwatch.profile.normalizeProfiles
 import com.garulf.overwatch.profile.toProfile
 import com.garulf.overwatch.settings.PlexSecrets
 import com.garulf.overwatch.settings.SecretStore
+import com.garulf.overwatch.settings.SettingsLocks
 import com.garulf.overwatch.settings.SettingsStore
+import com.garulf.overwatch.settings.decodeLockedAreas
 import com.garulf.overwatch.steam.parseSteamApiKey
 import com.garulf.overwatch.steam.parseSteamId
 import com.garulf.overwatch.youtube.sanitizeChannels
@@ -75,6 +78,7 @@ class BackupService(
                 autoUiScale = current.display.autoUiScale,
                 autoScreenSize = current.display.autoScreenSize,
                 mutedNotices = (NoticeFamily.entries - current.noticeFamilies).map { it.name },
+                lockedAreas = current.locks.locked.map { it.name }.sorted(),
             ),
             profiles = current.profiles.map { profile ->
                 val id = profile.id.value
@@ -90,6 +94,7 @@ class BackupService(
                     profile.pinHash,
                     profile.plexUser,
                     current.youtubeAccountChannels[id].orEmpty(),
+                    canChangeSettings = profile.id in current.locks.allowed,
                 )
             },
             integrations = IntegrationsSection(current.plexServer, current.gameHost),
@@ -145,6 +150,10 @@ class BackupService(
                 autoScreenSize = autoScreenSize,
                 noticeFamilies = NoticeFamily.entries.toSet() - decodeMutedFamilies(mutedNotices.joinToString(",")),
             )
+        }
+        backup.launcher.lockedAreas?.let { names ->
+            val allowed = sections.filter { it.canChangeSettings }.mapTo(mutableSetOf()) { ProfileId(it.id) }
+            settings.replaceLocks(SettingsLocks(decodeLockedAreas(names.joinToString(",")), allowed))
         }
         backup.steamArtPins?.let { artPins.replacePins(it) }
         val replacedSections = if (incoming != null) {

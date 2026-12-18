@@ -3,8 +3,9 @@ package com.garulf.overwatch.settings.ui
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.isOwner
 
-fun settingsHeader(active: Profile, ownerHasPin: Boolean): String = when {
+fun settingsHeader(active: Profile, ownerHasPin: Boolean, allowed: Boolean = false): String = when {
     active.id.isOwner -> "${active.name} \u00B7 owner, all settings unlocked"
+    ownerHasPin && allowed -> "${active.name} \u00B7 can change locked settings"
     ownerHasPin -> "${active.name} \u00B7 some settings need the owner's PIN"
     else -> active.name
 }

@@ -5,9 +5,6 @@ import com.garulf.overwatch.home.AccessoryKind
 import com.garulf.overwatch.home.ConnectedAccessory
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.home.RemoteStatus
-import com.garulf.overwatch.profile.Profile
-import com.garulf.overwatch.profile.ProfileId
-import com.garulf.overwatch.profile.isOwner
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -26,6 +23,7 @@ data class QuickSystemState(
     val devices: Flow<List<ConnectedAccessory>> = emptyFlow(),
     val uiSounds: Boolean = true,
     val ownerLocked: Boolean = false,
+    val appearanceLocked: Boolean = false,
     val availableLinks: Set<SystemLink> = SystemLink.entries.toSet(),
     val statusBarHidden: Boolean? = null,
 )
@@ -57,7 +55,7 @@ enum class QuickToggle(val label: String) {
 sealed interface QuickItem {
     data class Device(val device: ConnectedAccessory) : QuickItem
     data class Volume(val level: VolumeLevel) : QuickItem
-    data class Toggle(val toggle: QuickToggle, val on: Boolean) : QuickItem
+    data class Toggle(val toggle: QuickToggle, val on: Boolean, val locked: Boolean = false) : QuickItem
     data class System(val link: SystemLink, val status: String?, val locked: Boolean) : QuickItem
     data class DeviceSettings(val status: String?, val locked: Boolean) : QuickItem
     data object LauncherSettings : QuickItem
@@ -81,7 +79,7 @@ fun quickGroups(
             listOfNotNull(
                 state.volume?.let(QuickItem::Volume),
                 system(SystemLink.SOUND),
-                QuickItem.Toggle(QuickToggle.LAUNCHER_SOUNDS, state.uiSounds),
+                QuickItem.Toggle(QuickToggle.LAUNCHER_SOUNDS, state.uiSounds, state.appearanceLocked),
             ),
         ),
         QuickGroup(
@@ -89,7 +87,7 @@ fun quickGroups(
             listOfNotNull(
                 system(SystemLink.DISPLAY),
                 system(SystemLink.SCREENSAVER),
-                QuickItem.Toggle(QuickToggle.LOW_EFFECTS, lowEffects),
+                QuickItem.Toggle(QuickToggle.LOW_EFFECTS, lowEffects, state.appearanceLocked),
                 state.statusBarHidden?.let { QuickItem.Toggle(QuickToggle.HIDE_STATUS_BAR, it) },
             ),
         ),
@@ -104,9 +102,6 @@ fun quickGroups(
         QuickGroup("System", listOfNotNull(QuickItem.LauncherSettings, system(SystemLink.ALL_SETTINGS))),
     )
 }
-
-fun ownerLocked(active: ProfileId, profiles: List<Profile>): Boolean =
-    !active.isOwner && profiles.firstOrNull { it.id.isOwner }?.hasPin != false
 
 fun networkLabel(kind: NetworkKind): String = when (kind) {
     NetworkKind.WIFI -> "Wi-Fi"

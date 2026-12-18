@@ -62,6 +62,7 @@ class RegistryParityTest {
         "display.screenSize" to "display.screenSize",
         "display.autoUiScale" to "display.autoUiScale",
         "display.autoScreenSize" to "display.autoScreenSize",
+        "locks" to "profiles.locks",
     )
 
     private fun settingPaths(): List<String> = fieldsOf(LauncherSettings::class.java).flatMap { field ->

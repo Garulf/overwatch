@@ -313,11 +313,39 @@ class SettingsStoreTest {
                 "ui_sounds", "navigation_sounds",
                 "youtube_account_channels_json",
                 "status_bar", "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size",
-                "recent_portraits",
+                "recent_portraits", "locked_areas", "allowed_people_json",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertEquals(22, SettingsKeys.all.size)
+        assertEquals(24, SettingsKeys.all.size)
+    }
+
+    @Test
+    fun locksStartAtTheDefaultsAndSurviveReload() = runBlocking {
+        assertEquals(SettingsLocks(), store().settings.first().locks)
+        store().setAreaLocked(SettingsArea.DISPLAY, true)
+        store().setAreaLocked(SettingsArea.BACKUP, false)
+        store().setCanChangeSettings(kid.id, true)
+        store().setCanChangeSettings(ProfileId("owner"), true)
+        assertEquals(
+            SettingsLocks(DEFAULT_LOCKED_AREAS + SettingsArea.DISPLAY - SettingsArea.BACKUP, setOf(kid.id)),
+            store().settings.first().locks,
+        )
+    }
+
+    @Test
+    fun unlockingEveryAreaIsKept() = runBlocking {
+        val store = store()
+        DEFAULT_LOCKED_AREAS.forEach { store.setAreaLocked(it, false) }
+        assertEquals(emptySet<SettingsArea>(), store.settings.first().locks.locked)
+    }
+
+    @Test
+    fun forgetProfileDropsTheirPermission() = runBlocking {
+        val store = store()
+        store.setCanChangeSettings(kid.id, true)
+        store.forgetProfile(kid.id)
+        assertEquals(emptySet<ProfileId>(), store.settings.first().locks.allowed)
     }
 
     @Test

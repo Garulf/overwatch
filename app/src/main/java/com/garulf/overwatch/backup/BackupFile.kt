@@ -47,6 +47,7 @@ data class LauncherSection(
     val statusBar: StatusSettings? = null,
     val builtInPlexPlayer: Boolean? = null,
     val recentPortraits: Boolean? = null,
+    val lockedAreas: List<String>? = null,
 )
 
 @Serializable
@@ -62,11 +63,12 @@ data class ProfileSection(
     val pinHash: String? = null,
     val plexUser: PlexUserLink? = null,
     val youtubeAccountChannels: List<String> = emptyList(),
+    val canChangeSettings: Boolean = false,
 ) {
     override fun toString(): String =
         "ProfileSection(id=$id, apps=$apps, playDefaults=$playDefaults, steamId=$steamId, youtubeChannels=$youtubeChannels, " +
             "name=$name, avatar=$avatar, accent=$accent, pinHash=${if (pinHash == null) "null" else "***"}, plexUser=$plexUser, " +
-            "youtubeAccountChannels=$youtubeAccountChannels)"
+            "youtubeAccountChannels=$youtubeAccountChannels, canChangeSettings=$canChangeSettings)"
 }
 
 @Serializable

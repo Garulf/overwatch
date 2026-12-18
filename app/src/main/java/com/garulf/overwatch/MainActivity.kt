@@ -34,7 +34,9 @@ import com.garulf.overwatch.remote.runDeviceAction
 import com.garulf.overwatch.remote.shellEvent
 import com.garulf.overwatch.quick.QuickAccessHost
 import com.garulf.overwatch.quick.QuickAccessRoutes
-import com.garulf.overwatch.quick.ownerLocked
+import com.garulf.overwatch.settings.SettingsAccess
+import com.garulf.overwatch.settings.SettingsLocks
+import com.garulf.overwatch.settings.settingsAccess
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.shell.NoticeToastHost
@@ -263,6 +265,7 @@ class MainActivity : ComponentActivity() {
         } else {
             ProfileChangeEffect(profile, ::onProfileChanged)
             val profiles by container.settingsStore.profiles.collectAsStateWithLifecycle(emptyList())
+            val locks by container.settingsStore.locks.collectAsStateWithLifecycle(SettingsLocks())
             val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
             val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
             val pickerOpen = switchingUser || pickerState !is PickerState.Hidden
@@ -286,7 +289,7 @@ class MainActivity : ComponentActivity() {
                                 profileStores.release(profile)
                             }
                         }
-                        ProfileContent(profile, person, ownerLocked(profile, profiles), pickerOpen)
+                        ProfileContent(profile, person, settingsAccess(profile, profiles, locks), pickerOpen)
                     }
                 }
                 if (pickerState !is PickerState.Hidden) {
@@ -398,7 +401,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ProfileContent(profile: ProfileId, person: Profile, systemLocked: Boolean, pickerOpen: Boolean) {
+    private fun ProfileContent(profile: ProfileId, person: Profile, access: SettingsAccess, pickerOpen: Boolean) {
         val shell = viewModel
         val openPage = remember(shell) { { page: Page -> shell.dispatch(ShellEvent.OpenPage(page)) } }
         val openHousehold = remember(shell) { { shell.dispatch(ShellEvent.Choose(MenuItem.HOUSEHOLD)) } }
@@ -451,7 +454,7 @@ class MainActivity : ComponentActivity() {
                             onOwnerLocked = { settingsMessage.show(OWNER_ONLY_MESSAGE) },
                         )
                     }
-                    QuickAccessHost(container, tab, systemLocked, deviceVolume, routes)
+                    QuickAccessHost(container, tab, access, deviceVolume, routes)
                 },
                 search = {
                     SearchScreen(

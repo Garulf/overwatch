@@ -11,6 +11,7 @@ import com.garulf.overwatch.profile.PinCheck
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.WRONG_PIN_MESSAGE
 import com.garulf.overwatch.profile.lockMessage
+import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.ui.importResultMessage
 import com.garulf.overwatch.web.pairing.PairedPhone
 import com.garulf.overwatch.web.pairing.PhonePairings
@@ -89,9 +90,14 @@ private fun pageType(name: String) = when (name.substringAfterLast('.')) {
 
 private fun phoneCookie(token: String) = "ow_phone=$token; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000"
 
-private class Viewing(val person: ProfileId, val active: ProfileId, val unlocked: Boolean) {
-    fun readOnly(entry: SettingEntry): Boolean =
-        !unlocked && (entry.gate == Gate.OWNER || requiresUnlock(entry, person, active))
+private class Viewing(val person: ProfileId, val active: ProfileId, val unlocked: Boolean, val lockedAreas: Set<SettingsArea>) {
+    fun readOnly(entry: SettingEntry): Boolean = !unlocked && (gated(entry) || requiresUnlock(entry, person, active))
+
+    private fun gated(entry: SettingEntry): Boolean = when (entry.gate) {
+        Gate.NONE -> false
+        Gate.AREA -> entry.category.area?.let { it in lockedAreas } == true
+        Gate.OWNER -> true
+    }
 }
 
 private class Target(val entry: SettingEntry, val view: Viewing, val ctx: EntryContext)
@@ -206,7 +212,7 @@ internal class WebControlServer(
         } else {
             context.profiles.first().firstOrNull { it.id.value == requested }?.id ?: return null
         }
-        return Viewing(person, active, unlocks.isUnlocked(phone.id))
+        return Viewing(person, active, unlocks.isUnlocked(phone.id), context.locks.first().locked)
     }
 
     private suspend fun state(request: Request, phone: PairedPhone): Response {
@@ -224,6 +230,7 @@ internal class WebControlServer(
             entries = registry.entries,
             values = snapshot.values,
             readOnly = view::readOnly,
+            lockedAreas = view.lockedAreas,
         )
         return jsonResponse(200, stateJson(state))
     }

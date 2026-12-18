@@ -180,7 +180,7 @@ class IntegrationEntriesTest {
     @Test
     fun plexPlayerUsesOwnerGatedDeviceToggle() = runBlocking {
         val player = entry("plex.builtInPlayer")
-        assertEquals(Gate.OWNER, player.gate)
+        assertEquals(Gate.AREA, player.gate)
         assertEquals(Scope.DEVICE, player.scope)
         assertEquals(JsonPrimitive(false), player.read(context()).first())
         val write = requireNotNull(player.write)
@@ -291,7 +291,7 @@ class IntegrationEntriesTest {
     @Test
     fun directHomeAssistantConnectionRequiresBothFieldsAndNeverReadsCredentials() = runBlocking {
         val connection = entry("homeAssistant.connection")
-        assertEquals(Gate.OWNER, connection.gate)
+        assertEquals(Gate.AREA, connection.gate)
         assertEquals(Scope.DEVICE, connection.scope)
         assertEquals(Kind.Secret, connection.kind)
         val ctx = context()

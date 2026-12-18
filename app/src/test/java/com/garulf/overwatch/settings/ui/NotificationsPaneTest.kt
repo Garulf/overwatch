@@ -14,6 +14,7 @@ import com.garulf.overwatch.notify.NoticeTarget
 import com.garulf.overwatch.notify.NotificationAccess
 import com.garulf.overwatch.notify.NotificationCenter
 import com.garulf.overwatch.notify.OwnEvent
+import com.garulf.overwatch.settings.DEFAULT_LOCKED_AREAS
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.ui.theme.OverwatchTheme
@@ -68,8 +69,8 @@ class NotificationsPaneTest {
     }
 
     @Test
-    fun notificationsCategoryIsNotGated() {
-        assertFalse(SettingsCategory.NOTIFICATIONS.gated)
+    fun notificationsAreOpenUntilTheOwnerLocksThem() {
+        assertFalse(SettingsCategory.NOTIFICATIONS.area!! in DEFAULT_LOCKED_AREAS)
     }
 
     @Test
