@@ -58,6 +58,7 @@ private const val MENU_HOLD_MS = 1000L
 private const val RUMBLE_MS = 60_000L
 private const val GRACEFUL = 0
 private const val RI_KEY_BYTES = 16
+private val H264_ONLY = DecoderSupport(avc = true, hevc = false, hevcMain10 = false, av1 = false, av1Main10 = false)
 
 fun Context.streamIntent(appId: String, appTitle: String): Intent =
     Intent(this, StreamActivity::class.java)
@@ -90,6 +91,8 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
     private var connecting = false
     private var connected = false
     private var leaving = false
+    private var swallowBackUp = false
+    private var backHeld = false
     private var startedAt = 0L
     private var connectMs = 0L
     private val openMenu = Runnable { openMenu() }
@@ -212,6 +215,10 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
         showStats = options.showStats
         val display = displayInfo()
         val prefs = rendererPrefs(options)
+        val size = planStream(options, display, H264_ONLY, server)
+        prefs.width = size.width
+        prefs.height = size.height
+        prefs.fps = size.fps
         MediaCodecHelper.initialize(this, "")
         val decoder = newRenderer(prefs, options.hdr && display.hdr10)
         if (!decoder.isAvcSupported) return failNull("This TV has no hardware video decoder Overwatch can use.")
@@ -223,9 +230,6 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
             av1Main10 = decoder.isAv1Main10Supported,
         )
         val plan = planStream(options, display, support, server)
-        prefs.width = plan.width
-        prefs.height = plan.height
-        prefs.fps = plan.fps
         prefs.bitrate = plan.bitrateKbps
         matchDisplayMode(plan.fps)
         renderer = decoder
@@ -358,6 +362,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
     }
 
     private fun openMenu() {
+        swallowBackUp = backHeld
         input.cancelHeldBack()
         input.releaseAll()
         menuOpen = true
@@ -376,6 +381,11 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
     private fun capturingInput() = phase == StreamPhase.Streaming && !menuOpen
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) backHeld = event.action == KeyEvent.ACTION_DOWN
+        if (swallowBackUp && event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_UP) swallowBackUp = false
+            return true
+        }
         if (capturingInput() && input.onKey(event)) return true
         return super.dispatchKeyEvent(event)
     }
