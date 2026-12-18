@@ -28,8 +28,8 @@ class GameLauncher(
     private val starter: GameIntentStarter,
     private val recorder: LaunchRecorder,
     private val findGame: suspend (key: String, profile: ProfileId) -> GameEntry?,
-    private val clock: () -> Instant,
     val streamClient: Flow<StreamClient> = flowOf(StreamClient.MOONLIGHT_APP),
+    private val clock: () -> Instant,
 ) {
     @Volatile
     private var started = false
