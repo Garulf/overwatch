@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -154,7 +155,8 @@ class BandFocus {
  * a rail of capsules. A row with nothing in it is not shown. It collects [band] itself, so a band
  * update never recomposes the shelf. [onRowFocused] reports the focused row's position so Home can
  * slide it into view; [isActive] says whether focus belongs to the band, so a removed card or row
- * can hand focus on.
+ * can hand focus on. The rows run past the bottom of the screen at full height rather than
+ * squeezing into what is left of it.
  */
 @Composable
 fun LowerBand(
@@ -194,7 +196,12 @@ fun LowerBand(
         Spacer(modifier.testTag(LOWER_BAND_TAG).fillMaxWidth())
         return
     }
-    Column(modifier.testTag(LOWER_BAND_TAG).fillMaxWidth()) {
+    Column(
+        modifier
+            .wrapContentHeight(Alignment.Top, unbounded = true)
+            .testTag(LOWER_BAND_TAG)
+            .fillMaxWidth(),
+    ) {
         state.rows.forEach { row ->
             key(row.kind) {
                 BandRowView(
