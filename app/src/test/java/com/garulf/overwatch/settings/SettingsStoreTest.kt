@@ -313,10 +313,11 @@ class SettingsStoreTest {
                 "ui_sounds", "navigation_sounds",
                 "youtube_account_channels_json",
                 "status_bar", "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size",
+                "recent_portraits",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertEquals(21, SettingsKeys.all.size)
+        assertEquals(22, SettingsKeys.all.size)
     }
 
     @Test
