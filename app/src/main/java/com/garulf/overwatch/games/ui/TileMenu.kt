@@ -42,7 +42,7 @@ internal fun tileMenu(
                 when (row.value) {
                     GameAction.WAKE_PC -> add(ModalRow(TileAction.WAKE, row.label))
                     GameAction.OPEN_MOONLIGHT -> add(ModalRow(TileAction.MOONLIGHT, row.label))
-                    GameAction.PROPERTIES -> Unit
+                    GameAction.PROPERTIES, GameAction.STREAM_VIA_MOONLIGHT_APP -> Unit
                 }
             }
             add(ModalRow(TileAction.HIDE, if (item.key in lists.hidden) "Remove from Hidden" else "Hide this game"))

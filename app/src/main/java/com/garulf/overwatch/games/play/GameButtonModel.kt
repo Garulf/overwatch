@@ -12,7 +12,7 @@ const val GAME_CHOICES_TITLE = "Play from"
 
 enum class GameOption { MOONLIGHT, STEAM_LINK }
 
-enum class GameAction { WAKE_PC, OPEN_MOONLIGHT, PROPERTIES }
+enum class GameAction { STREAM_VIA_MOONLIGHT_APP, WAKE_PC, OPEN_MOONLIGHT, PROPERTIES }
 
 data class GameContext(
     val hostName: String,
@@ -21,6 +21,7 @@ data class GameContext(
     val canWake: Boolean,
     val moonlightInstalled: Boolean,
     val steamLinkInstalled: Boolean,
+    val streamInOverwatch: Boolean = false,
 )
 
 data class GameButtonModel(val ui: SplitButtonUi<GameOption, GameAction>, val how: String)
@@ -48,13 +49,16 @@ fun gameButtonModel(
 }
 
 private fun picks(entry: GameEntry, ctx: GameContext): List<GameOption> = buildList {
-    if (entry.target != StreamTarget.None && ctx.moonlightInstalled) add(GameOption.MOONLIGHT)
+    if (entry.target != StreamTarget.None && (ctx.moonlightInstalled || ctx.streamInOverwatch)) add(GameOption.MOONLIGHT)
     if (ctx.steamLinkInstalled && entry.steam != null) add(GameOption.STEAM_LINK)
 }
 
 private fun rows(picks: List<GameOption>, ctx: GameContext): List<SplitRow<GameOption, GameAction>> = buildList {
-    if (GameOption.MOONLIGHT in picks) add(SplitRow.Pick(GameOption.MOONLIGHT, "Stream via Moonlight"))
+    if (GameOption.MOONLIGHT in picks) add(SplitRow.Pick(GameOption.MOONLIGHT, if (ctx.streamInOverwatch) "Stream in Overwatch" else "Stream via Moonlight"))
     if (GameOption.STEAM_LINK in picks) add(SplitRow.Pick(GameOption.STEAM_LINK, "Stream via Steam Link"))
+    if (GameOption.MOONLIGHT in picks && ctx.streamInOverwatch && ctx.moonlightInstalled) {
+        add(SplitRow.Action(GameAction.STREAM_VIA_MOONLIGHT_APP, "Stream via Moonlight app"))
+    }
     if (picks.isNotEmpty()) add(SplitRow.Divider)
     if (ctx.canWake && ctx.host !is HostState.Awake) add(SplitRow.Action(GameAction.WAKE_PC, "Wake PC only"))
     if (ctx.moonlightInstalled) add(SplitRow.Action(GameAction.OPEN_MOONLIGHT, "Open Moonlight"))
@@ -67,16 +71,19 @@ private fun moonlightModel(entry: GameEntry, ctx: GameContext, rows: List<SplitR
     return model(label, SplitTone.PLAY, GameOption.MOONLIGHT, rows, moonlightHow(entry, ctx))
 }
 
-private fun moonlightHow(entry: GameEntry, ctx: GameContext): String = when (entry.target) {
-    is StreamTarget.BigPicture -> "Steam Big Picture on ${ctx.hostName} via Moonlight"
-    else -> "on ${ctx.hostName} via Moonlight"
+private fun moonlightHow(entry: GameEntry, ctx: GameContext): String {
+    val via = if (ctx.streamInOverwatch) "" else " via Moonlight"
+    return when (entry.target) {
+        is StreamTarget.BigPicture -> "Steam Big Picture on ${ctx.hostName}$via"
+        else -> "on ${ctx.hostName}$via"
+    }
 }
 
 private fun isRunning(entry: GameEntry, host: HostState): Boolean =
     entry.target is StreamTarget.PerGame && host is HostState.Awake && host.info.currentGame == entry.targetApp?.appId
 
 private fun cantStreamHow(entry: GameEntry, ctx: GameContext): String = when {
-    entry.target != StreamTarget.None && !ctx.moonlightInstalled -> "Install Moonlight on this TV to stream it."
+    entry.target != StreamTarget.None && !ctx.moonlightInstalled && !ctx.streamInOverwatch -> "Install Moonlight on this TV to stream it."
     !ctx.hostConfigured -> "Set up your gaming PC in Settings to stream it."
     ctx.host is HostState.Awake && !ctx.host.paired -> pairHow(ctx.hostName)
     else -> "Install it on ${ctx.hostName} to stream it here."

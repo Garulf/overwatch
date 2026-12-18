@@ -6,6 +6,10 @@ import com.garulf.overwatch.gamestream.GameHost
 import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.shelf.LaunchRecorder
+import com.garulf.overwatch.stream.StreamClient
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -16,6 +20,7 @@ sealed interface GameLaunch {
     data object NoTarget : GameLaunch
     data object NoWakeAddress : GameLaunch
     data object WakeFailed : GameLaunch
+    data object StreamFailed : GameLaunch
 }
 
 class GameLauncher(
@@ -23,6 +28,7 @@ class GameLauncher(
     private val starter: GameIntentStarter,
     private val recorder: LaunchRecorder,
     private val findGame: suspend (key: String, profile: ProfileId) -> GameEntry?,
+    val streamClient: Flow<StreamClient> = flowOf(StreamClient.MOONLIGHT_APP),
     private val clock: () -> Instant,
 ) {
     @Volatile
@@ -31,9 +37,10 @@ class GameLauncher(
     /** True once after a successful launch: the next Home resume should force a refresh. */
     fun consumeStarted(): Boolean = started.also { started = false }
 
-    suspend fun launch(entry: GameEntry, option: GameOption, profile: ProfileId): GameLaunch =
+    /** [client] overrides the Stream games with setting for this one launch. */
+    suspend fun launch(entry: GameEntry, option: GameOption, profile: ProfileId, client: StreamClient? = null): GameLaunch =
         when (option) {
-            GameOption.MOONLIGHT -> launchMoonlight(entry, profile)
+            GameOption.MOONLIGHT -> launchMoonlight(entry, profile, client ?: streamClient.first())
             GameOption.STEAM_LINK -> started(entry, profile, start(LaunchIntent.SteamLink), GameLaunch.SteamLinkMissing)
         }
 
@@ -41,7 +48,7 @@ class GameLauncher(
 
     fun openMoonlight(): Boolean = start(LaunchIntent.MoonlightHome)
 
-    private suspend fun launchMoonlight(entry: GameEntry, profile: ProfileId): GameLaunch {
+    private suspend fun launchMoonlight(entry: GameEntry, profile: ProfileId, client: StreamClient): GameLaunch {
         if (entry.targetApp == null) return GameLaunch.NoTarget
         if (host.state.value == HostState.Checking) host.check()
         if (host.state.value.isUnpaired()) return GameLaunch.NoTarget
@@ -53,6 +60,9 @@ class GameLauncher(
         val app = current.targetApp ?: return GameLaunch.NoTarget
         val awake = host.state.value as? HostState.Awake
         if (awake == null || !awake.paired) return GameLaunch.NoTarget
+        if (client == StreamClient.OVERWATCH) {
+            return started(current, profile, start(LaunchIntent.OverwatchStream(app.appId, app.title)), GameLaunch.StreamFailed)
+        }
         val intent = LaunchIntent.MoonlightApp(awake.info.uniqueId, awake.info.hostname, app.appId, app.title)
         return started(current, profile, start(intent), GameLaunch.MoonlightMissing)
     }

@@ -1,0 +1,164 @@
+package com.garulf.overwatch.stream
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.modal.ChoiceModal
+import com.garulf.overwatch.ui.modal.MenuActionStyle
+import com.garulf.overwatch.ui.modal.ModalRow
+import com.garulf.overwatch.ui.theme.LocalAccent
+import com.garulf.overwatch.ui.theme.OverwatchColors
+
+sealed interface StreamPhase {
+    data class Connecting(val text: String) : StreamPhase
+
+    data class AskQuit(val runningTitle: String) : StreamPhase
+
+    data class Failed(val message: String) : StreamPhase
+
+    data object Streaming : StreamPhase
+}
+
+enum class StreamMenuChoice { RESUME, STATS, DISCONNECT, QUIT }
+
+private enum class Answer { YES, NO }
+
+private enum class FailChoice { RETRY, BACK }
+
+@Composable
+fun StreamScreen(
+    phase: StreamPhase,
+    title: String,
+    art: ImageBitmap?,
+    menuOpen: Boolean,
+    stats: String?,
+    poorConnection: Boolean,
+    onAnswer: (Boolean) -> Unit,
+    onRetry: () -> Unit,
+    onMenu: (StreamMenuChoice?) -> Unit,
+    onLeave: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        when (phase) {
+            is StreamPhase.Connecting -> Backdrop(art) { Starting(title, art, phase.text, onLeave) }
+            is StreamPhase.AskQuit -> Backdrop(art) {
+                ChoiceModal(
+                    title = "Quit ${phase.runningTitle} and start $title?",
+                    groups = listOf(
+                        listOf(
+                            ModalRow(Answer.YES, "Quit and start", style = MenuActionStyle.PLAY),
+                            ModalRow(Answer.NO, "Keep playing ${phase.runningTitle}"),
+                        ),
+                    ),
+                    onChoose = { onAnswer(it == Answer.YES) },
+                    onDismiss = { onAnswer(false) },
+                )
+            }
+            is StreamPhase.Failed -> Backdrop(art) {
+                ChoiceModal(
+                    title = phase.message,
+                    groups = listOf(listOf(ModalRow(FailChoice.RETRY, "Try again"), ModalRow(FailChoice.BACK, "Back"))),
+                    onChoose = { if (it == FailChoice.RETRY) onRetry() else onLeave() },
+                    onDismiss = onLeave,
+                )
+            }
+            StreamPhase.Streaming -> Streaming(menuOpen, stats, poorConnection, onMenu)
+        }
+    }
+}
+
+@Composable
+private fun Backdrop(art: ImageBitmap?, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) {
+        if (art != null) {
+            Image(
+                art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().blur(40.dp).alpha(0.35f),
+            )
+        }
+        content()
+    }
+}
+
+@Composable
+private fun Starting(title: String, art: ImageBitmap?, text: String, onLeave: () -> Unit) {
+    BackHandler(onBack = onLeave)
+    Column(
+        Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+    ) {
+        if (art != null) {
+            Image(
+                art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.width(200.dp).height(300.dp).clip(RoundedCornerShape(6.dp)),
+            )
+        }
+        Text(title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = LocalAccent.current, fontSize = 18.sp)
+    }
+}
+
+@Composable
+private fun Streaming(menuOpen: Boolean, stats: String?, poorConnection: Boolean, onMenu: (StreamMenuChoice?) -> Unit) {
+    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (stats != null) {
+            Text(
+                stats,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(10.dp),
+            )
+        }
+        if (poorConnection) {
+            Text(
+                "Poor connection",
+                color = Color.White,
+                fontSize = 14.sp,
+                modifier = Modifier.background(Color(0xCCB3261E), RoundedCornerShape(4.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
+    }
+    if (menuOpen) {
+        ChoiceModal(
+            title = "Streaming",
+            groups = listOf(
+                listOf(ModalRow(StreamMenuChoice.RESUME, "Resume", style = MenuActionStyle.PLAY)),
+                listOf(
+                    ModalRow(StreamMenuChoice.STATS, if (stats == null) "Show stats" else "Hide stats"),
+                    ModalRow(StreamMenuChoice.DISCONNECT, "Disconnect", tag = "Game keeps running on your PC"),
+                    ModalRow(StreamMenuChoice.QUIT, "Quit game", style = MenuActionStyle.STOP),
+                ),
+            ),
+            onChoose = onMenu,
+            onDismiss = { onMenu(null) },
+        )
+    }
+}

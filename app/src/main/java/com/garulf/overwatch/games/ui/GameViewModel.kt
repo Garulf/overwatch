@@ -31,6 +31,7 @@ import com.garulf.overwatch.steam.SteamStatus
 import com.garulf.overwatch.steam.SteamStoreInfo
 import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
 import com.garulf.overwatch.ui.TransientMessage
+import com.garulf.overwatch.stream.StreamClient
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -140,7 +141,7 @@ class GameViewModel(
         }
     }
 
-    private val context: Flow<GameContext> = combine(host.state, host.canWake, host.config, installed) { state, canWake, config, apps ->
+    private val context: Flow<GameContext> = combine(host.state, host.canWake, host.config, installed, launcher.streamClient) { state, canWake, config, apps, client ->
         GameContext(
             hostName = config?.displayName()?.takeIf { it.isNotBlank() } ?: NO_HOST_NAME,
             hostConfigured = config != null,
@@ -148,6 +149,7 @@ class GameViewModel(
             canWake = canWake,
             moonlightInstalled = apps.moonlight,
             steamLinkInstalled = apps.steamLink,
+            streamInOverwatch = client == StreamClient.OVERWATCH,
         )
     }
 
@@ -255,6 +257,7 @@ class GameViewModel(
             GameAction.WAKE_PC -> runGuarded(isWaking = true) { if (!launcher.wakeOnly()) showWakeFailed() }
             GameAction.OPEN_MOONLIGHT -> runGuarded(isWaking = false) { if (!launcher.openMoonlight()) message.show(MOONLIGHT_MISSING) }
             GameAction.PROPERTIES -> showProperties.value = true
+            GameAction.STREAM_VIA_MOONLIGHT_APP -> state.value.entry?.let { startLaunch(it, GameOption.MOONLIGHT, StreamClient.MOONLIGHT_APP) }
         }
     }
 
@@ -346,10 +349,10 @@ class GameViewModel(
         }
     }
 
-    private fun startLaunch(entry: GameEntry, option: GameOption) {
+    private fun startLaunch(entry: GameEntry, option: GameOption, client: StreamClient? = null) {
         val state = host.state.value
         val needsWake = option == GameOption.MOONLIGHT && state !is HostState.Awake && state != HostState.Checking
-        runGuarded(isWaking = needsWake) { show(launcher.launch(entry, option, profile)) }
+        runGuarded(isWaking = needsWake) { show(launcher.launch(entry, option, profile, client)) }
     }
 
     private fun runGuarded(isWaking: Boolean, failure: String = LAUNCH_FAILED_MESSAGE, block: suspend () -> Unit) {
@@ -377,6 +380,7 @@ class GameViewModel(
             GameLaunch.NoTarget -> noTargetText()
             GameLaunch.NoWakeAddress -> "Can't wake ${hostName()} yet. Pair it once while it's awake."
             GameLaunch.WakeFailed -> wakeFailedText()
+            GameLaunch.StreamFailed -> "Couldn't open the stream."
         }
         text?.let(message::show)
         if (result == GameLaunch.WakeFailed) postWakeFailed()

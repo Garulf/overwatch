@@ -19,6 +19,8 @@ data class ServerInfo(
     val mac: String?,
     val paired: Boolean,
     val currentGame: String?,
+    val gfeVersion: String? = null,
+    val codecModeSupport: Long = 0,
 )
 
 val ServerInfo.majorVersion: Int get() = appVersion.substringBefore('.').toIntOrNull() ?: 0
@@ -42,6 +44,8 @@ fun parseServerInfo(xml: String): ServerInfo {
         mac = fields["mac"]?.takeIf { it.isNotEmpty() && it != NO_MAC },
         paired = fields["PairStatus"] == "1",
         currentGame = game,
+        gfeVersion = fields["GfeVersion"]?.takeIf { it.isNotEmpty() },
+        codecModeSupport = fields["ServerCodecModeSupport"]?.toLongOrNull() ?: 0,
     )
 }
 
@@ -59,6 +63,15 @@ fun parsePair(xml: String): PairResponse {
     val fields = parseRoot(xml).fields()
     return PairResponse(paired = fields["paired"] == "1", fields = fields)
 }
+
+/** The RTSP session URL from a `launch` or `resume` answer, or null when the host refused to start it. */
+fun parseLaunch(xml: String, verb: String): LaunchAnswer {
+    val fields = parseRoot(xml).fields()
+    val started = fields[if (verb == "resume") "resume" else "gamesession"].let { it != null && it != "0" }
+    return LaunchAnswer(started, fields["sessionUrl0"]?.takeIf { it.isNotEmpty() })
+}
+
+data class LaunchAnswer(val started: Boolean, val sessionUrl: String?)
 
 fun parseCancel(xml: String): Boolean = parseRoot(xml).fields()["cancel"] == "1"
 

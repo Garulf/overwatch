@@ -54,6 +54,18 @@ Open a movie or show and select **Play** or **Resume**. The arrow beside the but
 
 Overwatch tries the original file first. If the TV can't decode a track, the player asks your Plex server to convert it. Conversion requires a server that supports transcoding. You can also choose a lower bitrate under **Quality**.
 
+## Game streaming
+
+Overwatch can stream PC games itself instead of handing them to the Moonlight app. Pair the gaming PC in **Settings > Integrations > Moonlight**, then open **Game streaming** just below it and set **Stream games with** to **Overwatch**. The Moonlight app doesn't need to be installed for this. The choice applies to this TV and is included in backups.
+
+With **Overwatch** chosen, **Play** on a PC game opens the stream straight away. If another game is already running on the PC, Overwatch asks before quitting it. **Stream via Moonlight app** in the **Play from** menu hands just that launch to Moonlight when it's installed.
+
+- Hold **Back** on the remote, or hold **Select** and **Start** on a controller, for about a second to open the stream menu: **Resume**, **Show stats**, **Disconnect** (the game keeps running on the PC) and **Quit game**.
+- A short press of **Back** reaches the game as the B button. OK is A and the D-pad is the D-pad. Game controllers, keyboards and mice work as they do on the PC.
+- Press **Home** to leave the stream. The game keeps running and the game page offers **Resume**.
+
+**Game streaming** also sets resolution, frame rate, bitrate, video codec, HDR, surround audio, frame pacing and the stats overlay. **Automatic** codec and **Match TV** resolution pick what both the TV and the PC support.
+
 ## YouTube
 
 Open **Settings > Integrations > YouTube** on the TV. Turn on **YouTube recommendations** and allow TV listings to see the shelves the YouTube app shares with Android TV. You can use them without signing in to Overwatch. YouTube chooses a short list for each shelf, so the videos can differ from the full feeds in the app. Profiles sharing an Android user can see the same videos.
@@ -303,3 +315,7 @@ gh workflow run release.yml --repo Garulf/overwatch -f version=0.23.0
 ### Signing key
 
 The `release` environment holds the original TV keystore in the `TV_SIGNING_KEYSTORE` secret. Keep an offline backup. The release script checks the APK against the pinned certificate fingerprint before publication. If Android reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, check the signing key before proceeding. Uninstalling Overwatch deletes settings, profiles and sign-ins.
+
+## License
+
+Overwatch is licensed under the [GNU General Public License v3.0](LICENSE). The `:stream` module includes code from [moonlight-android](https://github.com/moonlight-stream/moonlight-android) and [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c), which are also GPLv3, plus [ENet](https://github.com/cgutman/enet) (MIT) and [nanors](https://github.com/sleepybishop/nanors) (MIT). Copied files keep their upstream headers.

@@ -138,6 +138,8 @@ fun AppContainer.settingsActions(
             start = container.pairingFlow::start,
             cancel = container.pairingFlow::cancel,
             forget = { container.pairingFlow.forget() },
+            streaming = container.settingsStore.settings.map { it.streaming }.distinctUntilChanged(),
+            setStreaming = { change -> scope.launch { container.settingsStore.updateStreaming(change) } },
         ),
         youtube = YouTubeActions(
             status = container.youtubeRepository.status(profile),

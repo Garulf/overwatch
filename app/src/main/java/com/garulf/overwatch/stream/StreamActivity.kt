@@ -1,0 +1,514 @@
+package com.garulf.overwatch.stream
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.hardware.input.InputManager
+import android.os.Bundle
+import android.os.CombinedVibration
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.view.Display
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.lifecycleScope
+import com.garulf.overwatch.OverwatchApp
+import com.garulf.overwatch.gamestream.HostState
+import com.garulf.overwatch.gamestream.ServerInfo
+import com.garulf.overwatch.gamestream.displayName
+import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.limelight.binding.audio.AndroidAudioRenderer
+import com.limelight.binding.input.KeyboardTranslator
+import com.limelight.binding.video.CrashListener
+import com.limelight.binding.video.MediaCodecDecoderRenderer
+import com.limelight.binding.video.MediaCodecHelper
+import com.limelight.binding.video.PerfOverlayListener
+import com.limelight.nvstream.NvConnectionListener
+import com.limelight.preferences.PreferenceConfiguration
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.security.SecureRandom
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private const val APP_ID = "appId"
+private const val APP_TITLE = "appTitle"
+private const val MENU_HOLD_MS = 1000L
+private const val RUMBLE_MS = 60_000L
+private const val GRACEFUL = 0
+private const val RI_KEY_BYTES = 16
+private val H264_ONLY = DecoderSupport(avc = true, hevc = false, hevcMain10 = false, av1 = false, av1Main10 = false)
+
+fun Context.streamIntent(appId: String, appTitle: String): Intent =
+    Intent(this, StreamActivity::class.java)
+        .putExtra(APP_ID, appId)
+        .putExtra(APP_TITLE, appTitle)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+/** Streams one game from the paired PC, full screen, with Overwatch's own screens around it. */
+class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnectionListener, PerfOverlayListener {
+    private val app get() = (application as OverwatchApp).container
+    private val main = Handler(Looper.getMainLooper())
+    private val random = SecureRandom()
+
+    private var phase by mutableStateOf<StreamPhase>(StreamPhase.Connecting("Getting ready"))
+    private var menuOpen by mutableStateOf(false)
+    private var showStats by mutableStateOf(false)
+    private var statsText by mutableStateOf("")
+    private var poorConnection by mutableStateOf(false)
+    private var art by mutableStateOf<ImageBitmap?>(null)
+
+    private lateinit var appId: String
+    private lateinit var appTitle: String
+    private lateinit var surfaceView: SurfaceView
+    private lateinit var input: StreamInput
+    private val keyboard = KeyboardTranslator()
+    private var renderer: MediaCodecDecoderRenderer? = null
+    private var pending: PendingStart? = null
+    private var surface: SurfaceHolder? = null
+    private var answer: CompletableDeferred<Boolean>? = null
+    private var connecting = false
+    private var connected = false
+    private var leaving = false
+    private var swallowBackUp = false
+    private var backHeld = false
+    private var startedAt = 0L
+    private var connectMs = 0L
+    private val openMenu = Runnable { openMenu() }
+
+    private class PendingStart(
+        val address: String,
+        val server: ServerInfo,
+        val sessionUrl: String?,
+        val plan: StreamPlan,
+        val riKey: ByteArray,
+        val riKeyId: Int,
+    )
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val id = intent.getStringExtra(APP_ID)
+        if (savedInstanceState != null || id.isNullOrEmpty()) {
+            finish()
+            return
+        }
+        appId = id
+        appTitle = intent.getStringExtra(APP_TITLE).orEmpty()
+        startedAt = SystemClock.elapsedRealtime()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        input = StreamInput(NativeSink(keyboard), ::menuHold)
+        surfaceView = SurfaceView(this).apply {
+            holder.addCallback(this@StreamActivity)
+            setOnCapturedPointerListener { _, event -> input.onMotion(event) }
+            isFocusable = true
+        }
+        val overlay = ComposeView(this).apply {
+            setContent {
+                OverwatchTheme {
+                    StreamScreen(
+                        phase = phase,
+                        title = appTitle,
+                        art = art,
+                        menuOpen = menuOpen,
+                        stats = if (showStats) statsText else null,
+                        poorConnection = poorConnection,
+                        onAnswer = { yes -> answer?.complete(yes) },
+                        onRetry = ::retry,
+                        onMenu = ::onMenuChoice,
+                        onLeave = ::leave,
+                    )
+                }
+            }
+        }
+        setContentView(
+            FrameLayout(this).apply {
+                addView(surfaceView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            },
+        )
+        window.decorView.windowInsetsController?.hide(WindowInsets.Type.systemBars())
+        getSystemService(InputManager::class.java).registerInputDeviceListener(keyboard, main)
+        loadArt()
+        prepare()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) leave()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        main.removeCallbacksAndMessages(null)
+        if (::input.isInitialized) getSystemService(InputManager::class.java).unregisterInputDeviceListener(keyboard)
+        stopConnection()
+    }
+
+    private fun loadArt() = lifecycleScope.launch {
+        val hostId = app.gameHost.config.value?.uniqueId ?: return@launch
+        val bytes = runCatching { app.gameHost.appArt(hostId, appId) }.getOrNull() ?: return@launch
+        art = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+    }
+
+    private fun prepare() = lifecycleScope.launch {
+        try {
+            pending = getReady() ?: return@launch
+            startWhenReady()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            fail(launchError(e))
+        }
+    }
+
+    private suspend fun getReady(): PendingStart? {
+        val host = app.gameHost
+        val config = host.config.value ?: return failNull(NO_PC)
+        val pairing = app.pairingStore.pairing.first() ?: return failNull(pairHowText(config.displayName()))
+        val pcName = config.displayName()
+        phase = StreamPhase.Connecting("Checking $pcName")
+        var state = host.check()
+        if (state !is HostState.Awake) {
+            if (!host.canWake.value) return failNull("$pcName is asleep or offline.")
+            phase = StreamPhase.Connecting("Waking $pcName")
+            if (!host.wakeAndWait()) return failNull("$pcName didn't wake up.")
+            state = host.state.value
+        }
+        val awake = state as? HostState.Awake ?: return failNull("$pcName is asleep or offline.")
+        if (!awake.paired) return failNull(pairHowText(pcName))
+        var server = awake.info
+        val running = server.currentGame
+        if (running != null && running != appId) {
+            val runningTitle = host.apps.first()?.firstOrNull { it.appId == running }?.title ?: "the game that's running"
+            val quit = CompletableDeferred<Boolean>().also { answer = it }
+            phase = StreamPhase.AskQuit(runningTitle)
+            if (!quit.await()) {
+                finish()
+                return null
+            }
+            phase = StreamPhase.Connecting("Quitting $runningTitle")
+            if (!host.stopGame()) return failNull("$pcName didn't quit $runningTitle.")
+            server = (host.state.value as? HostState.Awake)?.info ?: server
+        }
+        val options = app.settingsStore.settings.first().streaming.options
+        showStats = options.showStats
+        val display = displayInfo()
+        val prefs = rendererPrefs(options)
+        val size = planStream(options, display, H264_ONLY, server)
+        prefs.width = size.width
+        prefs.height = size.height
+        prefs.fps = size.fps
+        MediaCodecHelper.initialize(this, "")
+        val decoder = newRenderer(prefs, options.hdr && display.hdr10)
+        if (!decoder.isAvcSupported) return failNull("This TV has no hardware video decoder Overwatch can use.")
+        val support = DecoderSupport(
+            avc = true,
+            hevc = decoder.isHevcSupported,
+            hevcMain10 = decoder.isHevcMain10Hdr10Supported,
+            av1 = decoder.isAv1Supported,
+            av1Main10 = decoder.isAv1Main10Supported,
+        )
+        val plan = planStream(options, display, support, server)
+        prefs.bitrate = plan.bitrateKbps
+        matchDisplayMode(plan.fps)
+        renderer = decoder
+        val riKey = ByteArray(RI_KEY_BYTES).also(random::nextBytes)
+        val riKeyId = random.nextInt()
+        val verb = if (running == appId) "resume" else "launch"
+        phase = StreamPhase.Connecting(if (verb == "resume") "Returning to $appTitle" else "Starting $appTitle on $pcName")
+        val query = launchQuery(plan, appId, riKey, riKeyId, gamepadMask(), NativeStream.coreLaunchParameters())
+        val launched = app.gameStreamApi.launch(config, pairing, verb, query)
+        if (!launched.started) return failNull("$pcName didn't start $appTitle.")
+        return PendingStart(config.address, server, launched.sessionUrl, plan, riKey, riKeyId)
+    }
+
+    private fun newRenderer(prefs: PreferenceConfiguration, hdr: Boolean) = MediaCodecDecoderRenderer(
+        this, prefs, CrashListener { }, 0, false, hdr, "", this,
+    )
+
+    private fun rendererPrefs(options: StreamOptions) = PreferenceConfiguration().apply {
+        videoFormat = when (options.codec) {
+            StreamCodec.AUTO -> PreferenceConfiguration.FormatOption.AUTO
+            StreamCodec.H264 -> PreferenceConfiguration.FormatOption.FORCE_H264
+            StreamCodec.HEVC -> PreferenceConfiguration.FormatOption.FORCE_HEVC
+            StreamCodec.AV1 -> PreferenceConfiguration.FormatOption.FORCE_AV1
+        }
+        framePacing = when (options.pacing) {
+            StreamPacing.LOWEST_LATENCY -> PreferenceConfiguration.FRAME_PACING_MIN_LATENCY
+            StreamPacing.BALANCED -> PreferenceConfiguration.FRAME_PACING_BALANCED
+            StreamPacing.SMOOTHEST -> PreferenceConfiguration.FRAME_PACING_MAX_SMOOTHNESS
+        }
+        enablePerfOverlay = true
+    }
+
+    private fun displayInfo(): DisplayInfo {
+        val display = display ?: return DisplayInfo(1920, 1080, 60f, false)
+        val mode = display.mode
+        val hdr10 = display.hdrCapabilities?.supportedHdrTypes?.contains(Display.HdrCapabilities.HDR_TYPE_HDR10) == true
+        return DisplayInfo(mode.physicalWidth, mode.physicalHeight, mode.refreshRate, hdr10)
+    }
+
+    /** Picks a mode at the current resolution whose refresh rate is a whole multiple of the stream's frame rate. */
+    private fun matchDisplayMode(fps: Int) {
+        val display = display ?: return
+        val current = display.mode
+        val best = display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .filter { mode -> abs(mode.refreshRate / fps - (mode.refreshRate / fps).roundToInt()) < 0.02f }
+            .minByOrNull { it.refreshRate }
+            ?: return
+        if (best.modeId != current.modeId) {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+        }
+    }
+
+    private fun gamepadMask(): Int {
+        val pads = InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it) }.count {
+            !it.isVirtual && (it.supportsSource(InputDevice.SOURCE_GAMEPAD) || it.supportsSource(InputDevice.SOURCE_JOYSTICK))
+        }
+        return (1 shl pads.coerceIn(1, 4)) - 1
+    }
+
+    private fun startWhenReady() {
+        val start = pending ?: return
+        val holder = surface ?: return
+        val decoder = renderer ?: return
+        pending = null
+        connecting = true
+        holder.surface.setFrameRate(start.plan.fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ALWAYS)
+        decoder.setRenderTarget(holder)
+        val audio = AndroidAudioRenderer(this, false)
+        phase = StreamPhase.Connecting("Connecting")
+        Thread({
+            val result = NativeStream.start(
+                start.address, start.server, start.sessionUrl, start.plan, start.riKey, start.riKeyId,
+                decoder.preferredColorSpace, decoder.preferredColorRange, decoder.capabilities,
+                decoder, audio, this,
+            )
+            if (result != 0) main.post { connecting = false }
+        }, "stream-start").start()
+    }
+
+    private fun stopConnection() {
+        if (!connecting && !connected) return
+        connecting = false
+        connected = false
+        renderer?.prepareForStop()
+        if (::input.isInitialized) input.releaseAll()
+        Thread({
+            NativeStream.interrupt()
+            NativeStream.stop()
+        }, "stream-stop").start()
+    }
+
+    private fun retry() {
+        stopConnection()
+        renderer = null
+        phase = StreamPhase.Connecting("Getting ready")
+        prepare()
+    }
+
+    private fun leave() {
+        if (leaving) return
+        leaving = true
+        stopConnection()
+        finish()
+    }
+
+    private fun quitGame() {
+        if (leaving) return
+        leaving = true
+        stopConnection()
+        val host = app.gameHost
+        app.appScope.launch { runCatching { host.stopGame() } }
+        finish()
+    }
+
+    private fun failNull(message: String): PendingStart? {
+        fail(message)
+        return null
+    }
+
+    private fun fail(message: String) {
+        stopConnection()
+        menuOpen = false
+        phase = StreamPhase.Failed(message)
+    }
+
+    private fun menuHold(held: Boolean) {
+        main.removeCallbacks(openMenu)
+        if (held && phase == StreamPhase.Streaming && !menuOpen) main.postDelayed(openMenu, MENU_HOLD_MS)
+    }
+
+    private fun openMenu() {
+        swallowBackUp = backHeld
+        input.cancelHeldBack()
+        input.releaseAll()
+        menuOpen = true
+    }
+
+    private fun onMenuChoice(choice: StreamMenuChoice?) {
+        menuOpen = false
+        when (choice) {
+            StreamMenuChoice.STATS -> showStats = !showStats
+            StreamMenuChoice.DISCONNECT -> leave()
+            StreamMenuChoice.QUIT -> quitGame()
+            StreamMenuChoice.RESUME, null -> Unit
+        }
+    }
+
+    private fun capturingInput() = phase == StreamPhase.Streaming && !menuOpen
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) backHeld = event.action == KeyEvent.ACTION_DOWN
+        if (swallowBackUp && event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_UP) swallowBackUp = false
+            return true
+        }
+        if (capturingInput() && input.onKey(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (capturingInput() && input.onMotion(event)) return true
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && connected) surfaceView.requestPointerCapture()
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) = Unit
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        if (surface == null) {
+            surface = holder
+            startWhenReady()
+        }
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        surface = null
+        stopConnection()
+    }
+
+    private fun ui(block: () -> Unit) {
+        main.post(block)
+    }
+
+    override fun stageStarting(stage: String) = ui { if (connecting) phase = StreamPhase.Connecting(stageText(stage)) }
+
+    override fun stageComplete(stage: String) = Unit
+
+    override fun stageFailed(stage: String, portFlags: Int, errorCode: Int) =
+        ui { fail("Couldn't connect to your PC ($stage failed, error $errorCode).") }
+
+    override fun connectionStarted() = ui {
+        connecting = false
+        connected = true
+        connectMs = SystemClock.elapsedRealtime() - startedAt
+        phase = StreamPhase.Streaming
+        surfaceView.requestFocus()
+        surfaceView.requestPointerCapture()
+    }
+
+    override fun connectionTerminated(errorCode: Int) = ui {
+        val wasConnected = connected
+        stopConnection()
+        when {
+            leaving -> Unit
+            errorCode == GRACEFUL -> leave()
+            else -> fail(terminationText(errorCode, wasConnected))
+        }
+    }
+
+    override fun connectionStatusUpdate(connectionStatus: Int) = ui { poorConnection = connectionStatus != 0 }
+
+    override fun displayMessage(message: String) = ui { fail(message) }
+
+    override fun displayTransientMessage(message: String) = Unit
+
+    override fun rumble(controllerNumber: Short, lowFreqMotor: Short, highFreqMotor: Short) {
+        val deviceId = input.deviceForSlot(controllerNumber.toInt()) ?: return
+        val vibrators = InputDevice.getDevice(deviceId)?.vibratorManager ?: return
+        val low = lowFreqMotor.toInt() and 0xFFFF
+        val high = highFreqMotor.toInt() and 0xFFFF
+        if (low == 0 && high == 0) {
+            vibrators.cancel()
+            return
+        }
+        val ids = vibrators.vibratorIds
+        if (ids.isEmpty()) return
+        val combined = if (ids.size >= 2) {
+            CombinedVibration.startParallel().apply {
+                if (low > 0) addVibrator(ids[0], oneShot(low))
+                if (high > 0) addVibrator(ids[1], oneShot(high))
+            }.combine()
+        } else {
+            CombinedVibration.createParallel(oneShot(maxOf(low, high)))
+        }
+        vibrators.vibrate(combined)
+    }
+
+    private fun oneShot(strength: Int) = VibrationEffect.createOneShot(RUMBLE_MS, (strength shr 8).coerceIn(1, 255))
+
+    override fun rumbleTriggers(controllerNumber: Short, leftTrigger: Short, rightTrigger: Short) = Unit
+
+    override fun setHdrMode(enabled: Boolean, hdrMetadata: ByteArray?) {
+        renderer?.setHdrMode(enabled, hdrMetadata)
+    }
+
+    override fun setMotionEventState(controllerNumber: Short, motionType: Byte, reportRateHz: Short) = Unit
+
+    override fun setControllerLED(controllerNumber: Short, r: Byte, g: Byte, b: Byte) = Unit
+
+    override fun onPerfUpdate(text: String) {
+        val rtt = NativeStream.estimatedRttMs()
+        val extra = buildString {
+            append("Connected in ").append("%.1f".format(connectMs / 1000f)).append(" s")
+            if (rtt >= 0) append(" · round trip ").append(rtt).append(" ms")
+        }
+        ui { statsText = text.trimEnd() + "\n" + extra }
+    }
+}
+
+private const val NO_PC = "Set up your gaming PC in Settings > Integrations > Moonlight."
+
+private fun pairHowText(pcName: String) = "Pair this TV with $pcName in Settings > Integrations > Moonlight."
+
+private fun launchError(e: Exception): String = when (e) {
+    is com.garulf.overwatch.gamestream.GameStreamStatusException -> "Your PC refused to start the game (status ${e.code})."
+    is java.io.IOException -> "Couldn't reach your PC. Check that it's on and on the same network."
+    else -> "Something went wrong starting the stream."
+}
+
+private fun stageText(stage: String): String = "Connecting: ${stage.lowercase()}"
+
+private fun terminationText(errorCode: Int, wasConnected: Boolean): String = when (errorCode) {
+    -100, -101 -> "No video arrived from your PC. A firewall may be blocking the stream."
+    -102 -> "Your PC ended the stream unexpectedly."
+    -103 -> "Your PC stopped the stream because protected content is on screen."
+    else -> if (wasConnected) "The connection to your PC was lost (error $errorCode)." else "Couldn't connect to your PC (error $errorCode)."
+}

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import com.garulf.overwatch.shelf.startedWithoutError
+import com.garulf.overwatch.stream.streamIntent
 
 const val MOONLIGHT_PACKAGE = "com.limelight"
 const val STEAM_LINK_PACKAGE = "com.valvesoftware.steamlink"
@@ -11,6 +12,7 @@ private const val MOONLIGHT_TRAMPOLINE = "com.limelight.ShortcutTrampoline"
 
 sealed interface LaunchIntent {
     data class MoonlightApp(val uuid: String, val hostName: String, val appId: String, val appName: String) : LaunchIntent
+    data class OverwatchStream(val appId: String, val appName: String) : LaunchIntent
     data object MoonlightHome : LaunchIntent
     data object SteamLink : LaunchIntent
 }
@@ -27,6 +29,7 @@ class AndroidGameIntentStarter(private val context: Context) : GameIntentStarter
     override fun start(intent: LaunchIntent): Boolean {
         val android = when (intent) {
             is LaunchIntent.MoonlightApp -> trampoline(intent)
+            is LaunchIntent.OverwatchStream -> context.streamIntent(intent.appId, intent.appName)
             LaunchIntent.MoonlightHome -> launcher(MOONLIGHT_PACKAGE)
             LaunchIntent.SteamLink -> launcher(STEAM_LINK_PACKAGE)
         } ?: return false

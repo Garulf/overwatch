@@ -24,6 +24,7 @@ import com.garulf.overwatch.profile.normalizeProfiles
 import com.garulf.overwatch.profile.toProfile
 import com.garulf.overwatch.profile.toStored
 import com.garulf.overwatch.shelf.AppOrder
+import com.garulf.overwatch.stream.StreamingSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.retryWhen
@@ -54,6 +55,7 @@ object SettingsKeys {
 
     val STEAM_IDS_JSON = stringPreferencesKey("steam_ids_json")
     val GAME_HOST_JSON = stringPreferencesKey("game_host_json")
+    val STREAMING_JSON = stringPreferencesKey("streaming_json")
 
     val YOUTUBE_CHANNELS_JSON = stringPreferencesKey("youtube_channels_json")
     val YOUTUBE_ACCOUNT_CHANNELS_JSON = stringPreferencesKey("youtube_account_channels_json")
@@ -73,9 +75,11 @@ object SettingsKeys {
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, BUILT_IN_PLEX_PLAYER, STEAM_IDS_JSON, GAME_HOST_JSON,
         YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
         SHOW_TOASTS, MUTED_NOTICE_FAMILIES, STATUS_BAR, UI_SCALE, SCREEN_SIZE, AUTO_UI_SCALE, AUTO_SCREEN_SIZE,
-        RECENT_PORTRAITS, LOCKED_AREAS, ALLOWED_PEOPLE_JSON,
+        RECENT_PORTRAITS, LOCKED_AREAS, ALLOWED_PEOPLE_JSON, STREAMING_JSON,
     )
 }
+
+private val lenientJson = Json { ignoreUnknownKeys = true }
 
 private val steamIdsSerializer = MapSerializer(String.serializer(), String.serializer())
 private val profilesSerializer = ListSerializer(StoredProfile.serializer())
@@ -133,6 +137,7 @@ class SettingsStore(
             builtInPlexPlayer = prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] ?: false,
             steamIds = prefs[SettingsKeys.STEAM_IDS_JSON]?.let(::decodeSteamIds).orEmpty(),
             gameHost = prefs[SettingsKeys.GAME_HOST_JSON]?.let(::decodeGameHost),
+            streaming = prefs[SettingsKeys.STREAMING_JSON]?.let(::decodeStreaming) ?: StreamingSettings(),
             youtubeChannels = prefs[SettingsKeys.YOUTUBE_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty(),
             youtubeAccountChannels = prefs[SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty(),
             profiles = readProfiles(prefs),
@@ -306,6 +311,13 @@ class SettingsStore(
         dataStore.edit { it[SettingsKeys.BUILT_IN_PLEX_PLAYER] = enabled }
     }
 
+    suspend fun updateStreaming(transform: (StreamingSettings) -> StreamingSettings) {
+        dataStore.edit { prefs ->
+            val current = prefs[SettingsKeys.STREAMING_JSON]?.let(::decodeStreaming) ?: StreamingSettings()
+            prefs[SettingsKeys.STREAMING_JSON] = Json.encodeToString(StreamingSettings.serializer(), transform(current))
+        }
+    }
+
     suspend fun setPlexServer(config: PlexServerConfig?) {
         dataStore.edit { it.writePlexServer(config) }
     }
@@ -386,6 +398,7 @@ class SettingsStore(
         statusBar: StatusSettings? = null,
         builtInPlexPlayer: Boolean? = null,
         recentPortraits: Boolean? = null,
+        streaming: StreamingSettings? = null,
     ) {
         dataStore.edit { prefs ->
             if (location == null) {
@@ -405,6 +418,7 @@ class SettingsStore(
             prefs.writePlexServer(plexServer)
             if (builtInPlexPlayer != null) prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = builtInPlexPlayer
             if (recentPortraits != null) prefs[SettingsKeys.RECENT_PORTRAITS] = recentPortraits
+            if (streaming != null) prefs[SettingsKeys.STREAMING_JSON] = Json.encodeToString(StreamingSettings.serializer(), streaming)
             prefs.writeSteamIds(steamIds)
             prefs.writeGameHost(gameHost)
             prefs.writeYouTubeChannels(youtubeChannels)
@@ -460,6 +474,9 @@ class SettingsStore(
 
     private fun decodeSteamIds(json: String): Map<String, String>? =
         runCatching { Json.decodeFromString(steamIdsSerializer, json) }.getOrNull()
+
+    private fun decodeStreaming(json: String): StreamingSettings? =
+        runCatching { lenientJson.decodeFromString(StreamingSettings.serializer(), json) }.getOrNull()
 
     private fun decodeGameHost(json: String): GameHostConfig? =
         runCatching { Json.decodeFromString(GameHostConfig.serializer(), json) }.getOrNull()

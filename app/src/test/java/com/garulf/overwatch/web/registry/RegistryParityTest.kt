@@ -63,6 +63,7 @@ class RegistryParityTest {
         "display.autoUiScale" to "display.autoUiScale",
         "display.autoScreenSize" to "display.autoScreenSize",
         "locks" to "profiles.locks",
+        "streaming" to "moonlight.streamClient",
     )
 
     private fun settingPaths(): List<String> = fieldsOf(LauncherSettings::class.java).flatMap { field ->
