@@ -28,7 +28,6 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.gamestream.PairingState
 import com.garulf.overwatch.gamestream.displayName
-import com.garulf.overwatch.stream.StreamingSettings
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.flow.Flow
@@ -240,7 +239,6 @@ internal fun MoonlightIntegration(actions: MoonlightActions) {
     val installed = remember(expanded) { actions.moonlightInstalled() }
     InfoRow(if (installed) "Moonlight: installed" else NOT_INSTALLED)
     current?.let { InfoRow(wakeOnLanLine(it)) }
-    StreamingRows(actions)
 }
 
 @Composable

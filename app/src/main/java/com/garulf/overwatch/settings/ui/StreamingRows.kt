@@ -3,6 +3,9 @@ package com.garulf.overwatch.settings.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.garulf.overwatch.stream.BITRATE_CHOICES_KBPS
 import com.garulf.overwatch.stream.StreamAudio
 import com.garulf.overwatch.stream.StreamClient
@@ -20,8 +23,19 @@ private const val STREAM_CLIENT_DESCRIPTION =
 private val BITRATES: List<Int?> = listOf(null) + BITRATE_CHOICES_KBPS
 
 @Composable
-internal fun StreamingRows(actions: MoonlightActions) {
+internal fun StreamingIntegration(actions: MoonlightActions) {
     val streaming by actions.streaming.collectAsState(StreamingSettings())
+    var expanded by remember { mutableStateOf(false) }
+    SettingRow(
+        title = "Game streaming",
+        subtitle = "${STREAM_CLIENT_LABEL}: ${streaming.client.label}",
+        onClick = { expanded = !expanded },
+    )
+    if (expanded) StreamingRows(streaming, actions)
+}
+
+@Composable
+private fun StreamingRows(streaming: StreamingSettings, actions: MoonlightActions) {
     val options = streaming.options
     val change: ((StreamOptions) -> StreamOptions) -> Unit = { edit ->
         actions.setStreaming { it.copy(options = edit(it.options)) }

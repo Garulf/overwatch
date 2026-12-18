@@ -468,6 +468,7 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
     PlexIntegration(actions.plex, settings.builtInPlexPlayer)
     YouTubeIntegration(actions.youtube)
     MoonlightIntegration(actions.moonlight)
+    StreamingIntegration(actions.moonlight)
     SteamGridIntegration(actions.grid)
     SectionHeader("Home Assistant")
     HomeAssistantIntegration(actions.homeAssistant)
