@@ -248,7 +248,6 @@ private fun LostRowRecovery(
 @Composable
 private fun BandRowView(
     row: BandRow,
-    count: Int,
     imageLoader: ImageLoader,
     focus: BandFocus,
     onOpen: (BandCard) -> Unit,
