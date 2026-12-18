@@ -46,6 +46,7 @@ data class LauncherSection(
     val autoScreenSize: Boolean? = null,
     val statusBar: StatusSettings? = null,
     val builtInPlexPlayer: Boolean? = null,
+    val recentPortraits: Boolean? = null,
 )
 
 @Serializable

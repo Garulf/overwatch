@@ -90,6 +90,7 @@ fun AppContainer.settingsActions(
         setScreenSize = { percent -> scope.launch { container.settingsStore.setScreenSize(percent) } },
         setLowEffects = { on -> scope.launch { container.settingsStore.setLowEffects(on) } },
         setUiSounds = { on -> scope.launch { container.settingsStore.setUiSounds(on) } },
+        setRecentPortraits = { on -> scope.launch { container.settingsStore.setRecentPortraits(on) } },
         setNavigationSounds = { on -> scope.launch { container.settingsStore.setNavigationSounds(on) } },
         setAppsOrder = { order -> scope.launch { container.settingsStore.setAppsOrder(order) } },
         homeAssistant = HomeAssistantActions(

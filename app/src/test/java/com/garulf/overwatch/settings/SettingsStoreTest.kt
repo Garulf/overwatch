@@ -73,6 +73,15 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun recentShelfUsesWideArtUntilPortraitsAreTurnedOn() = runBlocking {
+        assertEquals(false, store().settings.first().recentPortraits)
+        store().setRecentPortraits(true)
+        assertEquals(true, store().settings.first().recentPortraits)
+        store().setRecentPortraits(false)
+        assertEquals(false, store().settings.first().recentPortraits)
+    }
+
+    @Test
     fun displaySettingsPersistIndependentlyAndIgnoreUnsupportedValues() = runBlocking {
         store().setUiScale(110)
         store().setScreenSize(94)
@@ -304,10 +313,11 @@ class SettingsStoreTest {
                 "ui_sounds", "navigation_sounds",
                 "youtube_account_channels_json",
                 "status_bar", "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size",
+                "recent_portraits",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertEquals(21, SettingsKeys.all.size)
+        assertEquals(22, SettingsKeys.all.size)
     }
 
     @Test

@@ -64,6 +64,7 @@ data class LauncherSettings(
     val statusBar: StatusSettings = StatusSettings(),
     val display: DisplaySettings = DisplaySettings(),
     val builtInPlexPlayer: Boolean = false,
+    val recentPortraits: Boolean = false,
 )
 
 fun GeoLocation.displayLabel(): String =

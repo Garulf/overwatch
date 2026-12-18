@@ -54,7 +54,7 @@ fun RecentShelfRow(
     onSelect: (Int) -> Unit,
     selectedFocus: FocusRequester,
     upFocus: FocusRequester,
-    downFocus: FocusRequester,
+    downFocus: () -> FocusRequester,
     tint: Color,
     imageLoader: ImageLoader,
     hostId: String?,
@@ -99,7 +99,7 @@ fun RecentShelfRow(
                 val style = CapsuleStyle(
                     width = layout.width(index),
                     height = layout.height,
-                    hero = layout.isHero(index),
+                    hero = layout.isWide(index),
                     focused = entry.itemKey == focusedKey,
                     tint = if (index == selectedIndex) tint else OverwatchColors.Pill,
                 )
@@ -167,7 +167,7 @@ private fun rememberCapsuleFocus(
     selectedIndex: Int,
     selectedFocus: FocusRequester,
     upFocus: FocusRequester,
-    downFocus: FocusRequester,
+    downFocus: () -> FocusRequester,
     onFocusIndex: (Int) -> Unit,
     onBlurIndex: (Int) -> Unit,
     onOpenMenu: () -> Unit,
@@ -181,7 +181,7 @@ private fun rememberCapsuleFocus(
             .then(if (isSelected) Modifier.focusRequester(selectedFocus) else Modifier)
             .focusProperties {
                 up = upFocus
-                down = downFocus
+                down = downFocus()
             }
             .onFocusChanged { state ->
                 if (state.isFocused) focusIndex(index) else blurIndex(index)

@@ -121,6 +121,7 @@ data class SettingsActions(
     val setUiScale: (Int) -> Unit = {},
     val setScreenSize: (Int) -> Unit = {},
     val setUiSounds: (Boolean) -> Unit = {},
+    val setRecentPortraits: (Boolean) -> Unit = {},
     val setNavigationSounds: (Boolean) -> Unit = {},
     val notifications: NotificationActions = NotificationActions.Unavailable,
     val setAppsOrder: (AppOrder) -> Unit = {},
@@ -352,6 +353,9 @@ private fun CategoryPane(
     }
 }
 
+internal const val RECENT_PORTRAITS_TITLE = "Portrait art on Recent"
+internal const val RECENT_PORTRAITS_SUBTITLE = "Shows cover art after the first tile on Home's Recent row instead of wide art"
+
 @Composable
 private fun AppearancePane(settings: LauncherSettings, actions: SettingsActions, active: Profile) {
     ToggleRow(
@@ -359,6 +363,12 @@ private fun AppearancePane(settings: LauncherSettings, actions: SettingsActions,
         subtitle = "Swaps the app art backdrop on Home for a plain gradient, which is smoother on slower hardware",
         on = settings.lowEffects,
         onToggle = actions.setLowEffects,
+    )
+    ToggleRow(
+        title = RECENT_PORTRAITS_TITLE,
+        subtitle = RECENT_PORTRAITS_SUBTITLE,
+        on = settings.recentPortraits,
+        onToggle = actions.setRecentPortraits,
     )
     ToggleRow(title = "UI sounds", on = settings.uiSounds, onToggle = actions.setUiSounds)
     ToggleRow(

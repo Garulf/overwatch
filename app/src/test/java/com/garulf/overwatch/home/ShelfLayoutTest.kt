@@ -8,7 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ShelfLayoutTest {
-    private val layout = ShelfLayout(960.dp, 540.dp)
+    private val layout = ShelfLayout(960.dp, 540.dp, portraits = true)
+    private val wide = ShelfLayout(960.dp, 540.dp)
 
     private fun assertDp(expected: Dp, actual: Dp) = assertEquals(expected.value, actual.value, 0.01f)
 
@@ -52,5 +53,27 @@ class ShelfLayoutTest {
         for (index in 1..4) assertDp(480.dp, layout.selectedX(index, 8) + layout.portraitWidth / 2)
         assertDp(960.dp - layout.inset, layout.selectedX(7, 8) + layout.portraitWidth)
         assertDp(layout.scroll(6, 8), layout.scroll(7, 8))
+    }
+
+    @Test
+    fun wideShelfMakesEveryTileHeroSizedWideArt() {
+        assertTrue((0..5).all(wide::isWide))
+        assertTrue(wide.isHero(0))
+        assertFalse(wide.isHero(1))
+        assertDp(414.dp, wide.width(1))
+        assertDp(439.5.dp + 414.dp + 9.dp, wide.x(2))
+    }
+
+    @Test
+    fun portraitShelfKeepsCoversAfterTheHero() {
+        assertTrue(layout.isWide(0))
+        assertFalse(layout.isWide(1))
+    }
+
+    @Test
+    fun wideShelfCentresTheSelectionUntilTheLastTileReachesTheEndInset() {
+        assertDp(480.dp, wide.selectedX(2, 8) + wide.width(2) / 2)
+        assertDp(960.dp - wide.inset, wide.selectedX(7, 8) + wide.width(7))
+        assertDp(0.dp, wide.scroll(0, 8))
     }
 }
