@@ -23,7 +23,10 @@ class ProfileStores : ViewModel() {
         owners.remove(profile)?.viewModelStore?.clear()
     }
 
-    override fun onCleared() {
+    override fun onCleared() = clearProfiles()
+
+    internal fun clearProfiles() {
+        current = null
         owners.values.forEach { it.viewModelStore.clear() }
         owners.clear()
     }
