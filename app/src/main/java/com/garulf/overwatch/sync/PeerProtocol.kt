@@ -181,11 +181,12 @@ internal class Packet(
     val playback: Boolean = false,
     val setup: SetupScope? = null,
     val schema: Int = 1,
+    val reviewing: Boolean = false,
 )
 
-internal fun Packet.outdated() = schema < SCHEMA
+internal fun Packet.outdated() = schema != SCHEMA
 
-internal fun Packet.stamped() = Packet(kind, link, viewer, payload, playback, setup, SCHEMA)
+internal fun Packet.stamped() = Packet(kind, link, viewer, payload, playback, setup, SCHEMA, reviewing)
 
 private val syncedKinds = setOf(Kind.DATA, Kind.PULSE, Kind.MEDIA, Kind.PERSONAL)
 
@@ -195,19 +196,26 @@ internal fun syncAllows(kind: Kind, enabled: Boolean) = enabled || kind !in sync
 internal class SyncMemory {
     private val sent = mutableMapOf<String, MutableMap<Int, String>>()
     private val received = mutableMapOf<String, String>()
+    private val requested = mutableMapOf<String, MutableSet<Int>>()
     private var enabled = false
 
-    fun isSent(peer: String, hash: String, offset: Int = 0) = sent[peer]?.get(offset) == hash
-    fun markSent(peer: String, hash: String, offset: Int = 0) {
-        sent.getOrPut(peer) { mutableMapOf() }[offset] = hash
+    fun isSent(peer: String, hash: String, offset: Int = 0) =
+        offset !in requested[peer].orEmpty() && sent[peer]?.get(offset) == hash
+
+    /** A RETRY with unchanged data must not trigger another RETRY in return. */
+    fun markSent(peer: String, hash: String, offset: Int = 0): Boolean {
+        requested[peer]?.remove(offset)
+        return sent.getOrPut(peer) { mutableMapOf() }.put(offset, hash) != hash
     }
+
     fun isReceived(peer: String, hash: String) = received[peer] == hash
     fun markReceived(peer: String, hash: String) { received[peer] = hash }
-    fun resend(peer: String) { sent.remove(peer) }
+    fun resend(peer: String) { requested[peer] = sent[peer].orEmpty().keys.toMutableSet() }
     fun reread(peer: String) { received.remove(peer) }
 
     fun forget(peer: String) {
         sent.remove(peer)
+        requested.remove(peer)
         received.remove(peer)
     }
 
@@ -220,6 +228,7 @@ internal class SyncMemory {
         enabled = on
         if (resumed) {
             sent.clear()
+            requested.clear()
             received.clear()
         }
         return resumed
@@ -240,7 +249,7 @@ internal fun roomsFor(
 }.groupBy({ it.first }, { it.second })
 
 internal fun linkedViewer(agreement: Agreement?, message: Packet): String? {
-    if (agreement == null || agreement.plan.id != message.link || agreement.conflicts.isNotEmpty()) return null
+    if (agreement == null || agreement.plan.id != message.link || agreement.conflicts.isNotEmpty() || message.reviewing) return null
     val remote = message.viewer ?: return null
     return agreement.plan.links.entries.singleOrNull { it.value == remote }?.key
 }

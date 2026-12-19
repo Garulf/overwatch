@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.withFrameNanos
@@ -27,6 +28,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.home.ToastBar
 import com.garulf.overwatch.ui.LocalLowEffects
@@ -73,6 +75,11 @@ fun ShellScreen(
     val contentFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
     val stateHolder = rememberSaveableStateHolder()
+    val searchOwner = if (state.overlay == Overlay.Search || state.searchRoot != null) {
+        val owner = remember { StoreOwner() }
+        DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+        owner
+    } else null
     val openMenu = { viewModel.dispatch(ShellEvent.OpenMenu) }
     val backdropAlpha by animateFloatAsState(
         targetValue = if (state.overlay.hasBackdrop()) BACKDROP_ALPHA else 0f,
@@ -88,8 +95,9 @@ fun ShellScreen(
     }
 
     val savedPageKeys = remember { HashSet<String>() }
-    LaunchedEffect(state.pages) {
-        val open = state.pages.mapIndexed { index, page -> "$index:$page" }.toSet()
+    LaunchedEffect(state.pages, state.searchOrigin) {
+        val open = state.pages.mapIndexed { index, page -> "$index:$page" }.toMutableSet()
+        state.searchOrigin.mapIndexedTo(open) { index, page -> "$index:$page" }
         (savedPageKeys - open).forEach(stateHolder::removeState)
         savedPageKeys.clear()
         savedPageKeys.addAll(open)
@@ -159,7 +167,9 @@ fun ShellScreen(
                     Box(Modifier.fillMaxSize().focusRequester(overlayFocus).focusGroup()) {
                         when (val overlay = state.overlay) {
                             is Overlay.QuickAccess -> quickAccess(overlay.tab)
-                            Overlay.Search -> FooterScreenHints(emptyList(), FooterLevel.Overlay) { search() }
+                            Overlay.Search -> CompositionLocalProvider(LocalViewModelStoreOwner provides checkNotNull(searchOwner)) {
+                                FooterScreenHints(emptyList(), FooterLevel.Overlay) { search() }
+                            }
                             Overlay.PowerMenu -> power()
                             Overlay.Menu, null -> Unit
                         }

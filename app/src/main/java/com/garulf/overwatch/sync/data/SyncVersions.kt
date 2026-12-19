@@ -1,8 +1,10 @@
 package com.garulf.overwatch.sync.data
 
+import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerRule
-import com.garulf.overwatch.settings.DEFAULT_LOCKED_AREAS
+import com.garulf.overwatch.settings.decodeLockedAreas
 import com.garulf.overwatch.settings.encodeLockedAreas
+import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.status.StatusSettings
 import com.garulf.overwatch.stream.StreamingSettings
 import com.garulf.overwatch.update.UpdateInterval
@@ -110,60 +112,77 @@ internal fun grantId(key: String, value: String?): String? {
     return token?.let(::digest)
 }
 
-/** A null result leaves both local choices intact until the owner picks a side. */
-internal fun resolve(
+/** The setup TV breaks ties only for ordinary settings that have never shared a version. */
+internal fun reconcile(
     key: String,
     local: Field,
     remote: Field,
-    preference: SyncPreference,
-    origin: String,
+    setup: SyncPreference = SyncPreference.MERGE,
 ): Field? {
     if (local.version.includes(remote.version)) return local
-    if (key == PIN && local.value != null && remote.value == null && remote.version != Version.first(remote.version.writer)) {
-        return when (preference) {
-            SyncPreference.MERGE -> null
-            SyncPreference.LOCAL -> Field(local.value, local.version.join(remote.version).next(origin))
-            SyncPreference.REMOTE -> Field(null, remote.version.join(local.version).next(origin))
-        }
+    if (remote.version.includes(local.version)) {
+        return remote.takeUnless { weakensLock(key, local.value, remote.value) }
     }
-    if (remote.version.includes(local.version)) return remote
-    val same = local.value == remote.value
-    val protected = key == PIN || isGrant(key) && grantId(key, local.value) != grantId(key, remote.value)
-    val chosen = when {
-        same -> maxOf(local, remote, precedence)
-        isGrant(key) && local.value == null -> remote
-        isGrant(key) && remote.value == null -> local
-        key == PIN && local.value == null && local.version == Version.first(origin) -> remote
-        key == PIN && remote.value == null && remote.version == Version.first(remote.version.writer) -> local
-        preference == SyncPreference.LOCAL -> local
-        preference == SyncPreference.REMOTE -> remote
-        local.untouchedDefault(key) -> remote
-        remote.untouchedDefault(key) -> local
-        protected -> return null
-        key.startsWith(APP) && local.value == HIDDEN -> local
-        key.startsWith(APP) && remote.value == HIDDEN -> remote
+    val sharedHistory = local.version.seen.keys.any { it in remote.version.seen }
+    // Unlike settings, a slot can first arrive on a later page, after setup and review have ended.
+    val artwork = key.startsWith(ARTWORK)
+    val first = when {
+        !artwork && !sharedHistory && setup == SyncPreference.LOCAL -> local
+        !artwork && !sharedHistory && setup == SyncPreference.REMOTE -> remote
         else -> maxOf(local, remote, precedence)
     }
-    val joined = chosen.version.join(if (chosen === local) remote.version else local.version)
-    val resolved = !same && preference != SyncPreference.MERGE
-    return Field(chosen.value, if (resolved) joined.next(origin) else joined)
+    val second = if (first === local) remote else local
+    val joined = first.version.join(second.version)
+    val value = when {
+        artwork || local.value == remote.value -> first.value
+        isGrant(key) -> when {
+            local.value == null -> remote.value
+            remote.value == null -> local.value
+            else -> return null
+        }
+        key == PIN -> when {
+            !sharedHistory && local.value == null -> remote.value
+            !sharedHistory && remote.value == null -> local.value
+            else -> return null
+        }
+        key == LOCKED_AREAS -> encodeLockedAreas(decodeLockedAreas(local.value) + decodeLockedAreas(remote.value))
+        key == CAN_CHANGE_SETTINGS -> return null
+        key.startsWith(APP) && (local.value == HIDDEN || remote.value == HIDDEN) -> HIDDEN
+        local.untouchedDefault(key) -> remote.value
+        remote.untouchedDefault(key) -> local.value
+        key == ORDER || (key == CHANNELS && !sharedHistory) -> combine(key, first.value, second.value)
+        !sharedHistory && setup != SyncPreference.MERGE -> first.value
+        else -> return null
+    }
+    return Field(value, joined)
 }
 
-/**
- * Two copies of a person meet for the first time inside an existing agreement. Both TVs pass the same [winner] side,
- * so concurrent lists combine with the winner's entries first and other fields take the winner's value. PINs and
- * sign-ins still wait for the owner.
- */
-internal fun meet(key: String, local: Field, remote: Field, winner: SyncPreference, origin: String): Field? {
-    val concurrent = !local.version.includes(remote.version) && !remote.version.includes(local.version)
-    return when {
-        !concurrent || local.value == remote.value || key == PIN || isGrant(key) ->
-            resolve(key, local, remote, SyncPreference.MERGE, origin)
-        key == ORDER || key == CHANNELS -> {
-            val (first, second) = if (winner == SyncPreference.LOCAL) local to remote else remote to local
-            Field(combine(key, first.value, second.value), local.version.join(remote.version).next(origin))
+internal class Reconciliation(
+    private val group: String,
+    private val name: String?,
+    private val origin: String,
+    private val setup: SyncPreference,
+    private val choice: SyncChoice?,
+) {
+    val conflicts = mutableListOf<SyncConflict>()
+
+    fun merge(key: String, local: Field?, remote: Field): Field {
+        if (local == null) return remote
+        val automatic = reconcile(key, local, remote, setup)
+        val targeted = choice?.takeIf { it.conflict.group == group && it.conflict.key == key }
+        if (automatic != null && targeted?.conflict?.needsSignIn != true) return automatic
+        val review = conflict(group, name, key, local, remote)
+        if (targeted != null && targeted.conflict.revision == review.revision) {
+            val chosen = if (targeted.keepHere) local else remote
+            return Field(chosen.value, local.version.join(remote.version).next(origin))
         }
-        else -> resolve(key, local, remote, winner, origin)
+        if (automatic != null) return automatic
+        conflicts += review
+        return local
+    }
+
+    fun rejected(key: String, local: Field, remote: Field) {
+        conflicts += conflict(group, name, key, local, remote, needsSignIn = true)
     }
 }
 
@@ -172,22 +191,25 @@ private fun combine(key: String, first: String?, second: String?): String {
     return Json.encodeToString(if (key == CHANNELS) sanitizeChannels(items) else items)
 }
 
-// Already paired TVs first see these fields after upgrading, and a new separate-user copy first meets its held copy.
-// An untouched value must not erase a configured one.
-private fun Field.untouchedDefault(key: String): Boolean = when (key) {
-    REMOTE_BUTTONS, REMOTE_OVERRIDES -> value == null
-    else -> key in addedDefaults && value == addedDefaults[key]
-} && version == Version.first(version.writer)
+private val Field.initial get() = version == Version.first(version.writer)
 
-private val addedDefaults: Map<String, String> = mapOf(
+private fun Field.untouchedDefault(key: String): Boolean = when (key) {
+    REMOTE_BUTTONS, REMOTE_OVERRIDES, LOCATION, HOST, STEAM_ID -> value == null
+    SOUNDS, NAVIGATION, TOASTS -> value == "true"
+    else -> if (key.startsWith(NOTICE)) value == "true" else key in defaults && value == defaults[key]
+} && initial
+
+private val defaults: Map<String, String> = mapOf(
     ALLOW_REMOTE_OVERRIDES to "false",
     STATUS_BAR to Json.encodeToString(StatusSettings.serializer(), StatusSettings()),
     PICKER_RULE to PickerRule.AFTER_30_MIN.name,
     BUILT_IN_PLEX_PLAYER to "false",
     RECENT_PORTRAITS to "false",
-    CAN_CHANGE_SETTINGS to "false",
+    NAME to OWNER_SEED.name,
+    ACCENT to OWNER_SEED.accent.name,
+    AVATAR to OWNER_SEED.avatar.name,
+    APPS_ORDER to AppOrder.A_TO_Z.name,
     STREAMING to Json.encodeToString(StreamingSettings.serializer(), StreamingSettings()),
-    LOCKED_AREAS to encodeLockedAreas(DEFAULT_LOCKED_AREAS),
     UPDATE_AUTO_INSTALL to "true",
     UPDATE_INTERVAL to UpdateInterval.MINUTES_15.minutes.toString(),
     ORDER to "[]",

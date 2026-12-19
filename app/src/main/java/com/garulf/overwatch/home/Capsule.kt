@@ -87,8 +87,9 @@ fun AppCapsule(
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    removeRecent: (() -> Unit)? = null,
 ) {
-    CapsuleFrame(style, onClick, modifier, TileItem(app)) {
+    CapsuleFrame(style, onClick, modifier, TileItem(app).copy(removeRecent = removeRecent)) {
         if (style.hero) HeroAppArt(app, style.tint, imageLoader) else PortraitAppArt(app, imageLoader)
     }
 }
@@ -100,11 +101,13 @@ internal fun ResumeCapsule(
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onOptions: (() -> Unit)? = null,
+    okLabel: String = "Open",
 ) {
     val card = entry.card
     val plex = (entry.matched as? MediaShelfEntry)?.item?.let(::widePath)
     val video = card.itemKey?.takeIf { it.startsWith("youtube:") }?.substringAfter(':')
-    CapsuleFrame(style, onClick, modifier) {
+    CapsuleFrame(style, onClick, modifier, onOptions = onOptions, okLabel = okLabel) {
         when {
             plex != null -> AsyncImage(
                 model = PlexArt(plex, PlexArtSizes.WIDE),
@@ -149,10 +152,12 @@ fun MediaCapsule(
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onOptions: (() -> Unit)? = null,
+    okLabel: String = "Open",
 ) {
     val item = entry.item
     val title = remember(item) { mediaTitle(item) }
-    CapsuleFrame(style, onClick, modifier) {
+    CapsuleFrame(style, onClick, modifier, onOptions = onOptions, okLabel = okLabel) {
         if (style.hero) MediaHeroArt(item, title, imageLoader) else MediaPosterArt(item, title, imageLoader)
         ProgressBar(progressOf(item), Modifier.align(Alignment.BottomStart))
         entry.tag?.let { NewTag(it, Modifier.align(Alignment.TopCenter)) }
@@ -172,14 +177,14 @@ fun GameCapsule(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tag: String? = null,
+    removeRecent: (() -> Unit)? = null,
 ) {
-    CapsuleFrame(style, onClick, modifier, TileItem(entry)) {
+    CapsuleFrame(style, onClick, modifier, TileItem(entry).copy(removeRecent = removeRecent)) {
         when {
             !style.hero -> GameCapsuleArt(entry, imageLoader, Modifier.fillMaxSize(), hostId)
             else -> WideGameArt(entry, imageLoader)
         }
         MoonlightBadge(entry)
-        tag?.let { NewTag(it, Modifier.align(Alignment.TopCenter)) }
     }
 }
 
@@ -191,15 +196,15 @@ fun VideoCapsule(
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tag: String? = null,
+    onOptions: (() -> Unit)? = null,
+    okLabel: String = "Open",
 ) {
-    CapsuleFrame(style, onClick, modifier) {
+    CapsuleFrame(style, onClick, modifier, onOptions = onOptions, okLabel = okLabel) {
         if (style.hero) {
             VideoThumb(video.videoId, ThumbKind.WIDE, video.title, imageLoader, Modifier.fillMaxSize())
         } else {
             VideoPortraitArt(video, imageLoader)
         }
-        tag?.let { NewTag(it, Modifier.align(Alignment.TopCenter)) }
     }
 }
 
@@ -271,7 +276,7 @@ internal fun NewTag(text: String, modifier: Modifier) {
 fun EmptyCapsule(style: CapsuleStyle, onClick: () -> Unit, modifier: Modifier = Modifier) {
     CapsuleFrame(style, onClick, modifier) {
         Text(
-            text = "No apps to show",
+            text = "Browse all apps",
             color = OverwatchColors.Soft,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
@@ -287,6 +292,8 @@ internal fun CapsuleFrame(
     onClick: () -> Unit,
     modifier: Modifier,
     item: TileItem? = null,
+    onOptions: (() -> Unit)? = null,
+    okLabel: String = "Open",
     content: @Composable BoxScope.() -> Unit,
 ) {
     val scale by animateFloatAsState(
@@ -302,7 +309,7 @@ internal fun CapsuleFrame(
                 scaleY = scale
             }
             .focusOutline(style.focused, glow = style.tint)
-            .tileClick(item, onClick)
+            .tileClick(item, onClick, okLabel, onOptions)
             .clip(artShape)
             .background(OverwatchColors.Card),
         content = content,

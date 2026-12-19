@@ -16,6 +16,7 @@ import com.garulf.overwatch.settings.SettingsStore
 import com.garulf.overwatch.settings.SyncSecrets
 import com.garulf.overwatch.sync.BINDER_LIMIT
 import com.garulf.overwatch.sync.HeldPeople
+import com.garulf.overwatch.sync.MAIN_USER
 import com.garulf.overwatch.sync.ProtectedFile
 import com.garulf.overwatch.update.UpdateStore
 import com.garulf.overwatch.youtube.api.YouTubeDataApi
@@ -28,7 +29,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
-internal const val SCHEMA = 2
+internal const val SCHEMA = 3
 private val digestPattern = Regex("[0-9a-f]{64}")
 
 internal data class SharedAccess(val label: String, val fingerprint: String) {
@@ -142,7 +143,7 @@ internal class SyncData(
         require(current.profiles.any { it.id.value == person })
         val machine = current.plexServer?.machineId
         val fields = personalFields(packet.groups[OWNER_SEED.id.value].orEmpty(), machine, journal)
-        people.merge(person, fields, null, SyncPreference.MERGE, journal.origin)
+        people.merge(person, fields, null, Reconciliation(person, null, journal.origin, SyncPreference.MERGE, null))
         val reply = heldFields(person, null, journal)
         val response = SyncPacket(SCHEMA, mapOf(OWNER_SEED.id.value to reply), journal.retired, true)
         heldReplies.next(person, response).payload.also { require(it.length <= BINDER_LIMIT) }
@@ -210,11 +211,13 @@ internal class SyncData(
         payload: String,
         links: Map<String, String>,
         shareSettings: Boolean,
-        preference: SyncPreference = SyncPreference.MERGE,
+        setup: SyncPreference = SyncPreference.MERGE,
         managedIds: Set<String> = emptySet(),
         personalOnly: Boolean = false,
         firstMeeting: Map<String, SyncPreference> = emptyMap(),
-    ): List<String> = update { journal ->
+        choice: SyncChoice? = null,
+        beforeCommit: () -> Unit = {},
+    ): List<SyncConflict> = update { journal ->
         val packet = decode(payload)
         require(packet.personalOnly == personalOnly)
         require(links.values.distinct().size == links.size)
@@ -225,7 +228,8 @@ internal class SyncData(
         val local = readProjection(journal, links.keys - managedIds)
         val groups = local.groups(links.keys, shareSettings, managedIds, personalOnly)
         val patch = SyncApply(local, plex, google, youtube)
-        val conflicts = linkedSetOf<String>()
+        val conflicts = mutableListOf<SyncConflict>()
+        val names = mutableListOf<ProfileName>()
         for ((id, values) in groups) {
             val remoteId = if (id == SHARED) SHARED else links.getValue(id)
             val sent = packet.groups[remoteId] ?: continue
@@ -233,15 +237,17 @@ internal class SyncData(
             val label = local.settings.profiles.firstOrNull { it.id.value == id }?.name
             val people = held
             val separate = id != SHARED && id in managedIds
-            val winner = firstMeeting[id]
+            val preference = firstMeeting[id] ?: setup
+            val reconciliation = Reconciliation(id, label, journal.origin, preference, choice)
             if (separate && people != null) {
                 val personal = personalFields(sent, machine, journal)
-                people.merge(id, personal, peer, preference, journal.origin, winner).forEach { conflicts += conflictName(it, label) }
+                people.merge(id, personal, peer, reconciliation)
             }
             val remote = if (separate) sent.filterKeys { !isPersonalKey(it) } else sent
             val fields = journal.capture(id, values, machine)
             val accepted = mutableMapOf<String, Record>()
             val changes = mutableSetOf<String>()
+            val beforeGrant = mutableMapOf<String, Field>()
             for ((key, incoming) in remote) {
                 if (isDynamicKey(key)) {
                     if (id == SHARED || separate || !validDynamic(key, incoming.value, machine)) continue
@@ -253,15 +259,14 @@ internal class SyncData(
                 val previous = journal.records[id]?.get(key)
                 if (previous?.suppressed == true) continue
                 val current = fields[key]
-                val merged = when {
-                    current == null -> incoming
-                    winner != null -> meet(key, current, incoming, winner, journal.origin)
-                    else -> resolve(key, current, incoming, preference, journal.origin)
-                }
-                if (merged == null) {
-                    conflicts += conflictName(key, label)
+                if (key == NAME) {
+                    names += ProfileName(id, checkNotNull(current), incoming, preference)
                     continue
                 }
+                val merged = if (peer == MAIN_USER && links.isEmpty() && id == SHARED && !isGrant(key)) {
+                    incoming
+                } else reconciliation.merge(key, current, incoming)
+                if (current != null && isGrant(key)) beforeGrant[key] = current
                 val changed = current?.value != merged.value
                 if (changed) changes += key
                 fields[key] = merged
@@ -271,13 +276,19 @@ internal class SyncData(
             }
             patch.apply(id, fields, changes) { key ->
                 accepted.remove(key)
-                conflicts += conflictName(key, label) + " needs sign-in"
+                reconciliation.rejected(key, beforeGrant.getValue(key), remote.getValue(key))
             }
+            conflicts += reconciliation.conflicts
             journal.records.getOrPut(id) { mutableMapOf() }.putAll(accepted)
         }
-        if (!patch.namesValid()) throw IllegalArgumentException("Duplicate or invalid profile name")
-        commit(patch)
-        conflicts.toList()
+        val resolved = mergeNames(local.settings.profiles, names, journal.origin, choice, conflicts)
+        patch.applyNames(resolved)
+        for ((id, field) in resolved) {
+            journal.records.getValue(id)[NAME] = Record(digest(requireNotNull(field.value)), field.version)
+        }
+        beforeCommit()
+        commit(patch, beforeCommit)
+        conflicts
     }
 
     private fun Journal.capture(
@@ -296,13 +307,13 @@ internal class SyncData(
         return fields
     }
 
-    private suspend fun commit(patch: SyncApply) {
+    private suspend fun commit(patch: SyncApply, beforeCommit: () -> Unit) {
         val before = patch.local
         val updated = patch.settings
         val disconnectPlex = before.settings.plexServer != null && before.secrets.plex != patch.secrets.plex
-        if (disconnectPlex) settings.applySync(before.settings, before.settings.copy(plexServer = null))
+        if (disconnectPlex) settings.applySync(before.settings, before.settings.copy(plexServer = null), beforeCommit)
         secrets.applySync(before.secrets, patch.secrets)
-        settings.applySync(if (disconnectPlex) before.settings.copy(plexServer = null) else before.settings, updated)
+        settings.applySync(if (disconnectPlex) before.settings.copy(plexServer = null) else before.settings, updated, beforeCommit)
         if (before.remotes != null && before.remotes != patch.remotes) {
             remotes?.applySync(before.remotes, patch.remotes)
         }
@@ -320,6 +331,8 @@ internal class SyncData(
             if (defaults.all().filter { it.profileId == id } == expected) defaults.replaceProfile(id, rows)
         }
         for ((id, changes) in patch.artwork) {
+            check(settings.settingsForSync().profiles.any { it.id.value == id })
+            beforeCommit()
             artwork.applySync(ProfileId(id), before.artwork.getValue(id), changes)
         }
     }
@@ -372,22 +385,11 @@ internal class SyncData(
     suspend fun forget(peer: String) = update { journal ->
         exports.forget(peer)
         personalExports.forget(peer)
+        held?.forget(peer)
         journal.records.values.forEach { records ->
             records.entries.forEach { (key, record) ->
                 if (record.from == peer) records[key] = record.copy(from = "")
             }
         }
     }
-}
-
-private fun conflictName(key: String, name: String?): String {
-    val label = when (key) {
-        PIN -> "PIN"
-        PLEX, PLEX_USER -> "Plex"
-        YOUTUBE -> "YouTube"
-        STEAM -> "Steam"
-        GRID -> "SteamGridDB"
-        else -> "Settings"
-    }
-    return if (name == null) label else "$name · $label"
 }

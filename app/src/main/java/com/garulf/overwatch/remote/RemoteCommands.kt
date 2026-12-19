@@ -62,6 +62,13 @@ internal fun AppContainer.runDeviceAction(binding: Binding) {
                 if (!opened) message(APP_NOT_INSTALLED_MESSAGE)
             }
         }
+        RemoteAction.SCENE -> {
+            val key = binding.sceneKey ?: return
+            val profile = profileSession.active.value ?: return
+            homeAssistant.runScene(key, allowed = {
+                profileSession.active.value == profile && remoteControls.layout.resolve(binding.key) == binding
+            }, result = ::message)
+        }
         RemoteAction.ANDROID_SETTINGS -> appScope.launch {
             val settings = settingsStore.settings.first()
             val active = profileSession.active.value

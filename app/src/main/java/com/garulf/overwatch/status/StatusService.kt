@@ -115,6 +115,9 @@ class StatusService : Service() {
             ) { current, paused, home, quickOverlay, granted ->
                 current.copy(blocked = current.blocked || paused || home || quickOverlay || !granted)
             }.combine(runtime.music) { current, music -> current.withMusic(music) }
+                .combine(container.profileSession.personal) { current, profile ->
+                    current.copy(blocked = current.blocked || profile == null)
+                }
             combine(runtime.settings, runtime.indicators, environment, expiry) { settings, items, current, _ ->
                 val unknown = settings.excluded.isNotEmpty() && current.foreground == null
                 val now = SystemClock.elapsedRealtime()

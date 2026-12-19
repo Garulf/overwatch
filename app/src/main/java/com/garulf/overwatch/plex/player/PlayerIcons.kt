@@ -72,6 +72,10 @@ internal object PlayerIcons {
         line("M12 15l4-5")
         solid(circle(12f, 15f, 1.5f))
     }
+
+    val Bedtime = icon {
+        line("M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z")
+    }
 }
 
 internal val PlayerMenu.icon: ImageVector
@@ -82,4 +86,5 @@ internal val PlayerMenu.icon: ImageVector
         PlayerMenu.VERSION -> PlayerIcons.Version
         PlayerMenu.CHAPTERS -> PlayerIcons.Chapters
         PlayerMenu.SPEED -> PlayerIcons.Speed
+        PlayerMenu.BEDTIME -> PlayerIcons.Bedtime
     }

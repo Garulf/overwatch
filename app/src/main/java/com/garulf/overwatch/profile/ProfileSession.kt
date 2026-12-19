@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
@@ -36,6 +37,7 @@ object SessionKeys {
     val BOOT_COUNT = intPreferencesKey("boot_count")
     val PIN_FAILURES_JSON = stringPreferencesKey("pin_failures_json")
     val PICKER_OWED = booleanPreferencesKey("picker_owed")
+    val GUEST_RETURN = booleanPreferencesKey("guest_return")
 }
 
 @Serializable
@@ -55,11 +57,18 @@ class ProfileSession(
         emit(emptyPreferences())
     }
 
-    val active: StateFlow<ProfileId?> = combine(preferences.map { it[SessionKeys.ACTIVE_PROFILE_ID] }, profiles) { stored, list ->
-        list.firstOrNull { it.id.value == stored }?.id ?: OWNER_PROFILE
+    private val selection = combine(preferences, profiles) { prefs, list ->
+        val stored = prefs[SessionKeys.ACTIVE_PROFILE_ID]
+        val id = list.firstOrNull { it.id.value == stored }?.id ?: OWNER_PROFILE
+        id to (prefs[SessionKeys.GUEST_RETURN] == true)
     }
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
+        .shareIn(scope, SharingStarted.Eagerly, replay = 1)
+
+    // Workers and the picker still need the saved selection. Personal UI and controls must wait for re-entry.
+    val active: StateFlow<ProfileId?> = selection.map { it.first }.stateIn(scope, SharingStarted.Eagerly, null)
+    internal val personal: StateFlow<ProfileId?> = selection.map { (id, restricted) -> id.takeUnless { restricted } }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     private val wakeChecked = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -148,11 +157,21 @@ class ProfileSession(
     suspend fun acceptSelection(id: ProfileId) {
         dataStore.edit {
             it[SessionKeys.ACTIVE_PROFILE_ID] = id.value
-            it.remove(SessionKeys.PICKER_OWED)
+            it.clearPicker()
             it.remove(SessionKeys.SCREEN_OFF_AT)
         }
         wakeChecked.value = true
         accepted.emit(id)
+    }
+
+    internal suspend fun startGuest() {
+        dataStore.edit {
+            it[SessionKeys.PICKER_OWED] = true
+            it[SessionKeys.GUEST_RETURN] = true
+        }
+        personal.first { it == null }
+        localViewer.first { it == null }
+        confirmed.first { it == null }
     }
 
     suspend fun requirePicker() {
@@ -160,7 +179,12 @@ class ProfileSession(
     }
 
     suspend fun pickCompleted() {
-        dataStore.edit { it.remove(SessionKeys.PICKER_OWED) }
+        dataStore.edit { it.clearPicker() }
+    }
+
+    private fun MutablePreferences.clearPicker() {
+        remove(SessionKeys.PICKER_OWED)
+        remove(SessionKeys.GUEST_RETURN)
     }
 
     private fun MutablePreferences.writeFailure(id: ProfileId, value: PinFailures?) {

@@ -23,7 +23,12 @@ import com.garulf.overwatch.sync.Directory
 import com.garulf.overwatch.sync.PairedTvs
 import com.garulf.overwatch.sync.PairingUi
 import com.garulf.overwatch.sync.Plan
+import com.garulf.overwatch.sync.data.PIN
+import com.garulf.overwatch.sync.data.SyncChoice
+import com.garulf.overwatch.sync.data.SyncConflict
 import com.garulf.overwatch.sync.lan.LanPeer
+import com.garulf.overwatch.ui.modal.ChoiceModal
+import com.garulf.overwatch.ui.modal.ModalRow
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import java.text.DateFormat
 import java.util.Date
@@ -137,7 +142,7 @@ internal fun PairedTvsRow() {
         pair = sync.lan::pair,
     )
     for (peer in lan.peers) key(peer.pairingId) {
-        PairedTv(peer, peer.id in lan.connected, ui, sync)
+        PairedTv(peer, peer.id in lan.connected, syncOn, ui, sync)
     }
     if (ui.access.isNotEmpty() && ui.links.isNotEmpty()) {
         SectionHeader("Shared sign-ins")
@@ -158,7 +163,7 @@ internal fun PairedTvsRow() {
 }
 
 @Composable
-private fun PairedTv(peer: LanPeer, connected: Boolean, ui: PairingUi, sync: PairedTvs) {
+private fun PairedTv(peer: LanPeer, connected: Boolean, enabled: Boolean, ui: PairingUi, sync: PairedTvs) {
     val id = peer.id
     val local = ui.local
     val other = ui.directories[id]
@@ -170,15 +175,19 @@ private fun PairedTv(peer: LanPeer, connected: Boolean, ui: PairingUi, sync: Pai
     val last = link?.synced?.let { "Last synced " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it)) }
     InfoRow(if (connected) "Connected" else "Offline", last ?: if (link != null) "Waiting for first sync" else "Not syncing")
     syncNotes(peer.name, link?.plan, local, other, id in ui.outdated).forEach { InfoRow(it) }
-    if (link != null && link.conflicts.isNotEmpty()) {
-        InfoRow("Review changes", link.conflicts.joinToString())
-        if (connected) {
-            SettingRow("Keep this TV's changes") { confirm = "local" }
-            SettingRow("Use ${peer.name}'s changes") { confirm = "remote" }
+    if (link != null && id !in ui.outdated) {
+        val pending = ui.pending[id]
+        val reviews = ui.reviews[id].orEmpty()
+        val live = id in ui.live && !link.initial && (link.conflicts.isEmpty() || reviews.isNotEmpty())
+        InfoRow(syncStatus(peer.name, enabled, connected, live, reviews.size, pending != null, id in ui.remoteReview))
+        if (enabled && connected && live && pending == null) {
+            for (review in reviews) key(link.route, review) {
+                ReviewChange(peer.name, review) { choice -> sync.resolve(id, link.route, choice) }
+            }
         }
     }
     val step = peerStep(
-        connected, directories = local != null && other != null, linked = link != null, setup = setup != null,
+        connected && id !in ui.outdated, directories = local != null && other != null, linked = link != null, setup = setup != null,
         invited = invitation != null, pending = id in ui.waiting || id in ui.approvals,
     )
     when (step) {
@@ -199,16 +208,13 @@ private fun PairedTv(peer: LanPeer, connected: Boolean, ui: PairingUi, sync: Pai
     val title = when (action) {
         "forget" -> "Forget ${peer.name}?"
         "detach" -> "Stop syncing with ${peer.name}?"
-        "accept" -> "Start syncing with ${peer.name}?"
-        "local" -> "Keep this TV's changes?"
-        else -> "Use ${peer.name}'s changes?"
+        else -> "Start syncing with ${peer.name}?"
     }
     ConfirmDialog(
         title,
         when (action) {
             "detach", "forget" -> "Both TVs keep settings and sign-ins already shared. Revoke provider access separately to remove existing credentials."
-            "accept" -> "Everyone on both TVs, their PINs, house settings, supported sign-ins and playback will sync. The initial choice can replace existing values."
-            else -> "Apply this choice to the conflicting PINs and sign-ins on both TVs. A missing PIN can remove a lock."
+            else -> "Sync people, PINs, house settings, supported sign-ins and playback. Conflicting PINs and sign-ins wait for your review."
         },
         if (action == "forget") "Forget" else "Confirm",
         onConfirm = {
@@ -216,10 +222,85 @@ private fun PairedTv(peer: LanPeer, connected: Boolean, ui: PairingUi, sync: Pai
             when (action) {
                 "forget", "detach" -> sync.disconnect(id, action == "forget")
                 "accept" -> invitation?.let { sync.respond(id, it, true) }
-                else -> sync.resolve(id, action == "local")
             }
         },
         onCancel = { confirm = null },
+    )
+}
+
+internal fun syncStatus(
+    room: String,
+    enabled: Boolean,
+    connected: Boolean,
+    live: Boolean,
+    reviews: Int,
+    pending: Boolean,
+    remoteReview: Boolean,
+): String = when {
+    !enabled -> "Sync and Resume paused. Turn on sync to continue."
+    !connected -> "Sync continues automatically when $room reconnects."
+    !live -> "Waiting for sync on $room…"
+    pending -> "Checking your choice with $room…"
+    reviews > 0 -> {
+        val count = if (reviews == 1) "1 change" else "$reviews changes"
+        "Review $count to restore Resume. Other changes still sync."
+    }
+    remoteReview -> "Review changes on $room to restore Resume. Other changes still sync."
+    else -> "Sync active. Resume is on."
+}
+
+@Composable
+internal fun ReviewChange(room: String, review: SyncConflict, resolve: (SyncChoice) -> Unit) {
+    if (review.nameTaken) {
+        val detail = "Another profile here uses a name from $room. Rename that profile or keep this TV’s names."
+        SettingRow(review.label, detail, value = "Keep here") {
+            resolve(SyncChoice(review, keepHere = true))
+        }
+        return
+    }
+    if (review.retryOnly) {
+        SettingRow(review.label, "Sign in on this TV or check the connection and try again.", value = "Retry") {
+            resolve(SyncChoice(review, keepHere = false))
+        }
+        return
+    }
+    val here = "This TV · ${review.here}"
+    val there = "$room · ${review.there}"
+    val detail = if (review.needsSignIn) "Couldn’t verify the sign-in. Keep this TV’s sign-in or retry." else "$here   /   $there"
+    val row = remember { FocusRequester() }
+    var choosing by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    var restore by remember { mutableStateOf(false) }
+    LaunchedEffect(restore) {
+        if (!restore) return@LaunchedEffect
+        withFrameNanos {}
+        row.requestFocusIfAttached()
+        restore = false
+    }
+    val dismiss = {
+        choosing = false
+        confirm = false
+        restore = true
+    }
+    SettingRow(review.label, detail, value = "Choose", modifier = Modifier.focusRequester(row)) { choosing = true }
+    if (choosing) SettingsOverlay(onDismiss = dismiss) {
+        ChoiceModal(
+            title = review.label,
+            groups = listOf(listOf(ModalRow(true, here), ModalRow(false, there))),
+            onChoose = { keepHere ->
+                choosing = false
+                if (!keepHere && review.weakensLock) confirm = true else resolve(SyncChoice(review, keepHere))
+            },
+            onDismiss = dismiss,
+        )
+    }
+    if (confirm) ConfirmDialog(
+        title = review.label,
+        prompt = if (review.key == PIN) "Remove this PIN on this TV? Anyone can open this profile."
+            else "This gives more access to settings on this TV. Use the access from $room?",
+        confirmLabel = if (review.key == PIN) "Remove PIN" else "Allow access",
+        onConfirm = { confirm = false; resolve(SyncChoice(review, keepHere = false)) },
+        onCancel = dismiss,
     )
 }
 
@@ -236,5 +317,6 @@ private fun Review(here: Directory, there: Directory, room: String, plan: Plan, 
     InfoRow(room, there.preferences)
     for (label in here.sharedAccounts(plan.links.keys, plan.settings)) InfoRow("This TV", label)
     for (label in there.sharedAccounts(plan.links.values, plan.settings)) InfoRow(room, label)
-    InfoRow("Initial choices", "Use " + (if (plan.preferHere) "this TV" else room) + " for differences.")
+    val preferred = if (plan.preferHere) "this TV" else room
+    InfoRow("Initial choices", "Keep configured settings. Use $preferred to break ties. Review conflicting PINs and sign-ins separately.")
 }
