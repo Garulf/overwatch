@@ -253,6 +253,13 @@ internal fun syncStatus(
 private fun ReviewChange(room: String, review: SyncConflict, resolve: (SyncChoice) -> Unit) {
     var choosing by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
+    if (review.nameTaken) {
+        val detail = "Another profile here uses a name from $room. Rename that profile or keep this TV’s names."
+        SettingRow(review.label, detail, value = "Keep here") {
+            resolve(SyncChoice(review, keepHere = true))
+        }
+        return
+    }
     if (review.retryOnly) {
         SettingRow(review.label, "Sign in on this TV or check the connection and try again.", value = "Retry") {
             resolve(SyncChoice(review, keepHere = false))

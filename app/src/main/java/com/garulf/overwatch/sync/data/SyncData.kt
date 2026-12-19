@@ -215,6 +215,7 @@ internal class SyncData(
         val groups = local.groups(links.keys, shareSettings, managedIds, personalOnly)
         val patch = SyncApply(local, plex, google, youtube)
         val conflicts = mutableListOf<SyncConflict>()
+        val names = mutableListOf<ProfileName>()
         for ((id, values) in groups) {
             val remoteId = if (id == SHARED) SHARED else links.getValue(id)
             val sent = packet.groups[remoteId] ?: continue
@@ -222,7 +223,8 @@ internal class SyncData(
             val label = local.settings.profiles.firstOrNull { it.id.value == id }?.name
             val people = held
             val separate = id != SHARED && id in managedIds
-            val reconciliation = Reconciliation(id, label, journal.origin, firstMeeting[id] ?: setup, choice)
+            val preference = firstMeeting[id] ?: setup
+            val reconciliation = Reconciliation(id, label, journal.origin, preference, choice)
             if (separate && people != null) {
                 val personal = personalFields(sent, machine, journal)
                 people.merge(id, personal, peer, reconciliation)
@@ -244,6 +246,10 @@ internal class SyncData(
                 val previous = journal.records[id]?.get(key)
                 if (previous?.suppressed == true) continue
                 val current = fields[key]
+                if (key == NAME) {
+                    names += ProfileName(id, checkNotNull(current), incoming, preference)
+                    continue
+                }
                 val merged = if (peer == MAIN_USER && links.isEmpty() && id == SHARED && !isGrant(key)) {
                     incoming
                 } else reconciliation.merge(key, current, incoming)
@@ -262,7 +268,11 @@ internal class SyncData(
             conflicts += reconciliation.conflicts
             journal.records.getOrPut(id) { mutableMapOf() }.putAll(accepted)
         }
-        if (!patch.namesValid()) throw IllegalArgumentException("Duplicate or invalid profile name")
+        val resolved = mergeNames(local.settings.profiles, names, journal.origin, choice, conflicts)
+        patch.applyNames(resolved)
+        for ((id, field) in resolved) {
+            journal.records.getValue(id)[NAME] = Record(digest(requireNotNull(field.value)), field.version)
+        }
         beforeCommit()
         commit(patch, beforeCommit)
         conflicts

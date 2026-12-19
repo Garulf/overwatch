@@ -15,6 +15,7 @@ internal data class SyncConflict(
     val weakensLock: Boolean,
     val needsSignIn: Boolean,
     val retryOnly: Boolean,
+    val nameTaken: Boolean = false,
 ) {
     override fun toString() = label
 }

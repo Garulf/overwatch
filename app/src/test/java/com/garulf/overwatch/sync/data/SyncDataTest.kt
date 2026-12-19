@@ -539,6 +539,67 @@ class SyncDataTest {
     }
 
     @Test
+    fun swappedOfflineNamesResolveTogetherAndDoNotBlockOtherFields() = test { a, b ->
+        val linksA = mapOf(owner to owner, baby.value to other.value)
+        val linksB = mapOf(owner to owner, other.value to baby.value)
+        suspend fun send() = a.sync.export(b.name, linksA.keys, true)
+        suspend fun reply() = b.sync.export(a.name, linksB.keys, true)
+        suspend fun receive(packet: String, choice: SyncChoice? = null) =
+            b.sync.receive(a.name, packet, linksB, true, choice = choice)
+
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "Bob") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "Bob") }
+        assertTrue(receive(send()).isEmpty())
+        assertTrue(a.sync.receive(b.name, reply(), linksA, true).isEmpty())
+        a.settings.updateProfiles {
+            listOf(it.first().copy(name = "Carol", accent = AccentColor.GREEN), it.last().copy(name = "Dan"))
+        }
+        b.settings.updateProfiles {
+            listOf(it.first().copy(name = "Dan", accent = AccentColor.ORANGE), it.last().copy(name = "Carol"))
+        }
+        a.settings.setUiSounds(false)
+        val packet = send()
+        val reviews = receive(packet)
+        val names = reviews.single { it.key == NAME }
+        assertEquals("Dan, Carol", names.here)
+        assertEquals("Carol, Dan", names.there)
+        assertFalse(names.nameTaken)
+        assertFalse(b.settings.settings.first().uiSounds)
+        val accent = reviews.single { it.key == ACCENT }
+        assertEquals(names, receive(packet, SyncChoice(accent, keepHere = false)).single())
+        assertEquals(AccentColor.GREEN, b.settings.profiles.first().first().accent)
+
+        a.settings.updateProfiles { listOf(it.first(), it.last().copy(name = "Eve")) }
+        send()
+        a.settings.updateProfiles { listOf(it.first(), it.last().copy(name = "Dan")) }
+        val newer = send()
+        val refreshed = receive(newer, SyncChoice(names, keepHere = false)).single()
+        assertNotEquals(names.revision, refreshed.revision)
+        assertEquals(listOf("Dan", "Carol"), b.settings.profiles.first().map { it.name })
+        assertTrue(receive(newer, SyncChoice(refreshed, keepHere = false)).isEmpty())
+        assertTrue(a.sync.receive(b.name, reply(), linksA, true).isEmpty())
+        assertTrue(receive(packet).isEmpty())
+        for (tv in listOf(a, b)) assertEquals(listOf("Carol", "Dan"), tv.settings.profiles.first().map { it.name })
+    }
+
+    @Test
+    fun nameTakenByAnUnlinkedProfileAllowsKeepingHereWithoutBlockingOtherChanges() = test { a, b ->
+        pair(a, b)
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "Carol") }
+        a.settings.updateProfiles { listOf(it.single().copy(name = "CAROL")) }
+        a.settings.setNavigationSounds(false)
+        val packet = a.send(b)
+        val review = b.receive(a, packet).single()
+        assertTrue(review.nameTaken)
+        assertFalse(b.settings.settings.first().navigationSounds)
+        assertEquals(review, b.receive(a, packet, choice = SyncChoice(review, keepHere = false)).single())
+        assertTrue(b.receive(a, packet, choice = SyncChoice(review, keepHere = true)).isEmpty())
+        assertTrue(a.receive(b, b.send(a)).isEmpty())
+        assertEquals(OWNER_SEED.name, a.settings.profiles.first().single().name)
+        assertEquals(listOf(OWNER_SEED.name, "Carol"), b.settings.profiles.first().map { it.name })
+    }
+
+    @Test
     fun offlineEditsSurviveRePairAndSetupPriorityCannotOverrideSharedHistory() = test { a, b ->
         pair(a, b)
         val old = b.send(a)
