@@ -8,6 +8,7 @@ import com.garulf.overwatch.settings.SettingsKeys
 import com.garulf.overwatch.sync.ProtectedPreferences
 import com.garulf.overwatch.sync.SealedValue
 import javax.crypto.KeyGenerator
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,8 +41,10 @@ class HomeAssistantRuntimeTest {
         override val address = "https://ha.example"
         var items = listOf(scene, fan, lamp, patio)
         var fail = false
+        var loading: CompletableDeferred<Unit>? = null
         val calls = mutableListOf<Pair<String, Int?>>()
         override suspend fun load(): List<HaEntity> {
+            loading?.await()
             if (fail) throw HaFailure("Could not connect")
             return items
         }
@@ -59,6 +62,44 @@ class HomeAssistantRuntimeTest {
         val unpinned = homePanel(api.items, emptyList())
         assertEquals(listOf("Bedroom", "Office", "Patio"), unpinned.rooms.map { it.name })
         assertEquals(listOf(lamp, scene), unpinned.rooms[1].entities)
+    }
+
+    @Test fun movieNightOffersAvailableScenesWithFavoritesFirstAndRunsOnlyTheSelection() = runTest {
+        val cinema = HaEntity("scene.cinema", "Cinema", "Den", HaKind.SCENE)
+        val offline = scene.copy(id = "scene.offline", available = false)
+        api.items += listOf(cinema, offline)
+        val session = HaSession(api, backgroundScope, listOf(scene.id, lamp.id, offline.id), api.items)
+        assertEquals(listOf(scene, cinema), session.state.value.availableScenes)
+        session.activateScene(cinema.id)
+        assertEquals(listOf(cinema.id to null), api.calls)
+    }
+
+    @Test fun movieNightRechecksTheSceneAndConnectionBeforeSending() = runTest {
+        val session = HaSession(api, backgroundScope, emptyList(), api.items)
+        api.items = listOf(scene.copy(available = false), lamp)
+        assertTrue(runCatching { session.activateScene(scene.id) }.exceptionOrNull() is HaFailure)
+        assertTrue(runCatching { session.activateScene(lamp.id) }.exceptionOrNull() is HaFailure)
+        api.items = emptyList()
+        assertTrue(runCatching { session.activateScene(scene.id) }.exceptionOrNull() is HaFailure)
+        api.items = listOf(scene)
+        api.fail = true
+        assertEquals("Could not connect", runCatching { session.activateScene(scene.id) }.exceptionOrNull()?.message)
+        api.fail = false
+        session.close()
+        assertTrue(runCatching { session.activateScene(scene.id) }.exceptionOrNull() is HaFailure)
+        assertTrue(api.calls.isEmpty())
+    }
+
+    @Test fun cancellingTheSceneCheckDoesNotLeaveACommandRunningInTheSession() = runTest {
+        val session = HaSession(api, backgroundScope, emptyList(), api.items)
+        val gate = CompletableDeferred<Unit>()
+        api.loading = gate
+        val request = launch { session.activateScene(scene.id) }
+        runCurrent()
+        request.cancel()
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(api.calls.isEmpty())
     }
 
     @Test fun savesOnlyVerifiedConnectionsAndRestoresEncryptedLocalPins() = runTest {

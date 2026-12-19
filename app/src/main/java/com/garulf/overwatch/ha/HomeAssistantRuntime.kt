@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -147,6 +148,23 @@ internal class HaSession(
 
     fun retry() {
         scope.launch { refresh() }
+    }
+
+    suspend fun activateScene(id: String) = requests.withLock {
+        checkConnected()
+        reload()
+        checkConnected()
+        val latest = panel.value
+        latest.error?.let { throw HaFailure(it) }
+        val scene = latest.availableScenes.firstOrNull { it.id == id }
+            ?: throw HaFailure("This scene is no longer available.")
+        client.execute(scene)
+        checkConnected()
+    }
+
+    private suspend fun checkConnected() {
+        currentCoroutineContext().ensureActive()
+        if (!scope.isActive) throw HaFailure("Home Assistant connection changed.")
     }
 
     fun command(entity: HaEntity, level: Int?) {

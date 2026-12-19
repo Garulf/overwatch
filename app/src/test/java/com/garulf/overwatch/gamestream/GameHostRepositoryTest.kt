@@ -527,6 +527,52 @@ class GameHostRepositoryTest {
     }
 
     @Test
+    fun gameNightChecksThePairedPcAndUsesOneExistingWakeWatch() = runTest {
+        val pc = base.copy(mac = mac, uniqueId = hostId)
+        val s = setup(config = pc, paired = true)
+        assertEquals(pc, s.repo.pairedPc())
+        assertEquals(0, s.api.calls)
+        assertEquals(0, s.sends.count)
+        assertEquals(PairedWake.SENT, s.repo.wakePaired(pc))
+        assertEquals(HostState.Waking, s.repo.state.value)
+        assertEquals(PairedWake.WAKING, s.repo.wakePaired(pc))
+        assertEquals(15, s.sends.count)
+    }
+
+    @Test
+    fun gameNightSkipsAwakeMissingAndChangedHosts() = runTest {
+        val pc = base.copy(uniqueId = hostId)
+        val s = setup(config = pc)
+        assertNull(s.repo.pairedPc())
+        assertEquals(PairedWake.NEEDS_PAIRING, s.repo.wakePaired(pc))
+        s.pairing.value = pairing
+        assertEquals(PairedWake.NO_MAC, s.repo.wakePaired(pc))
+        s.config.value = pc.copy(mac = mac)
+        assertEquals(PairedWake.NEEDS_PAIRING, s.repo.wakePaired(pc))
+        s.awake(paired = true)
+        assertEquals(PairedWake.AWAKE, s.repo.wakePaired(pc.copy(mac = mac)))
+        assertEquals(0, s.sends.count)
+    }
+
+    @Test
+    fun gameNightDoesNotWakeAfterUnpairingOrCancellingDuringTheProbe() = runTest {
+        val pc = base.copy(mac = mac, uniqueId = hostId)
+        val s = setup(config = pc, paired = true)
+        val gate = CompletableDeferred<Unit>()
+        s.api.infoGate = gate
+        val cancelled = async { s.repo.wakePaired(pc) }
+        runCurrent()
+        cancelled.cancel()
+        val changed = async { s.repo.wakePaired(pc) }
+        runCurrent()
+        s.pairing.value = null
+        gate.complete(Unit)
+        assertEquals(PairedWake.NEEDS_PAIRING, changed.await())
+        assertTrue(cancelled.isCancelled)
+        assertEquals(0, s.sends.count)
+    }
+
+    @Test
     fun wakeOnlyReturnsOnceSentAndShowsWaking() = runTest {
         val s = setup()
         s.repo.check()

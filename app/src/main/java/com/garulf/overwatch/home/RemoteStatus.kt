@@ -46,6 +46,10 @@ internal class AccessoryMonitor(context: Context, scope: CoroutineScope) {
         }
     }
 
+    val controllerConnected = inputs.map { snapshot ->
+        snapshot.physical.any { it.kind == AccessoryKind.CONTROLLER }
+    }.distinctUntilChanged()
+
     val remoteStatus: Flow<RemoteStatus> = combine(inputs, lastRemote) { snapshot, last ->
         val input = snapshot.physical.activeRemote(last)
         val info = if (input != null && input.battery == null) {

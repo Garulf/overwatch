@@ -74,7 +74,6 @@ import com.garulf.overwatch.games.play.GameDefaultStore
 import com.garulf.overwatch.games.play.GameLauncher
 import com.garulf.overwatch.games.play.PackageCheck
 import com.garulf.overwatch.games.play.RoomGameDefaultStore
-import com.garulf.overwatch.gamestream.GameHost
 import com.garulf.overwatch.gamestream.HostAppArtFetcher
 import com.garulf.overwatch.gamestream.HostAppArtKeyer
 import com.garulf.overwatch.gamestream.GameHostRepository
@@ -868,7 +867,7 @@ class AppContainer(val context: Context) {
 
     val gameStreamApi: GameStreamApi by lazy { GameStreamClient(httpClient = { gameStreamHttp }, store = pairingStore) }
 
-    val gameHost: GameHost by lazy {
+    val gameHost: GameHostRepository by lazy {
         GameHostRepository(
             config = settingsStore.settings.map { it.gameHost }.distinctUntilChanged(),
             pairing = pairingStore.pairing,
