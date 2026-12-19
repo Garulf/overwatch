@@ -37,18 +37,25 @@ private const val PROFILE = "profile"
 private const val SERVER = "server"
 private const val RATING_KEY = "ratingKey"
 private const val FROM_START = "fromStart"
+private const val POSITION = "positionMs"
 
 internal fun Activity.startPlexPlayer(item: PlexItem, option: PlayOption, profile: ProfileId, machine: String) =
     startedWithoutError {
         startActivity(plexPlayerIntent(item.ratingKey, option == PlayOption.FROM_START, profile, machine))
     }
 
-internal fun Context.plexPlayerIntent(ratingKey: String, fromStart: Boolean, profile: ProfileId, machine: String) =
-    Intent(this, PlexPlayerActivity::class.java)
-        .putExtra(PROFILE, profile.value)
-        .putExtra(SERVER, machine)
-        .putExtra(RATING_KEY, ratingKey)
-        .putExtra(FROM_START, fromStart)
+internal fun Context.plexPlayerIntent(
+    ratingKey: String,
+    fromStart: Boolean,
+    profile: ProfileId,
+    machine: String,
+    positionMs: Long? = null,
+): Intent = Intent(this, PlexPlayerActivity::class.java)
+    .putExtra(PROFILE, profile.value)
+    .putExtra(SERVER, machine)
+    .putExtra(RATING_KEY, ratingKey)
+    .putExtra(FROM_START, fromStart)
+    .putExtra(POSITION, positionMs ?: -1L)
 
 class PlexPlayerActivity : ComponentActivity() {
     private val app get() = (application as OverwatchApp).container
@@ -57,6 +64,7 @@ class PlexPlayerActivity : ComponentActivity() {
     private lateinit var key: String
     private var queuedItem: PlexItem? = null
     private var fromStart = false
+    private var startAt: Long? = null
     private var loading: Job? = null
     private var session by mutableStateOf<PlayerSession?>(null)
     private var error by mutableStateOf<String?>(null)
@@ -73,6 +81,7 @@ class PlexPlayerActivity : ComponentActivity() {
         window.decorView.windowInsetsController?.hide(WindowInsets.Type.systemBars())
         key = ratingKey
         fromStart = intent.getBooleanExtra(FROM_START, false)
+        startAt = intent.getLongExtra(POSITION, -1L).takeIf { it >= 0L }
         lifecycleScope.launch {
             combine(app.mediaViewer, library.viewer(profile)) { active, linked ->
                 linked?.takeIf { active == profile && it.server == intent.getStringExtra(SERVER) }
@@ -111,9 +120,12 @@ class PlexPlayerActivity : ComponentActivity() {
                 return@launch
             }
             val current = lifecycle.withResumed {
-                PlayerSession(this@PlexPlayerActivity, media, app.playbackSync, lifecycleScope, app.appScope, ::exitPlayer).also {
+                PlayerSession(
+                    this@PlexPlayerActivity, media, app.playbackSync, lifecycleScope, app.appScope,
+                    app.builtInPlayer, viewer.profile, ::exitPlayer,
+                ).also {
                     session = it
-                    it.start(fromStart)
+                    it.start(fromStart, startAt)
                 }
             }
             if (media.item.kind == PlexKind.EPISODE) current.next = library.nextEpisode(media.item, viewer)
@@ -125,6 +137,7 @@ class PlexPlayerActivity : ComponentActivity() {
         queuedItem = item
         key = item.ratingKey
         fromStart = false
+        startAt = null
         load()
     }
 

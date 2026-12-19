@@ -239,11 +239,10 @@ internal class ManagedEndpoint(
             service.update(true)
         }
         val access = app.notificationAccess.enabled.value && app.notificationAccess.connected.value
-        val permitted = if (access) result else result.copy(playback = emptyMap())
-        setView(permitted)
-        media.update(local.takeIf { result.authorized.isNotEmpty() }, permitted.playback, access, result.authorized)
-        for (item in permitted.incoming) {
-            if (!permitted.accepts(item)) continue
+        setView(result)
+        media.update(local.takeIf { result.authorized.isNotEmpty() }, result.playback, access, result.authorized)
+        for (item in result.incoming) {
+            if (!result.accepts(item)) continue
             if (item.kind == Kind.MEDIA) media.incoming(item.peer, item.raw)
             else process(imports, item.peer, item.route) { source ->
                 data.receive(source, item.raw, mapOf(local to local), false, personalOnly = true)

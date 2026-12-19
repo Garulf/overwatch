@@ -140,6 +140,7 @@ import com.garulf.overwatch.plex.ui.LibraryViewModel
 import com.garulf.overwatch.plex.ui.ShowViewModel
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlexHandoff
+import com.garulf.overwatch.plex.player.BuiltInPlayer
 import com.garulf.overwatch.plex.player.PlaybackSync
 import com.garulf.overwatch.plex.player.startPlexPlayer
 import com.garulf.overwatch.plex.play.currentMachineId
@@ -949,6 +950,7 @@ class AppContainer(val context: Context) {
     }
 
     internal val playbackSync = PlaybackSync(applicationScope)
+    internal val builtInPlayer = BuiltInPlayer()
     internal var playbackHost: MainActivity? = null
 
     val plexHandoff by lazy {

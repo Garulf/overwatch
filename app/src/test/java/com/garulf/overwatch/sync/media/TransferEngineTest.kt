@@ -32,6 +32,8 @@ private class FakePlayer : Players {
     val seeks = mutableListOf<Long>()
     var seekWorks = true
     var expected: String? = null
+    var resumable = true
+    override fun resumes(offer: Offer) = resumable && offer.canResume
     override fun canControl(viewer: String) = access && viewerReady(viewer)
     override fun matchesDestination(token: Any) = expected == null || token == expected
     override fun label(track: Track) = if (installed) "New Player" else null
@@ -129,6 +131,31 @@ private class TVs(initial: Playback = first) {
 }
 
 class TransferEngineTest {
+    @Test
+    fun bookmarkShowsWhenThePersonBecomesActive() {
+        val engine = TransferEngine(FakePlayer(), { 0L }, { _, _ -> }, {}, { _, _ -> })
+        val offer = Offer(newId(), episode, 12_000L, playing = true, canStop = true)
+        engine.update("viewer", rooms, true)
+        engine.restore("viewer", Bookmark(SOURCE, "Bedroom", offer))
+        val card = checkNotNull(engine.card.value)
+        assertFalse(card.live)
+        assertEquals("Last watched in Bedroom", card.detail)
+    }
+
+    @Test
+    fun aTargetThatCannotResumeOpensWithoutStoppingTheSource() = with(TVs()) {
+        destination.resumable = false
+        b.tick()
+        assertEquals("Open in New Player", card.action)
+        resume()
+        play()
+        deliver()
+        assertEquals(episode, destination.opened.single().track)
+        assertNull(confirmation)
+        assertTrue(source.stops.isEmpty())
+        assertFalse(a.busy)
+    }
+
     @Test
     fun genericPlayerStopsExactlyOnceAfterMatchingProgressAndAcknowledgesActualStop() = with(TVs()) {
         assertEquals("Resume here", card.action)

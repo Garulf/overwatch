@@ -200,3 +200,24 @@ internal fun linkedViewer(agreement: Agreement?, message: Packet): String? {
     val remote = message.viewer ?: return null
     return agreement.plan.links.entries.singleOrNull { it.value == remote }?.key
 }
+
+internal fun mediaPeers(
+    viewer: String?,
+    links: Map<String, Agreement>,
+    connected: Map<String, String>,
+    enabled: Boolean,
+): Map<String, String> {
+    if (!enabled || viewer == null) return emptyMap()
+    return connected.filterKeys { peer ->
+        val link = links[peer]
+        link != null && !link.initial && link.conflicts.isEmpty() && link.plan.playback && viewer in link.plan.links
+    }
+}
+
+internal enum class MediaRoute { LIVE, PARK, DROP }
+
+internal fun mediaRoute(person: String, viewer: String?, foreground: Boolean, separate: Boolean): MediaRoute = when {
+    separate -> MediaRoute.DROP
+    foreground && person == viewer -> MediaRoute.LIVE
+    else -> MediaRoute.PARK
+}

@@ -18,6 +18,10 @@ import android.os.SystemClock
 import android.service.media.MediaBrowserService
 import com.garulf.overwatch.notify.OverwatchNotificationListener
 import com.garulf.overwatch.plex.play.PLEX_PACKAGE
+import com.garulf.overwatch.plex.player.BuiltInControls
+import com.garulf.overwatch.plex.player.BuiltInPlayer
+import com.garulf.overwatch.plex.player.plexPlayerIntent
+import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 import com.garulf.overwatch.youtube.watchUrl
 
@@ -47,12 +51,16 @@ private fun PlaybackState.positionMs(durationMs: Long?): Long? {
 private fun localSession(controller: MediaController) =
     controller.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL
 
+private const val BUILT_IN_LABEL = "Overwatch"
+
 private data class PlayerInfo(val label: String, val signer: String, val service: ComponentName?)
 private class Watch(val controller: MediaController, val callback: MediaController.Callback)
 
 internal class AndroidPlayers(
     private val context: Context,
     private val viewerReady: (String) -> Boolean,
+    private val builtIn: BuiltInPlayer,
+    private val builtInTarget: () -> Boolean,
 ) : Players {
     private val manager = requireNotNull(context.getSystemService(MediaSessionManager::class.java))
     private val notification = requireNotNull(context.getSystemService(NotificationManager::class.java))
@@ -67,6 +75,7 @@ internal class AndroidPlayers(
     private var expected: MediaSession.Token? = null
     var plex: PlexPlayback? = null
     var viewer: String? = null
+    var external = false
     var refresh: () -> Unit = {}
     var interrupted: (Any) -> Unit = {}
 
@@ -137,19 +146,28 @@ internal class AndroidPlayers(
     }
 
     override fun canControl(viewer: String) = runCatching {
-        this.viewer == viewer && (!monitoring || listener != null) &&
-            notification.isNotificationListenerAccessGranted(component) && viewerReady(viewer)
+        this.viewer == viewer && viewerReady(viewer)
     }.getOrDefault(false)
 
+    private fun ownSigner() = info(context.packageName)?.signer
+
+    private fun builtInSession(person: String): Playback? {
+        val state = builtIn.current.value ?: return null
+        return builtInPlayback(state, person, plex?.viewerFor(person), ownSigner() ?: return null)
+    }
+
     override fun sessions(): List<Playback>? = runCatching {
-        if (viewer?.let(::canControl) != true) return null
-        val controllers = manager.getActiveSessions(component).filter(::localSession)
+        val person = viewer?.takeIf(::canControl) ?: return null
+        val own = listOfNotNull(builtInSession(person))
+        if (!external || !notification.isNotificationListenerAccessGranted(component)) return own
+        val controllers = manager.getActiveSessions(component)
+            .filter { localSession(it) && it.packageName != context.packageName }
         if (listener != null) {
             val tokens = controllers.map { it.sessionToken }.toSet()
             (watched.keys - tokens).forEach(::unwatch)
             controllers.forEach(::watch)
         }
-        controllers.map(::read)
+        own + controllers.map(::read)
     }.getOrNull()
 
     private fun read(controller: MediaController): Playback {
@@ -217,28 +235,45 @@ internal class AndroidPlayers(
     }
 
     override fun label(track: Track): String? {
+        if (track.packageName in PLEX_TRACKS) return plexLabel(track)
         val info = info(track.packageName) ?: return null
         if (info.signer != track.signer) return null
-        when (track.packageName) {
-            PLEX_PACKAGE -> if (plex?.matches(viewer ?: return null, track) != true) return null
-            YOUTUBE_TV_PACKAGE -> Unit
-            else -> if (info.service == null) return null
-        }
+        if (track.packageName != YOUTUBE_TV_PACKAGE && info.service == null) return null
         return info.label
     }
 
+    private fun plexLabel(track: Track): String? {
+        if (plex?.matches(viewer ?: return null, track) != true) return null
+        if (builtInTarget()) return BUILT_IN_LABEL
+        val info = info(PLEX_PACKAGE) ?: return null
+        if (track.packageName == PLEX_PACKAGE && info.signer != track.signer) return null
+        return info.label
+    }
+
+    override fun resumes(offer: Offer) = resumesHere(offer, builtInTarget())
+
     override fun open(offer: Offer, valid: () -> Boolean, started: (Boolean) -> Unit) {
         val track = offer.track
-        known.remove(track.packageName)
+        known.remove(if (track.packageName in PLEX_TRACKS) PLEX_PACKAGE else track.packageName)
         if (label(track) == null) return started(false)
-        val link = when (track.packageName) {
-            YOUTUBE_TV_PACKAGE -> watchUrl(track.id, if (offer.canResume) checkNotNull(offer.positionMs) else 0L)
-            PLEX_PACKAGE -> track.plexLink()
+        val intent = when (track.packageName) {
+            YOUTUBE_TV_PACKAGE -> view(watchUrl(track.id, if (offer.canResume) checkNotNull(offer.positionMs) else 0L), track.packageName)
+            in PLEX_TRACKS -> plexIntent(offer) ?: return started(false)
             else -> return browse(offer, valid, started)
-        }
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(track.packageName)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         started(valid() && runCatching { context.startActivity(intent) }.isSuccess)
+    }
+
+    private fun view(link: String, pkg: String) = Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(pkg)
+
+    private fun plexIntent(offer: Offer): Intent? {
+        val person = viewer ?: return null
+        return when (val target = plexTarget(offer, builtInTarget())) {
+            is PlexTarget.BuiltIn -> context.plexPlayerIntent(
+                target.ratingKey, false, ProfileId(person), target.machine, target.positionMs,
+            )
+            is PlexTarget.App -> view(target.link, PLEX_PACKAGE)
+        }
     }
 
     private fun browse(offer: Offer, valid: () -> Boolean, started: (Boolean) -> Unit) {
@@ -331,9 +366,26 @@ internal class AndroidPlayers(
         true
     }.getOrDefault(false)
 
+    private fun controlBuiltIn(
+        session: Playback,
+        valid: () -> Boolean,
+        command: (BuiltInControls) -> Unit,
+    ): Boolean = runCatching {
+        val current = builtInSession(viewer ?: return false) ?: return false
+        if (!session.continues(current, 0)) return false
+        val controls = builtIn.controls ?: return false
+        if (!valid()) return false
+        command(controls)
+        true
+    }.getOrDefault(false)
+
+    private fun ownsSession(session: Playback) = session.token == builtIn.current.value?.token
+
     override fun seek(session: Playback, positionMs: Long, valid: () -> Boolean) =
-        control(session, PlaybackState.ACTION_SEEK_TO, valid) { it.seekTo(positionMs) }
+        if (ownsSession(session)) controlBuiltIn(session, valid) { it.seek(positionMs) }
+        else control(session, PlaybackState.ACTION_SEEK_TO, valid) { it.seekTo(positionMs) }
 
     override fun stop(session: Playback, valid: () -> Boolean) =
-        control(session, PlaybackState.ACTION_STOP, valid) { it.stop() }
+        if (ownsSession(session)) controlBuiltIn(session, valid) { it.stop() }
+        else control(session, PlaybackState.ACTION_STOP, valid) { it.stop() }
 }

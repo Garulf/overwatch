@@ -43,7 +43,7 @@ internal fun matchingPlexSession(
 }
 
 internal fun Track.plexLink(): String {
-    require(packageName == PLEX_PACKAGE && valid())
+    require(packageName in PLEX_TRACKS && valid())
     val path = if (show == null) "" else "tv/"
     return "plex://libraries/$server/unmatched/$path%2Flibrary%2Fmetadata%2F${show ?: id}"
 }
@@ -66,8 +66,10 @@ internal class PlexPlayback(
         last = -REFRESH_MS
     }
 
+    fun viewerFor(profile: String): PlexViewer? = accounts.value?.viewer(ProfileId(profile))
+
     fun matches(profile: String, track: Track): Boolean {
-        val viewer = accounts.value?.viewer(ProfileId(profile)) ?: return false
+        val viewer = viewerFor(profile) ?: return false
         return track.server == viewer.machine && track.account == viewer.account
     }
 

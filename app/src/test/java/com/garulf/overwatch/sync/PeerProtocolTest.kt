@@ -115,4 +115,24 @@ class PeerProtocolTest {
         assertTrue(roomsFor(emptyMap(), pulses, 1).isEmpty())
         assertTrue(roomsFor(names, pulses, PRESENCE_TTL_MS + 1).isEmpty())
     }
+
+    @Test fun offersGoToEveryConnectedPeerLinkedForTheViewerWithoutPresence() {
+        val linked = Agreement("pair", Plan(links = mapOf("here" to "there")), initial = false)
+        val names = mapOf("a" to "Den", "b" to "Kitchen")
+        assertEquals(mapOf("a" to "Den"), mediaPeers("here", mapOf("a" to linked), names, enabled = true))
+        assertTrue(mediaPeers("here", mapOf("a" to linked), names, enabled = false).isEmpty())
+        assertTrue(mediaPeers("other", mapOf("a" to linked), names, true).isEmpty())
+        assertTrue(mediaPeers("here", mapOf("a" to linked.copy(conflicts = listOf("PIN"))), names, true).isEmpty())
+        assertTrue(mediaPeers(null, mapOf("a" to linked), names, true).isEmpty())
+        assertTrue(mediaPeers("here", mapOf("a" to linked.copy(initial = true)), names, true).isEmpty())
+        assertTrue(mediaPeers("here", mapOf("c" to linked), names, true).isEmpty())
+    }
+
+    @Test fun incomingOffersRouteByWhoIsOnScreen() {
+        assertEquals(MediaRoute.LIVE, mediaRoute("here", "here", foreground = true, separate = false))
+        assertEquals(MediaRoute.PARK, mediaRoute("here", "someone", foreground = true, separate = false))
+        assertEquals(MediaRoute.PARK, mediaRoute("here", null, foreground = true, separate = false))
+        assertEquals(MediaRoute.DROP, mediaRoute("here", null, foreground = true, separate = true))
+        assertEquals(MediaRoute.PARK, mediaRoute("here", "here", foreground = false, separate = false))
+    }
 }

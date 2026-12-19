@@ -50,6 +50,13 @@ internal data class PairingUi(
     val message: String? = null,
 )
 
+private data class MediaState(
+    val viewer: String?,
+    val peers: Map<String, String>,
+    val ready: Boolean,
+    val access: Boolean,
+)
+
 internal class PairedTvs(private val app: AppContainer) {
     private val data: SyncData get() = app.syncData
     private val context = app.context
@@ -81,16 +88,20 @@ internal class PairedTvs(private val app: AppContainer) {
     private var managing = false
     private var viewer: String? = null
     private var playbackPeers = emptyMap<String, String>()
-    private var lastMedia = Triple<String?, Map<String, String>, Boolean>(null, emptyMap(), false)
+    private var lastMedia = MediaState(null, emptyMap(), false, false)
     private var directoryAt = 0L
     private fun canControl(person: String): Boolean {
         if (!power.isInteractive || !users.isUserForeground || !users.isUserUnlocked) return false
-        if (!app.notificationAccess.enabled.value || !app.notificationAccess.connected.value) return false
         return if (app.managedUsers.secondary) app.profileSession.managedReady.value
         else readyLocal() == person
     }
 
-    val media: MediaHandoff = MediaHandoff(context, app.appScope, canControl = ::canControl) { peer, payload ->
+    private val builtInPlex = app.settingsStore.settings.map { it.builtInPlexPlayer }
+        .stateIn(app.appScope, SharingStarted.Eagerly, false)
+
+    val media: MediaHandoff = MediaHandoff(
+        context, app.appScope, ::canControl, app.builtInPlayer, { builtInPlex.value },
+    ) { peer, payload ->
         scope.launch {
             if (app.managedUsers.secondary) secondary.send(peer, payload)
             else if (peer in playbackPeers && readyLocal() == viewer && viewer != null) {
@@ -446,10 +457,11 @@ internal class PairedTvs(private val app: AppContainer) {
             seen != null && active != null && seen.viewer == active && now - seen.time < PRESENCE_TTL_MS &&
                 state.value.links[id]?.let { !it.initial && it.conflicts.isEmpty() } == true
         }
-        playbackPeers = shared.filterKeys { id ->
+        playbackPeers = mediaPeers(active, state.value.links, names, syncOn.value)
+        val presentPlayback = shared.filterKeys { id ->
             presence[id]?.playback == true && state.value.links[id]?.plan?.playback == true
         }
-        bridge.publish(active, rooms, shared, playbackPeers, shared.mapValues { (id, _) ->
+        bridge.publish(active, rooms, shared, presentPlayback, shared.mapValues { (id, _) ->
             state.value.links.getValue(id).route
         })
         val allowed = readyLocal()?.takeIf { id ->
@@ -457,10 +469,13 @@ internal class PairedTvs(private val app: AppContainer) {
                 !it.initial && it.plan.playback && id in it.plan.links && id !in it.plan.managed && it.conflicts.isEmpty()
             }
         }
-        val mediaState = Triple(allowed, if (allowed == null) emptyMap() else playbackPeers, allowed != null && canControl(allowed))
+        val access = app.notificationAccess.enabled.value && app.notificationAccess.connected.value
+        val mediaState = MediaState(
+            allowed, if (allowed == null) emptyMap() else playbackPeers, allowed != null && canControl(allowed), access,
+        )
         if (mediaState != lastMedia) {
             lastMedia = mediaState
-            media.update(mediaState.first, mediaState.second, mediaState.third)
+            media.update(mediaState.viewer, mediaState.peers, access = mediaState.access)
         }
     }
 
@@ -643,14 +658,24 @@ internal class PairedTvs(private val app: AppContainer) {
                             }
                         }
                     }
-                    Kind.PERSONAL, Kind.MEDIA -> {
+                    Kind.PERSONAL -> {
                         val local = linkedViewer(link, message) ?: return
                         if (currentViewer() != local || presence[id]?.viewer != local) return
-                        if (message.kind == Kind.MEDIA && id !in playbackPeers) return
-                        if (!users.isUserForeground) {
+                        if (!users.isUserForeground) bridge.offer(local, Routed(id, message.kind, message.payload, link.route))
+                    }
+                    Kind.MEDIA -> {
+                        val local = linkedViewer(link, message) ?: return
+                        if (link.initial || !link.plan.playback) return
+                        val foreground = users.isUserForeground
+                        if (!foreground && currentViewer() == local && presence[id]?.viewer == local && id in playbackPeers) {
                             bridge.offer(local, Routed(id, message.kind, message.payload, link.route))
-                        } else if (message.kind == Kind.MEDIA && local == viewer) {
-                            media.incoming(id, message.payload)
+                            return
+                        }
+                        val separate = ProfileId(local) in app.managedUsers.linked.value
+                        when (mediaRoute(local, viewer, foreground, separate)) {
+                            MediaRoute.LIVE -> media.incoming(id, message.payload)
+                            MediaRoute.PARK -> media.park(local, id, peer.name, message.payload)
+                            MediaRoute.DROP -> return
                         }
                     }
                     else -> Unit
@@ -665,7 +690,7 @@ internal class PairedTvs(private val app: AppContainer) {
         if (kind == Kind.MEDIA && (id !in playbackPeers || !link.plan.playback)) return
         if (kind != Kind.MEDIA && kind != Kind.PERSONAL) return
         if (kind == Kind.PERSONAL && ProfileId(local) !in app.managedUsers.linked.value) return
-        if (presence[id]?.viewer != local || currentViewer() != local) return
+        if ((kind == Kind.PERSONAL && presence[id]?.viewer != local) || currentViewer() != local) return
         send(id, Packet(kind, link.plan.id, local, raw))
     }
 
