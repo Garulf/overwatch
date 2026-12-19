@@ -4,8 +4,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
@@ -18,14 +18,15 @@ import coil3.request.Options
 import com.garulf.overwatch.apps.AppArtKey
 import com.garulf.overwatch.apps.AppBanners
 import com.garulf.overwatch.apps.ArtKind
+import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.games.GridKind
 import com.garulf.overwatch.games.ui.LocalArtwork
+import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.theme.OverwatchTheme
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
-import com.garulf.overwatch.apps.LaunchableApp
-import com.garulf.overwatch.ui.theme.OverwatchTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,22 +40,44 @@ class AppTileTest {
 
     private val requests = CopyOnWriteArrayList<Any>()
 
-    private fun <T : Any> recording() = object : Fetcher.Factory<T> {
+    private fun <T : Any> recording(installed: Boolean = true) = object : Fetcher.Factory<T> {
         override fun create(data: T, options: Options, imageLoader: ImageLoader) = Fetcher {
             requests.add(data)
+            if (!installed && data is AppArtKey && data.kind == ArtKind.BANNER) throw NoSuchElementException()
             ImageFetchResult(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).asImage(), false, DataSource.MEMORY)
         }
     }
 
+    private fun loader(installed: Boolean = true) = ImageLoader.Builder(ApplicationProvider.getApplicationContext())
+        .coroutineContext(Dispatchers.Unconfined)
+        .components {
+            add(recording<AppArtKey>(installed), AppArtKey::class)
+            add(recording<Uri>(), Uri::class)
+        }
+        .build()
+
+    @Test
+    fun disablingAutomaticArtRestoresTheLabelWhenAndroidHasNoBanner() {
+        val loader = loader(installed = false)
+        val app = LaunchableApp("pkg.alpha", "alpha.Main", "Alpha", isLeanback = true)
+        val automatic = "https://cdn2.steamgriddb.com/automatic.png"
+        val source = mutableStateOf<AppBanners?>(AppBanners({ null }) { automatic })
+        compose.setContent {
+            CompositionLocalProvider(LocalAppBanners provides source.value) {
+                OverwatchTheme { AppTile(app, loader, onClick = {}) }
+            }
+        }
+        compose.waitUntil(5_000) {
+            requests.any { it.toString() == automatic } && compose.onAllNodesWithText(app.label).fetchSemanticsNodes().isEmpty()
+        }
+        source.value = null
+        compose.waitUntil(5_000) { requests.contains(app.artKey(ArtKind.ICON)) }
+        compose.onNodeWithText(app.label).assertExists()
+    }
+
     @Test
     fun installedBannerDisplaysDuringLookupAndManualChoiceCancelsRefresh() {
-        val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext())
-            .coroutineContext(Dispatchers.Unconfined)
-            .components {
-                add(recording<AppArtKey>(), AppArtKey::class)
-                add(recording<Uri>(), Uri::class)
-            }
-            .build()
+        val loader = loader()
         val app = LaunchableApp("pkg.alpha", "alpha.Main", "Alpha", isLeanback = true)
         val pending = CompletableDeferred<String>()
         val started = CompletableDeferred<Unit>()
@@ -71,7 +94,7 @@ class AppTileTest {
         val custom = mutableStateOf(false)
         compose.setContent {
             val choices = if (custom.value) mapOf(app.itemKey to mapOf(GridKind.HEADER to manual)) else emptyMap()
-            CompositionLocalProvider(LocalAppBanners provides banners, LocalArtwork provides choices) {
+            CompositionLocalProvider(LocalAppBanners provides banners, LocalArtwork provides choices, LocalLowEffects provides true) {
                 OverwatchTheme { AppTile(app, loader, onClick = {}) }
             }
         }
