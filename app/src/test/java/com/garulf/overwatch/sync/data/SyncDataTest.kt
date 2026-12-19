@@ -47,6 +47,8 @@ import com.garulf.overwatch.sync.Plan
 import com.garulf.overwatch.update.UpdateChannel
 import com.garulf.overwatch.update.UpdateInterval
 import com.garulf.overwatch.update.UpdateStore
+import com.garulf.overwatch.watchlater.SavedTitle
+import com.garulf.overwatch.watchlater.WatchLaterStore
 import com.garulf.overwatch.youtube.oauth.AccessGrant
 import com.garulf.overwatch.youtube.oauth.DeviceCode
 import com.garulf.overwatch.youtube.oauth.DevicePoll
@@ -87,6 +89,7 @@ class SyncDataTest {
         val secrets = secretStore(dataStore(folder.root, "$name-secrets"))
         val apps = FakeAppPrefStore()
         val defaults = FakePlayDefaultStore()
+        val watchLater = WatchLaterStore(dataStore(folder.root, "$name-library"))
         val updates = UpdateStore(dataStore(folder.root, "$name-updates"))
         var remotes = RemoteBindings()
         var journal: String? = null
@@ -102,7 +105,7 @@ class SyncDataTest {
         }
 
         fun newSync(google: GoogleAuthApi? = FakeGoogle) = SyncData(
-            settings, secrets, apps, defaults, { journal }, { journal = it }, FakePlex, google,
+            settings, secrets, apps, defaults, watchLater, { journal }, { journal = it }, FakePlex, google,
             remotes = this, updates = updates, held = held,
         )
 
@@ -130,6 +133,68 @@ class SyncDataTest {
     private suspend fun pair(a: Tv, b: Tv) {
         assertTrue(b.receive(a, a.send(b), SyncPreference.REMOTE).isEmpty())
         assertTrue(a.receive(b, b.send(a)).isEmpty())
+    }
+
+    @Test
+    fun linkedPeopleMergeIndividualSavesAndDoNotResurrectRemovals() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "A") }
+        val movie = "movie/${"a".repeat(64)}/23"
+        val video = "youtube/aBCdEf01234"
+        val linked = mapOf(other.value to baby.value)
+        suspend fun fromA() = a.sync.export(b.name, setOf(baby.value), shareSettings = false)
+        suspend fun receiveAtB(payload: String) = b.sync.receive(a.name, payload, linked, shareSettings = false)
+        a.watchLater.set(OWNER_SEED.id, "youtube/98765432100", "Private", 1)
+        a.watchLater.set(baby, movie, "Movie", 2)
+        b.watchLater.set(other, video, "Video", 3)
+        val original = fromA()
+        assertFalse(original.contains("Private"))
+        receiveAtB(original)
+        val both = mapOf(movie to SavedTitle("Movie", 2), video to SavedTitle("Video", 3))
+        assertEquals(both, b.watchLater.observe(other).first())
+        assertTrue(b.watchLater.observe(OWNER_SEED.id).first().isEmpty())
+        b.watchLater.set(other, movie, null)
+        a.sync.receive(b.name, b.sync.export(a.name, linked.keys, false), mapOf(baby.value to other.value), false)
+        assertEquals(both - movie, a.watchLater.observe(baby).first())
+        b.sync = b.newSync()
+        receiveAtB(original)
+        assertEquals(both - movie, b.watchLater.observe(other).first())
+        a.watchLater.set(baby, movie, "Added back", 4)
+        receiveAtB(fromA())
+        assertEquals("Added back", b.watchLater.observe(other).first().getValue(movie).title)
+    }
+
+    @Test
+    fun separateAndroidUsersKeepWatchLaterInTheHeldCopy() = test { a, b ->
+        val key = "youtube/1234567890_"
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
+        a.watchLater.set(OWNER_SEED.id, key, "Saved", 1)
+        suspend fun sendPersonal() = a.sync.export(MAIN_USER, setOf(owner), false, personalOnly = true)
+        b.sync.holdPersonal(baby.value, sendPersonal())
+        val held = b.sync.export(a.name, setOf(baby.value), false, managedIds = setOf(baby.value))
+        assertTrue(held.contains(WATCH_LATER + key))
+        assertTrue(b.watchLater.observe(baby).first().isEmpty())
+        a.watchLater.set(OWNER_SEED.id, key, null)
+        b.sync.holdPersonal(baby.value, sendPersonal())
+        assertNull(b.held.fields(baby.value).getValue(WATCH_LATER + key).field.value)
+    }
+
+    @Test
+    fun invalidWatchLaterFieldsCannotOverwriteOrIntroduceSavedTitles() = test { a, b ->
+        val key = "youtube/1234567890_"
+        val valid = Json.encodeToString(SavedTitle("Saved", 1))
+        assertTrue(validDynamic(WATCH_LATER + key, null, null))
+        assertFalse(validDynamic(WATCH_LATER + "youtube/../../bad", valid, null))
+        assertFalse(validDynamic(WATCH_LATER + "episode/${"b".repeat(64)}/1", valid, null))
+        assertFalse(validDynamic(WATCH_LATER + "movie/server/23", valid, null))
+        assertFalse(validDynamic(WATCH_LATER + key, valid.replace("Saved", "https://private"), null))
+        assertFalse(validDynamic(WATCH_LATER + key, valid.replace("Saved", "a".repeat(241)), null))
+        assertFalse(validDynamic(WATCH_LATER + key, valid.replace("1", "-1"), null))
+        b.watchLater.set(OWNER_SEED.id, key, "Original", 1)
+        val fake = Field(valid.dropLast(1) + ""","url":"https://private"}""", Version.first(Journal().origin))
+        val packet = SyncPacket(SCHEMA, mapOf(owner to mapOf(WATCH_LATER + key to fake)), emptySet(), false)
+        b.receive(a, Json.encodeToString(packet), SyncPreference.REMOTE)
+        assertEquals(mapOf(key to SavedTitle("Original", 1)), b.watchLater.observe(OWNER_SEED.id).first())
     }
 
     @Test

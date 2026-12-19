@@ -18,6 +18,7 @@ import com.garulf.overwatch.sync.HeldPeople
 import com.garulf.overwatch.sync.MAIN_USER
 import com.garulf.overwatch.sync.ProtectedFile
 import com.garulf.overwatch.update.UpdateStore
+import com.garulf.overwatch.watchlater.WatchLaterStore
 import com.garulf.overwatch.youtube.api.YouTubeDataApi
 import com.garulf.overwatch.youtube.oauth.GoogleAuthApi
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
@@ -47,6 +48,7 @@ internal class SyncData(
     private val secrets: SecretStore,
     private val appPrefs: AppPrefStore,
     private val defaults: PlayDefaultStore,
+    private val watchLater: WatchLaterStore,
     private val read: () -> String?,
     private val write: (String) -> Unit,
     private val plex: PlexTvApi? = null,
@@ -62,13 +64,14 @@ internal class SyncData(
         appPrefs: AppPrefStore,
         defaults: PlayDefaultStore,
         file: ProtectedFile,
+        watchLater: WatchLaterStore,
         plex: PlexTvApi? = null,
         google: GoogleAuthApi? = null,
         youtube: YouTubeDataApi? = null,
         remotes: RemoteBindingStore? = null,
         updates: UpdateStore? = null,
         held: HeldPeople? = null,
-    ) : this(settings, secrets, appPrefs, defaults, file::read, file::write, plex, google, youtube, remotes, updates, held)
+    ) : this(settings, secrets, appPrefs, defaults, watchLater, file::read, file::write, plex, google, youtube, remotes, updates, held)
 
     private val serial = Mutex()
 
@@ -116,8 +119,7 @@ internal class SyncData(
         journal: Journal,
     ): Map<String, Field> = remote.filter { (key, incoming) ->
         if (!isPersonalKey(key)) return@filter false
-        val dynamic = key.startsWith(APP) || key.startsWith(DEFAULT)
-        if (dynamic && !validDynamic(key, incoming.value, machine)) return@filter false
+        if (isDynamicKey(key) && !validDynamic(key, incoming.value, machine)) return@filter false
         verifyField(key, incoming.value)
         !(isGrant(key) && (incoming.value == null || grantId(key, incoming.value) in journal.retired))
     }
@@ -161,12 +163,14 @@ internal class SyncData(
             secrets.applySync(current, clean)
             retiredIds.forEach { settings.setYouTubeAccountChannels(ProfileId(it), emptyList()) }
         }
+        val stored = settings.settingsForSync()
         return Projection(
-            settings.settingsForSync(),
+            stored,
             clean,
             appPrefs.all(),
             defaults.all(),
             remotes?.snapshot(),
+            watchLater.snapshot(stored.profiles.map { it.id }),
             updates?.prefs?.first(),
         )
     }
@@ -237,8 +241,7 @@ internal class SyncData(
             for ((key, incoming) in remote) {
                 val dynamic = id != SHARED && id !in managedIds && validDynamic(key, incoming.value, machine)
                 if (key !in values && !dynamic) continue
-                if (key.startsWith(DEFAULT) && !dynamic) continue
-                if (key.startsWith(APP) && !dynamic) continue
+                if (isDynamicKey(key) && !dynamic) continue
                 if (!understood(key, incoming.value)) continue
                 verifyField(key, incoming.value)
                 if (isGrant(key) && incoming.value == null) continue
@@ -307,6 +310,9 @@ internal class SyncData(
         val updatesAfter = patch.updates
         if (updatesBefore != null && updatesAfter != null && updatesBefore != updatesAfter) {
             updates?.applySync(updatesBefore, updatesAfter)
+        }
+        for ((id, changes) in patch.watchLater) {
+            watchLater.applySync(ProfileId(id), before.watchLater[id].orEmpty(), changes)
         }
         for ((id, prefs) in patch.apps) {
             val expected = before.apps.filter { it.profileId == id }

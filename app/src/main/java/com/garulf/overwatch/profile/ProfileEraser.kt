@@ -25,6 +25,7 @@ class RoomProfileEraser(
     private val session: ProfileSession,
     private val pruneYouTube: suspend () -> Unit,
     private val revokeYouTube: (String) -> Unit,
+    private val forgetWatchLater: suspend (ProfileId) -> Unit,
     private val forgetArtwork: suspend (ProfileId) -> Unit,
     private val forgetGameLists: suspend (ProfileId) -> Unit,
     private val forgetRemoteButtons: (ProfileId) -> Unit,
@@ -40,6 +41,7 @@ class RoomProfileEraser(
             steam.clearProfile(id.value)
         }
         settings.forgetProfile(id)
+        forgetWatchLater(id)
         forgetArtwork(id)
         forgetGameLists(id)
         forgetRemoteButtons(id)

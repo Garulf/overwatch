@@ -96,6 +96,7 @@ import com.garulf.overwatch.youtube.YouTubeThumbFetcher
 import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.RecentStore
+import com.garulf.overwatch.watchlater.WatchLaterStore
 import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.notify.NotificationAccess
 import com.garulf.overwatch.notify.hostNoticeId
@@ -396,7 +397,7 @@ class AppContainer(val context: Context) {
     internal val syncData: SyncData by lazy {
         SyncData(
             settingsStore, secretStore, database.appPrefDao(), playDefaults,
-            ProtectedFile(context, "sync-revisions"), plexTv, googleAuth, youtubeData, remoteControls,
+            ProtectedFile(context, "sync-revisions"), watchLaterStore, plexTv, googleAuth, youtubeData, remoteControls,
             updates = updateStore, held = HeldPeople(ProtectedFile(context, "held")),
         )
     }
@@ -848,6 +849,7 @@ class AppContainer(val context: Context) {
             settings = settingsStore,
             secrets = secretStore,
             session = profileSession,
+            forgetWatchLater = watchLaterStore::forget,
             forgetArtwork = artworkStore::forget,
             forgetGameLists = {
                 gameLists.forget(it)
@@ -928,6 +930,7 @@ class AppContainer(val context: Context) {
 
     private val artMatches by lazy { RoomArtMatches(database.hostAppSteamMatchDao(), steamStoreSearch, System::currentTimeMillis) }
 
+    internal val watchLaterStore by lazy { WatchLaterStore(context.libraryPreferences) }
     internal val artworkStore by lazy { ArtworkStore(context.libraryPreferences) }
     internal val recentStore by lazy { RecentStore(context.libraryPreferences) }
     internal val gameLists by lazy { GameListsStore(context.libraryPreferences) }
