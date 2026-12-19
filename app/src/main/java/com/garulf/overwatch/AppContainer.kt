@@ -391,6 +391,7 @@ class AppContainer(val context: Context) {
         SyncData(
             settingsStore, secretStore, database.appPrefDao(), playDefaults,
             ProtectedFile(context, "sync-revisions"), plexTv, googleAuth, youtubeData, remoteControls,
+            updates = updateStore,
         )
     }
 

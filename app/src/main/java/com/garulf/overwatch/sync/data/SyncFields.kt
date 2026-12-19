@@ -9,6 +9,7 @@ import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.AvatarArt
 import com.garulf.overwatch.profile.MAX_NAME_LENGTH
 import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.PickerRule
 import com.garulf.overwatch.profile.PlexUserLink
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
@@ -19,12 +20,19 @@ import com.garulf.overwatch.remote.RemoteBindings
 import com.garulf.overwatch.remote.validateBindings
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.LauncherSettings
+import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.SyncSecrets
 import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.settings.decodeLockedAreas
+import com.garulf.overwatch.settings.encodeLockedAreas
 import com.garulf.overwatch.settings.ui.gamingPcAddressError
 import com.garulf.overwatch.shelf.AppOrder
+import com.garulf.overwatch.status.StatusSettings
 import com.garulf.overwatch.steam.parseSteamApiKey
 import com.garulf.overwatch.steam.parseSteamId
+import com.garulf.overwatch.stream.StreamingSettings
+import com.garulf.overwatch.update.UpdateInterval
+import com.garulf.overwatch.update.UpdatePrefs
 import com.garulf.overwatch.youtube.sanitizeChannels
 import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
@@ -49,6 +57,24 @@ internal const val ORDER = "order"
 internal const val REMOTE_BUTTONS = "remoteButtons"
 internal const val ALLOW_REMOTE_OVERRIDES = "allowRemoteOverrides"
 internal const val REMOTE_OVERRIDES = "remoteOverrides"
+internal const val STATUS_BAR = "statusBar"
+internal const val PICKER_RULE = "pickerRule"
+internal const val BUILT_IN_PLEX_PLAYER = "builtInPlexPlayer"
+internal const val RECENT_PORTRAITS = "recentPortraits"
+internal const val STREAMING = "streaming"
+internal const val LOCKED_AREAS = "lockedAreas"
+internal const val CAN_CHANGE_SETTINGS = "canChangeSettings"
+internal const val UPDATE_AUTO_INSTALL = "autoInstall"
+internal const val UPDATE_INTERVAL = "updateInterval"
+
+internal val SYNCED_SETTINGS: Set<String> = setOf(
+    "location", "unit", "appsOrder", "plexServer", "steamIds", "gameHost", "youtubeChannels", "profiles", "pickerRule",
+    "uiSounds", "navigationSounds", "youtubeAccountChannels", "showToasts", "noticeFamilies", "statusBar",
+    "builtInPlexPlayer", "recentPortraits", "locks", "streaming",
+)
+internal val PER_TV_SETTINGS: Set<String> = setOf("display", "lowEffects")
+internal val SYNCED_UPDATE_PREFS: Set<String> = setOf("autoInstall", "interval")
+internal val PER_TV_UPDATE_PREFS: Set<String> = setOf("channel")
 
 private val packageId = Regex("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)*")
 
@@ -71,6 +97,7 @@ internal class Projection(
     val apps: List<AppPref>,
     val defaults: List<PlayDefaultEntity>,
     val remotes: RemoteBindings?,
+    val updates: UpdatePrefs? = null,
 ) {
     fun groups(
         ids: Set<String>,
@@ -89,6 +116,7 @@ internal class Projection(
                     put(ACCENT, person.accent.name)
                     put(AVATAR, person.avatar.name)
                     put(PIN, person.pinHash)
+                    if (!person.id.isOwner) put(CAN_CHANGE_SETTINGS, (person.id in settings.locks.allowed).toString())
                     if (!person.id.isOwner && remotes != null) {
                         put(REMOTE_OVERRIDES, encodeBindings(remotes.overrides[id].orEmpty()))
                     }
@@ -127,6 +155,16 @@ internal class Projection(
                 put(ALLOW_REMOTE_OVERRIDES, remotes.allowOverrides.toString())
             }
             NoticeFamily.entries.forEach { put(NOTICE + it.name, (it in settings.noticeFamilies).toString()) }
+            put(STATUS_BAR, Json.encodeToString(StatusSettings.serializer(), settings.statusBar))
+            put(PICKER_RULE, settings.pickerRule.name)
+            put(BUILT_IN_PLEX_PLAYER, settings.builtInPlexPlayer.toString())
+            put(RECENT_PORTRAITS, settings.recentPortraits.toString())
+            put(STREAMING, Json.encodeToString(StreamingSettings.serializer(), settings.streaming))
+            put(LOCKED_AREAS, encodeLockedAreas(settings.locks.locked))
+            if (updates != null) {
+                put(UPDATE_AUTO_INSTALL, updates.autoInstall.toString())
+                put(UPDATE_INTERVAL, updates.interval.minutes.toString())
+            }
         }
     }
 
@@ -190,7 +228,15 @@ internal fun verifyField(key: String, value: String?) {
         key == UNIT -> TemperatureUnit.valueOf(requireNotNull(value))
         key == APPS_ORDER -> AppOrder.valueOf(requireNotNull(value))
         key == SOUNDS || key == NAVIGATION || key == TOASTS || key == ALLOW_REMOTE_OVERRIDES ||
-            key.startsWith(NOTICE) -> requireNotNull(value).toBooleanStrict()
+            key == BUILT_IN_PLEX_PLAYER || key == RECENT_PORTRAITS || key == CAN_CHANGE_SETTINGS ||
+            key == UPDATE_AUTO_INSTALL || key.startsWith(NOTICE) -> requireNotNull(value).toBooleanStrict()
+        key == PICKER_RULE -> PickerRule.valueOf(requireNotNull(value))
+        key == LOCKED_AREAS -> verifyLockedAreas(requireNotNull(value))
+        key == UPDATE_INTERVAL -> require(UpdateInterval.entries.any { it.minutes.toString() == requireNotNull(value) })
+        key == STATUS_BAR -> Json.decodeFromString(StatusSettings.serializer(), requireNotNull(value)).let {
+            require(it == it.normalized())
+        }
+        key == STREAMING -> Json.decodeFromString(StreamingSettings.serializer(), requireNotNull(value))
         key == ORDER -> require(Json.decodeFromString<List<String>>(requireNotNull(value)).all {
             it.length <= 255 && packageId.matches(it)
         })
@@ -221,6 +267,11 @@ internal fun verifyField(key: String, value: String?) {
 }
 
 private fun verifyChannels(ids: List<String>) = require(sanitizeChannels(ids) == ids)
+
+private fun verifyLockedAreas(value: String) = require(
+    encodeLockedAreas(decodeLockedAreas(value)) == value &&
+        value.split(',').all { name -> name.isEmpty() || SettingsArea.entries.any { it.name == name } },
+)
 
 internal fun previewProfile(id: String, fields: Map<String, Field>): Profile {
     for (key in listOf(NAME, AVATAR, ACCENT, PIN)) verifyField(key, fields.getValue(key).value)

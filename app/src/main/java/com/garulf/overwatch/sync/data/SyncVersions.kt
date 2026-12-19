@@ -1,5 +1,11 @@
 package com.garulf.overwatch.sync.data
 
+import com.garulf.overwatch.profile.PickerRule
+import com.garulf.overwatch.settings.DEFAULT_LOCKED_AREAS
+import com.garulf.overwatch.settings.encodeLockedAreas
+import com.garulf.overwatch.status.StatusSettings
+import com.garulf.overwatch.stream.StreamingSettings
+import com.garulf.overwatch.update.UpdateInterval
 import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -130,8 +136,8 @@ internal fun resolve(
         key == PIN && remote.value == null && remote.version == Version.first(remote.version.writer) -> local
         preference == SyncPreference.LOCAL -> local
         preference == SyncPreference.REMOTE -> remote
-        local.untouchedRemoteSetting(key) -> remote
-        remote.untouchedRemoteSetting(key) -> local
+        local.untouchedDefault(key) -> remote
+        remote.untouchedDefault(key) -> local
         protected -> return null
         key.startsWith(APP) && local.value == HIDDEN -> local
         key.startsWith(APP) && remote.value == HIDDEN -> remote
@@ -142,11 +148,23 @@ internal fun resolve(
     return Field(chosen.value, if (resolved) joined.next(origin) else joined)
 }
 
-// Already paired TVs first see these fields after upgrading. An untouched TV must not erase existing bindings.
-private fun Field.untouchedRemoteSetting(key: String): Boolean = when (key) {
+// Already paired TVs first see these fields after upgrading. An untouched TV must not erase a configured value.
+private fun Field.untouchedDefault(key: String): Boolean = when (key) {
     REMOTE_BUTTONS, REMOTE_OVERRIDES -> value == null
-    ALLOW_REMOTE_OVERRIDES -> value == "false"
-    else -> false
+    else -> key in addedDefaults && value == addedDefaults[key]
 } && version == Version.first(version.writer)
+
+private val addedDefaults: Map<String, String> = mapOf(
+    ALLOW_REMOTE_OVERRIDES to "false",
+    STATUS_BAR to Json.encodeToString(StatusSettings.serializer(), StatusSettings()),
+    PICKER_RULE to PickerRule.AFTER_30_MIN.name,
+    BUILT_IN_PLEX_PLAYER to "false",
+    RECENT_PORTRAITS to "false",
+    CAN_CHANGE_SETTINGS to "false",
+    STREAMING to Json.encodeToString(StreamingSettings.serializer(), StreamingSettings()),
+    LOCKED_AREAS to encodeLockedAreas(DEFAULT_LOCKED_AREAS),
+    UPDATE_AUTO_INSTALL to "true",
+    UPDATE_INTERVAL to UpdateInterval.MINUTES_15.minutes.toString(),
+)
 
 private val precedence = compareBy<Field>({ it.version.seen.getValue(it.version.writer) }, { it.version.writer })

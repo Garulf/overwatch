@@ -20,6 +20,7 @@ import com.garulf.overwatch.plex.PlexServerConfig
 import com.garulf.overwatch.plex.PlexTvApi
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.PickerRule
 import com.garulf.overwatch.profile.PlexUserLink
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.remote.Binding
@@ -31,8 +32,13 @@ import com.garulf.overwatch.remote.RemoteKey
 import com.garulf.overwatch.remote.RemoteModel
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.PlexSecrets
+import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.SettingsKeys
 import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.stream.StreamClient
+import com.garulf.overwatch.update.UpdateChannel
+import com.garulf.overwatch.update.UpdateInterval
+import com.garulf.overwatch.update.UpdateStore
 import com.garulf.overwatch.youtube.oauth.AccessGrant
 import com.garulf.overwatch.youtube.oauth.DeviceCode
 import com.garulf.overwatch.youtube.oauth.DevicePoll
@@ -70,6 +76,7 @@ class SyncDataTest {
         val secrets = secretStore(dataStore(folder.root, "$name-secrets"))
         val apps = FakeAppPrefStore()
         val defaults = FakePlayDefaultStore()
+        val updates = UpdateStore(dataStore(folder.root, "$name-updates"))
         var remotes = RemoteBindings()
         var journal: String? = null
         var sync = newSync()
@@ -83,7 +90,7 @@ class SyncDataTest {
 
         fun newSync() = SyncData(
             settings, secrets, apps, defaults, { journal }, { journal = it }, FakePlex, FakeGoogle,
-            remotes = this,
+            remotes = this, updates = updates,
         )
 
         suspend fun send(peer: Tv) = sync.export(peer.name, setOf(owner), true)
@@ -193,11 +200,70 @@ class SyncDataTest {
         assertEquals(TemperatureUnit.CELSIUS, current.unit)
         assertFalse(current.navigationSounds)
         assertFalse(current.lowEffects)
-        assertFalse(current.builtInPlexPlayer)
+        assertTrue(current.builtInPlexPlayer)
         assertTrue(a.settings.settings.first().builtInPlexPlayer)
         assertEquals(100, current.display.uiScale)
         assertEquals(listOf(owner, other.value), current.profiles.map { it.id.value })
         assertEquals("Local", current.profiles.last().name)
+    }
+
+    @Test
+    fun houseSettingsRoundTripAndPerTvSettingsStay() = test { a, b ->
+        a.settings.updateStatusBar { it.copy(enabled = true, opacity = 50) }
+        a.settings.setPickerRule(PickerRule.EVERY_WAKE)
+        a.settings.setBuiltInPlexPlayer(true)
+        a.settings.setRecentPortraits(true)
+        a.settings.updateStreaming { it.copy(client = StreamClient.OVERWATCH) }
+        a.settings.setAreaLocked(SettingsArea.APPEARANCE, true)
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "A") }
+        a.settings.setCanChangeSettings(baby, true)
+        a.updates.setAutoInstall(false)
+        a.updates.setInterval(UpdateInterval.HOURS_3)
+        a.updates.setChannel(UpdateChannel.BETA)
+        a.settings.setLowEffects(true)
+        a.settings.setScreenSize(90)
+        val links = mapOf(owner to owner, other.value to baby.value)
+        b.sync.receive(a.name, a.sync.export(b.name, setOf(owner, baby.value), true), links, true, SyncPreference.REMOTE)
+        val got = b.settings.settings.first()
+        assertEquals(a.settings.settings.first().statusBar, got.statusBar)
+        assertEquals(PickerRule.EVERY_WAKE, got.pickerRule)
+        assertTrue(got.builtInPlexPlayer && got.recentPortraits)
+        assertEquals(StreamClient.OVERWATCH, got.streaming.client)
+        assertTrue(SettingsArea.APPEARANCE in got.locks.locked)
+        assertEquals(setOf(other), got.locks.allowed)
+        val prefs = b.updates.prefs.first()
+        assertFalse(prefs.autoInstall)
+        assertEquals(UpdateInterval.HOURS_3, prefs.interval)
+        assertEquals(UpdateChannel.STABLE, prefs.channel)
+        assertFalse(got.lowEffects)
+        assertEquals(100, got.display.screenSize)
+    }
+
+    @Test
+    fun upgradedPeerKeepsAConfiguredValueOverAnUntouchedDefault() = test { a, b ->
+        pair(a, b)
+        a.settings.setBuiltInPlexPlayer(true)
+        a.receive(b, b.send(a))
+        b.receive(a, a.send(b))
+        assertTrue(b.settings.settings.first().builtInPlexPlayer)
+        assertTrue(a.settings.settings.first().builtInPlexPlayer)
+    }
+
+    @Test
+    fun untouchedNewSettingLosesToAConfiguredOneFromAnUpgradedPeer() = test { a, b ->
+        a.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000001"))
+        b.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000002"))
+        a.settings.setBuiltInPlexPlayer(true)
+        a.updates.setInterval(UpdateInterval.HOURS_3)
+        val configured = a.send(b)
+        val untouched = b.send(a)
+        a.receive(b, untouched)
+        b.receive(a, configured)
+        assertTrue(a.settings.settings.first().builtInPlexPlayer)
+        assertTrue(b.settings.settings.first().builtInPlexPlayer)
+        assertEquals(UpdateInterval.HOURS_3, a.updates.prefs.first().interval)
+        assertEquals(UpdateInterval.HOURS_3, b.updates.prefs.first().interval)
     }
 
     @Test

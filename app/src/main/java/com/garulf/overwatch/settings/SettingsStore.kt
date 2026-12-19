@@ -116,6 +116,9 @@ class SettingsStore(
         prefs[SettingsKeys.PLEX_SERVER_JSON]?.let { requireNotNull(decodePlexServer(it)) }
         prefs[SettingsKeys.GAME_HOST_JSON]?.let { requireNotNull(decodeGameHost(it)) }
         prefs[SettingsKeys.LOCATION_JSON]?.let { requireNotNull(decodeLocation(it)) }
+        prefs[SettingsKeys.STATUS_BAR]?.let { Json.decodeFromString(StatusSettings.serializer(), it) }
+        prefs[SettingsKeys.PICKER_RULE]?.let { requireNotNull(decodePickerRule(it)) }
+        prefs[SettingsKeys.STREAMING_JSON]?.let { requireNotNull(decodeStreaming(it)) }
         return readSettings(prefs)
     }
 
@@ -372,6 +375,13 @@ class SettingsStore(
             prefs.writeYouTubeChannels(updated.youtubeChannels)
             prefs.writeChannelLists(SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON, updated.youtubeAccountChannels)
             prefs[SettingsKeys.PROFILES_JSON] = Json.encodeToString(profilesSerializer, updated.profiles.map { it.toStored() })
+            prefs[SettingsKeys.STATUS_BAR] = Json.encodeToString(StatusSettings.serializer(), updated.statusBar)
+            prefs[SettingsKeys.PICKER_RULE] = updated.pickerRule.name
+            prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = updated.builtInPlexPlayer
+            prefs[SettingsKeys.RECENT_PORTRAITS] = updated.recentPortraits
+            prefs[SettingsKeys.STREAMING_JSON] = Json.encodeToString(StreamingSettings.serializer(), updated.streaming)
+            prefs[SettingsKeys.LOCKED_AREAS] = encodeLockedAreas(updated.locks.locked)
+            prefs.writeAllowedPeople(updated.locks.allowed)
         }
     }
 

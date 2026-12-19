@@ -13,10 +13,12 @@ import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SettingsStore
 import com.garulf.overwatch.settings.SyncSecrets
 import com.garulf.overwatch.sync.ProtectedFile
+import com.garulf.overwatch.update.UpdateStore
 import com.garulf.overwatch.youtube.api.YouTubeDataApi
 import com.garulf.overwatch.youtube.oauth.GoogleAuthApi
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -47,6 +49,7 @@ internal class SyncData(
     private val google: GoogleAuthApi? = null,
     private val youtube: YouTubeDataApi? = null,
     private val remotes: RemoteBindingStore? = null,
+    private val updates: UpdateStore? = null,
 ) {
     constructor(
         settings: SettingsStore,
@@ -58,7 +61,8 @@ internal class SyncData(
         google: GoogleAuthApi? = null,
         youtube: YouTubeDataApi? = null,
         remotes: RemoteBindingStore? = null,
-    ) : this(settings, secrets, appPrefs, defaults, file::read, file::write, plex, google, youtube, remotes)
+        updates: UpdateStore? = null,
+    ) : this(settings, secrets, appPrefs, defaults, file::read, file::write, plex, google, youtube, remotes, updates)
 
     private val serial = Mutex()
 
@@ -115,6 +119,7 @@ internal class SyncData(
             appPrefs.all(),
             defaults.all(),
             remotes?.snapshot(),
+            updates?.prefs?.first(),
         )
     }
 
@@ -224,6 +229,11 @@ internal class SyncData(
         settings.applySync(if (disconnectPlex) before.settings.copy(plexServer = null) else before.settings, updated)
         if (before.remotes != null && before.remotes != patch.remotes) {
             remotes?.applySync(before.remotes, patch.remotes)
+        }
+        val updatesBefore = before.updates
+        val updatesAfter = patch.updates
+        if (updatesBefore != null && updatesAfter != null && updatesBefore != updatesAfter) {
+            updates?.applySync(updatesBefore, updatesAfter)
         }
         for ((id, prefs) in patch.apps) {
             val expected = before.apps.filter { it.profileId == id }
