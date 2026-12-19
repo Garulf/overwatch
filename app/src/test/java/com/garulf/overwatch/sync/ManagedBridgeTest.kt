@@ -35,6 +35,12 @@ class ManagedBridgeTest {
         assertNull(bridge.current())
     }
 
+    @Test fun aReplanKeepsBookmarksAndOnlyANewPairingForgetsThem() {
+        assertFalse(pairingChanged(null, "pair/plan"))
+        assertFalse(pairingChanged("pair/plan", "pair/replanned"))
+        assertTrue(pairingChanged("pair/plan", "repaired/plan"))
+    }
+
     @Test fun changedRouteRejectsQueuedAndLateFramesEvenForTheSamePeer() {
         val bridge = ManagedBridge { 0L }
         bridge.poll("a", true)

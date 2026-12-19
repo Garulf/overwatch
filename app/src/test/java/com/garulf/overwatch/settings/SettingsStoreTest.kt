@@ -313,11 +313,18 @@ class SettingsStoreTest {
                 "ui_sounds", "navigation_sounds",
                 "youtube_account_channels_json",
                 "status_bar", "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size",
-                "recent_portraits", "locked_areas", "allowed_people_json", "streaming_json",
+                "recent_portraits", "locked_areas", "allowed_people_json", "streaming_json", "tv_sync_enabled",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertEquals(25, SettingsKeys.all.size)
+        assertEquals(26, SettingsKeys.all.size)
+    }
+
+    @Test
+    fun tvSyncSwitchDefaultsOnAndSurvivesReload() = runBlocking {
+        assertTrue(store().tvSyncEnabled.first())
+        store().setTvSyncEnabled(false)
+        assertEquals(false, store().tvSyncEnabled.first())
     }
 
     @Test

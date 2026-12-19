@@ -3,6 +3,7 @@ package com.garulf.overwatch.sync
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerPerson
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.sync.data.SCHEMA
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
@@ -20,7 +21,7 @@ class PeerProtocolTest {
         val other = household("there")
         assertTrue(plan.valid(local, other))
         assertTrue(plan.reversed().valid(other, local))
-        assertFalse(plan.valid(local, household("there", true)))
+        assertTrue(plan.valid(local, household("there", true)))
         assertFalse(Plan(links = mapOf("owner" to "there")).valid(local, other))
         assertFalse(Plan(links = mapOf("here" to "there", "owner" to "there")).valid(local, other))
         assertFalse(Plan(links = mapOf("here" to "missing")).valid(local, other))
@@ -34,8 +35,6 @@ class PeerProtocolTest {
         assertTrue(match.reversed().canApprove(there, here))
         assertFalse(match.canApprove(here.copy(accounts = listOf("Other sign-in")), there))
         assertFalse(match.canApprove(here, there.copy(people = there.people.map { it.copy(locked = true) })))
-        assertFalse(match.stillMatches(emptySet()))
-        assertTrue(match.stillMatches(setOf("here", "extra")))
         assertFalse(plan.canApprove(here, there))
     }
 
@@ -80,7 +79,24 @@ class PeerProtocolTest {
         val empty = Directory(listOf(owner), emptySet(), emptyList(), "")
         assertTrue(add.valid(empty, household("there")))
         assertFalse(add.valid(household("here"), household("there")))
-        assertFalse(add.valid(empty, household("there", true)))
+        assertTrue(add.valid(empty, household("there", true)))
+    }
+
+    @Test fun packetWithoutSchemaComesFromAnOutdatedPeer() {
+        assertTrue(Json.decodeFromString<Packet>("{\"kind\":\"PULSE\"}").outdated())
+        val current = Json.decodeFromString<Packet>(Json.encodeToString(Packet(Kind.PULSE, schema = SCHEMA)))
+        assertEquals(SCHEMA, current.schema)
+        assertFalse(current.outdated())
+        assertTrue(Packet(Kind.PULSE).outdated())
+        assertFalse(Packet(Kind.PULSE).stamped().outdated())
+    }
+
+    @Test fun olderPlansAndDirectoriesStillDecode() {
+        val old = Json.decodeFromString<Plan>("{\"id\":\"${plan.id}\",\"links\":{\"here\":\"there\"},\"addHere\":[]}")
+        assertTrue(old.addThere.isEmpty() && old.removeHere.isEmpty() && old.skipThere.isEmpty() && !old.automatic)
+        val encoded = Json.encodeToString(household("here"))
+        assertFalse(encoded.contains("tombstones"))
+        assertEquals(household("here"), Json.decodeFromString<Directory>(encoded))
     }
 
     @Test fun unknownRelinkedOrConflictedViewerCannotReceivePlayback() {

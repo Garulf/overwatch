@@ -6,6 +6,7 @@ import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerPerson
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
+import com.garulf.overwatch.sync.data.SCHEMA
 import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -20,6 +21,7 @@ internal data class Directory(
     val managed: Set<String>,
     val accounts: List<String>,
     val preferences: String,
+    val tombstones: Set<String> = emptySet(),
 ) {
     fun person(id: String?) = people.singleOrNull { it.id == id }
 
@@ -32,7 +34,8 @@ internal data class Directory(
     fun valid() = people.size in 1..MAX_PROFILES && person(OWNER_SEED.id.value) != null &&
         people.all { person(it.id) != null && it.id.length in 1..64 && it.name.length in 1..MAX_NAME_LENGTH } &&
         managed.all { person(it) != null && it != OWNER_SEED.id.value } &&
-        accounts.size <= 16 && accounts.all { it.length <= 160 } && preferences.length <= 1024
+        accounts.size <= 16 && accounts.all { it.length <= 160 } && preferences.length <= 1024 &&
+        tombstones.size <= 64 && tombstones.all { it.length in 1..64 }
 }
 
 @Serializable
@@ -46,12 +49,18 @@ internal data class Plan(
     val id: String = UUID.randomUUID().toString(),
     val links: Map<String, String>,
     val addHere: Set<String> = emptySet(),
+    val addThere: Set<String> = emptySet(),
+    val removeHere: Set<String> = emptySet(),
+    val removeThere: Set<String> = emptySet(),
+    val skipHere: Set<String> = emptySet(),
+    val skipThere: Set<String> = emptySet(),
     val preferHere: Boolean = true,
     val settings: Boolean = true,
     val playback: Boolean = true,
     val localReview: String = "",
     val remoteReview: String = "",
     val managed: Set<String> = emptySet(),
+    val automatic: Boolean = false,
 ) {
     fun reviewed(local: Directory, remote: Directory) = copy(
         localReview = fingerprint(local),
@@ -64,33 +73,70 @@ internal data class Plan(
 
     fun canApprove(local: Directory, remote: Directory) = valid(local, remote) && this == reviewed(local, remote)
 
-    fun stillMatches(managedIds: Set<String>) = managed == links.keys.intersect(managedIds)
-
     fun valid(local: Directory, remote: Directory): Boolean {
         if (!local.valid() || !remote.valid() || id.length != 36) return false
         if (links.size > MAX_PROFILES || links.values.toSet().size != links.size) return false
-        if (links.isEmpty() && !settings || !links.keys.containsAll(addHere)) return false
-        if (local.people.size + addHere.size > MAX_PROFILES) return false
+        if (links.isEmpty() && !settings || !links.keys.containsAll(addHere) || !links.values.containsAll(addThere)) return false
+        if (addHere.any { here -> links.getValue(here) in addThere }) return false
+        if (local.people.size + addHere.size > MAX_PROFILES || remote.people.size + addThere.size > MAX_PROFILES) return false
+        if (!droppable(removeHere + skipHere, local, links.keys) || !droppable(removeThere + skipThere, remote, links.values)) {
+            return false
+        }
         return links.all { (here, there) ->
-            val other = remote.person(there) ?: return@all false
-            val add = here in addHere
-            val validPerson = if (add) {
-                here.matches(Regex("p[0-9a-f]{8}")) && local.person(here) == null &&
-                    local.people.none { it.name.equals(other.name, ignoreCase = true) }
-            } else local.person(here) != null
-            validPerson && ProfileId(here).isOwner == ProfileId(there).isOwner &&
-                (here in local.managed) == (there in remote.managed)
+            val mine = local.person(here)
+            val theirs = remote.person(there)
+            val validHere = if (here in addHere) theirs != null && addable(here, local, theirs) else mine != null
+            val validThere = if (there in addThere) mine != null && addable(there, remote, mine) else theirs != null
+            validHere && validThere && ProfileId(here).isOwner == ProfileId(there).isOwner
         }
     }
 
+    private fun addable(id: String, side: Directory, person: PickerPerson) = id.matches(Regex("p[0-9a-f]{8}")) &&
+        side.person(id) == null && side.people.none { it.name.equals(person.name, ignoreCase = true) }
+
+    private fun droppable(ids: Set<String>, side: Directory, linked: Collection<String>) =
+        ids.all { side.person(it) != null && !ProfileId(it).isOwner && it !in linked }
+
     fun reversed() = copy(
         links = links.entries.associate { it.value to it.key },
+        addHere = addThere,
+        addThere = addHere,
+        removeHere = removeThere,
+        removeThere = removeHere,
+        skipHere = skipThere,
+        skipThere = skipHere,
         preferHere = !preferHere,
-        addHere = emptySet(),
         localReview = remoteReview,
         remoteReview = localReview,
         managed = managed.map { links.getValue(it) }.toSet(),
     )
+
+    fun sameAs(other: Plan) = copy(id = "", localReview = "", remoteReview = "") ==
+        other.copy(id = "", localReview = "", remoteReview = "")
+
+    fun complete(local: Directory, remote: Directory) = unlinked(local, remote).all { it.second != null }
+
+    fun leftOut(local: Directory, remote: Directory) = unlinked(local, remote).mapNotNull { (name, reason) ->
+        reason?.let { "$name isn't synced: $it" }
+    }
+
+    private fun unlinked(local: Directory, remote: Directory): List<Pair<String, String?>> =
+        reasons(local, links.keys, removeHere + skipHere, remote, addThere.size) +
+            reasons(remote, links.values.toSet(), removeThere + skipThere, local, addHere.size)
+
+    private fun reasons(
+        side: Directory,
+        linked: Set<String>,
+        dropped: Set<String>,
+        other: Directory,
+        adding: Int,
+    ): List<Pair<String, String?>> = side.people.filter { it.id !in linked && it.id !in dropped }.map { person ->
+        person.name to when {
+            other.people.size + adding >= MAX_PROFILES -> "$MAX_PROFILES people max"
+            other.people.any { it.name.equals(person.name, ignoreCase = true) } -> "someone on the other TV has that name"
+            else -> null
+        }
+    }
 }
 
 @Serializable
@@ -121,7 +167,16 @@ internal class Packet(
     val payload: String = "",
     val playback: Boolean = false,
     val setup: SetupScope? = null,
+    val schema: Int = 1,
 )
+
+internal fun Packet.outdated() = schema < SCHEMA
+
+internal fun Packet.stamped() = Packet(kind, link, viewer, payload, playback, setup, SCHEMA)
+
+private val syncedKinds = setOf(Kind.DATA, Kind.PULSE, Kind.MEDIA, Kind.PERSONAL)
+
+internal fun syncAllows(kind: Kind, enabled: Boolean) = enabled || kind !in syncedKinds
 
 internal data class Presence(val viewer: String?, val time: Long, val playback: Boolean)
 

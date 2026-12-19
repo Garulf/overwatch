@@ -1,0 +1,116 @@
+package com.garulf.overwatch.sync
+
+import com.garulf.overwatch.profile.MAX_PROFILES
+import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.PickerPerson
+import com.garulf.overwatch.sync.data.digest
+
+internal fun mintId(seed: String, taken: Set<String>): String =
+    generateSequence(0) { it + 1 }.map { "p" + digest("$seed/$it").take(8) }.first { it !in taken }
+
+internal fun proposes(ownId: String, peerId: String): Boolean = ownId < peerId
+
+internal fun autoPlan(local: Directory, remote: Directory, previous: Plan?): Plan {
+    val owner = OWNER_SEED.id.value
+    val links = linkedMapOf(owner to owner)
+    val addHere = linkedSetOf<String>()
+    val addThere = linkedSetOf<String>()
+    val removeHere = linkedSetOf<String>()
+    val removeThere = linkedSetOf<String>()
+    val skipHere = previous?.skipHere.orEmpty().filterTo(linkedSetOf<String>()) { local.person(it) != null }
+    val skipThere = previous?.skipThere.orEmpty().filterTo(linkedSetOf<String>()) { remote.person(it) != null }
+    val pendingAddsHere = previous?.addHere.orEmpty()
+    val pendingAddsThere = previous?.addThere.orEmpty()
+
+    for ((here, there) in previous?.links.orEmpty()) {
+        if (here == owner || there == owner) continue
+        val hereExists = local.person(here) != null
+        val thereExists = remote.person(there) != null
+        val pendingHere = !hereExists && here in pendingAddsHere
+        val pendingThere = !thereExists && there in pendingAddsThere
+        when {
+            here in local.tombstones && thereExists -> if (there in remote.managed) skipThere += there else removeThere += there
+            there in remote.tombstones && hereExists -> if (here in local.managed) skipHere += here else removeHere += here
+            (hereExists || thereExists) && (hereExists || pendingHere) && (thereExists || pendingThere) -> {
+                links[here] = there
+                if (pendingHere) addHere += here
+                if (pendingThere) addThere += there
+            }
+        }
+    }
+
+    fun freeHere(person: PickerPerson) = person.id !in links.keys && person.id !in removeHere && person.id !in skipHere
+    fun freeThere(person: PickerPerson) = person.id !in links.values && person.id !in removeThere && person.id !in skipThere
+
+    for (other in remote.people) {
+        if (!freeThere(other)) continue
+        val match = local.people.firstOrNull { freeHere(it) && it.name.equals(other.name, ignoreCase = true) } ?: continue
+        links[match.id] = other.id
+    }
+
+    val taken = (local.people.map { it.id } + remote.people.map { it.id } + links.keys + links.values).toMutableSet()
+    val namesHere = (local.people.map { it.name } + addHere.mapNotNull { remote.person(links[it])?.name }).toMutableList()
+    for (other in remote.people) {
+        if (!freeThere(other) || namesHere.any { it.equals(other.name, ignoreCase = true) }) continue
+        if (local.people.size + addHere.size >= MAX_PROFILES) break
+        val id = mintId(other.id, taken)
+        taken += id
+        addHere += id
+        namesHere += other.name
+        links[id] = other.id
+    }
+    val reverse = links.entries.associate { it.value to it.key }
+    val namesThere = (remote.people.map { it.name } + addThere.mapNotNull { local.person(reverse[it])?.name }).toMutableList()
+    for (person in local.people) {
+        if (!freeHere(person) || namesThere.any { it.equals(person.name, ignoreCase = true) }) continue
+        if (remote.people.size + addThere.size >= MAX_PROFILES) break
+        val id = mintId(person.id, taken)
+        taken += id
+        addThere += id
+        namesThere += person.name
+        links[person.id] = id
+    }
+
+    return Plan(
+        links = links.toMap(),
+        addHere = addHere,
+        addThere = addThere,
+        removeHere = removeHere,
+        removeThere = removeThere,
+        skipHere = skipHere,
+        skipThere = skipThere,
+        preferHere = previous?.preferHere ?: true,
+        settings = true,
+        playback = true,
+        managed = links.keys intersect local.managed,
+        automatic = true,
+    )
+}
+
+internal fun autoAccepts(
+    plan: Plan,
+    local: Directory,
+    remote: Directory,
+    previous: Plan?,
+    enabled: Boolean,
+    setup: Boolean,
+    fromLowerId: Boolean,
+): Boolean {
+    val owner = OWNER_SEED.id.value
+    if (!enabled || !fromLowerId || !plan.automatic || plan.links[owner] != owner) return false
+    if (!plan.valid(local, remote) || !plan.complete(local, remote)) return false
+    val dropsHere = plan.removeHere + plan.skipHere
+    val dropsThere = plan.removeThere + plan.skipThere
+    if (previous == null) return setup && dropsHere.isEmpty() && dropsThere.isEmpty()
+    val tombstonedThere = dropsHere.all { here ->
+        here in previous.skipHere || previous.links[here]?.let { it in remote.tombstones } == true
+    }
+    val tombstonedHere = dropsThere.all { there ->
+        there in previous.skipThere || previous.links.any { (here, linked) -> linked == there && here in local.tombstones }
+    }
+    val kept = previous.links.all { (here, there) ->
+        plan.links[here] == there || local.person(here) == null || remote.person(there) == null ||
+            here in dropsHere || there in dropsThere
+    }
+    return tombstonedThere && tombstonedHere && kept
+}

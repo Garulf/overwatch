@@ -80,6 +80,7 @@ class BackupService(
                 autoScreenSize = current.display.autoScreenSize,
                 mutedNotices = (NoticeFamily.entries - current.noticeFamilies).map { it.name },
                 lockedAreas = current.locks.locked.map { it.name }.sorted(),
+                tvSyncEnabled = settings.tvSyncEnabled.first(),
             ),
             profiles = current.profiles.map { profile ->
                 val id = profile.id.value
@@ -146,6 +147,7 @@ class BackupService(
                 builtInPlexPlayer = builtInPlexPlayer,
                 recentPortraits = recentPortraits,
                 streaming = streaming,
+                tvSyncEnabled = tvSyncEnabled,
                 uiScale = uiScale,
                 screenSize = screenSize,
                 autoUiScale = autoUiScale,

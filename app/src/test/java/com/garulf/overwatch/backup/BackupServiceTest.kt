@@ -300,6 +300,7 @@ class BackupServiceTest {
         Pair(SettingsKeys.MUTED_NOTICE_FAMILIES, "BACKUP,GAME_HOST"),
         Pair(SettingsKeys.LOCKED_AREAS, "BACKUP,DISPLAY"),
         Pair(SettingsKeys.ALLOWED_PEOPLE_JSON, Json.encodeToString(ListSerializer(String.serializer()), listOf(person))),
+        Pair(SettingsKeys.TV_SYNC_ENABLED, false),
     )
 
     private val secretSamples: Map<Preferences.Key<*>, String> = mapOf(
@@ -356,6 +357,21 @@ class BackupServiceTest {
         store.setAreaLocked(SettingsArea.APPEARANCE, true)
         service.apply(old)
         assertEquals(DEFAULT_LOCKED_AREAS + SettingsArea.DISPLAY + SettingsArea.APPEARANCE, store.settings.first().locks.locked)
+    }
+
+    @Test
+    fun syncSwitchRestoresAndAnOlderBackupLeavesItAlone() = runBlocking {
+        val store = settingsStore(dataStore(folder.root, "tv-sync"))
+        val service = service(store, FakeAppPrefStore())
+        store.setTvSyncEnabled(false)
+        val backup = service.snapshot(includeSecrets = false)
+        assertEquals(false, backup.launcher.tvSyncEnabled)
+        store.setTvSyncEnabled(true)
+        service.apply(backup)
+        assertFalse(store.tvSyncEnabled.first())
+        store.setTvSyncEnabled(true)
+        service.apply(backup.copy(launcher = backup.launcher.copy(tvSyncEnabled = null)))
+        assertTrue(store.tvSyncEnabled.first())
     }
 
     @Test

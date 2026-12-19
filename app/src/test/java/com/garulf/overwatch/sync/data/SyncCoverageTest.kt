@@ -5,6 +5,7 @@ import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.update.UpdatePrefs
 import java.lang.reflect.Modifier
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,6 +18,12 @@ class SyncCoverageTest {
     fun everyLauncherSettingIsSyncedOrPerTv() {
         assertEquals(fields(LauncherSettings::class.java), SYNCED_SETTINGS + PER_TV_SETTINGS)
         assertTrue((SYNCED_SETTINGS intersect PER_TV_SETTINGS).isEmpty())
+    }
+
+    @Test
+    fun tvSyncSwitchStaysOnThisTv() {
+        assertFalse("tvSyncEnabled" in fields(LauncherSettings::class.java))
+        assertFalse("tvSyncEnabled" in SYNCED_SETTINGS)
     }
 
     @Test

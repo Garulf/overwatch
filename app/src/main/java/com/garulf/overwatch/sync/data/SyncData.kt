@@ -24,7 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
-private const val SCHEMA = 1
+internal const val SCHEMA = 2
 private const val MAX_PAYLOAD = 1_048_576
 private val digestPattern = Regex("[0-9a-f]{64}")
 

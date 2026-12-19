@@ -50,6 +50,9 @@ private const val BRIDGE_TTL = 4_000L
 private const val BINDER_LIMIT = 180_000
 private const val RETRY_MS = 4 * HEARTBEAT_MS
 
+internal fun pairingChanged(previous: String?, route: String) =
+    previous != null && previous.substringBefore('/') != route.substringBefore('/')
+
 internal class ManagedBridge(private val clock: () -> Long = SystemClock::elapsedRealtime) {
     private var viewer: String? = null
     private var last = 0L
@@ -199,7 +202,7 @@ internal class ManagedEndpoint(
             }
             for ((peer, token) in next.routes) {
                 val previous = knownRoutes.put(peer, token)
-                if (previous != null && previous != token) media.forget(peer)
+                if (pairingChanged(previous, token)) media.forget(peer)
             }
             nextSync = 0
         }
