@@ -39,9 +39,14 @@ private val LOGO_START = 19.5.dp
 private val LOGO_BOTTOM = 12.dp
 private val LOGO_MAX_WIDTH = 460.dp
 private val LOGO_MAX_HEIGHT = 114.dp
-private val InfoLabel = Color.White.copy(alpha = 0.7f)
+private val InfoLabel = OverwatchColors.MenuIdle
 private val PageCentre = Color(0xFF2C323D)
 private val PageEdge = Color(0xFF151616)
+private val TitleShade = Brush.verticalGradient(
+    0f to Color.Transparent,
+    0.45f to OverwatchColors.Background.copy(alpha = 0.18f),
+    1f to OverwatchColors.Background.copy(alpha = 0.78f),
+)
 private val TopShade = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent))
 private const val PAGE_GLOW_X = 0.45f
 private const val PAGE_GLOW_Y = 0.35f
@@ -93,7 +98,8 @@ fun PageHero(
             )
         }
         Box(Modifier.fillMaxWidth().height(TOP_SHADE_HEIGHT).background(TopShade))
-        Column(Modifier.align(Alignment.BottomStart).padding(start = LOGO_START, bottom = LOGO_BOTTOM)) {
+        Box(Modifier.fillMaxSize().background(TitleShade))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = LOGO_START, end = PAGE_EDGE, bottom = LOGO_BOTTOM)) {
             val mark = logos.firstOrNull()
             if (mark != null) {
                 AsyncImage(

@@ -12,8 +12,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 
-val FOCUS_OUTLINE_COLOR = Color.White.copy(alpha = 0.6f)
-val FOCUS_OUTLINE_WIDTH = 1.5.dp
+val FOCUS_OUTLINE_COLOR = Color.White.copy(alpha = CAPSULE_OUTLINE_ALPHA)
+val FOCUS_OUTLINE_WIDTH = 2.dp
 val FOCUS_OUTLINE_OUTSET = 1.5.dp
 val ART_CORNER = 2.dp
 

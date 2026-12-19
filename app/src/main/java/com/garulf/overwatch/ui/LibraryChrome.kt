@@ -47,8 +47,8 @@ val LIBRARY_GRID_BOTTOM = 32.dp
 private val BackgroundCorner = Color(0xFF060A0E)
 private const val BACKGROUND_WIDTH_RADIUS = 1.5542f
 
-private val SectionText = Color.White.copy(alpha = 0.6f)
-private val SectionLine = Color(0x337E6666)
+private val SectionText = OverwatchColors.Soft
+private val SectionLine = OverwatchColors.MenuIcon.copy(alpha = 0.45f)
 private val SECTION_LINE_GAP = 7.5.dp
 
 private const val TAB_ENTER_MS = 320
@@ -151,9 +151,9 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
         Text(
             text = text.uppercase(),
             color = SectionText,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Thin,
-            letterSpacing = 1.5.sp,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
             maxLines = 1,
         )
         Box(
@@ -170,8 +170,8 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 fun LibraryNote(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        color = OverwatchColors.Muted,
-        fontSize = 9.sp,
+        color = OverwatchColors.MenuIdle,
+        fontSize = 11.sp,
         maxLines = 2,
         modifier = modifier.fillMaxWidth().padding(start = LIBRARY_EDGE, end = LIBRARY_EDGE, top = 6.dp),
         textAlign = TextAlign.Center,

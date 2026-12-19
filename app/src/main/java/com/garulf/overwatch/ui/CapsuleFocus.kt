@@ -34,8 +34,8 @@ import com.garulf.overwatch.ui.theme.SteamMenuEasing
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-const val CAPSULE_OUTLINE_ALPHA = 0.6f
-private const val PULSE_LOW_ALPHA = 0.24f
+const val CAPSULE_OUTLINE_ALPHA = 0.95f
+private const val PULSE_LOW_ALPHA = 0.7f
 private const val PULSE_HALF_MS = 600
 private const val PULSE_CYCLES = 20
 private const val ENTRANCE_MS = 400
@@ -115,7 +115,7 @@ class CapsuleFocusState internal constructor(internal val look: CapsuleLook) {
         }
         launch { scale.animateTo(look.focusedScale, tween(look.scaleInMs, easing = look.scaleEasing)) }
         launch {
-            if (look.outlineEntrance) {
+            if (look.outlineEntrance && !lowEffects) {
                 entrance.snapTo(0f)
                 entrance.animateTo(1f, tween(ENTRANCE_MS, easing = CssEase))
             } else {
@@ -153,7 +153,7 @@ fun Modifier.capsuleScale(state: CapsuleFocusState): Modifier = graphicsLayer {
 
 /**
  * Everything a capsule draws for focus: shadow and tinted [glow] behind it, the unfocused dim, the
- * shine and the outline over it. The outline is square, 1.5 dp out, white at 60%.
+ * shine and the outline over it.
  */
 fun Modifier.capsuleDecor(state: CapsuleFocusState, focused: Boolean, glow: State<Color>? = null): Modifier =
     drawWithCache {

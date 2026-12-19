@@ -2,7 +2,6 @@ package com.garulf.overwatch.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -97,7 +96,6 @@ import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.ui.theme.OverwatchColors
-import com.garulf.overwatch.ui.theme.SteamFocusEasing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -489,16 +487,7 @@ private fun NowLine(target: NowLineTarget?, modifier: Modifier) {
     val instant = LocalLowEffects.current
     FlatCrossfade(targetState = target, durationMillis = if (instant) 0 else NOW_LINE_FADE_MS, modifier = modifier) {
         if (it == null) return@FlatCrossfade
-        val reveal = remember(instant) { Animatable(if (instant) 1f else 0f) }
-        LaunchedEffect(reveal) {
-            if (!instant) reveal.animateTo(1f, tween(500, delayMillis = NOW_LINE_FADE_MS, easing = SteamFocusEasing))
-        }
-        Column(
-            Modifier.padding(start = it.x, end = 12.dp).graphicsLayer {
-                alpha = reveal.value
-                translationY = (1f - reveal.value) * 6.dp.toPx()
-            },
-        ) {
+        Column(Modifier.padding(start = it.x, end = 12.dp)) {
             Text(
                 text = it.title,
                 color = OverwatchColors.Text,
@@ -515,11 +504,11 @@ private fun NowLine(target: NowLineTarget?, modifier: Modifier) {
                 Image(imageVector = playTriangle, contentDescription = null, modifier = Modifier.size(9.dp))
                 Text(
                     text = it.stat,
-                    color = Color.White.copy(alpha = 0.5f),
+                    color = OverwatchColors.MenuIdle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    fontSize = 9.sp,
-                    lineHeight = 10.5.sp,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.375.sp,
                 )
