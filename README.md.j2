@@ -328,6 +328,10 @@ If the build or upload fails, retry the Release workflow with the same version. 
 gh workflow run release.yml --repo Garulf/overwatch -f version=0.23.0
 ```
 
+### Release app
+
+GitHub holds CI on pull requests from `github-actions[bot]` until someone approves the run. To avoid that, release-please opens the release PR as a private GitHub App installed on this repository, so CI starts on its own. The app needs read and write access to Contents, Issues and Pull requests. Store its client ID in the `RELEASE_APP_CLIENT_ID` repository variable and a private key in the `RELEASE_APP_PRIVATE_KEY` repository secret. Without them, the workflow uses `GITHUB_TOKEN` and starts CI on the release branch with a manual workflow dispatch, and GitHub still asks for approval of the pull request run.
+
 ### Signing key
 
 The `release` environment holds the original TV keystore in the `TV_SIGNING_KEYSTORE` secret. Keep an offline backup. The release script checks the APK against the pinned certificate fingerprint before publication. If Android reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, check the signing key before proceeding. Uninstalling Overwatch deletes settings, profiles and sign-ins.
