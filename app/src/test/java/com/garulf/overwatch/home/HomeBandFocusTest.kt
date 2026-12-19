@@ -49,6 +49,7 @@ import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.home.band.BAND_ROW_HEIGHT
+import com.garulf.overwatch.home.band.BandCard
 import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.HomeRows
 import com.garulf.overwatch.home.band.LOWER_BAND_TAG
@@ -67,12 +68,15 @@ import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.footer.FOOTER_TAG
 import com.garulf.overwatch.ui.LocalRecomposeProbe
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.watchlater.SavedTitle
+import com.garulf.overwatch.watchlater.watchLaterCards
 import com.garulf.overwatch.weather.WeatherState
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.play.VideoLaunch
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -446,8 +450,54 @@ class HomeBandFocusTest {
     }
 
     @Test
+    fun movingFromWatchLaterToAppsCancelsThePlexLookup() {
+        val key = "movie/${"a".repeat(64)}/4"
+        val saved = watchLaterCards(mapOf(key to SavedTitle("Movie", NOW)), null, null)
+        val lookup = CompletableDeferred<Boolean>()
+        var started = false
+        val vm = viewModel(watchLater = flowOf(saved), canOpenSaved = {
+            started = true
+            lookup.await()
+        })
+        setHome { Home(vm) }
+        repeat(3) { press(Key.DirectionDown) }
+        card(key).assertIsFocused()
+        assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.WATCH_LATER))
+        press(Key.DirectionCenter)
+        assertTrue(started)
+        press(Key.DirectionDown)
+        tile("pkg.alpha").assertIsFocused()
+        lookup.complete(true)
+        settle()
+        assertTrue(openedPages.isEmpty())
+        press(Key.DirectionUp)
+        card(key).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(listOf(Page.Details("4")), openedPages)
+    }
+
+    @Test
+    fun removingTheLastSavedTitleTransfersFocusToTheRememberedApp() {
+        val key = "youtube/abcdefghijk"
+        val saved = MutableStateFlow(watchLaterCards(mapOf(key to SavedTitle("Video", NOW)), null, null))
+        val vm = viewModel(watchLater = saved)
+        setHome { Home(vm) }
+        repeat(4) { press(Key.DirectionDown) }
+        press(Key.DirectionRight)
+        tile("pkg.bravo").assertIsFocused()
+        press(Key.DirectionUp)
+        card(key).assertIsFocused()
+        saved.value = emptyList()
+        settle()
+        compose.onNodeWithTag(bandRowTag(BandRowKind.WATCH_LATER)).assertDoesNotExist()
+        tile("pkg.bravo").assertIsFocused()
+    }
+
+    @Test
     fun appsBetweenCardRowsRemembersItsTileAndEachRowSlidesToTheTop() {
-        rows.value = HomeRows(listOf(BandRowKind.RECOMMENDED, BandRowKind.APPS, BandRowKind.WHATS_NEW))
+        rows.value = HomeRows(
+            listOf(BandRowKind.RECOMMENDED, BandRowKind.APPS, BandRowKind.WHATS_NEW, BandRowKind.WATCH_LATER),
+        )
         render()
         press(Key.DirectionDown)
         card("plex:old").assertIsFocused()
@@ -471,7 +521,7 @@ class HomeBandFocusTest {
 
     @Test
     fun appsFirstSkipsHiddenRowsAndReturnsToTheSelectedCapsule() {
-        rows.value = HomeRows().move(BandRowKind.APPS, -2).show(BandRowKind.WHATS_NEW, false)
+        rows.value = HomeRows().move(BandRowKind.APPS, -3).show(BandRowKind.WHATS_NEW, false)
         render()
         press(Key.DirectionRight)
         press(Key.DirectionDown)
@@ -688,6 +738,8 @@ class HomeBandFocusTest {
         appsFlow: MutableStateFlow<List<LaunchableApp>?> = MutableStateFlow(apps),
         unwatched: List<PlexItem> = listOf(oldMovie),
         games: List<GameEntry> = listOf(backToIt),
+        watchLater: Flow<List<BandCard>> = flowOf(emptyList()),
+        canOpenSaved: suspend () -> Boolean = { true },
     ) = HomeViewModel(
         apps = appsFlow,
         launchStats = statsFlow,
@@ -707,6 +759,8 @@ class HomeBandFocusTest {
         unwatched = flowOf(unwatched),
         bandTick = flowOf(Unit),
         homeRows = rows,
+        watchLater = watchLater,
+        canOpenSaved = { canOpenSaved() },
     )
 
     private fun render() {

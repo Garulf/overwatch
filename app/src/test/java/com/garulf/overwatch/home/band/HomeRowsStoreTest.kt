@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.garulf.overwatch.home.band.BandRowKind.APPS
 import com.garulf.overwatch.home.band.BandRowKind.RECOMMENDED
+import com.garulf.overwatch.home.band.BandRowKind.WATCH_LATER
 import com.garulf.overwatch.home.band.BandRowKind.WHATS_NEW
 import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.ProfileId
@@ -26,12 +27,16 @@ class HomeRowsStoreTest {
     fun settingsSurviveReopeningAndAreErasedOnlyForTheRemovedProfile() = runBlocking {
         val store = HomeRowsStore(data)
         assertEquals(HomeRows(), store.observe(kid).first())
-        store.update(kid) { it.move(APPS, -1) }
+        store.update(kid) { it.move(APPS, -1).enable(RowSource.SAVED_PLEX, false) }
         store.update(kid) { it.show(WHATS_NEW, false).enable(RowSource.NEW_PLEX, false) }
         store.update(OWNER_PROFILE) { it.show(RECOMMENDED, false) }
 
         val reopened = HomeRowsStore(data)
-        val rows = HomeRows(listOf(WHATS_NEW, APPS, RECOMMENDED), setOf(WHATS_NEW), setOf(RowSource.NEW_PLEX))
+        val rows = HomeRows(
+            listOf(WHATS_NEW, RECOMMENDED, APPS, WATCH_LATER),
+            setOf(WHATS_NEW),
+            setOf(RowSource.NEW_PLEX, RowSource.SAVED_PLEX),
+        )
         assertEquals(rows, reopened.observe(kid).first())
         reopened.update(kid) { it.show(WHATS_NEW, true) }
         assertEquals(rows.copy(hidden = emptySet()), store.observe(kid).first())
@@ -42,10 +47,20 @@ class HomeRowsStoreTest {
     }
 
     @Test
+    fun previousDefaultPlacesWatchLaterBeforeAppsAndCustomOrdersKeepTheirPositions() = runBlocking {
+        val key = stringPreferencesKey("home_rows:kid")
+        val store = HomeRowsStore(data)
+        data.edit { it[key] = "WHATS_NEW,RECOMMENDED,APPS" }
+        assertEquals(listOf(WHATS_NEW, RECOMMENDED, WATCH_LATER, APPS), store.observe(kid).first().order)
+        data.edit { it[key] = "APPS,RECOMMENDED,WHATS_NEW" }
+        assertEquals(listOf(APPS, RECOMMENDED, WHATS_NEW, WATCH_LATER), store.observe(kid).first().order)
+    }
+
+    @Test
     fun olderOrdersAppendMissingRowsAndIgnoreUnknownOrRepeatedNames() = runBlocking {
         data.edit { it[stringPreferencesKey("home_rows:kid")] = "RECOMMENDED,UNKNOWN,RECOMMENDED,WHATS_NEW" }
         val rows = HomeRowsStore(data).observe(kid).first()
-        assertEquals(listOf(RECOMMENDED, WHATS_NEW, APPS), rows.order)
+        assertEquals(listOf(RECOMMENDED, WHATS_NEW, WATCH_LATER, APPS), rows.order)
         assertEquals(rows, rows.move(RECOMMENDED, -1))
         assertEquals(rows, rows.move(APPS, 1))
     }

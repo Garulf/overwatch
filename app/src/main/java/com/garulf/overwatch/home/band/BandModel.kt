@@ -25,6 +25,8 @@ sealed interface BandTarget {
     data class Play(val video: YouTubeVideo, val recommendation: Boolean = false) : BandTarget
 }
 
+data class SavedItem(val key: String, val needsLookup: Boolean = false)
+
 data class BandCard(
     val key: String,
     val dateLabel: String,
@@ -34,6 +36,7 @@ data class BandCard(
     val target: BandTarget,
     val subtitle: String,
     val summary: String?,
+    val saved: SavedItem? = null,
 )
 
 /** Apps loads its own tiles. All other rows need at least one card to appear. */
@@ -185,12 +188,18 @@ private fun <T> interleave(vararg sources: List<T>): List<T> = buildList {
     }
 }
 
-fun homeBand(whatsNew: List<BandCard>, recommended: List<BandCard>, settings: HomeRows = HomeRows()): HomeBand =
+fun homeBand(
+    whatsNew: List<BandCard>,
+    recommended: List<BandCard>,
+    watchLater: List<BandCard> = emptyList(),
+    settings: HomeRows = HomeRows(),
+): HomeBand =
     HomeBand(settings.order.mapNotNull { kind ->
         if (kind in settings.hidden) return@mapNotNull null
         val cards = when (kind) {
             BandRowKind.WHATS_NEW -> whatsNew
             BandRowKind.RECOMMENDED -> recommended
+            BandRowKind.WATCH_LATER -> watchLater
             BandRowKind.APPS -> return@mapNotNull BandRow(kind, emptyList())
         }
         if (cards.isEmpty()) null else BandRow(kind, cards)

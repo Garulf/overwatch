@@ -74,6 +74,9 @@ private fun HomeRows.description(row: BandRowKind): String {
     if (row == BandRowKind.APPS) {
         return if (RowSource.UNPINNED_APPS in disabled) "Pinned apps and All apps" else "Pinned apps first, then most used"
     }
+    if (row == BandRowKind.WATCH_LATER && RowSource.SAVED_YOUTUBE !in disabled && RowSource.SAVED_PLEX !in disabled) {
+        return "YouTube videos, Plex movies and shows saved in Overwatch"
+    }
     return RowSource.entries.filter { it.row == row && it !in disabled }
         .joinToString(" · ") { it.label }.ifEmpty { "No sources selected" }
 }

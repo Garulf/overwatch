@@ -53,12 +53,15 @@ class SettingsSearchTest {
         assertEquals(listOf(Setting.AMBIENT, Setting.ANDROID_SCREENSAVER), findSettings("ambient"))
         assertEquals(Setting.ANDROID_SCREENSAVER, findSettings("screen saver").first())
         assertEquals(Setting.RESUME_PLEX, findSettings("recent details first").single())
+        assertEquals(Setting.SAVED_ROW, findSettings("saved videos").single())
         assertEquals(Setting.ACTIVITY, findSettings("watch time").first())
         assertEquals(Setting.TVS, findSettings("sync conflicts").single())
         assertEquals(Setting.REMOTE, findSettings("remote scenes").single())
         assertTrue(findSettings("  ").isEmpty())
         assertTrue(findSettings("nothing-matches").isEmpty())
     }
+
+    private val verifiedOwnerHash = mutableStateOf<String?>(null)
 
     private fun render(
         locked: Boolean = false,
@@ -86,7 +89,7 @@ class SettingsSearchTest {
             OverwatchTheme {
                 SettingsScreen(
                     LauncherSettings(null, TemperatureUnit.CELSIUS, false),
-                    hidden.value, loader, actions, initial,
+                    hidden.value, loader, actions, initial, ownerUnlock = verifiedOwnerHash,
                 )
             }
         }
@@ -125,6 +128,7 @@ class SettingsSearchTest {
         val pad = compose.onNodeWithTag("pin:1")
         pad.assertIsFocused().performKeyInput { repeat(4) { pressKey(Key.Zero) } }
         compose.onNodeWithText("Wrong PIN.").assertExists()
+        compose.runOnIdle { assertTrue(verifiedOwnerHash.value == null) }
         compose.onNodeWithText("Import from file").assertDoesNotExist()
         pad.assertIsFocused().performKeyInput {
             pressKey(Key.One)
@@ -134,6 +138,7 @@ class SettingsSearchTest {
         }
         compose.onNodeWithTag(SETTINGS_DIALOG_TAG).assertDoesNotExist()
         compose.onNodeWithText("Import from file").assertIsFocused()
+        compose.runOnIdle { assertEquals("hash", verifiedOwnerHash.value) }
         backToResult("restore", "Import from file")
     }
 

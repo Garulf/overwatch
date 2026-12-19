@@ -25,7 +25,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -145,6 +147,7 @@ fun SettingsScreen(
     actions: SettingsActions,
     initialCategory: SettingsCategory = SettingsCategory.PROFILES,
     ownerLockGeneration: Int = 0,
+    ownerUnlock: MutableState<String?> = remember { mutableStateOf<String?>(null) },
 ) {
     val activeId = actions.profiles.active
     val navigation = remember(activeId) { SettingsNavigation(initialCategory) }
@@ -159,7 +162,10 @@ fun SettingsScreen(
     val profiles = loadedProfiles.orEmpty()
     val active = profiles.firstOrNull { it.id == activeId } ?: OWNER_SEED
     val owner = profiles.firstOrNull { it.id.isOwner } ?: OWNER_SEED
-    var ownerUnlocked by remember(activeId, ownerLockGeneration, owner.pinHash) { mutableStateOf(false) }
+    DisposableEffect(activeId, ownerLockGeneration, owner.pinHash, ownerUnlock) {
+        onDispose { ownerUnlock.value = null }
+    }
+    val ownerUnlocked = owner.hasPin && ownerUnlock.value == owner.pinHash
     var refocusRows by remember { mutableStateOf(false) }
     val ownerPresent = ownerUnlocked || activeId.isOwner || profiles.any { it.id.isOwner && !it.hasPin }
     val access = SettingsAccess(settings.locks, ownerPresent, personAllowed = settings.locks.isAllowed(activeId))
@@ -246,7 +252,7 @@ fun SettingsScreen(
                     ownerName = owner.name,
                     check = { pin -> actions.profiles.checkPin(owner.id, pin) },
                     onUnlocked = {
-                        ownerUnlocked = true
+                        ownerUnlock.value = owner.pinHash
                         refocusRows = focus?.title != UNLOCK_ROW
                     },
                 )

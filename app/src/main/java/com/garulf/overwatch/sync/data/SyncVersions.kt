@@ -8,6 +8,7 @@ import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.status.StatusSettings
 import com.garulf.overwatch.stream.StreamingSettings
 import com.garulf.overwatch.update.UpdateInterval
+import com.garulf.overwatch.watchlater.SavedTitle
 import com.garulf.overwatch.youtube.sanitizeChannels
 import java.util.UUID
 import kotlinx.serialization.Serializable
@@ -147,6 +148,7 @@ internal fun reconcile(
         }
         key == LOCKED_AREAS -> encodeLockedAreas(decodeLockedAreas(local.value) + decodeLockedAreas(remote.value))
         key == CAN_CHANGE_SETTINGS -> return null
+        key.startsWith(WATCH_LATER) -> concurrentSave(local.value, remote.value)
         key.startsWith(APP) && (local.value == HIDDEN || remote.value == HIDDEN) -> HIDDEN
         local.untouchedDefault(key) -> remote.value
         remote.untouchedDefault(key) -> local.value
@@ -155,6 +157,12 @@ internal fun reconcile(
         else -> return null
     }
     return Field(value, joined)
+}
+
+// Only concurrent edits get here. A deliberate re-add after seeing a removal wins by version.
+private fun concurrentSave(local: String?, remote: String?): String? {
+    if (local == null || remote == null) return null
+    return maxOf(local, remote, compareBy<String> { Json.decodeFromString<SavedTitle>(it).savedAt }.thenBy { it })
 }
 
 internal class Reconciliation(

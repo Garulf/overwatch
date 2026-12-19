@@ -10,11 +10,13 @@ import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.isNativeGame
 import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.home.band.BandCard
 import com.garulf.overwatch.home.band.BandTarget
 import com.garulf.overwatch.home.band.LOADING_BAND
 import com.garulf.overwatch.home.band.HomeBand
 import com.garulf.overwatch.home.band.HomeRows
 import com.garulf.overwatch.home.band.RowSource
+import com.garulf.overwatch.home.band.SavedItem
 import com.garulf.overwatch.home.band.homeBand
 import com.garulf.overwatch.home.band.recommendedCards
 import com.garulf.overwatch.home.band.whatsNewCards
@@ -147,6 +149,8 @@ class HomeViewModel(
     preferences: Flow<RecentPreferences> = flowOf(RecentPreferences()),
     private val removeRecent: suspend (ShelfItem) -> Unit = {},
     private val resumePlex: suspend (PlexItem) -> Boolean = { false },
+    watchLater: Flow<List<BandCard>> = flowOf(emptyList()),
+    private val canOpenSaved: suspend (SavedItem) -> Boolean = { false },
     val appDiscoveryIssue: StateFlow<AppDiscoveryIssue?> = MutableStateFlow(null),
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
@@ -249,7 +253,15 @@ class HomeViewModel(
             source(RowSource.VIDEOS, previews),
             bandTick,
         ) { unwatchedItems, gameList, videos, _ -> recommendedCards(unwatchedItems, gameList, now(), zone(), videos) }
-        combine(whatsNew, recommended) { news, picks -> homeBand(news, picks, rows) }
+        val youtube = rows.includes(RowSource.SAVED_YOUTUBE)
+        val plex = rows.includes(RowSource.SAVED_PLEX)
+        val saved: Flow<List<BandCard>> = when {
+            youtube && plex -> watchLater
+            youtube -> watchLater.map { cards -> cards.filter { it.target is BandTarget.Play } }
+            plex -> watchLater.map { cards -> cards.filter { it.target is BandTarget.Open } }
+            else -> flowOf(emptyList())
+        }
+        combine(whatsNew, recommended, saved) { news, picks, titles -> homeBand(news, picks, titles, rows) }
     }.flowOn(computeDispatcher)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS, replayExpirationMillis = 0), LOADING_BAND)
 
@@ -266,6 +278,28 @@ class HomeViewModel(
     /** Android games open their page first, like Steam games; other apps launch. */
     fun openApp(app: LaunchableApp, onStarted: () -> Unit = {}) {
         if (app.isNativeGame()) openPage(Page.AndroidGame(app.packageName)) else launch(app, onStarted)
+    }
+
+    private var savedOpen: Job? = null
+
+    internal fun cancelSavedOpen() {
+        savedOpen?.cancel()
+        savedOpen = null
+    }
+
+    fun open(card: BandCard) {
+        cancelSavedOpen()
+        val saved = card.saved ?: return open(card.target)
+        savedOpen = viewModelScope.launch {
+            val available = try {
+                canOpenSaved(saved)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                false
+            }
+            ensureActive()
+            if (available) open(card.target) else message.show("This title isn't available right now.")
+        }
     }
 
     fun open(target: BandTarget, onStarted: () -> Unit = {}) {

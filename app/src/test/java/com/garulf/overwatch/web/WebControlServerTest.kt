@@ -7,6 +7,9 @@ import com.garulf.overwatch.backup.BackupFile
 import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
 import com.garulf.overwatch.backup.LauncherSection
+import com.garulf.overwatch.backup.RestoreCategory
+import com.garulf.overwatch.backup.RestoreRequest
+import com.garulf.overwatch.backup.RestoreSelection
 import com.garulf.overwatch.backup.share.rawExchange
 import com.garulf.overwatch.backup.share.statusLine
 import com.garulf.overwatch.profile.AccentColor
@@ -85,7 +88,7 @@ class WebControlServerTest {
     private val pinChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val exports = mutableListOf<Boolean>()
     private val uploads = mutableListOf<String>()
-    private val imports = mutableListOf<DecodeResult>()
+    private val imports = mutableListOf<RestoreRequest>()
     private val sample = BackupFile(
         2, "2026-01-01T00:00:00Z", "Den",
         LauncherSection(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z),
@@ -183,12 +186,12 @@ class WebControlServerTest {
                 """{"schemaVersion":2}"""
             },
             backupFileName = { "overwatch-den.json" },
-            previewBackup = { text ->
+            previewBackup = { _, text ->
                 uploads += text
-                DecodeResult.Ok(sample)
+                DecodeResult.Ok(sample, previewId = "preview")
             },
-            importBackup = { decoded ->
-                imports += decoded
+            importBackup = { _, request ->
+                imports += request
                 ImportResult.Applied("undo.json")
             },
             locks = locks,
@@ -460,6 +463,44 @@ class WebControlServerTest {
     }
 
     @Test
+    fun phoneConfirmRejectsStaleMalformedAndUnavailableChoicesWithoutFallingBackToFull() {
+        http.pair(pairings)
+        unlock()
+        val preview = http.post("/api/backup", "{}")
+        val id = preview.json.getValue("previewId").jsonPrimitive.content
+        val path = "/api/backup/confirm"
+        val invalid = listOf(
+            "{}", """{"full":true}""", """{"categories":["HOME"]}""", """{"previewId":"$id"}""",
+            """{"previewId":"stale","full":true}""", """{"previewId":"$id","full":"true"}""",
+        )
+        for (body in invalid) {
+            assertEquals(400, http.post(path, body).code)
+        }
+        assertEquals(400, http.post(path, """{"previewId":"stale","categories":["HOME"]}""").code)
+        for (selection in listOf("[]", "null", "true", """["REMOTE"]""", """["HOME","UNKNOWN"]""", """["HOME","HOME"]""")) {
+            assertEquals(400, http.post(path, """{"previewId":"$id","categories":$selection}""").code)
+        }
+        assertEquals(400, http.post(path, """{"previewId":"$id","full":true,"categories":["HOME"]}""").code)
+        assertTrue(imports.isEmpty())
+        assertEquals(200, http.post(path, """{"previewId":"$id","categories":["HOME"]}""").code)
+        assertEquals(RestoreSelection.Only(setOf(RestoreCategory.HOME)), imports.single().selection)
+        assertEquals(400, http.post(path, "{}").code)
+    }
+
+    @Test
+    fun lockingThePhoneAfterUploadBlocksConfirmationEvenWithBackupOpen() {
+        http.pair(pairings)
+        locks.value = SettingsLocks(locked = emptySet())
+        unlock()
+        val preview = http.post("/api/backup", "{}")
+        val id = preview.json.getValue("previewId").jsonPrimitive.content
+        assertEquals(200, http.post("/api/lock", "{}").code)
+        val response = http.post("/api/backup/confirm", """{"previewId":"$id","full":true}""")
+        assertEquals(403, response.code)
+        assertTrue(imports.isEmpty())
+    }
+
+    @Test
     fun uploadPreviewThenConfirmImports() {
         http.pair(pairings)
         assertEquals(403, http.post("/api/backup", "{}").code)
@@ -471,10 +512,12 @@ class WebControlServerTest {
         assertEquals("Den", preview.json["device"]!!.jsonPrimitive.content)
         assertEquals(listOf(text), uploads)
         assertTrue(imports.isEmpty())
-        val confirm = http.post("/api/backup/confirm", "{}")
+        val id = preview.json.getValue("previewId").jsonPrimitive.content
+        val confirm = http.post("/api/backup/confirm", """{"previewId":"$id","full":true}""")
         assertEquals(confirm.body, 200, confirm.code)
         assertEquals("Imported. Undo with undo.json", confirm.json["message"]!!.jsonPrimitive.content)
-        assertEquals(listOf<DecodeResult>(DecodeResult.Ok(sample)), imports)
+        assertEquals(sample, imports.single().preview.backup)
+        assertEquals(RestoreSelection.Full, imports.single().selection)
         assertEquals(400, http.post("/api/backup/confirm", "{}").code)
     }
 

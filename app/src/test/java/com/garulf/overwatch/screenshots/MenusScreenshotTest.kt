@@ -177,7 +177,7 @@ class MenusScreenshotTest {
                         )
                     },
                     search = {},
-                    power = { PowerMenu(rememberTestSleepTimer(), OWNER_PROFILE) {} },
+                    power = { PowerMenu(rememberTestSleepTimer(admin = true), OWNER_PROFILE) {} },
                 )
             }
         }

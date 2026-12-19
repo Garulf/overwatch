@@ -7,6 +7,7 @@ import com.garulf.overwatch.plex.PlexProfileTokens
 import com.garulf.overwatch.plex.PlexServerConfig
 import com.garulf.overwatch.plex.play.PlayDefaultEntry
 import com.garulf.overwatch.profile.PlexUserLink
+import com.garulf.overwatch.remote.RemoteBindings
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.AppOrder
@@ -28,7 +29,12 @@ data class BackupFile(
     val secrets: SecretsSection? = null,
     /** Manual Steam art choices for host apps; null in a backup from before they existed, which leaves the current ones alone. */
     val steamArtPins: List<SteamArtPin>? = null,
+    val remote: RemoteSection? = null,
+    val undoCategories: Set<RestoreCategory>? = null,
 )
+
+@Serializable
+data class RemoteSection internal constructor(internal val buttons: RemoteBindings)
 
 @Serializable
 data class LauncherSection(
@@ -39,8 +45,8 @@ data class LauncherSection(
     val pickerRule: String? = null,
     val uiSounds: Boolean? = null,
     val navigationSounds: Boolean? = null,
-    val showToasts: Boolean = true,
-    val mutedNotices: List<String> = emptyList(),
+    val showToasts: Boolean? = null,
+    val mutedNotices: List<String>? = null,
     val uiScale: Int? = null,
     val screenSize: Int? = null,
     val autoUiScale: Boolean? = null,

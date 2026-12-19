@@ -35,7 +35,7 @@ val SHARE_PAGE_HTML = """
   </form>
 
   <h2>Upload</h2>
-  <p>Send a backup file to this TV. The TV asks you to confirm before anything changes.</p>
+  <p>Send a backup file to this TV. Choose what to import on the TV, then confirm.</p>
   <input id="file" type="file" accept=".json,application/json">
   <button id="upload" type="button">Upload backup</button>
 

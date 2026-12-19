@@ -4,7 +4,9 @@ import android.app.Application
 import android.view.View
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
@@ -19,6 +21,8 @@ import com.garulf.overwatch.home.BackdropArtLoader
 import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.NetworkKind
+import com.garulf.overwatch.home.band.BandCard
+import com.garulf.overwatch.home.band.bandCardTag
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.plex.PlexKind
@@ -27,6 +31,8 @@ import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.watchlater.SavedTitle
+import com.garulf.overwatch.watchlater.watchLaterCards
 import com.garulf.overwatch.weather.WeatherState
 import com.garulf.overwatch.ui.footer.WithFooter
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -235,6 +241,20 @@ class HomeScreenshotTest {
     }
 
     @Test
+    fun savedVideosAndMovies() {
+        val key = "youtube/${keyboardBuild.videoId}"
+        val saved = mapOf(
+            key to SavedTitle(keyboardBuild.title, NOW),
+            "movie/${"a".repeat(64)}/${secondMovie.ratingKey}" to SavedTitle(secondMovie.title, NOW - HOUR),
+        )
+        renderHome(watchLater = watchLaterCards(saved, listOf(secondMovie), null))
+        focusShelfItem(0)
+        pressKeys(listOf(Key.DirectionDown))
+        compose.onNodeWithTag(bandCardTag(key)).assertIsFocused()
+        capture("home-watch-later")
+    }
+
+    @Test
     fun appsRowSlid() {
         renderBand(appList = rowApps)
         focusShelfItem(0)
@@ -308,6 +328,7 @@ class HomeScreenshotTest {
         videos: List<YouTubeVideo> = emptyList(),
         recent: List<PlexItem> = emptyList(),
         unwatched: List<PlexItem> = emptyList(),
+        watchLater: List<BandCard> = emptyList(),
     ) {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -327,6 +348,7 @@ class HomeScreenshotTest {
             computeDispatcher = Dispatchers.Unconfined,
             recent = flowOf(recent),
             unwatched = flowOf(unwatched),
+            watchLater = flowOf(watchLater),
             bandTick = flowOf(Unit),
         )
         compose.setContent {

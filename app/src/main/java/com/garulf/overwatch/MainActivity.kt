@@ -50,6 +50,8 @@ import com.garulf.overwatch.update.isSystemUser
 import com.garulf.overwatch.update.InstallOutcome
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
+import com.garulf.overwatch.watchlater.LocalWatchLater
+import com.garulf.overwatch.watchlater.rememberWatchLaterActions
 import com.garulf.overwatch.search.SearchScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garulf.overwatch.games.ui.AndroidGamePage
@@ -82,6 +84,7 @@ import com.garulf.overwatch.settings.ui.LocalRemoteControls
 import com.garulf.overwatch.settings.ui.PhoneAccessControls
 import com.garulf.overwatch.web.WebControl
 import com.garulf.overwatch.settings.settingsActions
+import com.garulf.overwatch.backup.tvRestoreAccess
 import com.garulf.overwatch.settings.ui.settingsCategoryFor
 import com.garulf.overwatch.settings.hiddenApps
 import com.garulf.overwatch.ui.LauncherDisplay
@@ -291,10 +294,12 @@ class MainActivity : ComponentActivity() {
             val gridEnabled by container.gridEnabled.collectAsStateWithLifecycle(false)
             CompositionLocalProvider(LocalAccent provides person.accent.color) {
                 key(profile.value) {
+                    val watchLater = remember(profile) { container.watchLater(profile) }
                     val artwork by remember(profile) { container.artworkStore.observe(profile) }
                         .collectAsStateWithLifecycle(emptyMap())
                     CompositionLocalProvider(
                         LocalTileOptions provides tileOptions,
+                        LocalWatchLater provides rememberWatchLaterActions(watchLater, settingsMessage::replace),
                         LocalArtwork provides artwork,
                         LocalAppBanners provides if (gridEnabled) container.appBanners else null,
                         LocalViewModelStoreOwner provides profileStores.owner(profile),
@@ -609,7 +614,8 @@ class MainActivity : ComponentActivity() {
         val settings by container.settingsStore.settings.collectAsStateWithLifecycle(initialValue = null)
         val hiddenApps by remember(profile) { container.hiddenApps(profile) }.collectAsStateWithLifecycle(emptyList())
         val current = settings ?: return
-        val actions = remember(profile, onOpenMenu, openAddOnStart) {
+        val verifiedOwnerHash = remember(profile, requests, wakes) { mutableStateOf<String?>(null) }
+        val actions = remember(profile, onOpenMenu, openAddOnStart, verifiedOwnerHash) {
             container.settingsActions(
                 profile,
                 SettingsHooks(
@@ -621,11 +627,14 @@ class MainActivity : ComponentActivity() {
                     restartUi = ::recreate,
                     returnToPicker = if (container.managedUsers.secondary) ({ openProfiles() }) else null,
                 ),
+                container.backupManager.Imports { latest ->
+                    latest.tvRestoreAccess(profile, container.profileSession.personal.value, verifiedOwnerHash.value)
+                },
                 lifecycleScope,
             )
         }
         key(requests) {
-            SettingsScreen(current, hiddenApps, container.imageLoader, actions, initialCategory, ownerLockGeneration = wakes)
+            SettingsScreen(current, hiddenApps, container.imageLoader, actions, initialCategory, ownerUnlock = verifiedOwnerHash)
         }
     }
 

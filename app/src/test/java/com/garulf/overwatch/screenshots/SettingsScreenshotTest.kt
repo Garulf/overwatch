@@ -9,11 +9,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
@@ -97,7 +99,9 @@ class SettingsScreenshotTest {
         show(SettingsCategory.SEARCH)
         compose.onNode(hasSetTextAction()).performTextInput("Plex")
         settle()
-        focusRow("Plex")
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        settle()
+        compose.onNode(hasText("Plex") and hasText("Integrations")).assertIsFocused()
         capture("settings-search-results")
     }
 
@@ -118,12 +122,15 @@ class SettingsScreenshotTest {
 
     @Test
     fun ambientWeather() {
-        render {
-            AmbientScreen(
-                now = Instant.parse("2026-12-11T20:30:00Z"),
-                weather = AmbientPanel("Chicago", "38°F", "Partly cloudy"),
-            )
+        compose.setContent {
+            OverwatchTheme {
+                AmbientScreen(
+                    now = Instant.parse("2026-12-11T20:30:00Z"),
+                    weather = AmbientPanel("Chicago", "38°F", "Partly cloudy"),
+                )
+            }
         }
+        settle()
         capture("ambient-weather")
     }
 

@@ -133,7 +133,6 @@ internal fun PlexRecommended(
                                     canFocus = !overlayOpen
                                     if (rowIndex == 0) up = tabs
                                 }
-                                .footerHints(FooterHint.ok("Open"))
                                 .onPreviewKeyEvent {
                                     consumeLeft(it, openMenu.takeIf { column == 0 && !overlayOpen })
                                 }
@@ -146,7 +145,9 @@ internal fun PlexRecommended(
                             }
                             when {
                                 shelf.id == CONTINUING -> ContinueCard(item, imageLoader, open, {}, tile)
-                                item.kind == PlexKind.EPISODE -> EpisodeCard(item, imageLoader, false, open, tile)
+                                item.kind == PlexKind.EPISODE -> EpisodeCard(
+                                    item, imageLoader, false, open, tile.footerHints(FooterHint.ok("Open")),
+                                )
                                 else -> PosterCard(
                                     item, posterWidth, imageLoader, open, {},
                                     tile.semantics { contentDescription = item.title },

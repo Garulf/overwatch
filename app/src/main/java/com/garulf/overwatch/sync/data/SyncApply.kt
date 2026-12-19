@@ -26,6 +26,7 @@ import com.garulf.overwatch.settings.decodeLockedAreas
 import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.update.UpdateInterval
 import com.garulf.overwatch.update.UpdatePrefs
+import com.garulf.overwatch.watchlater.SavedTitle
 import com.garulf.overwatch.youtube.api.YouTubeDataApi
 import com.garulf.overwatch.youtube.oauth.GoogleAuthApi
 import com.garulf.overwatch.youtube.oauth.TokenRefresh
@@ -46,6 +47,7 @@ internal class SyncApply(
         private set
     var updates: UpdatePrefs? = local.updates
         private set
+    val watchLater = mutableMapOf<String, MutableMap<String, SavedTitle?>>()
     val apps = mutableMapOf<String, List<AppPref>>()
     val defaults = mutableMapOf<String, List<PlayDefaultEntity>>()
     val artwork = mutableMapOf<String, MutableMap<ArtworkSlot, String?>>()
@@ -124,6 +126,10 @@ internal class SyncApply(
                     if (!accepted) reject(key)
                 }
                 group == SHARED -> applyShared(key, value)
+                key.startsWith(WATCH_LATER) -> {
+                    val changes = watchLater.getOrPut(group) { mutableMapOf() }
+                    changes[key.removePrefix(WATCH_LATER)] = value?.let { Json.decodeFromString<SavedTitle>(it) }
+                }
                 key.startsWith(ARTWORK) -> {
                     val slot = requireNotNull(ArtworkSlot.parse(key.removePrefix(ARTWORK)))
                     artwork.getOrPut(group) { mutableMapOf() }[slot] = value

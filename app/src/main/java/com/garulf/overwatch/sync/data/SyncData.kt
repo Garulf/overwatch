@@ -19,6 +19,7 @@ import com.garulf.overwatch.sync.HeldPeople
 import com.garulf.overwatch.sync.MAIN_USER
 import com.garulf.overwatch.sync.ProtectedFile
 import com.garulf.overwatch.update.UpdateStore
+import com.garulf.overwatch.watchlater.WatchLaterStore
 import com.garulf.overwatch.youtube.api.YouTubeDataApi
 import com.garulf.overwatch.youtube.oauth.GoogleAuthApi
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
@@ -48,6 +49,7 @@ internal class SyncData(
     private val appPrefs: AppPrefStore,
     private val defaults: PlayDefaultStore,
     private val artwork: ArtworkStore,
+    private val watchLater: WatchLaterStore,
     private val read: () -> String?,
     private val write: (String) -> Unit,
     private val plex: PlexTvApi? = null,
@@ -63,6 +65,7 @@ internal class SyncData(
         appPrefs: AppPrefStore,
         defaults: PlayDefaultStore,
         artwork: ArtworkStore,
+        watchLater: WatchLaterStore,
         file: ProtectedFile,
         plex: PlexTvApi? = null,
         google: GoogleAuthApi? = null,
@@ -70,12 +73,12 @@ internal class SyncData(
         remotes: RemoteBindingStore? = null,
         updates: UpdateStore? = null,
         held: HeldPeople? = null,
-    ) : this(settings, secrets, appPrefs, defaults, artwork, file::read, file::write, plex, google, youtube, remotes, updates, held)
+    ) : this(settings, secrets, appPrefs, defaults, artwork, watchLater, file::read, file::write, plex, google, youtube, remotes, updates, held)
 
     private val serial = Mutex()
-    private val exports = ArtworkPages()
-    private val personalExports = ArtworkPages()
-    private val heldReplies = ArtworkPages()
+    private val exports = LibraryPages()
+    private val personalExports = LibraryPages()
+    private val heldReplies = LibraryPages()
 
     private suspend fun <T> update(block: suspend (Journal) -> T): T = withContext(Dispatchers.IO) {
         serial.withLock {
@@ -158,7 +161,7 @@ internal class SyncData(
         }
     }
 
-    private suspend fun readProjection(journal: Journal, artworkIds: Set<String> = emptySet()): Projection {
+    private suspend fun readProjection(journal: Journal, personalIds: Set<String> = emptySet()): Projection {
         val current = secrets.secretsForSync()
         val retiredIds = current.youtubeAccounts.filterValues { it.refreshToken?.let(::digest) in journal.retired }.keys
         val clearPlex = current.plex?.accountToken?.let(::digest) in journal.retired
@@ -174,13 +177,15 @@ internal class SyncData(
             secrets.applySync(current, clean)
             retiredIds.forEach { settings.setYouTubeAccountChannels(ProfileId(it), emptyList()) }
         }
+        val stored = settings.settingsForSync()
         return Projection(
-            settings.settingsForSync(),
+            stored,
             clean,
             appPrefs.all(),
             defaults.all(),
-            artwork.snapshot(artworkIds),
+            artwork.snapshot(personalIds),
             remotes?.snapshot(),
+            watchLater.snapshot(stored.profiles.map { it.id }.filter { it.value in personalIds }),
             updates?.prefs?.first(),
         )
     }
@@ -300,7 +305,7 @@ internal class SyncData(
         val keys = values.keys + records[group].orEmpty().keys.filter { ORDER in values && validDynamic(it, null, machine) }
         for (key in keys) {
             val value = values[key]
-            if (key.startsWith(ARTWORK) && !validDynamic(key, value, machine)) continue
+            if (isLibraryKey(key) && !validDynamic(key, value, machine)) continue
             val record = observe(group, key, value)
             fields[key] = Field(value, record.version)
         }
@@ -322,6 +327,11 @@ internal class SyncData(
         if (updatesBefore != null && updatesAfter != null && updatesBefore != updatesAfter) {
             updates?.applySync(updatesBefore, updatesAfter)
         }
+        for ((id, changes) in patch.watchLater) {
+            check(settings.settingsForSync().profiles.any { it.id.value == id })
+            beforeCommit()
+            watchLater.applySync(ProfileId(id), before.watchLater.getValue(id), changes)
+        }
         for ((id, prefs) in patch.apps) {
             val expected = before.apps.filter { it.profileId == id }
             if (appPrefs.all().filter { it.profileId == id } == expected) appPrefs.replaceProfile(id, prefs)
@@ -337,9 +347,10 @@ internal class SyncData(
         }
     }
 
-    suspend fun forgetArtwork(id: ProfileId) = update { journal ->
+    suspend fun forgetLibrary(id: ProfileId) = update { journal ->
+        watchLater.forget(id)
         artwork.forget(id)
-        journal.records[id.value]?.keys?.removeAll { it.startsWith(ARTWORK) }
+        journal.records[id.value]?.keys?.removeAll(::isLibraryKey)
         held?.forgetPerson(id.value)
         heldReplies.forget(id.value)
     }

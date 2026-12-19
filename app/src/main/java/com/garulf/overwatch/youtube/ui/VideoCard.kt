@@ -1,7 +1,6 @@
 package com.garulf.overwatch.youtube.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
@@ -33,6 +32,8 @@ import com.garulf.overwatch.ui.capsuleDecor
 import com.garulf.overwatch.ui.capsuleScale
 import com.garulf.overwatch.ui.rememberCapsuleFocus
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.watchlater.LocalWatchLater
+import com.garulf.overwatch.watchlater.watchClick
 import com.garulf.overwatch.youtube.ThumbKind
 import com.garulf.overwatch.youtube.YouTubeThumb
 
@@ -63,7 +64,7 @@ fun VideoCard(
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .clickable(interactionSource = null, indication = null, onClick = onClick),
+            .watchClick(LocalWatchLater.current?.action(video), onClick, if (card.resumeAtMs > 0) "Resume" else "Play"),
     ) {
         if (card.dateLabel.isNotEmpty()) {
             Text(

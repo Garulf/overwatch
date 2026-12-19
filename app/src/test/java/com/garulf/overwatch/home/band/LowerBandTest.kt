@@ -104,6 +104,20 @@ class LowerBandTest {
     }
 
     @Test
+    fun watchLaterIsReachableAndReturnsFocusWhenTheLastSaveGoesAway() {
+        val rows = HomeRows(hidden = setOf(BandRowKind.APPS))
+        bandState.value = homeBand(cards("new", 1), cards("rec", 1), cards("saved", 1), rows)
+        render()
+        repeat(3) { press(Key.DirectionDown) }
+        cardNode("saved1").assertIsFocused()
+        assertEquals(BandRowKind.WATCH_LATER, focus.focusedRow)
+        bandState.value = homeBand(cards("new", 1), cards("rec", 1), settings = rows)
+        settle()
+        compose.onNodeWithTag(bandRowTag(BandRowKind.WATCH_LATER)).assertDoesNotExist()
+        cardNode("rec1").assertIsFocused()
+    }
+
+    @Test
     fun emptyRowsAreLeftOut() {
         bandState.value = band(whatsNew = emptyList())
         render()

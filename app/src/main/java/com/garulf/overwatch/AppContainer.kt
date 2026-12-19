@@ -99,6 +99,8 @@ import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.RecentStore
 import com.garulf.overwatch.home.band.HomeRowsStore
+import com.garulf.overwatch.watchlater.WatchLater
+import com.garulf.overwatch.watchlater.WatchLaterStore
 import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.notify.NotificationAccess
 import com.garulf.overwatch.notify.hostNoticeId
@@ -403,7 +405,7 @@ class AppContainer(val context: Context) {
 
     internal val syncData: SyncData by lazy {
         SyncData(
-            settingsStore, secretStore, database.appPrefDao(), playDefaults, artworkStore,
+            settingsStore, secretStore, database.appPrefDao(), playDefaults, artworkStore, watchLaterStore,
             ProtectedFile(context, "sync-revisions"), plexTv, googleAuth, youtubeData, remoteControls,
             updates = updateStore, held = HeldPeople(ProtectedFile(context, "held")),
         )
@@ -498,8 +500,10 @@ class AppContainer(val context: Context) {
     val backupManager by lazy {
         BackupManager(
             profileImportAllowed = { managedUsers.linked.value.isEmpty() && !managedUsers.secondary },
+            mainUserLock = { managedUsers.secondary && pairedTvs.mainSettings.value },
             service = BackupService(
                 settingsStore, secretStore, database.appPrefDao(), playDefaults, profileEraser, deviceName, Instant::now, artMatches,
+                remotes = if (managedUsers.secondary) null else remoteControls,
             ),
             folder = BackupFolder(
                 dir = context.getExternalFilesDir("backups") ?: File(context.filesDir, "backups"),
@@ -876,8 +880,13 @@ class AppContainer(val context: Context) {
             secrets = secretStore,
             session = profileSession,
             forgetActivity = activityStore::forget,
-            forgetArtwork = { id ->
-                if (hasUsedPeerSync()) syncData.forgetArtwork(id) else artworkStore.forget(id)
+            forgetLibrary = { id ->
+                if (hasUsedPeerSync()) {
+                    syncData.forgetLibrary(id)
+                } else {
+                    watchLaterStore.forget(id)
+                    artworkStore.forget(id)
+                }
             },
             forgetGameLists = gameLists::forget,
             forgetHomeRows = homeRows::forget,
@@ -957,6 +966,11 @@ class AppContainer(val context: Context) {
 
     private val artMatches by lazy { RoomArtMatches(database.hostAppSteamMatchDao(), steamStoreSearch, System::currentTimeMillis) }
 
+    internal fun watchLater(profile: ProfileId) = WatchLater(
+        profile, watchLaterStore, plexRepository, plexRepository.libraryViewer(profile), database.appPrefDao().observe(profile.value),
+    )
+
+    private val watchLaterStore by lazy { WatchLaterStore(context.libraryPreferences) }
     internal val artworkStore by lazy { ArtworkStore(context.libraryPreferences) }
     internal val recentStore by lazy { RecentStore(context.libraryPreferences) }
     internal val gameLists by lazy { GameListsStore(context.libraryPreferences) }
@@ -1314,7 +1328,10 @@ class AppContainer(val context: Context) {
     }
 
     fun homeViewModelFactory(profile: ProfileId, openPage: (Page) -> Unit = {}) = HomeViewModel.Factory {
+        val saved = watchLater(profile)
         HomeViewModel(
+            watchLater = saved.cards,
+            canOpenSaved = saved::canOpen,
             apps = appRepository.apps,
             launchStats = database.launchDao().observe(profile.value),
             appPrefs = database.appPrefDao().observe(profile.value),

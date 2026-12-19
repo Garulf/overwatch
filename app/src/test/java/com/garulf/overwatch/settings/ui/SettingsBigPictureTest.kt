@@ -160,13 +160,32 @@ class SettingsBigPictureTest {
         pressInDialog(Key.DirectionUp)
         compose.onNodeWithText("Move up").assertIsFocused()
         pressInDialog(Key.DirectionCenter)
-        assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.APPS, BandRowKind.RECOMMENDED), rows.value.order)
+        assertEquals(
+            listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED, BandRowKind.APPS, BandRowKind.WATCH_LATER),
+            rows.value.order,
+        )
         assertEquals(setOf(BandRowKind.APPS), rows.value.hidden)
         assertEquals(setOf(RowSource.UNPINNED_APPS), rows.value.disabled)
         compose.onNode(hasText("Apps") and hasText("Hidden")).assertIsFocused()
         compose.onNodeWithText("pkg.hidden").requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
         compose.onNodeWithText("No hidden apps").assertExists()
-        compose.onNodeWithText("Recommended").assertIsFocused()
+        compose.onNodeWithText("Watch Later").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNodeWithText("Show on Home").assertIsFocused()
+        pressInDialog(Key.DirectionDown)
+        pressInDialog(Key.DirectionDown)
+        compose.onNodeWithText("Saved YouTube videos").assertIsFocused()
+        pressInDialog(Key.DirectionCenter)
+        pressInDialog(Key.DirectionDown)
+        compose.onNode(hasText("Saved Plex movies and shows") and hasAnyAncestor(hasTestTag(SETTINGS_DIALOG_TAG)))
+            .assertIsFocused()
+        pressInDialog(Key.DirectionCenter)
+        assertEquals(setOf(RowSource.UNPINNED_APPS, RowSource.SAVED_YOUTUBE, RowSource.SAVED_PLEX), rows.value.disabled)
+        pressInDialog(Key.DirectionUp)
+        pressInDialog(Key.DirectionUp)
+        compose.onNodeWithText("Move up").assertIsFocused()
+        pressInDialog(Key.DirectionCenter)
+        assertEquals(BandRowKind.entries, rows.value.order)
+        compose.onNode(hasText("Watch Later") and hasText("No sources selected")).assertIsFocused()
     }
 
     @Test
