@@ -399,6 +399,19 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun removalBackfillsTheShelfWithoutRemovingAppsFromTheLibrary() = runTest {
+        val installed = List(21) { termux.copy(packageName = "pkg.$it") }
+        apps.value = installed
+        stats.value = installed.mapIndexed { index, app -> LaunchStat("owner", app.itemKey, 100L - index, 1) }
+        val vm = subscribed(viewModel())
+        assertEquals(20, vm.state.value.shelf?.size)
+        preferences.value = RecentPreferences(dismissed = mapOf(installed.first().itemKey to 100L))
+        runCurrent()
+        assertEquals(installed.drop(1).map { it.itemKey }, vm.state.value.shelf?.map { it.itemKey })
+        assertEquals(21, vm.state.value.visibleApps.size)
+    }
+
+    @Test
     fun openMediaPushesDetails() = runTest {
         val vm = subscribed(viewModel())
         var started = 0

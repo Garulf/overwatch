@@ -161,9 +161,9 @@ class HomeViewModel(
         val videos: ShelfVideos,
     )
 
-    private class Shelf(val items: List<ShelfItem>, val visibleApps: List<ShelfEntry>)
+    private class Shelf(val items: List<ShelfItem>, val visibleApps: List<ShelfEntry>, val recent: RecentPreferences)
 
-    private fun buildShelf(inputs: ShelfInputs): Shelf? = inputs.apps?.let {
+    private fun buildShelf(inputs: ShelfInputs, prefs: RecentPreferences): Shelf? = inputs.apps?.let {
         val at = now()
         val visible = buildRecentShelf(it, inputs.stats, inputs.prefs, limit = Int.MAX_VALUE)
         val youtubeHidden = inputs.prefs.any { pref -> pref.packageName == YOUTUBE_TV_PACKAGE && pref.hidden }
@@ -173,14 +173,15 @@ class HomeViewModel(
             at,
             previews = if (youtubeHidden) emptyList() else inputs.videos.previews,
             history = if (youtubeHidden) HistoryState() else inputs.videos.history,
+            include = prefs::visible,
         )
         val items = mixShelf(
-            visible,
-            mediaShelfEntries(inputs.continueItems, inputs.stats, at) +
-                gameShelfEntries(inputs.games.orEmpty(), inputs.stats, at) +
+            visible.filter(prefs::visible),
+            mediaShelfEntries(inputs.continueItems, inputs.stats, at).filter(prefs::visible) +
+                gameShelfEntries(inputs.games.orEmpty(), inputs.stats, at, include = prefs::visible) +
                 videos,
         )
-        Shelf(items, visible)
+        Shelf(items, visible, prefs)
     }
 
     private val sharedGames: Flow<List<GameEntry>?> = games.untilFirstOrTimeout()
@@ -209,15 +210,17 @@ class HomeViewModel(
             combine(sharedGames, shelfVideos, ::Pair),
         ) { appList, stats, prefs, continueItems, (gameList, videoList) ->
             ShelfInputs(appList, stats, prefs, continueItems, gameList, videoList)
-        }.map { withContext(computeDispatcher) { buildShelf(it) } }
+        }.combine(preferences) { inputs, prefs ->
+            withContext(computeDispatcher) { buildShelf(inputs, prefs) }
+        }
 
     /** The paired host's id, for reading cached host art. Reading it never contacts the PC. */
     val hostId: StateFlow<String?> = hostId
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), null)
 
     val state: StateFlow<HomeUiState> =
-        combine(shelf, weather, combine(lowEffects, recentPortraits, ::Pair), message.text, preferences) { recent, forecast, (effects, portraits), notice, prefs ->
-            HomeUiState(recent?.items, forecast, effects, notice, recent?.visibleApps.orEmpty(), portraits, prefs)
+        combine(shelf, weather, combine(lowEffects, recentPortraits, ::Pair), message.text) { recent, forecast, (effects, portraits), notice ->
+            HomeUiState(recent?.items, forecast, effects, notice, recent?.visibleApps.orEmpty(), portraits, recent?.recent ?: RecentPreferences())
         }
             .stateIn(
                 viewModelScope,

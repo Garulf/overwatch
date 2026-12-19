@@ -196,7 +196,7 @@ fun HomeScreen(
     val offer = if (LocalProfilePickerOpen.current || active != profile?.id) null
     else media?.card?.collectAsStateWithLifecycle()?.value
     val shelf = remember(state.shelf, state.visibleApps, offer, profile?.id, state.recent) {
-        state.shelf?.withResumeCard(offer, profile?.id?.value, state.visibleApps)?.filter(state.recent::visible)
+        state.shelf?.withResumeCard(offer?.takeUnless { "offer:${it.id}" in state.recent.dismissed }, profile?.id?.value, state.visibleApps)
     }
     var menuKey by remember(profile?.id) { mutableStateOf<String?>(null) }
     val menuItem = menuKey?.let { key -> shelf?.firstOrNull { it.itemKey == key } }
