@@ -10,14 +10,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
+import com.garulf.overwatch.ambient.AmbientPanel
+import com.garulf.overwatch.ambient.AmbientScreen
 import com.garulf.overwatch.backup.BackupEntry
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.AvatarArt
@@ -51,6 +55,7 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.ui.footer.WithFooter
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import java.time.Instant
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
@@ -86,6 +91,41 @@ class SettingsScreenshotTest {
         profiles = ProfilesActions.Unavailable.copy(profiles = flowOf(listOf(OWNER_SEED, kid))),
         notifications = NotificationActions.Unavailable.copy(access = MutableStateFlow(true)),
     )
+
+    @Test
+    fun searchResults() {
+        show(SettingsCategory.SEARCH)
+        compose.onNode(hasSetTextAction()).performTextInput("Plex")
+        settle()
+        focusRow("Plex")
+        capture("settings-search-results")
+    }
+
+    @Test
+    fun setupChecklist() {
+        show(SettingsCategory.SETUP)
+        capture("settings-setup")
+    }
+
+    @Test
+    fun homeRows() {
+        show(SettingsCategory.HOME_ROWS)
+        focusRow("Recommended")
+        capture("settings-home-rows")
+        press("Recommended")
+        capture("settings-home-row-content")
+    }
+
+    @Test
+    fun ambientWeather() {
+        render {
+            AmbientScreen(
+                now = Instant.parse("2026-12-11T20:30:00Z"),
+                weather = AmbientPanel("Chicago", "38°F", "Partly cloudy"),
+            )
+        }
+        capture("ambient-weather")
+    }
 
     @Test
     fun profiles() {

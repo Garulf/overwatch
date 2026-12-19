@@ -155,6 +155,8 @@ internal class HaSession(
         initial?.let { homePanel(it, pins) } ?: HaPanelState(loading = true),
     )
     val state = panel.asStateFlow()
+    private val refreshed = MutableStateFlow(initial?.let { System.currentTimeMillis() })
+    val lastRefresh = refreshed.asStateFlow()
 
     fun close() = scope.cancel()
 
@@ -257,6 +259,7 @@ internal class HaSession(
         try {
             val entities = client.load()
             currentCoroutineContext().ensureActive()
+            refreshed.value = System.currentTimeMillis()
             panel.update { homePanel(entities, pins).copy(message = it.message, pending = it.pending) }
         } catch (cancelled: CancellationException) {
             throw cancelled

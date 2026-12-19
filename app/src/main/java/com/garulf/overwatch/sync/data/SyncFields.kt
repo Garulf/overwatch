@@ -2,7 +2,9 @@ package com.garulf.overwatch.sync.data
 
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.PlayDefaultEntity
+import com.garulf.overwatch.games.ArtworkSlot
 import com.garulf.overwatch.games.play.GameOption
+import com.garulf.overwatch.games.validArtworkUrl
 import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.profile.AccentColor
@@ -60,6 +62,7 @@ internal const val HOST = "host"
 internal const val STEAM_ID = "steamId"
 internal const val CHANNELS = "channels"
 internal const val ORDER = "order"
+internal const val ARTWORK = "artwork/"
 internal const val REMOTE_BUTTONS = "remoteButtons"
 internal const val ALLOW_REMOTE_OVERRIDES = "allowRemoteOverrides"
 internal const val REMOTE_OVERRIDES = "remoteOverrides"
@@ -83,11 +86,13 @@ internal val SYNCED_UPDATE_PREFS: Set<String> = setOf("autoInstall", "interval")
 internal val PER_TV_UPDATE_PREFS: Set<String> = setOf("channel")
 
 private val packageId = Regex("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)*")
+private val hostAppId = Regex("[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?::[0-9]+)?")
 private val enumName = Regex("[A-Z][A-Z0-9_]{0,63}")
 private val lenient = Json { ignoreUnknownKeys = true }
 
 private val personalKeys = setOf(STEAM_ID, CHANNELS, ORDER, PLEX_USER, YOUTUBE)
-internal fun isPersonalKey(key: String): Boolean = key in personalKeys || key.startsWith(APP) || key.startsWith(DEFAULT)
+internal fun isDynamicKey(key: String) = key.startsWith(APP) || key.startsWith(DEFAULT) || key.startsWith(ARTWORK)
+internal fun isPersonalKey(key: String): Boolean = key in personalKeys || isDynamicKey(key)
 
 @Serializable
 internal class PlexGrant(val machine: String, val account: String)
@@ -107,6 +112,7 @@ internal class Projection(
     val secrets: SyncSecrets,
     val apps: List<AppPref>,
     val defaults: List<PlayDefaultEntity>,
+    val artwork: Map<String, Map<ArtworkSlot, String>>,
     val remotes: RemoteBindings?,
     val updates: UpdatePrefs? = null,
 ) {
@@ -136,6 +142,7 @@ internal class Projection(
                 put(STEAM_ID, settings.steamIds[id])
                 put(CHANNELS, Json.encodeToString(settings.youtubeChannels[id].orEmpty()))
                 putAll(appFields(id))
+                for ((slot, url) in artwork[id].orEmpty()) put(ARTWORK + slot.key, url)
                 for (row in defaults) {
                     if (row.profileId != id) continue
                     val key = defaultField(row.itemKey, settings.plexServer?.machineId) ?: continue
@@ -210,7 +217,22 @@ internal fun defaultField(item: String, machine: String?): String? = when {
     else -> null
 }
 
+private fun validArtworkItem(item: String): Boolean {
+    if (item.length !in 1..512) return false
+    val id = item.substringAfter(':', "")
+    return when (item.substringBefore(':')) {
+        "app" -> id.length <= 255 && packageId.matches(id)
+        "steam" -> id.toIntOrNull()?.let { it > 0 && it.toString() == id } == true
+        "hostapp" -> hostAppId.matches(id)
+        else -> false
+    }
+}
+
 internal fun validDynamic(key: String, value: String?, machine: String?): Boolean {
+    if (key.startsWith(ARTWORK)) {
+        val slot = ArtworkSlot.parse(key.removePrefix(ARTWORK)) ?: return false
+        return validArtworkItem(slot.item) && (value == null || validArtworkUrl(value))
+    }
     if (key.startsWith(APP)) {
         val pkg = key.removePrefix(APP)
         return pkg.length <= 255 && packageId.matches(pkg) && (value == null || value == PINNED || value == HIDDEN)
