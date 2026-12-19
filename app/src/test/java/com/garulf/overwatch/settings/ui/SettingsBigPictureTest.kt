@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
@@ -402,6 +404,16 @@ class SettingsBigPictureTest {
         compose.onNodeWithText(AccentColor.PURPLE.label).performClick()
         compose.waitForIdle()
         assertEquals(listOf(OWNER_SEED.id to AccentColor.PURPLE), accents)
+    }
+
+    @Test
+    fun categoryStaysSelectedWhileEditingItsRows() {
+        render(SettingsCategory.INTEGRATIONS)
+        val integrations = compose.onNode(hasText("Integrations") and hasClickAction())
+        integrations.requestFocus()
+        integrations.performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onNodeWithText("Location").assertIsFocused()
+        integrations.assertIsSelected()
     }
 
     @Test
