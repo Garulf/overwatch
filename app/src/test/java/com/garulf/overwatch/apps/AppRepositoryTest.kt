@@ -3,6 +3,8 @@ package com.garulf.overwatch.apps
 import android.content.Intent
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +16,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -157,6 +160,43 @@ class AppRepositoryTest {
         advanceUntilIdle()
 
         assertEquals(listOf("cached"), repository.apps.value.orEmpty().map { it.packageName })
+        assertNull(repository.discoveryIssue.value)
+    }
+
+    @Test
+    fun retryWhileBackingOffStartsImmediatelyAndCancelsRemainingAttempts() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = ScriptedSource(listOf({ error("not ready") }, { listOf(app("fresh")) }))
+        val repository = AppRepository(source, this, dispatcher)
+        repository.refresh()
+        runCurrent()
+        assertEquals(AppDiscoveryIssue.DELAYED, repository.discoveryIssue.value)
+        repository.refresh()
+        runCurrent()
+        assertEquals(listOf(app("fresh")), repository.apps.value)
+        assertNull(repository.discoveryIssue.value)
+        advanceUntilIdle()
+        assertEquals(listOf(app("fresh")), repository.apps.value)
+    }
+
+    @Test
+    fun slowFirstScanOffersRecoveryWithoutWaitingForTheQueryToReturn() = runTest {
+        val pending = ArrayDeque<Runnable>()
+        val io = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = pending.addLast(block)
+        }
+        val repository = AppRepository(FakeSource(listOf(app("fresh"))), this, io)
+        repository.refresh()
+        runCurrent()
+        pending.removeFirst().run() // Let the cache read finish and hold the package query.
+        advanceUntilIdle()
+        assertEquals(AppDiscoveryIssue.DELAYED, repository.discoveryIssue.value)
+        while (pending.isNotEmpty()) {
+            pending.removeFirst().run()
+            runCurrent()
+        }
+        assertEquals(listOf(app("fresh")), repository.apps.value)
+        assertNull(repository.discoveryIssue.value)
     }
 
     @Test
@@ -194,6 +234,7 @@ class AppRepositoryTest {
 
         assertEquals(4, calls.get())
         assertNull(repository.apps.value)
+        assertEquals(AppDiscoveryIssue.FAILED, repository.discoveryIssue.value)
     }
 
     private fun awaitTrue(condition: () -> Boolean) {

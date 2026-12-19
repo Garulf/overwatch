@@ -36,6 +36,7 @@ import com.garulf.overwatch.activity.ActivityStore
 import com.garulf.overwatch.activity.WatchTimer
 import com.garulf.overwatch.apps.AppArtFetcher
 import com.garulf.overwatch.apps.AppArtKeyer
+import com.garulf.overwatch.apps.AppBanners
 import com.garulf.overwatch.apps.AppRepository
 import com.garulf.overwatch.apps.JsonAppListCache
 import com.garulf.overwatch.apps.PackageManagerAppSource
@@ -352,7 +353,7 @@ class AppContainer(val context: Context) {
     val imageLoader: ImageLoader = ImageLoader.Builder(context)
         .components {
             add(AppArtKeyer())
-            add(AppArtFetcher.Factory(context) { title -> steamGridDb.url(SteamGridArt(title, GridKind.HEADER)) })
+            add(AppArtFetcher.Factory(context))
             add(PlexArtGate({ plexRepository }, { deviceIdentity.plexClientId() }))
             add(PlexArtMapper { plexRepository.serverUri.value })
             add(DecodeSizeInterceptor())
@@ -963,6 +964,9 @@ class AppContainer(val context: Context) {
     internal val steamGridDb by lazy {
         SteamGridDb(secretStore.gridApiKey, File(context.cacheDir, "steamgriddb"), httpClient)
     }
+    internal val appBanners by lazy {
+        AppBanners(steamGridDb::cachedAppBanner) { title -> steamGridDb.url(SteamGridArt(title, GridKind.HEADER)) }
+    }
     val gridEnabled = secretStore.gridApiKey.map { it != null }.distinctUntilChanged()
 
     val gameLibrary by lazy {
@@ -1327,6 +1331,7 @@ class AppContainer(val context: Context) {
             launchApp = { appLauncher.launch(it, profile) },
             refreshWeather = { weatherRepository.refreshIfStale() },
             refreshApps = appRepository::refresh,
+            appDiscoveryIssue = appRepository.discoveryIssue,
             continueWatching = plexRepository.continueWatching(profile),
             refreshPlex = { force ->
                 if (force) playbackSync.awaitStop()
