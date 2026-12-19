@@ -9,10 +9,11 @@ import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.isNativeGame
 import com.garulf.overwatch.shelf.LaunchResult
-import com.garulf.overwatch.home.band.BandCard
 import com.garulf.overwatch.home.band.BandTarget
 import com.garulf.overwatch.home.band.LOADING_BAND
 import com.garulf.overwatch.home.band.HomeBand
+import com.garulf.overwatch.home.band.HomeRows
+import com.garulf.overwatch.home.band.RowSource
 import com.garulf.overwatch.home.band.homeBand
 import com.garulf.overwatch.home.band.recommendedCards
 import com.garulf.overwatch.home.band.whatsNewCards
@@ -66,6 +67,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -139,6 +141,7 @@ class HomeViewModel(
     private val history: StateFlow<HistoryState> = MutableStateFlow(HistoryState()),
     private val resumeVideo: suspend (YouTubeVideo, Long) -> VideoLaunch = { video, _ -> playVideo(video) },
     recentPortraits: Flow<Boolean> = flowOf(false),
+    homeRows: Flow<HomeRows> = flowOf(HomeRows()),
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
 
@@ -221,30 +224,33 @@ class HomeViewModel(
                 HomeUiState(shelf = null, weather = weather.value, lowEffects = false, message = null),
             )
 
-    private val whatsNew: Flow<List<BandCard>> = combine(
-        recent.catch { emit(emptyList()) },
-        sharedVideos.map { it.orEmpty() },
-        bandTick,
-    ) { recentItems, videoList, _ -> whatsNewCards(recentItems, videoList, now(), zone()) }
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val band: StateFlow<HomeBand> = homeRows.flatMapLatest { rows ->
+        fun <T> source(option: RowSource, items: Flow<List<T>>): Flow<List<T>> =
+            if (rows.includes(option)) items else flowOf(emptyList())
 
-    private val recommended: Flow<List<BandCard>> = combine(
-        unwatched.catch { emit(emptyList()) },
-        sharedGames.map { it.orEmpty() },
-        previews,
-        bandTick,
-    ) { unwatchedItems, gameList, videos, _ -> recommendedCards(unwatchedItems, gameList, now(), zone(), videos) }
+        val whatsNew = combine(
+            source(RowSource.NEW_PLEX, recent.catch { emit(emptyList()) }),
+            source(RowSource.NEW_YOUTUBE, sharedVideos.map { it.orEmpty() }),
+            bandTick,
+        ) { recentItems, videoList, _ -> whatsNewCards(recentItems, videoList, now(), zone()) }
+        val recommended = combine(
+            source(RowSource.MOVIES, unwatched.catch { emit(emptyList()) }),
+            source(RowSource.GAMES, sharedGames.map { it.orEmpty() }),
+            source(RowSource.VIDEOS, previews),
+            bandTick,
+        ) { unwatchedItems, gameList, videos, _ -> recommendedCards(unwatchedItems, gameList, now(), zone(), videos) }
+        combine(whatsNew, recommended) { news, picks -> homeBand(news, picks, rows) }
+    }.flowOn(computeDispatcher)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS, replayExpirationMillis = 0), LOADING_BAND)
 
-    val band: StateFlow<HomeBand> =
-        combine(whatsNew, recommended, ::homeBand).flowOn(computeDispatcher)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS, replayExpirationMillis = 0), LOADING_BAND)
+    private val includeUnpinned = homeRows.map { it.includes(RowSource.UNPINNED_APPS) }.distinctUntilChanged()
 
-    /** How many rows the band shows, so Home can place what sits below it without collecting every band change. */
-    val bandRowCount: StateFlow<Int> = band.map { it.rows.size }.distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), 0)
-
-    /** Null until the app list has loaded, so the row never shows "All apps" alone and then scrolls past it when the apps arrive. */
+    /** Wait for the app list before displaying the "All apps" tile. */
     val appsRow: StateFlow<List<LaunchableApp>?> =
-        combine(apps, launchStats, appPrefs) { appList, stats, prefs -> appList?.let { homeAppsRow(it, stats, prefs) } }
+        combine(apps, launchStats, appPrefs, includeUnpinned) { appList, stats, prefs, unpinned ->
+            appList?.let { homeAppsRow(it, stats, prefs, includeUnpinned = unpinned) }
+        }
             .flowOn(computeDispatcher)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), null)
 

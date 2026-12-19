@@ -278,12 +278,25 @@ class BandModelTest {
     @Test
     fun bandLeavesOutEmptyRows() {
         val band = homeBand(emptyList(), listOf(rowCard("pick")))
-        assertEquals(listOf(BandRowKind.RECOMMENDED), band.rows.map { it.kind })
-        assertEquals(emptyList<BandRow>(), homeBand(emptyList(), emptyList()).rows)
+        assertEquals(listOf(BandRowKind.RECOMMENDED, BandRowKind.APPS), band.rows.map { it.kind })
+        assertEquals(listOf(BandRowKind.APPS), homeBand(emptyList(), emptyList()).rows.map { it.kind })
         assertEquals(
-            listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED),
+            listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED, BandRowKind.APPS),
             homeBand(listOf(rowCard("new")), listOf(rowCard("pick"))).rows.map { it.kind },
         )
+    }
+
+    @Test
+    fun bandRespectsEveryOrderAndVisibilityCombination() {
+        val kinds = BandRowKind.entries
+        for (first in kinds) for (second in kinds - first) {
+            val order = listOf(first, second) + (kinds - first - second)
+            for (mask in 0 until (1 shl kinds.size)) {
+                val hidden = kinds.filter { mask and (1 shl it.ordinal) != 0 }.toSet()
+                val rows = homeBand(listOf(rowCard("new")), listOf(rowCard("pick")), HomeRows(order, hidden))
+                assertEquals(order - hidden, rows.rows.map { it.kind })
+            }
+        }
     }
 
     private fun rowCard(key: String) = BandCard(key, "Today", key, "", BandArt.Plex(null), BandTarget.Open(Page.Details(key)), "", null)

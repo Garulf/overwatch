@@ -1270,6 +1270,7 @@ class AppContainer(val context: Context) {
             weather = weatherRepository.state,
             lowEffects = settingsStore.settings.map { it.lowEffects },
             recentPortraits = settingsStore.settings.map { it.recentPortraits },
+            homeRows = homeRows.observe(profile),
             launchApp = { appLauncher.launch(it, profile) },
             refreshWeather = { weatherRepository.refreshIfStale() },
             refreshApps = appRepository::refresh,

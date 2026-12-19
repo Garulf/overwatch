@@ -75,7 +75,6 @@ class LowerBandTest {
     private val bandState = MutableStateFlow(band())
     private val upFocus = FocusRequester()
     private val focus = BandFocus()
-    private val reportedRows = mutableListOf<Int>()
 
     @Before
     fun leaveTouchMode() {
@@ -167,8 +166,9 @@ class LowerBandTest {
     fun theFocusedRowIsReported() {
         render()
         press(Key.DirectionDown)
+        assertEquals(BandRowKind.WHATS_NEW, focus.focusedRow)
         press(Key.DirectionDown)
-        assertEquals(listOf(0, 1), reportedRows)
+        assertEquals(BandRowKind.RECOMMENDED, focus.focusedRow)
     }
 
     @Test
@@ -265,7 +265,6 @@ class LowerBandTest {
                         upFocus = upFocus,
                         onOpen = {},
                         isActive = { true },
-                        onRowFocused = { if (reportedRows.lastOrNull() != it) reportedRows += it },
                     )
                 }
             }

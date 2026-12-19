@@ -47,10 +47,11 @@ import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.steamEntry
+import com.garulf.overwatch.home.band.BAND_ROW_HEIGHT
 import com.garulf.overwatch.home.band.BandRowKind
+import com.garulf.overwatch.home.band.HomeRows
 import com.garulf.overwatch.home.band.LOWER_BAND_TAG
 import com.garulf.overwatch.home.band.bandCardTag
-import com.garulf.overwatch.home.band.bandHeight
 import com.garulf.overwatch.home.band.bandRowTag
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
@@ -118,6 +119,7 @@ class HomeBandFocusTest {
     private val launchedPackages = mutableListOf<String>()
     private val shellEvents = mutableListOf<ShellEvent>()
     private val statsFlow = MutableStateFlow(stats)
+    private val rows = MutableStateFlow(HomeRows())
     private val played = mutableListOf<String>()
     private var overlayOpen by mutableStateOf(false)
     private val homePresses = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -433,8 +435,68 @@ class HomeBandFocusTest {
     @Test
     fun appsRowSitsBelowTheBand() {
         render()
-        val expected = UNSLID_BAND_TOP + bandHeight(2) + 9.dp
+        val expected = UNSLID_BAND_TOP + BAND_ROW_HEIGHT * 2 + 9.dp
         assertEquals(expected.value, compose.onNodeWithTag(APPS_ROW_TAG).getBoundsInRoot().top.value, 0.5f)
+    }
+
+    @Test
+    fun appsBetweenCardRowsRemembersItsTileAndEachRowSlidesToTheTop() {
+        rows.value = HomeRows(listOf(BandRowKind.RECOMMENDED, BandRowKind.APPS, BandRowKind.WHATS_NEW))
+        render()
+        press(Key.DirectionDown)
+        card("plex:old").assertIsFocused()
+        assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.RECOMMENDED))
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        tile("pkg.bravo").assertIsFocused()
+        assertEquals(SLID_ROW_TOP, compose.onNodeWithTag(APPS_ROW_TAG).getBoundsInRoot().top)
+        press(Key.DirectionDown)
+        card(videoKey).assertIsFocused()
+        assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.WHATS_NEW))
+        press(Key.DirectionDown)
+        card(videoKey).assertIsFocused()
+        press(Key.DirectionUp)
+        tile("pkg.bravo").assertIsFocused()
+        press(Key.DirectionUp)
+        card("plex:old").assertIsFocused()
+        press(Key.DirectionUp)
+        capsule(0).assertIsFocused()
+    }
+
+    @Test
+    fun appsFirstSkipsHiddenRowsAndReturnsToTheSelectedCapsule() {
+        rows.value = HomeRows().move(BandRowKind.APPS, -2).show(BandRowKind.WHATS_NEW, false)
+        render()
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        tile("pkg.alpha").assertIsFocused()
+        assertEquals(SLID_ROW_TOP, compose.onNodeWithTag(APPS_ROW_TAG).getBoundsInRoot().top)
+        press(Key.DirectionDown)
+        card("plex:old").assertIsFocused()
+        assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.RECOMMENDED))
+        repeat(2) { press(Key.DirectionUp) }
+        capsule(1).assertIsFocused()
+    }
+
+    @Test
+    fun hidingTheFocusedRowRecoversToItsNeighborThenToRecentWithNoRows() {
+        rows.value = HomeRows().show(BandRowKind.WHATS_NEW, false)
+        render()
+        val shelfTop = capsule(0).getBoundsInRoot().top
+        repeat(2) { press(Key.DirectionDown) }
+        tile("pkg.alpha").assertIsFocused()
+        rows.value = rows.value.show(BandRowKind.APPS, false)
+        settle()
+        compose.onNodeWithTag(APPS_ROW_TAG).assertDoesNotExist()
+        card("plex:old").assertIsFocused()
+        press(Key.DirectionDown)
+        card("plex:old").assertIsFocused()
+        rows.value = rows.value.show(BandRowKind.RECOMMENDED, false)
+        settle()
+        capsule(0).assertIsFocused()
+        press(Key.DirectionDown)
+        capsule(0).assertIsFocused()
+        assertEquals(shelfTop, capsule(0).getBoundsInRoot().top)
     }
 
     @Test
@@ -619,6 +681,7 @@ class HomeBandFocusTest {
         recent = recent,
         unwatched = flowOf(unwatched),
         bandTick = flowOf(Unit),
+        homeRows = rows,
     )
 
     private fun render() {
