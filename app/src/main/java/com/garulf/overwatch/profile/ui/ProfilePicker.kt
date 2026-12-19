@@ -63,8 +63,8 @@ import com.garulf.overwatch.home.stroke
 import com.garulf.overwatch.profile.MAX_PROFILES
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.ui.PillButton
 import com.garulf.overwatch.ui.RectShadow
-import com.garulf.overwatch.ui.TabPill
 import com.garulf.overwatch.ui.footer.Footer
 import com.garulf.overwatch.ui.footer.FooterButton
 import com.garulf.overwatch.ui.footer.FooterHint
@@ -198,13 +198,7 @@ fun ProfilePicker(
                 }
                 if (state is PickerState.Choosing && onGuest != null) {
                     Spacer(Modifier.height(18.dp))
-                    TabPill("Guest", selected = false, modifier = Modifier.testTag("profile:guest"), onClick = onGuest)
-                    Text(
-                        "Temporary launcher session. Other apps still use the current Android sign-ins.",
-                        color = OverwatchColors.MenuIdle,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(top = 5.dp),
-                    )
+                    PillButton("Guest", onClick = onGuest, modifier = Modifier.testTag("profile:guest"))
                 }
                 if (entering != null) {
                     Spacer(Modifier.height(16.dp))

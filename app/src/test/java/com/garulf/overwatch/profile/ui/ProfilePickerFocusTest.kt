@@ -16,7 +16,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -160,8 +164,10 @@ class ProfilePickerFocusTest {
         compose.onNodeWithTag(profileTag(full[2].id)).assertIsFocused()
         compose.onNodeWithTag(ADD_TAG).assertDoesNotExist()
         press(Key.DirectionDown)
-        compose.onNodeWithTag("profile:guest").assertIsFocused()
-        compose.onNodeWithText("current Android sign-ins", substring = true).assertExists()
+        compose.onNodeWithTag("profile:guest")
+            .assertIsFocused()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        compose.onNodeWithText("Temporary launcher session", substring = true).assertDoesNotExist()
         press(Key.Enter)
         assertEquals(true, started)
     }
