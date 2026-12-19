@@ -55,9 +55,7 @@ import com.garulf.overwatch.ui.libraryBackground
 import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.footer.BrowseFooterHints
-import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.FooterScreenHints
-import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.youtube.VideoFilter
 import com.garulf.overwatch.youtube.YouTubeStatus
@@ -236,7 +234,6 @@ private fun Videos(
                             },
                             onFocused = { lastFocusedKey = key },
                             modifier = Modifier
-                                .footerHints(FooterHint.ok(if (card.resumeAtMs > 0) "Resume" else "Play"))
                                 .then(if (active && key == target) Modifier.focusRequester(restoreFocus) else Modifier)
                                 .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
                                 .onPreviewKeyEvent { consumeLeft(it, openMenu.takeIf { isFirstColumn(index, grid.columns) }) },

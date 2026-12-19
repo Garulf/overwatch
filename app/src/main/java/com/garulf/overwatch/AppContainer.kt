@@ -96,6 +96,7 @@ import com.garulf.overwatch.youtube.YouTubeThumbFetcher
 import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.RecentStore
+import com.garulf.overwatch.watchlater.WatchLater
 import com.garulf.overwatch.watchlater.WatchLaterStore
 import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.notify.NotificationAccess
@@ -930,7 +931,11 @@ class AppContainer(val context: Context) {
 
     private val artMatches by lazy { RoomArtMatches(database.hostAppSteamMatchDao(), steamStoreSearch, System::currentTimeMillis) }
 
-    internal val watchLaterStore by lazy { WatchLaterStore(context.libraryPreferences) }
+    internal fun watchLater(profile: ProfileId) = WatchLater(
+        profile, watchLaterStore, plexRepository, plexRepository.libraryViewer(profile), database.appPrefDao().observe(profile.value),
+    )
+
+    private val watchLaterStore by lazy { WatchLaterStore(context.libraryPreferences) }
     internal val artworkStore by lazy { ArtworkStore(context.libraryPreferences) }
     internal val recentStore by lazy { RecentStore(context.libraryPreferences) }
     internal val gameLists by lazy { GameListsStore(context.libraryPreferences) }
@@ -1284,7 +1289,10 @@ class AppContainer(val context: Context) {
     }
 
     fun homeViewModelFactory(profile: ProfileId, openPage: (Page) -> Unit = {}) = HomeViewModel.Factory {
+        val saved = watchLater(profile)
         HomeViewModel(
+            watchLater = saved.cards,
+            canOpenSaved = saved::canOpen,
             apps = appRepository.apps,
             launchStats = database.launchDao().observe(profile.value),
             appPrefs = database.appPrefDao().observe(profile.value),

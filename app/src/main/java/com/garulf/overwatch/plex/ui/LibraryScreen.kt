@@ -62,9 +62,7 @@ import com.garulf.overwatch.ui.libraryBackground
 import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.footer.BrowseFooterHints
-import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.FooterScreenHints
-import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 const val SIGNED_OUT_MOVIES = "Connect Plex to see your movies here."
@@ -260,7 +258,6 @@ private fun LibraryGrid(
                                 onClick = { onOpenPage(id, Page.Details(item.ratingKey)) },
                                 onFocused = { onFocused(id) },
                                 modifier = attach(id)
-                                    .footerHints(FooterHint.ok("Open"))
                                     .focusProperties { up = pillFocus }
                                     .onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { index == 0 }) },
                             )
@@ -279,7 +276,6 @@ private fun LibraryGrid(
                 onClick = { onOpenPage(id, pageFor(item)) },
                 onFocused = { onFocused(id) },
                 modifier = attach(id)
-                    .footerHints(FooterHint.ok("Open"))
                     .then(if (!hasContinue && index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
                     .onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { isFirstColumn(index, grid.columns) }) },
             )

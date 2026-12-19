@@ -1,7 +1,6 @@
 package com.garulf.overwatch.plex.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +39,8 @@ import com.garulf.overwatch.plex.play.episodeNumbers
 import com.garulf.overwatch.plex.play.formatTimeLeft
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.watchlater.LocalWatchLater
+import com.garulf.overwatch.watchlater.watchClick
 
 private val CARD_WIDTH = 190.dp
 private val CARD_HEIGHT = 107.dp
@@ -72,7 +73,7 @@ fun ContinueCard(
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .clickable(interactionSource = null, indication = null, onClick = onClick),
+            .watchClick(LocalWatchLater.current?.action(item), onClick),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(

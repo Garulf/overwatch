@@ -45,6 +45,8 @@ import com.garulf.overwatch.games.ui.CustomArtwork
 import com.garulf.overwatch.games.ui.LocalArtwork
 import com.garulf.overwatch.games.ui.TileItem
 import com.garulf.overwatch.games.ui.tileClick
+import com.garulf.overwatch.watchlater.WatchAction
+import com.garulf.overwatch.watchlater.watchClick
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.games.GameEntry
@@ -293,6 +295,7 @@ internal fun CapsuleFrame(
     modifier: Modifier,
     item: TileItem? = null,
     onOptions: (() -> Unit)? = null,
+    watchAction: WatchAction? = null,
     okLabel: String = "Open",
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -309,7 +312,10 @@ internal fun CapsuleFrame(
                 scaleY = scale
             }
             .focusOutline(style.focused, glow = style.tint)
-            .tileClick(item, onClick, okLabel, onOptions)
+            .then(
+                if (watchAction != null) Modifier.watchClick(watchAction, onClick, okLabel)
+                else Modifier.tileClick(item, onClick, okLabel, onOptions),
+            )
             .clip(artShape)
             .background(OverwatchColors.Card),
         content = content,

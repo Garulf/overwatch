@@ -236,6 +236,11 @@ fun HomeScreen(
     }
 
     if (!LocalProfilePickerOpen.current) {
+        if (!overlayOpen && zone == FocusZone.BAND) {
+            LifecycleResumeEffect(viewModel) {
+                onPauseOrDispose { viewModel.cancelSavedOpen() }
+            }
+        }
         LifecycleResumeEffect(viewModel) {
             viewModel.showRecommendations()
             onPauseOrDispose { viewModel.hideRecommendations() }
@@ -388,7 +393,7 @@ fun HomeScreen(
                         imageLoader = imageLoader,
                         focus = bandFocus,
                         upFocus = capsuleFocus,
-                        onOpen = { card -> viewModel.open(card.target) },
+                        onOpen = { card -> viewModel.open(card) },
                         isActive = { zone == FocusZone.BAND && !overlayOpenNow },
                         onRowFocused = { bandRow = it },
                         downFocus = appsDownFocus,

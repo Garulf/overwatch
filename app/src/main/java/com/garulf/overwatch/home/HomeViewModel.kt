@@ -13,6 +13,7 @@ import com.garulf.overwatch.home.band.BandCard
 import com.garulf.overwatch.home.band.BandTarget
 import com.garulf.overwatch.home.band.LOADING_BAND
 import com.garulf.overwatch.home.band.HomeBand
+import com.garulf.overwatch.home.band.SavedItem
 import com.garulf.overwatch.home.band.homeBand
 import com.garulf.overwatch.home.band.recommendedCards
 import com.garulf.overwatch.home.band.whatsNewCards
@@ -143,6 +144,8 @@ class HomeViewModel(
     preferences: Flow<RecentPreferences> = flowOf(RecentPreferences()),
     private val removeRecent: suspend (ShelfItem) -> Unit = {},
     private val resumePlex: suspend (PlexItem) -> Boolean = { false },
+    watchLater: Flow<List<BandCard>> = flowOf(emptyList()),
+    private val canOpenSaved: suspend (SavedItem) -> Boolean = { false },
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
 
@@ -242,7 +245,7 @@ class HomeViewModel(
     ) { unwatchedItems, gameList, videos, _ -> recommendedCards(unwatchedItems, gameList, now(), zone(), videos) }
 
     val band: StateFlow<HomeBand> =
-        combine(whatsNew, recommended, ::homeBand).flowOn(computeDispatcher)
+        combine(whatsNew, recommended, watchLater, ::homeBand).flowOn(computeDispatcher)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS, replayExpirationMillis = 0), LOADING_BAND)
 
     /** How many rows the band shows, so Home can place what sits below it without collecting every band change. */
@@ -258,6 +261,28 @@ class HomeViewModel(
     /** Android games open their page first, like Steam games; other apps launch. */
     fun openApp(app: LaunchableApp, onStarted: () -> Unit = {}) {
         if (app.isNativeGame()) openPage(Page.AndroidGame(app.packageName)) else launch(app, onStarted)
+    }
+
+    private var savedOpen: Job? = null
+
+    internal fun cancelSavedOpen() {
+        savedOpen?.cancel()
+        savedOpen = null
+    }
+
+    fun open(card: BandCard) {
+        cancelSavedOpen()
+        val saved = card.saved ?: return open(card.target)
+        savedOpen = viewModelScope.launch {
+            val available = try {
+                canOpenSaved(saved)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                false
+            }
+            ensureActive()
+            if (available) open(card.target) else message.show("This title isn't available right now.")
+        }
     }
 
     fun open(target: BandTarget, onStarted: () -> Unit = {}) {

@@ -163,7 +163,6 @@ internal fun ClientGrid(
                 }
                 val tile = Modifier
                     .then(if (pending == key) Modifier.focusRequester(restore) else Modifier)
-                    .footerHints(FooterHint.ok("Open"))
                     .focusProperties {
                         canFocus = !overlayOpen
                         if (cell.position < grid.columns) this.up = tabFocus
@@ -213,6 +212,7 @@ private fun EpisodeTile(
     val glow = rememberArtGlow(art, imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     Column(
         modifier
+            .footerHints(FooterHint.ok("Open"))
             .testTag(episodeTag(item.ratingKey))
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = null, indication = null, onClick = onOpen),

@@ -15,6 +15,7 @@ import java.time.ZoneId
 enum class BandRowKind(val heading: String) {
     WHATS_NEW("What's New"),
     RECOMMENDED("Recommended"),
+    WATCH_LATER("Watch Later"),
 }
 
 data class BandRow(val kind: BandRowKind, val cards: List<BandCard>)
@@ -30,6 +31,8 @@ sealed interface BandTarget {
     data class Play(val video: YouTubeVideo, val recommendation: Boolean = false) : BandTarget
 }
 
+data class SavedItem(val key: String, val needsLookup: Boolean = false)
+
 data class BandCard(
     val key: String,
     val dateLabel: String,
@@ -39,6 +42,7 @@ data class BandCard(
     val target: BandTarget,
     val subtitle: String,
     val summary: String?,
+    val saved: SavedItem? = null,
 )
 
 /** Home's rows under the Recent shelf, in order. A row with no cards is left out. */
@@ -190,10 +194,15 @@ private fun <T> interleave(vararg sources: List<T>): List<T> = buildList {
     }
 }
 
-fun homeBand(whatsNew: List<BandCard>, recommended: List<BandCard>): HomeBand {
+fun homeBand(
+    whatsNew: List<BandCard>,
+    recommended: List<BandCard>,
+    watchLater: List<BandCard> = emptyList(),
+): HomeBand {
     val rows = listOf(
         BandRow(BandRowKind.WHATS_NEW, whatsNew),
         BandRow(BandRowKind.RECOMMENDED, recommended),
+        BandRow(BandRowKind.WATCH_LATER, watchLater),
     )
     return HomeBand(rows = rows.filter { it.cards.isNotEmpty() })
 }

@@ -147,8 +147,8 @@ class BandFocus {
 }
 
 /**
- * Home's rows under the Recent shelf: What's New and Recommended, each a heading over
- * a rail of capsules. A row with nothing in it is not shown. It collects [band] itself, so a band
+ * Home's rows under the Recent shelf each have a heading over a rail of capsules.
+ * A row with nothing in it is not shown. It collects [band] itself, so a band
  * update never recomposes the shelf. [onRowFocused] reports the focused row's position so Home can
  * slide it into view; [isActive] says whether focus belongs to the band, so a removed card or row
  * can hand focus on. The rows run past the bottom of the screen at full height rather than

@@ -87,7 +87,7 @@ class LowerBandTest {
     @Test
     fun rowsStackInOrderUnderTheirHeadings() {
         render()
-        val tops = BandRowKind.entries.map { kind ->
+        val tops = bandState.value.rows.map { (kind, _) ->
             compose.onNode(hasText(kind.heading) and hasAnyAncestor(hasTestTag(bandRowTag(kind)))).assertExists()
             row(kind).top
         }
@@ -98,10 +98,23 @@ class LowerBandTest {
     @Test
     fun rowsTallerThanTheScreenKeepTheirFullHeight() {
         render(shelfHeight = 200.dp)
-        BandRowKind.entries.forEach { kind ->
+        bandState.value.rows.forEach { (kind, _) ->
             val bounds = compose.onNodeWithTag(bandRowTag(kind)).getUnclippedBoundsInRoot()
             assertEquals(kind.name, BAND_ROW_HEIGHT, bounds.bottom - bounds.top)
         }
+    }
+
+    @Test
+    fun watchLaterIsReachableAndReturnsFocusWhenTheLastSaveGoesAway() {
+        bandState.value = homeBand(cards("new", 1), cards("rec", 1), cards("saved", 1))
+        render()
+        repeat(3) { press(Key.DirectionDown) }
+        cardNode("saved1").assertIsFocused()
+        assertEquals(listOf(0, 1, 2), reportedRows)
+        bandState.value = homeBand(cards("new", 1), cards("rec", 1))
+        settle()
+        compose.onNodeWithTag(bandRowTag(BandRowKind.WATCH_LATER)).assertDoesNotExist()
+        cardNode("rec1").assertIsFocused()
     }
 
     @Test

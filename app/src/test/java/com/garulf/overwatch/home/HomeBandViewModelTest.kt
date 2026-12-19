@@ -5,6 +5,7 @@ import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.StreamTarget
+import com.garulf.overwatch.home.band.BandCard
 import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.BandTarget
 import com.garulf.overwatch.plex.PlexItem
@@ -13,6 +14,8 @@ import com.garulf.overwatch.plex.plexItem
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamGame
+import com.garulf.overwatch.watchlater.SavedTitle
+import com.garulf.overwatch.watchlater.watchLaterCards
 import com.garulf.overwatch.weather.WeatherState
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.YouTubeRecommendations
@@ -81,7 +84,11 @@ class HomeBandViewModelTest {
         videos: Flow<List<YouTubeVideo>?> = this.videos,
         recent: Flow<List<PlexItem>> = this.recent,
         recommendations: Flow<YouTubeRecommendations> = flowOf(YouTubeRecommendations()),
+        watchLater: Flow<List<BandCard>> = flowOf(emptyList()),
+        canOpen: suspend () -> Boolean = { true },
     ) = HomeViewModel(
+        watchLater = watchLater,
+        canOpenSaved = { canOpen() },
         apps = apps,
         launchStats = MutableStateFlow<List<LaunchStat>>(emptyList()),
         appPrefs = MutableStateFlow<List<AppPref>>(emptyList()),
@@ -124,6 +131,34 @@ class HomeBandViewModelTest {
         assertEquals(listOf("plex:r1"), band.cards(BandRowKind.WHATS_NEW).map { it.key })
         assertEquals(listOf("plex:u1"), band.cards(BandRowKind.RECOMMENDED).map { it.key })
         assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED), band.rows.map { it.kind })
+    }
+
+    @Test
+    fun watchLaterOpensVideosOutsideTheFeedAndDropsStaleActions() = runTest {
+        val saved = MutableStateFlow(watchLaterCards(mapOf("youtube/abcdefghijk" to SavedTitle("Video", NOW)), null, null))
+        val vm = subscribed(viewModel(watchLater = saved, canOpen = { saved.value.isNotEmpty() }))
+        val card = vm.band.value.cards(BandRowKind.WATCH_LATER).single()
+        vm.open(card)
+        runCurrent()
+        assertEquals(listOf("abcdefghijk"), played)
+        saved.value = emptyList()
+        vm.open(card)
+        runCurrent()
+        assertEquals(listOf("abcdefghijk"), played)
+        assertTrue(vm.band.value.rows.isEmpty())
+    }
+
+    @Test
+    fun leavingHomeCancelsAPendingPlexLookup() = runTest {
+        val card = watchLaterCards(mapOf("movie/${"a".repeat(64)}/4" to SavedTitle("Movie", NOW)), null, null).single()
+        val result = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        val vm = viewModel(canOpen = { result.await() })
+        vm.open(card)
+        runCurrent()
+        vm.cancelSavedOpen()
+        result.complete(true)
+        runCurrent()
+        assertTrue(openedPages.isEmpty())
     }
 
     @Test

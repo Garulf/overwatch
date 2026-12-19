@@ -282,6 +282,11 @@ class PlexRepository(
             current?.viewer(profile)?.takeUnless { profile.value in flags }
         }.distinctUntilChanged()
 
+    internal fun libraryViewer(profile: ProfileId): Flow<PlexViewer?> =
+        combine(viewer(profile), cacheAccount) { current, cached ->
+            current?.takeIf { it == cached?.viewer(profile) }
+        }.distinctUntilChanged()
+
     internal suspend fun playback(ratingKey: String, viewer: PlexViewer): PlexPlayback? =
         withServer(viewer.profile, bypassCooldown = true, expected = viewer) { it.playback(ratingKey) }?.value
 
