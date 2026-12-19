@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Overwatch</string>
+    <string name="ambient_name">Overwatch Ambient</string>
     <string name="home_key_service_label">Overwatch Home button</string>
     <string name="home_key_service_description">Hold Home for quick settings and use your custom remote buttons across apps. Overwatch filters button presses without reading the screen.</string>
 </resources>
