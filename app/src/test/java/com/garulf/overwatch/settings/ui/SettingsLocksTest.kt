@@ -62,6 +62,22 @@ class SettingsLocksTest {
     }
 
     @Test
+    fun homeRowsAndHiddenAppsUseTheSameOwnerLock() {
+        render(kid, SettingsLocks(), SettingsCategory.HOME_ROWS)
+        compose.onNodeWithText("Ask the owner to unlock").assertExists()
+        compose.onNodeWithText("What's New").assertDoesNotExist()
+        compose.onNodeWithText("Hidden apps").assertDoesNotExist()
+    }
+
+    @Test
+    fun anAllowedPersonCanEditTheirHomeRows() {
+        render(kid, SettingsLocks(allowed = setOf(kid.id)), SettingsCategory.HOME_ROWS)
+        compose.onNodeWithText("What's New").assertExists()
+        compose.onNodeWithText("Hidden apps").assertExists()
+        compose.onNodeWithText("Ask the owner to unlock").assertDoesNotExist()
+    }
+
+    @Test
     fun aLockedDisplayAsksForTheOwnersPin() {
         render(kid, SettingsLocks(locked = setOf(SettingsArea.DISPLAY)), SettingsCategory.DISPLAY)
         compose.onNodeWithText("Ask the owner to unlock").assertExists()

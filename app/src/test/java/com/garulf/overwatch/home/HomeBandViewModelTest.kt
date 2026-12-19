@@ -6,6 +6,8 @@ import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.StreamTarget
 import com.garulf.overwatch.home.band.BandRowKind
+import com.garulf.overwatch.home.band.HomeRows
+import com.garulf.overwatch.home.band.RowSource
 import com.garulf.overwatch.home.band.BandTarget
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
@@ -58,6 +60,7 @@ class HomeBandViewModelTest {
     private val games = MutableStateFlow<List<GameEntry>?>(emptyList())
     private val videos = MutableStateFlow<List<YouTubeVideo>?>(emptyList())
     private val tick = MutableSharedFlow<Unit>(replay = 1).apply { tryEmit(Unit) }
+    private val rows = MutableStateFlow(HomeRows())
     private var clock = NOW
     private val recentRefreshes = mutableListOf<Boolean>()
     private val openedPages = mutableListOf<Page>()
@@ -102,6 +105,7 @@ class HomeBandViewModelTest {
         unwatched = unwatched,
         refreshRecent = { force -> recentRefreshes += force },
         bandTick = tick,
+        homeRows = rows,
         recommendations = recommendations,
     )
 
@@ -123,7 +127,28 @@ class HomeBandViewModelTest {
         val band = vm.band.value
         assertEquals(listOf("plex:r1"), band.cards(BandRowKind.WHATS_NEW).map { it.key })
         assertEquals(listOf("plex:u1"), band.cards(BandRowKind.RECOMMENDED).map { it.key })
-        assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED), band.rows.map { it.kind })
+        assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED, BandRowKind.APPS), band.rows.map { it.kind })
+    }
+
+    @Test
+    fun disabledSourcesDoNotBlockTheBandAndChangesApplyLive() = runTest {
+        videos.value = listOf(YouTubeVideo("v1", ChannelId("c"), "Channel", "Title", NOW - DAY))
+        unwatched.value = listOf(added("m1", 10 * DAY))
+        rows.value = HomeRows(disabled = setOf(RowSource.NEW_PLEX, RowSource.MOVIES, RowSource.UNPINNED_APPS))
+        val vm = subscribed(viewModel(recent = flow { awaitCancellation() }))
+        backgroundScope.launch(Dispatchers.Main) { vm.appsRow.collect {} }
+        runCurrent()
+        assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.APPS), vm.band.value.rows.map { it.kind })
+        assertEquals(listOf("youtube:v1"), vm.band.value.cards(BandRowKind.WHATS_NEW).map { it.key })
+        assertEquals(emptyList<LaunchableApp>(), vm.appsRow.value)
+
+        rows.value = HomeRows(hidden = setOf(BandRowKind.WHATS_NEW)).move(BandRowKind.APPS, -1)
+        runCurrent()
+        assertEquals(listOf(BandRowKind.APPS, BandRowKind.RECOMMENDED), vm.band.value.rows.map { it.kind })
+        assertEquals(listOf(terminal), vm.appsRow.value)
+        rows.value = HomeRows(hidden = BandRowKind.entries.toSet())
+        runCurrent()
+        assertTrue(vm.band.value.loaded && vm.band.value.rows.isEmpty())
     }
 
     @Test

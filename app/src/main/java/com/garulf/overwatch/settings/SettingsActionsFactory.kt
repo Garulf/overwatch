@@ -14,6 +14,7 @@ import com.garulf.overwatch.settings.ui.CopyFromTvActions
 import com.garulf.overwatch.settings.ui.GridActions
 import com.garulf.overwatch.settings.ui.HiddenApp
 import com.garulf.overwatch.settings.ui.HomeAssistantActions
+import com.garulf.overwatch.settings.ui.HomeRowsActions
 import com.garulf.overwatch.settings.ui.MoonlightActions
 import com.garulf.overwatch.settings.ui.NotificationActions
 import com.garulf.overwatch.settings.ui.PeerSignOut
@@ -60,7 +61,7 @@ fun AppContainer.settingsActions(
     scope: CoroutineScope = appScope,
 ): SettingsActions {
     val container = this
-    fun saveIntegrationPreference(service: String, change: suspend () -> Unit) {
+    fun savePreference(service: String, change: suspend () -> Unit) {
         scope.launch {
             try {
                 change()
@@ -69,7 +70,7 @@ fun AppContainer.settingsActions(
             }
         }
     }
-    fun saveYouTubePreference(change: suspend () -> Unit) = saveIntegrationPreference("YouTube", change)
+    fun saveYouTubePreference(change: suspend () -> Unit) = savePreference("YouTube", change)
     val share = ShareActions(
         lanIp = { hooks.lanIp() },
         exportText = container.backupManager::exportText,
@@ -108,6 +109,10 @@ fun AppContainer.settingsActions(
         ),
         searchPlaces = container.weatherClient::searchPlaces,
         unhide = { entry -> scope.launch { container.unhide(profile, entry.packageName) } },
+        homeRows = HomeRowsActions(
+            rows = container.homeRows.observe(profile),
+            update = { change -> savePreference("Home rows") { container.homeRows.update(profile, change) } },
+        ),
         launchSettings = hooks.openSettings,
         homeKeyConnected = container.homeKeyConnected,
         openMenu = hooks.openMenu,
@@ -119,7 +124,7 @@ fun AppContainer.settingsActions(
             cancel = container.plexSignIn::cancel,
             choose = container.plexSignIn::choose,
             signOut = container::signOutOfPlex,
-            setBuiltInPlayer = { on -> saveIntegrationPreference("Plex") { container.settingsStore.setBuiltInPlexPlayer(on) } },
+            setBuiltInPlayer = { on -> savePreference("Plex") { container.settingsStore.setBuiltInPlexPlayer(on) } },
         ),
         steam = SteamActions(
             status = container.steamRepository.status(profile),
