@@ -30,6 +30,8 @@ enum class AfterPick { HOME, ADD_PERSON }
 
 sealed interface PickerState {
     data object Hidden : PickerState
+    data object StartingGuest : PickerState
+    data object Guest : PickerState
     data class Choosing(val dismissible: Boolean, val focus: ProfileId?, val message: String? = null) : PickerState
     data class EnteringPin(
         val profile: Profile,
@@ -56,6 +58,7 @@ class PickerViewModel(
     acceptedSelections: Flow<ProfileId> = emptyFlow(),
     private val switchAndroidUser: suspend (ProfileId) -> Boolean = { false },
     private val confirmCurrent: suspend (ProfileId) -> Unit = {},
+    private val prepareGuest: (suspend () -> Unit)? = null,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<PickerState>(PickerState.Hidden)
     val state: StateFlow<PickerState> = mutableState
@@ -64,6 +67,7 @@ class PickerViewModel(
     private val remoteActive = MutableStateFlow<ProfileId?>(null)
     private var locked = emptySet<ProfileId>()
     val canAdd = managedPicker == null
+    val canStartGuest = managedPicker == null && prepareGuest != null
     val profiles: StateFlow<List<Profile>> =
         if (canAdd) profiles.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList()) else remoteProfiles
     val active: StateFlow<ProfileId?> =
@@ -135,6 +139,29 @@ class PickerViewModel(
         start(profile, AfterPick.HOME, choosing.dismissible)
     }
 
+    fun startGuest() {
+        val choosing = mutableState.value as? PickerState.Choosing ?: return
+        val prepare = prepareGuest ?: return
+        if (!canStartGuest) return
+        mutableState.value = PickerState.StartingGuest
+        viewModelScope.launch {
+            try {
+                prepare()
+                mutableState.compareAndSet(PickerState.StartingGuest, PickerState.Guest)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                mutableState.compareAndSet(
+                    PickerState.StartingGuest,
+                    choosing.copy(dismissible = false, message = "Couldn’t start Guest. Choose a profile or try again."),
+                )
+            }
+        }
+    }
+
+    fun endGuest() {
+        if (mutableState.value == PickerState.Guest) showWakePicker()
+    }
+
     fun addPerson() {
         if (!canAdd) return
         val choosing = mutableState.value as? PickerState.Choosing ?: return
@@ -175,7 +202,12 @@ class PickerViewModel(
 
     fun checkWake() {
         viewModelScope.launch {
-            if (wake()) showWakePicker()
+            if (wake()) {
+                when (mutableState.value) {
+                    PickerState.StartingGuest, PickerState.Guest -> Unit
+                    else -> showWakePicker()
+                }
+            }
         }
     }
 
@@ -200,11 +232,12 @@ class PickerViewModel(
     }
 
     private fun check(profile: Profile, pin: String) {
+        val entering = mutableState.value as? PickerState.EnteringPin ?: return
         viewModelScope.launch {
             val result = if (managedPicker == null) pins.check(profile.id, pin)
                 else selectManaged(profile.id, pin) ?: return@launch
+            if (mutableState.value !== entering) return@launch
             buffer.clear()
-            val entering = mutableState.value as? PickerState.EnteringPin ?: return@launch
             when (result) {
                 PinCheck.Ok -> if (managedPicker == null) proceed(profile.id, entering.then)
                     else mutableState.value = PickerState.Hidden
@@ -227,7 +260,7 @@ class PickerViewModel(
     private suspend fun tickLock(profile: ProfileId, untilMs: Long) {
         countDownLock(untilMs, clock) { message ->
             val entering = mutableState.value as? PickerState.EnteringPin
-            val stillOpen = entering != null && entering.profile.id == profile
+            val stillOpen = entering != null && !entering.busy && entering.profile.id == profile
             if (stillOpen) mutableState.value = entering.copy(message = message)
             stillOpen
         }

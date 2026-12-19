@@ -70,9 +70,11 @@ class PickerViewModelTest {
     private fun viewModel(
         readyTimeoutMs: Long = 800,
         managed: ManagedPicker? = null,
+        prepareGuest: (suspend () -> Unit)? = {},
         androidSwitch: suspend (ProfileId) -> Boolean = { false },
     ) = PickerViewModel(
         managedPicker = managed,
+        prepareGuest = prepareGuest,
         switchAndroidUser = androidSwitch,
         profiles = profiles,
         active = active,
@@ -104,6 +106,78 @@ class PickerViewModelTest {
                 selected += id
             }
         }
+    }
+
+    @Test
+    fun guestWaitsForTheLockAndSurvivesReturningFromAnApp() {
+        val saved = CompletableDeferred<Unit>()
+        val vm = viewModel(prepareGuest = { saved.await() }) { error("Guest must stay local") }
+        vm.open()
+        vm.startGuest()
+        vm.back()
+        vm.pick(person.id)
+        vm.settle()
+        assertEquals(PickerState.StartingGuest, vm.state.value)
+        saved.complete(Unit)
+        vm.settle()
+        wakeAnswer = true
+        vm.checkWake()
+        vm.addPerson()
+        vm.pick(person.id)
+        vm.open()
+        vm.settle()
+        assertEquals(PickerState.Guest, vm.state.value)
+        assertTrue(switched.isEmpty())
+        assertTrue(checks.isEmpty())
+    }
+
+    @Test
+    fun endingGuestCannotDismissOrSkipThePreviousPersonsPin() {
+        active.value = kid.id
+        val vm = viewModel()
+        vm.open()
+        vm.startGuest()
+        vm.settle()
+        vm.endGuest()
+        vm.back()
+        assertEquals(PickerState.Choosing(false, kid.id), vm.state.value)
+        vm.pick(kid.id)
+        checkResult = { PinCheck.Wrong }
+        vm.enter(0, 0, 0, 0)
+        assertTrue(vm.state.value is PickerState.EnteringPin)
+        vm.back()
+        vm.back()
+        assertEquals(PickerState.Choosing(false, kid.id), vm.state.value)
+        vm.pick(kid.id)
+        checkResult = { PinCheck.Ok }
+        vm.enter(1, 2, 3, 4)
+        assertEquals(PickerState.Hidden, vm.state.value)
+        assertEquals(listOf(kid.id to "0000", kid.id to "1234"), checks)
+        assertTrue(switched.isEmpty())
+    }
+
+    @Test
+    fun aFailedGuestLockKeepsThePickerUp() {
+        val vm = viewModel(prepareGuest = { error("Storage unavailable") })
+        vm.open()
+        vm.startGuest()
+        vm.settle()
+        vm.back()
+        val state = vm.state.value as PickerState.Choosing
+        assertFalse(state.dismissible)
+        assertTrue(state.message!!.contains("Guest"))
+    }
+
+    @Test
+    fun guestIsUnavailableInSecondaryUsers() {
+        val vm = viewModel(managed = Remote())
+        vm.open()
+        vm.settle()
+        assertFalse(vm.canStartGuest)
+        vm.startGuest()
+        vm.settle()
+        assertEquals(PickerState.Choosing(true, person.id), vm.state.value)
+        assertFalse(viewModel(prepareGuest = null).canStartGuest)
     }
 
     @Test
