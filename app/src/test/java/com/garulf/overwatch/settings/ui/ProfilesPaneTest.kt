@@ -10,6 +10,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.foundation.layout.Column
 import com.garulf.overwatch.plex.HomeUsersResult
 import com.garulf.overwatch.plex.LinkResult
@@ -220,12 +223,14 @@ class ProfilesPaneTest {
         compose.onNodeWithText("Owner").performClick()
         compose.onNodeWithText("Set PIN").performClick()
         waitForText("Choose a 4-digit PIN")
+        compose.onNodeWithTag("pin:1").assert(hasAnyAncestor(hasTestTag(SETTINGS_DIALOG_TAG)))
         enter(1, 2, 3, 4)
         waitForText("Enter it again")
         enter(1, 2, 3, 4)
         compose.waitUntil(5_000) { savedPins.size == 1 }
         assertEquals(listOf("owner" to "1234"), savedPins)
         waitForText("PIN saved.")
+        compose.onNodeWithTag(SETTINGS_DIALOG_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -369,6 +374,7 @@ class ProfilesPaneTest {
         waitForText("Use the account owner")
         compose.onNodeWithText("Kid User").performClick()
         waitForText("Enter Kid User's Plex PIN")
+        compose.onNodeWithTag("pin:1").assert(hasAnyAncestor(hasTestTag(SETTINGS_DIALOG_TAG)))
         assertTrue(linked.isEmpty())
         enter(0, 0, 0, 0)
         waitForText("Plex didn't accept that PIN.")

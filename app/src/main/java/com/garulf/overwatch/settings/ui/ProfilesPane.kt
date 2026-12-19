@@ -32,7 +32,6 @@ import com.garulf.overwatch.profile.lockMessage
 import com.garulf.overwatch.profile.ui.LocalLockClock
 import com.garulf.overwatch.profile.ui.LockCountdownEffect
 import com.garulf.overwatch.profile.ui.AvatarTile
-import com.garulf.overwatch.profile.ui.PinEntry
 import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.SettingsLocks
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -339,10 +338,11 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
         )
     }
     pinStep?.let { step ->
-        PinEntry(
-            title = pinTitle(step),
+        PinDialog(
+            title = pinDialogTitle(step, profile.hasPin),
+            prompt = pinTitle(step),
             message = pinMessage,
-            enabled = !pinBusy,
+            busy = pinBusy,
             onComplete = ::onPinComplete,
             onClose = closePin,
         )
@@ -424,6 +424,12 @@ private fun LockedSettingsSection(actions: ProfilesActions, ownerHasPin: Boolean
     }
 }
 
+private fun pinDialogTitle(step: PinStep, hasPin: Boolean) = when {
+    step == PinStep.Current(AfterCurrentPin.REMOVE) -> "Remove PIN"
+    hasPin -> "Change PIN"
+    else -> "Set PIN"
+}
+
 private fun pinTitle(step: PinStep) = when (step) {
     is PinStep.Current -> "Enter your current PIN"
     PinStep.Choose -> "Choose a 4-digit PIN"
@@ -494,17 +500,17 @@ private fun PlexUserPanel(profile: Profile, actions: ProfilesActions, onClose: (
 
     val pinUser = askingPinFor
     if (pinUser != null) {
-        PinEntry(
-            title = "Enter ${pinUser.title}'s Plex PIN",
+        PinDialog(
+            title = "Link Plex user",
+            prompt = "Enter ${pinUser.title}'s Plex PIN",
             message = pinMessage,
-            enabled = !busy,
+            busy = busy,
             onComplete = { pin -> link(pinUser, pin) },
             onClose = {
                 askingPinFor = null
                 pinMessage = null
             },
         )
-        return
     }
     when (val current = state) {
         PlexPanelState.Loading -> InfoRow("Getting Plex Home users...")

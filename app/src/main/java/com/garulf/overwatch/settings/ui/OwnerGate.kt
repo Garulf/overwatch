@@ -16,7 +16,6 @@ import com.garulf.overwatch.profile.WRONG_PIN_MESSAGE
 import com.garulf.overwatch.profile.lockMessage
 import com.garulf.overwatch.profile.ui.LocalLockClock
 import com.garulf.overwatch.profile.ui.LockCountdownEffect
-import com.garulf.overwatch.profile.ui.PinEntry
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import kotlinx.coroutines.launch
 
@@ -32,15 +31,13 @@ internal fun OwnerGatePane(ownerName: String, check: suspend (String) -> PinChec
         row.requestFocusIfAttached()
         refocusRow = false
     }
-    if (!entering) {
-        SettingRow(
-            title = "Ask the owner to unlock",
-            subtitle = "$ownerName's PIN unlocks these settings until you leave Settings.",
-            onClick = { entering = true },
-            modifier = Modifier.focusRequester(row),
-        )
-        return
-    }
+    SettingRow(
+        title = "Ask the owner to unlock",
+        subtitle = "$ownerName's PIN unlocks these settings until you leave Settings.",
+        onClick = { entering = true },
+        modifier = Modifier.focusRequester(row),
+    )
+    if (!entering) return
     OwnerPinEntry(ownerName, check, onUnlocked, onClose = {
         entering = false
         refocusRow = true
@@ -75,13 +72,14 @@ private fun OwnerPinEntry(ownerName: String, check: suspend (String) -> PinCheck
         }
     }
 
-    PinEntry(
-        title = "Enter $ownerName's PIN",
+    PinDialog(
+        title = "Unlock settings",
+        prompt = "Enter $ownerName's PIN",
         message = message,
-        enabled = !busy,
+        busy = busy,
         onComplete = ::submit,
         onClose = onClose,
-        keepDotsWhileDisabled = true,
+        keepDotsWhileBusy = true,
         onDigitTyped = {
             lockedUntil = null
             message = null
