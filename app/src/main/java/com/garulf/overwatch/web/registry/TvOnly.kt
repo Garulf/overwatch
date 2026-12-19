@@ -7,6 +7,7 @@ private const val SETTINGS_LOCKS = "the owner sets who can change what at the TV
 
 val TV_ONLY_ACTIONS: Map<String, String> = mapOf(
     "openMenu" to TV_NAVIGATION,
+    "health" to "the TV checks and refreshes integrations for its active profile",
     "homeKeyConnected" to "the current TV user enables the Home button service in Android Accessibility",
     "profiles.openAddOnStart" to TV_NAVIGATION,
     "profiles.returnToPicker" to TV_NAVIGATION,
