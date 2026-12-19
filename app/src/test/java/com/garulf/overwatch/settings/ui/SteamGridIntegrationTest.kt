@@ -5,11 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -39,12 +36,10 @@ class SteamGridIntegrationTest {
         compose.setContent { OverwatchTheme { Column { SteamGridIntegration(actions) } } }
         compose.onNodeWithText("SteamGridDB").performClick()
         val field = compose.onNode(hasSetTextAction())
-        field.assert(hasAnyAncestor(hasTestTag(SETTINGS_DIALOG_TAG)))
         field.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
         field.performTextInput("test-value")
         compose.onNodeWithText("Save").performClick()
         assertEquals(listOf("test-value"), saved)
-        compose.onNodeWithTag(SETTINGS_DIALOG_TAG).assertDoesNotExist()
         compose.onNodeWithText("SteamGridDB").performClick()
         assertEquals("", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
         compose.onNodeWithText("Remove SteamGridDB key").performClick()

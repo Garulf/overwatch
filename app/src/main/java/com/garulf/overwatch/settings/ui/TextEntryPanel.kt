@@ -3,9 +3,7 @@ package com.garulf.overwatch.settings.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -50,8 +48,7 @@ private val EditHint = FooterHint.ok("Edit")
 
 /**
  * The typed text lives in plain remembered state, never saved state, so it does not
- * survive a configuration change or process death. A [secret] entry opens as a dialog
- * over the pane; anything else expands inline below its row.
+ * survive a configuration change or process death.
  */
 @Composable
 internal fun TextEntryPanel(
@@ -64,84 +61,28 @@ internal fun TextEntryPanel(
     onSubmit: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    if (secret) {
-        SecretEntryDialog(title, initial, hint, error, submitLabel, onSubmit, onClose)
-    } else {
-        InlineTextEntry(title, initial, hint, error, submitLabel, onSubmit, onClose)
-    }
-}
-
-@Composable
-private fun InlineTextEntry(
-    title: String,
-    initial: String,
-    hint: String?,
-    error: String?,
-    submitLabel: String,
-    onSubmit: (String) -> Unit,
-    onClose: () -> Unit,
-) {
     var text by remember { mutableStateOf(initial) }
-    val fieldFocus = rememberFocusOnOpen()
+    val fieldFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
 
     BackHandler(onBack = onClose)
     RegisterModal()
+    LaunchedEffect(Unit) {
+        withFrameNanos {}
+        fieldFocus.requestFocusIfAttached()
+    }
 
     InfoRow(title)
     EntryField(
         text = text,
         onTextChange = { text = it },
-        secret = false,
+        secret = secret,
         onDone = { focusManager.moveFocus(FocusDirection.Down) },
         modifier = Modifier.focusRequester(fieldFocus),
     )
     if (hint != null) InfoRow(hint)
     if (error != null) InfoRow(error)
     SettingRow(title = submitLabel, onClick = { onSubmit(text) })
-}
-
-@Composable
-private fun SecretEntryDialog(
-    title: String,
-    initial: String,
-    hint: String?,
-    error: String?,
-    submitLabel: String,
-    onSubmit: (String) -> Unit,
-    onClose: () -> Unit,
-) {
-    var text by remember { mutableStateOf(initial) }
-    SettingsDialogFrame(title, onDismiss = onClose) {
-        val fieldFocus = rememberFocusOnOpen()
-        val submitFocus = remember { FocusRequester() }
-        if (hint != null) DialogText(hint)
-        EntryField(
-            text = text,
-            onTextChange = { text = it },
-            secret = true,
-            onDone = { submitFocus.requestFocusIfAttached() },
-            modifier = Modifier.focusRequester(fieldFocus),
-        )
-        if (error != null) {
-            Spacer(Modifier.height(DialogErrorGap))
-            DialogText(error, last = true)
-        }
-        DialogButtonRow {
-            DialogButton(submitLabel, { onSubmit(text) }, Modifier.focusRequester(submitFocus), DialogRole.PRIMARY)
-            DialogButton("Cancel", onClose)
-        }
-    }
-}
-
-@Composable
-private fun rememberFocusOnOpen(): FocusRequester {
-    val requester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        withFrameNanos {}
-        requester.requestFocusIfAttached()
-    }
-    return requester
 }
 
 @Composable
@@ -184,7 +125,6 @@ private fun EntryField(text: String, onTextChange: (String) -> Unit, secret: Boo
 }
 
 private val FieldGap = 4.5.dp
-private val DialogErrorGap = 7.5.dp
 private val FieldFill = Color.White.copy(alpha = 0.1f)
 private val FieldPlaceholder = Color(0xFF67707B)
 
