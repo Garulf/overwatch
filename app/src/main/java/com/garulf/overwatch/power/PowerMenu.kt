@@ -117,12 +117,14 @@ internal fun PowerMenu(timer: SleepTimer, profile: ProfileId, onClose: () -> Uni
 }
 
 @Composable
-internal fun BedtimeOptions(timer: SleepTimer, profile: ProfileId, close: () -> Unit) {
+internal fun BedtimeOptions(timer: SleepTimer, profile: ProfileId, close: () -> Unit, requestFocus: Boolean = true) {
     val countdown by timer.countdown.collectAsStateWithLifecycle()
     val minutes = countdown?.takeIf { it.profile == profile }?.minutesLeft
     var unavailable by remember(timer, profile, minutes != null) { mutableStateOf(timer.unavailableReason(profile)) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(minutes != null, unavailable) { focus.requestFocusIfAttached() }
+    LaunchedEffect(minutes != null, unavailable, requestFocus) {
+        if (requestFocus) focus.requestFocusIfAttached()
+    }
 
     fun finish(success: Boolean) {
         if (success) close() else unavailable = timer.unavailableReason(profile)
