@@ -469,6 +469,13 @@ class WebControlServerTest {
         val preview = http.post("/api/backup", "{}")
         val id = preview.json.getValue("previewId").jsonPrimitive.content
         val path = "/api/backup/confirm"
+        val invalid = listOf(
+            "{}", """{"full":true}""", """{"categories":["HOME"]}""", """{"previewId":"$id"}""",
+            """{"previewId":"stale","full":true}""", """{"previewId":"$id","full":"true"}""",
+        )
+        for (body in invalid) {
+            assertEquals(400, http.post(path, body).code)
+        }
         assertEquals(400, http.post(path, """{"previewId":"stale","categories":["HOME"]}""").code)
         for (selection in listOf("[]", "null", "true", """["REMOTE"]""", """["HOME","UNKNOWN"]""", """["HOME","HOME"]""")) {
             assertEquals(400, http.post(path, """{"previewId":"$id","categories":$selection}""").code)
@@ -492,7 +499,8 @@ class WebControlServerTest {
         assertEquals("Den", preview.json["device"]!!.jsonPrimitive.content)
         assertEquals(listOf(text), uploads)
         assertTrue(imports.isEmpty())
-        val confirm = http.post("/api/backup/confirm", "{}")
+        val id = preview.json.getValue("previewId").jsonPrimitive.content
+        val confirm = http.post("/api/backup/confirm", """{"previewId":"$id","full":true}""")
         assertEquals(confirm.body, 200, confirm.code)
         assertEquals("Imported. Undo with undo.json", confirm.json["message"]!!.jsonPrimitive.content)
         assertEquals(sample, imports.single().preview.backup)

@@ -45,7 +45,9 @@ class BackupEntriesTest {
         LauncherSection(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z),
         emptyList(),
     )
-    private var decoded: DecodeResult = DecodeResult.Ok(sample)
+    private var decoded: DecodeResult = DecodeResult.Ok(sample, previewId = "v1")
+    private val full = buildJsonObject { put("previewId", "v1"); put("full", true) }
+    private val fullFile = buildJsonObject { put("name", "one.json"); put("previewId", "v1"); put("full", true) }
     private var codeResult: CopyResult = CopyResult.WrongCode
 
     private val backup = BackupActions(
@@ -86,14 +88,17 @@ class BackupEntriesTest {
     @Test
     fun importOnlyNamesInTheFolder() = runBlocking {
         assertEquals(ActionResult.Stale, act("backup.files", "import", buildJsonObject { put("name", "../etc/passwd") }))
+        assertTrue(act("backup.files", "import", buildJsonObject { put("name", "one.json") }) is ActionResult.Invalid)
         assertTrue(imports.isEmpty())
-        assertTrue(act("backup.files", "import", buildJsonObject { put("name", "one.json") }) is ActionResult.Ok)
-        assertEquals(RestoreRequest(DecodeResult.Ok(sample), RestoreSelection.Full), imports.single())
+        assertTrue(act("backup.files", "import", fullFile) is ActionResult.Ok)
+        assertEquals(RestoreRequest(decoded as DecodeResult.Ok, RestoreSelection.Full), imports.single())
+        decoded = DecodeResult.Ok(sample, previewId = "v2")
+        assertTrue(act("backup.files", "import", fullFile) is ActionResult.Invalid)
+        assertEquals(1, imports.size)
     }
 
     @Test
     fun fileAndCopyUseTheSameSelectionAndRefuseChangedPreviews() = runBlocking {
-        decoded = DecodeResult.Ok(sample, previewId = "v1")
         val args = Json.parseToJsonElement("""{"previewId":"v1","categories":["APPEARANCE","HOME"]}""").jsonObject
         val fileArgs = buildJsonObject { put("name", "one.json"); args.forEach { (k, v) -> put(k, v) } }
         assertTrue(act("backup.files", "import", fileArgs) is ActionResult.Ok)
@@ -112,13 +117,13 @@ class BackupEntriesTest {
     @Test
     fun separateUserPreviewExplainsRestrictionsWithoutDisclosingTokens() = runBlocking {
         val file = sample.copy(secrets = SecretsSection("test-account", "test-token"))
-        decoded = DecodeResult.Ok(file, file.restoreOptions(profileImportAllowed = false))
+        decoded = DecodeResult.Ok(file, file.restoreOptions(profileImportAllowed = false), previewId = "v1")
         val request = buildJsonObject { put("name", "one.json") }
         val preview = (act("backup.files", "preview", request) as ActionResult.Ok).result.jsonObject
         assertTrue(preview.getValue("fullUnavailable").jsonPrimitive.content.contains("Android users"))
         assertTrue(preview.getValue("categories").toString().contains("This backup has no remote bindings."))
         assertTrue(!preview.toString().contains("test-token"))
-        assertTrue(act("backup.files", "import", request) is ActionResult.Invalid)
+        assertTrue(act("backup.files", "import", fullFile) is ActionResult.Invalid)
         assertTrue(imports.isEmpty())
     }
 
@@ -132,7 +137,9 @@ class BackupEntriesTest {
         assertEquals(ActionResult.Invalid("Wrong code."), wrong)
         codeResult = CopyResult.Ok("{}")
         act("backup.copyFromTv", "download", buildJsonObject { put("tvId", "svc"); put("code", "123456") })
-        assertTrue(act("backup.copyFromTv", "import") is ActionResult.Ok)
+        assertTrue(act("backup.copyFromTv", "import") is ActionResult.Invalid)
+        assertTrue(act("backup.copyFromTv", "import", buildJsonObject { put("full", true) }) is ActionResult.Invalid)
+        assertTrue(act("backup.copyFromTv", "import", full) is ActionResult.Ok)
         assertEquals(1, copyImports.size)
         assertTrue(entry("backup.copyFromTv").read(context).first().jsonObject.getValue("tvs").toString().contains("Bedroom"))
     }

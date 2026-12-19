@@ -100,8 +100,7 @@ internal fun previewJson(decoded: DecodeResult): JsonObject = when (decoded) {
     is DecodeResult.Invalid -> buildJsonObject { put("ok", false); put("message", INVALID_MESSAGE) }
 }
 
-private fun JsonObject.selection(initial: RestoreSelection): RestoreSelection? {
-    if (isEmpty()) return initial
+private fun JsonObject.selection(): RestoreSelection? {
     if (keys - "previewId" == setOf("full") && flag("full") == true) return RestoreSelection.Full
     if (keys - "previewId" != setOf("categories")) return null
     val raw = this["categories"] as? JsonArray ?: return null
@@ -118,10 +117,10 @@ internal suspend fun restorePreview(
     args: JsonObject,
     restore: suspend (RestoreRequest) -> ImportResult,
 ): ImportResult {
-    val selection = args.selection(decoded.options.initial) ?: return ImportResult.Invalid(SELECT_CATEGORIES, selectionError = true)
-    if (args.isNotEmpty() && args.text("previewId") != decoded.previewId) {
+    if (decoded.previewId.isNullOrBlank() || args.text("previewId") != decoded.previewId) {
         return ImportResult.Invalid(REVIEW_BACKUP, selectionError = true)
     }
+    val selection = args.selection() ?: return ImportResult.Invalid(SELECT_CATEGORIES, selectionError = true)
     decoded.options.refusal(selection)?.let { return ImportResult.Invalid(it, selectionError = true) }
     return restore(RestoreRequest(decoded, selection))
 }
