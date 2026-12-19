@@ -122,7 +122,7 @@ class PlexPlayerActivity : ComponentActivity() {
             val current = lifecycle.withResumed {
                 PlayerSession(
                     this@PlexPlayerActivity, media, app.playbackSync, lifecycleScope, app.appScope,
-                    app.builtInPlayer, viewer.profile, ::exitPlayer,
+                    app.builtInPlayer, viewer.profile, app.watchTimer, ::exitPlayer,
                 ).also {
                     session = it
                     it.start(fromStart, startAt)

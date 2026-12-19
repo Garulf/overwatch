@@ -32,6 +32,8 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.garulf.overwatch.web.PhoneAccess
 import com.garulf.overwatch.web.pairing.PhonePairings
+import com.garulf.overwatch.activity.ActivityStore
+import com.garulf.overwatch.activity.WatchTimer
 import com.garulf.overwatch.apps.AppArtFetcher
 import com.garulf.overwatch.apps.AppArtKeyer
 import com.garulf.overwatch.apps.AppRepository
@@ -229,6 +231,7 @@ import com.garulf.overwatch.weather.WeatherRepository
 import android.os.Build
 import android.provider.Settings
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import java.time.ZoneId
@@ -264,6 +267,7 @@ private val Context.profileSessionDataStore by preferencesDataStore(name = "prof
 private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache", corruptionHandler = resetOnCorruption())
 private val Context.phoneAccessDataStore by preferencesDataStore(name = "phone_access", corruptionHandler = resetOnCorruption())
 private val Context.updatesDataStore by preferencesDataStore(name = "updates", corruptionHandler = resetOnCorruption())
+private val Context.activityDataStore by preferencesDataStore(name = "activity", corruptionHandler = resetOnCorruption())
 private val Context.libraryPreferences by preferencesDataStore(name = "library_preferences", corruptionHandler = resetOnCorruption())
 
 private val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
@@ -330,7 +334,10 @@ class AppContainer(val context: Context) {
 
     val appLauncher = AppLauncher(
         starter = launchSounds.wrap(PackageManagerIntentStarter(context)),
-        recorder = database.launchDao()::recordLaunch,
+        recorder = { profile, key, at ->
+            saveActivity { recordLaunch(ProfileId(profile), key.removePrefix("app:"), at) }
+            database.launchDao().recordLaunch(profile, key, at)
+        },
         clock = Instant::now,
     )
 
@@ -715,16 +722,35 @@ class AppContainer(val context: Context) {
         } else profileSession.localViewer
     }
 
-    private fun activeYouTubeProfile(): ProfileId? {
+    private fun foregroundViewer(): ProfileId? {
         val users = context.getSystemService(UserManager::class.java) ?: return null
         val power = context.getSystemService(PowerManager::class.java) ?: return null
         return mediaViewer.value?.takeIf { users.isUserForeground && users.isUserUnlocked && power.isInteractive }
     }
 
+    internal val activityStore by lazy { ActivityStore(context.activityDataStore, ::foregroundViewer) }
+
+    internal val watchTimer by lazy {
+        WatchTimer(SystemClock::uptimeMillis, { mediaViewer.value }) { profile, elapsed ->
+            val end = System.currentTimeMillis()
+            saveActivity { recordPlayback(profile, end, elapsed) }
+        }
+    }
+
+    private fun saveActivity(write: suspend ActivityStore.() -> Unit) {
+        applicationScope.launch(Dispatchers.IO) {
+            try {
+                activityStore.write()
+            } catch (_: IOException) {
+                Log.w("AppContainer", "Could not save local activity")
+            }
+        }
+    }
+
     private val youtubePlayback by lazy {
         YouTubePlaybackMonitor(
             context, applicationScope, youtubeHistory,
-            activeProfile = ::activeYouTubeProfile,
+            activeProfile = ::foregroundViewer,
             candidates = { profile ->
                 youtubeListings.load(profile).allVideos + youtubeRepository.videos(profile).first().orEmpty()
             },
@@ -738,7 +764,7 @@ class AppContainer(val context: Context) {
         if (!initial.enabled || !initial.lookupEnabled) return emptyList()
         repeat(2) {
             val token = youtubeAuth.accessToken(profile) as? AccessResult.Ok ?: return emptyList()
-            if (state.value.generation != initial.generation || activeYouTubeProfile() != profile ||
+            if (state.value.generation != initial.generation || foregroundViewer() != profile ||
                 !notificationAccess.enabled.value || !notificationAccess.connected.value
             ) return emptyList()
             try {
@@ -836,6 +862,7 @@ class AppContainer(val context: Context) {
             settings = settingsStore,
             secrets = secretStore,
             session = profileSession,
+            forgetActivity = activityStore::forget,
             forgetArtwork = artworkStore::forget,
             forgetGameLists = gameLists::forget,
             forgetRemoteButtons = remoteControls::forget,
