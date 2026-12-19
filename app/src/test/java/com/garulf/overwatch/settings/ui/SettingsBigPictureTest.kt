@@ -30,6 +30,9 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import coil3.ImageLoader
+import com.garulf.overwatch.home.band.BandRowKind
+import com.garulf.overwatch.home.band.HomeRows
+import com.garulf.overwatch.home.band.RowSource
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PinCheck
@@ -123,6 +126,42 @@ class SettingsBigPictureTest {
     }
 
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+
+    @Test
+    fun remoteEditsHomeRowsAndFocusFollowsTheMovedRow() {
+        leaveTouchMode()
+        val rows = MutableStateFlow(HomeRows())
+        val actions = HomeRowsActions(rows) { change -> rows.value = change(rows.value) }
+        val imageLoader = ImageLoader.Builder(compose.activity).build()
+        val hidden = mutableStateOf(listOf(HiddenApp("pkg.hidden", null)))
+        compose.setContent {
+            OverwatchTheme {
+                Column { HomeRowsPane(actions, hidden.value, imageLoader) { hidden.value = emptyList() } }
+            }
+        }
+        fun pressInDialog(key: Key) {
+            compose.onNode(isFocused() and hasAnyAncestor(hasTestTag(SETTINGS_DIALOG_TAG))).performKeyInput { pressKey(key) }
+            compose.waitForIdle()
+        }
+        compose.onNodeWithText("Apps").requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNodeWithText("Show on Home").assertIsFocused()
+        compose.onNodeWithText("Move down").assertDoesNotExist()
+        pressInDialog(Key.DirectionCenter)
+        pressInDialog(Key.DirectionDown)
+        pressInDialog(Key.DirectionDown)
+        compose.onNodeWithText("Include unpinned apps").assertIsFocused()
+        pressInDialog(Key.DirectionCenter)
+        pressInDialog(Key.DirectionUp)
+        compose.onNodeWithText("Move up").assertIsFocused()
+        pressInDialog(Key.DirectionCenter)
+        assertEquals(listOf(BandRowKind.WHATS_NEW, BandRowKind.APPS, BandRowKind.RECOMMENDED), rows.value.order)
+        assertEquals(setOf(BandRowKind.APPS), rows.value.hidden)
+        assertEquals(setOf(RowSource.UNPINNED_APPS), rows.value.disabled)
+        compose.onNode(hasText("Apps") and hasText("Hidden")).assertIsFocused()
+        compose.onNodeWithText("pkg.hidden").requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNodeWithText("No hidden apps").assertExists()
+        compose.onNodeWithText("Recommended").assertIsFocused()
+    }
 
     @Test
     fun plexPlayerSwitchesBothWaysWithTheRemote() {
