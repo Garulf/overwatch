@@ -414,7 +414,9 @@ class MainActivity : ComponentActivity() {
         val unseenNotices by container.notificationCenter.unseenCount.collectAsStateWithLifecycle()
         val showToasts by remember { container.settingsStore.settings.map { it.showToasts } }.collectAsStateWithLifecycle(true)
         val updatePending by container.updatePending.collectAsStateWithLifecycle(false)
-        LaunchedEffect(shellState.pages) { pageStores.retain(shellState.pages) }
+        LaunchedEffect(shellState.pages, shellState.searchOrigin) {
+            pageStores.retain(shellState.pages + shellState.searchOrigin)
+        }
         Box(Modifier.fillMaxSize()) {
             ShellScreen(
                 viewModel = shell,

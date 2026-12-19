@@ -95,8 +95,9 @@ fun ShellScreen(
     }
 
     val savedPageKeys = remember { HashSet<String>() }
-    LaunchedEffect(state.pages) {
-        val open = state.pages.mapIndexed { index, page -> "$index:$page" }.toSet()
+    LaunchedEffect(state.pages, state.searchOrigin) {
+        val open = state.pages.mapIndexed { index, page -> "$index:$page" }.toMutableSet()
+        state.searchOrigin.mapIndexedTo(open) { index, page -> "$index:$page" }
         (savedPageKeys - open).forEach(stateHolder::removeState)
         savedPageKeys.clear()
         savedPageKeys.addAll(open)

@@ -88,6 +88,19 @@ class ShellStateTest {
     }
 
     @Test
+    fun searchingForTheCurrentPageOrAnAncestorPreservesTheOrigin() {
+        val start = ShellState(Section.TV_SHOWS, pages = listOf(Page.Show("1"), Page.Details("2")))
+        val search = reduce(start, ShellEvent.OpenSearch)
+        for (result in start.pages) {
+            val opened = reduce(search, ShellEvent.OpenPage(result))
+            assertEquals(result, opened.pages.last())
+            val back = reduce(opened, ShellEvent.Back)
+            assertEquals(search, back)
+            assertEquals(start, reduce(back, ShellEvent.Back))
+        }
+    }
+
+    @Test
     fun leavingTheStackForgetsTheSearch() {
         val details = reduce(ShellState(overlay = Overlay.Search), ShellEvent.OpenPage(Page.Game("steam:440")))
         assertEquals(ShellState(), reduce(details, ShellEvent.HomeIntent))
