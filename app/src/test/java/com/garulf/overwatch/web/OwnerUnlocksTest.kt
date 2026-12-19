@@ -80,7 +80,9 @@ class OwnerUnlocksTest {
     @Test
     fun noOwnerPinMeansUnlocked() = runBlocking {
         ownerHasPin = false
-        assertTrue(unlocks().isUnlocked("ph1"))
+        val unlocks = unlocks()
+        assertTrue(unlocks.isUnlocked("ph1"))
+        assertFalse(unlocks.hasPinUnlock("ph1"))
     }
 
     @Test

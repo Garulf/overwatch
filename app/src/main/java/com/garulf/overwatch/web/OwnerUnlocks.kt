@@ -27,8 +27,9 @@ internal class OwnerUnlocks(
         return result
     }
 
-    suspend fun isUnlocked(phoneId: String): Boolean {
-        if (!ownerHasPin()) return true
+    suspend fun isUnlocked(phoneId: String): Boolean = !ownerHasPin() || hasPinUnlock(phoneId)
+
+    fun hasPinUnlock(phoneId: String): Boolean {
         val now = clock()
         val kept = lastActivity.computeIfPresent(phoneId) { _, last -> if (now - last <= idleMs) now else null }
         return kept != null

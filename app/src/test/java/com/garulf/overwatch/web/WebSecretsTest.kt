@@ -148,8 +148,8 @@ class WebSecretsTest {
             contextFor = { person, client -> EntryContext(person, actions, settings, status, client, active) },
             exportBackup = { error("not in this test") },
             backupFileName = { "unused.json" },
-            previewBackup = { DecodeResult.Invalid("unused") },
-            importBackup = { ImportResult.Invalid("unused") },
+            previewBackup = { _, _ -> DecodeResult.Invalid("unused") },
+            importBackup = { _, _ -> ImportResult.Invalid("unused") },
         )
         val registry = buildRegistry({ flowOf(emptyList()) }, { _, _ -> }, { false }, {}, version = "1.0")
         WebControlServer(registry, pairings, WebGuard(pairings::verify) { null }, unlocks, context, { null }, scope)

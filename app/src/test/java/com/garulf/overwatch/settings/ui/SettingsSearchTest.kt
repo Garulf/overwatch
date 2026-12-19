@@ -61,6 +61,8 @@ class SettingsSearchTest {
         assertTrue(findSettings("nothing-matches").isEmpty())
     }
 
+    private val verifiedOwnerHash = mutableStateOf<String?>(null)
+
     private fun render(
         locked: Boolean = false,
         initial: SettingsCategory = SettingsCategory.SEARCH,
@@ -87,7 +89,7 @@ class SettingsSearchTest {
             OverwatchTheme {
                 SettingsScreen(
                     LauncherSettings(null, TemperatureUnit.CELSIUS, false),
-                    hidden.value, loader, actions, initial,
+                    hidden.value, loader, actions, initial, ownerUnlock = verifiedOwnerHash,
                 )
             }
         }
@@ -126,6 +128,7 @@ class SettingsSearchTest {
         val pad = compose.onNodeWithTag("pin:1")
         pad.assertIsFocused().performKeyInput { repeat(4) { pressKey(Key.Zero) } }
         compose.onNodeWithText("Wrong PIN.").assertExists()
+        compose.runOnIdle { assertTrue(verifiedOwnerHash.value == null) }
         compose.onNodeWithText("Import from file").assertDoesNotExist()
         pad.assertIsFocused().performKeyInput {
             pressKey(Key.One)
@@ -135,6 +138,7 @@ class SettingsSearchTest {
         }
         compose.onNodeWithTag(SETTINGS_DIALOG_TAG).assertDoesNotExist()
         compose.onNodeWithText("Import from file").assertIsFocused()
+        compose.runOnIdle { assertEquals("hash", verifiedOwnerHash.value) }
         backToResult("restore", "Import from file")
     }
 

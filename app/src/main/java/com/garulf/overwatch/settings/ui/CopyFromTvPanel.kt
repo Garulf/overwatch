@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import com.garulf.overwatch.backup.CopyResult
 import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
+import com.garulf.overwatch.backup.RestoreRequest
 import com.garulf.overwatch.backup.share.FoundTv
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -34,7 +35,7 @@ data class CopyFromTvActions(
     val findTvs: () -> Flow<List<FoundTv>>,
     val download: suspend (FoundTv, String) -> CopyResult,
     val preview: suspend (String) -> DecodeResult,
-    val import: suspend (DecodeResult) -> ImportResult,
+    val import: suspend (RestoreRequest) -> ImportResult,
     val showMessage: (String) -> Unit,
 ) {
     companion object {
@@ -113,10 +114,10 @@ internal fun CopyFromTvPanel(actions: CopyFromTvActions, onClose: () -> Unit, se
         )
         is CopyStep.Confirming -> ImportConfirmDialog(
             preview = current.decoded,
-            onImport = {
+            onImport = { request ->
                 step = CopyStep.Importing
                 scope.launch {
-                    actions.showMessage(importMessage(actions, current.decoded))
+                    actions.showMessage(importMessage(actions, request))
                     onClose()
                 }
             },
@@ -135,9 +136,9 @@ private suspend fun nextStep(actions: CopyFromTvActions, tv: FoundTv, code: Stri
         CopyResult.Unreachable -> CopyStep.EnteringCode(tv, COPY_UNREACHABLE)
     }
 
-private suspend fun importMessage(actions: CopyFromTvActions, decoded: DecodeResult): String =
+private suspend fun importMessage(actions: CopyFromTvActions, request: RestoreRequest): String =
     try {
-        importResultMessage(actions.import(decoded))
+        importResultMessage(actions.import(request))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

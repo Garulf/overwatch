@@ -4,6 +4,12 @@ import android.util.Log
 import com.garulf.overwatch.backup.CopyResult
 import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
+import com.garulf.overwatch.backup.REVIEW_BACKUP
+import com.garulf.overwatch.backup.RestoreCategory
+import com.garulf.overwatch.backup.RestoreRequest
+import com.garulf.overwatch.backup.RestoreSelection
+import com.garulf.overwatch.backup.SELECTIVE_NOTE
+import com.garulf.overwatch.backup.SELECT_CATEGORIES
 import com.garulf.overwatch.backup.share.FoundTv
 import com.garulf.overwatch.backup.summarize
 import com.garulf.overwatch.settings.ui.BAD_COPY_CODE
@@ -25,6 +31,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -58,6 +65,23 @@ internal fun previewJson(decoded: DecodeResult): JsonObject = when (decoded) {
         val summary = summarize(decoded.backup)
         buildJsonObject {
             put("ok", true)
+            val options = decoded.options
+            put("previewId", decoded.previewId)
+            put("fullUnavailable", options.fullUnavailable)
+            put("fullDetail", options.fullDetail)
+            put("selectiveNote", SELECTIVE_NOTE)
+            put("full", options.initial == RestoreSelection.Full)
+            putJsonArray("categories") {
+                options.categories.forEach { option ->
+                    add(buildJsonObject {
+                        put("id", option.category.name)
+                        put("label", option.category.label)
+                        put("detail", option.detail)
+                        put("unavailable", option.unavailable)
+                        put("selected", options.initial is RestoreSelection.Only && option.category in options.initial)
+                    })
+                }
+            }
             put("device", summary.device)
             put("exportedAt", summary.exportedAt)
             put("profileCount", summary.profileCount)
@@ -76,9 +100,29 @@ internal fun previewJson(decoded: DecodeResult): JsonObject = when (decoded) {
     is DecodeResult.Invalid -> buildJsonObject { put("ok", false); put("message", INVALID_MESSAGE) }
 }
 
-private sealed interface ImportAttempt {
-    data class Imported(val result: ImportResult) : ImportAttempt
-    data class Refused(val decoded: DecodeResult) : ImportAttempt
+private fun JsonObject.selection(): RestoreSelection? {
+    if (keys - "previewId" == setOf("full") && flag("full") == true) return RestoreSelection.Full
+    if (keys - "previewId" != setOf("categories")) return null
+    val raw = this["categories"] as? JsonArray ?: return null
+    val categories = mutableSetOf<RestoreCategory>()
+    for (id in raw) {
+        val category = RestoreCategory.entries.firstOrNull { it.name == id.asText() } ?: return null
+        if (!categories.add(category)) return null
+    }
+    return RestoreSelection.Only(categories)
+}
+
+internal suspend fun restorePreview(
+    decoded: DecodeResult.Ok,
+    args: JsonObject,
+    restore: suspend (RestoreRequest) -> ImportResult,
+): ImportResult {
+    if (decoded.previewId.isNullOrBlank() || args.text("previewId") != decoded.previewId) {
+        return ImportResult.Invalid(REVIEW_BACKUP, selectionError = true)
+    }
+    val selection = args.selection() ?: return ImportResult.Invalid(SELECT_CATEGORIES, selectionError = true)
+    decoded.options.refusal(selection)?.let { return ImportResult.Invalid(it, selectionError = true) }
+    return restore(RestoreRequest(decoded, selection))
 }
 
 private fun refusalMessage(decoded: DecodeResult): String =
@@ -117,21 +161,13 @@ private fun backupFilesEntry(): SettingEntry {
     }
     val import: BackupBody = { ctx, args ->
         attempt(IMPORT_FAILED) {
-            knownFile(ctx, args)?.let { name ->
-                val decoded = ctx.actions.backup.preview(name)
-                if (decoded is DecodeResult.Ok) ImportAttempt.Imported(ctx.actions.backup.import(name)) else ImportAttempt.Refused(decoded)
-            }
-        }.fold(
-            onSuccess = { result ->
-                refresh.update { it + 1 }
-                when (result) {
-                    null -> ActionResult.Stale
-                    is ImportAttempt.Refused -> ActionResult.Invalid(refusalMessage(result.decoded))
-                    is ImportAttempt.Imported -> importOutcome(result.result)
-                }
-            },
-            onFailure = { ActionResult.Invalid(it.message ?: IMPORT_FAILED) },
-        )
+            val name = knownFile(ctx, args) ?: return@attempt ActionResult.Stale
+            val decoded = ctx.actions.backup.preview(name)
+            if (decoded !is DecodeResult.Ok) return@attempt ActionResult.Invalid(refusalMessage(decoded))
+            val result = restorePreview(decoded, JsonObject(args - "name"), ctx.actions.backup.import)
+            if (result is ImportResult.Applied) refresh.update { it + 1 }
+            importOutcome(result)
+        }.getOrElse { ActionResult.Invalid(it.message ?: IMPORT_FAILED) }
     }
     return SettingEntry(
         id = "backup.files",
@@ -218,7 +254,7 @@ private fun copyFromTvEntry(findWindowMs: Long): SettingEntry {
             }
         }
     }
-    val import: BackupBody = { ctx, _ ->
+    val import: BackupBody = { ctx, args ->
         val session = sessions.of(ctx)
         val decoded = session.value.decoded
         if (decoded == null) {
@@ -226,11 +262,17 @@ private fun copyFromTvEntry(findWindowMs: Long): SettingEntry {
         } else if (decoded !is DecodeResult.Ok) {
             ActionResult.Invalid(refusalMessage(decoded))
         } else {
-            attempt(IMPORT_FAILED) { ctx.actions.backup.copy.import(decoded) }.fold(
-                onSuccess = { result ->
-                    session.update { it.copy(decoded = null) }
-                    importOutcome(result)
-                },
+            attempt(IMPORT_FAILED) {
+                restorePreview(decoded, args) { request ->
+                    val state = session.value
+                    if (state.decoded !== decoded || !session.compareAndSet(state, state.copy(decoded = null))) {
+                        ImportResult.Invalid(REVIEW_BACKUP, selectionError = true)
+                    } else {
+                        ctx.actions.backup.copy.import(request)
+                    }
+                }
+            }.fold(
+                onSuccess = ::importOutcome,
                 onFailure = { ActionResult.Invalid(it.message ?: IMPORT_FAILED) },
             )
         }

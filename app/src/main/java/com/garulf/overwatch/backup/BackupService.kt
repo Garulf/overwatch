@@ -18,6 +18,7 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.StoredProfile
 import com.garulf.overwatch.profile.normalizeProfiles
 import com.garulf.overwatch.profile.toProfile
+import com.garulf.overwatch.remote.RemoteBindingStore
 import com.garulf.overwatch.settings.PlexSecrets
 import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SettingsLocks
@@ -47,7 +48,7 @@ internal fun importedProfiles(sections: List<ProfileSection>): List<Profile> =
 
 private fun fallbackName(id: String) = if (id == OWNER_PROFILE.value) OWNER_SEED.name else id.take(MAX_NAME_LENGTH)
 
-class BackupService(
+class BackupService internal constructor(
     private val settings: SettingsStore,
     private val secrets: SecretStore,
     private val appPrefs: AppPrefStore,
@@ -56,7 +57,12 @@ class BackupService(
     private val deviceName: () -> String,
     private val clock: () -> Instant,
     private val artPins: SteamArtPinStore = NoSteamArtPins,
+    private val remotes: RemoteBindingStore? = null,
 ) {
+    internal val remoteAvailable get() = remotes != null
+
+    internal suspend fun settingsForRestore() = settings.settingsForRestore()
+
     suspend fun snapshot(includeSecrets: Boolean): BackupFile {
         val current = settings.settings.first()
         val byProfile = appPrefs.all().groupBy { it.profileId }
@@ -102,47 +108,69 @@ class BackupService(
             integrations = IntegrationsSection(current.plexServer, current.gameHost),
             secrets = if (includeSecrets) secretsSection(listed) else null,
             steamArtPins = artPins.pins(),
+            remote = remotes?.snapshot()?.let { buttons ->
+                RemoteSection(buttons.copy(overrides = buttons.overrides.filterKeys { it in listed && it != OWNER_PROFILE.value }))
+            },
         )
     }
 
-    suspend fun apply(backup: BackupFile) {
+    internal suspend fun apply(
+        backup: BackupFile,
+        selection: RestoreSelection = RestoreSelection.Full,
+        profileImportAllowed: Boolean = true,
+        personalOnly: String? = null,
+    ) {
+        val full = selection == RestoreSelection.Full
         val current = settings.settings.first()
-        val incoming = if (backup.schemaVersion >= 5) importedProfiles(backup.profiles) else null
-        val profiles = incoming ?: current.profiles
+        val replaceProfiles = full && backup.schemaVersion >= 5
+        val profiles = if (replaceProfiles) importedProfiles(backup.profiles) else current.profiles
         val listedIds = profiles.map { it.id.value }.toSet()
-        val sections = backup.profiles.filter { it.id in listedIds }.distinctBy { it.id }
-        applySecrets(backup, listedIds)
-        if (incoming != null) {
+        val sections = backup.profiles.filter {
+            profileImportAllowed && it.id in listedIds && (personalOnly == null || it.id == personalOnly)
+        }.distinctBy { it.id }
+        val replaced = sections.map { it.id }.toSet()
+        if (full) applySecrets(backup, listedIds)
+        if (replaceProfiles) {
             current.profiles.filter { it.id.value !in listedIds }.forEach { eraser.erase(it.id) }
         }
-        val replaced = sections.map { it.id }.toSet()
-        val steamIds = if (backup.schemaVersion < 3) {
-            current.steamIds
-        } else {
-            (if (incoming != null) emptyMap() else current.steamIds.filterKeys { it !in replaced }) +
-                sections.mapNotNull { p -> p.steamId?.let(::parseSteamId)?.let { p.id to it } }
-        }
-        val gameHost = if (backup.schemaVersion < 3) current.gameHost else backup.integrations.gameHost ?: current.gameHost
-        val youtubeChannels = if (backup.schemaVersion < 4) {
-            current.youtubeChannels
-        } else {
-            (if (incoming != null) emptyMap() else current.youtubeChannels.filterKeys { it !in replaced }) +
-                sections.associate { it.id to sanitizeChannels(it.youtubeChannels) }.filterValues { it.isNotEmpty() }
-        }
-        val youtubeAccountChannels = if (backup.schemaVersion < 6) {
-            null
-        } else {
-            (if (incoming != null) emptyMap() else current.youtubeAccountChannels.filterKeys { it !in replaced }) +
-                sections.associate { it.id to sanitizeChannels(it.youtubeAccountChannels) }.filterValues { it.isNotEmpty() }
+        val incoming = when {
+            replaceProfiles -> profiles
+            RestoreCategory.PROFILES !in selection || backup.schemaVersion < 5 -> null
+            else -> {
+                val edits = importedProfiles(sections).associateBy { it.id }
+                profiles.map { local ->
+                    if (local.id.value !in replaced) local
+                    else edits[local.id]?.copy(plexUser = local.plexUser) ?: local
+                }
+            }
         }
         val pickerRule = incoming?.let {
-            PickerRule.entries.firstOrNull { it.name == backup.launcher.pickerRule } ?: PickerRule.AFTER_30_MIN
+            PickerRule.entries.firstOrNull { it.name == backup.launcher.pickerRule }
+                ?: if (full) PickerRule.AFTER_30_MIN else null
+        }
+        fun <T> keepUnmatched(values: Map<String, T>) =
+            if (replaceProfiles) emptyMap() else values.filterKeys { it !in replaced }
+        val steamIds = if (!profileImportAllowed || backup.schemaVersion < 3) null else {
+            keepUnmatched(current.steamIds) + sections.mapNotNull { p -> p.steamId?.let(::parseSteamId)?.let { p.id to it } }
+        }
+        val youtubeChannels = if (!profileImportAllowed || backup.schemaVersion < 4) null else {
+            keepUnmatched(current.youtubeChannels) +
+                sections.associate { it.id to sanitizeChannels(it.youtubeChannels) }.filterValues { it.isNotEmpty() }
+        }
+        val youtubeAccountChannels = if (!full || backup.schemaVersion < 6) null else {
+            keepUnmatched(current.youtubeAccountChannels) +
+                sections.associate { it.id to sanitizeChannels(it.youtubeAccountChannels) }.filterValues { it.isNotEmpty() }
+        }
+        val gameHost = when {
+            backup.schemaVersion < 3 -> current.gameHost
+            full -> backup.integrations.gameHost ?: current.gameHost
+            else -> backup.integrations.gameHost
         }
         with(backup.launcher) {
             settings.replaceAll(
                 location, unit, lowEffects, appsOrder, backup.integrations.plex, steamIds, gameHost, youtubeChannels,
                 incoming, pickerRule, uiSounds, navigationSounds, youtubeAccountChannels,
-                showToasts = showToasts,
+                showToasts = showToasts ?: if (full) true else current.showToasts,
                 statusBar = statusBar,
                 builtInPlexPlayer = builtInPlexPlayer,
                 recentPortraits = recentPortraits,
@@ -152,22 +180,38 @@ class BackupService(
                 screenSize = screenSize,
                 autoUiScale = autoUiScale,
                 autoScreenSize = autoScreenSize,
-                noticeFamilies = NoticeFamily.entries.toSet() - decodeMutedFamilies(mutedNotices.joinToString(",")),
+                noticeFamilies = if (mutedNotices == null && !full) current.noticeFamilies else {
+                    NoticeFamily.entries.toSet() - decodeMutedFamilies(mutedNotices.orEmpty().joinToString(","))
+                },
+                selection = selection,
             )
         }
-        backup.launcher.lockedAreas?.let { names ->
-            val allowed = sections.filter { it.canChangeSettings }.mapTo(mutableSetOf()) { ProfileId(it.id) }
-            settings.replaceLocks(SettingsLocks(decodeLockedAreas(names.joinToString(",")), allowed))
+        if (RestoreCategory.PROFILES in selection) {
+            backup.launcher.lockedAreas?.let { names ->
+                val retained = if (full) emptySet() else current.locks.allowed.filterNot { it.value in replaced }.toSet()
+                val allowed = sections.filter { it.canChangeSettings }.map { ProfileId(it.id) }
+                settings.replaceLocks(SettingsLocks(decodeLockedAreas(names.joinToString(",")), retained + allowed))
+            }
         }
-        backup.steamArtPins?.let { artPins.replacePins(it) }
-        val replacedSections = if (incoming != null) {
-            profiles.map { p -> sections.firstOrNull { it.id == p.id.value } ?: ProfileSection(p.id.value, emptyList()) }
-        } else {
-            sections
+        if (RestoreCategory.REMOTE in selection && remotes != null && backup.remote != null) {
+            val before = remotes.snapshot()
+            val buttons = backup.remote.buttons
+            val personal = if (replaceProfiles) listedIds else replaced
+            val restored = buttons.overrides.filterKeys { it != OWNER_PROFILE.value && it in personal }
+            val retained = if (replaceProfiles) emptyMap() else before.overrides.filterKeys { it !in personal }
+            remotes.applySync(before, buttons.copy(overrides = retained + restored))
         }
-        replacedSections.forEach { profile ->
-            appPrefs.replaceProfile(profile.id, profile.apps.map { toPref(profile.id, it) })
-            playDefaults.replaceProfile(profile.id, profile.playDefaults.map { it.toEntity(profile.id) })
+        if (RestoreCategory.HOME in selection) {
+            backup.steamArtPins?.let { artPins.replacePins(it) }
+            val replacedSections = if (replaceProfiles) {
+                profiles.map { p -> sections.firstOrNull { it.id == p.id.value } ?: ProfileSection(p.id.value, emptyList()) }
+            } else {
+                sections
+            }
+            replacedSections.forEach { profile ->
+                appPrefs.replaceProfile(profile.id, profile.apps.map { toPref(profile.id, it) })
+                playDefaults.replaceProfile(profile.id, profile.playDefaults.map { it.toEntity(profile.id) })
+            }
         }
     }
 

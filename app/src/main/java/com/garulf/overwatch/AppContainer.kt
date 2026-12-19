@@ -500,8 +500,10 @@ class AppContainer(val context: Context) {
     val backupManager by lazy {
         BackupManager(
             profileImportAllowed = { managedUsers.linked.value.isEmpty() && !managedUsers.secondary },
+            mainUserLock = { managedUsers.secondary && pairedTvs.mainSettings.value },
             service = BackupService(
                 settingsStore, secretStore, database.appPrefDao(), playDefaults, profileEraser, deviceName, Instant::now, artMatches,
+                remotes = if (managedUsers.secondary) null else remoteControls,
             ),
             folder = BackupFolder(
                 dir = context.getExternalFilesDir("backups") ?: File(context.filesDir, "backups"),

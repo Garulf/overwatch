@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.garulf.overwatch.backup.RestoreCategory
+import com.garulf.overwatch.backup.RestoreSelection
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.plex.PlexServerConfig
@@ -108,6 +110,20 @@ class SettingsStore(
 
     suspend fun setTvSyncEnabled(on: Boolean) {
         dataStore.edit { it[SettingsKeys.TV_SYNC_ENABLED] = on }
+    }
+
+    // Never infer an unlocked owner from the UI's recovery value.
+    internal suspend fun settingsForRestore(): LauncherSettings? {
+        val prefs = try {
+            dataStore.data.first()
+        } catch (_: IOException) {
+            return null
+        }
+        val current = readSettings(prefs)
+        prefs[SettingsKeys.PROFILES_JSON]?.let { raw ->
+            if (decodeProfiles(raw) != current.profiles.map { it.toStored() }) return null
+        }
+        return current
     }
 
     // A recovery value shown by the UI must never become an outbound edit.
@@ -402,9 +418,9 @@ class SettingsStore(
         lowEffects: Boolean,
         appsOrder: AppOrder,
         plexServer: PlexServerConfig?,
-        steamIds: Map<String, String>,
+        steamIds: Map<String, String>?,
         gameHost: GameHostConfig?,
-        youtubeChannels: Map<String, List<String>>,
+        youtubeChannels: Map<String, List<String>>?,
         profiles: List<Profile>?,
         pickerRule: PickerRule?,
         uiSounds: Boolean? = null,
@@ -421,39 +437,50 @@ class SettingsStore(
         recentPortraits: Boolean? = null,
         streaming: StreamingSettings? = null,
         tvSyncEnabled: Boolean? = null,
+        selection: RestoreSelection = RestoreSelection.Full,
     ) {
         dataStore.edit { prefs ->
-            if (location == null) {
-                prefs.remove(SettingsKeys.LOCATION_JSON)
-            } else {
-                prefs[SettingsKeys.LOCATION_JSON] = Json.encodeToString(GeoLocation.serializer(), location)
+            if (RestoreCategory.INTEGRATIONS in selection) {
+                if (location == null) {
+                    prefs.remove(SettingsKeys.LOCATION_JSON)
+                } else {
+                    prefs[SettingsKeys.LOCATION_JSON] = Json.encodeToString(GeoLocation.serializer(), location)
+                }
+                prefs[SettingsKeys.TEMPERATURE_UNIT] = unit.name
+                if (builtInPlexPlayer != null) prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = builtInPlexPlayer
+                if (streaming != null) prefs[SettingsKeys.STREAMING_JSON] = Json.encodeToString(StreamingSettings.serializer(), streaming)
+                if (steamIds != null) prefs.writeSteamIds(steamIds)
+                if (youtubeChannels != null) prefs.writeYouTubeChannels(youtubeChannels)
+                prefs.writeGameHost(gameHost)
             }
-            prefs[SettingsKeys.TEMPERATURE_UNIT] = unit.name
-            prefs[SettingsKeys.LOW_EFFECTS] = lowEffects
-            prefs.writeDisplay(uiScale, screenSize)
-            if (statusBar != null) {
-                prefs[SettingsKeys.STATUS_BAR] = Json.encodeToString(StatusSettings.serializer(), statusBar.normalized())
+            if (RestoreCategory.APPEARANCE in selection) {
+                prefs[SettingsKeys.LOW_EFFECTS] = lowEffects
+                prefs.writeDisplay(uiScale, screenSize)
+                if (statusBar != null) {
+                    prefs[SettingsKeys.STATUS_BAR] = Json.encodeToString(StatusSettings.serializer(), statusBar.normalized())
+                }
+                if (autoUiScale != null) prefs[SettingsKeys.AUTO_UI_SCALE] = autoUiScale
+                if (autoScreenSize != null) prefs[SettingsKeys.AUTO_SCREEN_SIZE] = autoScreenSize
+                if (recentPortraits != null) prefs[SettingsKeys.RECENT_PORTRAITS] = recentPortraits
+                if (uiSounds != null) prefs[SettingsKeys.UI_SOUNDS] = uiSounds
+                if (navigationSounds != null) prefs[SettingsKeys.NAVIGATION_SOUNDS] = navigationSounds
             }
-            if (autoUiScale != null) prefs[SettingsKeys.AUTO_UI_SCALE] = autoUiScale
-            if (autoScreenSize != null) prefs[SettingsKeys.AUTO_SCREEN_SIZE] = autoScreenSize
-            prefs[SettingsKeys.APPS_ORDER] = appsOrder.name
-            prefs.writePlexServer(plexServer)
-            if (builtInPlexPlayer != null) prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = builtInPlexPlayer
-            if (recentPortraits != null) prefs[SettingsKeys.RECENT_PORTRAITS] = recentPortraits
-            if (streaming != null) prefs[SettingsKeys.STREAMING_JSON] = Json.encodeToString(StreamingSettings.serializer(), streaming)
-            if (tvSyncEnabled != null) prefs[SettingsKeys.TV_SYNC_ENABLED] = tvSyncEnabled
-            prefs.writeSteamIds(steamIds)
-            prefs.writeGameHost(gameHost)
-            prefs.writeYouTubeChannels(youtubeChannels)
-            if (profiles != null) {
-                prefs[SettingsKeys.PROFILES_JSON] = Json.encodeToString(profilesSerializer, normalizeProfiles(profiles).map { it.toStored() })
+            if (RestoreCategory.HOME in selection) prefs[SettingsKeys.APPS_ORDER] = appsOrder.name
+            if (RestoreCategory.PROFILES in selection) {
+                if (profiles != null) {
+                    prefs[SettingsKeys.PROFILES_JSON] = Json.encodeToString(profilesSerializer, normalizeProfiles(profiles).map { it.toStored() })
+                }
+                if (pickerRule != null) prefs[SettingsKeys.PICKER_RULE] = pickerRule.name
             }
-            if (pickerRule != null) prefs[SettingsKeys.PICKER_RULE] = pickerRule.name
-            if (uiSounds != null) prefs[SettingsKeys.UI_SOUNDS] = uiSounds
-            if (navigationSounds != null) prefs[SettingsKeys.NAVIGATION_SOUNDS] = navigationSounds
-            if (youtubeAccountChannels != null) prefs.writeChannelLists(SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON, youtubeAccountChannels)
-            prefs[SettingsKeys.SHOW_TOASTS] = showToasts
-            prefs.writeMutedFamilies(NoticeFamily.entries.toSet() - noticeFamilies)
+            if (RestoreCategory.NOTIFICATIONS in selection) {
+                prefs[SettingsKeys.SHOW_TOASTS] = showToasts
+                prefs.writeMutedFamilies(NoticeFamily.entries.toSet() - noticeFamilies)
+            }
+            if (selection == RestoreSelection.Full) {
+                prefs.writePlexServer(plexServer)
+                if (tvSyncEnabled != null) prefs[SettingsKeys.TV_SYNC_ENABLED] = tvSyncEnabled
+                if (youtubeAccountChannels != null) prefs.writeChannelLists(SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON, youtubeAccountChannels)
+            }
         }
     }
 

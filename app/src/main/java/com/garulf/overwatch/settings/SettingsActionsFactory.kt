@@ -4,6 +4,7 @@ import android.content.Intent
 import com.garulf.overwatch.AppContainer
 import com.garulf.overwatch.activity.activityActions
 import com.garulf.overwatch.apps.setHidden
+import com.garulf.overwatch.backup.BackupManager
 import com.garulf.overwatch.backup.share.shareServiceName
 import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
 import com.garulf.overwatch.profile.OWNER_SEED
@@ -55,9 +56,10 @@ data class SettingsHooks(
     val returnToPicker: (() -> Unit)? = null,
 )
 
-fun AppContainer.settingsActions(
+internal fun AppContainer.settingsActions(
     profile: ProfileId,
     hooks: SettingsHooks,
+    imports: BackupManager.Imports,
     scope: CoroutineScope = appScope,
 ): SettingsActions {
     val container = this
@@ -75,9 +77,10 @@ fun AppContainer.settingsActions(
         lanIp = { hooks.lanIp() },
         exportText = container.backupManager::exportText,
         fileName = container.backupManager::exportFileName,
-        preview = container.backupManager::preview,
-        import = container.backupManager::importDecoded,
+        preview = imports::preview,
+        import = imports::restore,
         showMessage = hooks.showMessage,
+        channelImportRefusal = imports::channelImportRefusal,
         addChannels = { container.youtubeRepository.addChannels(profile, it) },
         advertiser = container.shareAdvertiser,
         identity = {
@@ -204,15 +207,15 @@ fun AppContainer.settingsActions(
             folderPath = container.backupManager.folderPath,
             export = { includeSecrets -> container.backupManager.exportToFolder(includeSecrets).name },
             list = container.backupManager::listBackups,
-            preview = container.backupManager::previewFile,
-            import = container.backupManager::importFile,
+            preview = imports::previewFile,
+            import = imports::restore,
             showMessage = hooks.showMessage,
             share = share,
             copy = CopyFromTvActions(
                 findTvs = { flow { emitAll(container.tvFinder.find(container.shareIdentity.id())) }.flowOn(Dispatchers.IO) },
                 download = container.copyFromTv::download,
-                preview = container.backupManager::preview,
-                import = container.backupManager::importDecoded,
+                preview = imports::preview,
+                import = imports::restore,
                 showMessage = hooks.showMessage,
             ),
         ),

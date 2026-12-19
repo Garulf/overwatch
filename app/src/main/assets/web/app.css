@@ -362,6 +362,10 @@ input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border-radius
 
 .preview { padding: 12px; background: var(--bg); border-radius: 10px; display: grid; gap: 4px; font-size: 15px; }
 .preview .title { font-weight: 600; }
+.restore { display: grid; gap: 8px; padding-top: 12px; }
+.restore .toggle-line { padding-top: 8px; border-top: 1px solid var(--line); }
+.restore .toggle-line:has(input:disabled) { color: var(--muted); cursor: default; }
+.restore [role="status"] { color: var(--text); padding-top: 8px; }
 
 .empty { color: var(--muted); font-size: 15px; padding: 8px 0; }
 

@@ -3,6 +3,7 @@ package com.garulf.overwatch.web
 import android.content.Intent
 import android.util.Log
 import com.garulf.overwatch.AppContainer
+import com.garulf.overwatch.backup.phoneRestoreAccess
 import com.garulf.overwatch.backup.share.lanIpv4
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
@@ -66,7 +67,7 @@ internal class PhoneAccess(private val container: AppContainer) {
         lanIp = { lanIpv4(context) },
     )
 
-    private val actionsByPerson = ConcurrentHashMap<ProfileId, SettingsActions>()
+    private val actionsByClient = ConcurrentHashMap<Pair<ProfileId, String>, SettingsActions>()
     private val assetCache = ConcurrentHashMap<String, String>()
 
     private val settings by lazy { container.settingsStore.settings.sharedForWeb(container.appScope) }
@@ -99,8 +100,8 @@ internal class PhoneAccess(private val container: AppContainer) {
             contextFor = ::entryContext,
             exportBackup = container.backupManager::exportText,
             backupFileName = container.backupManager::exportFileName,
-            previewBackup = container.backupManager::preview,
-            importBackup = container.backupManager::importDecoded,
+            previewBackup = { client, text -> importsFor(client).preview(text) },
+            importBackup = { client, request -> importsFor(client).restore(request) },
             locks = container.settingsStore.locks,
         )
     }
@@ -127,9 +128,13 @@ internal class PhoneAccess(private val container: AppContainer) {
             }
         }
         container.appScope.launch {
-            container.settingsStore.profiles
-                .catch { Log.w(TAG, "Watching profiles failed", it) }
-                .collect { profiles -> actionsByPerson.keys.retainAll(profiles.map { it.id }.toSet()) }
+            combine(container.settingsStore.profiles, pairings.phones) { profiles, phones ->
+                profiles.map { it.id }.toSet() to phones.map { it.id }.toSet()
+            }.distinctUntilChanged()
+                .catch { Log.w(TAG, "Watching profiles and phones failed", it) }
+                .collect { (people, clients) ->
+                    actionsByClient.keys.removeIf { (person, client) -> person !in people || client !in clients }
+                }
         }
     }
 
@@ -159,8 +164,14 @@ internal class PhoneAccess(private val container: AppContainer) {
         }
     }
 
+    private fun importsFor(client: String) = container.backupManager.Imports { latest ->
+        latest.phoneRestoreAccess(personal.value, unlocks.hasPinUnlock(client))
+    }
+
     private fun entryContext(person: ProfileId, client: String): EntryContext {
-        val actions = actionsByPerson.getOrPut(person) { container.settingsActions(person, hooks, container.appScope) }
+        val actions = actionsByClient.getOrPut(person to client) {
+            container.settingsActions(person, hooks, importsFor(client), container.appScope)
+        }
         return EntryContext(person, actions, settings, statusControls, client, activeProfile)
     }
 
