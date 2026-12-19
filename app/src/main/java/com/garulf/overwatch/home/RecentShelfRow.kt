@@ -142,7 +142,6 @@ fun RecentShelfRow(
                         imageLoader = imageLoader,
                         onClick = { onLaunch(entry) },
                         modifier = capsuleModifier,
-                        tag = entry.tag,
                     )
                 }
             }

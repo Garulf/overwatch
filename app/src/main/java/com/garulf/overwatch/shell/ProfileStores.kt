@@ -27,8 +27,8 @@ class ProfileStores : ViewModel() {
         owners.values.forEach { it.viewModelStore.clear() }
         owners.clear()
     }
+}
 
-    private class StoreOwner : ViewModelStoreOwner {
-        override val viewModelStore = ViewModelStore()
-    }
+internal class StoreOwner : ViewModelStoreOwner {
+    override val viewModelStore = ViewModelStore()
 }

@@ -64,6 +64,18 @@ class PlatformConfigTest {
     }
 
     @Test
+    fun onlyAndroidCanBindTheScreensaver() {
+        val services = parse("AndroidManifest.xml").getElementsByTagName("service")
+        val dream = (0 until services.length).map { services.item(it) as Element }
+            .single { it.getAttributeNS(ANDROID_NS, "name") == ".ambient.AmbientDreamService" }
+        assertEquals("android.permission.BIND_DREAM_SERVICE", dream.getAttributeNS(ANDROID_NS, "permission"))
+        assertEquals("true", dream.getAttributeNS(ANDROID_NS, "exported"))
+        val filter = dream.children("intent-filter").single()
+        assertEquals("android.service.dreams.DreamService", filter.children("action").single().getAttributeNS(ANDROID_NS, "name"))
+        assertEquals("android.intent.category.DEFAULT", filter.children("category").single().getAttributeNS(ANDROID_NS, "name"))
+    }
+
+    @Test
     fun homeKeyServiceOnlyBindsForTheAccessibilitySystem() {
         val services = parse("AndroidManifest.xml").getElementsByTagName("service")
         val service = (0 until services.length).map { services.item(it) as Element }

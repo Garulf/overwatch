@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ambient.AmbientRows
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.ui.SettingsToggle
 import com.garulf.overwatch.ui.footer.FooterHint
@@ -53,7 +54,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
-internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions) {
+internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions, lowEffects: Boolean, deviceUnlocked: Boolean) {
     Text(
         "DISPLAY SCALING",
         color = OverwatchColors.Muted,
@@ -82,6 +83,9 @@ internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions) {
         ScaleSlider("Image Scale", "SMALLER", "LARGER", DisplaySettings.screenSizes, display.screenSize, actions.setScreenSize)
     }
     Divider()
+    Column(Modifier.padding(horizontal = PaneSidePadding)) {
+        AmbientRows(actions, lowEffects, deviceUnlocked)
+    }
     StatusBarPane(actions)
 }
 

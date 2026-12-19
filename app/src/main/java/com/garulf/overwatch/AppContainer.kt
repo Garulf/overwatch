@@ -204,6 +204,7 @@ import com.garulf.overwatch.ui.sound.UiSounds
 import com.garulf.overwatch.ui.sound.afterChoreographerFrames
 import com.garulf.overwatch.youtube.ui.YouTubeViewModel
 import com.garulf.overwatch.search.SearchViewModel
+import com.garulf.overwatch.search.searchEpisodes
 import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import com.garulf.overwatch.settings.DeviceIdentity
@@ -1247,8 +1248,11 @@ class AppContainer(val context: Context) {
     fun searchViewModelFactory(profile: ProfileId, openPage: (Page) -> Unit) = SearchViewModel.Factory {
         SearchViewModel(
             apps = appRepository.apps,
+            appPrefs = database.appPrefDao().observe(profile.value),
+            launchStats = database.launchDao().observe(profile.value),
             movies = plexRepository.library(PlexKind.MOVIE, profile),
             shows = plexRepository.library(PlexKind.SHOW, profile),
+            episodes = searchEpisodes(plexRepository, profile),
             games = gameLibrary.games(profile),
             hostId = cachedArtHostId,
             launchApp = { appLauncher.launch(it, profile) },

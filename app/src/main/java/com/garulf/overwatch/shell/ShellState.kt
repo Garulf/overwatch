@@ -34,6 +34,8 @@ data class ShellState(
     val section: Section = Section.HOME,
     val overlay: Overlay? = null,
     val pages: List<Page> = emptyList(),
+    val searchRoot: Page? = null,
+    val searchOrigin: List<Page> = emptyList(),
     val movieNight: Boolean = false,
 )
 
@@ -84,15 +86,25 @@ private fun pushPage(pages: List<Page>, page: Page): List<Page> {
 
 fun reduce(state: ShellState, event: ShellEvent): ShellState = when (event) {
     ShellEvent.OpenMenu -> state.copy(overlay = Overlay.Menu)
-    ShellEvent.OpenSearch -> state.copy(overlay = Overlay.Search)
+    ShellEvent.OpenSearch -> state.copy(overlay = Overlay.Search, searchRoot = null, searchOrigin = emptyList())
     is ShellEvent.OpenQuickAccess -> state.copy(overlay = Overlay.QuickAccess(event.tab))
-    is ShellEvent.OpenPage -> state.copy(overlay = null, pages = pushPage(state.pages, event.page))
+    is ShellEvent.OpenPage -> {
+        if (state.overlay == Overlay.Search) {
+            state.copy(overlay = null, pages = listOf(event.page), searchRoot = event.page, searchOrigin = state.pages)
+        } else {
+            val pages = pushPage(state.pages, event.page)
+            val root = state.searchRoot?.takeIf { it in pages }
+            state.copy(overlay = null, pages = pages, searchRoot = root, searchOrigin = if (root == null) emptyList() else state.searchOrigin)
+        }
+    }
     ShellEvent.HomeIntent -> ShellState()
     ShellEvent.ProfileSwitched -> ShellState()
     ShellEvent.StartMovieNight -> ShellState(section = Section.MOVIES, movieNight = true)
     ShellEvent.EndMovieNight -> state.copy(overlay = null, movieNight = false)
     ShellEvent.Back -> when {
         state.overlay != null -> state.copy(overlay = null)
+        state.searchRoot != null && state.pages.lastOrNull() == state.searchRoot ->
+            state.copy(overlay = Overlay.Search, pages = state.searchOrigin, searchRoot = null, searchOrigin = emptyList())
         state.pages.isNotEmpty() -> state.copy(pages = state.pages.dropLast(1))
         state.section != Section.HOME -> ShellState()
         else -> state

@@ -24,6 +24,19 @@ class ShellStateTest {
     }
 
     @Test
+    fun backThroughSearchKeepsMovieNightUntilLeavingMovies() {
+        val movies = reduce(ShellState(), ShellEvent.StartMovieNight)
+        val original = reduce(movies, ShellEvent.OpenPage(Page.Details("original")))
+        val search = reduce(original, ShellEvent.OpenSearch)
+        val result = reduce(search, ShellEvent.OpenPage(Page.Details("result")))
+        assertTrue(result.movieNight)
+        assertEquals(search, reduce(result, ShellEvent.Back))
+        assertEquals(original, reduce(search, ShellEvent.Back))
+        assertEquals(movies, reduce(original, ShellEvent.Back))
+        assertEquals(ShellState(), reduce(movies, ShellEvent.Back))
+    }
+
+    @Test
     fun endingMovieNightLeavesTheCurrentMovieOpen() {
         val details = ShellState(Section.MOVIES, pages = listOf(Page.Details("1")))
         val menu = details.copy(overlay = Overlay.Menu, movieNight = true)
@@ -94,6 +107,45 @@ class ShellStateTest {
     fun backClosesOverlayBeforePage() {
         val state = ShellState(Section.MOVIES, Overlay.Search, listOf(Page.Details("9")))
         assertEquals(ShellState(Section.MOVIES, null, listOf(Page.Details("9"))), reduce(state, ShellEvent.Back))
+    }
+
+    @Test
+    fun backFromSearchResultsReturnsToSearchThenTheOriginalPage() {
+        val initial = ShellState(Section.MOVIES, pages = listOf(Page.Show("1")))
+        val search = reduce(initial, ShellEvent.OpenSearch)
+        listOf(Page.Details("movie"), Page.Details("episode"), Page.Game("steam:440"), Page.Show("2")).forEach { page ->
+            val details = reduce(search, ShellEvent.OpenPage(page))
+            val related = reduce(details, ShellEvent.OpenPage(Page.Details("related")))
+            val menu = reduce(related, ShellEvent.OpenMenu)
+            assertEquals(related, reduce(menu, ShellEvent.Back))
+            assertEquals(details, reduce(related, ShellEvent.Back))
+            assertEquals(search, reduce(details, ShellEvent.Back))
+            assertEquals(initial, reduce(search, ShellEvent.Back))
+        }
+    }
+
+    @Test
+    fun searchingForTheCurrentPageOrAnAncestorPreservesTheOrigin() {
+        val start = ShellState(Section.TV_SHOWS, pages = listOf(Page.Show("1"), Page.Details("2")))
+        val search = reduce(start, ShellEvent.OpenSearch)
+        for (result in start.pages) {
+            val opened = reduce(search, ShellEvent.OpenPage(result))
+            assertEquals(result, opened.pages.last())
+            val back = reduce(opened, ShellEvent.Back)
+            assertEquals(search, back)
+            assertEquals(start, reduce(back, ShellEvent.Back))
+        }
+    }
+
+    @Test
+    fun leavingTheStackForgetsTheSearch() {
+        val details = reduce(ShellState(overlay = Overlay.Search), ShellEvent.OpenPage(Page.Game("steam:440")))
+        assertEquals(ShellState(), reduce(details, ShellEvent.HomeIntent))
+        assertEquals(ShellState(), reduce(details, ShellEvent.ProfileSwitched))
+        assertEquals(ShellState(Section.APPS), reduce(details, ShellEvent.Choose(MenuItem.APPS)))
+
+        val full = (1..PAGE_STACK_CAP).fold(details) { state, i -> reduce(state, ShellEvent.OpenPage(Page.Details("$i"))) }
+        assertEquals(null, full.searchRoot)
     }
 
     @Test

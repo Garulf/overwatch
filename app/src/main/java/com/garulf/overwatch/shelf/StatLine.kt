@@ -37,5 +37,5 @@ fun formatVideoStat(entry: VideoShelfEntry, now: Instant, zone: ZoneId): String 
         return "${channel ?: "YOUTUBE"} · $action ${relativeTime(Instant.ofEpochMilli(lastUse), now, zone)}"
     }
     val published = relativeTime(Instant.ofEpochMilli(entry.video.publishedAt), now, zone)
-    return listOfNotNull(entry.tag?.let { NEW_UPLOAD_TAG }, channel, published).joinToString(" · ")
+    return listOfNotNull(channel, published).joinToString(" · ")
 }
