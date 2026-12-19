@@ -96,6 +96,57 @@ class HomeAssistantRuntimeTest {
         assertNull(store.data.value[connectionKey])
     }
 
+    @Test fun sceneShortcutsIncludeUnpinnedScenesAndSurviveRestartButNotDisconnect() = runTest {
+        val runtime = HomeAssistantRuntime(backgroundScope, store) { _, _ -> api }
+        assertNull(runtime.connect(api.address, "private-value"))
+        val session = runtime.session.value!!
+        val (shortcut) = session.shortcuts(session.state.value)
+        assertEquals(scene.name, shortcut.label)
+        assertFalse(shortcut.key.contains(scene.id))
+        assertNull(runtime.setFavorite(session, scene.id, true).await())
+        assertEquals(listOf(shortcut), session.shortcuts(session.state.value))
+
+        val restored = HomeAssistantRuntime(backgroundScope, store) { _, _ -> api }
+        val messages = mutableListOf<String>()
+        restored.runScene(shortcut.key, { true }, messages::add)
+        runCurrent()
+        assertEquals(listOf(scene.id to null), api.calls)
+        assertEquals(listOf("Sent Reading"), messages)
+        assertNull(restored.disconnect())
+        assertNull(restored.connect(api.address, "private-value"))
+        restored.runScene(shortcut.key, { true }, messages::add)
+        runCurrent()
+        assertEquals(1, api.calls.size)
+        assertEquals("Scene unavailable on this TV.", messages.last())
+    }
+
+    @Test fun shortcutRechecksAvailabilityPermissionAndKindBeforeSendingOnlyOnce() = runTest {
+        val session = HaSession(api, backgroundScope, emptyList(), api.items)
+        val key = session.shortcuts(session.state.value).single().key
+        val messages = mutableListOf<String>()
+        for (items in listOf(emptyList(), listOf(scene.copy(available = false)), listOf(scene.copy(kind = HaKind.LIGHT)))) {
+            api.items = items
+            session.runScene(key, { true }, messages::add)
+            runCurrent()
+            assertEquals("Scene unavailable on this TV.", messages.last())
+        }
+        api.fail = true
+        session.runScene(key, { true }, messages::add)
+        runCurrent()
+        assertEquals("Could not connect", messages.last())
+        api.fail = false
+        api.items = listOf(scene)
+        session.runScene(key, { false }, messages::add)
+        runCurrent()
+        assertTrue(api.calls.isEmpty())
+        session.runScene(key, { true }, messages::add)
+        session.runScene(key, { true }, messages::add)
+        runCurrent()
+        assertEquals(listOf(scene.id to null), api.calls)
+        assertEquals(listOf("Home Assistant is busy.", "Sent Reading"), messages.takeLast(2))
+        assertNull(session.state.value.pending)
+    }
+
     @Test fun leavingThePickerDoesNotCancelAnAcceptedChange() = runTest {
         val runtime = HomeAssistantRuntime(backgroundScope, store) { _, _ -> api }
         assertNull(runtime.connect(api.address, "test"))
