@@ -39,9 +39,29 @@ class ArtworkStoreTest {
     }
 
     @Test
+    fun syncAppliesOnlySlotsStillMatchingTheSnapshot() = runBlocking {
+        val store = ArtworkStore(data)
+        val item = "steam:620"
+        store.set(OWNER_PROFILE, item, GridKind.COVER, cover)
+        store.set(OWNER_PROFILE, item, GridKind.HEADER, wide)
+        val before = store.snapshot(setOf(OWNER_PROFILE.value)).getValue(OWNER_PROFILE.value)
+        store.set(OWNER_PROFILE, item, GridKind.COVER, wide)
+        store.set(OWNER_PROFILE, item, GridKind.HEADER, null)
+        store.set(OWNER_PROFILE, "app:local", GridKind.COVER, cover)
+        store.applySync(OWNER_PROFILE, before, mapOf(
+            ArtworkSlot(item, GridKind.COVER) to null,
+            ArtworkSlot(item, GridKind.HEADER) to cover,
+            ArtworkSlot(item, GridKind.HERO) to wide,
+        ))
+        val after = store.observe(OWNER_PROFILE).first()
+        assertEquals(mapOf(GridKind.COVER to wide, GridKind.HERO to wide), after[item])
+        assertEquals(mapOf(GridKind.COVER to cover), after["app:local"])
+    }
+
+    @Test
     fun onlyPublicSteamGridDbUrlsCanBeSaved() {
         val store = ArtworkStore(data)
-        for (url in listOf("https://example.org/a.png", "$cover?key=secret", "file:///a.png")) {
+        for (url in listOf("https://example.org/a.png", "$cover?key=secret", "file:///a.png", cover + "a".repeat(2048))) {
             assertThrows(IllegalArgumentException::class.java) {
                 runBlocking { store.set(OWNER_PROFILE, "app:game", GridKind.COVER, url) }
             }
