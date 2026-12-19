@@ -25,6 +25,32 @@ Overwatch needs Android TV 12 or later. Check that the [latest release](https://
 
 On first start, Overwatch downloads Steam's UI sounds from Valve, verifies the package's SHA-256 checksum and keeps the sounds it uses. The launcher stays silent until the download succeeds and retries when the TV is back online.
 
+## Home and Search
+
+**Recent** starts with your pinned apps and uses actual activity to fill the rest of the shelf. If the shelf is empty, choose **Browse all apps**. Press Down for more rows. In **Settings > Home rows**, choose a row to move it, hide it or change what it shows. Recent stays at the top. Each profile has its own layout on this TV.
+
+- Press **OK** on an unfinished Plex movie or episode to resume. Turn off **Resume Plex with one press** in **Settings > Home rows** to open details first. The external Plex app handles playback when you use it.
+- Hold **OK** for options. **Remove from Recent** leaves your pins and history intact. The item can return with new activity. **Restore removed items** in Home rows clears your removals.
+- Hold **OK** on a Plex movie, show or YouTube video in its library and choose **Save to Watch Later**. Open the saved title on Home or hold **OK** there to remove it. Saved titles follow your profile on [paired TVs](#pair-two-tvs). Use the same Plex server and Plex user on both TVs.
+
+If Overwatch has no cached app list and discovery stalls, choose **Retry** or open **Settings**. App tiles can show installed or cached banners while SteamGridDB refreshes. Your custom artwork takes priority.
+
+**Search** understands common aliases and small typos. It uses your profile’s activity and excludes hidden apps and games. Episode matches come from cached Continue Watching, Recently Added and Recently Played entries. Open a result and press Back to return to the same query, tab and position.
+
+Under **Settings**, use **Search settings** to jump to a control, **Setup checklist** to finish setting up your profile, and **Integration health** to check connections and retry a refresh. Locked settings still ask for the owner PIN.
+
+### Movie night and Game night
+
+Hold **OK** on **Movies** in the side menu to choose a Home Assistant scene. Confirm to start Movie night and pause Overwatch notification pop-ups. Leave Movies or end Movie night to bring pop-ups back. The scene stays as you set it.
+
+Hold **OK** on **Games** to check for a controller and see your paired gaming PC. Confirm to request a wake, or open Games on its own.
+
+### Guest and personal activity
+
+Choose **Guest** in the profile picker on the main Android user. Guest has a temporary app shelf. **End guest** returns to the picker. Closing the session or restarting Overwatch discards Guest’s launcher history. External apps stay signed in to their existing accounts. For separate sign-ins, use [separate Android users](#separate-app-sign-ins).
+
+Open **Settings > Profiles > My activity** for today, the last 7 days or the last 30 days. Turn on local recording to count successful app launches and time spent playing video in the built-in Plex player. Turning it off erases the saved totals. Games use Steam’s last-played dates, which can include other devices.
+
 ## App and game options
 
 Hold **OK** on an app or game tile to open **Options**. Press **Right** or **OK** on **Manage** to see more actions. **Left** or **Back** returns to the main menu.
@@ -33,7 +59,7 @@ Choose **Add to Favorites** to put a game in **Games > Favorites**. To bring a h
 
 For custom artwork, add a [SteamGridDB API key](https://www.steamgriddb.com/profile/preferences/api) in **Settings > Integrations > SteamGridDB**. Hold **OK** on a tile and choose **Change SteamGridDB Artwork**. You can also open it from the gear on a game page.
 
-Search for a title, then choose an image for the portrait **Cover** or wide **Header**. Games also have a **Hero** background and **Logo**. Each choice is saved for the current profile on this TV. Select **Use automatic** to reset just that image.
+Search for a title, then choose an image for the portrait **Cover** or wide **Header**. Games also have a **Hero** background and **Logo**. Each choice is saved for your profile and syncs to linked profiles on paired TVs. Select **Use automatic** to reset just that image.
 
 ## Plex playback
 
@@ -129,6 +155,8 @@ From the owner profile, open **Settings > Device > Remote buttons** to set defau
 2. Select a button, then press and release it on the remote. Choose **Add another button** for a key missing from the list.
 3. Pick an app, an Overwatch screen, a navigation or media control, or **Do nothing**. Changes take effect immediately. Switching diagrams leaves other remotes working.
 
+You can also assign an available Home Assistant scene. That shortcut stays on this TV. **Remove scene shortcut** returns to the underlying button action. Disconnecting Home Assistant or changing accounts invalidates scene shortcuts.
+
 Turn on **Allow personal bindings** to let other profiles change individual buttons in the same menu. Each person keeps the owner's defaults for buttons they haven't changed. Select **Use owner default** on one button or **Reset personal bindings** for the selected model. Turning permission off puts everyone back on the owner's defaults and keeps their changes for later.
 
 [Paired TVs](#pair-two-tvs) sync the owner's bindings and permission switch. Personal bindings follow each person, including those with separate app sign-ins. If the second remote sends different codes, select the button and choose **Learn again** on that TV.
@@ -156,6 +184,10 @@ adb shell settings put secure accessibility_enabled 1
 ```
 
 If Android greys out the switch for a sideloaded app, open **Settings > Apps > Overwatch**, choose **Allow restricted settings**, then try again.
+
+### Pin controls
+
+In Quick settings, open **Edit Quick Access**. Select a control or Home Assistant scene to pin it. Press **OK** on a pin, move it with Up or Down and press **OK** again to place it. Press Right on a pin to remove it. These pins appear in the launcher and over other apps. The house tab keeps its own favorites.
 
 ### Control Home Assistant from Quick Access
 
@@ -205,6 +237,10 @@ curl -X DELETE "http://$TV_IP:8092/notify/door" -H "X-Token: $TOKEN"
 
 An update with the same ID replaces the indicator in place. Set `hideOnMedia` to true to hide an indicator during playback and games. A change to the message, icon or color can reveal it during playback for five seconds. Identical refreshes leave the timer alone. Set `hideTitle` for icon-only display or `showChanges` to false to suppress reveals. Override these options per indicator in Display. Use `severity` of `warning` or `critical` for amber or red, or supply `color` as `#RRGGBB`. The [bundled icons](app/src/main/res/values/status_icons.xml) work offline. Unknown names use a bell.
 
+## Screensaver
+
+Open **Settings > Display > Preview Overwatch Ambient**. Press a direction or Back to return. Choose Plex artwork, weather or read-only Home Assistant device status. Locked profiles show the clock alone and Low effects disables motion. Under **Android screensaver settings**, select Overwatch Ambient and an idle time if your TV supports it.
+
 ## Locked settings
 
 The owner decides which settings everyone else can change. Set a PIN on the owner's profile first. Without one, nothing is locked.
@@ -223,16 +259,16 @@ The page uses plain HTTP and answers only devices on the home network, so values
 
 ## Pair two TVs
 
-Update Overwatch on both TVs and connect them to the same home network. Open **Settings > Device > Paired TVs** on each TV and unlock the owner controls if prompted.
+Update Overwatch on both TVs and connect them to the same home network. Both need sync protocol 3. Existing pairings survive the update. Open **Settings > Device > Paired TVs** on each TV and unlock the owner controls if prompted.
 
 1. On the first TV, select **Pair another TV**. The four-digit code appears immediately. The bar shows how much of the three-minute window is left.
 2. Leave the code on screen and keep **Paired TVs** open on the first TV.
 3. On the second TV, select **Enter a code**. If several TVs are showing codes, pick the first TV by name. Enter the four digits to pair.
-4. Sync starts on its own while **Sync with paired TVs** is on, which is the default. The first TV takes priority for initial differences. Changes sync both ways after that.
+4. Sync starts on its own while **Sync with paired TVs** is on, which is the default. Overwatch combines independent edits and keeps track of changes made offline. Open the paired TV’s row to review any remaining choices, including conflicting PINs or sign-ins. Other changes can still sync. Both TVs show when Resume is paused for review.
 
 Everyone syncs. The owner syncs with the owner, other people match by name, and anyone missing on one TV is added there. People added, renamed or changed later follow without another approval. A TV holds six people at most, and the paired TV's row lists anyone who doesn't fit.
 
-All settings sync except screen size and Low effects, which stay per TV. The update channel, Home Assistant, Music Assistant, phone access and game-streaming pairing also stay per TV. Deleting a person removes them from the paired TVs too, and the confirmation names those TVs first.
+Shared settings, linked profile changes, Watch Later and custom artwork sync between TVs. Screen size, Low effects, Home row layout, Recent preferences, local activity totals, Quick Access pins and scene shortcuts stay on each TV. So do the update channel, Home Assistant, Music Assistant, phone access and game-streaming pairing. Deleting a person removes them from the paired TVs too, and the confirmation names those TVs first.
 
 **Resume** works across TVs for the Plex app, YouTube TV and the built-in Plex player. The Plex app and YouTube TV need notification access in each Android user. A person with their own Android user syncs even when they use only one TV at a time.
 
@@ -276,9 +312,17 @@ Profile links are local to the TV. Overwatch blocks profile-replacing imports wh
 
 ## Backups
 
+Preview the backup on the TV or a paired phone. Choose a full import or select just the categories you need, such as appearance, integrations, remote buttons, Home and apps, notifications or profiles. The preview shows which categories are available and who they affect.
+
+Selective imports keep your sign-ins and existing profile list. On a TV with separate Android users, you can import eligible shared settings while keeping personal data in place. An undo backup records the selected categories. Undo cannot recover deleted profiles’ history, artwork, game lists or sign-ins.
+
 Exports are written to `/sdcard/Android/data/com.garulf.overwatch/files/backups/`.
 
 ## Sleep
+
+Open **Power > Bedtime** or **Bedtime** in the built-in Plex player. Pick a sleep timer, check how much time is left, extend it or cancel it. The timer can put the TV to sleep even if you switch apps. Switching profiles or restarting Overwatch clears it.
+
+For an episode, choose **Stop after this episode** to leave the player at the end without starting the next one. This works without device admin and leaves the TV awake.
 
 The Sleep action needs device admin:
 
@@ -305,6 +349,8 @@ pre-commit run --all-files
 Commits run Gitleaks, file hygiene checks and ShellCheck. Pushes check that this README matches its template when the relevant files change. Edit `README.md.j2` and run `readwright render` to regenerate it.
 
 Android builds and unit tests run only in GitHub Actions. On pull requests and pushes to `main`, [CI](.github/workflows/ci.yml) runs both hook stages, the Bats tests for the release script and the `:app`, `:restart` and `:ownertrial` unit tests. It also checks that the debug APK contains the expected restart companion and both APKs use the same signing key. Failed unit test runs include a `unit-test-reports` artifact.
+
+CI also compiles the Home benchmarks. Measuring first focus, return from another app and rapid D-pad navigation requires a test device with a baseline profile installed. Use an unlocked profile with at least nine Recent items and no startup dialogs. The return benchmark opens Android Settings by default.
 
 ## Releases
 
