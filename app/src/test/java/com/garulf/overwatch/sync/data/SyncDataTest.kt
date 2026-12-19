@@ -94,15 +94,19 @@ class SyncDataTest {
             remotes = after
         }
 
-        fun newSync() = SyncData(
-            settings, secrets, apps, defaults, { journal }, { journal = it }, FakePlex, FakeGoogle,
+        fun newSync(google: GoogleAuthApi? = FakeGoogle) = SyncData(
+            settings, secrets, apps, defaults, { journal }, { journal = it }, FakePlex, google,
             remotes = this, updates = updates, held = held,
         )
 
         suspend fun send(peer: Tv) = sync.export(peer.name, setOf(owner), true)
 
-        suspend fun receive(peer: Tv, payload: String, preference: SyncPreference = SyncPreference.MERGE) =
-            sync.receive(peer.name, payload, mapOf(owner to owner), true, preference)
+        suspend fun receive(
+            peer: Tv,
+            payload: String,
+            setup: SyncPreference = SyncPreference.MERGE,
+            choice: SyncChoice? = null,
+        ) = sync.receive(peer.name, payload, mapOf(owner to owner), true, setup, choice = choice)
 
         suspend fun signIn(token: String) {
             secrets.setYouTubeClient(GoogleOAuthClient("test", "test-secret"))
@@ -230,7 +234,12 @@ class SyncDataTest {
         a.settings.setLowEffects(true)
         a.settings.setScreenSize(90)
         val links = mapOf(owner to owner, other.value to baby.value)
-        b.sync.receive(a.name, a.sync.export(b.name, setOf(owner, baby.value), true), links, true, SyncPreference.REMOTE)
+        val payload = a.sync.export(b.name, setOf(owner, baby.value), true)
+        val access = b.sync.receive(a.name, payload, links, true, SyncPreference.REMOTE).single()
+        assertEquals(CAN_CHANGE_SETTINGS, access.key)
+        assertTrue(access.weakensLock)
+        assertTrue(b.settings.settings.first().locks.allowed.isEmpty())
+        b.sync.receive(a.name, payload, links, true, choice = SyncChoice(access, keepHere = false))
         val got = b.settings.settings.first()
         assertEquals(a.settings.settings.first().statusBar, got.statusBar)
         assertEquals(PickerRule.EVERY_WAKE, got.pickerRule)
@@ -321,7 +330,7 @@ class SyncDataTest {
             a.name, a.sync.export(b.name, setOf(owner, baby.value), true), links, true,
             firstMeeting = mapOf(other.value to SyncPreference.REMOTE),
         )
-        assertEquals(listOf("Ashley · PIN"), conflicts)
+        assertEquals(listOf("Ashley · PIN"), conflicts.map { it.label })
         assertEquals(pin.replace("s+Xx", "h+Xx"), b.settings.profiles.first().last().pinHash)
     }
 
@@ -408,6 +417,20 @@ class SyncDataTest {
     }
 
     @Test
+    fun anEmptySetupTvNeverClearsAnExistingPinOrConfiguredAccount() = test { a, b ->
+        b.updatePin(pin)
+        b.signIn("configured-token")
+        val empty = a.send(b)
+        val configured = b.send(a)
+        assertTrue(a.receive(b, configured, SyncPreference.LOCAL).isEmpty())
+        assertTrue(b.receive(a, empty, SyncPreference.REMOTE).isEmpty())
+        for (tv in listOf(a, b)) {
+            assertEquals(pin, tv.settings.profiles.first().single().pinHash)
+            assertEquals("configured-token", tv.secrets.youtubeAccounts.first()[owner]?.refreshToken)
+        }
+    }
+
+    @Test
     fun simultaneousPinEditsWaitForOwnerAndDoNotLeakIntoTheJournal() = test { a, b ->
         pair(a, b)
         a.updatePin(pin)
@@ -415,22 +438,171 @@ class SyncDataTest {
         b.updatePin(replacement)
         val left = a.send(b)
         val right = b.send(a)
-        assertEquals(listOf("Owner · PIN"), b.receive(a, left))
-        assertEquals(listOf("Owner · PIN"), a.receive(b, right))
+        val review = b.receive(a, left).single()
+        assertEquals("Owner · PIN", review.label)
+        assertEquals("Owner · PIN", a.receive(b, right).single().label)
         assertEquals(replacement, b.settings.profiles.first().single().pinHash)
         assertEquals(pin, a.settings.profiles.first().single().pinHash)
         assertEquals(pin, b.sync.inspectProfiles(left).single().pinHash)
-        b.receive(a, left, SyncPreference.REMOTE)
+        b.receive(a, left, choice = SyncChoice(review, keepHere = false))
         a.receive(b, b.send(a))
         b.receive(a, right)
         assertEquals(pin, b.settings.profiles.first().single().pinHash)
         assertFalse(b.journal!!.contains(pin))
         a.updatePin(null)
         val clear = a.send(b)
-        assertEquals(listOf("Owner · PIN"), b.receive(a, clear))
+        val removal = b.receive(a, clear, SyncPreference.REMOTE).single()
+        assertEquals("Owner · PIN", removal.label)
+        assertTrue(removal.weakensLock)
         assertEquals(pin, b.settings.profiles.first().single().pinHash)
-        b.receive(a, clear, SyncPreference.REMOTE)
+        b.receive(a, clear, choice = SyncChoice(removal, keepHere = false))
         assertNull(b.settings.profiles.first().single().pinHash)
+    }
+
+    @Test
+    fun setupMergesConfiguredSettingsButEachPinAndSignInNeedsItsOwnDecision() = test { a, b ->
+        val otherPin = pin.replace("s+Xx", "h+Xx")
+        a.updatePin(pin)
+        b.updatePin(otherPin)
+        a.signIn("left-token")
+        b.signIn("right-token")
+        a.settings.setBuiltInPlexPlayer(true)
+        b.settings.setUiSounds(false)
+        val left = a.send(b)
+        val right = b.send(a)
+        val here = a.receive(b, right, SyncPreference.LOCAL)
+        val there = b.receive(a, left, SyncPreference.REMOTE)
+        for (reviews in listOf(here, there)) {
+            assertEquals(setOf(PIN, YOUTUBE), reviews.map { it.key }.toSet())
+            for (review in reviews) {
+                assertFalse(review.toString().contains("token"))
+                assertFalse(review.here.contains("token") || review.there.contains("token"))
+                assertFalse(review.here.contains(pin) || review.there.contains(otherPin))
+            }
+        }
+        assertEquals("left-token", a.secrets.youtubeAccounts.first()[owner]?.refreshToken)
+        assertEquals("right-token", b.secrets.youtubeAccounts.first()[owner]?.refreshToken)
+        assertEquals(otherPin, b.settings.profiles.first().single().pinHash)
+        assertFalse(a.settings.settings.first().uiSounds)
+        assertTrue(b.settings.settings.first().builtInPlexPlayer)
+
+        val keepPin = SyncChoice(there.single { it.key == PIN }, keepHere = true)
+        val remaining = b.receive(a, left, choice = keepPin).single()
+        assertEquals(YOUTUBE, remaining.key)
+        assertEquals(YOUTUBE, a.receive(b, b.send(a)).single().key)
+        assertEquals(otherPin, a.settings.profiles.first().single().pinHash)
+        assertTrue(b.receive(a, a.send(b), choice = SyncChoice(remaining, keepHere = false)).isEmpty())
+        assertTrue(a.receive(b, b.send(a)).isEmpty())
+        val stable = b.send(a)
+        repeat(3) {
+            assertTrue(b.receive(a, a.send(b)).isEmpty())
+            assertTrue(a.receive(b, b.send(a)).isEmpty())
+        }
+        assertEquals(stable, b.send(a))
+        assertEquals("left-token", b.secrets.youtubeAccounts.first()[owner]?.refreshToken)
+        assertFalse(b.send(Tv("third")).contains("left-token"))
+        assertFalse(b.journal!!.contains("left-token") || b.journal!!.contains(otherPin))
+    }
+
+    @Test
+    fun identicalPinChoicesAreScopedToTheReviewedProfileAndBothVersions() = test { a, b ->
+        val otherPin = pin.replace("s+Xx", "h+Xx")
+        val replacement = pin.replace("s+Xx", "m+Xx")
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "Ashley") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "Ashley") }
+        a.updatePin(pin)
+        b.updatePin(otherPin)
+        val links = mapOf(owner to owner, other.value to baby.value)
+        suspend fun exchange(choice: SyncChoice? = null) = b.sync.receive(
+            a.name, a.sync.export(b.name, links.values.toSet(), true), links, true, choice = choice,
+        )
+        val reviews = exchange()
+        assertEquals(setOf(owner, other.value), reviews.map { it.group }.toSet())
+        val useOwnerPin = SyncChoice(reviews.single { it.group == owner }, keepHere = false)
+        assertEquals(other.value, exchange(useOwnerPin).single().group)
+        assertEquals(listOf(pin, otherPin), b.settings.profiles.first().map { it.pinHash })
+        val useChildPin = SyncChoice(exchange().single(), keepHere = false)
+        a.sync.rehashPin(baby, pin, replacement)
+        val updated = exchange(useChildPin).single()
+        assertNotEquals(useChildPin.conflict.revision, updated.revision)
+        assertEquals(otherPin, b.settings.profiles.first().last().pinHash)
+        b.sync.rehashPin(other, otherPin, pin)
+        assertEquals(other.value, exchange(SyncChoice(updated, keepHere = false)).single().group)
+        assertEquals(pin, b.settings.profiles.first().last().pinHash)
+    }
+
+    @Test
+    fun offlineEditsSurviveRePairAndSetupPriorityCannotOverrideSharedHistory() = test { a, b ->
+        pair(a, b)
+        val old = b.send(a)
+        a.sync.forget(b.name)
+        b.sync.forget(a.name)
+        a.sync = a.newSync()
+        b.sync = b.newSync()
+        a.settings.updateProfiles { it.map { p -> p.copy(accent = AccentColor.GREEN) } }
+        b.settings.updateProfiles { it.map { p -> p.copy(accent = AccentColor.ORANGE) } }
+        a.settings.setUiSounds(false)
+        b.settings.setBuiltInPlexPlayer(true)
+        val left = a.send(b)
+        val right = b.send(a)
+        val review = a.receive(b, right, SyncPreference.REMOTE).single()
+        assertEquals(ACCENT, review.key)
+        assertEquals(ACCENT, b.receive(a, left, SyncPreference.LOCAL).single().key)
+        assertEquals(AccentColor.GREEN, a.settings.profiles.first().single().accent)
+        assertEquals(AccentColor.ORANGE, b.settings.profiles.first().single().accent)
+        assertTrue(a.settings.settings.first().builtInPlexPlayer)
+        assertFalse(b.settings.settings.first().uiSounds)
+        assertTrue(a.receive(b, right, choice = SyncChoice(review, keepHere = true)).isEmpty())
+        assertTrue(b.receive(a, a.send(b)).isEmpty())
+        assertTrue(a.receive(b, old).isEmpty())
+        assertEquals(AccentColor.GREEN, b.settings.profiles.first().single().accent)
+        assertEquals(a.settings.settings.first(), b.settings.settings.first())
+    }
+
+    @Test
+    fun sameChangesAndOneSidedPinUpdatesConvergeAcrossRestarts() = test { a, b ->
+        pair(a, b)
+        a.updatePin(pin)
+        b.updatePin(pin)
+        val left = a.send(b)
+        val right = b.send(a)
+        assertTrue(a.receive(b, right).isEmpty())
+        assertTrue(b.receive(a, left).isEmpty())
+        a.sync = a.newSync()
+        b.sync = b.newSync()
+        val updated = pin.replace("s+Xx", "h+Xx")
+        a.updatePin(updated)
+        assertTrue(b.receive(a, a.send(b)).isEmpty())
+        assertTrue(a.receive(b, b.send(a)).isEmpty())
+        assertTrue(b.receive(a, left).isEmpty())
+        assertEquals(updated, b.settings.profiles.first().single().pinHash)
+    }
+
+    @Test
+    fun acceptingAWeakerLockRequiresReviewEvenWhenTheOtherTvIsAhead() = test { a, b ->
+        pair(a, b)
+        a.settings.setAreaLocked(SettingsArea.BACKUP, false)
+        val removal = a.send(b)
+        val review = b.receive(a, removal, SyncPreference.REMOTE).single()
+        assertEquals(LOCKED_AREAS, review.key)
+        assertTrue(review.weakensLock)
+        assertTrue(SettingsArea.BACKUP in b.settings.settings.first().locks.locked)
+        assertTrue(b.receive(a, removal, choice = SyncChoice(review, keepHere = true)).isEmpty())
+        assertTrue(a.receive(b, b.send(a)).isEmpty())
+        assertTrue(SettingsArea.BACKUP in a.settings.settings.first().locks.locked)
+    }
+
+    @Test
+    fun failedProviderCheckCanBeRetriedWithoutApplyingAnUnrelatedChoice() = test { a, b ->
+        a.signIn("retry-token")
+        b.sync = b.newSync(google = null)
+        val packet = a.send(b)
+        val retry = b.receive(a, packet).single()
+        assertTrue(retry.retryOnly)
+        assertTrue(b.secrets.youtubeAccounts.first().isEmpty())
+        b.sync = b.newSync()
+        assertTrue(b.receive(a, packet, choice = SyncChoice(retry, keepHere = false)).isEmpty())
+        assertEquals("retry-token", b.secrets.youtubeAccounts.first()[owner]?.refreshToken)
     }
 
     @Test
@@ -456,7 +628,8 @@ class SyncDataTest {
         pair(a, b)
         a.updatePin(null)
         val clear = a.send(b)
-        assertTrue(b.receive(a, clear, SyncPreference.LOCAL).isEmpty())
+        val review = b.receive(a, clear).single()
+        assertTrue(b.receive(a, clear, choice = SyncChoice(review, keepHere = true)).isEmpty())
         assertTrue(a.receive(b, b.send(a)).isEmpty())
         assertTrue(b.receive(a, clear).isEmpty())
         assertEquals(pin, a.settings.profiles.first().single().pinHash)
@@ -561,6 +734,32 @@ class SyncDataTest {
     }
 
     @Test
+    fun managedUserReturningWithAnotherSignInGetsTheSameScopedReview() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "Ashley") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "Ashley") }
+        b.secrets.setYouTubeClient(GoogleOAuthClient("test", "test-secret"))
+        b.secrets.updateYouTubeAccounts { mapOf(other.value to YouTubeAccount("peer-token", "Ashley")) }
+        val snapshot = b.sync.export(a.name, setOf(other.value), false)
+        suspend fun receive(choice: SyncChoice? = null) = a.sync.receive(
+            b.name, snapshot, mapOf(baby.value to other.value), false, SyncPreference.REMOTE,
+            managedIds = setOf(baby.value), choice = choice,
+        )
+        assertTrue(receive().isEmpty())
+        val personal = mapOf(YOUTUBE to Field(youtube("own-token"), Version.first(her)))
+        val packet = Json.encodeToString(SyncPacket(SCHEMA, mapOf(owner to personal), emptySet(), true))
+        val held = a.sync.holdPersonal(baby.value, packet)
+        assertTrue(held.contains("own-token"))
+        assertFalse(held.contains("peer-token"))
+        val review = receive().single()
+        assertEquals(baby.value, review.group)
+        assertEquals(YOUTUBE, review.key)
+        assertTrue(receive(SyncChoice(review, keepHere = false)).isEmpty())
+        assertTrue(a.sync.holdPersonal(baby.value, packet).contains("peer-token"))
+        assertFalse(a.sync.export("third", setOf(baby.value), false, setOf(baby.value)).contains("peer-token"))
+        assertTrue(a.secrets.youtubeAccounts.first().isEmpty())
+    }
+
+    @Test
     fun ownGrantHeldFromTheirCopyIsSharedWithEveryPeer() = test { a, _ ->
         a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "Ashley") }
         val fields = mapOf(YOUTUBE to Field(youtube("grant-own"), Version(her, mapOf(her to 1L))))
@@ -587,7 +786,7 @@ class SyncDataTest {
         assertFalse(house.contains("grant-owner"))
         assertFalse(house.contains("house-grid"))
         assertFalse(house.contains("\"$STEAM\""))
-        b.sync.receive(MAIN_USER, house, emptyMap(), true, SyncPreference.REMOTE)
+        b.sync.receive(MAIN_USER, house, emptyMap(), true)
         assertTrue(b.settings.settings.first().builtInPlexPlayer)
         assertNull(b.secrets.gridApiKey.first())
     }

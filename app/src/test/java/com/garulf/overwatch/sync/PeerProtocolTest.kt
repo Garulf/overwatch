@@ -3,7 +3,12 @@ package com.garulf.overwatch.sync
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerPerson
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.sync.data.Field
+import com.garulf.overwatch.sync.data.PIN
 import com.garulf.overwatch.sync.data.SCHEMA
+import com.garulf.overwatch.sync.data.SyncChoice
+import com.garulf.overwatch.sync.data.Version
+import com.garulf.overwatch.sync.data.conflict
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
@@ -91,6 +96,44 @@ class PeerProtocolTest {
         assertFalse(current.outdated())
         assertTrue(Packet(Kind.PULSE).outdated())
         assertFalse(Packet(Kind.PULSE).stamped().outdated())
+        assertTrue(Packet(Kind.DATA, schema = 2).outdated())
+        assertTrue(Packet(Kind.DATA, schema = SCHEMA + 1).outdated())
+    }
+
+    @Test fun reviewPulseTellsTheOtherTvToPauseWithoutSendingFieldDetails() {
+        val pulse = Packet(Kind.PULSE, plan.id, "there", reviewing = true).stamped()
+        val message = Json.decodeFromString<Packet>(Json.encodeToString(pulse))
+        assertTrue(message.reviewing)
+        assertTrue(message.payload.isEmpty())
+        assertNull(linkedViewer(agreement, message))
+        assertFalse(Packet(Kind.PULSE, plan.id).stamped().reviewing)
+    }
+
+    @Test fun aChoiceExpiresWhenEitherThePairingPlanOrConnectionChanges() {
+        val review = conflict("here", "Ashley", PIN, Field("one", Version.first("a")), Field("two", Version.first("b")))
+        val choice = SyncChoice(review, keepHere = true)
+        val ui = PairingUi(
+            links = mapOf("tv" to agreement), reviews = mapOf("tv" to listOf(review)), live = setOf("tv"),
+        )
+        assertTrue(ui.canResolve("tv", agreement.route, choice))
+        assertFalse(ui.canResolve("tv", agreement.copy(pairing = "new").route, choice))
+        assertFalse(ui.canResolve("tv", agreement.copy(plan = plan.copy(id = "new")).route, choice))
+        assertFalse(ui.copy(live = emptySet()).canResolve("tv", agreement.route, choice))
+        assertFalse(ui.copy(pending = mapOf("tv" to choice)).canResolve("tv", agreement.route, choice))
+        assertFalse(ui.copy(reviews = emptyMap()).canResolve("tv", agreement.route, choice))
+    }
+
+    @Test fun aForcedReplyDoesNotStartARetryLoop() {
+        val memory = SyncMemory()
+        assertTrue(memory.markSent("tv", "one"))
+        memory.resend("tv")
+        assertFalse(memory.isSent("tv", "one"))
+        assertFalse(memory.markSent("tv", "one"))
+        assertTrue(memory.isSent("tv", "one"))
+        memory.resend("tv")
+        assertTrue(memory.markSent("tv", "two"))
+        memory.forget("tv")
+        assertFalse(memory.isSent("tv", "two"))
     }
 
     @Test fun olderPlansAndDirectoriesStillDecode() {

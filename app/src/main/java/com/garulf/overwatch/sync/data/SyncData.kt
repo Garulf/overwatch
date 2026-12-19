@@ -15,6 +15,7 @@ import com.garulf.overwatch.settings.SettingsStore
 import com.garulf.overwatch.settings.SyncSecrets
 import com.garulf.overwatch.sync.BINDER_LIMIT
 import com.garulf.overwatch.sync.HeldPeople
+import com.garulf.overwatch.sync.MAIN_USER
 import com.garulf.overwatch.sync.ProtectedFile
 import com.garulf.overwatch.update.UpdateStore
 import com.garulf.overwatch.youtube.api.YouTubeDataApi
@@ -27,7 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
-internal const val SCHEMA = 2
+internal const val SCHEMA = 3
 private const val MAX_PAYLOAD = 1_048_576
 private val digestPattern = Regex("[0-9a-f]{64}")
 
@@ -128,7 +129,7 @@ internal class SyncData(
         journal.retired.addAll(packet.retired)
         val machine = settings.settingsForSync().plexServer?.machineId
         val fields = personalFields(packet.groups[OWNER_SEED.id.value].orEmpty(), machine, journal)
-        people.merge(person, fields, null, SyncPreference.MERGE, journal.origin)
+        people.merge(person, fields, null, Reconciliation(person, null, journal.origin, SyncPreference.MERGE, null))
         val reply = heldFields(person, null, journal)
         Json.encodeToString(SyncPacket(SCHEMA, mapOf(OWNER_SEED.id.value to reply), journal.retired, true)).also {
             require(it.length <= BINDER_LIMIT)
@@ -196,11 +197,12 @@ internal class SyncData(
         payload: String,
         links: Map<String, String>,
         shareSettings: Boolean,
-        preference: SyncPreference = SyncPreference.MERGE,
+        setup: SyncPreference = SyncPreference.MERGE,
         managedIds: Set<String> = emptySet(),
         personalOnly: Boolean = false,
         firstMeeting: Map<String, SyncPreference> = emptyMap(),
-    ): List<String> = update { journal ->
+        choice: SyncChoice? = null,
+    ): List<SyncConflict> = update { journal ->
         val packet = decode(payload)
         require(packet.personalOnly == personalOnly)
         require(links.values.distinct().size == links.size)
@@ -211,7 +213,7 @@ internal class SyncData(
         val local = readProjection(journal)
         val groups = local.groups(links.keys, shareSettings, managedIds, personalOnly)
         val patch = SyncApply(local, plex, google, youtube)
-        val conflicts = linkedSetOf<String>()
+        val conflicts = mutableListOf<SyncConflict>()
         for ((id, values) in groups) {
             val remoteId = if (id == SHARED) SHARED else links.getValue(id)
             val sent = packet.groups[remoteId] ?: continue
@@ -219,15 +221,16 @@ internal class SyncData(
             val label = local.settings.profiles.firstOrNull { it.id.value == id }?.name
             val people = held
             val separate = id != SHARED && id in managedIds
-            val winner = firstMeeting[id]
+            val reconciliation = Reconciliation(id, label, journal.origin, firstMeeting[id] ?: setup, choice)
             if (separate && people != null) {
                 val personal = personalFields(sent, machine, journal)
-                people.merge(id, personal, peer, preference, journal.origin, winner).forEach { conflicts += conflictName(it, label) }
+                people.merge(id, personal, peer, reconciliation)
             }
             val remote = if (separate) sent.filterKeys { !isPersonalKey(it) } else sent
             val fields = journal.capture(id, values, machine)
             val accepted = mutableMapOf<String, Record>()
             val changes = mutableSetOf<String>()
+            val beforeGrant = mutableMapOf<String, Field>()
             for ((key, incoming) in remote) {
                 val dynamic = id != SHARED && id !in managedIds && validDynamic(key, incoming.value, machine)
                 if (key !in values && !dynamic) continue
@@ -240,15 +243,10 @@ internal class SyncData(
                 val previous = journal.records[id]?.get(key)
                 if (previous?.suppressed == true) continue
                 val current = fields[key]
-                val merged = when {
-                    current == null -> incoming
-                    winner != null -> meet(key, current, incoming, winner, journal.origin)
-                    else -> resolve(key, current, incoming, preference, journal.origin)
-                }
-                if (merged == null) {
-                    conflicts += conflictName(key, label)
-                    continue
-                }
+                val merged = if (peer == MAIN_USER && links.isEmpty() && id == SHARED && !isGrant(key)) {
+                    incoming
+                } else reconciliation.merge(key, current, incoming)
+                if (current != null && isGrant(key)) beforeGrant[key] = current
                 val changed = current?.value != merged.value
                 if (changed) changes += key
                 fields[key] = merged
@@ -258,13 +256,14 @@ internal class SyncData(
             }
             patch.apply(id, fields, changes) { key ->
                 accepted.remove(key)
-                conflicts += conflictName(key, label) + " needs sign-in"
+                reconciliation.rejected(key, beforeGrant.getValue(key), remote.getValue(key))
             }
+            conflicts += reconciliation.conflicts
             journal.records.getOrPut(id) { mutableMapOf() }.putAll(accepted)
         }
         if (!patch.namesValid()) throw IllegalArgumentException("Duplicate or invalid profile name")
         commit(patch)
-        conflicts.toList()
+        conflicts
     }
 
     private fun Journal.capture(
@@ -346,22 +345,11 @@ internal class SyncData(
     }
 
     suspend fun forget(peer: String) = update { journal ->
+        held?.forget(peer)
         journal.records.values.forEach { records ->
             records.entries.forEach { (key, record) ->
                 if (record.from == peer) records[key] = record.copy(from = "")
             }
         }
     }
-}
-
-private fun conflictName(key: String, name: String?): String {
-    val label = when (key) {
-        PIN -> "PIN"
-        PLEX, PLEX_USER -> "Plex"
-        YOUTUBE -> "YouTube"
-        STEAM -> "Steam"
-        GRID -> "SteamGridDB"
-        else -> "Settings"
-    }
-    return if (name == null) label else "$name · $label"
 }
