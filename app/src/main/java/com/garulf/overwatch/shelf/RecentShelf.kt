@@ -35,8 +35,6 @@ data class GameShelfEntry(val entry: GameEntry, override val lastUsedAt: Long) :
 data class VideoShelfEntry(
     val video: YouTubeVideo,
     override val lastUsedAt: Long,
-    val tag: String?,
-    val lastInteractionAt: Long? = null,
     val source: Source = Source.UPLOAD,
 ) : ShelfItem {
     enum class Source { UPLOAD, HISTORY, PREVIEW }
@@ -129,10 +127,7 @@ fun gameShelfEntries(games: List<GameEntry>, stats: List<LaunchStat>, now: Long,
         .take(limit)
 }
 
-const val NEW_UPLOAD_TAG = "NEW"
-const val VIDEO_PUBLISHED_WINDOW_MS = 3L * 24 * 60 * 60 * 1000
 const val VIDEO_LAUNCH_WINDOW_MS = 7L * 24 * 60 * 60 * 1000
-const val NEW_UPLOAD_MS = 24L * 60 * 60 * 1000
 
 fun videoShelfEntries(
     videos: List<YouTubeVideo>,
@@ -156,16 +151,13 @@ fun videoShelfEntries(
             val saved = watched[id]
             val video = upload ?: saved?.video ?: suggestions.getValue(id)
             val launched = launchedAt[video.itemKey]?.takeIf { it > 0 && now - it <= VIDEO_LAUNCH_WINDOW_MS }
-            val interacted = listOfNotNull(launched, saved?.watchedAt).maxOrNull()
-            val published = upload?.publishedAt?.takeIf { it > 0 && now - it <= VIDEO_PUBLISHED_WINDOW_MS }
-            val used = listOfNotNull(interacted, published).maxOrNull() ?: return@mapNotNull null
-            val isNew = launchedAt[video.itemKey] == null && saved == null && published != null && now - published < NEW_UPLOAD_MS
+            val used = listOfNotNull(launched, saved?.watchedAt).maxOrNull() ?: return@mapNotNull null
             val source = when {
                 upload != null -> VideoShelfEntry.Source.UPLOAD
                 saved != null -> VideoShelfEntry.Source.HISTORY
                 else -> VideoShelfEntry.Source.PREVIEW
             }
-            VideoShelfEntry(video, used, NEW_UPLOAD_TAG.takeIf { isNew }, interacted, source)
+            VideoShelfEntry(video, used, source)
         }
         .sortedWith(compareByDescending<VideoShelfEntry> { it.lastUsedAt }.thenBy { it.itemKey })
         .filter { it.video.channelId.value.isBlank() || perChannelCount.merge(it.video.channelId.value, 1, Int::plus)!! <= perChannel }
@@ -179,13 +171,12 @@ private val mostRecentFirst = compareByDescending<ShelfItem> { it.lastUsedAt }
 /** [shelf] is [buildRecentShelf] output: pinned apps, launched apps by recency, unlaunched apps. */
 fun mixShelf(apps: List<ShelfEntry>, others: List<ShelfItem>, limit: Int = 20): List<ShelfItem> {
     val pinned = apps.takeWhile { it.pinned }
-    val lastVideo = others.filterIsInstance<VideoShelfEntry>().mapNotNull { it.lastInteractionAt }.maxOrNull()
+    val lastVideo = others.filterIsInstance<VideoShelfEntry>().maxOfOrNull { it.lastUsedAt }
     val rest = apps.drop(pinned.size).filterNot {
         lastVideo != null && it.app.packageName == YOUTUBE_TV_PACKAGE && (it.lastLaunchedAt ?: 0L) <= lastVideo
     }
     val launched = rest.takeWhile { it.lastLaunchedAt != null }
-    val unlaunched = rest.drop(launched.size)
-    return (pinned + (launched + others).sortedWith(mostRecentFirst) + unlaunched).take(limit)
+    return (pinned + (launched + others).sortedWith(mostRecentFirst)).take(limit)
 }
 
 fun sortApps(
