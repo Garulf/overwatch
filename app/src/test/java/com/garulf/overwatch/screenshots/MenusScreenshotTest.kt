@@ -120,6 +120,9 @@ class MenusScreenshotTest {
         dispatch(ShellEvent.OpenMenu)
         dispatch(ShellEvent.Choose(MenuItem.POWER))
         capture("menus-power")
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        capture("menus-bedtime")
     }
 
     @Test
@@ -174,7 +177,7 @@ class MenusScreenshotTest {
                         )
                     },
                     search = {},
-                    power = { PowerMenu(rememberTestSleepTimer(), OWNER_PROFILE) {} },
+                    power = { PowerMenu(rememberTestSleepTimer(admin = true), OWNER_PROFILE) {} },
                 )
             }
         }
