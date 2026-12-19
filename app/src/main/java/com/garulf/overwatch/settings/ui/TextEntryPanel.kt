@@ -86,7 +86,14 @@ internal fun TextEntryPanel(
 }
 
 @Composable
-private fun EntryField(text: String, onTextChange: (String) -> Unit, secret: Boolean, onDone: () -> Unit, modifier: Modifier) {
+internal fun EntryField(
+    text: String,
+    onTextChange: (String) -> Unit,
+    secret: Boolean,
+    onDone: () -> Unit,
+    modifier: Modifier,
+    placeholder: String? = null,
+) {
     var focused by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val done = {
@@ -120,7 +127,7 @@ private fun EntryField(text: String, onTextChange: (String) -> Unit, secret: Boo
                 }
             }
             .settingsFieldFill(focused),
-        decorationBox = { inner -> FieldDecoration(placeholder = null, empty = text.isEmpty(), inner = inner) },
+        decorationBox = { inner -> FieldDecoration(placeholder = placeholder, empty = text.isEmpty(), inner = inner) },
     )
 }
 

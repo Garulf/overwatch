@@ -75,7 +75,7 @@ internal fun HomeAssistantIntegration(actions: HomeAssistantActions) {
     SettingRow(
         title = if (address == null) "Connect Home Assistant" else "Change Home Assistant connection",
         subtitle = address ?: HOME_ASSISTANT_ACCESS,
-        modifier = Modifier.focusRequester(row),
+        modifier = Modifier.settingAnchor(Setting.HA.title).focusRequester(row),
         onClick = {
             if (!busy) {
                 pendingAddress = address.orEmpty()

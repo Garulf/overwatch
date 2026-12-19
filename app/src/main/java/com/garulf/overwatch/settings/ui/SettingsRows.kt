@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,8 +82,15 @@ internal fun SectionHeader(text: String, first: Boolean = false) {
 
 @Composable
 internal fun InfoRow(title: String, subtitle: String? = null, value: String? = null) {
-    RowLayout(Modifier.padding(top = RowGap), title, subtitle, focused = false) {
-        if (value != null) ValueText(value, focused = false)
+    val focus = LocalSettingFocus.current
+    if (focus != null && (focus.title == title || focus.fallback == title)) {
+        InteractiveRow(title, subtitle, Modifier, Modifier.focusable()) { focused ->
+            if (value != null) ValueText(value, focused)
+        }
+    } else {
+        RowLayout(Modifier.padding(top = RowGap), title, subtitle, focused = false) {
+            if (value != null) ValueText(value, focused = false)
+        }
     }
 }
 
@@ -120,6 +128,7 @@ private fun InteractiveRow(
     var focused by remember { mutableStateOf(false) }
     RowLayout(
         modifier = modifier
+            .settingAnchor(title)
             .padding(top = RowGap)
             .onFocusChanged { focused = it.isFocused }
             .settingsRowCard(focused)

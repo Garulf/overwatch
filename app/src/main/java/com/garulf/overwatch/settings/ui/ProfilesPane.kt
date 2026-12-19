@@ -98,7 +98,8 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
     val profiles by actions.profiles.collectAsState(listOf(OWNER_SEED))
     val rule by actions.pickerRule.collectAsState(PickerRule.AFTER_30_MIN)
     val scope = rememberCoroutineScope()
-    var editing by remember { mutableStateOf<String?>(null) }
+    val openActive = expandSetting(Setting.ME.title)
+    var editing by remember(openActive) { mutableStateOf(if (openActive) actions.active.value else null) }
     var adding by remember { mutableStateOf(actions.openAddOnStart) }
     var addError by remember { mutableStateOf<String?>(null) }
     val addRefocus = rememberRefocus()
@@ -114,6 +115,7 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
         key(profile.id.value) {
             SettingRow(
                 title = profile.name,
+                modifier = if (profile.id == actions.active) Modifier.settingAnchor(Setting.ME.title) else Modifier,
                 subtitle = profileRowSubtitle(profile),
                 leading = { AvatarTile(profile, 18.dp) },
                 onClick = { editing = if (editing == profile.id.value) null else profile.id.value },

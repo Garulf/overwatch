@@ -17,6 +17,11 @@ private fun lineIcon(build: ImageVector.Builder.() -> Unit): ImageVector =
 
 private fun ImageVector.Builder.line(pathData: String) = stroke(pathData, Color.White, width = LINE)
 
+private val searchIcon = lineIcon {
+    line(circle(10.5f, 10.5f, 6.5f))
+    line("M15.5 15.5l5 5")
+}
+
 private val profilesIcon = lineIcon {
     line(circle(12f, 8f, 3.75f))
     line("M4.5 20.5a7.5 7.5 0 0 1 15 0")
@@ -66,6 +71,7 @@ private val aboutIcon = lineIcon {
 
 val SettingsCategory.icon: ImageVector
     get() = when (this) {
+        SettingsCategory.SEARCH -> searchIcon
         SettingsCategory.PROFILES -> profilesIcon
         SettingsCategory.HOME_ROWS -> homeRowsIcon
         SettingsCategory.INTEGRATIONS -> integrationsIcon

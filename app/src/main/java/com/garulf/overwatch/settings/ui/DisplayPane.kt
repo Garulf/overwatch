@@ -95,7 +95,7 @@ private fun AutomaticScale(title: String, on: Boolean, onToggle: (Boolean) -> Un
     val sounds = LocalUiSounds.current
     var focused by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().height(31.5.dp)
+        Modifier.settingAnchor(title).fillMaxWidth().height(31.5.dp)
             .onFocusChanged { focused = it.isFocused }
             .background(if (focused) OverwatchColors.Segment else Color.Transparent)
             .toggleable(on, role = Role.Switch) {
@@ -130,7 +130,7 @@ internal fun ScaleSlider(
         return true
     }
     Column(
-        Modifier.fillMaxWidth()
+        Modifier.settingAnchor(title).fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
             .background(if (focused) OverwatchColors.Segment else Color.Transparent)
             .footerHints(FooterHint.ok("Reset"))

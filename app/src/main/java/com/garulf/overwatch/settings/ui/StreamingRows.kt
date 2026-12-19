@@ -25,7 +25,8 @@ private val BITRATES: List<Int?> = listOf(null) + BITRATE_CHOICES_KBPS
 @Composable
 internal fun StreamingIntegration(actions: MoonlightActions) {
     val streaming by actions.streaming.collectAsState(StreamingSettings())
-    var expanded by remember { mutableStateOf(false) }
+    val initiallyExpanded = expandSetting("Game streaming")
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
     if (LocalMainUserLock.current) {
         InfoRow("Game streaming", SET_ON_MAIN_USER)
         return

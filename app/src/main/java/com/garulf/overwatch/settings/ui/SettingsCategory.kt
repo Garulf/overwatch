@@ -4,6 +4,7 @@ import com.garulf.overwatch.notify.NoticeTarget
 import com.garulf.overwatch.settings.SettingsArea
 
 enum class SettingsCategory(val label: String, val area: SettingsArea? = null) {
+    SEARCH("Search settings"),
     PROFILES("Profiles"),
     HOME_ROWS("Home rows", SettingsArea.HOME_ROWS),
     INTEGRATIONS("Integrations", SettingsArea.INTEGRATIONS),
