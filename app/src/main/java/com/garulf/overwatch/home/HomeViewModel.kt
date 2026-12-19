@@ -82,6 +82,7 @@ data class HomeUiState(
     val message: String?,
     val visibleApps: List<ShelfEntry> = emptyList(),
     val recentPortraits: Boolean = false,
+    val recent: RecentPreferences = RecentPreferences(),
 )
 
 /** How long the shelf holds for the first games list and first uploads list, so a recent item is in the first shelf and selection does not shift. */
@@ -142,6 +143,9 @@ class HomeViewModel(
     private val resumeVideo: suspend (YouTubeVideo, Long) -> VideoLaunch = { video, _ -> playVideo(video) },
     recentPortraits: Flow<Boolean> = flowOf(false),
     homeRows: Flow<HomeRows> = flowOf(HomeRows()),
+    preferences: Flow<RecentPreferences> = flowOf(RecentPreferences()),
+    private val removeRecent: suspend (ShelfItem) -> Unit = {},
+    private val resumePlex: suspend (PlexItem) -> Boolean = { false },
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
 
@@ -160,9 +164,9 @@ class HomeViewModel(
         val videos: ShelfVideos,
     )
 
-    private class Shelf(val items: List<ShelfItem>, val visibleApps: List<ShelfEntry>)
+    private class Shelf(val items: List<ShelfItem>, val visibleApps: List<ShelfEntry>, val recent: RecentPreferences)
 
-    private fun buildShelf(inputs: ShelfInputs): Shelf? = inputs.apps?.let {
+    private fun buildShelf(inputs: ShelfInputs, prefs: RecentPreferences): Shelf? = inputs.apps?.let {
         val at = now()
         val visible = buildRecentShelf(it, inputs.stats, inputs.prefs, limit = Int.MAX_VALUE)
         val youtubeHidden = inputs.prefs.any { pref -> pref.packageName == YOUTUBE_TV_PACKAGE && pref.hidden }
@@ -172,14 +176,15 @@ class HomeViewModel(
             at,
             previews = if (youtubeHidden) emptyList() else inputs.videos.previews,
             history = if (youtubeHidden) HistoryState() else inputs.videos.history,
+            include = prefs::visible,
         )
         val items = mixShelf(
-            visible,
-            mediaShelfEntries(inputs.continueItems, inputs.stats, at) +
-                gameShelfEntries(inputs.games.orEmpty(), inputs.stats, at) +
+            visible.filter(prefs::visible),
+            mediaShelfEntries(inputs.continueItems, inputs.stats, at).filter(prefs::visible) +
+                gameShelfEntries(inputs.games.orEmpty(), inputs.stats, at, include = prefs::visible) +
                 videos,
         )
-        Shelf(items, visible)
+        Shelf(items, visible, prefs)
     }
 
     private val sharedGames: Flow<List<GameEntry>?> = games.untilFirstOrTimeout()
@@ -208,7 +213,9 @@ class HomeViewModel(
             combine(sharedGames, shelfVideos, ::Pair),
         ) { appList, stats, prefs, continueItems, (gameList, videoList) ->
             ShelfInputs(appList, stats, prefs, continueItems, gameList, videoList)
-        }.map { withContext(computeDispatcher) { buildShelf(it) } }
+        }.combine(preferences) { inputs, prefs ->
+            withContext(computeDispatcher) { buildShelf(inputs, prefs) }
+        }
 
     /** The paired host's id, for reading cached host art. Reading it never contacts the PC. */
     val hostId: StateFlow<String?> = hostId
@@ -216,7 +223,7 @@ class HomeViewModel(
 
     val state: StateFlow<HomeUiState> =
         combine(shelf, weather, combine(lowEffects, recentPortraits, ::Pair), message.text) { recent, forecast, (effects, portraits), notice ->
-            HomeUiState(recent?.items, forecast, effects, notice, recent?.visibleApps.orEmpty(), portraits)
+            HomeUiState(recent?.items, forecast, effects, notice, recent?.visibleApps.orEmpty(), portraits, recent?.recent ?: RecentPreferences())
         }
             .stateIn(
                 viewModelScope,
@@ -270,9 +277,41 @@ class HomeViewModel(
         when (item) {
             is ResumeShelfEntry -> resumeHere(item.card)
             is ShelfEntry -> openApp(item.app, onStarted)
-            is MediaShelfEntry -> openPage(Page.Details(item.item.ratingKey))
+            is MediaShelfEntry -> if (item.canResume && state.value.recent.resumePlex) {
+                playPlex(item, onStarted)
+            } else details(item)
             is GameShelfEntry -> openPage(Page.Game(item.entry.key))
             is VideoShelfEntry -> play(item.video, onStarted, item.source)
+        }
+    }
+
+    internal fun details(entry: MediaShelfEntry) = openPage(Page.Details(entry.item.ratingKey))
+
+    private var resuming: Job? = null
+
+    internal fun playPlex(entry: MediaShelfEntry, onStarted: () -> Unit) {
+        if (resuming?.isActive == true) return
+        resuming = viewModelScope.launch {
+            val started = try {
+                resumePlex(entry.item)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                false
+            }
+            if (started) onStarted() else {
+                details(entry)
+                message.show("Couldn’t start playback. Choose a player from Details.")
+            }
+        }
+    }
+
+    internal fun dismiss(entry: ShelfItem) {
+        viewModelScope.launch {
+            try {
+                removeRecent(entry)
+            } catch (_: java.io.IOException) {
+                message.show("Couldn’t remove this item from Recent.")
+            }
         }
     }
 

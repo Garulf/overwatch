@@ -158,9 +158,9 @@ class BandModelTest {
     }
 
     @Test
-    fun episodeOpensShowPage() {
+    fun episodeOpensItsOwnDetailsEvenWhenTheShowIsKnown() {
         val card = whatsNewCards(listOf(episode("e1", NOW - DAY)), emptyList(), NOW, UTC).single()
-        assertEquals(BandTarget.Open(Page.Show("show-a")), card.target)
+        assertEquals(BandTarget.Open(Page.Details("e1")), card.target)
     }
 
     @Test

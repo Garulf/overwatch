@@ -98,7 +98,7 @@ private fun newPlexCard(item: PlexItem, dateLabel: String): BandCard {
         title = if (episode) episodeTitle(item) else item.title,
         category = if (episode) "NEW EPISODE" else "NEW TO LIBRARY",
         art = BandArt.Plex(widePath(item)),
-        target = BandTarget.Open(plexPage(item)),
+        target = BandTarget.Open(Page.Details(item.ratingKey)),
         subtitle = if (episode) item.grandparentTitle.orEmpty() else movieSubtitle(item),
         summary = item.summary,
     )
@@ -106,13 +106,6 @@ private fun newPlexCard(item: PlexItem, dateLabel: String): BandCard {
 
 private fun movieSubtitle(item: PlexItem): String =
     item.year?.let { "$MOVIE_SUBTITLE$SUBTITLE_SEPARATOR$it" } ?: MOVIE_SUBTITLE
-
-private fun plexPage(item: PlexItem): Page =
-    if (item.kind == PlexKind.EPISODE && item.grandparentRatingKey != null) {
-        Page.Show(item.grandparentRatingKey)
-    } else {
-        Page.Details(item.ratingKey)
-    }
 
 private fun episodeTitle(item: PlexItem): String {
     val show = item.grandparentTitle ?: item.title

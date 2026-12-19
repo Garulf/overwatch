@@ -44,6 +44,11 @@ import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
+import com.garulf.overwatch.sync.data.Field
+import com.garulf.overwatch.sync.data.PIN
+import com.garulf.overwatch.sync.data.SyncChoice
+import com.garulf.overwatch.sync.data.Version
+import com.garulf.overwatch.sync.data.conflict
 import com.garulf.overwatch.sync.lan.LanPeer
 import com.garulf.overwatch.sync.lan.LanState
 import com.garulf.overwatch.sync.lan.PAIR_WINDOW_MS
@@ -61,6 +66,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 private const val MAX_ROW_MOVES = 40
 
@@ -312,6 +318,36 @@ class SettingsBigPictureTest {
         assertTrue(attempts.isEmpty())
         compose.onNodeWithTag("pin:4").performClick()
         assertEquals(listOf("one" to "3334"), attempts)
+    }
+
+    @Test
+    fun backFromSyncChoicesOrPinConfirmationReturnsToTheReviewWithoutApplyingIt() {
+        leaveTouchMode()
+        val review = conflict("owner", "Owner", PIN, Field("set", Version.first("a")), Field(null, Version.first("b")))
+        val choices = mutableListOf<SyncChoice>()
+        compose.setContent {
+            OverwatchTheme {
+                LauncherDisplay(display.value) {
+                    Column {
+                        SettingRow("Paired TVs") {}
+                        ReviewChange("Den", review) { choices += it }
+                    }
+                }
+            }
+        }
+        val row = compose.onNode(hasText(review.label) and hasClickAction())
+        compose.onNodeWithText("Paired TVs").requestFocus()
+        row.performClick()
+        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertExists()
+        compose.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
+        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+        row.assertIsFocused().performClick()
+        compose.onNodeWithText("Den · No PIN").performClick()
+        compose.onNodeWithText("Remove PIN").assertExists()
+        compose.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
+        compose.onNodeWithText("Remove PIN").assertDoesNotExist()
+        row.assertIsFocused()
+        assertTrue(choices.isEmpty())
     }
 
     @Test

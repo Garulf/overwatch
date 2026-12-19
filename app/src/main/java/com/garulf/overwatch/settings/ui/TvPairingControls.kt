@@ -58,7 +58,7 @@ internal fun TvPairingControls(
     }
     SettingRow(
         title = "Pair another TV",
-        subtitle = "Show a code to pair another TV. This TV's values take priority at first.",
+        subtitle = "Show a code to sync settings. Review conflicting PINs and sign-ins separately.",
         modifier = Modifier.focusRequester(action),
         onClick = open,
     )

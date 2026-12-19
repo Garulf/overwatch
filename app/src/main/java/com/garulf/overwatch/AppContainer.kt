@@ -95,6 +95,7 @@ import com.garulf.overwatch.ui.art.DecodeSizeInterceptor
 import com.garulf.overwatch.youtube.YouTubeThumbFetcher
 import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
+import com.garulf.overwatch.home.RecentStore
 import com.garulf.overwatch.home.band.HomeRowsStore
 import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.notify.NotificationAccess
@@ -144,6 +145,8 @@ import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.player.BuiltInPlayer
 import com.garulf.overwatch.plex.player.PlaybackSync
 import com.garulf.overwatch.plex.player.startPlexPlayer
+import com.garulf.overwatch.power.SleepTimer
+import com.garulf.overwatch.power.powerController
 import com.garulf.overwatch.plex.play.currentMachineId
 import com.garulf.overwatch.plex.play.RoomPlayDefaultStore
 import com.garulf.overwatch.profile.ManagedPickerClient
@@ -206,6 +209,7 @@ import com.garulf.overwatch.ui.sound.UiSounds
 import com.garulf.overwatch.ui.sound.afterChoreographerFrames
 import com.garulf.overwatch.youtube.ui.YouTubeViewModel
 import com.garulf.overwatch.search.SearchViewModel
+import com.garulf.overwatch.search.searchEpisodes
 import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import com.garulf.overwatch.settings.DeviceIdentity
@@ -314,9 +318,9 @@ class AppContainer(val context: Context) {
     internal val remoteControls: RemoteControls by lazy {
         RemoteControls(
             context.getSharedPreferences("remote_buttons", Context.MODE_PRIVATE), appRepository.apps,
-            profileSession.active, managedUsers.secondary,
+            profileSession.personal, managedUsers.secondary,
         ).also { controls ->
-            applicationScope.launch { profileSession.active.collect { controls.refresh() } }
+            applicationScope.launch { profileSession.personal.collect { controls.refresh() } }
         }
     }
 
@@ -406,7 +410,7 @@ class AppContainer(val context: Context) {
 
     val statusRuntime = com.garulf.overwatch.status.StatusRuntime(
         context, settingsStore, appRepository, applicationScope,
-        profile = combine(profileSession.active, settingsStore.profiles) { id, profiles ->
+        profile = combine(profileSession.personal, settingsStore.profiles) { id, profiles ->
             id?.let { profiles.firstOrNull { it.id == id } ?: com.garulf.overwatch.profile.OWNER_SEED }
         },
     )
@@ -435,11 +439,13 @@ class AppContainer(val context: Context) {
             managedPicker = if (managedUsers.secondary) ManagedPickerClient(context) else null,
             acceptedSelections = profileSession.acceptedSelections,
             confirmCurrent = profileSession::confirmCurrent,
+            prepareGuest = if (isSystemUser(context)) profileSession::startGuest else null,
             pins = pinGate,
             switchTo = profileRepository::switchTo,
             switchAndroidUser = { managedUsers.switchIfLinked(it, profileSession) },
             wake = ::checkWake,
             pickCompleted = profileSession::pickCompleted,
+            homeAvailable = { profileSession.personal.value != null },
             clock = lockClock,
         )
     }
@@ -716,16 +722,22 @@ class AppContainer(val context: Context) {
         } else profileSession.localViewer
     }
 
-    private fun activeYouTubeProfile(): ProfileId? {
+    private fun activeMediaProfile(): ProfileId? {
         val users = context.getSystemService(UserManager::class.java) ?: return null
         val power = context.getSystemService(PowerManager::class.java) ?: return null
         return mediaViewer.value?.takeIf { users.isUserForeground && users.isUserUnlocked && power.isInteractive }
     }
 
+    internal val sleepTimer by lazy {
+        SleepTimer(applicationScope, mediaViewer, context.powerController(), ::activeMediaProfile) { profile ->
+            if (builtInPlayer.current.value?.profile == profile) builtInPlayer.controls?.stop()
+        }
+    }
+
     private val youtubePlayback by lazy {
         YouTubePlaybackMonitor(
             context, applicationScope, youtubeHistory,
-            activeProfile = ::activeYouTubeProfile,
+            activeProfile = ::activeMediaProfile,
             candidates = { profile ->
                 youtubeListings.load(profile).allVideos + youtubeRepository.videos(profile).first().orEmpty()
             },
@@ -739,7 +751,7 @@ class AppContainer(val context: Context) {
         if (!initial.enabled || !initial.lookupEnabled) return emptyList()
         repeat(2) {
             val token = youtubeAuth.accessToken(profile) as? AccessResult.Ok ?: return emptyList()
-            if (state.value.generation != initial.generation || activeYouTubeProfile() != profile ||
+            if (state.value.generation != initial.generation || activeMediaProfile() != profile ||
                 !notificationAccess.enabled.value || !notificationAccess.connected.value
             ) return emptyList()
             try {
@@ -840,6 +852,7 @@ class AppContainer(val context: Context) {
             forgetArtwork = artworkStore::forget,
             forgetGameLists = gameLists::forget,
             forgetHomeRows = homeRows::forget,
+            forgetRecent = recentStore::forget,
             forgetRemoteButtons = remoteControls::forget,
             forgetYouTubeActivity = { profile ->
                 youtubeHistory.remove(profile)
@@ -916,6 +929,7 @@ class AppContainer(val context: Context) {
     private val artMatches by lazy { RoomArtMatches(database.hostAppSteamMatchDao(), steamStoreSearch, System::currentTimeMillis) }
 
     internal val artworkStore by lazy { ArtworkStore(context.libraryPreferences) }
+    internal val recentStore by lazy { RecentStore(context.libraryPreferences) }
     internal val gameLists by lazy { GameListsStore(context.libraryPreferences) }
     internal val homeRows by lazy { HomeRowsStore(context.libraryPreferences) }
     internal val steamGridDb by lazy {
@@ -1126,7 +1140,9 @@ class AppContainer(val context: Context) {
         pairedTvs.start()
         applicationScope.launch(Dispatchers.Main) {
             pairedTvs.media.messages.collect { message ->
-                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                if (profileSession.personal.value != null) {
+                    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -1251,8 +1267,11 @@ class AppContainer(val context: Context) {
     fun searchViewModelFactory(profile: ProfileId, openPage: (Page) -> Unit) = SearchViewModel.Factory {
         SearchViewModel(
             apps = appRepository.apps,
+            appPrefs = database.appPrefDao().observe(profile.value),
+            launchStats = database.launchDao().observe(profile.value),
             movies = plexRepository.library(PlexKind.MOVIE, profile),
             shows = plexRepository.library(PlexKind.SHOW, profile),
+            episodes = searchEpisodes(plexRepository, profile),
             games = gameLibrary.games(profile),
             hostId = cachedArtHostId,
             launchApp = { appLauncher.launch(it, profile) },
@@ -1271,6 +1290,12 @@ class AppContainer(val context: Context) {
             lowEffects = settingsStore.settings.map { it.lowEffects },
             recentPortraits = settingsStore.settings.map { it.recentPortraits },
             homeRows = homeRows.observe(profile),
+            preferences = recentStore.observe(profile),
+            removeRecent = { recentStore.dismiss(profile, it) },
+            resumePlex = { item ->
+                profileSession.personal.value == profile &&
+                    plexHandoff.resumeFromHome(item, profile) == com.garulf.overwatch.plex.play.HandoffResult.Started
+            },
             launchApp = { appLauncher.launch(it, profile) },
             refreshWeather = { weatherRepository.refreshIfStale() },
             refreshApps = appRepository::refresh,

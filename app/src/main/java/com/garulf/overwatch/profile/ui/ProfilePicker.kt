@@ -64,6 +64,7 @@ import com.garulf.overwatch.profile.MAX_PROFILES
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.RectShadow
+import com.garulf.overwatch.ui.TabPill
 import com.garulf.overwatch.ui.footer.Footer
 import com.garulf.overwatch.ui.footer.FooterButton
 import com.garulf.overwatch.ui.footer.FooterHint
@@ -106,6 +107,7 @@ fun ProfilePicker(
     canAdd: Boolean = true,
     needsPin: (Profile) -> Boolean = { it.hasPin },
     activeRooms: Map<ProfileId, List<String>> = emptyMap(),
+    onGuest: (() -> Unit)? = null,
 ) {
     BackHandler(enabled = state !is PickerState.Hidden) { onBack() }
     var focusedId by remember { mutableStateOf<ProfileId?>(null) }
@@ -141,6 +143,7 @@ fun ProfilePicker(
                 )
                 Spacer(Modifier.height(6.dp))
                 val hint = when (state) {
+                    PickerState.StartingGuest -> "Starting Guest…"
                     is PickerState.Switching -> "Switching profiles…"
                     is PickerState.Choosing -> state.message
                     else -> null
@@ -192,6 +195,16 @@ fun ProfilePicker(
                     if (canAdd && profiles.size < MAX_PROFILES) {
                         androidx.compose.runtime.key(ADD_TAG) { AddTile(selectable = entering == null, onAdd) }
                     }
+                }
+                if (state is PickerState.Choosing && onGuest != null) {
+                    Spacer(Modifier.height(18.dp))
+                    TabPill("Guest", selected = false, modifier = Modifier.testTag("profile:guest"), onClick = onGuest)
+                    Text(
+                        "Temporary launcher session. Other apps still use the current Android sign-ins.",
+                        color = OverwatchColors.MenuIdle,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 5.dp),
+                    )
                 }
                 if (entering != null) {
                     Spacer(Modifier.height(16.dp))

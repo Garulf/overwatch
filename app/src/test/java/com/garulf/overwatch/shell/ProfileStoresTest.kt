@@ -8,6 +8,7 @@ import androidx.lifecycle.get
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.garulf.overwatch.profile.ProfileId
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,6 +55,14 @@ class ProfileStoresTest {
         stores.release(owner)
         assertFalse(probe.cleared)
         assertSame(probe, probeIn(stores.owner(owner)))
+    }
+
+    @Test
+    fun enteringGuestClearsEvenTheCurrentStore() {
+        val previous = probeIn(stores.owner(owner))
+        stores.clearProfiles()
+        assertTrue(previous.cleared)
+        assertNotSame(previous, probeIn(stores.owner(owner)))
     }
 
     @Test

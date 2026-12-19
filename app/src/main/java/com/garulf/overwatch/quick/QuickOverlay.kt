@@ -90,7 +90,11 @@ internal fun QuickOverlayContent(
     val settings = container.settingsStore
     val display by remember { settings.settings.map { it.display } }.collectAsStateWithLifecycle(DisplaySettings())
     val lowEffects by remember { settings.settings.map { it.lowEffects } }.collectAsStateWithLifecycle(false)
-    val active by container.profileSession.active.collectAsStateWithLifecycle()
+    val active by container.profileSession.personal.collectAsStateWithLifecycle()
+    if (active == null) {
+        LaunchedEffect(Unit) { onClose() }
+        return
+    }
     val profiles by settings.profiles.collectAsStateWithLifecycle(emptyList())
     val person = profiles.firstOrNull { it.id == active } ?: OWNER_SEED
     val locks by settings.locks.collectAsStateWithLifecycle(SettingsLocks())

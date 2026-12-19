@@ -20,9 +20,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexPlayback
 import com.garulf.overwatch.plex.PlexTranscode
 import com.garulf.overwatch.plex.PlexVersion
+import com.garulf.overwatch.power.SleepTimer
 import com.garulf.overwatch.profile.ProfileId
 import java.io.IOException
 import java.util.UUID
@@ -41,7 +43,8 @@ internal class PlayerSession(
     private val scope: CoroutineScope,
     private val appScope: CoroutineScope,
     private val builtIn: BuiltInPlayer,
-    private val profile: ProfileId,
+    val profile: ProfileId,
+    val sleepTimer: SleepTimer,
     private val exit: () -> Unit,
 ) : Player.Listener {
     val player = ExoPlayer.Builder(context)
@@ -89,6 +92,9 @@ internal class PlayerSession(
     var ended by mutableStateOf(false)
         private set
     var next by mutableStateOf<PlexItem?>(null)
+    var stopAfterEpisode by mutableStateOf(false)
+        private set
+    val autoNext get() = next?.takeUnless { stopAfterEpisode }
     var speed by mutableStateOf(1f)
         private set
     var message by mutableStateOf<String?>(null)
@@ -213,7 +219,7 @@ internal class PlayerSession(
                 position = duration.takeIf { it > 0 } ?: (partStart + player.currentPosition)
                 stopReporting()
                 stopTranscode()
-                if (next == null) exit()
+                if (autoNext == null) exit()
                 return
             }
         }
@@ -271,6 +277,10 @@ internal class PlayerSession(
     fun changeSpeed(value: Float) {
         player.setPlaybackSpeed(value)
         speed = value
+    }
+
+    fun toggleStopAfterEpisode() {
+        if (media.item.kind == PlexKind.EPISODE && !ended && !closed) stopAfterEpisode = !stopAfterEpisode
     }
 
     fun select(value: StreamChoice) {

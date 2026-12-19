@@ -48,11 +48,17 @@ class PlexHandoff(
     /** True once after a successful handoff: the next Home resume should force a refresh. */
     fun consumeStarted(): Boolean = started.also { started = false }
 
-    suspend fun open(item: PlexItem, option: PlayOption, profile: ProfileId): HandoffResult {
+    suspend fun resumeFromHome(item: PlexItem, profile: ProfileId): HandoffResult =
+        open(item, PlayOption.RESUME, profile, PlexLinkForm.PLAY)
+
+    suspend fun open(item: PlexItem, option: PlayOption, profile: ProfileId): HandoffResult =
+        open(item, option, profile, form)
+
+    private suspend fun open(item: PlexItem, option: PlayOption, profile: ProfileId, link: PlexLinkForm): HandoffResult {
         val machine = machineId() ?: return HandoffResult.NoServer
         if (option != PlayOption.PLEX_APP && builtIn.first()) {
             if (!startBuiltIn(item, option, profile, machine)) return HandoffResult.BuiltInUnavailable
-        } else if (!starter.start(plexLinkUri(form, machine, item, option), PLEX_PACKAGE)) {
+        } else if (!starter.start(plexLinkUri(link, machine, item, option), PLEX_PACKAGE)) {
             return HandoffResult.NotInstalled
         }
         try {
@@ -72,7 +78,8 @@ class PlexHandoff(
 
 class AndroidUriStarter(private val context: Context) : UriStarter {
     override fun start(uri: String, packageName: String): Boolean =
-        startedWithoutError { context.startActivity(viewIntent(uri, packageName)) } || startLauncher(packageName)
+        startedWithoutError { context.startActivity(viewIntent(uri, packageName)) } ||
+            (!uri.startsWith("plex://play/") && startLauncher(packageName))
 
     private fun viewIntent(uri: String, packageName: String) =
         Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

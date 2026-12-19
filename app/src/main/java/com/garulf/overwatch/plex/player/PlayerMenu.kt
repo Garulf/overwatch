@@ -21,7 +21,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.StreamKind
+import com.garulf.overwatch.power.BedtimeOptions
 import com.garulf.overwatch.ui.modal.MenuCheck
 import com.garulf.overwatch.ui.modal.MenuRow
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -29,7 +31,7 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 
 internal enum class PlayerMenu(val label: String) {
     AUDIO("Audio"), SUBTITLES("Subtitles"), QUALITY("Quality"), VERSION("Version"),
-    CHAPTERS("Chapters"), SPEED("Speed"),
+    CHAPTERS("Chapters"), SPEED("Speed"), BEDTIME("Bedtime"),
 }
 
 private class Option(val label: String, val selected: Boolean, val choose: () -> Unit)
@@ -58,6 +60,9 @@ private fun PlayerSession.options(menu: PlayerMenu): List<Option> = when (menu) 
     PlayerMenu.SPEED -> listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).map {
         Option(if (it == 1f) "Normal" else "$it×", it == speed) { changeSpeed(it) }
     }
+    PlayerMenu.BEDTIME -> if (media.item.kind == PlexKind.EPISODE) {
+        listOf(Option("Stop after this episode", stopAfterEpisode, ::toggleStopAfterEpisode))
+    } else emptyList()
 }
 
 internal fun PlayerSession.menus() = PlayerMenu.entries.filter { menu ->
@@ -76,7 +81,8 @@ internal fun OptionsPanel(session: PlayerSession, menu: PlayerMenu, close: () ->
     val selected = options.indexOfFirst { it.selected }.coerceAtLeast(0)
     val focus = remember { FocusRequester() }
     LaunchedEffect(menu, options) {
-        if (options.isEmpty()) close() else focus.requestFocusIfAttached()
+        if (options.isNotEmpty()) focus.requestFocusIfAttached()
+        else if (menu != PlayerMenu.BEDTIME) close()
     }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.CenterEnd) {
         Column(
@@ -95,6 +101,9 @@ internal fun OptionsPanel(session: PlayerSession, menu: PlayerMenu, close: () ->
                             close()
                         },
                     )
+                }
+                if (menu == PlayerMenu.BEDTIME) {
+                    BedtimeOptions(session.sleepTimer, session.profile, close, requestFocus = options.isEmpty())
                 }
             }
         }
