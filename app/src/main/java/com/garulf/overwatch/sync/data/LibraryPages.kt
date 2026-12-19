@@ -11,23 +11,23 @@ private const val ENVELOPE_RESERVE = 8192
 
 internal class SyncPage(val payload: String, val offset: Int)
 
-/** Page only the wire copy. The journal must observe every slot, including resets, on every capture. */
-internal class ArtworkPages {
+/** Page only the wire copy. The journal must observe every library entry, including removals, on every capture. */
+internal class LibraryPages {
     private val offsets = mutableMapOf<String, Int>()
 
     fun next(destination: String, packet: SyncPacket, retryOffset: Int? = null): SyncPage {
         val groups = packet.groups.mapValues { (_, fields) ->
-            fields.filterNotTo(linkedMapOf()) { it.key.startsWith(ARTWORK) }
+            fields.filterNotTo(linkedMapOf()) { isLibraryKey(it.key) }
         }
-        val artwork = packet.groups.flatMap { (id, fields) ->
-            fields.keys.filter { it.startsWith(ARTWORK) }.sorted().map { id to it }
+        val entries = packet.groups.flatMap { (id, fields) ->
+            fields.keys.filter(::isLibraryKey).sorted().map { id to it }
         }
         val page = SyncPacket(packet.schema, groups, packet.retired, packet.personalOnly)
         val base = Json.encodeToString(page)
         require(base.length <= MAX_PAYLOAD)
         val offset = offsets.remove(destination)
-        val start = (retryOffset ?: offset)?.takeIf { it in artwork.indices } ?: 0
-        if (artwork.isEmpty()) return SyncPage(base, start)
+        val start = (retryOffset ?: offset)?.takeIf { it in entries.indices } ?: 0
+        if (entries.isEmpty()) return SyncPage(base, start)
 
         // A poll or view may contain both a routed packet and a personal snapshot, each quoted as JSON.
         val baseSize = wireSize(base, packet.personalOnly)
@@ -38,8 +38,8 @@ internal class ArtworkPages {
         var room = MAX_PAYLOAD - base.length
         if (wireRoom <= 0 || room <= 0) return SyncPage(base, start)
         var added = false
-        for (index in start until artwork.size) {
-            val (id, key) = artwork[index]
+        for (index in start until entries.size) {
+            val (id, key) = entries[index]
             val fields = groups.getValue(id)
             val field = packet.groups.getValue(id).getValue(key)
             // The braces of a one-entry map conservatively cover the separating comma.

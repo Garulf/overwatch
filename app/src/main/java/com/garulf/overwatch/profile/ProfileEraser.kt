@@ -26,8 +26,7 @@ class RoomProfileEraser(
     private val pruneYouTube: suspend () -> Unit,
     private val revokeYouTube: (String) -> Unit,
     private val forgetActivity: suspend (ProfileId) -> Unit,
-    private val forgetWatchLater: suspend (ProfileId) -> Unit,
-    private val forgetArtwork: suspend (ProfileId) -> Unit,
+    private val forgetLibrary: suspend (ProfileId) -> Unit,
     private val forgetGameLists: suspend (ProfileId) -> Unit,
     private val forgetHomeRows: suspend (ProfileId) -> Unit,
     private val forgetRecent: suspend (ProfileId) -> Unit,
@@ -45,8 +44,7 @@ class RoomProfileEraser(
         }
         settings.forgetProfile(id)
         forgetActivity(id)
-        forgetWatchLater(id)
-        forgetArtwork(id)
+        forgetLibrary(id)
         forgetGameLists(id)
         forgetHomeRows(id)
         forgetRecent(id)

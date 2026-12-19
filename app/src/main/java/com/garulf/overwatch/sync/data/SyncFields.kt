@@ -94,8 +94,8 @@ private val enumName = Regex("[A-Z][A-Z0-9_]{0,63}")
 private val lenient = Json { ignoreUnknownKeys = true }
 
 private val personalKeys = setOf(STEAM_ID, CHANNELS, ORDER, PLEX_USER, YOUTUBE)
-internal fun isDynamicKey(key: String) =
-    key.startsWith(APP) || key.startsWith(DEFAULT) || key.startsWith(ARTWORK) || key.startsWith(WATCH_LATER)
+internal fun isLibraryKey(key: String) = key.startsWith(ARTWORK) || key.startsWith(WATCH_LATER)
+internal fun isDynamicKey(key: String) = key.startsWith(APP) || key.startsWith(DEFAULT) || isLibraryKey(key)
 internal fun isPersonalKey(key: String): Boolean = key in personalKeys || isDynamicKey(key)
 
 @Serializable

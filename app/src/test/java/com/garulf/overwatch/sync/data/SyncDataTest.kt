@@ -364,6 +364,7 @@ class SyncDataTest {
         val linked = mapOf(baby.value to other.value)
         val managed = setOf(baby.value)
         val game = "steam:620"
+        main.watchLater.set(baby, "youtube/12345678901", "Local", 1)
         main.artwork.set(baby, "app:local", GridKind.HEADER, header)
         main.sync.export(peer.name, managed, false)
         peer.artwork.set(other, game, GridKind.COVER, cover)
@@ -381,7 +382,10 @@ class SyncDataTest {
         peer.sync.receive(main.name, reset, mapOf(other.value to baby.value), false)
         assertTrue(peer.artwork.observe(other).first().isEmpty())
 
-        main.sync.forgetArtwork(baby)
+        assertTrue(main.journal!!.contains(WATCH_LATER))
+        main.sync.forgetLibrary(baby)
+        assertTrue(main.watchLater.observe(baby).first().isEmpty())
+        assertFalse(main.journal!!.contains(WATCH_LATER))
         main.settings.updateProfiles { list -> list.filterNot { it.id == baby } }
         main.sync.receive(peer.name, payload, linked, false, managedIds = managed)
         assertTrue(runCatching { main.sync.holdPersonal(baby.value, personal()) }.isFailure)

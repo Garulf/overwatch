@@ -76,9 +76,9 @@ internal class SyncData(
     ) : this(settings, secrets, appPrefs, defaults, artwork, watchLater, file::read, file::write, plex, google, youtube, remotes, updates, held)
 
     private val serial = Mutex()
-    private val exports = ArtworkPages()
-    private val personalExports = ArtworkPages()
-    private val heldReplies = ArtworkPages()
+    private val exports = LibraryPages()
+    private val personalExports = LibraryPages()
+    private val heldReplies = LibraryPages()
 
     private suspend fun <T> update(block: suspend (Journal) -> T): T = withContext(Dispatchers.IO) {
         serial.withLock {
@@ -305,7 +305,7 @@ internal class SyncData(
         val keys = values.keys + records[group].orEmpty().keys.filter { ORDER in values && validDynamic(it, null, machine) }
         for (key in keys) {
             val value = values[key]
-            if (key.startsWith(ARTWORK) && !validDynamic(key, value, machine)) continue
+            if (isLibraryKey(key) && !validDynamic(key, value, machine)) continue
             val record = observe(group, key, value)
             fields[key] = Field(value, record.version)
         }
@@ -347,9 +347,10 @@ internal class SyncData(
         }
     }
 
-    suspend fun forgetArtwork(id: ProfileId) = update { journal ->
+    suspend fun forgetLibrary(id: ProfileId) = update { journal ->
+        watchLater.forget(id)
         artwork.forget(id)
-        journal.records[id.value]?.keys?.removeAll { it.startsWith(ARTWORK) }
+        journal.records[id.value]?.keys?.removeAll(::isLibraryKey)
         held?.forgetPerson(id.value)
         heldReplies.forget(id.value)
     }

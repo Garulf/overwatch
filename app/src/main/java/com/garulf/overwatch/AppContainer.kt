@@ -878,9 +878,13 @@ class AppContainer(val context: Context) {
             secrets = secretStore,
             session = profileSession,
             forgetActivity = activityStore::forget,
-            forgetWatchLater = watchLaterStore::forget,
-            forgetArtwork = { id ->
-                if (hasUsedPeerSync()) syncData.forgetArtwork(id) else artworkStore.forget(id)
+            forgetLibrary = { id ->
+                if (hasUsedPeerSync()) {
+                    syncData.forgetLibrary(id)
+                } else {
+                    watchLaterStore.forget(id)
+                    artworkStore.forget(id)
+                }
             },
             forgetGameLists = gameLists::forget,
             forgetHomeRows = homeRows::forget,
