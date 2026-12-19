@@ -18,7 +18,15 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.ha.HaClient
+import com.garulf.overwatch.ha.HaEntity
+import com.garulf.overwatch.ha.HaKind
+import com.garulf.overwatch.ha.HomeAssistantRuntime
+import com.garulf.overwatch.ha.LocalHomeAssistant
 import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.remote.Binding
@@ -32,6 +40,7 @@ import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -56,7 +65,7 @@ class RemoteButtonsTest {
 
     private fun row(label: String) = compose.onNode(hasText(label) and hasClickAction())
 
-    private fun openEditor(layout: RemoteLayout = RemoteLayout()) {
+    private fun openEditor(layout: RemoteLayout = RemoteLayout(), home: HomeAssistantRuntime? = null) {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
@@ -69,7 +78,7 @@ class RemoteButtonsTest {
         compose.setContent {
             OverwatchTheme {
                 LauncherDisplay(DisplaySettings()) {
-                    CompositionLocalProvider(LocalRemoteControls provides controls) {
+                    CompositionLocalProvider(LocalRemoteControls provides controls, LocalHomeAssistant provides home) {
                         Column { RemoteButtonsRow(connected = true) {} }
                     }
                 }
@@ -159,6 +168,38 @@ class RemoteButtonsTest {
         row("Star").performScrollTo().requestFocus()
         compose.onNodeWithContentDescription("Google TV Streamer, Star").assertExists()
         assertEquals(RemoteModel.STREAMER, controls.layout.model)
+    }
+
+    @Test
+    fun learnAButtonForAnAvailableSceneAndRemoveIt() = runTest {
+        val store = object : DataStore<Preferences> {
+            override val data = MutableStateFlow(emptyPreferences())
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+                transform(data.value).also { data.value = it }
+        }
+        val scene = HaEntity("scene.dim", "Dim the lights", "Den", HaKind.SCENE)
+        val api = object : HaClient {
+            override val address = "https://ha.example"
+            override suspend fun load() = listOf(scene, scene.copy(id = "scene.gone", name = "Gone", available = false))
+            override suspend fun execute(entity: HaEntity, level: Int?) = error("Editing must never run a scene")
+        }
+        val runtime = HomeAssistantRuntime(backgroundScope, store) { _, _ -> api }
+        assertNull(runtime.connect(api.address, "test-value"))
+        openEditor(home = runtime)
+        row("Netflix").performScrollTo().performClick()
+        compose.runOnIdle { controls.listening!!.invoke(netflix) }
+        row("Home Assistant scene").performScrollTo().performClick()
+        row("Gone").assertDoesNotExist()
+        row(scene.name).performClick()
+        compose.onNode(hasText("Netflix") and hasText(scene.name)).assertIsFocused()
+        val binding = requireNotNull(controls.layout.resolve(netflix))
+        assertEquals(RemoteAction.SCENE, binding.action)
+        assertNull(binding.packageName)
+        assertFalse(binding.toString().contains(scene.id))
+        assertTrue(controls.snapshot().owner.isEmpty())
+        row("Netflix").performClick()
+        row("Remove scene shortcut").performScrollTo().performClick()
+        assertNull(controls.layout.resolve(netflix))
     }
 
     @Test
