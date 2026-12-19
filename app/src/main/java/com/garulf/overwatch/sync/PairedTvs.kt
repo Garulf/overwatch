@@ -37,6 +37,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import okio.ByteString.Companion.encodeUtf8
 
+internal class ExpiredSync : IllegalStateException()
+
 internal data class PairingUi(
     val local: Directory? = null,
     val access: List<SharedAccess> = emptyList(),
@@ -54,8 +56,24 @@ internal data class PairingUi(
     val live: Set<String> = emptySet(),
     val message: String? = null,
 ) {
+    private fun reviewing(peer: String, choice: SyncChoice) =
+        peer in live && choice.conflict in reviews[peer].orEmpty()
+
     fun canResolve(peer: String, route: String, choice: SyncChoice) =
-        peer in live && peer !in pending && links[peer]?.route == route && choice.conflict in reviews[peer].orEmpty()
+        peer !in pending && links[peer]?.route == route && reviewing(peer, choice)
+
+    fun requireCurrent(
+        peer: String,
+        route: String,
+        choice: SyncChoice?,
+        enabled: Boolean,
+        connection: Any,
+        currentConnection: Any?,
+    ) {
+        if (!enabled || connection !== currentConnection || links[peer]?.route != route ||
+            pending[peer] != choice || (choice != null && !reviewing(peer, choice))
+        ) throw ExpiredSync()
+    }
 }
 
 private data class MediaState(
@@ -561,6 +579,17 @@ internal class PairedTvs(private val app: AppContainer) {
     private suspend fun apply(peer: String, packet: Packet, connection: Any) {
         if (!syncOn.value || lan.connection(peer) !== connection) return
         val match = state.value.links[peer]?.takeIf { it.plan.id == packet.link } ?: return
+        val choice = state.value.pending[peer]
+        try {
+            applyData(peer, packet, connection, match, choice)
+        } catch (_: ExpiredSync) {
+            observeConnection(peer)
+        } finally {
+            if (choice != null) localState.update { it.copy(pending = it.pending - peer) }
+        }
+    }
+
+    private suspend fun applyData(peer: String, packet: Packet, connection: Any, match: Agreement, choice: SyncChoice?) {
         val plan = match.plan
         removePeople(plan.removeHere)
         if (plan.addHere.isNotEmpty()) {
@@ -580,11 +609,12 @@ internal class PairedTvs(private val app: AppContainer) {
         if (plan.links.keys.any { local.person(it) == null }) return
         val winner = if (plan.preferHere) SyncPreference.LOCAL else SyncPreference.REMOTE
         val setup = if (match.initial) winner else SyncPreference.MERGE
-        val choice = state.value.pending[peer]
         val conflicts = data.receive(
             peer, packet.payload, plan.links, plan.settings, setup, local.managed,
             firstMeeting = match.fresh.associateWith { winner }, choice = choice,
-        )
+        ) {
+            state.value.requireCurrent(peer, match.route, choice, syncOn.value, connection, lan.connection(peer))
+        }
         val met = if (match.fresh.isEmpty()) emptySet() else data.inspectProfiles(packet.payload).map { it.id.value }.toSet()
         save(peer, match.copy(
             plan = plan.copy(addHere = emptySet()), initial = false,
@@ -595,7 +625,6 @@ internal class PairedTvs(private val app: AppContainer) {
         localState.update {
             it.copy(
                 reviews = if (conflicts.isEmpty()) it.reviews - peer else it.reviews + (peer to conflicts),
-                pending = it.pending - peer,
             )
         }
         if (match.conflicts.isEmpty() != conflicts.isEmpty()) lastPulse.remove(peer)

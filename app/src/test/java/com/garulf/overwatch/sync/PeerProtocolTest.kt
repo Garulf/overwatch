@@ -121,6 +121,18 @@ class PeerProtocolTest {
         assertFalse(ui.copy(live = emptySet()).canResolve("tv", agreement.route, choice))
         assertFalse(ui.copy(pending = mapOf("tv" to choice)).canResolve("tv", agreement.route, choice))
         assertFalse(ui.copy(reviews = emptyMap()).canResolve("tv", agreement.route, choice))
+
+        val connection = Any()
+        val pending = ui.copy(pending = mapOf("tv" to choice))
+        fun checkCommit(state: PairingUi, enabled: Boolean = true, current: Any? = connection) =
+            state.requireCurrent("tv", agreement.route, choice, enabled, connection, current)
+        checkCommit(pending)
+        assertThrows(ExpiredSync::class.java) { checkCommit(pending, enabled = false) }
+        assertThrows(ExpiredSync::class.java) { checkCommit(pending, current = Any()) }
+        assertThrows(ExpiredSync::class.java) { checkCommit(pending.copy(live = emptySet())) }
+        assertThrows(ExpiredSync::class.java) { checkCommit(pending.copy(reviews = emptyMap())) }
+        assertThrows(ExpiredSync::class.java) { checkCommit(pending.copy(links = emptyMap())) }
+        assertThrows(ExpiredSync::class.java) { checkCommit(ui) }
     }
 
     @Test fun aForcedReplyDoesNotStartARetryLoop() {

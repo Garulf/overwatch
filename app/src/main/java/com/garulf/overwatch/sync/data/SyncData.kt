@@ -202,6 +202,7 @@ internal class SyncData(
         personalOnly: Boolean = false,
         firstMeeting: Map<String, SyncPreference> = emptyMap(),
         choice: SyncChoice? = null,
+        beforeCommit: () -> Unit = {},
     ): List<SyncConflict> = update { journal ->
         val packet = decode(payload)
         require(packet.personalOnly == personalOnly)
@@ -262,7 +263,8 @@ internal class SyncData(
             journal.records.getOrPut(id) { mutableMapOf() }.putAll(accepted)
         }
         if (!patch.namesValid()) throw IllegalArgumentException("Duplicate or invalid profile name")
-        commit(patch)
+        beforeCommit()
+        commit(patch, beforeCommit)
         conflicts
     }
 
@@ -281,13 +283,13 @@ internal class SyncData(
         return fields
     }
 
-    private suspend fun commit(patch: SyncApply) {
+    private suspend fun commit(patch: SyncApply, beforeCommit: () -> Unit) {
         val before = patch.local
         val updated = patch.settings
         val disconnectPlex = before.settings.plexServer != null && before.secrets.plex != patch.secrets.plex
-        if (disconnectPlex) settings.applySync(before.settings, before.settings.copy(plexServer = null))
+        if (disconnectPlex) settings.applySync(before.settings, before.settings.copy(plexServer = null), beforeCommit)
         secrets.applySync(before.secrets, patch.secrets)
-        settings.applySync(if (disconnectPlex) before.settings.copy(plexServer = null) else before.settings, updated)
+        settings.applySync(if (disconnectPlex) before.settings.copy(plexServer = null) else before.settings, updated, beforeCommit)
         if (before.remotes != null && before.remotes != patch.remotes) {
             remotes?.applySync(before.remotes, patch.remotes)
         }

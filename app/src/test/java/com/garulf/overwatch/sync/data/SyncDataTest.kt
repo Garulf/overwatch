@@ -38,8 +38,12 @@ import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.status.SystemItem
 import com.garulf.overwatch.status.Visibility
 import com.garulf.overwatch.stream.StreamClient
+import com.garulf.overwatch.sync.Agreement
+import com.garulf.overwatch.sync.ExpiredSync
 import com.garulf.overwatch.sync.HeldPeople
 import com.garulf.overwatch.sync.MAIN_USER
+import com.garulf.overwatch.sync.PairingUi
+import com.garulf.overwatch.sync.Plan
 import com.garulf.overwatch.update.UpdateChannel
 import com.garulf.overwatch.update.UpdateInterval
 import com.garulf.overwatch.update.UpdateStore
@@ -50,8 +54,11 @@ import com.garulf.overwatch.youtube.oauth.GoogleAuthApi
 import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
 import com.garulf.overwatch.youtube.oauth.TokenRefresh
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -590,6 +597,53 @@ class SyncDataTest {
         assertTrue(b.receive(a, removal, choice = SyncChoice(review, keepHere = true)).isEmpty())
         assertTrue(a.receive(b, b.send(a)).isEmpty())
         assertTrue(SettingsArea.BACKUP in a.settings.settings.first().locks.locked)
+    }
+
+    @Test
+    fun disconnectDuringProviderCheckCancelsReviewedPinRemoval() = test { a, b ->
+        a.updatePin(pin)
+        pair(a, b)
+        a.updatePin(null)
+        val review = b.receive(a, a.send(b)).single()
+        assertTrue(review.weakensLock)
+        val choice = SyncChoice(review, keepHere = false)
+        val link = Agreement("pair", Plan(links = mapOf(owner to owner)))
+        val ui = PairingUi(
+            links = mapOf(a.name to link), reviews = mapOf(a.name to listOf(review)),
+            pending = mapOf(a.name to choice), live = setOf(a.name),
+        )
+        val connection = Any()
+        var current: Any? = connection
+        val validating = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        b.sync = b.newSync(object : GoogleAuthApi by FakeGoogle {
+            override suspend fun refresh(client: GoogleOAuthClient, refreshToken: String): TokenRefresh {
+                validating.complete(Unit)
+                resume.await()
+                return FakeGoogle.refresh(client, refreshToken)
+            }
+        })
+        a.signIn("new-token")
+        val packet = a.send(b)
+        val journal = b.journal
+        val failure = withTimeout(10_000) {
+            val attempt = async {
+                runCatching {
+                    b.sync.receive(a.name, packet, link.plan.links, true, choice = choice) {
+                        ui.requireCurrent(a.name, link.route, choice, true, connection, current)
+                    }
+                }.exceptionOrNull()
+            }
+            validating.await()
+            current = null
+            resume.complete(Unit)
+            attempt.await()
+        }
+        assertTrue(failure is ExpiredSync)
+        assertEquals(pin, b.settings.profiles.first().single().pinHash)
+        assertTrue(b.secrets.youtubeAccounts.first().isEmpty())
+        assertEquals(journal, b.journal)
+        assertEquals(review, b.receive(a, packet).single())
     }
 
     @Test
