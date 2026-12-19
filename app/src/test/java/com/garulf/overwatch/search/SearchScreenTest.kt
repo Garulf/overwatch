@@ -39,6 +39,7 @@ import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.YouTubeVideo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.After
@@ -75,7 +76,7 @@ class SearchScreenTest {
         query: String,
         apps: List<LaunchableApp> = listOf(plexApp),
         inShell: Boolean = false,
-        movies: List<PlexItem> = listOf(movie),
+        movies: Flow<List<PlexItem>> = flowOf(listOf(movie)),
     ) {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
@@ -83,7 +84,7 @@ class SearchScreenTest {
         val factory = SearchViewModel.Factory {
             SearchViewModel(
                 apps = MutableStateFlow(apps),
-                movies = MutableStateFlow(movies),
+                movies = movies,
                 shows = MutableStateFlow(emptyList()),
                 games = MutableStateFlow(emptyList()),
                 launchApp = { LaunchResult.Started },
@@ -215,7 +216,7 @@ class SearchScreenTest {
     @Test
     fun backRestoresTheQueryTabScrollAndFocusedResultUntilSearchCloses() {
         val movies = (1..RESULT_COUNT).map { movie.copy(ratingKey = "$it", title = "Plex Movie $it") }
-        render("plex", inShell = true, movies = movies)
+        render("plex", inShell = true, movies = flowOf(movies))
         val tab = compose.onNodeWithTag(searchTabTag(SearchTab.MOVIES_TV))
         tab.requestFocus()
         compose.waitForIdle()
@@ -237,6 +238,23 @@ class SearchScreenTest {
         dispatch(ShellEvent.OpenSearch)
         compose.onNode(hasSetTextAction()).assertIsFocused()
         compose.onNodeWithText("Search your library").assertExists()
+    }
+
+    @Test
+    fun backFollowsTheResultKeyWhenUsageChangesAndFallsBackIfTheResultDisappears() {
+        val second = movie.copy(ratingKey = "11", title = "Plex Sequel")
+        val movies = MutableStateFlow(listOf(movie, second))
+        render("plex", inShell = true, movies = movies)
+        val result = compose.onNodeWithTag(searchResultTag(SearchResult.Media(second)))
+        result.requestFocus()
+        press(Key.DirectionCenter)
+        compose.runOnIdle { movies.value = listOf(movie, second.copy(viewCount = 3)) }
+        dispatch(ShellEvent.Back)
+        result.assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.runOnIdle { movies.value = listOf(movie) }
+        dispatch(ShellEvent.Back)
+        compose.onNode(hasSetTextAction()).assertIsFocused()
     }
 
     @Test

@@ -76,6 +76,7 @@ import com.garulf.overwatch.home.searchIcon
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.episodePath
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.icon
@@ -177,7 +178,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                 return@Column
             }
             TabContent(
-                state = SearchPage(tab, resultsIn(tab, results)),
+                state = remember(tab, results) { SearchPage(tab, resultsIn(tab, results)) },
                 key = { it.tab },
                 order = { it.ordinal },
                 modifier = Modifier.fillMaxSize(),
@@ -239,14 +240,6 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
         MessageBar(message, Modifier.align(Alignment.BottomEnd))
     }
 }
-
-private val SearchResult.title: String
-    get() = when (this) {
-        is SearchResult.App -> app.label
-        is SearchResult.Game -> entry.title
-        is SearchResult.Media -> item.title
-        is SearchResult.Video -> video.title
-    }
 
 @Composable
 private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageLoader, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -313,7 +306,7 @@ private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageL
 private val SearchResult.typeIcon: ImageVector
     get() = when (this) {
         is SearchResult.Game -> MenuItem.GAMES.icon
-        is SearchResult.Media -> if (item.kind == PlexKind.SHOW) MenuItem.TV_SHOWS.icon else MenuItem.MOVIES.icon
+        is SearchResult.Media -> if (item.kind == PlexKind.MOVIE) MenuItem.MOVIES.icon else MenuItem.TV_SHOWS.icon
         is SearchResult.App -> MenuItem.APPS.icon
         is SearchResult.Video -> MenuItem.YOUTUBE.icon
     }
@@ -323,7 +316,11 @@ private fun ResultArt(result: SearchResult, hostId: String, imageLoader: ImageLo
     when (result) {
         is SearchResult.App -> BannerArt(result.app, OverwatchColors.Pill, imageLoader, TILE_ART_STYLE, Modifier.fillMaxSize())
         is SearchResult.Video -> VideoThumb(result.video.videoId, ThumbKind.CARD, result.video.title, imageLoader, Modifier.fillMaxSize())
-        is SearchResult.Media -> ArtOrName(widePath(result.item)?.let { PlexArt(it, PlexArtSizes.WIDE) }, result.item.title, imageLoader)
+        is SearchResult.Media -> {
+            val item = result.item
+            val path = if (item.kind == PlexKind.EPISODE) episodePath(item) ?: widePath(item) else widePath(item)
+            ArtOrName(path?.let { PlexArt(it, PlexArtSizes.WIDE) }, item.title, imageLoader)
+        }
         is SearchResult.Game -> CustomArtwork(LocalArtwork.current[result.entry.key]?.get(GridKind.HEADER), result.entry.title, imageLoader) {
             ArtOrName(gameHeader(result.entry, hostId), result.entry.title, imageLoader)
         }

@@ -1,9 +1,14 @@
 package com.garulf.overwatch.search
 
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.data.AppPref
+import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.PlexLibrary
+import com.garulf.overwatch.plex.ui.FakePlexLibrary
+import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.plex.play.plexItem
 import com.garulf.overwatch.shell.Overlay
 import com.garulf.overwatch.youtube.ChannelId
@@ -18,6 +23,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -60,12 +66,18 @@ class SearchViewModelTest {
         videos: Flow<List<YouTubeVideo>?> = MutableStateFlow(emptyList()),
         videoLaunch: VideoLaunch = VideoLaunch.Started,
         videoThrows: Boolean = false,
+        episodes: Flow<List<PlexItem>?> = flowOf(emptyList()),
+        appPrefs: Flow<List<AppPref>> = flowOf(emptyList()),
+        launchStats: Flow<List<LaunchStat>> = flowOf(emptyList()),
     ): SearchViewModel {
         val viewModel = SearchViewModel(
             apps = MutableStateFlow(listOf(maps)),
             movies = MutableStateFlow(movies),
             shows = MutableStateFlow(shows),
             games = games,
+            episodes = episodes,
+            appPrefs = appPrefs,
+            launchStats = launchStats,
             videos = videos,
             playVideo = { played += it.videoId; if (videoThrows) error("intent failed"); videoLaunch },
             launchApp = { error("not launched") },
@@ -95,6 +107,51 @@ class SearchViewModelTest {
         val state = reduce(ShellState(overlay = Overlay.Search), ShellEvent.OpenPage(opened.single()))
         assertEquals(null, state.overlay)
         assertEquals(opened, state.pages)
+    }
+
+    @Test
+    fun cachedEpisodesOpenTheirOwnDetailsAndOnlyAppearOnce() = runTest {
+        val profile = ProfileId("kid")
+        val episode = plexItem("31", PlexKind.EPISODE, "The Wheel", grandparentRatingKey = "20")
+        val library = object : PlexLibrary by FakePlexLibrary() {
+            override fun continueWatching(profile: ProfileId) = flowOf(listOf(episode))
+            override fun recent(profile: ProfileId) = flowOf(listOf(movie, episode.copy(ratingKey = "32"), episode))
+            override fun recentlyPlayed(kind: PlexKind, profile: ProfileId): Flow<List<PlexItem>?> {
+                assertEquals(PlexKind.SHOW, kind)
+                assertEquals("kid", profile.value)
+                return flowOf(listOf(episode.copy(ratingKey = "33")))
+            }
+        }
+        val viewModel = viewModel(episodes = searchEpisodes(library, profile))
+        viewModel.setQuery("wheel")
+        advanceUntilIdle()
+        assertEquals(listOf("plex:31", "plex:32", "plex:33"), viewModel.results.value.map { it.key })
+        viewModel.open(viewModel.results.value.first() as SearchResult.Media)
+        assertEquals(listOf<Page>(Page.Details("31")), opened)
+    }
+
+    @Test
+    fun hiddenAppsStayOutEvenWithRecentLaunchesAndReappearWhenUnhidden() = runTest {
+        val prefs = MutableStateFlow(listOf(AppPref("kid", maps.packageName, pinned = false, hidden = true, pinOrder = 0)))
+        val stats = MutableStateFlow(listOf(LaunchStat("kid", maps.itemKey, 100L, 20)))
+        val viewModel = viewModel(appPrefs = prefs, launchStats = stats)
+        viewModel.setQuery("ma")
+        advanceUntilIdle()
+        assertEquals(listOf("plex:20", "plex:10"), viewModel.results.value.map { it.key })
+        prefs.value = emptyList()
+        advanceUntilIdle()
+        assertEquals(maps.itemKey, viewModel.results.value.first().key)
+        stats.value = emptyList()
+        advanceUntilIdle()
+        assertEquals("plex:20", viewModel.results.value.first().key)
+    }
+
+    @Test
+    fun anUnavailableEpisodeCacheDoesNotBlockOtherLibraries() = runTest {
+        val viewModel = viewModel(episodes = flow { awaitCancellation() })
+        viewModel.setQuery("ma")
+        advanceUntilIdle()
+        assertEquals(3, viewModel.results.value.size)
     }
 
     @Test

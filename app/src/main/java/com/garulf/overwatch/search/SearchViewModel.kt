@@ -4,15 +4,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.data.AppPref
+import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.home.APP_NOT_INSTALLED_MESSAGE
 import com.garulf.overwatch.plex.PlexItem
-import com.garulf.overwatch.plex.itemKey
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.PlexLibrary
 import com.garulf.overwatch.plex.ui.pageFor
+import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.youtube.YouTubeVideo
-import com.garulf.overwatch.youtube.itemKey
 import com.garulf.overwatch.youtube.play.VideoLaunch
 import com.garulf.overwatch.youtube.play.YOUTUBE_NOT_INSTALLED_MESSAGE
 import com.garulf.overwatch.youtube.ui.YOUTUBE_OPEN_FAILED_MESSAGE
@@ -30,24 +33,25 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-sealed interface SearchResult {
-    data class App(val app: LaunchableApp) : SearchResult
-    data class Media(val item: PlexItem) : SearchResult
-    data class Game(val entry: GameEntry) : SearchResult
-    data class Video(val video: YouTubeVideo) : SearchResult
+internal fun searchEpisodes(library: PlexLibrary, profile: ProfileId): Flow<List<PlexItem>> = combine(
+    library.continueWatching(profile),
+    library.recent(profile),
+    library.recentlyPlayed(PlexKind.SHOW, profile),
+) { watching, added, played ->
+    (watching + added + played.orEmpty()).filter { it.kind == PlexKind.EPISODE }.distinctBy { it.ratingKey }
 }
 
-val SearchResult.key: String
-    get() = when (this) {
-        is SearchResult.App -> appHitKey(app)
-        is SearchResult.Media -> item.itemKey
-        is SearchResult.Game -> entry.key
-        is SearchResult.Video -> video.itemKey
-    }
+private fun <T> Flow<List<T>?>.optional(): Flow<List<T>?> =
+    catch { emit(null) }.onStart { emit(null) }
+
+private fun Flow<List<PlexItem>?>.mediaIndex() =
+    distinctUntilChanged().map { SearchIndex.media(it.orEmpty()) }
 
 internal data class SearchPosition(
     val tab: SearchTab,
@@ -67,6 +71,9 @@ class SearchViewModel(
     hostId: Flow<String?> = flowOf(null),
     videos: Flow<List<YouTubeVideo>?> = flowOf(emptyList()),
     private val playVideo: suspend (YouTubeVideo) -> VideoLaunch = { VideoLaunch.Started },
+    episodes: Flow<List<PlexItem>?> = flowOf(emptyList()),
+    appPrefs: Flow<List<AppPref>> = flowOf(emptyList()),
+    launchStats: Flow<List<LaunchStat>> = flowOf(emptyList()),
 ) : ViewModel() {
     private val transientMessage = TransientMessage(viewModelScope)
     private val queryText = MutableStateFlow("")
@@ -74,17 +81,26 @@ class SearchViewModel(
     val query: StateFlow<String> = queryText
     internal var returnTo: SearchPosition? = null
 
-    private val plex = combine(movies, shows) { movieList, showList -> movieList.orEmpty() + showList.orEmpty() }
+    private val visibleApps = combine(apps, appPrefs) { installed, prefs ->
+        val hidden = prefs.filter { it.hidden }.mapTo(hashSetOf()) { it.packageName }
+        installed.orEmpty().filterNot { it.packageName in hidden }
+    }
+
+    private val index = combine(
+        visibleApps.distinctUntilChanged().map { SearchIndex.apps(it) },
+        movies.mediaIndex(),
+        shows.mediaIndex(),
+        episodes.optional().mediaIndex(),
+        games.optional().distinctUntilChanged().map { SearchIndex.games(it.orEmpty()) },
+        videos.optional().distinctUntilChanged().map { SearchIndex.videos(it.orEmpty()) },
+    ) { sources -> SearchIndex.merge(*sources) }
 
     val results: StateFlow<List<SearchResult>> = combine(
-        apps,
-        plex,
-        games.catch { emit(null) }.onStart { emit(null) },
-        videos.catch { emit(null) }.onStart { emit(null) },
+        index,
+        launchStats.optional().map { stats -> stats.orEmpty().associateBy { it.itemKey } },
         queryText,
-    ) { appList, plexList, gameList, videoList, text ->
-        rank(text, appList.orEmpty(), plexList, gameList.orEmpty(), videoList.orEmpty())
-    }.flowOn(rankDispatcher)
+    ) { index, stats, text -> index.search(text, stats) }
+        .flowOn(rankDispatcher)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     val message: StateFlow<String?> = transientMessage.text
@@ -123,18 +139,5 @@ class SearchViewModel(
     class Factory(private val create: () -> SearchViewModel) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = create() as T
-    }
-}
-
-private fun rank(text: String, apps: List<LaunchableApp>, plex: List<PlexItem>, games: List<GameEntry>, videos: List<YouTubeVideo>): List<SearchResult> {
-    val appsByKey = apps.associateBy(::appHitKey)
-    val plexByKey = plex.associateBy { it.itemKey }
-    val gamesByKey = games.associateBy { it.key }
-    val videosByKey = videos.associateBy { it.itemKey }
-    return rankAll(text, appsByKey.values.toList(), plexByKey.values.toList(), gamesByKey.values.toList(), videosByKey.values.toList()).mapNotNull { hit ->
-        appsByKey[hit.key]?.let { SearchResult.App(it) }
-            ?: plexByKey[hit.key]?.let { SearchResult.Media(it) }
-            ?: gamesByKey[hit.key]?.let { SearchResult.Game(it) }
-            ?: videosByKey[hit.key]?.let { SearchResult.Video(it) }
     }
 }
