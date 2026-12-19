@@ -603,6 +603,7 @@ class HomeViewModelTest {
 
     @Test
     fun launchedPreviewRespectsAppRecencyPinsVisibilityAndListingsAccess() = runTest {
+        stats.value = emptyList()
         apps.value = listOf(youtube, termux)
         previews.value = YouTubeRecommendations(listOf(upload.copy(publishedAt = 0)))
         val vm = subscribed(viewModel())
