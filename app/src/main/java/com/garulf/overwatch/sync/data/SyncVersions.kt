@@ -148,7 +148,8 @@ internal fun resolve(
     return Field(chosen.value, if (resolved) joined.next(origin) else joined)
 }
 
-// Already paired TVs first see these fields after upgrading. An untouched TV must not erase a configured value.
+// Already paired TVs first see these fields after upgrading, and a new separate-user copy first meets its held copy.
+// An untouched value must not erase a configured one.
 private fun Field.untouchedDefault(key: String): Boolean = when (key) {
     REMOTE_BUTTONS, REMOTE_OVERRIDES -> value == null
     else -> key in addedDefaults && value == addedDefaults[key]
@@ -165,6 +166,8 @@ private val addedDefaults: Map<String, String> = mapOf(
     LOCKED_AREAS to encodeLockedAreas(DEFAULT_LOCKED_AREAS),
     UPDATE_AUTO_INSTALL to "true",
     UPDATE_INTERVAL to UpdateInterval.MINUTES_15.minutes.toString(),
+    ORDER to "[]",
+    CHANNELS to "[]",
 )
 
 private val precedence = compareBy<Field>({ it.version.seen.getValue(it.version.writer) }, { it.version.writer })

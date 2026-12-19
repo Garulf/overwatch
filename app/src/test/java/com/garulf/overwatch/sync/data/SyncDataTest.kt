@@ -271,6 +271,21 @@ class SyncDataTest {
     }
 
     @Test
+    fun untouchedEmptyPinOrderLosesToAConfiguredOne() = test { a, b ->
+        a.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000001"))
+        b.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000002"))
+        a.apps.prefs = listOf(AppPref(owner, "y", true, false, 0), AppPref(owner, "x", true, false, 1))
+        val configured = a.send(b)
+        val untouched = b.send(a)
+        a.receive(b, untouched)
+        b.receive(a, configured)
+        for (tv in listOf(a, b)) {
+            val pinned = tv.apps.prefs.filter { it.pinned }.sortedBy { it.pinOrder }
+            assertEquals(listOf("y", "x"), pinned.map { it.packageName })
+        }
+    }
+
+    @Test
     fun editsMergeAfterProcessRestartWithoutEchoOrReplay() = test { a, b ->
         pair(a, b)
         val old = b.send(a)
