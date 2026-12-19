@@ -53,6 +53,7 @@ class SettingsSearchTest {
         assertEquals(listOf(Setting.AMBIENT, Setting.ANDROID_SCREENSAVER), findSettings("ambient"))
         assertEquals(Setting.ANDROID_SCREENSAVER, findSettings("screen saver").first())
         assertEquals(Setting.RESUME_PLEX, findSettings("recent details first").single())
+        assertEquals(Setting.SAVED_ROW, findSettings("saved videos").single())
         assertEquals(Setting.ACTIVITY, findSettings("watch time").first())
         assertEquals(Setting.TVS, findSettings("sync conflicts").single())
         assertEquals(Setting.REMOTE, findSettings("remote scenes").single())

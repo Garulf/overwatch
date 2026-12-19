@@ -36,6 +36,8 @@ import com.garulf.overwatch.steam.parseSteamId
 import com.garulf.overwatch.stream.StreamingSettings
 import com.garulf.overwatch.update.UpdateInterval
 import com.garulf.overwatch.update.UpdatePrefs
+import com.garulf.overwatch.watchlater.SavedTitle
+import com.garulf.overwatch.watchlater.validWatchKey
 import com.garulf.overwatch.youtube.sanitizeChannels
 import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
@@ -47,6 +49,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+internal const val WATCH_LATER = "watchLater/"
 internal const val SHARED = ""
 internal const val NAME = "name"
 internal const val AVATAR = "avatar"
@@ -91,7 +94,8 @@ private val enumName = Regex("[A-Z][A-Z0-9_]{0,63}")
 private val lenient = Json { ignoreUnknownKeys = true }
 
 private val personalKeys = setOf(STEAM_ID, CHANNELS, ORDER, PLEX_USER, YOUTUBE)
-internal fun isDynamicKey(key: String) = key.startsWith(APP) || key.startsWith(DEFAULT) || key.startsWith(ARTWORK)
+internal fun isLibraryKey(key: String) = key.startsWith(ARTWORK) || key.startsWith(WATCH_LATER)
+internal fun isDynamicKey(key: String) = key.startsWith(APP) || key.startsWith(DEFAULT) || isLibraryKey(key)
 internal fun isPersonalKey(key: String): Boolean = key in personalKeys || isDynamicKey(key)
 
 @Serializable
@@ -114,6 +118,7 @@ internal class Projection(
     val defaults: List<PlayDefaultEntity>,
     val artwork: Map<String, Map<ArtworkSlot, String>>,
     val remotes: RemoteBindings?,
+    val watchLater: Map<String, Map<String, SavedTitle>>,
     val updates: UpdatePrefs? = null,
 ) {
     fun groups(
@@ -143,6 +148,9 @@ internal class Projection(
                 put(CHANNELS, Json.encodeToString(settings.youtubeChannels[id].orEmpty()))
                 putAll(appFields(id))
                 for ((slot, url) in artwork[id].orEmpty()) put(ARTWORK + slot.key, url)
+                for ((key, title) in watchLater[id].orEmpty()) {
+                    put(WATCH_LATER + key, Json.encodeToString(title))
+                }
                 for (row in defaults) {
                     if (row.profileId != id) continue
                     val key = defaultField(row.itemKey, settings.plexServer?.machineId) ?: continue
@@ -229,6 +237,16 @@ private fun validArtworkItem(item: String): Boolean {
 }
 
 internal fun validDynamic(key: String, value: String?, machine: String?): Boolean {
+    if (key.startsWith(WATCH_LATER)) {
+        if (!validWatchKey(key.removePrefix(WATCH_LATER))) return false
+        if (value == null) return true
+        if (value.length > 2048) return false
+        return try {
+            Json.encodeToString(Json.decodeFromString<SavedTitle>(value)) == value
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+    }
     if (key.startsWith(ARTWORK)) {
         val slot = ArtworkSlot.parse(key.removePrefix(ARTWORK)) ?: return false
         return validArtworkItem(slot.item) && (value == null || validArtworkUrl(value))

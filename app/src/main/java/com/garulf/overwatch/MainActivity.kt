@@ -50,6 +50,8 @@ import com.garulf.overwatch.update.isSystemUser
 import com.garulf.overwatch.update.InstallOutcome
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
+import com.garulf.overwatch.watchlater.LocalWatchLater
+import com.garulf.overwatch.watchlater.rememberWatchLaterActions
 import com.garulf.overwatch.search.SearchScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garulf.overwatch.games.ui.AndroidGamePage
@@ -291,10 +293,12 @@ class MainActivity : ComponentActivity() {
             val gridEnabled by container.gridEnabled.collectAsStateWithLifecycle(false)
             CompositionLocalProvider(LocalAccent provides person.accent.color) {
                 key(profile.value) {
+                    val watchLater = remember(profile) { container.watchLater(profile) }
                     val artwork by remember(profile) { container.artworkStore.observe(profile) }
                         .collectAsStateWithLifecycle(emptyMap())
                     CompositionLocalProvider(
                         LocalTileOptions provides tileOptions,
+                        LocalWatchLater provides rememberWatchLaterActions(watchLater, settingsMessage::replace),
                         LocalArtwork provides artwork,
                         LocalAppBanners provides if (gridEnabled) container.appBanners else null,
                         LocalViewModelStoreOwner provides profileStores.owner(profile),

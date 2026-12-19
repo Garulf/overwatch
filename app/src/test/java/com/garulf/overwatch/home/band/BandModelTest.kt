@@ -287,13 +287,29 @@ class BandModelTest {
     }
 
     @Test
+    fun watchLaterDefaultsToBetweenRecommendedAndApps() {
+        val saved = listOf(rowCard("saved"))
+        val band = homeBand(listOf(rowCard("new")), listOf(rowCard("pick")), saved)
+        assertEquals(
+            listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED, BandRowKind.WATCH_LATER, BandRowKind.APPS),
+            band.rows.map { it.kind },
+        )
+        assertEquals(saved, band.cards(BandRowKind.WATCH_LATER))
+    }
+
+    @Test
     fun bandRespectsEveryOrderAndVisibilityCombination() {
+        fun orders(kinds: List<BandRowKind>): List<List<BandRowKind>> =
+            if (kinds.isEmpty()) listOf(emptyList())
+            else kinds.flatMap { first -> orders(kinds - first).map { rest -> listOf(first) + rest } }
+
         val kinds = BandRowKind.entries
-        for (first in kinds) for (second in kinds - first) {
-            val order = listOf(first, second) + (kinds - first - second)
+        for (order in orders(kinds)) {
             for (mask in 0 until (1 shl kinds.size)) {
                 val hidden = kinds.filter { mask and (1 shl it.ordinal) != 0 }.toSet()
-                val rows = homeBand(listOf(rowCard("new")), listOf(rowCard("pick")), HomeRows(order, hidden))
+                val rows = homeBand(
+                    listOf(rowCard("new")), listOf(rowCard("pick")), listOf(rowCard("saved")), HomeRows(order, hidden),
+                )
                 assertEquals(order - hidden, rows.rows.map { it.kind })
             }
         }

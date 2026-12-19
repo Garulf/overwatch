@@ -3,6 +3,7 @@ package com.garulf.overwatch.home.band
 enum class BandRowKind(val heading: String) {
     WHATS_NEW("What's New"),
     RECOMMENDED("Recommended"),
+    WATCH_LATER("Watch Later"),
     APPS("Apps"),
 }
 
@@ -12,6 +13,8 @@ enum class RowSource(val row: BandRowKind, val label: String) {
     MOVIES(BandRowKind.RECOMMENDED, "Unwatched Plex movies"),
     GAMES(BandRowKind.RECOMMENDED, "Steam games"),
     VIDEOS(BandRowKind.RECOMMENDED, "YouTube recommendations"),
+    SAVED_YOUTUBE(BandRowKind.WATCH_LATER, "Saved YouTube videos"),
+    SAVED_PLEX(BandRowKind.WATCH_LATER, "Saved Plex movies and shows"),
     UNPINNED_APPS(BandRowKind.APPS, "Include unpinned apps"),
 }
 

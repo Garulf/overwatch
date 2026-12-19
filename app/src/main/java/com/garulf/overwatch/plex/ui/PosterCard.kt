@@ -1,7 +1,6 @@
 package com.garulf.overwatch.plex.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +41,8 @@ import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.art.rememberArtGlow
 import com.garulf.overwatch.ui.capsuleFocus
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.watchlater.LocalWatchLater
+import com.garulf.overwatch.watchlater.watchClick
 
 const val POSTER_ASPECT = 1.5f
 private val PlexYellow = Color(0xFFFFCD5E)
@@ -73,7 +74,7 @@ fun PosterCard(
             }
             .clip(RectangleShape)
             .background(OverwatchColors.Card)
-            .clickable(interactionSource = null, indication = null, onClick = onClick),
+            .watchClick(LocalWatchLater.current?.action(item), onClick),
     ) {
         if (showMissingTitle && missing) {
             Text(

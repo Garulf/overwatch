@@ -1,12 +1,19 @@
 package com.garulf.overwatch.home.band
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import com.garulf.overwatch.games.GridKind
@@ -23,6 +30,7 @@ import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.RecomposeProbe
 import com.garulf.overwatch.ui.art.rememberArtGlow
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.watchlater.LocalWatchLater
 import com.garulf.overwatch.youtube.ThumbKind
 import com.garulf.overwatch.youtube.YouTubeThumb
 
@@ -44,7 +52,18 @@ internal fun BandCapsule(
     val model = header ?: artModel(card.art)
     val glow by rememberArtGlow(model, imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     val style = CapsuleStyle(BAND_CAPSULE_WIDTH, BAND_CAPSULE_HEIGHT, hero = true, focused = focused, tint = glow)
-    CapsuleFrame(style, onClick, modifier.testTag(bandCardTag(card.key)), game) {
+    val remove = card.saved?.let { LocalWatchLater.current?.remove(it.key) }
+    CapsuleFrame(
+        style, onClick, modifier.testTag(bandCardTag(card.key)), game,
+        watchAction = remove, okLabel = if (card.target is BandTarget.Play) "Play" else "Open",
+    ) {
+        if (card.saved != null) {
+            Text(
+                card.title, color = OverwatchColors.Text, fontWeight = FontWeight.Bold,
+                fontSize = 16.sp, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.Center).padding(14.dp),
+            )
+        }
         AsyncImage(
             model = model,
             contentDescription = card.title,
