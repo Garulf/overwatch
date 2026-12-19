@@ -96,6 +96,14 @@ internal class SteamGridDb(
 
     private suspend fun requireKey() = key.first() ?: throw GridKeyException(missing = true)
 
+    // Read through expired matches without waiting on the network lookup lock.
+    suspend fun cachedAppBanner(label: String): String? = withContext(Dispatchers.IO) {
+        val title = normalizeTitle(label)
+        if (title.isEmpty() || isGenericTitle(title) || key.first() == null) return@withContext null
+        val id = cacheFile("search/$title").readCached()?.toIntOrNull() ?: return@withContext null
+        cacheFile("${GridKind.HEADER.path}/game/$id").readCached()?.takeIf(::trustedImage)
+    }
+
     suspend fun url(art: SteamGridArt): String? = withContext(Dispatchers.IO) {
         val title = normalizeTitle(art.title)
         if (title.isEmpty() || isGenericTitle(title)) return@withContext null
@@ -155,9 +163,13 @@ internal class SteamGridDb(
     }
 
     // Coil caches the image bytes. Retain only the selected ID or public URL here.
+    private fun cacheFile(name: String) = File(cache, name.encodeUtf8().sha256().hex())
+
+    private fun File.readCached() = try { takeIf { it.isFile }?.readText() } catch (_: IOException) { null }
+
     private fun cached(name: String, lookup: () -> String?): String? {
-        val file = File(cache, name.encodeUtf8().sha256().hex())
-        val previous = try { file.takeIf { it.isFile }?.readText() } catch (_: IOException) { null }
+        val file = cacheFile(name)
+        val previous = file.readCached()
         val lifetime = if (previous.isNullOrEmpty()) TimeUnit.HOURS.toMillis(6) else TimeUnit.DAYS.toMillis(7)
         if (previous != null && System.currentTimeMillis() - file.lastModified() in 0 until lifetime) {
             return previous.ifEmpty { null }

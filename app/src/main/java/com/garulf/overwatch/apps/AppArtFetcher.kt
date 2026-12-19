@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import coil3.ImageLoader
-import coil3.Image
 import coil3.asImage
 import coil3.size.Dimension
 import coil3.size.Scale
@@ -18,8 +17,6 @@ import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.key.Keyer
 import coil3.request.Options
-import com.garulf.overwatch.ui.art.firstServed
-import kotlin.coroutines.cancellation.CancellationException
 
 enum class ArtKind { BANNER, ICON }
 
@@ -53,7 +50,7 @@ fun artRasterSize(
     )
 }
 
-data class AppArtKey(val packageName: String, val kind: ArtKind, val lastUpdateTime: Long, val label: String = "") {
+data class AppArtKey(val packageName: String, val kind: ArtKind, val lastUpdateTime: Long) {
     val cacheKey: String get() = "appart:$kind:$packageName:$lastUpdateTime"
 }
 
@@ -65,24 +62,10 @@ class AppArtFetcher(
     private val key: AppArtKey,
     private val context: Context,
     private val options: Options,
-    private val imageLoader: ImageLoader,
-    private val gridBannerUrl: suspend (title: String) -> String?,
 ) : Fetcher {
     override suspend fun fetch(): FetchResult {
-        if (key.kind == ArtKind.BANNER) gridBanner()?.let { return it }
         val drawable = loadDrawable() ?: throw NoSuchElementException("No ${key.kind} for ${key.packageName}")
         return ImageFetchResult(rasterize(drawable).asImage(), isSampled = true, dataSource = DataSource.DISK)
-    }
-
-    private suspend fun gridBanner(): FetchResult? {
-        if (key.label.isBlank()) return null
-        return try {
-            val url = gridBannerUrl(key.label) ?: return null
-            firstServed(listOf(url), options, imageLoader).result
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            null
-        }
     }
 
     private fun rasterize(drawable: Drawable): Bitmap {
@@ -115,11 +98,8 @@ class AppArtFetcher(
             pm.queryIntentActivities(intent, 0).firstOrNull()?.activityInfo
         }
 
-    class Factory(
-        private val context: Context,
-        private val gridBannerUrl: suspend (title: String) -> String? = { null },
-    ) : Fetcher.Factory<AppArtKey> {
+    class Factory(private val context: Context) : Fetcher.Factory<AppArtKey> {
         override fun create(data: AppArtKey, options: Options, imageLoader: ImageLoader): Fetcher =
-            AppArtFetcher(data, context, options, imageLoader, gridBannerUrl)
+            AppArtFetcher(data, context, options)
     }
 }

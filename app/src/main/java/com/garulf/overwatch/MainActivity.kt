@@ -55,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garulf.overwatch.games.ui.AndroidGamePage
 import com.garulf.overwatch.games.ui.GamePage
 import com.garulf.overwatch.games.ui.GamesScreen
+import com.garulf.overwatch.apps.ui.LocalAppBanners
 import com.garulf.overwatch.games.ui.LocalArtwork
 import com.garulf.overwatch.games.ui.LocalTileOptions
 import com.garulf.overwatch.games.ui.TileOptions
@@ -269,7 +270,7 @@ class MainActivity : ComponentActivity() {
                 profileStores.clearProfiles()
                 pendingSettingsCategory = null
                 pendingAddPerson = false
-                onShelfReady()
+                reportFullyDrawnOnce()
             }
             val apps by container.appRepository.apps.collectAsStateWithLifecycle()
             val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
@@ -287,6 +288,7 @@ class MainActivity : ComponentActivity() {
             val profiles by container.settingsStore.profiles.collectAsStateWithLifecycle(emptyList())
             val locks by container.settingsStore.locks.collectAsStateWithLifecycle(SettingsLocks())
             val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
+            val gridEnabled by container.gridEnabled.collectAsStateWithLifecycle(false)
             CompositionLocalProvider(LocalAccent provides person.accent.color) {
                 key(profile.value) {
                     val artwork by remember(profile) { container.artworkStore.observe(profile) }
@@ -294,6 +296,7 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(
                         LocalTileOptions provides tileOptions,
                         LocalArtwork provides artwork,
+                        LocalAppBanners provides if (gridEnabled) container.appBanners else null,
                         LocalViewModelStoreOwner provides profileStores.owner(profile),
                         LocalProfilePickerOpen provides pickerOpen,
                     ) {
@@ -412,7 +415,7 @@ class MainActivity : ComponentActivity() {
         pageStores.retain(emptyList())
     }
 
-    private fun onShelfReady() {
+    private fun reportFullyDrawnOnce() {
         if (fullyDrawnReported) return
         fullyDrawnReported = true
         reportFullyDrawn()
@@ -445,10 +448,8 @@ class MainActivity : ComponentActivity() {
                         onShellEvent = shell::dispatch,
                         profile = person,
                         onOpenProfiles = { openProfiles() },
-                        onShelfReady = {
-                            onShelfReady()
-                            pickerViewModel.homeReady()
-                        },
+                        onShelfReady = pickerViewModel::homeReady,
+                        onShelfFocused = ::reportFullyDrawnOnce,
                         noticeCount = unseenNotices,
                         updatePending = updatePending,
                         onUpdate = { openSettingsCategory(SettingsCategory.SYSTEM) },

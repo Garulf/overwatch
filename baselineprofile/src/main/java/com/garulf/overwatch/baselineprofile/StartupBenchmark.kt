@@ -27,9 +27,15 @@ class StartupBenchmark {
         compilationMode = compilationMode,
         startupMode = StartupMode.COLD,
         iterations = 10,
-        setupBlock = { pressHome() },
+        setupBlock = {
+            pressHome()
+            check(device.currentPackageName != targetPackage) {
+                "Cold starts need a test device where Home does not relaunch Overwatch."
+            }
+        },
     ) {
         startOverwatch()
-        waitForHomeShelf()
+        // timeToFullDisplayMs ends at reportFullyDrawn after the shelf and its window take focus.
+        waitForHomeShelf(0)
     }
 }
