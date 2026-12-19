@@ -32,7 +32,11 @@ import com.garulf.overwatch.power.SleepTimer
 import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.plus
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -57,6 +61,7 @@ class PlayerScreenTest {
         kind: String = "movie",
         admin: Boolean = true,
         http: OkHttpClient = OkHttpClient(),
+        playbackSync: PlaybackSync? = null,
         exit: () -> Unit = {},
     ): PlayerSession {
         val base = "https://plex.example.org/".toHttpUrl()
@@ -67,7 +72,7 @@ class PlayerScreenTest {
         return compose.runOnIdle {
             val scope = compose.activity.lifecycleScope
             val timer = SleepTimer(scope, MutableStateFlow(OWNER_PROFILE), PowerController({ admin }, {}))
-            PlayerSession(compose.activity, media, PlaybackSync(scope), scope, scope, BuiltInPlayer(), OWNER_PROFILE, timer, exit)
+            PlayerSession(compose.activity, media, playbackSync ?: PlaybackSync(scope), scope, scope, BuiltInPlayer(), OWNER_PROFILE, timer, exit)
         }
     }
 
@@ -154,7 +159,8 @@ class PlayerScreenTest {
         }.build()
         var exits = 0
         var next = 0
-        val session = session("episode", http = http) { exits++ }
+        val sync = PlaybackSync(compose.activity.lifecycleScope + Dispatchers.IO)
+        val session = session("episode", http = http, playbackSync = sync) { exits++ }
         try {
             compose.setContent {
                 OverwatchTheme { PlayerScreen(session, null, {}, { next++ }, {}, {}) }
@@ -169,9 +175,10 @@ class PlayerScreenTest {
                     }, events)
                 }
             }
-            compose.waitUntil(timeoutMillis = 5000) { stopped.get() != null }
-            assertEquals("7", stopped.get().queryParameter("ratingKey"))
-            assertEquals("90000", stopped.get().queryParameter("time"))
+            runBlocking { withTimeout(5_000) { sync.awaitStop() } }
+            val completion = checkNotNull(stopped.get()) { "Missing stopped timeline update" }
+            assertEquals("7", completion.queryParameter("ratingKey"))
+            assertEquals("90000", completion.queryParameter("time"))
             compose.onNodeWithContentDescription("Play now").assertDoesNotExist()
             compose.mainClock.advanceTimeBy(11_000)
             assertEquals(1, exits)
