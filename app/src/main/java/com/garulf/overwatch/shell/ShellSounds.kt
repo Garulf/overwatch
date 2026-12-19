@@ -19,6 +19,8 @@ private fun shellSound(before: ShellState, after: ShellState): UiSound? {
         wasPower && !isPower -> UiSound.HIDE_MODAL
         isMenu && !wasMenu -> UiSound.OPEN_SIDE_MENU
         wasMenu && !isMenu -> UiSound.CLOSE_SIDE_MENU
+        before.overlay == Overlay.Search && after.searchRoot != null -> UiSound.INTO_GAME_DETAIL
+        after.overlay == Overlay.Search && before.searchRoot != null -> UiSound.OUT_OF_GAME_DETAIL
         after.pages.size > before.pages.size -> UiSound.INTO_GAME_DETAIL
         after.pages.size < before.pages.size -> UiSound.OUT_OF_GAME_DETAIL
         else -> null

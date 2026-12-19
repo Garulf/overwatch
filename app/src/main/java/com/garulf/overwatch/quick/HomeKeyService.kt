@@ -61,6 +61,11 @@ class HomeKeyService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (container.profileSession.personal.value == null) {
+            onInterrupt()
+            closeOverlay()
+            return false
+        }
         val handled = presses.dispatch(event) {
             val key = RemoteKey.from(event)
             val launcher = controls.launcher
@@ -108,6 +113,7 @@ class HomeKeyService : AccessibilityService() {
     }
 
     private fun onHold() {
+        if (container.profileSession.personal.value == null) return
         val target = holdTarget(overlay != null, container.statusRuntime.homeVisible.value)
         when (target) {
             HoldTarget.CLOSE_OVERLAY -> closeOverlay()

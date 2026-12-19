@@ -71,9 +71,9 @@ fun QuickAccessHost(
             },
             canChooseScenes = access.canChange(SettingsArea.INTEGRATIONS),
             runScene = { key ->
-                val profile = container.profileSession.active.value
+                val profile = container.profileSession.personal.value
                 container.homeAssistant.runScene(key, allowed = {
-                    profile != null && profile == container.profileSession.active.value && SCENE_PREFIX + key in store.read()
+                    profile != null && profile == container.profileSession.personal.value && SCENE_PREFIX + key in store.read()
                 }) { message -> Toast.makeText(container.context, message, Toast.LENGTH_SHORT).show() }
             },
         ),

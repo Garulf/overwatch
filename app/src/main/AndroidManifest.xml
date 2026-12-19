@@ -114,6 +114,17 @@
             android:screenOrientation="landscape" />
 
         <service
+            android:name=".ambient.AmbientDreamService"
+            android:exported="true"
+            android:label="@string/ambient_name"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
+        <service
             android:name=".sync.PeerService"
             android:exported="false"
             android:foregroundServiceType="specialUse">

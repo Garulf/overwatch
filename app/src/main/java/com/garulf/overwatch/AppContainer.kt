@@ -205,6 +205,7 @@ import com.garulf.overwatch.ui.sound.UiSounds
 import com.garulf.overwatch.ui.sound.afterChoreographerFrames
 import com.garulf.overwatch.youtube.ui.YouTubeViewModel
 import com.garulf.overwatch.search.SearchViewModel
+import com.garulf.overwatch.search.searchEpisodes
 import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import com.garulf.overwatch.settings.DeviceIdentity
@@ -313,9 +314,9 @@ class AppContainer(val context: Context) {
     internal val remoteControls: RemoteControls by lazy {
         RemoteControls(
             context.getSharedPreferences("remote_buttons", Context.MODE_PRIVATE), appRepository.apps,
-            profileSession.active, managedUsers.secondary,
+            profileSession.personal, managedUsers.secondary,
         ).also { controls ->
-            applicationScope.launch { profileSession.active.collect { controls.refresh() } }
+            applicationScope.launch { profileSession.personal.collect { controls.refresh() } }
         }
     }
 
@@ -405,7 +406,7 @@ class AppContainer(val context: Context) {
 
     val statusRuntime = com.garulf.overwatch.status.StatusRuntime(
         context, settingsStore, appRepository, applicationScope,
-        profile = combine(profileSession.active, settingsStore.profiles) { id, profiles ->
+        profile = combine(profileSession.personal, settingsStore.profiles) { id, profiles ->
             id?.let { profiles.firstOrNull { it.id == id } ?: com.garulf.overwatch.profile.OWNER_SEED }
         },
     )
@@ -434,11 +435,13 @@ class AppContainer(val context: Context) {
             managedPicker = if (managedUsers.secondary) ManagedPickerClient(context) else null,
             acceptedSelections = profileSession.acceptedSelections,
             confirmCurrent = profileSession::confirmCurrent,
+            prepareGuest = if (isSystemUser(context)) profileSession::startGuest else null,
             pins = pinGate,
             switchTo = profileRepository::switchTo,
             switchAndroidUser = { managedUsers.switchIfLinked(it, profileSession) },
             wake = ::checkWake,
             pickCompleted = profileSession::pickCompleted,
+            homeAvailable = { profileSession.personal.value != null },
             clock = lockClock,
         )
     }
@@ -1123,7 +1126,9 @@ class AppContainer(val context: Context) {
         pairedTvs.start()
         applicationScope.launch(Dispatchers.Main) {
             pairedTvs.media.messages.collect { message ->
-                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                if (profileSession.personal.value != null) {
+                    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -1248,8 +1253,11 @@ class AppContainer(val context: Context) {
     fun searchViewModelFactory(profile: ProfileId, openPage: (Page) -> Unit) = SearchViewModel.Factory {
         SearchViewModel(
             apps = appRepository.apps,
+            appPrefs = database.appPrefDao().observe(profile.value),
+            launchStats = database.launchDao().observe(profile.value),
             movies = plexRepository.library(PlexKind.MOVIE, profile),
             shows = plexRepository.library(PlexKind.SHOW, profile),
+            episodes = searchEpisodes(plexRepository, profile),
             games = gameLibrary.games(profile),
             hostId = cachedArtHostId,
             launchApp = { appLauncher.launch(it, profile) },
