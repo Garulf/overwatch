@@ -169,15 +169,13 @@ internal class PairedTvs(private val app: AppContainer) {
         }
     }
 
-    fun propose(peer: String, plan: Plan, setup: SetupScope?) = action {
+    fun startSyncing(peer: String) = action {
         val local = directory()
-        check(managing && peer !in state.value.waiting && peer !in state.value.approvals)
-        check(plan.canApprove(local, state.value.directories.getValue(peer)))
-        if (setup != null) {
-            check(state.value.setups[peer] == setup && setup.allows(plan))
-            check(send(peer, Packet(Kind.DIRECTORY, payload = Json.encodeToString(local))))
-        }
-        check(send(peer, Packet(Kind.PROPOSE, plan.id, payload = Json.encodeToString(plan), setup = setup)))
+        val remote = state.value.directories.getValue(peer)
+        check(managing && peer !in state.value.waiting && peer !in state.value.approvals && peer !in state.value.links)
+        val plan = invitationPlan(local, remote)
+        check(plan.canApprove(local, remote))
+        check(send(peer, Packet(Kind.PROPOSE, plan.id, payload = Json.encodeToString(plan))))
         localState.update { it.copy(waiting = it.waiting + (peer to plan)) }
     }
 
@@ -207,13 +205,6 @@ internal class PairedTvs(private val app: AppContainer) {
         resolutions[peer] = if (preferHere) SyncPreference.LOCAL else SyncPreference.REMOTE
         received.remove(peer)
         send(peer, Packet(Kind.RETRY, state.value.links.getValue(peer).plan.id))
-    }
-
-    fun sharing(peer: String, enabled: Boolean) = action {
-        val link = state.value.links.getValue(peer)
-        save(peer, link.copy(plan = link.plan.copy(playback = enabled)))
-        lastPulse.remove(peer)
-        if (!enabled) media.forget(peer)
     }
 
     fun removeEverywhere(access: SharedAccess) = action {

@@ -225,6 +225,18 @@ class AutoPlanTest {
         assertTrue(pruneTombstones(setOf("a1"), emptyList()).isEmpty())
     }
 
+    @Test fun manualStartIsAnInvitationForEveryoneThatNeedsReview() {
+        val local = dir(person("a1", "Mia"), person("a2", "Sam"))
+        val remote = dir(person("b1", "mia"), person("b2", "Leo"))
+        val plan = invitationPlan(local, remote)
+        assertFalse(plan.automatic)
+        assertTrue(plan.canApprove(local, remote))
+        assertEquals("b1", plan.links["a1"])
+        assertEquals("b2", plan.links.getValue(plan.addHere.single()))
+        assertEquals(plan.addThere.single(), plan.links["a2"])
+        assertFalse(autoAccepts(plan.reversed(), remote, local, null, enabled = true, setup = true, fromLowerId = true))
+    }
+
     @Test fun switchOffBlocksDataPulseMediaAndPersonal() {
         for (kind in listOf(Kind.DATA, Kind.PULSE, Kind.MEDIA, Kind.PERSONAL)) assertFalse(syncAllows(kind, false))
         for (kind in Kind.entries) assertTrue(syncAllows(kind, true))

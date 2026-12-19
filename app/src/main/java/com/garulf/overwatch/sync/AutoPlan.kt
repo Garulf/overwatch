@@ -87,6 +87,9 @@ internal fun autoPlan(local: Directory, remote: Directory, previous: Plan?): Pla
     )
 }
 
+internal fun invitationPlan(local: Directory, remote: Directory): Plan =
+    autoPlan(local, remote, null).copy(automatic = false).reviewed(local, remote)
+
 internal fun autoAccepts(
     plan: Plan,
     local: Directory,
