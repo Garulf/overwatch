@@ -71,7 +71,11 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew :app:testDebugUnitTest :ownertrial:testDebugUnitTest :restart:testDebugUnitTest :app:assembleDebug
+      - name: Compile benchmarks, run unit tests and build the debug APK
+        run: >-
+          ./gradlew :baselineprofile:compileBenchmarkReleaseKotlin
+          :app:testDebugUnitTest :ownertrial:testDebugUnitTest :restart:testDebugUnitTest
+          :app:assembleDebug
       - name: Verify the bundled restart screen
         shell: bash
         run: |
