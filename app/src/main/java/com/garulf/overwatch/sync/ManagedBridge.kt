@@ -11,7 +11,6 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.remote.ManagedRemote
 import com.garulf.overwatch.remote.PersonalEdit
 import com.garulf.overwatch.sync.data.SyncData
-import com.garulf.overwatch.sync.data.SyncPreference
 import com.garulf.overwatch.sync.media.MediaHandoff
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -324,7 +323,7 @@ internal class ManagedEndpoint(
         val house = result.house
         if (house != null && house != appliedHouse) {
             fromMain("house") {
-                data.receive(MAIN_USER, house, emptyMap(), true, SyncPreference.REMOTE)
+                data.receive(MAIN_USER, house, emptyMap(), true)
                 appliedHouse = house
             }
         }

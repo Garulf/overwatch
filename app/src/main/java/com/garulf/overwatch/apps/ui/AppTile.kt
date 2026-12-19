@@ -57,6 +57,7 @@ internal fun AppTile(
     modifier: Modifier = Modifier,
     okLabel: String = "Open",
     onOpenMenu: (() -> Unit)? = null,
+    allowOptions: Boolean = true,
     onFocusChange: (Boolean) -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -72,7 +73,7 @@ internal fun AppTile(
             }
             .onPreviewKeyEvent { event -> consumeLeft(event, onOpenMenu) }
             .clip(RectangleShape)
-            .tileClick(TileItem(app), onClick, okLabel),
+            .tileClick(if (allowOptions) TileItem(app) else null, onClick, okLabel),
     ) {
         CustomArtwork(header, app.label, imageLoader) {
             AppBanner(app, imageLoader) { loaded, missing ->

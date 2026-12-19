@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
+import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.apps.AppDiscoveryIssue
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.settings.TemperatureUnit
@@ -159,7 +160,11 @@ class HomeShelfReadyTest {
         val viewModel = HomeViewModel(
             apps = apps,
             launchStats = flowOf(emptyList()),
-            appPrefs = flowOf(emptyList()),
+            appPrefs = flowOf(
+                listOf(crossy.packageName, "pkg.music", netflix.packageName).mapIndexed { order, name ->
+                    AppPref("owner", name, pinned = true, hidden = false, pinOrder = order)
+                },
+            ),
             weather = MutableStateFlow(WeatherState(null, null, TemperatureUnit.CELSIUS)),
             lowEffects = flowOf(false),
             launchApp = { LaunchResult.Started },

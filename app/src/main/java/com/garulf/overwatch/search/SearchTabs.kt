@@ -1,6 +1,7 @@
 package com.garulf.overwatch.search
 
 import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.play.episodeNumbers
 
 enum class SearchTab(val label: String) {
     ALL("All"),
@@ -19,20 +20,20 @@ val SearchResult.tab: SearchTab
     }
 
 val SearchResult.typeLabel: String
-    get() = when (this) {
-        is SearchResult.Game -> "GAME"
-        is SearchResult.Media -> if (item.kind == PlexKind.SHOW) "SHOW" else "MOVIE"
-        is SearchResult.App -> "APP"
-        is SearchResult.Video -> "VIDEO"
-    }
+    get() = if (this is SearchResult.Media && item.kind == PlexKind.EPISODE) {
+        val number = episodeNumbers(item).joinToString(" ").ifEmpty { "EPISODE" }
+        listOfNotNull(number, item.grandparentTitle).joinToString(" · ")
+    } else kind.name
 
 fun resultsIn(tab: SearchTab, results: List<SearchResult>): List<SearchResult> =
     if (tab == SearchTab.ALL) results else results.filter { it.tab == tab }
 
-fun visibleTabs(results: List<SearchResult>): Map<SearchTab, Int> =
-    SearchTab.entries
-        .associateWith { resultsIn(it, results).size }
+fun visibleTabs(results: List<SearchResult>): Map<SearchTab, Int> {
+    val counts = results.groupingBy { it.tab }.eachCount()
+    return SearchTab.entries
+        .associateWith { if (it == SearchTab.ALL) results.size else counts[it] ?: 0 }
         .filterValues { it > 0 }
+}
 
 fun shownTab(chosen: SearchTab, visible: Map<SearchTab, Int>): SearchTab =
     if (chosen in visible) chosen else SearchTab.ALL

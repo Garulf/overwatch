@@ -21,6 +21,7 @@ internal fun isPublicPath(path: String): Boolean = path in PUBLIC_PATHS
 
 internal class WebGuard(
     private val verify: suspend (String) -> PairedPhone?,
+    private val available: () -> Boolean = { true },
     private val ownAddress: () -> String?,
 ) {
     suspend fun check(request: Request): Guarded {
@@ -29,6 +30,7 @@ internal class WebGuard(
         }
         if (!hostIsAddress(request.headers["host"])) return reject(421, "Open this page using the TV's address.")
         if (request.method !in READ_METHODS && request.headers[WRITE_HEADER] != "1") return reject(403, "Request not allowed.")
+        if (!available()) return reject(403, "Select a profile on the TV first.")
         if (isPublicPath(request.path)) return Guarded.Ok(null, null)
         val token = cookieValue(request.headers["cookie"], COOKIE_NAME) ?: return pairFirst()
         val phone = verify(token) ?: return pairFirst()

@@ -167,6 +167,26 @@ class RemoteControlsTest {
         assertFalse(controls.layout.enabled)
     }
 
+    @Test fun sceneRunsOnceOnReleaseInLauncherOrOverAnotherAppWithoutOpeningTheLauncher() {
+        val scene = shortcut.copy(action = RemoteAction.SCENE, sceneKey = java.util.UUID.randomUUID().toString())
+        controls.save(RemoteLayout().assign(scene))
+        assertNull(scene.action.shellEvent())
+        assertNull(scene.action.globalAction)
+        dispatch(guide, ACTION_DOWN)
+        dispatch(guide, ACTION_DOWN, repeat = 1)
+        assertTrue(actions.isEmpty())
+        dispatch(guide, ACTION_UP)
+        assertEquals(listOf(scene), actions)
+        controls.launcher = null
+        val handler = requireNotNull(controls.overApp(guide, { pauses++ }) { actions += it })
+        handler(KeyEvent(ACTION_DOWN, guide.code))
+        handler(KeyEvent(100, 500, ACTION_DOWN, guide.code, 1))
+        assertEquals(listOf(scene), actions)
+        handler(KeyEvent(ACTION_UP, guide.code))
+        assertEquals(listOf(scene, scene), actions)
+        assertTrue(sent.isEmpty())
+    }
+
     @Test fun otherAppsKeepTheOriginalKeyWhenAndroidCannotSendTheTarget() {
         controls.launcher = null
         val right = shortcut.copy(action = RemoteAction.RIGHT)

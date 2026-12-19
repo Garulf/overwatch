@@ -28,6 +28,7 @@ internal fun validateBindings(bindings: List<Binding>) {
     require(bindings.size <= 128)
     var layout = RemoteLayout()
     for (binding in bindings) {
+        require(binding.action != RemoteAction.SCENE && binding.sceneKey == null)
         val key = binding.key
         require(key.code >= 0 && key.scan >= 0 && (key.code != KeyEvent.KEYCODE_UNKNOWN || key.scan != 0))
         binding.packageName?.let { require(it.length <= 255 && packageId.matches(it)) }
@@ -70,20 +71,40 @@ internal data class RemotePreferences(
     val models: Map<String, RemoteModel> = emptyMap(),
     val paused: Set<String> = emptySet(),
     val pending: PersonalEdit? = null,
+    val localScenes: Map<String, List<Binding>> = emptyMap(),
 ) {
+    init {
+        for (scenes in localScenes.values) {
+            require(scenes.all { it.action == RemoteAction.SCENE })
+            scenes.fold(RemoteLayout(), RemoteLayout::assign)
+        }
+    }
+
     fun defaults() = bindings.owner.map { it.copy(key = learned[ownerId]?.get(it.slot) ?: it.key) }
+
+    fun portableLayer(id: String): List<Binding> {
+        if (id == ownerId) return defaults()
+        val inherited = defaults().associate { it.slot to it.key }
+        return bindings.overrides[id].orEmpty().map {
+            it.copy(key = learned[id]?.get(it.slot) ?: inherited[it.slot] ?: it.key)
+        }
+    }
+
+    private fun layer(id: String): List<Binding> {
+        val layout = RemoteLayout(bindings = portableLayer(id))
+        return localScenes[id].orEmpty().fold(layout, RemoteLayout::assign).bindings
+    }
+
+    fun withScenes(id: String, scenes: List<Binding>) = copy(
+        localScenes = if (scenes.isEmpty()) localScenes - id else localScenes + (id to scenes),
+    )
 
     fun editor(profile: ProfileId?, secondary: Boolean, confirmed: Boolean): RemoteEditorState {
         val owner = !secondary && profile?.isOwner == true
         val id = if (secondary) MANAGED else profile?.value
         val allowed = confirmed && bindings.allowOverrides
-        val base = defaults()
-        val personal = if (id == null || owner || !allowed) emptyList() else {
-            val inherited = base.associate { it.slot to it.key }
-            bindings.overrides[id].orEmpty().map {
-                it.copy(key = learned[id]?.get(it.slot) ?: inherited[it.slot] ?: it.key)
-            }
-        }
+        val base = layer(ownerId)
+        val personal = if (id == null || owner || !allowed) emptyList() else layer(id)
         val model = models[id] ?: models[ownerId] ?: RemoteModel.ONN
         val layout = RemoteLayout(model, base, id !in paused)
         return RemoteEditorState(
@@ -93,6 +114,7 @@ internal data class RemotePreferences(
     }
 
     fun withLayer(id: String, local: List<Binding>): RemotePreferences {
+        require(local.none { it.action == RemoteAction.SCENE || it.sceneKey != null })
         val inherited = if (id == ownerId) emptyMap() else defaults().associate { it.slot to it.key }
         val keys = local.filter { it.key.descriptor.isNotEmpty() && it.key != inherited[it.slot] }
             .associate { it.slot to it.key }

@@ -31,6 +31,8 @@ internal class HaFailure(val reason: String) : Exception(reason)
 
 internal data class HaRoom(val name: String, val entities: List<HaEntity>)
 
+internal data class SceneShortcut(val key: String, val label: String, val available: Boolean)
+
 internal data class HaPanelState(
     val favorites: List<HaEntity> = emptyList(),
     val scenes: List<HaEntity> = emptyList(),
@@ -39,7 +41,9 @@ internal data class HaPanelState(
     val error: String? = null,
     val pending: String? = null,
     val message: String? = null,
-)
+) {
+    val entities get() = favorites + scenes + rooms.flatMap { it.entities }
+}
 
 internal fun List<HaEntity>.byRoom(): List<HaRoom> = groupBy { it.room }
     .map { (name, items) ->
