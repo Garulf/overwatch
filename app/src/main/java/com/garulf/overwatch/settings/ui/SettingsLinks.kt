@@ -18,7 +18,9 @@ internal const val UNLOCK_ROW = "Ask the owner to unlock"
 
 internal fun Setting.requiresUnlock(unlocked: (SettingsCategory) -> Boolean): Boolean =
     when (this) {
-        Setting.ME, Setting.ACCENT, Setting.UPDATES, Setting.INSTALL_ACCESS, Setting.VERSION -> false
+        Setting.CHECKLIST, Setting.CONNECTIONS, Setting.VERSION,
+        Setting.ME, Setting.PIN, Setting.PROFILE_NAME, Setting.AVATAR, Setting.ACCENT,
+        Setting.UPDATES, Setting.INSTALL_ACCESS -> false
         else -> !unlocked(category)
     }
 
@@ -53,7 +55,7 @@ internal class SettingsNavigation(initial: SettingsCategory) {
 internal val LocalSettingFocus = staticCompositionLocalOf<SettingFocus?> { null }
 
 internal class SettingFocus(
-    val title: String,
+    val title: String?,
     val expand: String? = null,
     val fallback: String? = null,
 ) {
@@ -62,6 +64,7 @@ internal class SettingFocus(
     var attached by mutableStateOf(false)
 
     suspend fun request(): Boolean {
+        if (title == null) return false
         // Some controls only join the composition once their account or profile flow emits.
         if (!attached) withTimeoutOrNull(350) { snapshotFlow { attached }.first { it } }
         return (attached && direct.requestFocusIfAttached()) || alternate.requestFocusIfAttached()
@@ -72,13 +75,15 @@ internal fun SettingsVisit.focus(locked: Boolean): SettingFocus? = when {
     returnRow != null -> SettingFocus(returnRow)
     destination == null -> null
     locked -> SettingFocus(UNLOCK_ROW)
+    destination == Setting.CHECKLIST || destination == Setting.CONNECTIONS -> SettingFocus(null)
     else -> SettingFocus(destination.title, destination.expand, destination.fallback)
 }
 
 @Composable
 internal fun Modifier.settingAnchor(title: String): Modifier {
     val target = LocalSettingFocus.current ?: return this
-    val requester = when (title) {
+    val rowTitle = if (title == "Resume remote buttons") Setting.REMOTE.title else title
+    val requester = when (rowTitle) {
         target.title -> {
             DisposableEffect(target) {
                 target.attached = true

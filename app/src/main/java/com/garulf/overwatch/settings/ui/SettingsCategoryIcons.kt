@@ -27,6 +27,14 @@ private val profilesIcon = lineIcon {
     line("M4.5 20.5a7.5 7.5 0 0 1 15 0")
 }
 
+private val setupIcon = lineIcon {
+    line("M3 6l2 2 3-4M11 6h10M3 12l2 2 3-4M11 12h10M3 18l2 2 3-4M11 18h10")
+}
+
+private val healthIcon = lineIcon {
+    line("M2 12h5l3-8 4 16 3-8h5")
+}
+
 private val homeRowsIcon = lineIcon {
     line("M3.5 5h17v5h-17zM3.5 14h17v5h-17z")
 }
@@ -73,6 +81,8 @@ val SettingsCategory.icon: ImageVector
     get() = when (this) {
         SettingsCategory.SEARCH -> searchIcon
         SettingsCategory.PROFILES -> profilesIcon
+        SettingsCategory.SETUP -> setupIcon
+        SettingsCategory.HEALTH -> healthIcon
         SettingsCategory.HOME_ROWS -> homeRowsIcon
         SettingsCategory.INTEGRATIONS -> integrationsIcon
         SettingsCategory.DISPLAY -> displayIcon

@@ -96,6 +96,18 @@ class HomeAssistantRuntimeTest {
         assertNull(store.data.value[connectionKey])
     }
 
+    @Test fun failedRefreshKeepsTheTimeOfTheLastSuccessfulDeviceList() = runTest {
+        val session = HaSession(api, backgroundScope, emptyList(), null)
+        assertNull(session.lastRefresh.value)
+        session.refresh()
+        val success = session.lastRefresh.value
+        assertNotNull(success)
+        api.fail = true
+        session.refresh()
+        assertEquals("Could not connect", session.state.value.error)
+        assertEquals(success, session.lastRefresh.value)
+    }
+
     @Test fun leavingThePickerDoesNotCancelAnAcceptedChange() = runTest {
         val runtime = HomeAssistantRuntime(backgroundScope, store) { _, _ -> api }
         assertNull(runtime.connect(api.address, "test"))

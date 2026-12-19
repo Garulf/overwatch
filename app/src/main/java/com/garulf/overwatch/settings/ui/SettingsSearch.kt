@@ -15,7 +15,12 @@ internal enum class Setting(
     val expand: String? = null,
     val fallback: String? = expand,
 ) {
-    ME(PROFILES, "My profile", "name avatar edit person pin password"),
+    CHECKLIST(SETUP, "Setup checklist", "permissions configuration"),
+    CONNECTIONS(HEALTH, "Integration health", "status connections retry reconnect refresh"),
+    ME(PROFILES, "My profile", "edit person"),
+    PROFILE_NAME(PROFILES, "Name", "rename person", "My profile"),
+    AVATAR(PROFILES, "Avatar", "picture", "My profile"),
+    PIN(PROFILES, "PIN", "password change set", "My profile"),
     PLEX_USER(PROFILES, "Plex user", "home link account", "My profile"),
     ADD_PERSON(PROFILES, "Add a person", "new profile"),
     PICKER(PROFILES, "Show the picker", "switch person wake"),
@@ -38,6 +43,7 @@ internal enum class Setting(
     FEEDS(INTEGRATIONS, "Refresh now", "youtube channels", "YouTube"),
     RECOMMENDATIONS(INTEGRATIONS, "YouTube recommendations", "tv listings", "YouTube"),
     HISTORY(INTEGRATIONS, "YouTube history", "watch progress", "YouTube"),
+    CLEAR_HISTORY(INTEGRATIONS, "Clear YouTube history", "delete progress", "YouTube", "YouTube history"),
     WATCH_NEXT(INTEGRATIONS, "YouTube app progress", "watch next", "YouTube", "YouTube history"),
     LOOKUP(INTEGRATIONS, "YouTube video lookup", "history", "YouTube", "YouTube history"),
     LISTINGS(INTEGRATIONS, "TV listings permission", "youtube recommendations", "YouTube", "YouTube recommendations"),
@@ -57,6 +63,7 @@ internal enum class Setting(
     STATS(INTEGRATIONS, "Show stream stats", expand = "Game streaming"),
     GRID(INTEGRATIONS, "SteamGridDB", "covers art api key"),
     HA(INTEGRATIONS, "Home Assistant", "ha connect devices scenes quick access"),
+    FAVORITES(INTEGRATIONS, "Quick Access favorites", "home assistant pins", fallback = "Home Assistant"),
     RECEIVER(INTEGRATIONS, "Receive status indicators", "perch home assistant receiver"),
     UI_SCALE(DISPLAY, "Automatically Scale User Interface", "ui scale font larger text"),
     IMAGE_SCALE(DISPLAY, "Automatically Scale Image", "screen size overscan"),
@@ -64,6 +71,7 @@ internal enum class Setting(
     OVERLAY(DISPLAY, "Display over other apps", "status bar overlay permission", fallback = "Show over other apps"),
     USAGE(DISPLAY, "Usage access", "status bar permission", fallback = "Show over other apps"),
     OPACITY(DISPLAY, "Background opacity", "status bar", fallback = "Show over other apps"),
+    DURATION(DISPLAY, "Show changes for", "status bar duration", fallback = "Show over other apps"),
     HIDE(DISPLAY, "Hide in apps", "status bar exclude", fallback = "Show over other apps"),
     EFFECTS(APPEARANCE, "Low effects", "performance animations"),
     RECENT(APPEARANCE, RECENT_PORTRAITS_TITLE, "covers home"),
@@ -100,10 +108,11 @@ internal enum class Setting(
 }
 
 private val separators = Regex("[^a-z0-9]+")
+private val whitespace = Regex("\\s+")
 private fun normalized(text: String) = text.lowercase().replace(separators, "")
 
 internal fun findSettings(query: String): List<Setting> {
-    val terms = query.trim().split(Regex("\\s+")).map(::normalized).filter(String::isNotEmpty)
+    val terms = query.trim().split(whitespace).map(::normalized).filter(String::isNotEmpty)
     if (terms.isEmpty()) return emptyList()
     val prefix = terms.joinToString("")
     return Setting.entries.filter { entry ->
@@ -125,11 +134,21 @@ internal fun findSettings(query: String): List<Setting> {
 internal fun SettingsSearch(
     query: String,
     onChange: (String) -> Unit,
+    actions: SettingsActions,
     locked: (Setting) -> Boolean,
     open: (Setting, String) -> Unit,
 ) {
     val focus = LocalFocusManager.current
-    val results = remember(query) { findSettings(query) }
+    val results = remember(query, actions.profiles.managedSecondary, actions.updates.mainUser) {
+        findSettings(query).filter {
+            when {
+                it.category == SYSTEM -> actions.updates.mainUser
+                !actions.profiles.managedSecondary -> true
+                it.category == PROFILES -> it == Setting.PLEX_USER
+                else -> it != Setting.TVS
+            }
+        }
+    }
     EntryField(
         text = query,
         onTextChange = onChange,

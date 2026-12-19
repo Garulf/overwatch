@@ -94,6 +94,7 @@ fun AppContainer.settingsActions(
         setRecentPortraits = { on -> scope.launch { container.settingsStore.setRecentPortraits(on) } },
         setNavigationSounds = { on -> scope.launch { container.settingsStore.setNavigationSounds(on) } },
         setAppsOrder = { order -> scope.launch { container.settingsStore.setAppsOrder(order) } },
+        health = container.healthActions(profile),
         homeAssistant = HomeAssistantActions(
             address = container.homeAssistant.address,
             connect = container.homeAssistant::connect,

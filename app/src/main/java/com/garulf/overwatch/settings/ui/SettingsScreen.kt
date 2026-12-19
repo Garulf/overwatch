@@ -133,6 +133,7 @@ data class SettingsActions(
     val updates: UpdateActions = UpdateActions.Unavailable,
     val homeKeyConnected: StateFlow<Boolean> = MutableStateFlow(false),
     val homeAssistant: HomeAssistantActions = HomeAssistantActions(),
+    val health: HealthActions = HealthActions(),
 )
 
 @Composable
@@ -182,7 +183,16 @@ fun SettingsScreen(
     }
 
     val shown = page.shown
-    val locked = visit.destination?.requiresUnlock(::paneUnlocked) == true
+    val remote = if (shown == SettingsCategory.SEARCH || visit.destination == Setting.REMOTE) {
+        LocalRemoteControls.current?.editor?.collectAsStateWithLifecycle()?.value
+    } else null
+    fun requiresUnlock(setting: Setting): Boolean {
+        if (setting == Setting.REMOTE && remote != null && remote.profile == activeId && !remote.owner &&
+            (remote.canEdit || !remote.layout.enabled)
+        ) return false
+        return setting.requiresUnlock(::paneUnlocked)
+    }
+    val locked = visit.destination?.let(::requiresUnlock) == true
     val focus = remember(visit, locked) { visit.focus(locked) }
     val ready = loadedProfiles != null
     LaunchedEffect(focus, shown, ready) {
@@ -236,7 +246,7 @@ fun SettingsScreen(
                     check = { pin -> actions.profiles.checkPin(owner.id, pin) },
                     onUnlocked = {
                         ownerUnlocked = true
-                        refocusRows = focus == null
+                        refocusRows = focus?.title != UNLOCK_ROW
                     },
                 )
             }
@@ -244,7 +254,13 @@ fun SettingsScreen(
                 val unlocked = paneUnlocked(shown)
                 val wholePaneLocked = shown.area != null && shown != SettingsCategory.SYSTEM
                 if (shown == SettingsCategory.SEARCH) {
-                    SettingsSearch(query, { query = it }, { it.requiresUnlock(::paneUnlocked) }, ::open)
+                    SettingsSearch(query, { query = it }, actions, ::requiresUnlock, ::open)
+                } else if (shown == SettingsCategory.SETUP || shown == SettingsCategory.HEALTH) {
+                    if (ready) key(activeId) {
+                        val checks = setupChecks(settings, actions, ::paneUnlocked)
+                        if (shown == SettingsCategory.SETUP) SetupChecklist(checks, ::open)
+                        else IntegrationHealth(checks, ::open)
+                    }
                 } else if (wholePaneLocked && !unlocked) {
                     if (ready) {
                         val gatePadding = if (shown == SettingsCategory.DISPLAY) PaneSidePadding else 0.dp
@@ -401,7 +417,7 @@ private fun CategoryPane(
     ownerGate: @Composable () -> Unit,
 ) {
     when (category) {
-        SettingsCategory.SEARCH -> Unit
+        SettingsCategory.SEARCH, SettingsCategory.SETUP, SettingsCategory.HEALTH -> Unit
         SettingsCategory.PROFILES -> ProfilesPane(actions.profiles, unlocked)
         SettingsCategory.HOME_ROWS -> HiddenAppsList(hiddenApps, imageLoader, actions.unhide)
         SettingsCategory.INTEGRATIONS -> IntegrationsPane(settings, actions, active)

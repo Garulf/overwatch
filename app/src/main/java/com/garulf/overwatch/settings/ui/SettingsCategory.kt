@@ -6,6 +6,8 @@ import com.garulf.overwatch.settings.SettingsArea
 enum class SettingsCategory(val label: String, val area: SettingsArea? = null) {
     SEARCH("Search settings"),
     PROFILES("Profiles"),
+    SETUP("Setup checklist"),
+    HEALTH("Integration health"),
     HOME_ROWS("Home rows", SettingsArea.HOME_ROWS),
     INTEGRATIONS("Integrations", SettingsArea.INTEGRATIONS),
     DISPLAY("Display", SettingsArea.DISPLAY),

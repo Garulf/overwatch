@@ -34,6 +34,9 @@ interface PlexDao {
     )
     fun observeRows(profileId: String, listKey: String): Flow<List<PlexRow>>
 
+    @Query("SELECT MAX(fetchedAt) FROM PlexSync WHERE profileId = :profileId")
+    fun observeLastRefresh(profileId: String): Flow<Long?>
+
     @Query("SELECT fetchedAt FROM PlexSync WHERE profileId = :profileId AND listKey = :listKey")
     fun observeFetchedAt(profileId: String, listKey: String): Flow<Long?>
 

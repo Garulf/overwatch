@@ -322,7 +322,7 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
     AccentRow(profile.accent) { actions.setAccent(profile.id, it) }
     SettingRow(
         title = if (profile.hasPin) "Change PIN" else "Set PIN",
-        modifier = Modifier.focusRequester(pinRefocus.requester),
+        modifier = Modifier.settingAnchor(Setting.PIN.title).focusRequester(pinRefocus.requester),
         onClick = {
             notice = null
             pinMessage = null
