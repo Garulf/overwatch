@@ -146,4 +146,19 @@ class PeerProtocolTest {
         assertEquals(MediaRoute.DROP, mediaRoute("here", null, foreground = false, separate = true, bridgeViewer = "here"))
         assertEquals(MediaRoute.PARK, mediaRoute("here", "here", foreground = false, separate = false))
     }
+
+    @Test fun turningSyncBackOnForgetsWhatWasSentWhileItWasOff() {
+        val memory = SyncMemory()
+        assertTrue(memory.switch(true))
+        memory.markSent("tv", "a")
+        memory.markReceived("tv", "b")
+        assertTrue(memory.isSent("tv", "a") && memory.isReceived("tv", "b"))
+        assertFalse(memory.switch(true))
+        assertTrue(memory.isSent("tv", "a"))
+        assertFalse(memory.switch(false))
+        assertFalse(memory.switch(false))
+        assertTrue(memory.switch(true))
+        assertFalse(memory.isSent("tv", "a"))
+        assertFalse(memory.isReceived("tv", "b"))
+    }
 }

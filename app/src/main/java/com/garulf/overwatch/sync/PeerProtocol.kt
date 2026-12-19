@@ -183,6 +183,39 @@ private val syncedKinds = setOf(Kind.DATA, Kind.PULSE, Kind.MEDIA, Kind.PERSONAL
 
 internal fun syncAllows(kind: Kind, enabled: Boolean) = enabled || kind !in syncedKinds
 
+/** Remembers the DATA last sent to and applied from each peer so unchanged payloads aren't repeated. */
+internal class SyncMemory {
+    private val sent = mutableMapOf<String, String>()
+    private val received = mutableMapOf<String, String>()
+    private var enabled = false
+
+    fun isSent(peer: String, hash: String) = sent[peer] == hash
+    fun markSent(peer: String, hash: String) { sent[peer] = hash }
+    fun isReceived(peer: String, hash: String) = received[peer] == hash
+    fun markReceived(peer: String, hash: String) { received[peer] = hash }
+    fun resend(peer: String) { sent.remove(peer) }
+    fun reread(peer: String) { received.remove(peer) }
+
+    fun forget(peer: String) {
+        sent.remove(peer)
+        received.remove(peer)
+    }
+
+    /**
+     * True when sync has just turned on. Peers dropped DATA while it was off, so everything is forgotten and the
+     * caller asks each linked peer to send again.
+     */
+    fun switch(on: Boolean): Boolean {
+        val resumed = on && !enabled
+        enabled = on
+        if (resumed) {
+            sent.clear()
+            received.clear()
+        }
+        return resumed
+    }
+}
+
 internal data class Presence(val viewer: String?, val time: Long, val playback: Boolean)
 
 internal fun roomsFor(

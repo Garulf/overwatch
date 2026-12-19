@@ -77,8 +77,7 @@ internal class PairedTvs(private val app: AppContainer) {
     private val presence = mutableMapOf<String, Presence>()
     private val connections = mutableMapOf<String, Any>()
     private val pendingAt = mutableMapOf<String, Long>()
-    private val sent = mutableMapOf<String, String>()
-    private val received = mutableMapOf<String, String>()
+    private val memory = SyncMemory()
     private val remoteLinks = mutableMapOf<String, String>()
     private val lastPulse = mutableMapOf<String, Pair<Long, String?>>()
     private val nextSync = mutableMapOf<String, Long>()
@@ -221,7 +220,7 @@ internal class PairedTvs(private val app: AppContainer) {
     fun resolve(peer: String, preferHere: Boolean) = action {
         check(managing)
         resolutions[peer] = if (preferHere) SyncPreference.LOCAL else SyncPreference.REMOTE
-        received.remove(peer)
+        memory.reread(peer)
         send(peer, Packet(Kind.RETRY, state.value.links.getValue(peer).plan.id))
     }
 
@@ -254,8 +253,7 @@ internal class PairedTvs(private val app: AppContainer) {
         pendingAt.remove(peer)
         remoteLinks.remove(peer)
         lastPulse.remove(peer)
-        sent.remove(peer)
-        received.remove(peer)
+        memory.forget(peer)
         resolutions.remove(peer)
         nextSync.remove(peer)
         proposed.remove(peer)
@@ -315,8 +313,7 @@ internal class PairedTvs(private val app: AppContainer) {
         val previous = state.value.links[peer]
         if (previous != null) {
             remoteLinks.remove(peer)
-            sent.remove(peer)
-            received.remove(peer)
+            memory.forget(peer)
             nextSync.remove(peer)
             save(peer, previous.copy(pairing = trusted.pairingId, plan = plan))
         } else {
@@ -388,6 +385,7 @@ internal class PairedTvs(private val app: AppContainer) {
         val now = SystemClock.elapsedRealtime()
         for (id in connections.keys.toList() - connected) observeConnection(id)
         val peers = lan.state.value.peers.filter { it.id in connected && observeConnection(it.id) }
+        if (memory.switch(syncOn.value)) resumeSync(peers)
         val active = if (state.value.links.isEmpty()) null else currentViewer()
         if ((managing || state.value.links.isNotEmpty()) && now >= directoryAt) {
             val local = directory()
@@ -424,6 +422,14 @@ internal class PairedTvs(private val app: AppContainer) {
             }
         }
         refreshMedia(peers, active, now)
+    }
+
+    private fun resumeSync(peers: List<LanPeer>) {
+        nextSync.clear()
+        for (peer in peers) {
+            val link = state.value.links[peer.id]?.takeIf { it.pairing == peer.pairingId } ?: continue
+            send(peer.id, Packet(Kind.RETRY, link.plan.id))
+        }
     }
 
     private suspend fun refreshHouse(now: Long) {
@@ -498,8 +504,8 @@ internal class PairedTvs(private val app: AppContainer) {
         val local = directory()
         val payload = data.export(peer, plan.links.keys, plan.settings, local.managed)
         val hash = payload.encodeUtf8().sha256().hex()
-        if (sent[peer] == hash && resolutions[peer] == null) return
-        if (send(peer, Packet(Kind.DATA, linkId, payload = payload))) sent[peer] = hash
+        if (memory.isSent(peer, hash) && resolutions[peer] == null) return
+        if (send(peer, Packet(Kind.DATA, linkId, payload = payload))) memory.markSent(peer, hash)
     }
 
     private suspend fun apply(peer: String, packet: Packet) {
@@ -522,7 +528,7 @@ internal class PairedTvs(private val app: AppContainer) {
             save(peer, match.copy(plan = plan.copy(addHere = emptySet())))
         }
         val hash = packet.payload.encodeUtf8().sha256().hex()
-        if (received[peer] == hash && resolutions[peer] == null) return
+        if (memory.isReceived(peer, hash) && resolutions[peer] == null) return
         val local = directory()
         if (plan.links.keys.any { local.person(it) == null }) return
         val preference = resolutions[peer] ?: when {
@@ -535,7 +541,7 @@ internal class PairedTvs(private val app: AppContainer) {
             plan = plan.copy(addHere = emptySet()), initial = false,
             synced = System.currentTimeMillis(), conflicts = conflicts,
         ))
-        received[peer] = hash
+        memory.markReceived(peer, hash)
         resolutions.remove(peer)
         nextSync.remove(peer)
         directoryAt = 0
@@ -658,7 +664,7 @@ internal class PairedTvs(private val app: AppContainer) {
                 when (message.kind) {
                     Kind.DETACH -> edits.withLock { if (state.value.links[id]?.plan?.id == message.link) remove(id) }
                     Kind.RETRY -> {
-                        sent.remove(id)
+                        memory.resend(id)
                         nextSync.remove(id)
                     }
                     Kind.DATA -> scope.launch {
