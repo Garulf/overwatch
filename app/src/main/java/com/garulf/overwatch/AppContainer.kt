@@ -486,6 +486,7 @@ class AppContainer(val context: Context) {
             profileImportAllowed = { managedUsers.linked.value.isEmpty() && !managedUsers.secondary },
             service = BackupService(
                 settingsStore, secretStore, database.appPrefDao(), playDefaults, profileEraser, deviceName, Instant::now, artMatches,
+                remotes = if (managedUsers.secondary) null else remoteControls,
             ),
             folder = BackupFolder(
                 dir = context.getExternalFilesDir("backups") ?: File(context.filesDir, "backups"),

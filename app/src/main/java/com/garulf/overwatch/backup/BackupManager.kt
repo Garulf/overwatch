@@ -8,12 +8,15 @@ import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okio.ByteString.Companion.encodeUtf8
 
 sealed interface ImportResult {
     data class Applied(val undoFile: String) : ImportResult
     data class TooNew(val version: Int) : ImportResult
-    data class Invalid(val reason: String) : ImportResult
+    data class Invalid(val reason: String, val selectionError: Boolean = false) : ImportResult
 }
 
 class BackupManager(
@@ -25,6 +28,8 @@ class BackupManager(
     private val notices: NoticePoster = NoticePoster.None,
     private val profileImportAllowed: () -> Boolean = { true },
 ) {
+    private val imports = Mutex()
+
     val folderPath: String get() = folder.dir.path
 
     fun exportFileName(): String = folder.exportName(deviceName())
@@ -39,7 +44,13 @@ class BackupManager(
 
     private suspend fun encode(backup: BackupFile): String = withContext(codec) { BackupCodec.encode(backup) }
 
-    suspend fun preview(text: String): DecodeResult = withContext(codec) { BackupCodec.decode(text) }
+    suspend fun preview(text: String): DecodeResult = withContext(codec) {
+        val decoded = BackupCodec.decode(text)
+        if (decoded !is DecodeResult.Ok) return@withContext decoded
+        val options = service.options(decoded.backup, profileImportAllowed())
+        val id = (text + options).encodeUtf8().sha256().hex()
+        decoded.copy(options = options, previewId = id)
+    }
 
     suspend fun listBackups(): List<BackupEntry> = withContext(io) { folder.list() }
 
@@ -49,23 +60,34 @@ class BackupManager(
 
     suspend fun importText(text: String): ImportResult = importDecoded(preview(text))
 
-    suspend fun importDecoded(decoded: DecodeResult): ImportResult =
-        applyDecoded(decoded).also { notices.post(it.toEvent()) }
+    suspend fun restore(request: RestoreRequest): ImportResult = importDecoded(request.preview, request.selection)
 
-    private suspend fun applyDecoded(decoded: DecodeResult): ImportResult {
-        if (decoded is DecodeResult.Ok && decoded.backup.schemaVersion >= 5 && !profileImportAllowed()) {
-            return ImportResult.Invalid("Profile imports are unavailable while using separate Android users.")
-        }
-        return when (decoded) {
+    suspend fun importDecoded(
+        decoded: DecodeResult,
+        selection: RestoreSelection = RestoreSelection.Full,
+    ): ImportResult = imports.withLock {
+        when (decoded) {
             is DecodeResult.TooNew -> ImportResult.TooNew(decoded.version)
             is DecodeResult.Invalid -> ImportResult.Invalid(decoded.reason)
-            is DecodeResult.Ok -> {
-                val undo = encode(service.snapshot(includeSecrets = decoded.backup.secrets != null))
-                val undoName = withContext(io) { folder.beforeImportName().also { folder.write(it, undo) } }
-                withContext(NonCancellable) { service.apply(decoded.backup) }
-                ImportResult.Applied(undoName)
-            }
+            is DecodeResult.Ok -> applyDecoded(decoded, selection)
+        }.also { notices.post(it.toEvent()) }
+    }
+
+    private suspend fun applyDecoded(decoded: DecodeResult.Ok, selection: RestoreSelection): ImportResult {
+        val backup = decoded.backup
+        val allowed = profileImportAllowed()
+        val options = service.options(backup, allowed)
+        options.refusal(selection)?.let { return ImportResult.Invalid(it, selectionError = true) }
+        if (decoded.previewId != null && decoded.options != options) {
+            return ImportResult.Invalid(REVIEW_BACKUP, selectionError = true)
         }
+        val undo = service.snapshot(includeSecrets = selection == RestoreSelection.Full && backup.secrets != null)
+            .copy(undoCategories = (selection as? RestoreSelection.Only)?.categories)
+        val text = encode(undo)
+        val undoName = withContext(io) { folder.beforeImportName().also { folder.write(it, text) } }
+        if (allowed != profileImportAllowed()) return ImportResult.Invalid(REVIEW_BACKUP, selectionError = true)
+        withContext(NonCancellable) { service.apply(backup, selection, allowed) }
+        return ImportResult.Applied(undoName)
     }
 }
 
