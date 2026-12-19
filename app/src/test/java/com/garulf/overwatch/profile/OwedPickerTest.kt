@@ -3,6 +3,7 @@ package com.garulf.overwatch.profile
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.lifecycle.viewModelScope
 import com.garulf.overwatch.profile.ui.PickerState
 import com.garulf.overwatch.profile.ui.PickerViewModel
 import java.io.File
@@ -10,11 +11,13 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -39,6 +42,7 @@ class OwedPickerTest {
     private val now = 100_000_000L
     private val boot = 1
     private val wakes = AtomicInteger()
+    private val pickerJobs = mutableListOf<Job>()
 
     private val store: DataStore<Preferences> by lazy {
         PreferenceDataStoreFactory.create(scope = scope, produceFile = { File(folder.root, "session.preferences_pb") })
@@ -51,8 +55,14 @@ class OwedPickerTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
-        scope.cancel()
+        try {
+            runBlocking {
+                pickerJobs.forEach { it.cancelAndJoin() }
+                scope.coroutineContext.job.cancelAndJoin()
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     private fun newSession() = ProfileSession(store, profiles, scope)
@@ -68,7 +78,7 @@ class OwedPickerTest {
         pickCompleted = session::pickCompleted,
         clock = { now },
         readyTimeoutMs = 50,
-    )
+    ).also { pickerJobs += it.viewModelScope.coroutineContext.job }
 
     private fun awaitState(vm: PickerViewModel, expected: PickerState) = runBlocking {
         withTimeout(5_000) { while (vm.state.value != expected) delay(10) }
