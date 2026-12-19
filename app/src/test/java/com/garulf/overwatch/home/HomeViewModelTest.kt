@@ -47,6 +47,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -59,7 +60,9 @@ class HomeViewModelTest {
     private val youtube = LaunchableApp(YOUTUBE_TV_PACKAGE, "YouTube.Main", "YouTube", isLeanback = true)
 
     private val apps = MutableStateFlow<List<LaunchableApp>?>(listOf(plex, termux))
-    private val stats = MutableStateFlow<List<LaunchStat>>(emptyList())
+    private val stats = MutableStateFlow(
+        listOf(LaunchStat("owner", plex.itemKey, 2, 1), LaunchStat("owner", termux.itemKey, 1, 1))
+    )
     private val prefs = MutableStateFlow<List<AppPref>>(emptyList())
     private val weather = MutableStateFlow(WeatherState(null, null, TemperatureUnit.CELSIUS))
     private val lowEffects = MutableStateFlow(false)
@@ -381,6 +384,7 @@ class HomeViewModelTest {
     @Test
     fun lateHandoffKeepsTheFocusedAppEvenAtTheShelfLimit() = runTest {
         apps.value = List(22) { termux.copy(packageName = "pkg.$it", label = "App $it") } + plex
+        stats.value = apps.value.orEmpty().mapIndexed { index, app -> LaunchStat("owner", app.itemKey, index + 1L, 1) }
         val vm = subscribed(viewModel())
         val state = vm.state.value
         val before = checkNotNull(state.shelf)
@@ -533,7 +537,7 @@ class HomeViewModelTest {
         val saved = HistoryEntry(upload.copy(publishedAt = 0), 12_000, 60_000, 800)
         history.value = HistoryState(enabled = true, entries = listOf(saved))
         runCurrent()
-        assertEquals(listOf("vv0000000001", "Termux"), labelsOf(vm))
+        assertEquals(listOf("vv0000000001"), labelsOf(vm))
         assertEquals(listOf(youtube, termux), vm.state.value.visibleApps.map { it.app })
         assertEquals(listOf(youtube, termux), vm.appsRow.value)
         val card = vm.state.value.shelf!!.first() as VideoShelfEntry
@@ -546,7 +550,7 @@ class HomeViewModelTest {
         history.value = HistoryState(enabled = true, generation = 1)
         vm.open(card)
         runCurrent()
-        assertEquals(listOf("YouTube", "Termux"), labelsOf(vm))
+        assertEquals(listOf("YouTube"), labelsOf(vm))
         assertEquals(1, resumed.size)
         assertEquals(emptyList<String>(), played)
     }
@@ -559,7 +563,6 @@ class HomeViewModelTest {
         history.value = HistoryState(true, listOf(saved))
         runCurrent()
         val card = vm.state.value.shelf!!.filterIsInstance<VideoShelfEntry>().single()
-        assertEquals(null, card.tag)
         vm.open(card)
         runCurrent()
         history.value = HistoryState(true, listOf(saved.copy(positionMs = 59_000)))
@@ -570,12 +573,12 @@ class HomeViewModelTest {
         runCurrent()
         assertEquals(listOf(upload.videoId to 12_000L), resumed)
         assertEquals(listOf(upload.videoId, upload.videoId), played)
-        assertEquals("NEW", vm.state.value.shelf!!.filterIsInstance<VideoShelfEntry>().single().tag)
+        assertTrue(vm.state.value.shelf!!.none { it is VideoShelfEntry })
     }
 
     @Test
     fun launchedSubscriptionPreviewPlaysFromRecentUntilRemovedByTheApp() = runTest {
-        stats.value = listOf(LaunchStat("owner", upload.itemKey, 700, 1))
+        stats.value += LaunchStat("owner", upload.itemKey, 700, 1)
         val vm = subscribed(viewModel())
         vm.showRecommendations()
         runCurrent()
@@ -600,48 +603,52 @@ class HomeViewModelTest {
 
     @Test
     fun launchedPreviewRespectsAppRecencyPinsVisibilityAndListingsAccess() = runTest {
+        stats.value = emptyList()
         apps.value = listOf(youtube, termux)
         previews.value = YouTubeRecommendations(listOf(upload.copy(publishedAt = 0)))
         val vm = subscribed(viewModel())
         vm.showRecommendations()
         runCurrent()
-        assertEquals(listOf("Termux", "YouTube"), labelsOf(vm))
+        assertEquals(emptyList<String>(), labelsOf(vm))
         stats.value = listOf(LaunchStat("owner", upload.itemKey, 700, 1))
         runCurrent()
-        assertEquals(listOf("vv0000000001", "Termux"), labelsOf(vm))
+        assertEquals(listOf("vv0000000001"), labelsOf(vm))
         val preview = vm.state.value.shelf!!.first()
         stats.value = stats.value + LaunchStat("owner", youtube.itemKey, 800, 1)
         runCurrent()
-        assertEquals(listOf("YouTube", "vv0000000001", "Termux"), labelsOf(vm))
+        assertEquals(listOf("YouTube", "vv0000000001"), labelsOf(vm))
 
         stats.value = stats.value.take(1)
         prefs.value = listOf(AppPref("owner", youtube.packageName, pinned = true, hidden = false, pinOrder = 0))
         runCurrent()
-        assertEquals(listOf("YouTube", "vv0000000001", "Termux"), labelsOf(vm))
+        assertEquals(listOf("YouTube", "vv0000000001"), labelsOf(vm))
         prefs.value = listOf(AppPref("owner", youtube.packageName, pinned = false, hidden = true, pinOrder = 0))
         runCurrent()
-        assertEquals(listOf("Termux"), labelsOf(vm))
+        assertEquals(emptyList<String>(), labelsOf(vm))
         assertEquals(listOf(termux), vm.state.value.visibleApps.map { it.app })
 
         prefs.value = emptyList()
         vm.hideRecommendations()
         vm.open(preview)
         runCurrent()
-        assertEquals(listOf("Termux", "YouTube"), labelsOf(vm))
+        assertEquals(emptyList<String>(), labelsOf(vm))
         assertEquals(emptyList<String>(), played)
     }
 
     @Test
-    fun shelfIncludesVideos() = runTest {
+    fun shelfIncludesUploadsOnlyAfterActivity() = runTest {
         videoList.value = listOf(upload)
         val vm = subscribed(viewModel())
+        assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+        stats.value += LaunchStat("owner", upload.itemKey, 950, 1)
+        runCurrent()
         assertEquals(listOf("vv0000000001", "Plex", "Termux"), labelsOf(vm))
     }
 
     @Test
     fun openVideoPlaysIt() = runTest {
         val vm = subscribed(viewModel())
-        vm.open(VideoShelfEntry(upload, lastUsedAt = 1, tag = null))
+        vm.open(VideoShelfEntry(upload, lastUsedAt = 1))
         runCurrent()
         assertEquals(listOf("v0000000001"), played)
         assertEquals(emptyList<Page>(), openedPages)
@@ -653,7 +660,7 @@ class HomeViewModelTest {
         videoLaunch = VideoLaunch.NotInstalled
         val vm = subscribed(viewModel())
         var started = 0
-        vm.open(VideoShelfEntry(upload, lastUsedAt = 1, tag = null)) { started++ }
+        vm.open(VideoShelfEntry(upload, lastUsedAt = 1)) { started++ }
         runCurrent()
         assertEquals("YouTube isn't installed on this TV.", vm.state.value.message)
         assertEquals(0, started)
@@ -662,7 +669,7 @@ class HomeViewModelTest {
     @Test
     fun videoStartRunsOnStarted() = runTest {
         val vm = subscribed(viewModel())
-        val entry = VideoShelfEntry(upload, lastUsedAt = 1, tag = null)
+        val entry = VideoShelfEntry(upload, lastUsedAt = 1)
         var started = 0
 
         videoLaunch = VideoLaunch.NotInstalled
@@ -696,12 +703,13 @@ class HomeViewModelTest {
     @Test
     fun videoStatLineUsesUploadAge() {
         val now = Instant.ofEpochMilli(900L).plus(Duration.ofHours(3))
-        val entry = VideoShelfEntry(upload, lastUsedAt = now.toEpochMilli(), tag = null)
+        val entry = VideoShelfEntry(upload, lastUsedAt = now.toEpochMilli())
         assertEquals("TEST CHANNEL ONE · 3 HRS AGO", viewModel().statLine(entry, now))
     }
 
     @Test
     fun firstShelfAlreadyHasVideosArrivingShortlyAfterStart() = runTest {
+        stats.value += LaunchStat("owner", upload.itemKey, 950, 1)
         videosFlow = kotlinx.coroutines.flow.flow { delay(100); emit(listOf(upload)) }
         val seen = shelvesSeen(viewModel())
         runCurrent()
@@ -739,6 +747,7 @@ class HomeViewModelTest {
 
     @Test
     fun videosArrivingAfterTheWaitStillJoinTheShelf() = runTest {
+        stats.value += LaunchStat("owner", upload.itemKey, 950, 1)
         videosFlow = kotlinx.coroutines.flow.flow { delay(5_000); emit(listOf(upload)) }
         val vm = subscribed(viewModel())
         advanceTimeBy(1_000)
@@ -768,7 +777,7 @@ class HomeViewModelTest {
         videoThrows = true
         val vm = subscribed(viewModel())
         var started = 0
-        vm.open(VideoShelfEntry(upload, lastUsedAt = 1, tag = null)) { started++ }
+        vm.open(VideoShelfEntry(upload, lastUsedAt = 1)) { started++ }
         runCurrent()
         assertEquals("Couldn't open this video.", vm.state.value.message)
         assertEquals(0, started)

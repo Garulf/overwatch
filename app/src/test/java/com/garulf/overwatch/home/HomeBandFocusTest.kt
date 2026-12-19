@@ -262,7 +262,7 @@ class HomeBandFocusTest {
         render()
         listOf("plex:m1", "plex:e1", videoKey, "plex:old", "game:${backToIt.key}").forEach(::clickCard)
 
-        assertEquals(listOf(Page.Details("m1"), Page.Show("show-1"), Page.Details("old"), Page.Game(backToIt.key)), openedPages)
+        assertEquals(listOf(Page.Details("m1"), Page.Details("e1"), Page.Details("old"), Page.Game(backToIt.key)), openedPages)
         assertEquals(listOf(video.videoId), played)
     }
 
