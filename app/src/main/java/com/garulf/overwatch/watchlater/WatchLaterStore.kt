@@ -59,16 +59,25 @@ internal class WatchLaterStore(private val data: DataStore<Preferences>) {
     private fun list(profile: ProfileId) = stringPreferencesKey("watchLater:${profile.value}")
 
     private fun Preferences.read(profile: ProfileId): Map<String, SavedTitle> {
-        val raw = this[list(profile)] ?: return emptyMap()
+        val raw = asMap()[list(profile)] ?: return emptyMap()
         return try {
-            Json.decodeFromString<Map<String, SavedTitle>>(raw).filterKeys(::validWatchKey)
-        } catch (_: IllegalArgumentException) {
-            emptyMap()
+            require(raw is String)
+            val titles = Json.decodeFromString<Map<String, SavedTitle>>(raw)
+            require(titles.keys.all(::validWatchKey))
+            titles
+        } catch (e: IllegalArgumentException) {
+            throw IOException("Invalid Watch Later data", e)
         }
     }
 
     fun observe(profile: ProfileId): Flow<Map<String, SavedTitle>> =
-        data.data.map { it.read(profile) }.distinctUntilChanged().catch {
+        data.data.map { prefs ->
+            try {
+                prefs.read(profile)
+            } catch (_: IOException) {
+                emptyMap()
+            }
+        }.distinctUntilChanged().catch {
             if (it !is IOException) throw it
             emit(emptyMap())
         }

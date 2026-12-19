@@ -2,6 +2,7 @@ package com.garulf.overwatch.sync.data
 
 import android.view.KeyEvent
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.garulf.overwatch.backup.FakeAppPrefStore
 import com.garulf.overwatch.backup.FakePlayDefaultStore
 import com.garulf.overwatch.backup.dataStore
@@ -56,6 +57,7 @@ import com.garulf.overwatch.youtube.oauth.GoogleAuthApi
 import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
 import com.garulf.overwatch.youtube.oauth.TokenRefresh
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -89,7 +91,8 @@ class SyncDataTest {
         val secrets = secretStore(dataStore(folder.root, "$name-secrets"))
         val apps = FakeAppPrefStore()
         val defaults = FakePlayDefaultStore()
-        val watchLater = WatchLaterStore(dataStore(folder.root, "$name-library"))
+        val library = dataStore(folder.root, "$name-library")
+        val watchLater = WatchLaterStore(library)
         val updates = UpdateStore(dataStore(folder.root, "$name-updates"))
         var remotes = RemoteBindings()
         var journal: String? = null
@@ -162,6 +165,25 @@ class SyncDataTest {
         a.watchLater.set(baby, movie, "Added back", 4)
         receiveAtB(fromA())
         assertEquals("Added back", b.watchLater.observe(other).first().getValue(movie).title)
+    }
+
+    @Test
+    fun unreadableWatchLaterAfterSyncCannotSendRemovals() = test { a, b ->
+        val key = "youtube/1234567890a"
+        val saved = mapOf(key to SavedTitle("Video", 1))
+        a.watchLater.set(OWNER_SEED.id, key, "Video", 1)
+        pair(a, b)
+        assertEquals(saved, b.watchLater.observe(OWNER_SEED.id).first())
+        val pref = stringPreferencesKey("watchLater:$owner")
+        val original = requireNotNull(a.library.data.first()[pref])
+        val journal = a.journal
+
+        a.library.edit { it[pref] = original.dropLast(1) }
+        assertTrue(runCatching { a.send(b) }.exceptionOrNull() is IOException)
+        assertEquals(journal, a.journal)
+        a.library.edit { it[pref] = original }
+        assertTrue(b.receive(a, a.send(b)).isEmpty())
+        assertEquals(saved, b.watchLater.observe(OWNER_SEED.id).first())
     }
 
     @Test

@@ -1,13 +1,17 @@
 package com.garulf.overwatch.watchlater
 
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.garulf.overwatch.backup.dataStore
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexViewer
 import com.garulf.overwatch.plex.plexItem
 import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.ProfileId
+import java.io.IOException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -48,6 +52,24 @@ class WatchLaterStoreTest {
         reloaded.forget(kid)
         assertTrue(store.observe(kid).first().isEmpty())
         assertEquals(mapOf(video to SavedTitle("YouTube video", 3)), store.observe(OWNER_PROFILE).first())
+    }
+
+    @Test
+    fun onlyTheUiTreatsUnreadableListsAsEmpty() = runBlocking {
+        val prefs = dataStore(folder.root, "library")
+        val store = WatchLaterStore(prefs)
+        val key = stringPreferencesKey("watchLater:${kid.value}")
+        val saved = SavedTitle("Saved", 1)
+        val invalidKey = Json.encodeToString(mapOf(movie to saved, "youtube/invalid" to saved))
+        val invalidTitle = """{"$video":{"title":"","savedAt":1}}"""
+        for (raw in listOf("{", invalidKey, invalidTitle)) {
+            prefs.edit { it[key] = raw }
+            assertTrue(store.observe(kid).first().isEmpty())
+            assertTrue(runCatching { store.snapshot(listOf(kid)) }.exceptionOrNull() is IOException)
+            assertTrue(runCatching { store.set(kid, video, "Video", 2) }.exceptionOrNull() is IOException)
+            assertTrue(runCatching { store.applySync(kid, emptyMap(), mapOf(video to saved)) }.exceptionOrNull() is IOException)
+            assertEquals(raw, prefs.data.first()[key])
+        }
     }
 
     @Test
