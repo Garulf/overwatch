@@ -236,7 +236,7 @@ class PlexRepository(
         return cacheIdFor(profile)
     }
 
-    private fun cacheId(profile: ProfileId): Flow<String?> =
+    internal fun cacheId(profile: ProfileId): Flow<String?> =
         combine(cacheAccount, flagged) { current, flags -> current?.readableCacheId(profile, flags) }.distinctUntilChanged()
 
     override fun continueWatching(profile: ProfileId): Flow<List<PlexItem>> =

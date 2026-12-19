@@ -103,7 +103,8 @@ internal fun SteamIntegration(actions: SteamActions) {
     val status by actions.status.collectAsState(SteamStatus.Loading)
     val keySet by actions.keySet.collectAsState(false)
     val steamId by actions.steamId.collectAsState(null)
-    var expanded by remember { mutableStateOf(false) }
+    val initiallyExpanded = expandSetting("Steam")
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
     var entry by remember { mutableStateOf<Entry?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmingRemove by remember { mutableStateOf(false) }
