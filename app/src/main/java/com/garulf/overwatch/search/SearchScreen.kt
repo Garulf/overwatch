@@ -18,16 +18,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -131,14 +130,18 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
     val fieldFocus = remember { FocusRequester() }
     val resultsFocus = remember { FocusRequester() }
     val pillFocus = remember { FocusRequester() }
-    var chosenTab by rememberSaveable { mutableStateOf(SearchTab.ALL) }
+    val tileFocus = remember { FocusRequester() }
+    var restore by remember(viewModel) { mutableStateOf(viewModel.returnTo) }
+    var chosenTab by remember(viewModel) { mutableStateOf(restore?.tab ?: SearchTab.ALL) }
     val tabs = remember(results) { visibleTabs(results) }
     val tab = shownTab(chosenTab, tabs)
 
-    DisposableEffect(viewModel) { onDispose { viewModel.setQuery("") } }
-    LaunchedEffect(Unit) {
-        withFrameNanos {}
-        fieldFocus.requestFocusIfAttached()
+    LaunchedEffect(viewModel) {
+        if (restore == null || results.isEmpty()) {
+            restore = null
+            withFrameNanos {}
+            fieldFocus.requestFocusIfAttached()
+        }
     }
 
     Box(Modifier.fillMaxSize().libraryBackground().padding(bottom = FOOTER_HEIGHT)) {
@@ -179,7 +182,24 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                 order = { it.ordinal },
                 modifier = Modifier.fillMaxSize(),
             ) { page, active ->
+                val position = restore?.takeIf { active && it.tab == page.tab }
+                val grid = rememberLazyGridState(position?.firstVisibleIndex ?: 0, position?.scrollOffset ?: 0)
+                if (active && restore != null) {
+                    LaunchedEffect(page) {
+                        val index = page.results.indexOfFirst { it.key == position?.key }
+                        withFrameNanos {}
+                        if (index < 0) {
+                            fieldFocus.requestFocusIfAttached()
+                        } else if (!tileFocus.requestFocusIfAttached()) {
+                            grid.scrollToItem(index)
+                            withFrameNanos {}
+                            if (!tileFocus.requestFocusIfAttached()) resultsFocus.requestFocusIfAttached()
+                        }
+                        restore = null
+                    }
+                }
                 LazyVerticalGrid(
+                    state = grid,
                     columns = GridCells.Fixed(SEARCH_COLUMNS),
                     contentPadding = PaddingValues(start = SEARCH_EDGE, end = SEARCH_EDGE, top = 18.dp, bottom = 32.dp),
                     horizontalArrangement = Arrangement.spacedBy(GRID_GAP),
@@ -195,8 +215,15 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                             result = result,
                             hostId = hostId.orEmpty(),
                             imageLoader = imageLoader,
-                            modifier = if (index < SEARCH_COLUMNS) Modifier.focusProperties { up = pillFocus } else Modifier,
+                            modifier = Modifier
+                                .then(if (position?.key == result.key) Modifier.focusRequester(tileFocus) else Modifier)
+                                .then(if (index < SEARCH_COLUMNS) Modifier.focusProperties { up = pillFocus } else Modifier),
                             onClick = {
+                                if (result is SearchResult.Media || result is SearchResult.Game) {
+                                    viewModel.returnTo = SearchPosition(
+                                        page.tab, result.key, grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset,
+                                    )
+                                }
                                 when (result) {
                                     is SearchResult.App -> viewModel.launch(result.app)
                                     is SearchResult.Media -> viewModel.open(result)

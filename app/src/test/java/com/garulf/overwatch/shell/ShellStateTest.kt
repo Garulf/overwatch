@@ -73,6 +73,32 @@ class ShellStateTest {
     }
 
     @Test
+    fun backFromSearchResultsReturnsToSearchThenTheOriginalPage() {
+        val initial = ShellState(Section.MOVIES, pages = listOf(Page.Show("1")))
+        val search = reduce(initial, ShellEvent.OpenSearch)
+        listOf(Page.Details("movie"), Page.Details("episode"), Page.Game("steam:440"), Page.Show("2")).forEach { page ->
+            val details = reduce(search, ShellEvent.OpenPage(page))
+            val related = reduce(details, ShellEvent.OpenPage(Page.Details("related")))
+            val menu = reduce(related, ShellEvent.OpenMenu)
+            assertEquals(related, reduce(menu, ShellEvent.Back))
+            assertEquals(details, reduce(related, ShellEvent.Back))
+            assertEquals(search, reduce(details, ShellEvent.Back))
+            assertEquals(initial, reduce(search, ShellEvent.Back))
+        }
+    }
+
+    @Test
+    fun leavingTheStackForgetsTheSearch() {
+        val details = reduce(ShellState(overlay = Overlay.Search), ShellEvent.OpenPage(Page.Game("steam:440")))
+        assertEquals(ShellState(), reduce(details, ShellEvent.HomeIntent))
+        assertEquals(ShellState(), reduce(details, ShellEvent.ProfileSwitched))
+        assertEquals(ShellState(Section.APPS), reduce(details, ShellEvent.Choose(MenuItem.APPS)))
+
+        val full = (1..PAGE_STACK_CAP).fold(details) { state, i -> reduce(state, ShellEvent.OpenPage(Page.Details("$i"))) }
+        assertEquals(null, full.searchRoot)
+    }
+
+    @Test
     fun chooseClearsPages() {
         val state = ShellState(Section.MOVIES, Overlay.Menu, listOf(Page.Details("9")))
         assertEquals(ShellState(Section.APPS), reduce(state, ShellEvent.Choose(MenuItem.APPS)))

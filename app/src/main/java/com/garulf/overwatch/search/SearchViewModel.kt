@@ -49,6 +49,13 @@ val SearchResult.key: String
         is SearchResult.Video -> video.itemKey
     }
 
+internal data class SearchPosition(
+    val tab: SearchTab,
+    val key: String,
+    val firstVisibleIndex: Int,
+    val scrollOffset: Int,
+)
+
 class SearchViewModel(
     apps: Flow<List<LaunchableApp>?>,
     movies: Flow<List<PlexItem>?>,
@@ -65,6 +72,7 @@ class SearchViewModel(
     private val queryText = MutableStateFlow("")
 
     val query: StateFlow<String> = queryText
+    internal var returnTo: SearchPosition? = null
 
     private val plex = combine(movies, shows) { movieList, showList -> movieList.orEmpty() + showList.orEmpty() }
 
@@ -77,7 +85,7 @@ class SearchViewModel(
     ) { appList, plexList, gameList, videoList, text ->
         rank(text, appList.orEmpty(), plexList, gameList.orEmpty(), videoList.orEmpty())
     }.flowOn(rankDispatcher)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     val message: StateFlow<String?> = transientMessage.text
 
@@ -86,6 +94,7 @@ class SearchViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), null)
 
     fun setQuery(text: String) {
+        returnTo = null
         queryText.value = text
     }
 

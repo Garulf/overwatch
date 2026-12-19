@@ -22,9 +22,11 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel as storedViewModel
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.play.plexItem
 import com.garulf.overwatch.shelf.LaunchResult
@@ -40,6 +42,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -58,37 +61,48 @@ class SearchScreenTest {
     private val video = YouTubeVideo("v0000000001", ChannelId("UC0000000000000000000001"), "Channel", "Plex tips", 1L)
 
     private lateinit var viewModel: SearchViewModel
+    private val shell = ShellViewModel(flowOf(false))
 
     @After
     fun tearDown() {
-        compose.runOnUiThread { viewModel.viewModelScope.cancel() }
+        compose.runOnUiThread {
+            viewModel.viewModelScope.cancel()
+            shell.viewModelScope.cancel()
+        }
     }
 
-    private fun render(query: String, apps: List<LaunchableApp> = listOf(plexApp), inShell: Boolean = false) {
+    private fun render(
+        query: String,
+        apps: List<LaunchableApp> = listOf(plexApp),
+        inShell: Boolean = false,
+        movies: List<PlexItem> = listOf(movie),
+    ) {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
-        viewModel = SearchViewModel(
-            apps = MutableStateFlow(apps),
-            movies = MutableStateFlow(listOf(movie)),
-            shows = MutableStateFlow(emptyList()),
-            games = MutableStateFlow(emptyList()),
-            launchApp = { LaunchResult.Started },
-            openPage = {},
-            rankDispatcher = Dispatchers.Unconfined,
-            videos = MutableStateFlow(listOf(video)),
-        )
+        val factory = SearchViewModel.Factory {
+            SearchViewModel(
+                apps = MutableStateFlow(apps),
+                movies = MutableStateFlow(movies),
+                shows = MutableStateFlow(emptyList()),
+                games = MutableStateFlow(emptyList()),
+                launchApp = { LaunchResult.Started },
+                openPage = { shell.dispatch(ShellEvent.OpenPage(it)) },
+                rankDispatcher = Dispatchers.Unconfined,
+                videos = MutableStateFlow(listOf(video)),
+            ).also { viewModel = it }
+        }
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
-        val shell = ShellViewModel(flowOf(false)).apply { dispatch(ShellEvent.OpenSearch) }
+        shell.dispatch(ShellEvent.OpenSearch)
         compose.setContent {
             OverwatchTheme {
                 if (inShell) {
                     ShellScreen(
                         viewModel = shell, home = {}, apps = {}, settings = {}, quickAccess = {}, power = {},
-                        search = { SearchScreen(viewModel, loader) },
+                        search = { SearchScreen(storedViewModel(factory = factory), loader) },
                     )
                 } else {
-                    SearchScreen(viewModel, loader)
+                    SearchScreen(storedViewModel(factory = factory), loader)
                 }
             }
         }
@@ -191,6 +205,49 @@ class SearchScreenTest {
         press(Key.DirectionUp)
         compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).assertIsFocused()
         compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).assertIsSelected()
+    }
+
+    private fun dispatch(event: ShellEvent) {
+        compose.runOnIdle { shell.dispatch(event) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun backRestoresTheQueryTabScrollAndFocusedResultUntilSearchCloses() {
+        val movies = (1..RESULT_COUNT).map { movie.copy(ratingKey = "$it", title = "Plex Movie $it") }
+        render("plex", inShell = true, movies = movies)
+        val tab = compose.onNodeWithTag(searchTabTag(SearchTab.MOVIES_TV))
+        tab.requestFocus()
+        compose.waitForIdle()
+        compose.onNodeWithTag(searchResultTag(SearchResult.Media(movies.first()))).requestFocus()
+        repeat(5) { press(Key.DirectionDown) }
+        press(Key.DirectionRight)
+        val focused = requireNotNull(focusedTag())
+        val top = compose.onNodeWithTag(focused).getBoundsInRoot().top
+
+        press(Key.DirectionCenter)
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        dispatch(ShellEvent.Back)
+        compose.onNode(hasSetTextAction()).assertTextContains("plex")
+        tab.assertIsSelected()
+        compose.onNodeWithTag(focused).assertIsFocused()
+        assertEquals(top, compose.onNodeWithTag(focused).getBoundsInRoot().top)
+
+        dispatch(ShellEvent.Back)
+        dispatch(ShellEvent.OpenSearch)
+        compose.onNode(hasSetTextAction()).assertIsFocused()
+        compose.onNodeWithText("Search your library").assertExists()
+    }
+
+    @Test
+    fun profileSwitchWhileOnDetailsDropsTheSearchSession() {
+        render("plex", inShell = true)
+        compose.onNodeWithTag(searchResultTag(SearchResult.Media(movie))).requestFocus()
+        press(Key.DirectionCenter)
+        dispatch(ShellEvent.ProfileSwitched)
+        dispatch(ShellEvent.OpenSearch)
+        compose.onNode(hasSetTextAction()).assertIsFocused()
+        compose.onNodeWithText("Search your library").assertExists()
     }
 
     @Test
