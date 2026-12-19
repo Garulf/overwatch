@@ -112,7 +112,7 @@ class SelectiveRestoreTest {
         assertNull(undo.backup.secrets)
         assertEquals(RestoreSelection.Only(setOf(RestoreCategory.APPEARANCE, RestoreCategory.NOTIFICATIONS)), undo.options.initial)
         store.setAppsOrder(AppOrder.MOST_USED)
-        manager.restore(RestoreRequest(undo, undo.options.initial))
+        assertTrue(manager.importFile(result.undoFile) is ImportResult.Applied)
         assertEquals(before.copy(launcher = before.launcher.copy(appsOrder = AppOrder.MOST_USED)), service.snapshot(true))
         assertTrue(eraser.erased.isEmpty())
     }
@@ -121,7 +121,9 @@ class SelectiveRestoreTest {
     fun homeTouchesMatchingIdsOnlyAndDoesNotReplaceProfiles() = runBlocking {
         seed()
         val before = store.settings.first()
-        restore(RestoreCategory.HOME)
+        val art = listOf(SteamArtPin("Example", 42))
+        restore(RestoreCategory.HOME, file = backup.copy(steamArtPins = art))
+        assertEquals(art, pins.values)
         assertEquals(before.copy(appsOrder = AppOrder.MOST_USED), store.settings.first())
         assertEquals(listOf("kid.app", "new.app"), prefs.prefs.map { it.packageName })
         assertEquals(listOf("movie", "new"), defaults.defaults.map { it.itemKey })
@@ -179,8 +181,7 @@ class SelectiveRestoreTest {
         assertEquals(before.secrets, after.secrets)
         assertEquals(before.launcher.lockedAreas, after.launcher.lockedAreas)
         assertTrue(eraser.erased.isEmpty())
-        val undo = manager.previewFile(result.undoFile) as DecodeResult.Ok
-        assertTrue(manager.restore(RestoreRequest(undo, undo.options.initial)) is ImportResult.Applied)
+        assertTrue(manager.importFile(result.undoFile) is ImportResult.Applied)
         assertEquals(before, service.snapshot(true))
     }
 

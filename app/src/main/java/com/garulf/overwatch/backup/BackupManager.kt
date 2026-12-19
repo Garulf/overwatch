@@ -56,20 +56,22 @@ class BackupManager(
 
     suspend fun previewFile(name: String): DecodeResult = preview(withContext(io) { folder.read(name) })
 
-    suspend fun importFile(name: String): ImportResult = importText(withContext(io) { folder.read(name) })
+    suspend fun importFile(name: String, selection: RestoreSelection? = null): ImportResult =
+        importDecoded(previewFile(name), selection)
 
-    suspend fun importText(text: String): ImportResult = importDecoded(preview(text))
+    suspend fun importText(text: String, selection: RestoreSelection? = null): ImportResult =
+        importDecoded(preview(text), selection)
 
     suspend fun restore(request: RestoreRequest): ImportResult = importDecoded(request.preview, request.selection)
 
     suspend fun importDecoded(
         decoded: DecodeResult,
-        selection: RestoreSelection = RestoreSelection.Full,
+        selection: RestoreSelection? = null,
     ): ImportResult = imports.withLock {
         when (decoded) {
             is DecodeResult.TooNew -> ImportResult.TooNew(decoded.version)
             is DecodeResult.Invalid -> ImportResult.Invalid(decoded.reason)
-            is DecodeResult.Ok -> applyDecoded(decoded, selection)
+            is DecodeResult.Ok -> applyDecoded(decoded, selection ?: decoded.options.initial)
         }.also { notices.post(it.toEvent()) }
     }
 
