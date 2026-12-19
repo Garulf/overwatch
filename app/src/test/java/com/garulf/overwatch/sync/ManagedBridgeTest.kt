@@ -1,6 +1,7 @@
 package com.garulf.overwatch.sync
 
 import com.garulf.overwatch.profile.ProfileId
+import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -33,6 +34,48 @@ class ManagedBridgeTest {
         assertTrue(bridge.poll("b", true).incoming.isEmpty())
         bridge.poll("b", false)
         assertNull(bridge.current())
+    }
+
+    @Test fun parkedOfferReachesThePersonWhenTheyArriveWithoutPresence() {
+        val bridge = ManagedBridge { 0L }
+        bridge.park("a", media)
+        bridge.poll("a", true)
+        bridge.publish("a", emptyMap(), names, names, routes)
+        assertEquals(listOf(media), bridge.poll("a", true).incoming)
+        assertTrue(bridge.poll("a", true).incoming.isEmpty())
+    }
+
+    @Test fun parkedOfferWaitsForItsPersonAndDropsWithAStaleRouteOrPeer() {
+        val bridge = ManagedBridge { 0L }
+        val newer = Routed("peer", Kind.MEDIA, "newer", "pair/plan")
+        bridge.park("a", media)
+        bridge.park("a", newer)
+        bridge.poll("b", true)
+        bridge.publish("b", emptyMap(), names, names, routes)
+        assertTrue(bridge.poll("b", true).incoming.isEmpty())
+        bridge.poll("a", true)
+        bridge.publish("a", emptyMap(), names, names, routes)
+        assertEquals(listOf(newer), bridge.poll("a", true).incoming)
+
+        bridge.park("a", media)
+        bridge.publish("a", emptyMap(), names, names, mapOf("peer" to "pair/replanned"))
+        bridge.publish("a", emptyMap(), names, names, routes)
+        assertTrue(bridge.poll("a", true).incoming.isEmpty())
+
+        bridge.park("a", media)
+        bridge.drop("peer")
+        bridge.publish("a", emptyMap(), names, names, routes)
+        assertTrue(bridge.poll("a", true).incoming.isEmpty())
+    }
+
+    @Test fun pollWithoutPersonalDecodesFromTheOldShape() =
+        assertNull(Json.decodeFromString<ManagedPoll>("{\"ready\":true,\"outgoing\":[]}").personal)
+
+    @Test fun viewWithoutHeldOrHouseDecodesFromTheOldShape() {
+        val view = Json.decodeFromString<ManagedView>("{\"enabled\":true}")
+        assertNull(view.held)
+        assertNull(view.house)
+        assertFalse(view.mainSettings)
     }
 
     @Test fun aReplanKeepsBookmarksAndOnlyANewPairingForgetsThem() {

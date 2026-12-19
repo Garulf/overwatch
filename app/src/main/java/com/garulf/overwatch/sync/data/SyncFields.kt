@@ -78,6 +78,9 @@ internal val PER_TV_UPDATE_PREFS: Set<String> = setOf("channel")
 
 private val packageId = Regex("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)*")
 
+private val personalKeys = setOf(STEAM_ID, CHANNELS, ORDER, PLEX_USER, YOUTUBE)
+internal fun isPersonalKey(key: String): Boolean = key in personalKeys || key.startsWith(APP) || key.startsWith(DEFAULT)
+
 @Serializable
 internal class PlexGrant(val machine: String, val account: String)
 

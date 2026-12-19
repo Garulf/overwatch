@@ -11,6 +11,7 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.remote.ManagedRemote
 import com.garulf.overwatch.remote.PersonalEdit
 import com.garulf.overwatch.sync.data.SyncData
+import com.garulf.overwatch.sync.data.SyncPreference
 import com.garulf.overwatch.sync.media.MediaHandoff
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -26,8 +27,15 @@ import okio.ByteString.Companion.encodeUtf8
 @Serializable
 internal class Routed(val peer: String, val kind: Kind, val raw: String, val route: String)
 
+internal const val MAIN_USER = "main"
+
 @Serializable
-internal class ManagedPoll(val ready: Boolean, val outgoing: List<Routed>, val buttons: PersonalEdit? = null)
+internal class ManagedPoll(
+    val ready: Boolean,
+    val outgoing: List<Routed>,
+    val buttons: PersonalEdit? = null,
+    val personal: String? = null,
+)
 
 @Serializable
 internal data class ManagedView(
@@ -39,6 +47,9 @@ internal data class ManagedView(
     val routes: Map<String, String> = emptyMap(),
     val incoming: List<Routed> = emptyList(),
     val buttons: ManagedRemote? = null,
+    val held: String? = null,
+    val house: String? = null,
+    val mainSettings: Boolean = false,
 ) {
     fun accepts(message: Routed): Boolean =
         message.raw.length <= BINDER_LIMIT && message.peer in peers &&
@@ -47,7 +58,7 @@ internal data class ManagedView(
 }
 
 private const val BRIDGE_TTL = 4_000L
-private const val BINDER_LIMIT = 180_000
+internal const val BINDER_LIMIT = 180_000
 private const val RETRY_MS = 4 * HEARTBEAT_MS
 
 internal fun pairingChanged(previous: String?, route: String) =
@@ -58,6 +69,7 @@ internal class ManagedBridge(private val clock: () -> Long = SystemClock::elapse
     private var last = 0L
     private var view = ManagedView()
     private val queue = ArrayDeque<Routed>()
+    private val parked = mutableMapOf<Pair<String, String>, Routed>()
 
     @Synchronized fun current() = viewer.takeIf { clock() - last in 0 until BRIDGE_TTL }
 
@@ -77,10 +89,23 @@ internal class ManagedBridge(private val clock: () -> Long = SystemClock::elapse
             routes = active,
         )
         queue.removeAll { !view.accepts(it) }
+        parked.values.removeAll { frame -> routes[frame.peer]?.let { it != frame.route } == true }
+        if (local == null || local != current()) return
+        val ready = parked.filter { (key, frame) -> key.first == local && view.accepts(frame) }
+        for ((key, frame) in ready) {
+            if (queue.size >= 16) break
+            queue.addLast(frame)
+            parked.remove(key)
+        }
+    }
+
+    @Synchronized fun park(person: String, message: Routed) {
+        if (message.raw.length <= BINDER_LIMIT) parked[person to message.peer] = message
     }
 
     @Synchronized fun drop(peer: String) {
         queue.removeAll { it.peer == peer }
+        parked.keys.removeAll { it.second == peer }
         view = view.copy(peers = view.peers - peer, playback = view.playback - peer, routes = view.routes - peer)
     }
 
@@ -151,6 +176,7 @@ internal class ManagedEndpoint(
     private val data: SyncData,
     private val media: MediaHandoff,
     private val rooms: MutableStateFlow<Map<ProfileId, List<String>>>,
+    private val mainSettings: MutableStateFlow<Boolean>,
 ) {
     private val client = ManagedPickerClient(app.context)
     private val power = requireNotNull(app.context.getSystemService(PowerManager::class.java))
@@ -159,6 +185,9 @@ internal class ManagedEndpoint(
     private val outgoing = ManagedOutbox()
     private val imports = mutableMapOf<String, Job>()
     private val exports = mutableMapOf<String, Job>()
+    private val mainJobs = mutableMapOf<String, Job>()
+    private var appliedHouse: String? = null
+    private var nextHold = 0L
     private val knownRoutes = mutableMapOf<String, String>()
     private val service = ManagedService { active ->
         if (active) PeerService.ensure(app.context)
@@ -221,9 +250,10 @@ internal class ManagedEndpoint(
         val ready = app.profileSession.managedReady.value
         if (!ready && service.active) clear(ManagedView(enabled = true, rooms = outgoing.view.rooms))
         val edit = if (ready) app.remoteControls.pendingEdit() else null
-        val request = ManagedPoll(ready, if (ready) outgoing.next() else emptyList(), edit)
+        val request = ManagedPoll(ready, if (ready) outgoing.next() else emptyList(), edit, if (ready) personal() else null)
         val result = Json.decodeFromString<ManagedView>(client.exchange(Json.encodeToString(request)))
         if (!foreground()) return clear()
+        mainSettings.value = result.mainSettings
         if (ready && app.profileSession.managedReady.value && result.buttons != null) {
             app.remoteControls.receiveManaged(result.buttons, edit)
         } else {
@@ -233,6 +263,7 @@ internal class ManagedEndpoint(
         if (!ready || !app.profileSession.managedReady.value) {
             return clear(ManagedView(enabled = true, rooms = result.rooms))
         }
+        receiveFromMain(result)
         if (!service.active) {
             app.markPeerSyncUsed()
             if (!foreground() || !app.profileSession.managedReady.value) return clear()
@@ -255,6 +286,40 @@ internal class ManagedEndpoint(
             process(exports, peer, route) { source ->
                 val payload = data.export(source, setOf(local), false, personalOnly = true)
                 outgoing.personal(peer, route, payload, SystemClock.elapsedRealtime())
+            }
+        }
+    }
+
+    private suspend fun personal(): String? {
+        val now = SystemClock.elapsedRealtime()
+        if (now < nextHold) return null
+        nextHold = now + HEARTBEAT_MS
+        return data.export(MAIN_USER, setOf(local), false, personalOnly = true).takeIf { it.length <= BINDER_LIMIT }
+    }
+
+    private fun receiveFromMain(result: ManagedView) {
+        result.held?.let { held ->
+            fromMain("held") { data.receive(MAIN_USER, held, mapOf(local to local), false, personalOnly = true) }
+        }
+        val house = result.house
+        if (house != null && house != appliedHouse) {
+            fromMain("house") {
+                data.receive(MAIN_USER, house, emptyMap(), true, SyncPreference.REMOTE)
+                appliedHouse = house
+            }
+        }
+    }
+
+    private fun fromMain(name: String, block: suspend () -> Unit) {
+        if (mainJobs[name]?.isActive == true) return
+        mainJobs[name] = scope.launch {
+            if (!foreground() || !app.profileSession.managedReady.value) return@launch
+            try {
+                block()
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                // The main user replies again on the next heartbeat.
             }
         }
     }

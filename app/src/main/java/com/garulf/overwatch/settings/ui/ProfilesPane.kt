@@ -160,14 +160,16 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
             onClose = closeAdd,
         )
     }
-    ValueRow(
-        title = "Show the picker",
-        subtitle = "When the TV wakes after being off for a while",
-        options = PickerRule.entries,
-        current = rule,
-        label = { it.label },
-        onPick = actions.setPickerRule,
-    )
+    MainUserRow("Show the picker") {
+        ValueRow(
+            title = "Show the picker",
+            subtitle = "When the TV wakes after being off for a while",
+            options = PickerRule.entries,
+            current = rule,
+            label = { it.label },
+            onPick = actions.setPickerRule,
+        )
+    }
     LockedSettingsSection(actions, ownerHasPin = profiles.firstOrNull { it.id.isOwner }?.hasPin == true)
     val androidUsers = actions.androidUsers
     if (androidUsers == null) {
@@ -410,12 +412,14 @@ private fun LockedSettingsSection(actions: ProfilesActions, ownerHasPin: Boolean
     InfoRow(if (ownerHasPin) LOCKED_NOTE else LOCKED_NEEDS_PIN)
     SettingsArea.entries.forEach { area ->
         key(area) {
-            ToggleRow(
-                title = area.label,
-                subtitle = area.detail,
-                on = area in locks.locked,
-                onToggle = { actions.setAreaLocked(area, it) },
-            )
+            MainUserRow(area.label) {
+                ToggleRow(
+                    title = area.label,
+                    subtitle = area.detail,
+                    on = area in locks.locked,
+                    onToggle = { actions.setAreaLocked(area, it) },
+                )
+            }
         }
     }
 }

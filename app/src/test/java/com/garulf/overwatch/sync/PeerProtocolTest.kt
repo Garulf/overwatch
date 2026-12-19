@@ -33,6 +33,8 @@ class PeerProtocolTest {
         val match = plan.reviewed(here, there)
         assertTrue(match.canApprove(here, there))
         assertTrue(match.reversed().canApprove(there, here))
+        assertTrue(plan.reviewed(here, household("there")).canApprove(here, household("there")))
+        assertFalse(match.canApprove(here, household("there")))
         assertFalse(match.canApprove(here.copy(accounts = listOf("Other sign-in")), there))
         assertFalse(match.canApprove(here, there.copy(people = there.people.map { it.copy(locked = true) })))
         assertFalse(plan.canApprove(here, there))
@@ -128,11 +130,20 @@ class PeerProtocolTest {
         assertTrue(mediaPeers("here", mapOf("c" to linked), names, true).isEmpty())
     }
 
+    @Test fun savedLinksFromBeforeTheManagedFieldWasRemovedStillLoad() {
+        val raw = "{\"links\":{\"peer\":{\"pairing\":\"pair\",\"plan\":{\"id\":\"plan\"," +
+            "\"links\":{\"here\":\"there\"},\"managed\":[\"here\"]}}},\"approvals\":{}}"
+        val book = decodeLinkBook(raw)
+        assertEquals(mapOf("here" to "there"), book.links.getValue("peer").plan.links)
+    }
+
     @Test fun incomingOffersRouteByWhoIsOnScreen() {
         assertEquals(MediaRoute.LIVE, mediaRoute("here", "here", foreground = true, separate = false))
         assertEquals(MediaRoute.PARK, mediaRoute("here", "someone", foreground = true, separate = false))
         assertEquals(MediaRoute.PARK, mediaRoute("here", null, foreground = true, separate = false))
-        assertEquals(MediaRoute.DROP, mediaRoute("here", null, foreground = true, separate = true))
+        assertEquals(MediaRoute.HOLD_FOR_USER, mediaRoute("here", null, foreground = true, separate = true))
+        assertEquals(MediaRoute.HOLD_FOR_USER, mediaRoute("here", null, foreground = false, separate = true, bridgeViewer = "someone"))
+        assertEquals(MediaRoute.DROP, mediaRoute("here", null, foreground = false, separate = true, bridgeViewer = "here"))
         assertEquals(MediaRoute.PARK, mediaRoute("here", "here", foreground = false, separate = false))
     }
 }

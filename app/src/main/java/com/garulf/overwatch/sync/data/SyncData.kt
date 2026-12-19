@@ -4,6 +4,7 @@ import com.garulf.overwatch.backup.AppPrefStore
 import com.garulf.overwatch.plex.PlexTvApi
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.profile.MAX_PROFILES
+import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
@@ -12,6 +13,8 @@ import com.garulf.overwatch.remote.RemoteBindingStore
 import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SettingsStore
 import com.garulf.overwatch.settings.SyncSecrets
+import com.garulf.overwatch.sync.BINDER_LIMIT
+import com.garulf.overwatch.sync.HeldPeople
 import com.garulf.overwatch.sync.ProtectedFile
 import com.garulf.overwatch.update.UpdateStore
 import com.garulf.overwatch.youtube.api.YouTubeDataApi
@@ -50,6 +53,7 @@ internal class SyncData(
     private val youtube: YouTubeDataApi? = null,
     private val remotes: RemoteBindingStore? = null,
     private val updates: UpdateStore? = null,
+    private val held: HeldPeople? = null,
 ) {
     constructor(
         settings: SettingsStore,
@@ -62,7 +66,8 @@ internal class SyncData(
         youtube: YouTubeDataApi? = null,
         remotes: RemoteBindingStore? = null,
         updates: UpdateStore? = null,
-    ) : this(settings, secrets, appPrefs, defaults, file::read, file::write, plex, google, youtube, remotes, updates)
+        held: HeldPeople? = null,
+    ) : this(settings, secrets, appPrefs, defaults, file::read, file::write, plex, google, youtube, remotes, updates, held)
 
     private val serial = Mutex()
 
@@ -90,10 +95,52 @@ internal class SyncData(
             journal.capture(id, fields, local.settings.plexServer?.machineId).filterKeys { key ->
                 val record = journal.records.getValue(id).getValue(key)
                 !record.suppressed && (record.from == null || record.from == peer)
-            }
+            } + if (id in managedIds) heldFields(id, peer, journal) else emptyMap<String, Field>()
         }
+        if (!personalOnly) held?.retain(managedIds)
         Json.encodeToString(SyncPacket(SCHEMA, send, journal.retired, personalOnly)).also {
             require(it.length <= MAX_PAYLOAD)
+        }
+    }
+
+    private fun heldFields(person: String, peer: String?, journal: Journal): Map<String, Field> =
+        held?.fields(person).orEmpty().filter { (key, item) ->
+            isPersonalKey(key) && (peer == null || item.from == null || item.from == peer) &&
+                grantId(key, item.field.value) !in journal.retired
+        }.mapValues { it.value.field }
+
+    private fun personalFields(
+        remote: Map<String, Field>,
+        machine: String?,
+        journal: Journal,
+    ): Map<String, Field> = remote.filter { (key, incoming) ->
+        if (!isPersonalKey(key)) return@filter false
+        val dynamic = key.startsWith(APP) || key.startsWith(DEFAULT)
+        if (dynamic && !validDynamic(key, incoming.value, machine)) return@filter false
+        verifyField(key, incoming.value)
+        !(isGrant(key) && (incoming.value == null || grantId(key, incoming.value) in journal.retired))
+    }
+
+    suspend fun holdPersonal(person: String, payload: String): String = update { journal ->
+        val people = checkNotNull(held)
+        val packet = decode(payload)
+        require(packet.personalOnly)
+        journal.retired.addAll(packet.retired)
+        val machine = settings.settingsForSync().plexServer?.machineId
+        val fields = personalFields(packet.groups[OWNER_SEED.id.value].orEmpty(), machine, journal)
+        people.merge(person, fields, null, SyncPreference.MERGE, journal.origin)
+        val reply = heldFields(person, null, journal)
+        Json.encodeToString(SyncPacket(SCHEMA, mapOf(OWNER_SEED.id.value to reply), journal.retired, true)).also {
+            require(it.length <= BINDER_LIMIT)
+        }
+    }
+
+    suspend fun exportHouse(): String = update { journal ->
+        val local = readProjection(journal)
+        val values = local.groups(emptySet(), true, emptySet(), false).getValue(SHARED).filterKeys { !isGrant(it) }
+        val fields = journal.capture(SHARED, values, local.settings.plexServer?.machineId)
+        Json.encodeToString(SyncPacket(SCHEMA, mapOf(SHARED to fields), journal.retired, false)).also {
+            require(it.length <= BINDER_LIMIT)
         }
     }
 
@@ -166,10 +213,17 @@ internal class SyncData(
         val conflicts = linkedSetOf<String>()
         for ((id, values) in groups) {
             val remoteId = if (id == SHARED) SHARED else links.getValue(id)
-            val remote = packet.groups[remoteId] ?: continue
+            val sent = packet.groups[remoteId] ?: continue
             val machine = patch.settings.plexServer?.machineId
-            val fields = journal.capture(id, values, machine)
             val label = local.settings.profiles.firstOrNull { it.id.value == id }?.name
+            val people = held
+            val separate = id != SHARED && id in managedIds
+            if (separate && people != null) {
+                val personal = personalFields(sent, machine, journal)
+                people.merge(id, personal, peer, preference, journal.origin).forEach { conflicts += conflictName(it, label) }
+            }
+            val remote = if (separate) sent.filterKeys { !isPersonalKey(it) } else sent
+            val fields = journal.capture(id, values, machine)
             val accepted = mutableMapOf<String, Record>()
             val changes = mutableSetOf<String>()
             for ((key, incoming) in remote) {

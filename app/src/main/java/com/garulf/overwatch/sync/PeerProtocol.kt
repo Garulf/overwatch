@@ -59,13 +59,11 @@ internal data class Plan(
     val playback: Boolean = true,
     val localReview: String = "",
     val remoteReview: String = "",
-    val managed: Set<String> = emptySet(),
     val automatic: Boolean = false,
 ) {
     fun reviewed(local: Directory, remote: Directory) = copy(
         localReview = fingerprint(local),
         remoteReview = fingerprint(remote),
-        managed = links.keys.intersect(local.managed),
     )
 
     private fun fingerprint(directory: Directory) =
@@ -108,7 +106,6 @@ internal data class Plan(
         preferHere = !preferHere,
         localReview = remoteReview,
         remoteReview = localReview,
-        managed = managed.map { links.getValue(it) }.toSet(),
     )
 
     fun sameAs(other: Plan) = copy(id = "", localReview = "", remoteReview = "") ==
@@ -156,6 +153,10 @@ internal class LinkBook(
     val approvals: Map<String, Agreement>,
     val tombstones: Set<String> = emptySet(),
 )
+
+private val savedLinks = Json { ignoreUnknownKeys = true }
+
+internal fun decodeLinkBook(raw: String): LinkBook = savedLinks.decodeFromString(raw)
 
 internal fun pruneTombstones(tombstones: Set<String>, agreements: Collection<Agreement>): Set<String> =
     tombstones.filterTo(linkedSetOf()) { id -> agreements.any { id in it.plan.links } }
@@ -214,9 +215,16 @@ internal fun mediaPeers(
     }
 }
 
-internal enum class MediaRoute { LIVE, PARK, DROP }
+internal enum class MediaRoute { LIVE, PARK, HOLD_FOR_USER, DROP }
 
-internal fun mediaRoute(person: String, viewer: String?, foreground: Boolean, separate: Boolean): MediaRoute = when {
+internal fun mediaRoute(
+    person: String,
+    viewer: String?,
+    foreground: Boolean,
+    separate: Boolean,
+    bridgeViewer: String? = null,
+): MediaRoute = when {
+    separate && person != bridgeViewer -> MediaRoute.HOLD_FOR_USER
     separate -> MediaRoute.DROP
     foreground && person == viewer -> MediaRoute.LIVE
     else -> MediaRoute.PARK

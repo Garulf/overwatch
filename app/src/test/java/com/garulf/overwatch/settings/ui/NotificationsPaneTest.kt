@@ -3,9 +3,11 @@ package com.garulf.overwatch.settings.ui
 import android.app.Application
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.garulf.overwatch.data.FakeOwnEventDao
@@ -52,11 +54,13 @@ class NotificationsPaneTest {
         },
     )
 
-    private fun render() {
+    private fun render(mainUserLock: Boolean = false) {
         compose.setContent {
             OverwatchTheme {
                 val current by settings.collectAsState()
-                Column { NotificationsPane(current, actions) }
+                CompositionLocalProvider(LocalMainUserLock provides mainUserLock) {
+                    Column { NotificationsPane(current, actions) }
+                }
             }
         }
     }
@@ -105,6 +109,17 @@ class NotificationsPaneTest {
 
         assertTrue(center.notices.value.isEmpty())
         assertEquals(NoticeFamily.entries.toSet() - NoticeFamily.APPS, settings.value.noticeFamilies)
+    }
+
+    @Test
+    fun separateUserCopyShowsHouseRowsAsSetOnTheMainUser() {
+        render(mainUserLock = true)
+        compose.onNodeWithText("Show toasts").performClick()
+        compose.waitForIdle()
+        assertTrue(settings.value.showToasts)
+        assertEquals(familyRows.size + 1, compose.onAllNodesWithText(SET_ON_MAIN_USER).fetchSemanticsNodes().size)
+        compose.onNodeWithText("Notification access").performClick()
+        assertEquals(1, accessOpened)
     }
 
     @Test

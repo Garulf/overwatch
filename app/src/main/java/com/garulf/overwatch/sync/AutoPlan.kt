@@ -82,7 +82,6 @@ internal fun autoPlan(local: Directory, remote: Directory, previous: Plan?): Pla
         preferHere = previous?.preferHere ?: true,
         settings = true,
         playback = true,
-        managed = links.keys intersect local.managed,
         automatic = true,
     )
 }

@@ -211,6 +211,7 @@ import com.garulf.overwatch.settings.DeviceIdentity
 import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SecretKeys
 import com.garulf.overwatch.settings.SettingsKeys
+import com.garulf.overwatch.sync.HeldPeople
 import com.garulf.overwatch.sync.PairedTvs
 import com.garulf.overwatch.sync.ProtectedFile
 import com.garulf.overwatch.sync.ProtectedPreferences
@@ -392,7 +393,7 @@ class AppContainer(val context: Context) {
         SyncData(
             settingsStore, secretStore, database.appPrefDao(), playDefaults,
             ProtectedFile(context, "sync-revisions"), plexTv, googleAuth, youtubeData, remoteControls,
-            updates = updateStore,
+            updates = updateStore, held = HeldPeople(ProtectedFile(context, "held")),
         )
     }
 
