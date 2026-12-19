@@ -9,14 +9,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.apps.ui.AppsViewModel
+import com.garulf.overwatch.plex.PlexBrowser
+import com.garulf.overwatch.plex.PlexCollection
+import com.garulf.overwatch.plex.PlexDiscovery
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.PlexSection
+import com.garulf.overwatch.plex.PlexShelf
+import com.garulf.overwatch.plex.PlexStatus
+import com.garulf.overwatch.plex.PlexViewer
 import com.garulf.overwatch.plex.ui.FakePlexLibrary
 import com.garulf.overwatch.plex.ui.LibraryScreen
 import com.garulf.overwatch.plex.ui.LibraryViewModel
@@ -102,6 +112,51 @@ class GridsScreenshotTest {
     fun moviesPosterFocused() = library(PlexKind.MOVIE, "grid-movies-poster", focusPoster = true)
 
     @Test
+    fun signedOut() {
+        val library = FakePlexLibrary().apply { status.value = PlexStatus.SignedOut }
+        val model = LibraryViewModel(PlexKind.MOVIE, ProfileId("owner"), library)
+        render { LibraryScreen(PlexKind.MOVIE, model, fakeImageLoader(context(), art), false, {}, {}, {}) }
+        capture("grid-plex-sign-in")
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun builtInBrowser() {
+        val profile = ProfileId("owner")
+        val movies = (1..24).map { media(it, PlexKind.MOVIE) }
+        val library = FakePlexLibrary().apply {
+            libraryItems.value = movies
+            continueItems.value = listOf(media(25, PlexKind.MOVIE, offsetMs = 25 * MINUTE))
+        }
+        val browser = PlexBrowser(
+            flowOf(true), flowOf(PlexViewer(profile, "test", "viewer", false)),
+            discover = {
+                PlexDiscovery(
+                    listOf(PlexSection("1", PlexKind.MOVIE, "Films")),
+                    listOf(PlexShelf("new", "New releases", movies)),
+                )
+            },
+            collections = { listOf("Adventure", "Mystery", "Drama").mapIndexed { i, title ->
+                PlexCollection("${i + 1}", title, "/poster/${i + 1}", "Films")
+            } },
+            contents = { _, _ -> movies.take(5) },
+            history = flowOf(movies.take(8)),
+            refreshHistory = {},
+        )
+        val model = LibraryViewModel(PlexKind.MOVIE, profile, library, kotlinx.coroutines.Dispatchers.Unconfined, browser = browser)
+        render { LibraryScreen(PlexKind.MOVIE, model, fakeImageLoader(context(), art), false, {}, {}, {}) }
+        capture("plex-recommended")
+        for (tab in listOf("Library", "Recently played", "Collections")) {
+            compose.onNodeWithText(tab.uppercase()).requestFocus()
+            settle()
+            capture("plex-${tab.lowercase().replace(' ', '-')}")
+        }
+        compose.onNodeWithTag("collection-1").performClick()
+        settle()
+        capture("plex-collection")
+    }
+
+    @Test
     fun settings() {
         val actions = SettingsActions(
             setUnit = {}, setLocation = {}, setLowEffects = {}, searchPlaces = { emptyList() },
@@ -113,11 +168,11 @@ class GridsScreenshotTest {
                 hiddenApps = emptyList(),
                 imageLoader = fakeImageLoader(context(), art),
                 actions = actions,
-                initialCategory = SettingsCategory.entries[1],
+                initialCategory = SettingsCategory.HOME_ROWS,
             )
         }
-        focusClickable(0)
-        capture("grid-settings")
+        focusClickable(SettingsCategory.HOME_ROWS.ordinal)
+        capture("settings-home-rows")
     }
 
     private fun library(kind: PlexKind, name: String, focusPoster: Boolean = false) {
