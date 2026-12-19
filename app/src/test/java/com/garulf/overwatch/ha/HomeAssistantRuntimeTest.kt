@@ -2,6 +2,7 @@ package com.garulf.overwatch.ha
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import com.garulf.overwatch.settings.SecretKeys
 import com.garulf.overwatch.settings.SettingsKeys
@@ -94,6 +95,20 @@ class HomeAssistantRuntimeTest {
         assertNull(store.data.value[connectionKey])
         assertNotNull(restored.setFavorite(next, scene.id, false).await())
         assertNull(store.data.value[connectionKey])
+    }
+
+    @Test fun existingConnectionGainsStableLocalShortcutsWithoutLosingFavorites() = runTest {
+        store.edit {
+            it[connectionKey] = """{"address":"${api.address}","token":"test-value","pins":["${scene.id}"]}"""
+        }
+        suspend fun restore(): String {
+            val runtime = HomeAssistantRuntime(backgroundScope, store) { _, _ -> api }
+            val session = runtime.session.filterNotNull().first()
+            session.refresh()
+            assertEquals(listOf(scene), session.state.value.scenes)
+            return session.shortcuts(session.state.value).single().key
+        }
+        assertEquals(restore(), restore())
     }
 
     @Test fun sceneShortcutsIncludeUnpinnedScenesAndSurviveRestartButNotDisconnect() = runTest {
