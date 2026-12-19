@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.apps.ui.AppRecovery
 import com.garulf.overwatch.games.GridKind
 import com.garulf.overwatch.games.ui.LocalArtwork
 import com.garulf.overwatch.home.band.BAND_ROW_HEIGHT
@@ -234,10 +235,13 @@ fun HomeScreen(
         }
     }
 
+    val discoveryIssue by viewModel.appDiscoveryIssue.collectAsStateWithLifecycle()
+    val recovery = discoveryIssue.takeIf { shelf == null }
+    val homeReady = shelf != null || recovery != null
     val currentOnShelfReady by rememberUpdatedState(onShelfReady)
     var shelfReadyReported by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(shelf != null) {
-        if (shelf != null && !shelfReadyReported) {
+    LaunchedEffect(homeReady) {
+        if (homeReady && !shelfReadyReported) {
             shelfReadyReported = true
             currentOnShelfReady()
         }
@@ -254,10 +258,10 @@ fun HomeScreen(
     }
 
     var initialFocusDone by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(shelf == null) {
-        if (shelf == null || overlayOpenNow) return@LaunchedEffect
-        if (!initialFocusDone) {
-            initialFocusDone = true
+    LaunchedEffect(shelf == null, recovery != null, overlayOpen) {
+        if (!homeReady || overlayOpen) return@LaunchedEffect
+        if (recovery != null || !initialFocusDone) {
+            initialFocusDone = shelf != null
             shelfFocusRequests++
         }
     }
@@ -322,6 +326,15 @@ fun HomeScreen(
                 .focusGroup(),
         ) {
             Backdrop(art, state.lowEffects)
+            if (recovery != null) {
+                AppRecovery(
+                    issue = recovery,
+                    retryFocus = capsuleFocus,
+                    onRetry = viewModel::retryApps,
+                    onSettings = { onShellEvent(ShellEvent.Choose(MenuItem.SETTINGS)) },
+                    onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
+                )
+            }
             if (shelf != null) {
                 Box(
                     Modifier

@@ -1274,6 +1274,7 @@ class AppContainer(val context: Context) {
             launchApp = { appLauncher.launch(it, profile) },
             refreshWeather = { weatherRepository.refreshIfStale() },
             refreshApps = appRepository::refresh,
+            appDiscoveryIssue = appRepository.discoveryIssue,
             continueWatching = plexRepository.continueWatching(profile),
             refreshPlex = { force ->
                 if (force) playbackSync.awaitStop()
