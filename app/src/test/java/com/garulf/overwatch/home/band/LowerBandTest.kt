@@ -75,7 +75,6 @@ class LowerBandTest {
     private val bandState = MutableStateFlow(band())
     private val upFocus = FocusRequester()
     private val focus = BandFocus()
-    private val reportedRows = mutableListOf<Int>()
 
     @Before
     fun leaveTouchMode() {
@@ -87,7 +86,7 @@ class LowerBandTest {
     @Test
     fun rowsStackInOrderUnderTheirHeadings() {
         render()
-        val tops = bandState.value.rows.map { (kind, _) ->
+        val tops = bandState.value.rows.map { (kind) ->
             compose.onNode(hasText(kind.heading) and hasAnyAncestor(hasTestTag(bandRowTag(kind)))).assertExists()
             row(kind).top
         }
@@ -98,7 +97,7 @@ class LowerBandTest {
     @Test
     fun rowsTallerThanTheScreenKeepTheirFullHeight() {
         render(shelfHeight = 200.dp)
-        bandState.value.rows.forEach { (kind, _) ->
+        bandState.value.rows.forEach { (kind) ->
             val bounds = compose.onNodeWithTag(bandRowTag(kind)).getUnclippedBoundsInRoot()
             assertEquals(kind.name, BAND_ROW_HEIGHT, bounds.bottom - bounds.top)
         }
@@ -106,12 +105,13 @@ class LowerBandTest {
 
     @Test
     fun watchLaterIsReachableAndReturnsFocusWhenTheLastSaveGoesAway() {
-        bandState.value = homeBand(cards("new", 1), cards("rec", 1), cards("saved", 1))
+        val rows = HomeRows(hidden = setOf(BandRowKind.APPS))
+        bandState.value = homeBand(cards("new", 1), cards("rec", 1), cards("saved", 1), rows)
         render()
         repeat(3) { press(Key.DirectionDown) }
         cardNode("saved1").assertIsFocused()
-        assertEquals(listOf(0, 1, 2), reportedRows)
-        bandState.value = homeBand(cards("new", 1), cards("rec", 1))
+        assertEquals(BandRowKind.WATCH_LATER, focus.focusedRow)
+        bandState.value = homeBand(cards("new", 1), cards("rec", 1), settings = rows)
         settle()
         compose.onNodeWithTag(bandRowTag(BandRowKind.WATCH_LATER)).assertDoesNotExist()
         cardNode("rec1").assertIsFocused()
@@ -180,8 +180,9 @@ class LowerBandTest {
     fun theFocusedRowIsReported() {
         render()
         press(Key.DirectionDown)
+        assertEquals(BandRowKind.WHATS_NEW, focus.focusedRow)
         press(Key.DirectionDown)
-        assertEquals(listOf(0, 1), reportedRows)
+        assertEquals(BandRowKind.RECOMMENDED, focus.focusedRow)
     }
 
     @Test
@@ -278,7 +279,6 @@ class LowerBandTest {
                         upFocus = upFocus,
                         onOpen = {},
                         isActive = { true },
-                        onRowFocused = { if (reportedRows.lastOrNull() != it) reportedRows += it },
                     )
                 }
             }

@@ -40,11 +40,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +54,9 @@ import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.apps.ui.AppTile
+import com.garulf.overwatch.home.band.BandFocus
+import com.garulf.overwatch.home.band.BandRowKind
+import com.garulf.overwatch.home.band.RowFocus
 import com.garulf.overwatch.ui.capsuleFocus
 import com.garulf.overwatch.ui.consumeLeft
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -87,55 +86,43 @@ private val headingStyle = TextStyle(
     fontWeight = FontWeight.Medium,
 )
 
-/** Where focus lands when it enters the apps row: the remembered tile while it is composed, else the row. */
-class AppsFocus {
-    internal val row = FocusRequester()
-    internal var rememberedTile: () -> FocusRequester? = { null }
-    internal var attached = false
-
-    /** Null until the rail exists, so a move toward the row before then is cancelled. */
-    fun destination(): FocusRequester? = if (attached) rememberedTile() ?: row else null
-
-    fun requestFocus(): Boolean = rememberedTile()?.requestFocusIfAttached() == true || row.requestFocusIfAttached()
-}
-
 private class TileMemory(var key: String?, var index: Int) {
     fun target(keys: List<String>): String? =
         key?.takeIf { it in keys } ?: keys.getOrNull(index.coerceAtMost(keys.lastIndex))
 }
 
-/**
- * Home's apps row: a heading over a rail of 16:9 app tiles ending in an "All apps" tile. Until [armed]
- * it is only an empty block of the same height, so the first Home frame never loads app art.
- * [onUp] moves focus back to the band and returns whether it did.
- */
+@Composable
+internal fun AppsPlaceholder(modifier: Modifier = Modifier) {
+    Spacer(modifier.testTag(APPS_ROW_TAG).fillMaxWidth().height(APPS_ROW_HEIGHT))
+}
+
+/** Reserve space until [armed] so the first Home frame never loads app art. */
 @Composable
 fun AppsRow(
     apps: StateFlow<List<LaunchableApp>?>,
     armed: () -> Boolean,
     imageLoader: ImageLoader,
-    focus: AppsFocus,
-    onUp: () -> Boolean,
+    focus: BandFocus,
+    onFocused: () -> Unit,
     onOpenApp: (LaunchableApp) -> Unit,
     onOpenAllApps: () -> Unit,
     onOpenMenu: () -> Unit,
     isActive: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val loaded = if (armed()) apps.collectAsStateWithLifecycle().value else null
-    val list = loaded
+    val list = if (armed()) apps.collectAsStateWithLifecycle().value else null
     if (list == null) {
-        Spacer(modifier.testTag(APPS_ROW_TAG).fillMaxWidth().height(APPS_ROW_HEIGHT))
+        AppsPlaceholder(modifier)
         return
     }
     Column(modifier.testTag(APPS_ROW_TAG).fillMaxWidth()) {
         Text(
-            text = "Apps",
+            text = BandRowKind.APPS.heading,
             style = headingStyle,
             modifier = Modifier.padding(start = ROW_START).height(HEADING_HEIGHT),
         )
         Spacer(Modifier.height(TILE_GAP))
-        TileRail(list, imageLoader, focus, onUp, onOpenApp, onOpenAllApps, onOpenMenu, isActive)
+        TileRail(list, imageLoader, focus, onFocused, onOpenApp, onOpenAllApps, onOpenMenu, isActive)
     }
 }
 
@@ -143,8 +130,8 @@ fun AppsRow(
 private fun TileRail(
     apps: List<LaunchableApp>,
     imageLoader: ImageLoader,
-    focus: AppsFocus,
-    onUp: () -> Boolean,
+    focus: BandFocus,
+    onFocused: () -> Unit,
     onOpenApp: (LaunchableApp) -> Unit,
     onOpenAllApps: () -> Unit,
     onOpenMenu: () -> Unit,
@@ -157,16 +144,13 @@ private fun TileRail(
     val keys = remember(apps) { apps.map { it.packageName } + ALL_APPS_KEY }
     val currentKeys by rememberUpdatedState(keys)
     val requesters = remember { HashMap<String, FocusRequester>() }
+    val rowFocus = remember { RowFocus() }
     DisposableEffect(focus) {
-        val remembered = { memory.target(currentKeys)?.let(requesters::get) }
-        focus.rememberedTile = remembered
-        focus.attached = true
-        onDispose {
-            focus.attached = false
-            if (focus.rememberedTile === remembered) focus.rememberedTile = { null }
-        }
+        rowFocus.rememberedCard = { memory.target(currentKeys)?.let(requesters::get) }
+        focus.rows[BandRowKind.APPS] = rowFocus
+        onDispose { focus.rows.remove(BandRowKind.APPS, rowFocus) }
     }
-    val currentOnUp by rememberUpdatedState(onUp)
+    val currentOnFocused by rememberUpdatedState(onFocused)
     val currentOnOpenMenu by rememberUpdatedState(onOpenMenu)
     val listState = rememberLazyListState()
     var rowHasFocus by remember { mutableStateOf(false) }
@@ -180,7 +164,7 @@ private fun TileRail(
             withFrameNanos {}
             if (requesters[keys[target]]?.requestFocusIfAttached() == true) return@LaunchedEffect
         }
-        focus.row.requestFocusIfAttached()
+        rowFocus.row.requestFocusIfAttached()
     }
     LazyRow(
         state = listState,
@@ -189,8 +173,11 @@ private fun TileRail(
         modifier = Modifier
             .fillMaxWidth()
             .height(TILE_HEIGHT + LABEL_HEIGHT)
-            .focusRequester(focus.row)
-            .onFocusChanged { rowHasFocus = it.hasFocus }
+            .focusRequester(rowFocus.row)
+            .onFocusChanged {
+                rowHasFocus = it.hasFocus
+                if (it.hasFocus) currentOnFocused()
+            }
             .focusGroup(),
     ) {
         itemsIndexed(keys, key = { _, key -> key }, contentType = { _, key -> if (key == ALL_APPS_KEY) "all" else "app" }) { index, key ->
@@ -205,17 +192,12 @@ private fun TileRail(
                 .testTag(appsTileTag(key))
                 .focusRequester(requester)
                 .focusProperties {
-                    down = FocusRequester.Cancel
+                    up = focus.above(BandRowKind.APPS)
+                    down = focus.belowOf(BandRowKind.APPS)
                     left = if (index == 0) FocusRequester.Cancel else requesters[keys[index - 1]] ?: FocusRequester.Default
                     right = if (index == keys.lastIndex) FocusRequester.Cancel else requesters[keys[index + 1]] ?: FocusRequester.Default
                 }
-                .onPreviewKeyEvent { event ->
-                    when {
-                        event.key == Key.DirectionUp -> event.type == KeyEventType.KeyDown && currentOnUp()
-                        index == 0 -> consumeLeft(event, currentOnOpenMenu)
-                        else -> false
-                    }
-                }
+                .onPreviewKeyEvent { event -> index == 0 && consumeLeft(event, currentOnOpenMenu) }
             val onFocusChange = { isFocused: Boolean ->
                 focused = isFocused
                 if (isFocused) {

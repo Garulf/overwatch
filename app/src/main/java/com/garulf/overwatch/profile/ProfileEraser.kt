@@ -25,9 +25,12 @@ class RoomProfileEraser(
     private val session: ProfileSession,
     private val pruneYouTube: suspend () -> Unit,
     private val revokeYouTube: (String) -> Unit,
+    private val forgetActivity: suspend (ProfileId) -> Unit,
     private val forgetWatchLater: suspend (ProfileId) -> Unit,
     private val forgetArtwork: suspend (ProfileId) -> Unit,
     private val forgetGameLists: suspend (ProfileId) -> Unit,
+    private val forgetHomeRows: suspend (ProfileId) -> Unit,
+    private val forgetRecent: suspend (ProfileId) -> Unit,
     private val forgetRemoteButtons: (ProfileId) -> Unit,
     private val forgetYouTubeActivity: suspend (ProfileId) -> Unit,
 ) : ProfileEraser {
@@ -41,9 +44,12 @@ class RoomProfileEraser(
             steam.clearProfile(id.value)
         }
         settings.forgetProfile(id)
+        forgetActivity(id)
         forgetWatchLater(id)
         forgetArtwork(id)
         forgetGameLists(id)
+        forgetHomeRows(id)
+        forgetRecent(id)
         forgetRemoteButtons(id)
         forgetYouTubeActivity(id)
         secrets.updatePlexProfileTokens { it - id.value }

@@ -48,11 +48,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.home.APPS_ROW_HEIGHT
+import com.garulf.overwatch.home.AppsPlaceholder
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.RecomposeProbe
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onEach
 
 const val LOWER_BAND_TAG = "lower-band"
 
@@ -76,7 +79,27 @@ private const val DETAIL_SEPARATOR = " · "
 /** One row's height: heading, room for the focus glow, the capsules and the caption under the focused one. */
 val BAND_ROW_HEIGHT: Dp = HEADING_HEIGHT + HEADING_GAP + GLOW_ROOM + BAND_CAPSULE_HEIGHT + CAPTION_HEIGHT
 
-fun bandHeight(rows: Int): Dp = BAND_ROW_HEIGHT * rows
+private val APPS_GAP = 9.dp
+
+private fun List<BandRowKind>.gapBefore(index: Int): Dp =
+    if (index > 0 && (this[index] == BandRowKind.APPS || this[index - 1] == BandRowKind.APPS)) APPS_GAP else 0.dp
+
+internal fun bandOffset(order: List<BandRowKind>, focused: BandRowKind?, available: Dp): Dp {
+    var top = 0.dp
+    var previousTop = 0.dp
+    for ((index, kind) in order.withIndex()) {
+        top += order.gapBefore(index)
+        if (kind == focused) {
+            // When Apps ends the page, leave the preceding row in view if both fit.
+            return if (kind == BandRowKind.APPS && index == order.lastIndex) {
+                maxOf(previousTop, top + APPS_ROW_HEIGHT - available)
+            } else top
+        }
+        previousTop = top
+        top += if (kind == BandRowKind.APPS) APPS_ROW_HEIGHT else BAND_ROW_HEIGHT
+    }
+    return 0.dp
+}
 
 val ROW_HEADING_STYLE = TextStyle(
     color = Color.White.copy(alpha = 0.7f),
@@ -114,22 +137,25 @@ internal class RowFocus {
  */
 class BandFocus {
     internal val rows = HashMap<BandRowKind, RowFocus>()
-    internal var order: List<BandRowKind> = emptyList()
-    internal var loaded = false
-    internal var focusedRow: BandRowKind? = null
+    internal var order by mutableStateOf<List<BandRowKind>>(emptyList())
+    internal var focusedRow by mutableStateOf<BandRowKind?>(null)
     internal var up: FocusRequester = FocusRequester.Default
-    internal var below: () -> FocusRequester? = { null }
 
-    /** Down from the shelf: the first row, else whatever sits below the band; nowhere until the band has loaded. */
-    fun entry(): FocusRequester? = if (!loaded) null else order.firstOrNull()?.let { destination(it) } ?: below()
+    fun entry(): FocusRequester? = order.firstOrNull()?.let { destination(it) }
 
     fun requestFocus(): Boolean {
         val kind = focusedRow?.takeIf { it in order } ?: order.firstOrNull() ?: return false
         return rows[kind]?.requestFocus() == true
     }
 
-    /** Up from below the band lands on the last row. */
-    fun requestLast(): Boolean = order.lastOrNull()?.let { rows[it]?.requestFocus() } == true
+    internal fun moveBeforeRemoval(next: List<BandRow>) {
+        val current = focusedRow ?: return
+        if (next.any { it.kind == current }) return
+        val index = order.indexOf(current)
+        if (index < 0) return
+        val replacement = next.getOrNull(index) ?: next.lastOrNull()
+        if (replacement == null || rows[replacement.kind]?.requestFocus() != true) up.requestFocusIfAttached()
+    }
 
     private fun destination(kind: BandRowKind): FocusRequester? = rows[kind]?.destination()
 
@@ -142,17 +168,13 @@ class BandFocus {
     internal fun belowOf(kind: BandRowKind): FocusRequester {
         val index = order.indexOf(kind)
         if (index < 0) return FocusRequester.Cancel
-        return order.getOrNull(index + 1)?.let { destination(it) } ?: below() ?: FocusRequester.Cancel
+        return order.getOrNull(index + 1)?.let { destination(it) } ?: FocusRequester.Cancel
     }
 }
 
 /**
- * Home's rows under the Recent shelf each have a heading over a rail of capsules.
- * A row with nothing in it is not shown. It collects [band] itself, so a band
- * update never recomposes the shelf. [onRowFocused] reports the focused row's position so Home can
- * slide it into view; [isActive] says whether focus belongs to the band, so a removed card or row
- * can hand focus on. The rows run past the bottom of the screen at full height rather than
- * squeezing into what is left of it.
+ * Collect card updates here so they don't recompose Recent. Only changes to the row order
+ * and focused row affect the slide. Rows keep their full height below the screen.
  */
 @Composable
 fun LowerBand(
@@ -163,34 +185,24 @@ fun LowerBand(
     onOpen: (BandCard) -> Unit,
     modifier: Modifier = Modifier,
     isActive: () -> Boolean = { false },
-    onRowFocused: (Int) -> Unit = {},
-    downFocus: () -> FocusRequester? = { null },
+    appsRow: @Composable (isActive: () -> Boolean, onFocused: () -> Unit) -> Unit = { _, _ -> },
 ) {
     RecomposeProbe("band")
-    val state by band.collectAsStateWithLifecycle()
+    val activeNow by rememberUpdatedState(isActive)
+    // Hand off focus while the old row is still attached, before Home can restore focus to Recent.
+    val state by remember(band, focus) {
+        band.onEach { next -> if (activeNow()) focus.moveBeforeRemoval(next.rows) }
+    }.collectAsStateWithLifecycle(initialValue = band.value)
     val kinds = remember(state.rows) { state.rows.map { it.kind } }
     var focusedName by rememberSaveable { mutableStateOf<String?>(null) }
     val focusedKind = BandRowKind.entries.firstOrNull { it.name == focusedName }
-    val currentDownFocus by rememberUpdatedState(downFocus)
     SideEffect {
         focus.order = kinds
-        focus.loaded = state.loaded
         focus.focusedRow = focusedKind
         focus.up = upFocus
     }
     DisposableEffect(focus) {
-        focus.below = { currentDownFocus() }
-        onDispose {
-            focus.loaded = false
-            focus.order = emptyList()
-        }
-    }
-    FocusedRowReport(kinds, focusedKind, onRowFocused)
-    LostRowRecovery(kinds, focusedKind, focus, upFocus, isActive)
-
-    if (!state.loaded) {
-        Spacer(modifier.testTag(LOWER_BAND_TAG).fillMaxWidth())
-        return
+        onDispose { focus.order = emptyList() }
     }
     Column(
         modifier
@@ -198,50 +210,19 @@ fun LowerBand(
             .testTag(LOWER_BAND_TAG)
             .fillMaxWidth(),
     ) {
-        state.rows.forEach { row ->
+        if (!state.loaded) AppsPlaceholder()
+        state.rows.forEachIndexed { index, row ->
             key(row.kind) {
-                BandRowView(
-                    row = row,
-                    imageLoader = imageLoader,
-                    focus = focus,
-                    onOpen = onOpen,
-                    onFocused = { focusedName = row.kind.name },
-                    ownsLostFocus = { isActive() && focusedName == row.kind.name },
-                )
+                Spacer(Modifier.height(kinds.gapBefore(index)))
+                val onFocused = { focusedName = row.kind.name }
+                val ownsLostFocus = { isActive() && focusedName == row.kind.name }
+                if (row.kind == BandRowKind.APPS) {
+                    appsRow(ownsLostFocus, onFocused)
+                } else {
+                    BandRowView(row, imageLoader, focus, onOpen, onFocused, ownsLostFocus)
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun FocusedRowReport(kinds: List<BandRowKind>, focused: BandRowKind?, onRowFocused: (Int) -> Unit) {
-    val report by rememberUpdatedState(onRowFocused)
-    LaunchedEffect(kinds, focused) {
-        val index = focused?.let(kinds::indexOf)?.takeIf { it >= 0 } ?: return@LaunchedEffect
-        report(index)
-    }
-}
-
-private class LastRows(var kinds: List<BandRowKind>)
-
-/** When the focused row empties and goes away, focus moves to the row that took its place, else the one above, else the shelf. */
-@Composable
-private fun LostRowRecovery(
-    kinds: List<BandRowKind>,
-    focused: BandRowKind?,
-    focus: BandFocus,
-    upFocus: FocusRequester,
-    isActive: () -> Boolean,
-) {
-    val previous = remember { LastRows(kinds) }
-    LaunchedEffect(kinds) {
-        val before = previous.kinds
-        previous.kinds = kinds
-        if (focused == null || focused in kinds || !isActive()) return@LaunchedEffect
-        val lostAt = before.indexOf(focused).takeIf { it >= 0 } ?: return@LaunchedEffect
-        withFrameNanos {}
-        val replacement = kinds.getOrNull(lostAt.coerceAtMost(kinds.lastIndex))
-        if (replacement == null || focus.rows[replacement]?.requestFocus() != true) upFocus.requestFocusIfAttached()
     }
 }
 

@@ -26,6 +26,7 @@ internal fun HiddenAppsList(
     hidden: List<HiddenApp>,
     imageLoader: ImageLoader,
     onUnhide: (HiddenApp) -> Unit,
+    returnFocus: FocusRequester,
 ) {
     val firstRow = remember { FocusRequester() }
     var refocusAfterUnhide by remember { mutableStateOf(false) }
@@ -33,9 +34,10 @@ internal fun HiddenAppsList(
         if (!refocusAfterUnhide) return@LaunchedEffect
         refocusAfterUnhide = false
         withFrameNanos {}
-        if (hidden.isNotEmpty()) firstRow.requestFocusIfAttached()
+        val target = if (hidden.isEmpty()) returnFocus else firstRow
+        target.requestFocusIfAttached()
     }
-    SectionHeader("Hidden apps", first = true)
+    SectionHeader("Hidden apps")
     if (hidden.isEmpty()) {
         InfoRow("No hidden apps", "Hide an app from its menu in Apps.")
         return

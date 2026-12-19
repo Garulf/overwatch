@@ -278,12 +278,41 @@ class BandModelTest {
     @Test
     fun bandLeavesOutEmptyRows() {
         val band = homeBand(emptyList(), listOf(rowCard("pick")))
-        assertEquals(listOf(BandRowKind.RECOMMENDED), band.rows.map { it.kind })
-        assertEquals(emptyList<BandRow>(), homeBand(emptyList(), emptyList()).rows)
+        assertEquals(listOf(BandRowKind.RECOMMENDED, BandRowKind.APPS), band.rows.map { it.kind })
+        assertEquals(listOf(BandRowKind.APPS), homeBand(emptyList(), emptyList()).rows.map { it.kind })
         assertEquals(
-            listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED),
+            listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED, BandRowKind.APPS),
             homeBand(listOf(rowCard("new")), listOf(rowCard("pick"))).rows.map { it.kind },
         )
+    }
+
+    @Test
+    fun watchLaterDefaultsToBetweenRecommendedAndApps() {
+        val saved = listOf(rowCard("saved"))
+        val band = homeBand(listOf(rowCard("new")), listOf(rowCard("pick")), saved)
+        assertEquals(
+            listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED, BandRowKind.WATCH_LATER, BandRowKind.APPS),
+            band.rows.map { it.kind },
+        )
+        assertEquals(saved, band.cards(BandRowKind.WATCH_LATER))
+    }
+
+    @Test
+    fun bandRespectsEveryOrderAndVisibilityCombination() {
+        fun orders(kinds: List<BandRowKind>): List<List<BandRowKind>> =
+            if (kinds.isEmpty()) listOf(emptyList())
+            else kinds.flatMap { first -> orders(kinds - first).map { rest -> listOf(first) + rest } }
+
+        val kinds = BandRowKind.entries
+        for (order in orders(kinds)) {
+            for (mask in 0 until (1 shl kinds.size)) {
+                val hidden = kinds.filter { mask and (1 shl it.ordinal) != 0 }.toSet()
+                val rows = homeBand(
+                    listOf(rowCard("new")), listOf(rowCard("pick")), listOf(rowCard("saved")), HomeRows(order, hidden),
+                )
+                assertEquals(order - hidden, rows.rows.map { it.kind })
+            }
+        }
     }
 
     private fun rowCard(key: String) = BandCard(key, "Today", key, "", BandArt.Plex(null), BandTarget.Open(Page.Details(key)), "", null)

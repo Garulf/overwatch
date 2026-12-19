@@ -60,11 +60,11 @@ import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.games.GridKind
 import com.garulf.overwatch.games.ui.LocalArtwork
-import com.garulf.overwatch.home.band.BAND_ROW_HEIGHT
 import com.garulf.overwatch.home.band.BandFocus
+import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.LowerBand
 import com.garulf.overwatch.home.band.ROW_HEADING_STYLE
-import com.garulf.overwatch.home.band.bandHeight
+import com.garulf.overwatch.home.band.bandOffset
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.widePath
@@ -104,7 +104,7 @@ import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.sound.LocalUiSounds
 import com.garulf.overwatch.ui.sound.UiSound
 
-private enum class FocusZone { SHELF, TOP_BAR, BAND, APPS }
+private enum class FocusZone { SHELF, TOP_BAR, BAND }
 
 private val HEADING_Y = 40.5.dp
 private val SHELF_Y = 73.5.dp
@@ -113,7 +113,6 @@ private const val RECENT_VISIBLE_MS = 8_000L
 private const val NOW_LINE_FADE_MS = 140
 private val BAND_TOP_WHEN_SLID = TOP_BAR_HEIGHT + 30.dp
 private const val APPS_ARM_DELAY_MS = 1_000L
-private val APPS_GAP = 9.dp
 
 internal fun shelfAlpha(slideFraction: Float): Float = (1f - 2f * slideFraction).coerceIn(0f, 1f)
 private const val SLIDE_MS = 250
@@ -151,18 +150,14 @@ fun HomeScreen(
     val profileFocus = remember { FocusRequester() }
     val weatherFocus = remember { FocusRequester() }
     val bandFocus = remember { BandFocus() }
-    var bandRow by rememberSaveable { mutableIntStateOf(0) }
-    val bandRows by viewModel.bandRowCount.collectAsStateWithLifecycle()
     val shelfDownFocus = remember { { bandFocus.entry() ?: FocusRequester.Cancel } }
-    val appsFocus = remember { AppsFocus() }
     var appsArmed by rememberSaveable { mutableStateOf(false) }
-    val appsDownFocus = remember { { appsFocus.destination() } }
-    val inBand = zone == FocusZone.BAND || zone == FocusZone.APPS
+    val inBand = zone == FocusZone.BAND
     val screen = launcherScreenSize()
     val layout = remember(screen, state.recentPortraits) { ShelfLayout(screen.width, screen.height, state.recentPortraits) }
     val bandY = SHELF_Y + layout.height + 73.5.dp
     val bandSlide = bandY - BAND_TOP_WHEN_SLID
-    val appsY = bandY + bandHeight(bandRows) + APPS_GAP
+    val available = screen.height - FOOTER_HEIGHT - BAND_TOP_WHEN_SLID
     var showHeading by remember { mutableStateOf(true) }
     LaunchedEffect(showHeading) {
         if (showHeading) {
@@ -171,14 +166,7 @@ fun HomeScreen(
         }
     }
     val slide by animateDpAsState(
-        targetValue = when (zone) {
-            FocusZone.APPS -> maxOf(
-                bandSlide + BAND_ROW_HEIGHT * (bandRows - 1).coerceAtLeast(0),
-                appsY + APPS_ROW_HEIGHT + FOOTER_HEIGHT - screen.height,
-            )
-            FocusZone.BAND -> bandSlide + BAND_ROW_HEIGHT * bandRow
-            else -> 0.dp
-        },
+        targetValue = if (inBand) bandSlide + bandOffset(bandFocus.order, bandFocus.focusedRow, available) else 0.dp,
         animationSpec = tween(SLIDE_MS, easing = FastOutSlowInEasing),
         label = "bandSlide",
     )
@@ -236,7 +224,7 @@ fun HomeScreen(
     }
 
     if (!LocalProfilePickerOpen.current) {
-        if (!overlayOpen && zone == FocusZone.BAND) {
+        if (!overlayOpen && inBand && bandFocus.focusedRow == BandRowKind.WATCH_LATER) {
             LifecycleResumeEffect(viewModel) {
                 onPauseOrDispose { viewModel.cancelSavedOpen() }
             }
@@ -264,12 +252,13 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(shelf != null, inBand) {
+    val appsFirst = bandFocus.order.firstOrNull() == BandRowKind.APPS
+    LaunchedEffect(shelf != null, inBand, appsFirst) {
         if (appsArmed) return@LaunchedEffect
         if (inBand) {
             appsArmed = true
         } else if (shelf != null) {
-            delay(APPS_ARM_DELAY_MS)
+            if (appsFirst) withFrameNanos {} else delay(APPS_ARM_DELAY_MS)
             appsArmed = true
         }
     }
@@ -333,8 +322,7 @@ fun HomeScreen(
                         val preferred = when {
                             opener != null -> opener.requestFocusIfAttached()
                             zone == FocusZone.TOP_BAR -> false
-                            zone == FocusZone.APPS -> appsFocus.requestFocus() || bandFocus.requestFocus()
-                            zone == FocusZone.BAND -> bandFocus.requestFocus()
+                            zone == FocusZone.BAND -> bandFocus.requestFocus() || capsuleFocus.requestFocusIfAttached()
                             else -> capsuleFocus.requestFocusIfAttached()
                         }
                         if (!preferred && !searchFocus.requestFocusIfAttached()) cancelFocusChange()
@@ -395,25 +383,23 @@ fun HomeScreen(
                         upFocus = capsuleFocus,
                         onOpen = { card -> viewModel.open(card) },
                         isActive = { zone == FocusZone.BAND && !overlayOpenNow },
-                        onRowFocused = { bandRow = it },
-                        downFocus = appsDownFocus,
+                        appsRow = { isActive, onFocused ->
+                            AppsRow(
+                                apps = viewModel.appsRow,
+                                armed = { appsArmed },
+                                imageLoader = imageLoader,
+                                focus = bandFocus,
+                                onFocused = onFocused,
+                                onOpenApp = { viewModel.openApp(it) },
+                                onOpenAllApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
+                                onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
+                                isActive = isActive,
+                            )
+                        },
                         modifier = Modifier
                             .offset(y = bandY)
-                            .onFocusChanged { if (it.hasFocus) zone = FocusZone.BAND },
-                    )
-                    AppsRow(
-                        apps = viewModel.appsRow,
-                        armed = { appsArmed },
-                        imageLoader = imageLoader,
-                        focus = appsFocus,
-                        onUp = { bandFocus.requestLast() || capsuleFocus.requestFocusIfAttached() },
-                        onOpenApp = { viewModel.openApp(it) },
-                        onOpenAllApps = { onShellEvent(ShellEvent.Choose(MenuItem.APPS)) },
-                        onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
-                        isActive = { zone == FocusZone.APPS && !overlayOpenNow },
-                        modifier = Modifier
-                            .offset(y = appsY)
-                            .onFocusChanged { if (it.hasFocus) zone = FocusZone.APPS },
+                            .onFocusChanged { if (it.hasFocus) zone = FocusZone.BAND }
+                            .focusGroup(),
                     )
                 }
             }

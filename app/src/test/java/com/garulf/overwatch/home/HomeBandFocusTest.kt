@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
@@ -47,10 +48,12 @@ import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.steamEntry
+import com.garulf.overwatch.home.band.BAND_ROW_HEIGHT
+import com.garulf.overwatch.home.band.BandCard
 import com.garulf.overwatch.home.band.BandRowKind
+import com.garulf.overwatch.home.band.HomeRows
 import com.garulf.overwatch.home.band.LOWER_BAND_TAG
 import com.garulf.overwatch.home.band.bandCardTag
-import com.garulf.overwatch.home.band.bandHeight
 import com.garulf.overwatch.home.band.bandRowTag
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
@@ -65,12 +68,15 @@ import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.footer.FOOTER_TAG
 import com.garulf.overwatch.ui.LocalRecomposeProbe
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.watchlater.SavedTitle
+import com.garulf.overwatch.watchlater.watchLaterCards
 import com.garulf.overwatch.weather.WeatherState
 import com.garulf.overwatch.youtube.ChannelId
 import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.play.VideoLaunch
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -118,6 +124,7 @@ class HomeBandFocusTest {
     private val launchedPackages = mutableListOf<String>()
     private val shellEvents = mutableListOf<ShellEvent>()
     private val statsFlow = MutableStateFlow(stats)
+    private val rows = MutableStateFlow(HomeRows())
     private val played = mutableListOf<String>()
     private var overlayOpen by mutableStateOf(false)
     private val homePresses = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -336,14 +343,14 @@ class HomeBandFocusTest {
     }
 
     @Test
-    fun cardDroppingOutBehindOverlayDoesNotMoveFocus() {
+    fun cardAndRowDroppingOutBehindOverlayDoNotMoveFocus() {
         val recent = MutableStateFlow(listOf(recentMovie("m1")))
         val overlay = FocusRequester()
         val viewModel = viewModel(recent = recent)
         setHome {
             Box(Modifier.fillMaxSize()) {
                 Home(viewModel)
-                if (overlayOpen) Box(Modifier.size(10.dp).focusRequester(overlay).focusable())
+                if (overlayOpen) Box(Modifier.size(10.dp).testTag("overlay").focusRequester(overlay).focusable())
             }
             LaunchedEffect(overlayOpen) { if (overlayOpen) overlay.requestFocus() }
         }
@@ -359,6 +366,11 @@ class HomeBandFocusTest {
         compose.onNodeWithTag(bandCardTag("plex:m1")).assertDoesNotExist()
         compose.onNode(hasAnyAncestor(hasTestTag(LOWER_BAND_TAG)) and isFocused()).assertDoesNotExist()
         assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.WHATS_NEW))
+
+        rows.value = rows.value.show(BandRowKind.WHATS_NEW, false)
+        settle()
+        compose.onNodeWithTag(bandRowTag(BandRowKind.WHATS_NEW)).assertDoesNotExist()
+        compose.onNodeWithTag("overlay").assertIsFocused()
     }
 
     @Test
@@ -433,8 +445,133 @@ class HomeBandFocusTest {
     @Test
     fun appsRowSitsBelowTheBand() {
         render()
-        val expected = UNSLID_BAND_TOP + bandHeight(2) + 9.dp
+        val expected = UNSLID_BAND_TOP + BAND_ROW_HEIGHT * 2 + 9.dp
         assertEquals(expected.value, compose.onNodeWithTag(APPS_ROW_TAG).getBoundsInRoot().top.value, 0.5f)
+    }
+
+    @Test
+    fun movingFromWatchLaterToAppsCancelsThePlexLookup() {
+        val key = "movie/${"a".repeat(64)}/4"
+        val saved = watchLaterCards(mapOf(key to SavedTitle("Movie", NOW)), null, null)
+        val lookup = CompletableDeferred<Boolean>()
+        var started = false
+        val vm = viewModel(watchLater = flowOf(saved), canOpenSaved = {
+            started = true
+            lookup.await()
+        })
+        setHome { Home(vm) }
+        repeat(3) { press(Key.DirectionDown) }
+        card(key).assertIsFocused()
+        assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.WATCH_LATER))
+        press(Key.DirectionCenter)
+        assertTrue(started)
+        press(Key.DirectionDown)
+        tile("pkg.alpha").assertIsFocused()
+        lookup.complete(true)
+        settle()
+        assertTrue(openedPages.isEmpty())
+        press(Key.DirectionUp)
+        card(key).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(listOf(Page.Details("4")), openedPages)
+    }
+
+    @Test
+    fun removingTheLastSavedTitleTransfersFocusToTheRememberedApp() {
+        val key = "youtube/abcdefghijk"
+        val saved = MutableStateFlow(watchLaterCards(mapOf(key to SavedTitle("Video", NOW)), null, null))
+        val vm = viewModel(watchLater = saved)
+        setHome { Home(vm) }
+        repeat(4) { press(Key.DirectionDown) }
+        press(Key.DirectionRight)
+        tile("pkg.bravo").assertIsFocused()
+        press(Key.DirectionUp)
+        card(key).assertIsFocused()
+        saved.value = emptyList()
+        settle()
+        compose.onNodeWithTag(bandRowTag(BandRowKind.WATCH_LATER)).assertDoesNotExist()
+        tile("pkg.bravo").assertIsFocused()
+    }
+
+    @Test
+    fun appsBetweenCardRowsRemembersItsTileAndEachRowSlidesToTheTop() {
+        rows.value = HomeRows(
+            listOf(BandRowKind.RECOMMENDED, BandRowKind.APPS, BandRowKind.WHATS_NEW, BandRowKind.WATCH_LATER),
+        )
+        render()
+        press(Key.DirectionDown)
+        card("plex:old").assertIsFocused()
+        assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.RECOMMENDED))
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        tile("pkg.bravo").assertIsFocused()
+        assertEquals(SLID_ROW_TOP, compose.onNodeWithTag(APPS_ROW_TAG).getBoundsInRoot().top)
+        press(Key.DirectionDown)
+        card(videoKey).assertIsFocused()
+        assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.WHATS_NEW))
+        press(Key.DirectionDown)
+        card(videoKey).assertIsFocused()
+        press(Key.DirectionUp)
+        tile("pkg.bravo").assertIsFocused()
+        press(Key.DirectionUp)
+        card("plex:old").assertIsFocused()
+        press(Key.DirectionUp)
+        capsule(0).assertIsFocused()
+    }
+
+    @Test
+    fun appsFirstSkipsHiddenRowsAndReturnsToTheSelectedCapsule() {
+        rows.value = HomeRows().move(BandRowKind.APPS, -3).show(BandRowKind.WHATS_NEW, false)
+        render()
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        tile("pkg.alpha").assertIsFocused()
+        assertEquals(SLID_ROW_TOP, compose.onNodeWithTag(APPS_ROW_TAG).getBoundsInRoot().top)
+        press(Key.DirectionDown)
+        card("plex:old").assertIsFocused()
+        assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.RECOMMENDED))
+        repeat(2) { press(Key.DirectionUp) }
+        capsule(1).assertIsFocused()
+    }
+
+    @Test
+    fun hidingTheFocusedRowRecoversToItsNeighborThenToRecentWithNoRows() {
+        rows.value = HomeRows().show(BandRowKind.WHATS_NEW, false)
+        render()
+        val shelfTop = capsule(0).getBoundsInRoot().top
+        repeat(2) { press(Key.DirectionDown) }
+        tile("pkg.alpha").assertIsFocused()
+        rows.value = rows.value.show(BandRowKind.APPS, false)
+        settle()
+        compose.onNodeWithTag(APPS_ROW_TAG).assertDoesNotExist()
+        card("plex:old").assertIsFocused()
+        press(Key.DirectionDown)
+        card("plex:old").assertIsFocused()
+        rows.value = rows.value.show(BandRowKind.RECOMMENDED, false)
+        settle()
+        capsule(0).assertIsFocused()
+        press(Key.DirectionDown)
+        capsule(0).assertIsFocused()
+        assertEquals(shelfTop, capsule(0).getBoundsInRoot().top)
+    }
+
+    @Test
+    fun hidingTheMiddleRowRestoresTheAppsTileThenTheSelectedRecentCapsule() {
+        render()
+        press(Key.DirectionRight)
+        repeat(3) { press(Key.DirectionDown) }
+        press(Key.DirectionRight)
+        tile("pkg.bravo").assertIsFocused()
+        press(Key.DirectionUp)
+        card("plex:old").assertIsFocused()
+
+        rows.value = rows.value.show(BandRowKind.RECOMMENDED, false)
+        settle()
+        tile("pkg.bravo").assertIsFocused()
+
+        rows.value = rows.value.show(BandRowKind.WHATS_NEW, false).show(BandRowKind.APPS, false)
+        settle()
+        capsule(1).assertIsFocused()
     }
 
     @Test
@@ -601,6 +738,8 @@ class HomeBandFocusTest {
         appsFlow: MutableStateFlow<List<LaunchableApp>?> = MutableStateFlow(apps),
         unwatched: List<PlexItem> = listOf(oldMovie),
         games: List<GameEntry> = listOf(backToIt),
+        watchLater: Flow<List<BandCard>> = flowOf(emptyList()),
+        canOpenSaved: suspend () -> Boolean = { true },
     ) = HomeViewModel(
         apps = appsFlow,
         launchStats = statsFlow,
@@ -619,6 +758,9 @@ class HomeBandFocusTest {
         recent = recent,
         unwatched = flowOf(unwatched),
         bandTick = flowOf(Unit),
+        homeRows = rows,
+        watchLater = watchLater,
+        canOpenSaved = { canOpenSaved() },
     )
 
     private fun render() {

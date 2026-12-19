@@ -4,13 +4,17 @@ private const val TV_NAVIGATION = "TV navigation"
 private const val SHARE_SCREEN = "Share over network is a TV screen"
 private const val PAGE_SHOWS_RESULTS = "the page shows its own results"
 private const val SETTINGS_LOCKS = "the owner sets who can change what at the TV"
+private const val HOME_ROW_EDITOR = "each profile's row order, visibility and sources are edited with the TV remote"
 
 val TV_ONLY_ACTIONS: Map<String, String> = mapOf(
     "openMenu" to TV_NAVIGATION,
     "homeKeyConnected" to "the current TV user enables the Home button service in Android Accessibility",
+    "homeRows.rows" to HOME_ROW_EDITOR,
+    "homeRows.update" to HOME_ROW_EDITOR,
     "profiles.openAddOnStart" to TV_NAVIGATION,
     "profiles.returnToPicker" to TV_NAVIGATION,
     "profiles.active" to "the page uses Editing for",
+    "profiles.activity" to "only the active viewer can review or clear activity on this TV",
     "profiles.checkPin" to "owner unlock uses PinGate directly",
     "profiles.androidUsers" to "creates Android users and restarts the UI on the TV",
     "profiles.locks" to SETTINGS_LOCKS,
