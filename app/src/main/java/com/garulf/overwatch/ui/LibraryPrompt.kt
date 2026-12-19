@@ -2,7 +2,6 @@ package com.garulf.overwatch.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -14,21 +13,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -91,22 +85,15 @@ internal fun LibrarySetup(
         }
     }
     LibraryPrompt(section.icon, section.label, message, modifier) {
-        var focused by remember { mutableStateOf(false) }
         Spacer(Modifier.height(20.dp))
-        Text(
-            actionLabel,
-            color = if (focused) OverwatchColors.Deep else OverwatchColors.Text,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+        PillButton(
+            label = actionLabel,
+            onClick = onAction,
             modifier = actionModifier
                 .testTag(actionTag)
                 .focusRequester(focus)
-                .onFocusChanged { focused = it.isFocused }
                 .onPreviewKeyEvent { consumeLeft(it, onOpenMenu) }
-                .footerHints(FooterHint.ok(actionLabel))
-                .background(if (focused) OverwatchColors.Text else OverwatchColors.Pill, CircleShape)
-                .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onAction)
-                .padding(horizontal = 22.dp, vertical = 9.dp),
+                .footerHints(FooterHint.ok(actionLabel)),
         )
     }
 }
