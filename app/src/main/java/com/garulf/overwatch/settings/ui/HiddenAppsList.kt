@@ -26,17 +26,20 @@ internal fun HiddenAppsList(
     hidden: List<HiddenApp>,
     imageLoader: ImageLoader,
     onUnhide: (HiddenApp) -> Unit,
+    returnFocus: FocusRequester,
 ) {
+    val anchor = Setting.HIDDEN_APPS.title
+    val fromSearch = LocalSettingFocus.current?.title == anchor
     val firstRow = remember { FocusRequester() }
     var refocusAfterUnhide by remember { mutableStateOf(false) }
     LaunchedEffect(hidden.size) {
         if (!refocusAfterUnhide) return@LaunchedEffect
         refocusAfterUnhide = false
         withFrameNanos {}
-        firstRow.requestFocusIfAttached()
+        val target = if (hidden.isEmpty() && !fromSearch) returnFocus else firstRow
+        target.requestFocusIfAttached()
     }
-    val anchor = Setting.HIDDEN_APPS.title
-    SectionHeader(anchor, first = true)
+    SectionHeader(anchor)
     if (hidden.isEmpty()) {
         InfoRow(
             "No hidden apps", "Hide an app from its menu in Apps.",

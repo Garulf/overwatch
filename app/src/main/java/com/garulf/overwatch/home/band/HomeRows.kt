@@ -1,0 +1,40 @@
+package com.garulf.overwatch.home.band
+
+enum class BandRowKind(val heading: String) {
+    WHATS_NEW("What's New"),
+    RECOMMENDED("Recommended"),
+    APPS("Apps"),
+}
+
+enum class RowSource(val row: BandRowKind, val label: String) {
+    NEW_PLEX(BandRowKind.WHATS_NEW, "New on Plex"),
+    NEW_YOUTUBE(BandRowKind.WHATS_NEW, "YouTube uploads"),
+    MOVIES(BandRowKind.RECOMMENDED, "Unwatched Plex movies"),
+    GAMES(BandRowKind.RECOMMENDED, "Steam games"),
+    VIDEOS(BandRowKind.RECOMMENDED, "YouTube recommendations"),
+    UNPINNED_APPS(BandRowKind.APPS, "Include unpinned apps"),
+}
+
+data class HomeRows(
+    val order: List<BandRowKind> = BandRowKind.entries,
+    val hidden: Set<BandRowKind> = emptySet(),
+    val disabled: Set<RowSource> = emptySet(),
+) {
+    fun includes(source: RowSource): Boolean = source.row !in hidden && source !in disabled
+
+    fun move(row: BandRowKind, by: Int): HomeRows {
+        val index = order.indexOf(row)
+        val target = index + by
+        if (index < 0 || target !in order.indices) return this
+        return copy(order = order.toMutableList().apply {
+            removeAt(index)
+            add(target, row)
+        })
+    }
+
+    fun show(row: BandRowKind, visible: Boolean): HomeRows =
+        copy(hidden = if (visible) hidden - row else hidden + row)
+
+    fun enable(source: RowSource, enabled: Boolean): HomeRows =
+        copy(disabled = if (enabled) disabled - source else disabled + source)
+}

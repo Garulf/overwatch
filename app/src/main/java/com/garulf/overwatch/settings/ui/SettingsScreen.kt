@@ -134,6 +134,7 @@ data class SettingsActions(
     val homeKeyConnected: StateFlow<Boolean> = MutableStateFlow(false),
     val homeAssistant: HomeAssistantActions = HomeAssistantActions(),
     val health: HealthActions = HealthActions(),
+    val homeRows: HomeRowsActions = HomeRowsActions(),
 )
 
 @Composable
@@ -430,7 +431,7 @@ private fun CategoryPane(
         SettingsCategory.SEARCH, SettingsCategory.SETUP, SettingsCategory.HEALTH -> Unit
         SettingsCategory.PROFILES -> ProfilesPane(actions.profiles, unlocked)
         SettingsCategory.HOME_ROWS -> {
-            HiddenAppsList(hiddenApps, imageLoader, actions.unhide)
+            HomeRowsPane(actions.homeRows, hiddenApps, imageLoader, actions.unhide)
             RecentSettings(active.id)
         }
         SettingsCategory.INTEGRATIONS -> IntegrationsPane(settings, actions, active)

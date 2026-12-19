@@ -52,6 +52,10 @@ class SettingsSearchTest {
         assertEquals(listOf(Setting.GOOGLE_ACCOUNT), findSettings("subscriptions account"))
         assertEquals(listOf(Setting.AMBIENT, Setting.ANDROID_SCREENSAVER), findSettings("ambient"))
         assertEquals(Setting.ANDROID_SCREENSAVER, findSettings("screen saver").first())
+        assertEquals(Setting.RESUME_PLEX, findSettings("recent details first").single())
+        assertEquals(Setting.ACTIVITY, findSettings("watch time").first())
+        assertEquals(Setting.TVS, findSettings("sync conflicts").single())
+        assertEquals(Setting.REMOTE, findSettings("remote scenes").single())
         assertTrue(findSettings("  ").isEmpty())
         assertTrue(findSettings("nothing-matches").isEmpty())
     }
@@ -131,6 +135,14 @@ class SettingsSearchTest {
         compose.onNodeWithTag(SETTINGS_DIALOG_TAG).assertDoesNotExist()
         compose.onNodeWithText("Import from file").assertIsFocused()
         backToResult("restore", "Import from file")
+    }
+
+    @Test
+    fun opensTheRequestedHomeRowAndReturnsToSearch() {
+        render()
+        openFirstResult("move unpinned", "Apps")
+        compose.onNode(hasText("Apps") and hasText("Shown")).assertIsFocused()
+        backToResult("move unpinned", "Apps")
     }
 
     @Test

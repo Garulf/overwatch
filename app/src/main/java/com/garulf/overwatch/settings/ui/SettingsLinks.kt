@@ -19,7 +19,7 @@ internal const val UNLOCK_ROW = "Ask the owner to unlock"
 internal fun Setting.requiresUnlock(unlocked: (SettingsCategory) -> Boolean): Boolean =
     when (this) {
         Setting.CHECKLIST, Setting.CONNECTIONS, Setting.VERSION,
-        Setting.ME, Setting.PIN, Setting.PROFILE_NAME, Setting.AVATAR, Setting.ACCENT,
+        Setting.ME, Setting.ACTIVITY, Setting.PIN, Setting.PROFILE_NAME, Setting.AVATAR, Setting.ACCENT,
         Setting.UPDATES, Setting.INSTALL_ACCESS -> false
         else -> !unlocked(category)
     }

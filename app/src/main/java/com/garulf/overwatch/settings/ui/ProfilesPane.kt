@@ -201,7 +201,7 @@ private fun ActivityRow(profile: Profile, actions: ProfilesActions) {
     var open by remember { mutableStateOf(false) }
     val refocus = rememberRefocus()
     SettingRow(
-        title = "My activity",
+        title = Setting.ACTIVITY.title,
         subtitle = "Watch time, games played and most-used apps for ${profile.name}",
         modifier = Modifier.focusRequester(refocus.requester),
         onClick = { open = true },

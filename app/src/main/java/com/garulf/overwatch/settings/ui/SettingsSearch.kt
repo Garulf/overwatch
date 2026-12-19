@@ -8,6 +8,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import com.garulf.overwatch.ambient.AMBIENT_PREVIEW_TITLE
 import com.garulf.overwatch.ambient.ANDROID_SCREENSAVER_TITLE
+import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.settings.ui.SettingsCategory.*
 
 internal enum class Setting(
@@ -27,6 +28,11 @@ internal enum class Setting(
     ADD_PERSON(PROFILES, "Add a person", "new profile"),
     PICKER(PROFILES, "Show the picker", "switch person wake"),
     LOCKS(PROFILES, "Locked settings", "owner permissions pin", fallback = "Home rows"),
+    ACTIVITY(PROFILES, "My activity", "watch time played games used apps dashboard"),
+    NEW_ROW(HOME_ROWS, BandRowKind.WHATS_NEW.heading, "order move hide uploads new plex content"),
+    RECOMMENDED_ROW(HOME_ROWS, BandRowKind.RECOMMENDED.heading, "order move hide content recommendations"),
+    APPS_ROW(HOME_ROWS, BandRowKind.APPS.heading, "order move hide unpinned"),
+    RESUME_PLEX(HOME_ROWS, "Resume Plex with one press", "recent details first play continue removed items"),
     HIDDEN_APPS(HOME_ROWS, "Hidden apps", "unhide show"),
     LOCATION(INTEGRATIONS, "Location", "weather city forecast"),
     UNIT(INTEGRATIONS, "Temperature unit", "weather fahrenheit celsius"),
@@ -90,18 +96,18 @@ internal enum class Setting(
     BACKUP_NOTICES(NOTIFICATIONS, "Backups"),
     UPDATE_NOTICES(NOTIFICATIONS, "Overwatch updates"),
     EXPORT(BACKUP, "Export to file", "save"),
-    IMPORT(BACKUP, "Import from file", "restore"),
+    IMPORT(BACKUP, "Import from file", "restore selective categories"),
     KEYS(BACKUP, "Include sign-ins and keys", "passwords accounts"),
     SHARE(BACKUP, "Share over network", "phone download upload"),
     COPY(BACKUP, "Copy from another TV", "transfer"),
     WIFI(DEVICE, "Wi-Fi", "network internet"),
     ANDROID_DISPLAY(DEVICE, "Display", "android resolution"),
     SOUND(DEVICE, "Sound", "android audio"),
-    REMOTE(DEVICE, "Remote buttons", "rebind remap shortcuts", fallback = "Hold Home for quick settings"),
+    REMOTE(DEVICE, "Remote buttons", "rebind remap shortcuts scenes", fallback = "Hold Home for quick settings"),
     HOME(DEVICE, "Hold Home for quick settings", "accessibility remote button"),
     BLUETOOTH(DEVICE, "Bluetooth devices", "nearby permission battery remote"),
     PHONE(DEVICE, "Phone access", "pair web browser"),
-    TVS(DEVICE, "Paired TVs", "sync"),
+    TVS(DEVICE, "Paired TVs", "sync conflicts resume linked profiles"),
     ANDROID(DEVICE, "All settings", "android system"),
     UPDATES(SYSTEM, "Software Updates", "overwatch version check"),
     INSTALL_ACCESS(SYSTEM, "Install without asking", "permission unknown apps", fallback = "Software Updates"),
@@ -144,9 +150,11 @@ internal fun SettingsSearch(
     open: (Setting, String) -> Unit,
 ) {
     val focus = LocalFocusManager.current
-    val results = remember(query, actions.profiles.managedSecondary, actions.updates.mainUser, deviceUnlocked) {
+    val activityAvailable = actions.profiles.activity != null
+    val results = remember(query, actions.profiles.managedSecondary, actions.updates.mainUser, deviceUnlocked, activityAvailable) {
         findSettings(query).filter {
             when {
+                it == Setting.ACTIVITY -> activityAvailable
                 it == Setting.ANDROID_SCREENSAVER -> deviceUnlocked
                 it.category == SYSTEM -> actions.updates.mainUser
                 !actions.profiles.managedSecondary -> true
