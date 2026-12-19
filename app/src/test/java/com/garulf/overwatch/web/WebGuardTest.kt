@@ -27,6 +27,18 @@ class WebGuardTest {
     private fun Guarded.status() = (this as Guarded.Reject).response.status
 
     @Test
+    fun guestBlocksPairingAndPairedRequestsUntilAProfileIsSelected() = runBlocking {
+        var available = false
+        val guard = WebGuard({ phone }, available = { available }) { "192.168.1.20" }
+        val headers = mapOf("host" to "192.168.1.20", "cookie" to "ow_phone=good", "x-overwatch" to "1")
+        assertEquals(403, guard.check(request()).status())
+        assertEquals(403, guard.check(request("POST", "/api/pair", headers = headers)).status())
+        assertEquals(403, guard.check(request("POST", "/api/write", headers = headers)).status())
+        available = true
+        assertTrue(guard.check(request()) is Guarded.Ok)
+    }
+
+    @Test
     fun publicSourceIs403() {
         val result = check(request(remote = InetAddress.getByName("8.8.8.8")))
         assertEquals(403, result.status())

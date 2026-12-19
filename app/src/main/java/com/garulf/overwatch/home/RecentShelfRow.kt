@@ -152,7 +152,6 @@ fun RecentShelfRow(
                         okLabel = "Play",
                         onClick = { onLaunch(entry) },
                         modifier = capsuleModifier,
-                        tag = entry.tag,
                     )
                 }
             }

@@ -185,7 +185,6 @@ fun GameCapsule(
             else -> WideGameArt(entry, imageLoader)
         }
         MoonlightBadge(entry)
-        tag?.let { NewTag(it, Modifier.align(Alignment.TopCenter)) }
     }
 }
 
@@ -197,7 +196,6 @@ fun VideoCapsule(
     imageLoader: ImageLoader,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tag: String? = null,
     onOptions: (() -> Unit)? = null,
     okLabel: String = "Open",
 ) {
@@ -207,7 +205,6 @@ fun VideoCapsule(
         } else {
             VideoPortraitArt(video, imageLoader)
         }
-        tag?.let { NewTag(it, Modifier.align(Alignment.TopCenter)) }
     }
 }
 
@@ -279,7 +276,7 @@ internal fun NewTag(text: String, modifier: Modifier) {
 fun EmptyCapsule(style: CapsuleStyle, onClick: () -> Unit, modifier: Modifier = Modifier) {
     CapsuleFrame(style, onClick, modifier) {
         Text(
-            text = "No apps to show",
+            text = "Browse all apps",
             color = OverwatchColors.Soft,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,

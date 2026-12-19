@@ -220,7 +220,7 @@ fun SettingsScreen(
                     }
                 }
             } else {
-                CategoryPane(shown, settings, hiddenApps, imageLoader, actions, active, unlocked) {
+                CategoryPane(shown, settings, hiddenApps, imageLoader, actions, active, unlocked, paneUnlocked(SettingsCategory.DEVICE)) {
                     if (loadedProfiles != null) ownerGate()
                 }
                 if (shown == SettingsCategory.PROFILES && loadedProfiles != null && !unlocked) ownerGate()
@@ -362,6 +362,7 @@ private fun CategoryPane(
     actions: SettingsActions,
     active: Profile,
     unlocked: Boolean,
+    deviceUnlocked: Boolean,
     ownerGate: @Composable () -> Unit,
 ) {
     when (category) {
@@ -371,7 +372,7 @@ private fun CategoryPane(
             RecentSettings(active.id)
         }
         SettingsCategory.INTEGRATIONS -> IntegrationsPane(settings, actions, active)
-        SettingsCategory.DISPLAY -> DisplayPane(settings.display, actions)
+        SettingsCategory.DISPLAY -> DisplayPane(settings.display, actions, settings.lowEffects, deviceUnlocked)
         SettingsCategory.APPEARANCE -> AppearancePane(settings, actions, active)
         SettingsCategory.NOTIFICATIONS -> NotificationsPane(settings, actions.notifications)
         SettingsCategory.BACKUP -> BackupPane(actions.backup)

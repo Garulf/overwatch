@@ -18,16 +18,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -77,6 +76,7 @@ import com.garulf.overwatch.home.searchIcon
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.episodePath
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.icon
@@ -131,14 +131,18 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
     val fieldFocus = remember { FocusRequester() }
     val resultsFocus = remember { FocusRequester() }
     val pillFocus = remember { FocusRequester() }
-    var chosenTab by rememberSaveable { mutableStateOf(SearchTab.ALL) }
+    val tileFocus = remember { FocusRequester() }
+    var restore by remember(viewModel) { mutableStateOf(viewModel.returnTo) }
+    var chosenTab by remember(viewModel) { mutableStateOf(restore?.tab ?: SearchTab.ALL) }
     val tabs = remember(results) { visibleTabs(results) }
     val tab = shownTab(chosenTab, tabs)
 
-    DisposableEffect(viewModel) { onDispose { viewModel.setQuery("") } }
-    LaunchedEffect(Unit) {
-        withFrameNanos {}
-        fieldFocus.requestFocusIfAttached()
+    LaunchedEffect(viewModel) {
+        if (restore == null || results.isEmpty()) {
+            restore = null
+            withFrameNanos {}
+            fieldFocus.requestFocusIfAttached()
+        }
     }
 
     Box(Modifier.fillMaxSize().libraryBackground().padding(bottom = FOOTER_HEIGHT)) {
@@ -174,12 +178,29 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                 return@Column
             }
             TabContent(
-                state = SearchPage(tab, resultsIn(tab, results)),
+                state = remember(tab, results) { SearchPage(tab, resultsIn(tab, results)) },
                 key = { it.tab },
                 order = { it.ordinal },
                 modifier = Modifier.fillMaxSize(),
             ) { page, active ->
+                val position = restore?.takeIf { active && it.tab == page.tab }
+                val grid = rememberLazyGridState(position?.firstVisibleIndex ?: 0, position?.scrollOffset ?: 0)
+                if (active && restore != null) {
+                    LaunchedEffect(page) {
+                        val index = page.results.indexOfFirst { it.key == position?.key }
+                        withFrameNanos {}
+                        if (index < 0) {
+                            fieldFocus.requestFocusIfAttached()
+                        } else if (!tileFocus.requestFocusIfAttached()) {
+                            grid.scrollToItem(index)
+                            withFrameNanos {}
+                            if (!tileFocus.requestFocusIfAttached()) resultsFocus.requestFocusIfAttached()
+                        }
+                        restore = null
+                    }
+                }
                 LazyVerticalGrid(
+                    state = grid,
                     columns = GridCells.Fixed(SEARCH_COLUMNS),
                     contentPadding = PaddingValues(start = SEARCH_EDGE, end = SEARCH_EDGE, top = 18.dp, bottom = 32.dp),
                     horizontalArrangement = Arrangement.spacedBy(GRID_GAP),
@@ -195,8 +216,15 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                             result = result,
                             hostId = hostId.orEmpty(),
                             imageLoader = imageLoader,
-                            modifier = if (index < SEARCH_COLUMNS) Modifier.focusProperties { up = pillFocus } else Modifier,
+                            modifier = Modifier
+                                .then(if (position?.key == result.key) Modifier.focusRequester(tileFocus) else Modifier)
+                                .then(if (index < SEARCH_COLUMNS) Modifier.focusProperties { up = pillFocus } else Modifier),
                             onClick = {
+                                if (result is SearchResult.Media || result is SearchResult.Game) {
+                                    viewModel.returnTo = SearchPosition(
+                                        page.tab, result.key, grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset,
+                                    )
+                                }
                                 when (result) {
                                     is SearchResult.App -> viewModel.launch(result.app)
                                     is SearchResult.Media -> viewModel.open(result)
@@ -212,14 +240,6 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
         MessageBar(message, Modifier.align(Alignment.BottomEnd))
     }
 }
-
-private val SearchResult.title: String
-    get() = when (this) {
-        is SearchResult.App -> app.label
-        is SearchResult.Game -> entry.title
-        is SearchResult.Media -> item.title
-        is SearchResult.Video -> video.title
-    }
 
 @Composable
 private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageLoader, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -286,7 +306,7 @@ private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageL
 private val SearchResult.typeIcon: ImageVector
     get() = when (this) {
         is SearchResult.Game -> MenuItem.GAMES.icon
-        is SearchResult.Media -> if (item.kind == PlexKind.SHOW) MenuItem.TV_SHOWS.icon else MenuItem.MOVIES.icon
+        is SearchResult.Media -> if (item.kind == PlexKind.MOVIE) MenuItem.MOVIES.icon else MenuItem.TV_SHOWS.icon
         is SearchResult.App -> MenuItem.APPS.icon
         is SearchResult.Video -> MenuItem.YOUTUBE.icon
     }
@@ -296,7 +316,11 @@ private fun ResultArt(result: SearchResult, hostId: String, imageLoader: ImageLo
     when (result) {
         is SearchResult.App -> BannerArt(result.app, OverwatchColors.Pill, imageLoader, TILE_ART_STYLE, Modifier.fillMaxSize())
         is SearchResult.Video -> VideoThumb(result.video.videoId, ThumbKind.CARD, result.video.title, imageLoader, Modifier.fillMaxSize())
-        is SearchResult.Media -> ArtOrName(widePath(result.item)?.let { PlexArt(it, PlexArtSizes.WIDE) }, result.item.title, imageLoader)
+        is SearchResult.Media -> {
+            val item = result.item
+            val path = if (item.kind == PlexKind.EPISODE) episodePath(item) ?: widePath(item) else widePath(item)
+            ArtOrName(path?.let { PlexArt(it, PlexArtSizes.WIDE) }, item.title, imageLoader)
+        }
         is SearchResult.Game -> CustomArtwork(LocalArtwork.current[result.entry.key]?.get(GridKind.HEADER), result.entry.title, imageLoader) {
             ArtOrName(gameHeader(result.entry, hostId), result.entry.title, imageLoader)
         }
