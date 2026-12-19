@@ -51,12 +51,15 @@ class BuiltInTrackTest {
         assertEquals(PlexTarget.BuiltIn("123", "machine1", 60_000L), plexTarget(fromApp, builtIn = true))
     }
 
-    @Test fun onlyTheBuiltInPlayerResumesAtThePosition() {
+    @Test fun theBuiltInPlayerResumesPlexOffersFromEitherPlayer() {
         val track = builtInPlayback(state, "owner", viewer, signer)!!.track!!
         val offer = Offer("0".repeat(36), track, 60_000L, playing = true, canStop = true)
         assertTrue(resumesHere(offer, builtIn = true))
         assertFalse(resumesHere(offer, builtIn = false))
-        assertFalse(resumesHere(offer.copy(track = track.copy(packageName = PLEX_PACKAGE)), builtIn = true))
+        val fromApp = offer.copy(track = track.copy(packageName = PLEX_PACKAGE))
+        assertTrue(resumesHere(fromApp, builtIn = true))
+        assertFalse(resumesHere(fromApp, builtIn = false))
+        assertFalse(resumesHere(fromApp.copy(positionMs = null), builtIn = true))
         val other = Offer("0".repeat(36), Track("org.example.player", signer, "item", "Item", 600_000L), 1_000L, true, true)
         assertTrue(resumesHere(other, builtIn = false))
     }

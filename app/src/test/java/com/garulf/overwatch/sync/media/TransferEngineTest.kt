@@ -33,7 +33,8 @@ private class FakePlayer : Players {
     var seekWorks = true
     var expected: String? = null
     var resumable = true
-    override fun resumes(offer: Offer) = resumable && offer.canResume
+    var resumeRule: (Offer) -> Boolean = { resumable && it.canResume }
+    override fun resumes(offer: Offer) = resumeRule(offer)
     override fun canControl(viewer: String) = access && viewerReady(viewer)
     override fun matchesDestination(token: Any) = expected == null || token == expected
     override fun label(track: Track) = if (installed) "New Player" else null
@@ -188,6 +189,23 @@ class TransferEngineTest {
         assertNull(b.card.value)
         assertNull(saved())
         assertTrue(notices.isEmpty())
+    }
+
+    @Test
+    fun aPlexAppOfferResumesInTheBuiltInPlayerWithoutStoppingTheSource() {
+        val app = episode.copy(packageName = PLEX_PACKAGE, id = "405", server = "server", account = "c".repeat(64))
+        with(TVs(first.copy(track = app))) {
+            destination.resumeRule = { resumesHere(it, builtIn = true) }
+            b.tick()
+            assertEquals("Resume here", card.action)
+            resume()
+            play(second.copy(track = app.copy(packageName = BUILT_IN_PLEX, signer = "b".repeat(64))))
+            deliver()
+            assertTrue(notices.isEmpty())
+            assertFalse(b.busy)
+            assertNull(confirmation)
+            assertTrue(source.stops.isEmpty())
+        }
     }
 
     @Test

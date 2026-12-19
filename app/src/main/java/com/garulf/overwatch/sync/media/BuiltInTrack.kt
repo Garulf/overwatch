@@ -29,7 +29,11 @@ internal fun plexTarget(offer: Offer, builtIn: Boolean): PlexTarget {
 
 /** Only the built-in player starts at the offered position; the Plex app link opens the details page. */
 internal fun resumesHere(offer: Offer, builtIn: Boolean): Boolean =
-    offer.canResume && (offer.track.packageName !in PLEX_TRACKS || builtIn)
+    if (offer.track.packageName in PLEX_TRACKS) builtIn && offer.positionMs != null else offer.canResume
+
+/** A Plex offer resumed in the other Plex player plays the same item under that player's package. */
+internal fun Track.playsAs(other: Track): Boolean = matches(other) || packageName in PLEX_TRACKS &&
+    other.packageName in PLEX_TRACKS && id == other.id && account == other.account && server == other.server
 
 internal fun parkedBookmark(previous: Bookmark?, peer: String, room: String, update: Packet.Update): Bookmark? {
     val offer = update.offer

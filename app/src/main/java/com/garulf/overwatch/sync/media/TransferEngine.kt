@@ -308,7 +308,7 @@ internal class TransferEngine(
             pending.firstPlaying = null
             return
         }
-        if (!players.matchesDestination(active.token) || !offer.track.matches(active.track)) return fail()
+        if (!players.matchesDestination(active.token) || !offer.track.playsAs(active.track)) return fail()
         val position = active.positionMs ?: return
         val first = pending.firstPlaying
         if (first == null) {
