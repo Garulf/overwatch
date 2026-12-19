@@ -14,6 +14,8 @@ internal data class SceneChoices(
     val scenes: List<SceneShortcut> = emptyList(),
     val status: String? = null,
     val pending: String? = null,
+    val loading: Boolean = false,
+    val retry: (() -> Unit)? = null,
 )
 
 @Composable
@@ -34,6 +36,6 @@ private fun connectedSceneChoices(session: HaSession): SceneChoices {
             scenes.none { it.available } -> "No scenes available on this TV."
             else -> null
         }
-        SceneChoices(scenes, status, state.pending)
+        SceneChoices(scenes, status, state.pending, state.loading, if (state.error == null) null else session::retry)
     }
 }

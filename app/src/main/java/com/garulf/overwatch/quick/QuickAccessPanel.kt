@@ -123,13 +123,16 @@ internal fun QuickAccessPanel(
     focusConnections: Boolean = false,
     bottomInset: Dp = FOOTER_HEIGHT,
     homeAssistant: HaSession? = null,
+    pins: QuickPins = QuickPins(),
 ) {
     var tab by remember(initialTab) { mutableStateOf(initialTab) }
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
     val tabRequesters = remember { QuickTab.entries.associateWith { FocusRequester() } }
     val bodyRequester = remember { FocusRequester() }
     val connectionsRequester = remember { FocusRequester() }
-    var enterConnections by remember(initialTab) { mutableStateOf(focusConnections && initialTab == QuickTab.QUICK_SETTINGS) }
+    var enterConnections by remember(initialTab) {
+        mutableStateOf(focusConnections && pins.order.isEmpty() && initialTab == QuickTab.QUICK_SETTINGS)
+    }
 
     LaunchedEffect(tab, homeAssistant) {
         if (tab == QuickTab.HOME_ASSISTANT && homeAssistant == null) {
@@ -168,6 +171,7 @@ internal fun QuickAccessPanel(
                 TabBody(
                     tab = tab,
                     homeAssistant = homeAssistant,
+                    pins = pins,
                     onExitToRail = { tabRequesters.getValue(tab).requestFocusIfAttached() },
                     weather = weather,
                     lowEffects = lowEffects,
@@ -303,6 +307,7 @@ private val slidersIcon: ImageVector =
 private fun TabBody(
     tab: QuickTab,
     homeAssistant: HaSession?,
+    pins: QuickPins,
     onExitToRail: () -> Unit,
     weather: WeatherState,
     lowEffects: Boolean,
@@ -343,7 +348,9 @@ private fun TabBody(
                     LaunchedEffect(keys) { notifications.onOpened() }
                     NotificationsTab(notifications.notices, shownAt, notifications.onOpen, onEmptied = notifications.onEmptied)
                 }
-                QuickTab.QUICK_SETTINGS -> QuickSettingsTab(lowEffects, onLowEffects, onLaunch, system, systemActions, connectionsRequester)
+                QuickTab.QUICK_SETTINGS -> QuickSettingsTab(
+                    lowEffects, onLowEffects, onLaunch, system, systemActions, connectionsRequester, pins, homeAssistant,
+                )
                 QuickTab.WEATHER -> WeatherTab(weather, now(), onOpenSettings)
                 QuickTab.HOME_ASSISTANT -> if (homeAssistant != null && tab == shown) {
                     HomeAssistantContent(homeAssistant, onExitToRail)

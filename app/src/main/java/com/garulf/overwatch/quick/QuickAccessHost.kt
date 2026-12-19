@@ -1,9 +1,13 @@
 package com.garulf.overwatch.quick
 
+import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,11 +54,29 @@ fun QuickAccessHost(
     val paused by container.statusRuntime.paused.collectAsStateWithLifecycle()
     val homeAssistant by container.homeAssistant.session.collectAsStateWithLifecycle()
     val scope = container.appScope
+    val store = remember(context) { QuickPinStore(context.getSharedPreferences("quick_access", Context.MODE_PRIVATE)) }
+    var order by remember(store) { mutableStateOf(store.read()) }
     QuickAccessPanel(
         onLaunchSettings = routes.launchSettings,
         initialTab = tab,
         homeAssistant = homeAssistant,
         focusConnections = tab == QuickTab.QUICK_SETTINGS,
+        pins = QuickPins(
+            order = order,
+            save = { next ->
+                if (access.canChange(SettingsArea.DEVICE)) {
+                    store.save(next)
+                    order = next
+                } else routes.onOwnerLocked()
+            },
+            canChooseScenes = access.canChange(SettingsArea.INTEGRATIONS),
+            runScene = { key ->
+                val profile = container.profileSession.active.value
+                container.homeAssistant.runScene(key, allowed = {
+                    profile != null && profile == container.profileSession.active.value && SCENE_PREFIX + key in store.read()
+                }) { message -> Toast.makeText(container.context, message, Toast.LENGTH_SHORT).show() }
+            },
+        ),
         bottomInset = bottomInset,
         weather = weather,
         lowEffects = lowEffects,
