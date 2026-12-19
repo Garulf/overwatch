@@ -141,6 +141,21 @@ class SteamGridDbTest {
     }
 
     @Test
+    fun appBannerCanReadExpiredMetadataWithoutNetworkOnlyWhileEnabled() = runTest {
+        val db = client()
+        reply(game)
+        reply(image("header"))
+        val expected = "$cdn/header.png"
+        assertEquals(expected, db.url(art))
+        folder.root.listFiles()!!.forEach { assertTrue(it.setLastModified(1)) }
+        assertEquals(expected, db.cachedAppBanner(art.title))
+        assertNull(db.cachedAppBanner("Other"))
+        key.value = null
+        assertNull(db.cachedAppBanner(art.title))
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
     fun heroAndLogoShareTheSearchButUseSeparateAssets() = runTest {
         val db = client()
         reply(game)

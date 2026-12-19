@@ -19,6 +19,9 @@ import kotlinx.coroutines.withContext
 
 private const val TAG = "AppRepository"
 private const val PACKAGE_EVENT_BUFFER = 16
+private const val FIRST_SCAN_GRACE_MS = 3_000L
+
+enum class AppDiscoveryIssue { DELAYED, FAILED }
 
 data class PackageEvent(val packageName: String, val updated: Boolean)
 
@@ -32,6 +35,9 @@ class AppRepository(
     private val _apps = MutableStateFlow<List<LaunchableApp>?>(null)
     val apps: StateFlow<List<LaunchableApp>?> = _apps
 
+    private val _discoveryIssue = MutableStateFlow<AppDiscoveryIssue?>(null)
+    val discoveryIssue: StateFlow<AppDiscoveryIssue?> = _discoveryIssue
+
     private val _packageEvents = MutableSharedFlow<PackageEvent>(extraBufferCapacity = PACKAGE_EVENT_BUFFER)
     val packageEvents: SharedFlow<PackageEvent> = _packageEvents
 
@@ -40,17 +46,29 @@ class AppRepository(
     fun refresh() {
         refreshJob?.cancel()
         refreshJob = scope.launch {
-            if (_apps.value == null) publishCached()
-            queryWithRetries()?.let { fresh ->
-                _apps.value = fresh
-                withContext(io) { cache.write(fresh) }
+            if (_discoveryIssue.value != null) _discoveryIssue.value = AppDiscoveryIssue.DELAYED
+            val slowScan = launch {
+                delay(FIRST_SCAN_GRACE_MS)
+                if (_apps.value == null) _discoveryIssue.value = AppDiscoveryIssue.DELAYED
+            }
+            try {
+                if (_apps.value == null) withContext(io) { cache.read() }?.let(::publish)
+                val fresh = queryWithRetries()
+                if (fresh != null) {
+                    publish(fresh)
+                    withContext(io) { cache.write(fresh) }
+                } else if (_apps.value == null) {
+                    _discoveryIssue.value = AppDiscoveryIssue.FAILED
+                }
+            } finally {
+                slowScan.cancel()
             }
         }
     }
 
-    private suspend fun publishCached() {
-        val cached = withContext(io) { cache.read() } ?: return
-        if (_apps.value == null) _apps.value = cached
+    private fun publish(apps: List<LaunchableApp>) {
+        _apps.value = apps
+        _discoveryIssue.value = null
     }
 
     private suspend fun queryWithRetries(): List<LaunchableApp>? {
@@ -60,6 +78,7 @@ class AppRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (_apps.value == null) _discoveryIssue.value = AppDiscoveryIssue.DELAYED
                 Log.w(TAG, "App scan failed (attempt ${attempt + 1}): ${e.javaClass.simpleName}")
             }
             if (attempt < retryDelaysMs.size) delay(retryDelaysMs[attempt])

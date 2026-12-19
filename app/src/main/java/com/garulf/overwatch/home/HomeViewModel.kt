@@ -3,6 +3,7 @@ package com.garulf.overwatch.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.garulf.overwatch.apps.AppDiscoveryIssue
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.LaunchStat
@@ -150,6 +151,7 @@ class HomeViewModel(
     private val resumePlex: suspend (PlexItem) -> Boolean = { false },
     watchLater: Flow<List<BandCard>> = flowOf(emptyList()),
     private val canOpenSaved: suspend (SavedItem) -> Boolean = { false },
+    val appDiscoveryIssue: StateFlow<AppDiscoveryIssue?> = MutableStateFlow(null),
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
 
@@ -402,6 +404,8 @@ class HomeViewModel(
         previewLoad = null
         previewRows.value = YouTubeRecommendations()
     }
+
+    fun retryApps() = refreshApps()
 
     fun onResume() {
         if (apps.value == null) refreshApps()

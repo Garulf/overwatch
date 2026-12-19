@@ -31,6 +31,7 @@ internal enum class Setting(
     ACTIVITY(PROFILES, "My activity", "watch time played games used apps dashboard"),
     NEW_ROW(HOME_ROWS, BandRowKind.WHATS_NEW.heading, "order move hide uploads new plex content"),
     RECOMMENDED_ROW(HOME_ROWS, BandRowKind.RECOMMENDED.heading, "order move hide content recommendations"),
+    SAVED_ROW(HOME_ROWS, BandRowKind.WATCH_LATER.heading, "order move hide saved videos movies shows"),
     APPS_ROW(HOME_ROWS, BandRowKind.APPS.heading, "order move hide unpinned"),
     RESUME_PLEX(HOME_ROWS, "Resume Plex with one press", "recent details first play continue removed items"),
     HIDDEN_APPS(HOME_ROWS, "Hidden apps", "unhide show"),

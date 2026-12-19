@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -58,6 +60,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.apps.ui.AppRecovery
 import com.garulf.overwatch.games.GridKind
 import com.garulf.overwatch.games.ui.LocalArtwork
 import com.garulf.overwatch.home.band.BandFocus
@@ -133,6 +136,7 @@ fun HomeScreen(
     updatePending: Boolean = false,
     onUpdate: () -> Unit = {},
     recentRequests: Flow<Unit> = emptyFlow(),
+    onShelfFocused: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val networkKind by network.collectAsStateWithLifecycle()
@@ -243,13 +247,22 @@ fun HomeScreen(
         }
     }
 
+    val discoveryIssue by viewModel.appDiscoveryIssue.collectAsStateWithLifecycle()
+    val recovery = discoveryIssue.takeIf { shelf == null }
+    val homeReady = shelf != null || recovery != null
     val currentOnShelfReady by rememberUpdatedState(onShelfReady)
     var shelfReadyReported by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(shelf != null) {
-        if (shelf != null && !shelfReadyReported) {
+    LaunchedEffect(homeReady) {
+        if (homeReady && !shelfReadyReported) {
             shelfReadyReported = true
             currentOnShelfReady()
         }
+    }
+
+    var shelfFocused by remember { mutableStateOf(false) }
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(shelfFocused, windowFocused, overlayOpen) {
+        if (shelfFocused && windowFocused && !overlayOpen) onShelfFocused()
     }
 
     val appsFirst = bandFocus.order.firstOrNull() == BandRowKind.APPS
@@ -264,10 +277,10 @@ fun HomeScreen(
     }
 
     var initialFocusDone by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(shelf == null) {
-        if (shelf == null || overlayOpenNow) return@LaunchedEffect
-        if (!initialFocusDone) {
-            initialFocusDone = true
+    LaunchedEffect(shelf == null, recovery != null, overlayOpen) {
+        if (!homeReady || overlayOpen) return@LaunchedEffect
+        if (recovery != null || !initialFocusDone) {
+            initialFocusDone = shelf != null
             shelfFocusRequests++
         }
     }
@@ -331,6 +344,15 @@ fun HomeScreen(
                 .focusGroup(),
         ) {
             Backdrop(art, state.lowEffects)
+            if (recovery != null) {
+                AppRecovery(
+                    issue = recovery,
+                    retryFocus = capsuleFocus,
+                    onRetry = viewModel::retryApps,
+                    onSettings = { onShellEvent(ShellEvent.Choose(MenuItem.SETTINGS)) },
+                    onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
+                )
+            }
             if (shelf != null) {
                 Box(
                     Modifier
@@ -367,7 +389,10 @@ fun HomeScreen(
                         modifier = Modifier
                             .offset(x = layout.inset, y = SHELF_Y)
                             .then(shelfFade)
-                            .onFocusChanged { if (it.hasFocus) zone = FocusZone.SHELF }
+                            .onFocusChanged {
+                                shelfFocused = it.hasFocus
+                                if (it.hasFocus) zone = FocusZone.SHELF
+                            }
                             .focusGroup(),
                     )
                     NowLine(
@@ -500,6 +525,7 @@ private fun NowLine(target: NowLineTarget?, modifier: Modifier) {
         Column(Modifier.padding(start = it.x, end = 12.dp)) {
             Text(
                 text = it.title,
+                modifier = Modifier.testTag("home_selected_title"),
                 color = OverwatchColors.Text,
                 fontSize = 13.5.sp,
                 lineHeight = 18.sp,

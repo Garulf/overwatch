@@ -2,16 +2,23 @@ package com.garulf.overwatch.baselineprofile
 
 import android.content.ComponentName
 import android.content.Intent
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
+import java.util.regex.Pattern
 
 private const val DEFAULT_PACKAGE = "com.garulf.overwatch"
 private const val MAIN_ACTIVITY = "com.garulf.overwatch.MainActivity"
 private const val UI_TIMEOUT_MS = 10_000L
 private const val SETTLE_MS = 600L
+private const val REPEAT_INTERVAL_MS = 80L
+internal const val NAVIGATION_STEPS = 8
 
 private const val MENU_ITEMS_ABOVE_GAMES = 1
 private const val MENU_ITEMS_ABOVE_MOVIES = 2
@@ -29,17 +36,61 @@ private const val PLAY_BUTTON_HINT = "in the Plex app"
 val targetPackage: String
     get() = InstrumentationRegistry.getArguments().getString("targetAppId") ?: DEFAULT_PACKAGE
 
-fun MacrobenchmarkScope.startOverwatch() {
+fun MacrobenchmarkScope.startOverwatch(returnHome: Boolean = false) {
     val intent = Intent(Intent.ACTION_MAIN).apply {
         component = ComponentName(targetPackage, MAIN_ACTIVITY)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (returnHome) addCategory(Intent.CATEGORY_HOME) else addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }
     startActivityAndWait(intent)
 }
 
-fun MacrobenchmarkScope.waitForHomeShelf() {
-    val shelfHasFocus = device.wait(Until.hasObject(By.pkg(targetPackage).focused(true)), UI_TIMEOUT_MS)
-    check(shelfHasFocus) { "Home shelf never took focus in $targetPackage" }
+fun MacrobenchmarkScope.waitForHomeShelf(index: Int? = null) {
+    val tag = Pattern.compile("home_shelf_" + (index?.toString() ?: "[0-9]+"))
+    val tile = By.pkg(targetPackage).res(tag).focused(true).enabled(true).clickable(true)
+    check(device.wait(Until.hasObject(tile), UI_TIMEOUT_MS) && device.currentPackageName == targetPackage) {
+        "Expected a focused Recent tile ($tag) in $targetPackage. Use a populated profile without a picker or dialogs."
+    }
+}
+
+internal fun MacrobenchmarkScope.launchExternalApp() {
+    val context = InstrumentationRegistry.getInstrumentation().context
+    val app = InstrumentationRegistry.getArguments().getString("returnAppPackage")
+    val intent = if (app == null) Intent(Settings.ACTION_SETTINGS) else {
+        checkNotNull(context.packageManager.getLeanbackLaunchIntentForPackage(app)) { "No TV activity for $app" }
+    }
+    val activity = checkNotNull(intent.resolveActivity(context.packageManager)) { "No external activity for $intent" }
+    val external = activity.packageName
+    check(external != targetPackage)
+    context.startActivity(intent.setComponent(activity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    val foreground = device.wait(Until.hasObject(By.pkg(external).depth(0)), UI_TIMEOUT_MS)
+    check(foreground && device.currentPackageName == external && !device.hasObject(By.pkg(targetPackage).focused(true))) {
+        "Expected $external to take the foreground before returning Home"
+    }
+}
+
+internal fun MacrobenchmarkScope.launcherPid(): Int {
+    require(targetPackage.matches(Regex("[a-zA-Z0-9_.]+")))
+    return checkNotNull(device.executeShellCommand("pidof $targetPackage").trim().toIntOrNull()) {
+        "Expected one running launcher process for $targetPackage"
+    }
+}
+
+// UiDevice.pressKeyCode waits for idle before every event, which serializes the shelf animations.
+internal fun rapidDpad(key: Int) {
+    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+    repeat(NAVIGATION_STEPS) { step ->
+        if (step > 0) SystemClock.sleep(REPEAT_INTERVAL_MS)
+        val time = SystemClock.uptimeMillis()
+        val down = KeyEvent(
+            time, time, KeyEvent.ACTION_DOWN, key, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD,
+            0, 0, InputDevice.SOURCE_DPAD,
+        )
+        check(automation.injectInputEvent(down, false)) { "D-pad down failed at step $step" }
+        check(automation.injectInputEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP), false)) {
+            "D-pad up failed at step $step"
+        }
+    }
 }
 
 fun MacrobenchmarkScope.press(keyCode: Int, times: Int = 1) {
