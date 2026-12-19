@@ -11,6 +11,7 @@ val TV_ONLY_ACTIONS: Map<String, String> = mapOf(
     "profiles.openAddOnStart" to TV_NAVIGATION,
     "profiles.returnToPicker" to TV_NAVIGATION,
     "profiles.active" to "the page uses Editing for",
+    "profiles.activity" to "only the active viewer can review or clear activity on this TV",
     "profiles.checkPin" to "owner unlock uses PinGate directly",
     "profiles.androidUsers" to "creates Android users and restarts the UI on the TV",
     "profiles.locks" to SETTINGS_LOCKS,

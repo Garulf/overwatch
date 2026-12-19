@@ -1,5 +1,6 @@
 package com.garulf.overwatch.settings.ui
 
+import com.garulf.overwatch.activity.ActivityActions
 import com.garulf.overwatch.plex.HomeUsersResult
 import com.garulf.overwatch.plex.LinkResult
 import com.garulf.overwatch.plex.PlexHomeUser
@@ -41,6 +42,7 @@ data class ProfilesActions(
     val setAreaLocked: (SettingsArea, Boolean) -> Unit = { _, _ -> },
     val setCanChangeSettings: (ProfileId, Boolean) -> Unit = { _, _ -> },
     val pairedTvs: (ProfileId) -> List<String> = { emptyList() },
+    val activity: ActivityActions? = null,
 ) {
     fun requiresPlexPin(user: PlexHomeUser) = user.requiresPin(managedSecondary)
 

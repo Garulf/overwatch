@@ -72,7 +72,10 @@ class PlayerScreenTest {
         return compose.runOnIdle {
             val scope = compose.activity.lifecycleScope
             val timer = SleepTimer(scope, MutableStateFlow(OWNER_PROFILE), PowerController({ admin }, {}))
-            PlayerSession(compose.activity, media, playbackSync ?: PlaybackSync(scope), scope, scope, BuiltInPlayer(), OWNER_PROFILE, timer, exit)
+            PlayerSession(
+                compose.activity, media, playbackSync ?: PlaybackSync(scope), scope, scope,
+                BuiltInPlayer(), OWNER_PROFILE, sleepTimer = timer, exit = exit,
+            )
         }
     }
 
