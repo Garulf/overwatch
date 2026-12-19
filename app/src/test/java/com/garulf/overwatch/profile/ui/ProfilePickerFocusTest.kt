@@ -25,7 +25,6 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
@@ -182,7 +181,8 @@ class ProfilePickerFocusTest {
         compose.onNodeWithText("ALL APPS").assertIsFocused()
         press(Key.DirectionRight)
         compose.onNodeWithText("RECENT").assertIsFocused()
-        compose.onNodeWithText("END GUEST").performClick()
+        press(Key.DirectionUp)
+        press(Key.Enter)
         compose.runOnIdle { assertEquals(true, ended) }
     }
 

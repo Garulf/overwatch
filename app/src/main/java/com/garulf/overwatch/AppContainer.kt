@@ -440,6 +440,7 @@ class AppContainer(val context: Context) {
             switchAndroidUser = { managedUsers.switchIfLinked(it, profileSession) },
             wake = ::checkWake,
             pickCompleted = profileSession::pickCompleted,
+            homeAvailable = { profileSession.personal.value != null },
             clock = lockClock,
         )
     }

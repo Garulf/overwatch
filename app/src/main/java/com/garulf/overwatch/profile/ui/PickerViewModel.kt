@@ -59,6 +59,7 @@ class PickerViewModel(
     private val switchAndroidUser: suspend (ProfileId) -> Boolean = { false },
     private val confirmCurrent: suspend (ProfileId) -> Unit = {},
     private val prepareGuest: (suspend () -> Unit)? = null,
+    private val homeAvailable: () -> Boolean = { true },
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<PickerState>(PickerState.Hidden)
     val state: StateFlow<PickerState> = mutableState
@@ -298,7 +299,7 @@ class PickerViewModel(
                 }
                 switchTo(target)
                 mutableSwitched.tryEmit(target)
-                withTimeoutOrNull(readyTimeoutMs) { ready.await() }
+                if (homeAvailable()) withTimeoutOrNull(readyTimeoutMs) { ready.await() }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 android.util.Log.w("ProfilePicker", "Profile switch failed", e)

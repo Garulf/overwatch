@@ -71,10 +71,12 @@ class PickerViewModelTest {
         readyTimeoutMs: Long = 800,
         managed: ManagedPicker? = null,
         prepareGuest: (suspend () -> Unit)? = {},
+        homeAvailable: () -> Boolean = { true },
         androidSwitch: suspend (ProfileId) -> Boolean = { false },
     ) = PickerViewModel(
         managedPicker = managed,
         prepareGuest = prepareGuest,
+        homeAvailable = homeAvailable,
         switchAndroidUser = androidSwitch,
         profiles = profiles,
         active = active,
@@ -154,6 +156,19 @@ class PickerViewModelTest {
         assertEquals(PickerState.Hidden, vm.state.value)
         assertEquals(listOf(kid.id to "0000", kid.id to "1234"), checks)
         assertTrue(switched.isEmpty())
+    }
+
+    @Test
+    fun leavingGuestForAnotherPersonDoesNotWaitForTheGatedHome() {
+        val vm = viewModel(homeAvailable = { false })
+        vm.open()
+        vm.startGuest()
+        vm.settle()
+        vm.endGuest()
+        vm.pick(person.id)
+        vm.settle()
+        assertEquals(listOf(person.id), switched)
+        assertEquals(PickerState.Hidden, vm.state.value)
     }
 
     @Test
