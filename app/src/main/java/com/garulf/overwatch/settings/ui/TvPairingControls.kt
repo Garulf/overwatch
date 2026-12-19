@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.profile.ui.PinEntry
-import com.garulf.overwatch.sync.SetupScope
 import com.garulf.overwatch.sync.lan.LanState
 import com.garulf.overwatch.sync.lan.PAIR_WINDOW_MS
 import com.garulf.overwatch.ui.modal.ChoiceModal
@@ -49,7 +48,6 @@ internal fun TvPairingControls(
     join: () -> Unit,
     close: () -> Unit,
     pair: (String, String) -> Unit,
-    onSharingChange: (SetupScope) -> Unit = {},
 ) {
     val action = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -60,8 +58,7 @@ internal fun TvPairingControls(
     }
     SettingRow(
         title = "Pair another TV",
-        subtitle = "Show a code so the other TV can choose what to sync, including PINs and sign-ins. " +
-            "This TV's values take priority at first.",
+        subtitle = "Show a code to pair another TV. This TV's values take priority at first.",
         modifier = Modifier.focusRequester(action),
         onClick = open,
     )
@@ -72,7 +69,6 @@ internal fun TvPairingControls(
         JoinTv(lan, close, pair)
         return
     }
-    val sharing = lan.sharing
     SettingsDialog(
         title = "TV pairing code",
         onDismiss = close,
@@ -87,20 +83,7 @@ internal fun TvPairingControls(
         PairingTimer(lan.expiresAtMs)
         Spacer(Modifier.height(12.dp))
         if (lan.error != null) DialogText(lan.error)
-        DialogText(
-            when {
-                lan.connecting -> "Checking code…"
-                !sharing.profiles && !sharing.settings -> "Pair only. Nothing will sync."
-                else -> "Choose what the other TV can sync."
-            },
-            last = true,
-        )
-        ToggleRow("Profiles, PINs, sign-ins and playback", on = sharing.profiles, enabled = !lan.connecting) {
-            onSharingChange(sharing.copy(profiles = it))
-        }
-        ToggleRow("Launcher settings and integrations", on = sharing.settings, enabled = !lan.connecting) {
-            onSharingChange(sharing.copy(settings = it))
-        }
+        DialogText(if (lan.connecting) "Checking code…" else "Everyone, house settings and playback will sync.", last = true)
     }
 }
 

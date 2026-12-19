@@ -36,6 +36,8 @@ internal val youtubeId = Regex("[A-Za-z0-9_-]{11}")
 internal val plexMachine = Regex("[A-Za-z0-9_-]{1,96}")
 internal val plexKey = Regex("[0-9]{1,18}")
 private const val MAX_DURATION = 7 * 24 * 60 * 60_000L
+internal const val BUILT_IN_PLEX = "com.garulf.overwatch.player"
+internal val PLEX_TRACKS = setOf(PLEX_PACKAGE, BUILT_IN_PLEX)
 
 @Serializable
 internal data class Track(
@@ -55,7 +57,7 @@ internal data class Track(
         if (durationMs != null && durationMs !in 1..MAX_DURATION) return false
         if (account != null && !digestPattern.matches(account)) return false
         if (uriHash != null && !digestPattern.matches(uriHash)) return false
-        if (packageName == PLEX_PACKAGE) {
+        if (packageName in PLEX_TRACKS) {
             return account != null && plexMachine.matches(server.orEmpty()) && plexKey.matches(id) &&
                 (show == null || plexKey.matches(show))
         }
@@ -71,12 +73,12 @@ internal data class Track(
             server != other.server || uriHash != other.uriHash
         ) return false
         if (durationMs != null && other.durationMs != null && abs(durationMs - other.durationMs) > 2_000) return false
-        return packageName == YOUTUBE_TV_PACKAGE || packageName == PLEX_PACKAGE || title == other.title
+        return packageName == YOUTUBE_TV_PACKAGE || packageName in PLEX_TRACKS || title == other.title
     }
 
     val itemKey get() = when (packageName) {
         YOUTUBE_TV_PACKAGE -> "youtube:$id"
-        PLEX_PACKAGE -> "plex:$id"
+        in PLEX_TRACKS -> "plex:$id"
         else -> null
     }
 }
@@ -98,14 +100,14 @@ internal data class Offer(
     val canResume: Boolean get() = positionMs != null && track.durationMs != null &&
         track.packageName != PLEX_PACKAGE
 
-    fun card(app: String, room: String, live: Boolean, viewer: String): ResumeCard {
+    fun card(app: String, room: String, live: Boolean, viewer: String, resumes: Boolean = canResume): ResumeCard {
         val detail = when {
             !live -> "Last watched in $room"
-            !canResume || !canStop -> if (playing) "$room will keep playing" else "Paused in $room"
+            !resumes || !canStop -> if (playing) "$room will keep playing" else "Paused in $room"
             else -> "Playback in $room will stop once this starts."
         }
         return ResumeCard(
-            reference, track.title, app, room, if (canResume) "Resume here" else "Open in $app", detail,
+            reference, track.title, app, room, if (resumes) "Resume here" else "Open in $app", detail,
             positionMs, track.durationMs, live, track.packageName, track.itemKey, viewer, playing,
         )
     }
@@ -140,6 +142,7 @@ internal interface Players {
     fun label(track: Track): String?
     fun sessions(): List<Playback>?
     fun open(offer: Offer, valid: () -> Boolean, started: (Boolean) -> Unit)
+    fun resumes(offer: Offer): Boolean = offer.canResume
     fun matchesDestination(token: Any): Boolean = true
     fun cancelOpen()
     fun seek(session: Playback, positionMs: Long, valid: () -> Boolean): Boolean

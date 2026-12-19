@@ -139,13 +139,14 @@ internal fun ToggleRow(
     subtitle: String? = null,
     on: Boolean,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onToggle: (Boolean) -> Unit,
 ) {
     val sounds = LocalUiSounds.current
     InteractiveRow(
         title = title,
         subtitle = subtitle,
-        modifier = if (enabled) Modifier else Modifier.alpha(DISABLED_ALPHA),
+        modifier = if (enabled) modifier else modifier.alpha(DISABLED_ALPHA),
         interaction = Modifier.toggleable(
             value = on,
             enabled = enabled,

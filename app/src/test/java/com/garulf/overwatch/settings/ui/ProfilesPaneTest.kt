@@ -255,6 +255,20 @@ class ProfilesPaneTest {
     }
 
     @Test
+    fun removeNamesThePairedTvs() {
+        profiles.value = listOf(OWNER_SEED, kid)
+        val asked = mutableListOf<String>()
+        render(actions().copy(pairedTvs = { id -> asked += id.value; listOf("Bedroom") }))
+        compose.onNodeWithText("Test Kid").performClick()
+        compose.onNodeWithText("Remove Test Kid").performClick()
+        waitForText(
+            "Test Kid is also removed from Bedroom. Their shelf, pins and links on these TVs are deleted. " +
+                "Offline TVs update when they reconnect. Their accounts in other apps are untouched.",
+        )
+        assertTrue("p00000002" in asked)
+    }
+
+    @Test
     fun nonOwnerSeesOnlyOwnRow() {
         profiles.value = listOf(OWNER_SEED, person)
         render(actions(active = person.id), unlocked = false)

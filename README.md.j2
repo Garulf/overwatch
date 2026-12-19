@@ -141,7 +141,7 @@ From the owner profile, open **Settings > Device > Remote buttons** to set defau
 
 Turn on **Allow personal bindings** to let other profiles change individual buttons in the same menu. Each person keeps the owner's defaults for buttons they haven't changed. Select **Use owner default** on one button or **Reset personal bindings** for the selected model. Turning permission off puts everyone back on the owner's defaults and keeps their changes for later.
 
-On [paired TVs](#pair-two-tvs), **Launcher settings and integrations** syncs the owner's bindings and permission switch. Personal bindings follow linked profiles, including those with separate app sign-ins. If the second remote sends different codes, select the button and choose **Learn again** on that TV.
+[Paired TVs](#pair-two-tvs) sync the owner's bindings and permission switch. Personal bindings follow each person, including those with separate app sign-ins. If the second remote sends different codes, select the button and choose **Learn again** on that TV.
 
 Android can reserve keys, and some remotes send power, input or volume straight to the TV over infrared. Overwatch can only learn buttons Android reports. If Android cannot send a navigation action to other apps, the editor marks it **Overwatch only** and leaves the original button alone outside the launcher.
 
@@ -223,7 +223,7 @@ The owner decides which settings everyone else can change. Set a PIN on the owne
 2. Turn on each group you want to keep to yourself: Home rows, Integrations, Display, Appearance, Notifications, Backup, Device or Software updates. Home rows, Integrations, Backup, Device and Software updates start locked.
 3. To trust someone with locked settings, select them under **People on this TV** and turn on **Can change locked settings**.
 
-Anyone else who opens a locked group sees **Ask the owner to unlock**. The owner's PIN opens it until they leave Settings. Each person can still change their own avatar, accent color and PIN. Adding people, the picker rule and these permissions always need the owner. The hold-Home panel follows the same locks, and the phone page asks for the owner PIN on a locked group. A person with their own Android user runs a separate copy of Overwatch, so these locks don't reach them yet.
+Anyone else who opens a locked group sees **Ask the owner to unlock**. The owner's PIN opens it until they leave Settings. Each person can still change their own avatar, accent color and PIN. Adding people, the picker rule and these permissions always need the owner. The hold-Home panel follows the same locks, and the phone page asks for the owner PIN on a locked group. A person with their own Android user runs a separate copy of Overwatch. While **Sync with paired TVs** is on and the TV has a paired TV, that copy takes the house settings from the main user and shows them as **Set on the main user**, where the locks above apply. Their own avatar, accent color, PIN and pinned apps stay theirs.
 
 ## Phone access
 
@@ -236,11 +236,17 @@ The page uses plain HTTP and answers only devices on the home network, so values
 Update Overwatch on both TVs and connect them to the same home network. Open **Settings > Device > Paired TVs** on each TV and unlock the owner controls if prompted.
 
 1. On the first TV, select **Pair another TV**. The four-digit code appears immediately. The bar shows how much of the three-minute window is left.
-2. Leave the code on screen. Turn off any sharing options you don't want to allow on the other TV. Turn off both to pair without syncing.
+2. Leave the code on screen and keep **Paired TVs** open on the first TV.
 3. On the second TV, select **Enter a code**. If several TVs are showing codes, pick the first TV by name. Enter the four digits to pair.
-4. To sync, select **Choose what to sync** on the second TV. Review the profiles, PINs and sign-ins, then confirm **Start sync**. The first TV takes priority for initial differences. Changes sync both ways after that.
+4. Sync starts on its own while **Sync with paired TVs** is on, which is the default. The first TV takes priority for initial differences. Changes sync both ways after that.
 
-You have five minutes after pairing to finish setup on the second TV. Leave **Paired TVs** open on the first TV until you finish. Later changes to linked profiles or settings require approval on both TVs. If the code expires or five attempts fail, select **Pair another TV** again for a new code.
+Everyone syncs. The owner syncs with the owner, other people match by name, and anyone missing on one TV is added there. People added, renamed or changed later follow without another approval. A TV holds six people at most, and the paired TV's row lists anyone who doesn't fit.
+
+All settings sync except screen size and Low effects, which stay per TV. The update channel, Home Assistant, Music Assistant, phone access and game-streaming pairing also stay per TV. Deleting a person removes them from the paired TVs too, and the confirmation names those TVs first.
+
+**Resume** works across TVs for the Plex app, YouTube TV and the built-in Plex player. The Plex app and YouTube TV need notification access in each Android user. A person with their own Android user syncs even when they use only one TV at a time.
+
+Turn off **Sync with paired TVs** to pause sync and keep the pairing. A paired TV that isn't syncing shows **Start syncing**, which the other TV has to accept. If the code expires or five attempts fail, select **Pair another TV** again for a new code.
 
 ## Separate app sign-ins
 

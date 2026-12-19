@@ -58,6 +58,15 @@ class UpdateStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[INTERVAL_MINUTES] = interval.minutes }
     }
 
+    internal suspend fun applySync(expected: UpdatePrefs, updated: UpdatePrefs) {
+        if (expected == updated) return
+        dataStore.edit { prefs ->
+            check(prefs.toPrefs() == expected)
+            prefs[AUTO_INSTALL] = updated.autoInstall
+            prefs[INTERVAL_MINUTES] = updated.interval.minutes
+        }
+    }
+
     suspend fun lastChecked(): Long? = read(LAST_CHECKED)
 
     suspend fun setLastChecked(at: Long) {

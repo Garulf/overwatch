@@ -50,6 +50,7 @@ data class LauncherSection(
     val recentPortraits: Boolean? = null,
     val lockedAreas: List<String>? = null,
     val streaming: StreamingSettings? = null,
+    val tvSyncEnabled: Boolean? = null,
 )
 
 @Serializable

@@ -28,7 +28,6 @@ import androidx.compose.ui.test.requestFocus
 import coil3.ImageLoader
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
-import com.garulf.overwatch.profile.PickerPerson
 import com.garulf.overwatch.profile.PinCheck
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.DisplaySettings
@@ -38,9 +37,6 @@ import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
-import com.garulf.overwatch.sync.Directory
-import com.garulf.overwatch.sync.Plan
-import com.garulf.overwatch.sync.SetupScope
 import com.garulf.overwatch.sync.lan.LanPeer
 import com.garulf.overwatch.sync.lan.LanState
 import com.garulf.overwatch.sync.lan.PAIR_WINDOW_MS
@@ -168,7 +164,6 @@ class SettingsBigPictureTest {
                             join = {},
                             close = { lan.value = LanState() },
                             pair = { _, _ -> error("Unexpected outbound pairing") },
-                            onSharingChange = { lan.value = lan.value.copy(sharing = it) },
                         )
                     }
                 }
@@ -192,17 +187,10 @@ class SettingsBigPictureTest {
         val timer = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
         val range = timer.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
         assertEquals(0.5f, range.current, 0.02f)
-        compose.onNodeWithText("Cancel").assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
-        compose.onNodeWithText("Launcher settings and integrations").assertIsFocused().performKeyInput {
-            pressKey(Key.DirectionCenter)
-            pressKey(Key.DirectionUp)
-        }
-        compose.onNodeWithText("Profiles, PINs, sign-ins and playback").assertIsFocused().performKeyInput {
-            pressKey(Key.DirectionCenter)
-        }
-        compose.onNodeWithText("Pair only. Nothing will sync.").assertExists()
-        assertEquals(SetupScope(profiles = false, settings = false), lan.value.sharing)
-        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Everyone, house settings and playback will sync.").assertExists()
+        compose.onNodeWithText("Launcher settings and integrations").assertDoesNotExist()
+        compose.onNodeWithText("Profiles, PINs, sign-ins and playback").assertDoesNotExist()
+        compose.onNodeWithText("Cancel").assertIsFocused().performClick()
         compose.onNodeWithText("0042").assertDoesNotExist()
         compose.onNodeWithText("Pair another TV").assertIsFocused()
     }
@@ -280,30 +268,19 @@ class SettingsBigPictureTest {
     }
 
     @Test
-    fun setupOnSecondTvCanOnlyStartSyncWithinTheDisplayedLimits() {
+    fun syncSwitchShowsItsTitleAndTurnsSyncOff() {
         leaveTouchMode()
-        val local = Directory(listOf(PickerPerson(OWNER_SEED)), emptySet(), emptyList(), "Local")
-        val remote = local.copy(preferences = "Remote")
-        val peer = LanPeer("other", "Den")
-        val scope = SetupScope(profiles = false)
-        val proposals = mutableListOf<Plan>()
+        val on = mutableStateOf(true)
         compose.setContent {
             OverwatchTheme {
-                Column { MatchPeople(local, remote, peer, null, scope) { proposals += it } }
+                Column { SyncSwitch(on.value) { on.value = it } }
             }
         }
-        compose.onNodeWithText("Share playback").assertDoesNotExist()
-        compose.onNodeWithText("For initial differences").assertDoesNotExist()
-        compose.onNodeWithText("Send for approval").assertDoesNotExist()
-        compose.onNodeWithText("Start sync").performClick()
-        assertTrue(proposals.isEmpty())
-        compose.onNodeWithText("Share with Den?").assertExists()
-        compose.onNodeWithTag(SETTINGS_DIALOG_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
-        val proposed = proposals.single()
-        assertTrue(proposed.canApprove(local, remote))
-        assertTrue(scope.allows(proposed))
-        assertTrue(proposed.links.isEmpty())
-        assertTrue(proposed.settings)
+        compose.onNodeWithText(SYNC_SWITCH_TITLE).assertExists()
+        compose.onNodeWithText("Screen size and Low effects stay per TV.", substring = true).assertExists()
+        compose.onNodeWithText(SYNC_SWITCH_TITLE).performClick()
+        compose.waitForIdle()
+        assertEquals(false, on.value)
     }
 
     @Test

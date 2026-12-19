@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import com.garulf.overwatch.plex.PlexAccount
 import com.garulf.overwatch.plex.PlexSession
+import com.garulf.overwatch.plex.player.BuiltInPlayer
 import com.garulf.overwatch.sync.ProtectedFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,8 @@ internal class MediaHandoff(
     context: Context,
     private val scope: CoroutineScope,
     canControl: (String) -> Boolean = { true },
+    builtIn: BuiltInPlayer,
+    builtInTarget: () -> Boolean,
     send: (peer: String, payload: String) -> Unit,
 ) {
     private val app = context.applicationContext
@@ -38,7 +41,7 @@ internal class MediaHandoff(
     private val forgotten = mutableSetOf<String>()
     private var authorized: Set<String>? = null
     private val touched = mutableSetOf<String>()
-    private val players by lazy { AndroidPlayers(app, canControl) }
+    private val players by lazy { AndroidPlayers(app, canControl, builtIn, builtInTarget) }
     private val notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages = notices.asSharedFlow()
 
@@ -115,14 +118,16 @@ internal class MediaHandoff(
                 authorized = allowed
                 bookmarks.values.map { it.peer }.filterNot { it in allowed }.forEach(::forget)
             }
-            observing = viewer != null && access && peers.isNotEmpty()
+            observing = viewer != null && peers.isNotEmpty()
             if (players.viewer != viewer) players.plex?.reset()
             players.viewer = viewer
-            if (observing) players.listen(true)
-            engine.update(viewer, peers.toMap(), access)
+            players.external = access
+            val external = access && observing
+            if (external) players.listen(true)
+            engine.update(viewer, peers.toMap(), true)
             watchAccount()
-            if (!observing) players.listen(false)
-            if (viewer != null && access) bookmarks[viewer]?.let { engine.restore(viewer, it) }
+            if (!external) players.listen(false)
+            if (viewer != null) bookmarks[viewer]?.let { engine.restore(viewer, it) }
             if (observing) runTicker() else if (!engine.busy) ticker?.cancel()
         }
     }
@@ -143,6 +148,16 @@ internal class MediaHandoff(
         scope.launch(main) {
             val packet = runCatching { Json.decodeFromString<Packet>(payload) }.getOrNull() ?: return@launch
             engine.receive(peer, packet)
+        }
+    }
+
+    fun park(person: String, peer: String, room: String, payload: String) {
+        if (payload.length > MAX_FRAME_CHARS) return
+        scope.launch(main) {
+            val update = runCatching { Json.decodeFromString<Packet>(payload) }.getOrNull() as? Packet.Update ?: return@launch
+            val previous = bookmarks[person]
+            val next = parkedBookmark(previous, peer, room, update)
+            if (next != previous) save(person, next)
         }
     }
 

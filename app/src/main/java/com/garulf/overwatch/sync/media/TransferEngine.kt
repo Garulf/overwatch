@@ -196,12 +196,12 @@ internal class TransferEngine(
             val offer = observed.offer
             val label = players.label(offer.track)
             if (label == null || offer.reference == dismissed || localTrack?.matches(offer.track) == true) null
-            else offer.card(label, peers[peer] ?: return@firstNotNullOfOrNull null, true, person)
+            else offer.card(label, peers[peer] ?: return@firstNotNullOfOrNull null, true, person, players.resumes(offer))
         }
         currentCard.value = active ?: saved?.let {
             val offer = it.offer
             if (offer.reference == dismissed || localTrack?.matches(offer.track) == true) return@let null
-            players.label(offer.track)?.let { name -> offer.card(name, it.room, false, person) }
+            players.label(offer.track)?.let { name -> offer.card(name, it.room, false, person, players.resumes(offer)) }
         }
     }
 
@@ -292,7 +292,7 @@ internal class TransferEngine(
             if (move !== pending || pending.launched || !checkAccess()) return@open
             if (!started || now() >= pending.until) return@open fail()
             pending.launched = true
-            if (!offer.canResume) cancel()
+            if (!players.resumes(offer)) cancel()
         }
     }
 
@@ -308,7 +308,7 @@ internal class TransferEngine(
             pending.firstPlaying = null
             return
         }
-        if (!players.matchesDestination(active.token) || !offer.track.matches(active.track)) return fail()
+        if (!players.matchesDestination(active.token) || !offer.track.playsAs(active.track)) return fail()
         val position = active.positionMs ?: return
         val first = pending.firstPlaying
         if (first == null) {

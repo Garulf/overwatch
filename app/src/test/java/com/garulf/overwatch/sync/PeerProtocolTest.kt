@@ -3,6 +3,7 @@ package com.garulf.overwatch.sync
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerPerson
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.sync.data.SCHEMA
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
@@ -20,7 +21,7 @@ class PeerProtocolTest {
         val other = household("there")
         assertTrue(plan.valid(local, other))
         assertTrue(plan.reversed().valid(other, local))
-        assertFalse(plan.valid(local, household("there", true)))
+        assertTrue(plan.valid(local, household("there", true)))
         assertFalse(Plan(links = mapOf("owner" to "there")).valid(local, other))
         assertFalse(Plan(links = mapOf("here" to "there", "owner" to "there")).valid(local, other))
         assertFalse(Plan(links = mapOf("here" to "missing")).valid(local, other))
@@ -32,10 +33,10 @@ class PeerProtocolTest {
         val match = plan.reviewed(here, there)
         assertTrue(match.canApprove(here, there))
         assertTrue(match.reversed().canApprove(there, here))
+        assertTrue(plan.reviewed(here, household("there")).canApprove(here, household("there")))
+        assertFalse(match.canApprove(here, household("there")))
         assertFalse(match.canApprove(here.copy(accounts = listOf("Other sign-in")), there))
         assertFalse(match.canApprove(here, there.copy(people = there.people.map { it.copy(locked = true) })))
-        assertFalse(match.stillMatches(emptySet()))
-        assertTrue(match.stillMatches(setOf("here", "extra")))
         assertFalse(plan.canApprove(here, there))
     }
 
@@ -80,7 +81,24 @@ class PeerProtocolTest {
         val empty = Directory(listOf(owner), emptySet(), emptyList(), "")
         assertTrue(add.valid(empty, household("there")))
         assertFalse(add.valid(household("here"), household("there")))
-        assertFalse(add.valid(empty, household("there", true)))
+        assertTrue(add.valid(empty, household("there", true)))
+    }
+
+    @Test fun packetWithoutSchemaComesFromAnOutdatedPeer() {
+        assertTrue(Json.decodeFromString<Packet>("{\"kind\":\"PULSE\"}").outdated())
+        val current = Json.decodeFromString<Packet>(Json.encodeToString(Packet(Kind.PULSE, schema = SCHEMA)))
+        assertEquals(SCHEMA, current.schema)
+        assertFalse(current.outdated())
+        assertTrue(Packet(Kind.PULSE).outdated())
+        assertFalse(Packet(Kind.PULSE).stamped().outdated())
+    }
+
+    @Test fun olderPlansAndDirectoriesStillDecode() {
+        val old = Json.decodeFromString<Plan>("{\"id\":\"${plan.id}\",\"links\":{\"here\":\"there\"},\"addHere\":[]}")
+        assertTrue(old.addThere.isEmpty() && old.removeHere.isEmpty() && old.skipThere.isEmpty() && !old.automatic)
+        val encoded = Json.encodeToString(household("here"))
+        assertFalse(encoded.contains("tombstones"))
+        assertEquals(household("here"), Json.decodeFromString<Directory>(encoded))
     }
 
     @Test fun unknownRelinkedOrConflictedViewerCannotReceivePlayback() {
@@ -98,5 +116,60 @@ class PeerProtocolTest {
         assertEquals(listOf("Kitchen"), roomsFor(names, pulses, PRESENCE_TTL_MS).getValue(ProfileId("here")))
         assertTrue(roomsFor(emptyMap(), pulses, 1).isEmpty())
         assertTrue(roomsFor(names, pulses, PRESENCE_TTL_MS + 1).isEmpty())
+    }
+
+    @Test fun offersGoToEveryConnectedPeerLinkedForTheViewerWithoutPresence() {
+        val linked = Agreement("pair", Plan(links = mapOf("here" to "there")), initial = false)
+        val names = mapOf("a" to "Den", "b" to "Kitchen")
+        assertEquals(mapOf("a" to "Den"), mediaPeers("here", mapOf("a" to linked), names, enabled = true))
+        assertTrue(mediaPeers("here", mapOf("a" to linked), names, enabled = false).isEmpty())
+        assertTrue(mediaPeers("other", mapOf("a" to linked), names, true).isEmpty())
+        assertTrue(mediaPeers("here", mapOf("a" to linked.copy(conflicts = listOf("PIN"))), names, true).isEmpty())
+        assertTrue(mediaPeers(null, mapOf("a" to linked), names, true).isEmpty())
+        assertTrue(mediaPeers("here", mapOf("a" to linked.copy(initial = true)), names, true).isEmpty())
+        assertTrue(mediaPeers("here", mapOf("c" to linked), names, true).isEmpty())
+    }
+
+    @Test fun savedLinksFromBeforeTheManagedFieldWasRemovedStillLoad() {
+        val raw = "{\"links\":{\"peer\":{\"pairing\":\"pair\",\"plan\":{\"id\":\"plan\"," +
+            "\"links\":{\"here\":\"there\"},\"managed\":[\"here\"]}}},\"approvals\":{}}"
+        val book = decodeLinkBook(raw)
+        assertEquals(mapOf("here" to "there"), book.links.getValue("peer").plan.links)
+    }
+
+    @Test fun incomingOffersRouteByWhoIsOnScreen() {
+        assertEquals(MediaRoute.LIVE, mediaRoute("here", "here", foreground = true, separate = false))
+        assertEquals(MediaRoute.PARK, mediaRoute("here", "someone", foreground = true, separate = false))
+        assertEquals(MediaRoute.PARK, mediaRoute("here", null, foreground = true, separate = false))
+        assertEquals(MediaRoute.HOLD_FOR_USER, mediaRoute("here", null, foreground = true, separate = true))
+        assertEquals(MediaRoute.HOLD_FOR_USER, mediaRoute("here", null, foreground = false, separate = true, bridgeViewer = "someone"))
+        assertEquals(MediaRoute.DROP, mediaRoute("here", null, foreground = false, separate = true, bridgeViewer = "here"))
+        assertEquals(MediaRoute.PARK, mediaRoute("here", "here", foreground = false, separate = false))
+    }
+
+    @Test fun turningSyncBackOnForgetsWhatWasSentWhileItWasOff() {
+        val memory = SyncMemory()
+        assertTrue(memory.switch(true))
+        memory.markSent("tv", "a")
+        memory.markReceived("tv", "b")
+        assertTrue(memory.isSent("tv", "a") && memory.isReceived("tv", "b"))
+        assertFalse(memory.switch(true))
+        assertTrue(memory.isSent("tv", "a"))
+        assertFalse(memory.switch(false))
+        assertFalse(memory.switch(false))
+        assertTrue(memory.switch(true))
+        assertFalse(memory.isSent("tv", "a"))
+        assertFalse(memory.isReceived("tv", "b"))
+    }
+
+    @Test fun onlyPeopleWithACopyOnBothTvsMeetForTheFirstTime() {
+        val before = Plan(links = mapOf("owner" to "owner", "a1" to "b1", "a5" to "b5"))
+        val after = Plan(
+            links = mapOf(
+                "owner" to "owner", "a1" to "b1", "a2" to "b2", "p00000001" to "b3", "a4" to "p00000002", "a5" to "b6",
+            ),
+            addHere = setOf("p00000001"), addThere = setOf("p00000002"),
+        )
+        assertEquals(setOf("a2", "a5"), newlyMet(before, after))
     }
 }

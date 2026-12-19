@@ -4,11 +4,8 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.os.UserManager
 import com.garulf.overwatch.AppContainer
-import com.garulf.overwatch.profile.MAX_PROFILES
 import com.garulf.overwatch.profile.PickerPerson
 import com.garulf.overwatch.profile.ProfileId
-import com.garulf.overwatch.profile.checkName
-import com.garulf.overwatch.profile.NameCheck
 import com.garulf.overwatch.sync.data.SharedAccess
 import com.garulf.overwatch.sync.data.SyncData
 import com.garulf.overwatch.sync.data.sharedAccess
@@ -17,15 +14,19 @@ import com.garulf.overwatch.sync.lan.LanMessage
 import com.garulf.overwatch.sync.lan.LanPeer
 import com.garulf.overwatch.sync.lan.PeerLan
 import com.garulf.overwatch.sync.media.MediaHandoff
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -43,7 +44,16 @@ internal data class PairingUi(
     val waiting: Map<String, Plan> = emptyMap(),
     val links: Map<String, Agreement> = emptyMap(),
     val approvals: Map<String, Agreement> = emptyMap(),
+    val tombstones: Set<String> = emptySet(),
+    val outdated: Set<String> = emptySet(),
     val message: String? = null,
+)
+
+private data class MediaState(
+    val viewer: String?,
+    val peers: Map<String, String>,
+    val ready: Boolean,
+    val access: Boolean,
 )
 
 internal class PairedTvs(private val app: AppContainer) {
@@ -54,6 +64,8 @@ internal class PairedTvs(private val app: AppContainer) {
     private val power = requireNotNull(context.getSystemService(PowerManager::class.java))
     private val localRooms = MutableStateFlow<Map<ProfileId, List<String>>>(emptyMap())
     val rooms = localRooms.asStateFlow()
+    private val localMainSettings = MutableStateFlow(false)
+    val mainSettings: StateFlow<Boolean> = localMainSettings.asStateFlow()
     private val localState = MutableStateFlow(PairingUi())
     val state = localState.asStateFlow()
     val lan = PeerLan(context, app.deviceName, scope)
@@ -62,28 +74,37 @@ internal class PairedTvs(private val app: AppContainer) {
     private val presence = mutableMapOf<String, Presence>()
     private val connections = mutableMapOf<String, Any>()
     private val pendingAt = mutableMapOf<String, Long>()
-    private val sent = mutableMapOf<String, String>()
-    private val received = mutableMapOf<String, String>()
+    private val memory = SyncMemory()
     private val remoteLinks = mutableMapOf<String, String>()
     private val lastPulse = mutableMapOf<String, Pair<Long, String?>>()
     private val nextSync = mutableMapOf<String, Long>()
     private val resolutions = mutableMapOf<String, SyncPreference>()
     private val busy = mutableSetOf<String>()
+    private val proposed = mutableMapOf<String, Pair<Plan, Long>>()
+    // Starts off so nothing goes out before the stored switch loads.
+    private val syncOn = app.settingsStore.tvSyncEnabled.stateIn(app.appScope, SharingStarted.Eagerly, false)
     private val bridge = ManagedBridge()
-    private val secondary: ManagedEndpoint by lazy { ManagedEndpoint(app, scope, data, media, localRooms) }
+    private val secondary: ManagedEndpoint by lazy { ManagedEndpoint(app, scope, data, media, localRooms, localMainSettings) }
+    private val heldReplies = ConcurrentHashMap<String, String>()
+    @Volatile private var houseCache: String? = null
+    private var houseAt = 0L
     private var managing = false
     private var viewer: String? = null
     private var playbackPeers = emptyMap<String, String>()
-    private var lastMedia = Triple<String?, Map<String, String>, Boolean>(null, emptyMap(), false)
+    private var lastMedia = MediaState(null, emptyMap(), false, false)
     private var directoryAt = 0L
     private fun canControl(person: String): Boolean {
         if (!power.isInteractive || !users.isUserForeground || !users.isUserUnlocked) return false
-        if (!app.notificationAccess.enabled.value || !app.notificationAccess.connected.value) return false
         return if (app.managedUsers.secondary) app.profileSession.managedReady.value
         else readyLocal() == person
     }
 
-    val media: MediaHandoff = MediaHandoff(context, app.appScope, canControl = ::canControl) { peer, payload ->
+    private val builtInPlex = app.settingsStore.settings.map { it.builtInPlexPlayer }
+        .stateIn(app.appScope, SharingStarted.Eagerly, false)
+
+    val media: MediaHandoff = MediaHandoff(
+        context, app.appScope, ::canControl, app.builtInPlayer, { builtInPlex.value },
+    ) { peer, payload ->
         scope.launch {
             if (app.managedUsers.secondary) secondary.send(peer, payload)
             else if (peer in playbackPeers && readyLocal() == viewer && viewer != null) {
@@ -101,8 +122,8 @@ internal class PairedTvs(private val app: AppContainer) {
             if (!users.isSystemUser) return@launch
             handle {
                 file.read()?.let { raw ->
-                    val saved = Json.decodeFromString<LinkBook>(raw)
-                    localState.update { it.copy(links = saved.links, approvals = saved.approvals) }
+                    val saved = decodeLinkBook(raw)
+                    localState.update { it.copy(links = saved.links, approvals = saved.approvals, tombstones = saved.tombstones) }
                 }
             }
             launch { lan.messages.collect { item -> handle { incoming(item) } } }
@@ -118,7 +139,9 @@ internal class PairedTvs(private val app: AppContainer) {
             }
             if (app.hasUsedPeerSync()) lan.start()
             while (isActive) {
-                if (managing || lan.state.value.peers.isNotEmpty() || lastPulse.isNotEmpty() || viewer != null) {
+                if (managing || lan.state.value.peers.isNotEmpty() || lastPulse.isNotEmpty() || viewer != null ||
+                    bridge.current() != null
+                ) {
                     handle { refresh() }
                 }
                 delay(1_000)
@@ -147,28 +170,28 @@ internal class PairedTvs(private val app: AppContainer) {
                 report(null)
             } else {
                 lan.closePairing()
-                for ((id, plan) in state.value.invitations + state.value.waiting) {
+                val manual = state.value.waiting.filterValues { !it.automatic }
+                for ((id, plan) in state.value.invitations + manual) {
                     send(id, Packet(Kind.REJECT, plan.id))
                 }
                 localState.update {
                     it.copy(
                         local = null, access = emptyList(), invitations = emptyMap(),
-                        waiting = emptyMap(), directories = emptyMap(), setups = emptyMap(),
+                        waiting = it.waiting - manual.keys, setups = emptyMap(),
+                        directories = it.directories.filterKeys { id -> id in it.links || id in it.approvals },
                     )
                 }
             }
         }
     }
 
-    fun propose(peer: String, plan: Plan, setup: SetupScope?) = action {
+    fun startSyncing(peer: String) = action {
         val local = directory()
-        check(managing && peer !in state.value.waiting && peer !in state.value.approvals)
-        check(plan.canApprove(local, state.value.directories.getValue(peer)))
-        if (setup != null) {
-            check(state.value.setups[peer] == setup && setup.allows(plan))
-            check(send(peer, Packet(Kind.DIRECTORY, payload = Json.encodeToString(local))))
-        }
-        check(send(peer, Packet(Kind.PROPOSE, plan.id, payload = Json.encodeToString(plan), setup = setup)))
+        val remote = state.value.directories.getValue(peer)
+        check(managing && peer !in state.value.waiting && peer !in state.value.approvals && peer !in state.value.links)
+        val plan = invitationPlan(local, remote)
+        check(plan.canApprove(local, remote))
+        check(send(peer, Packet(Kind.PROPOSE, plan.id, payload = Json.encodeToString(plan))))
         localState.update { it.copy(waiting = it.waiting + (peer to plan)) }
     }
 
@@ -194,15 +217,8 @@ internal class PairedTvs(private val app: AppContainer) {
     fun resolve(peer: String, preferHere: Boolean) = action {
         check(managing)
         resolutions[peer] = if (preferHere) SyncPreference.LOCAL else SyncPreference.REMOTE
-        received.remove(peer)
+        memory.reread(peer)
         send(peer, Packet(Kind.RETRY, state.value.links.getValue(peer).plan.id))
-    }
-
-    fun sharing(peer: String, enabled: Boolean) = action {
-        val link = state.value.links.getValue(peer)
-        save(peer, link.copy(plan = link.plan.copy(playback = enabled)))
-        lastPulse.remove(peer)
-        if (!enabled) media.forget(peer)
     }
 
     fun removeEverywhere(access: SharedAccess) = action {
@@ -234,10 +250,10 @@ internal class PairedTvs(private val app: AppContainer) {
         pendingAt.remove(peer)
         remoteLinks.remove(peer)
         lastPulse.remove(peer)
-        sent.remove(peer)
-        received.remove(peer)
+        memory.forget(peer)
         resolutions.remove(peer)
         nextSync.remove(peer)
+        proposed.remove(peer)
         bridge.drop(peer)
         localState.update { it.copy(invitations = it.invitations - peer, waiting = it.waiting - peer) }
     }
@@ -245,8 +261,7 @@ internal class PairedTvs(private val app: AppContainer) {
     private fun stage(peer: String, proposed: Agreement?) {
         val saved = state.value
         val approvals = if (proposed == null) saved.approvals - peer else saved.approvals + (peer to proposed)
-        file.write(Json.encodeToString(LinkBook(saved.links, approvals)))
-        localState.update { it.copy(approvals = approvals) }
+        persist(saved.links, approvals, saved.tombstones)
     }
 
     private fun save(peer: String, link: Agreement?) {
@@ -255,8 +270,43 @@ internal class PairedTvs(private val app: AppContainer) {
         val approvals = if (link == null || saved.approvals[peer]?.plan?.id == link.plan.id) {
             saved.approvals - peer
         } else saved.approvals
-        file.write(Json.encodeToString(LinkBook(links, approvals)))
-        localState.update { it.copy(links = links, approvals = approvals) }
+        persist(links, approvals, saved.tombstones)
+    }
+
+    private fun persist(links: Map<String, Agreement>, approvals: Map<String, Agreement>, tombstones: Set<String>) {
+        val kept = pruneTombstones(tombstones, links.values + approvals.values)
+        file.write(Json.encodeToString(LinkBook(links, approvals, kept)))
+        localState.update { it.copy(links = links, approvals = approvals, tombstones = kept) }
+    }
+
+    fun linkedTvNames(person: ProfileId): List<String> {
+        val links = state.value.links
+        return lan.state.value.peers.filter { person.value in links[it.id]?.plan?.links.orEmpty() }.map { it.name }
+    }
+
+    suspend fun deletePerson(person: ProfileId, erase: suspend () -> Unit) = edits.withLock { tombstoned(person.value, erase) }
+
+    private suspend fun tombstoned(person: String, erase: suspend () -> Unit) {
+        val added = addTombstone(person)
+        try {
+            erase()
+        } catch (failure: Throwable) {
+            if (added) dropTombstone(person)
+            throw failure
+        }
+    }
+
+    private fun addTombstone(person: String): Boolean {
+        val saved = state.value
+        if (person in saved.tombstones) return false
+        if ((saved.links.values + saved.approvals.values).none { person in it.plan.links }) return false
+        persist(saved.links, saved.approvals, saved.tombstones + person)
+        return true
+    }
+
+    private fun dropTombstone(person: String) {
+        val saved = state.value
+        persist(saved.links, saved.approvals, saved.tombstones - person)
     }
 
     private fun observeConnection(id: String): Boolean {
@@ -274,9 +324,19 @@ internal class PairedTvs(private val app: AppContainer) {
 
     private fun activate(peer: String, plan: Plan) {
         val trusted = lan.state.value.peers.single { it.id == peer }
-        reset(peer)
-        media.forget(peer)
-        save(peer, Agreement(trusted.pairingId, plan))
+        val previous = state.value.links[peer]
+        if (previous != null) {
+            remoteLinks.remove(peer)
+            memory.forget(peer)
+            nextSync.remove(peer)
+            val fresh = (previous.fresh + newlyMet(previous.plan, plan)).filterTo(linkedSetOf()) { it in plan.links }
+            save(peer, previous.copy(pairing = trusted.pairingId, plan = plan, fresh = fresh))
+        } else {
+            reset(peer)
+            media.forget(peer)
+            save(peer, Agreement(trusted.pairingId, plan))
+        }
+        localState.update { it.copy(waiting = it.waiting - peer) }
         pulse(trusted, currentViewer(), SystemClock.elapsedRealtime(), force = true)
     }
 
@@ -301,16 +361,18 @@ internal class PairedTvs(private val app: AppContainer) {
         ).joinToString(" · ")
         return Directory(
             current.profiles.map(::PickerPerson), app.managedUsers.linked.value.map { it.value }.toSet(), accounts, summary,
+            absentTombstones(state.value.tombstones, current.profiles.map { it.id.value }),
         )
     }
 
     private fun send(peer: String, packet: Packet): Boolean {
+        if (!syncAllows(packet.kind, syncOn.value)) return false
         val connection = lan.state.value.peers.firstOrNull { it.id == peer } ?: return false
         if (packet.kind !in setOf(Kind.PROPOSE, Kind.ACCEPT, Kind.REJECT, Kind.DIRECTORY)) {
             val current = state.value.links[peer] ?: return false
             if (connection.pairingId != current.pairing || packet.link != current.plan.id) return false
         }
-        return lan.send(peer, Json.encodeToString(packet), connection.pairingId)
+        return lan.send(peer, Json.encodeToString(packet.stamped()), connection.pairingId)
     }
 
     private fun readyLocal(): String? {
@@ -325,10 +387,7 @@ internal class PairedTvs(private val app: AppContainer) {
 
     private fun pulse(peer: LanPeer, active: String?, now: Long, force: Boolean = false) {
         val link = state.value.links[peer.id]?.takeIf { it.pairing == peer.pairingId } ?: return
-        val person = active?.takeIf {
-            !link.initial && it in link.plan.links && link.conflicts.isEmpty() &&
-                (ProfileId(it) in app.managedUsers.linked.value) == (it in link.plan.managed)
-        }
+        val person = active?.takeIf { !link.initial && it in link.plan.links && link.conflicts.isEmpty() }
         val previous = lastPulse[peer.id]
         if (!force && previous != null && previous.second == person && now - previous.first < HEARTBEAT_MS) return
         if (send(peer.id, Packet(Kind.PULSE, link.plan.id, person, playback = link.plan.playback))) {
@@ -341,19 +400,22 @@ internal class PairedTvs(private val app: AppContainer) {
         val now = SystemClock.elapsedRealtime()
         for (id in connections.keys.toList() - connected) observeConnection(id)
         val peers = lan.state.value.peers.filter { it.id in connected && observeConnection(it.id) }
+        if (memory.switch(syncOn.value)) resumeSync(peers)
         val active = if (state.value.links.isEmpty()) null else currentViewer()
-        if (managing && now >= directoryAt) {
+        if ((managing || state.value.links.isNotEmpty()) && now >= directoryAt) {
             val local = directory()
-            val access = app.secretStore.secretsForSync().sharedAccess()
-            if (!managing) return
-            localState.update { it.copy(local = local, access = access) }
+            val access = if (managing) app.secretStore.secretsForSync().sharedAccess() else null
+            if (managing && access != null) localState.update { it.copy(local = local, access = access) }
             val payload = Json.encodeToString(local)
             for (peer in peers) {
+                if (!managing && peer.id !in state.value.links) continue
                 val setup = lan.state.value.offer?.takeIf { it.availableTo(peer, now) }?.scope
                 send(peer.id, Packet(Kind.DIRECTORY, payload = payload, setup = setup))
             }
-            directoryAt = now + 3_000
+            directoryAt = now + if (managing) 3_000 else HEARTBEAT_MS
         }
+        if (syncOn.value) edits.withLock { replan(peers, now) }
+        refreshHouse(now)
         for (peer in peers) {
             val approved = state.value.approvals[peer.id]
             if (approved != null && approved.pairing == peer.pairingId && now >= (pendingAt[peer.id] ?: 0)) {
@@ -377,31 +439,77 @@ internal class PairedTvs(private val app: AppContainer) {
         refreshMedia(peers, active, now)
     }
 
+    private fun resumeSync(peers: List<LanPeer>) {
+        nextSync.clear()
+        for (peer in peers) {
+            val link = state.value.links[peer.id]?.takeIf { it.pairing == peer.pairingId } ?: continue
+            send(peer.id, Packet(Kind.RETRY, link.plan.id))
+        }
+    }
+
+    private suspend fun refreshHouse(now: Long) {
+        if (state.value.links.isEmpty() || !syncOn.value) {
+            houseCache = null
+            return
+        }
+        if (now < houseAt) return
+        houseAt = now + HEARTBEAT_MS
+        houseCache = try {
+            data.exportHouse()
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun replan(peers: List<LanPeer>, now: Long) {
+        val ownId = lan.state.value.ownId
+        var local: Directory? = null
+        for (peer in peers) {
+            val id = peer.id
+            val current = state.value
+            if (!proposes(ownId, id) || id in current.waiting || id in current.approvals || id in current.outdated) continue
+            val remote = current.directories[id] ?: continue
+            val link = current.links[id]
+            if (link != null && link.pairing != peer.pairingId) continue
+            val hosted = lan.state.value.offer?.takeIf { it.availableTo(peer, now) }?.scope
+            val setup = if (link == null) hosted ?: current.setups[id] ?: continue else null
+            val here = local ?: directory().also { local = it }
+            val next = if (link == null) {
+                autoPlan(here, remote, null).copy(preferHere = hosted != null).reviewed(here, remote)
+            } else autoPlan(here, remote, link.plan)
+            if (link != null && next.sameAs(link.plan) || !next.valid(here, remote)) continue
+            val last = proposed[id]
+            if (last != null && last.first.sameAs(next) && now < last.second + HEARTBEAT_MS) continue
+            if (!send(id, Packet(Kind.DIRECTORY, payload = Json.encodeToString(here), setup = hosted))) continue
+            if (!send(id, Packet(Kind.PROPOSE, next.id, payload = Json.encodeToString(next), setup = setup))) continue
+            proposed[id] = next to now
+            localState.update { it.copy(waiting = it.waiting + (id to next)) }
+        }
+    }
+
     private fun refreshMedia(peers: List<LanPeer>, active: String?, now: Long) {
         val names = peers.associate { it.id to it.name }
         val rooms = roomsFor(names, presence, now)
         localRooms.value = rooms
         viewer = active
-        val shared = names.filter { (id, _) ->
-            val seen = presence[id]
-            seen != null && active != null && seen.viewer == active && now - seen.time < PRESENCE_TTL_MS &&
-                state.value.links[id]?.let { !it.initial && it.conflicts.isEmpty() } == true
-        }
-        playbackPeers = shared.filterKeys { id ->
-            presence[id]?.playback == true && state.value.links[id]?.plan?.playback == true
-        }
-        bridge.publish(active, rooms, shared, playbackPeers, shared.mapValues { (id, _) ->
+        playbackPeers = mediaPeers(active, state.value.links, names, syncOn.value)
+        bridge.publish(active, rooms, playbackPeers, playbackPeers, playbackPeers.mapValues { (id, _) ->
             state.value.links.getValue(id).route
         })
         val allowed = readyLocal()?.takeIf { id ->
             state.value.links.values.any {
-                !it.initial && it.plan.playback && id in it.plan.links && id !in it.plan.managed && it.conflicts.isEmpty()
+                !it.initial && it.plan.playback && id in it.plan.links && it.conflicts.isEmpty()
             }
         }
-        val mediaState = Triple(allowed, if (allowed == null) emptyMap() else playbackPeers, allowed != null && canControl(allowed))
+        val access = app.notificationAccess.enabled.value && app.notificationAccess.connected.value
+        val mediaState = MediaState(
+            allowed, if (allowed == null) emptyMap() else playbackPeers, allowed != null && canControl(allowed), access,
+        )
         if (mediaState != lastMedia) {
             lastMedia = mediaState
-            media.update(mediaState.first, mediaState.second, mediaState.third)
+            media.update(mediaState.viewer, mediaState.peers, access = mediaState.access)
         }
     }
 
@@ -409,55 +517,56 @@ internal class PairedTvs(private val app: AppContainer) {
         val link = state.value.links[peer]?.takeIf { it.plan.id == linkId } ?: return
         val plan = link.plan
         val local = directory()
-        if (!plan.stillMatches(local.managed) || plan.links.keys.any { local.person(it) == null && it !in plan.addHere }) {
-            send(peer, Packet(Kind.DETACH, linkId))
-            remove(peer)
-            report("A linked profile was removed. Review the profiles to sync again.")
-            return
-        }
-        if (plan.addHere.isNotEmpty()) return
         val payload = data.export(peer, plan.links.keys, plan.settings, local.managed)
         val hash = payload.encodeUtf8().sha256().hex()
-        if (sent[peer] == hash && resolutions[peer] == null) return
-        if (send(peer, Packet(Kind.DATA, linkId, payload = payload))) sent[peer] = hash
+        if (memory.isSent(peer, hash) && resolutions[peer] == null) return
+        if (send(peer, Packet(Kind.DATA, linkId, payload = payload))) memory.markSent(peer, hash)
     }
 
     private suspend fun apply(peer: String, packet: Packet) {
         val match = state.value.links[peer]?.takeIf { it.plan.id == packet.link } ?: return
         val plan = match.plan
+        removePeople(plan.removeHere)
         if (plan.addHere.isNotEmpty()) {
             val people = data.inspectProfiles(packet.payload).associateBy { it.id.value }
+            val adds = plan.addHere.associateWith { people[plan.links.getValue(it)] }
+            var waiting = plan.addHere
             app.settingsStore.updateProfiles { current ->
-                val list = current.toMutableList()
-                for (id in plan.addHere) {
-                    val person = people.getValue(plan.links.getValue(id)).copy(id = ProfileId(id))
-                    if (person in list) continue
-                    require(list.size < MAX_PROFILES && list.none { it.id == person.id })
-                    require(checkName(person.name, list) is NameCheck.Ok)
-                    list += person
-                }
+                val (list, left) = addPending(current, adds)
+                waiting = left
                 list
             }
-            save(peer, match.copy(plan = plan.copy(addHere = emptySet())))
+            if (waiting != plan.addHere) save(peer, match.copy(plan = plan.copy(addHere = waiting)))
         }
         val hash = packet.payload.encodeUtf8().sha256().hex()
-        if (received[peer] == hash && resolutions[peer] == null) return
+        if (memory.isReceived(peer, hash) && resolutions[peer] == null) return
         val local = directory()
-        if (!plan.stillMatches(local.managed) || plan.links.keys.any { local.person(it) == null }) return
-        val preference = resolutions[peer] ?: when {
-            !match.initial -> SyncPreference.MERGE
-            plan.preferHere -> SyncPreference.LOCAL
-            else -> SyncPreference.REMOTE
-        }
-        val conflicts = data.receive(peer, packet.payload, plan.links, plan.settings, preference, local.managed)
+        if (plan.links.keys.any { local.person(it) == null }) return
+        val winner = if (plan.preferHere) SyncPreference.LOCAL else SyncPreference.REMOTE
+        val preference = resolutions[peer] ?: if (match.initial) winner else SyncPreference.MERGE
+        val meeting = if (preference == SyncPreference.MERGE) match.fresh.associateWith { winner } else emptyMap()
+        val conflicts = data.receive(
+            peer, packet.payload, plan.links, plan.settings, preference, local.managed, firstMeeting = meeting,
+        )
+        val met = if (match.fresh.isEmpty()) emptySet() else data.inspectProfiles(packet.payload).map { it.id.value }.toSet()
         save(peer, match.copy(
             plan = plan.copy(addHere = emptySet()), initial = false,
             synced = System.currentTimeMillis(), conflicts = conflicts,
+            fresh = match.fresh.filterTo(linkedSetOf()) { plan.links[it] !in met },
         ))
-        received[peer] = hash
+        memory.markReceived(peer, hash)
         resolutions.remove(peer)
         nextSync.remove(peer)
         directoryAt = 0
+    }
+
+    private suspend fun removePeople(ids: Set<String>) {
+        val separate = app.managedUsers.linked.value
+        val existing = app.settingsStore.settingsForSync().profiles.map { it.id }
+        for (id in ids.map(::ProfileId)) {
+            if (id !in existing || id in separate) continue
+            tombstoned(id.value) { app.profileRepository.remove(id) }
+        }
     }
 
     private suspend fun incoming(item: LanMessage) {
@@ -465,13 +574,19 @@ internal class PairedTvs(private val app: AppContainer) {
         val peer = lan.state.value.peers.singleOrNull { it.id == id && it.pairingId == item.pairingId } ?: return
         if (!observeConnection(id)) return
         val message = Json.decodeFromString<Packet>(item.payload)
+        if (message.outdated()) {
+            localState.update { it.copy(outdated = it.outdated + id) }
+            return
+        }
+        if (id in state.value.outdated) localState.update { it.copy(outdated = it.outdated - id) }
+        if (!syncAllows(message.kind, syncOn.value)) return
         when (message.kind) {
-            Kind.DIRECTORY -> if (managing) {
+            Kind.DIRECTORY -> if (managing || id in state.value.links || id in state.value.approvals) {
                 val other = Json.decodeFromString<Directory>(message.payload)
                 require(other.valid())
                 localState.update {
                     val setups = if (message.setup == null) it.setups - id else it.setups + (id to message.setup)
-                    val ended = id in it.setups && id !in setups && id !in it.waiting && id !in it.links
+                    val ended = id in it.setups && id !in setups && id !in it.waiting && id !in it.links && id !in it.approvals
                     it.copy(
                         directories = it.directories + (id to other), setups = setups,
                         message = if (ended) "Setup ended. New sync choices need approval on both TVs." else it.message,
@@ -481,29 +596,45 @@ internal class PairedTvs(private val app: AppContainer) {
             Kind.PROPOSE -> edits.withLock {
                 val plan = Json.decodeFromString<Plan>(message.payload)
                 val other = state.value.directories[id]
-                val local = if (managing && other != null) directory() else null
-                val offer = lan.state.value.offer
-                when {
-                    !managing || other == null || local == null || plan.id != message.link ||
-                        id in state.value.waiting || id in state.value.invitations || id in state.value.approvals ||
-                        !plan.canApprove(other, local) -> send(id, Packet(Kind.REJECT, plan.id))
-                    message.setup == null -> localState.update { it.copy(invitations = it.invitations + (id to plan)) }
-                    offer != null && offer.availableTo(peer, SystemClock.elapsedRealtime()) &&
-                        offer.scope == message.setup && offer.scope.allows(plan) && id !in state.value.links -> {
+                val link = state.value.links[id]?.takeIf { it.pairing == peer.pairingId }
+                val joining = link == null && message.setup != null && state.value.setups[id] == message.setup && plan.preferHere
+                if (plan.automatic && (link != null || joining)) {
+                    val mine = if (other != null) directory() else null
+                    val accepted = other != null && mine != null && plan.id == message.link && id !in state.value.waiting &&
+                        autoAccepts(
+                            plan.reversed(), mine, other, link?.plan, syncOn.value,
+                            setup = joining, fromLowerId = proposes(id, lan.state.value.ownId),
+                        )
+                    if (accepted) {
                         approve(peer, plan)
-                        lan.finishSetup(offer)
                         directoryAt = 0
+                    } else send(id, Packet(Kind.REJECT, plan.id))
+                } else {
+                    val local = if (managing && other != null) directory() else null
+                    val offer = lan.state.value.offer
+                    when {
+                        !managing || other == null || local == null || plan.id != message.link ||
+                            id in state.value.waiting || id in state.value.invitations || id in state.value.approvals ||
+                            !plan.canApprove(other, local) -> send(id, Packet(Kind.REJECT, plan.id))
+                        message.setup == null -> localState.update { it.copy(invitations = it.invitations + (id to plan)) }
+                        offer != null && offer.availableTo(peer, SystemClock.elapsedRealtime()) &&
+                            offer.scope == message.setup && offer.scope.allows(plan) && id !in state.value.links -> {
+                            approve(peer, plan)
+                            lan.finishSetup(offer)
+                            directoryAt = 0
+                        }
+                        else -> send(id, Packet(Kind.REJECT, plan.id))
                     }
-                    else -> send(id, Packet(Kind.REJECT, plan.id))
                 }
             }
             Kind.REJECT -> edits.withLock {
                 if (state.value.approvals[id]?.plan?.id == message.link) stage(id, null)
+                val automatic = state.value.waiting[id]?.takeIf { it.id == message.link }?.automatic == true
                 localState.update {
                     it.copy(
                         waiting = it.waiting.filterValues { plan -> plan.id != message.link },
                         invitations = it.invitations.filterValues { plan -> plan.id != message.link },
-                        message = "Pairing choices changed or setup expired. Review what to sync again.",
+                        message = if (automatic) it.message else "Pairing choices changed or setup expired. Review what to sync again.",
                     )
                 }
             }
@@ -512,6 +643,12 @@ internal class PairedTvs(private val app: AppContainer) {
                 val other = state.value.directories[id]
                 when {
                     state.value.links[id]?.plan?.id == message.link -> pulse(peer, currentViewer(), SystemClock.elapsedRealtime(), force = true)
+                    waiting != null && waiting.automatic && waiting.id == message.link && other != null &&
+                        waiting.valid(directory(), other) && state.value.waiting[id] == waiting -> {
+                        activate(id, waiting)
+                        lan.state.value.offer?.takeIf { it.availableTo(peer, SystemClock.elapsedRealtime()) }?.let(lan::finishSetup)
+                        directoryAt = 0
+                    }
                     waiting != null && waiting.id == message.link && other != null && waiting.canApprove(directory(), other) &&
                         managing && state.value.waiting[id] == waiting -> activate(id, waiting)
                     else -> {
@@ -539,7 +676,7 @@ internal class PairedTvs(private val app: AppContainer) {
                 when (message.kind) {
                     Kind.DETACH -> edits.withLock { if (state.value.links[id]?.plan?.id == message.link) remove(id) }
                     Kind.RETRY -> {
-                        sent.remove(id)
+                        memory.resend(id)
                         nextSync.remove(id)
                     }
                     Kind.DATA -> scope.launch {
@@ -552,14 +689,26 @@ internal class PairedTvs(private val app: AppContainer) {
                             }
                         }
                     }
-                    Kind.PERSONAL, Kind.MEDIA -> {
+                    Kind.PERSONAL -> {
                         val local = linkedViewer(link, message) ?: return
                         if (currentViewer() != local || presence[id]?.viewer != local) return
-                        if (message.kind == Kind.MEDIA && id !in playbackPeers) return
-                        if (!users.isUserForeground) {
-                            bridge.offer(local, Routed(id, message.kind, message.payload, link.route))
-                        } else if (message.kind == Kind.MEDIA && local == viewer) {
-                            media.incoming(id, message.payload)
+                        if (!users.isUserForeground) bridge.offer(local, Routed(id, message.kind, message.payload, link.route))
+                    }
+                    Kind.MEDIA -> {
+                        val local = linkedViewer(link, message) ?: return
+                        if (link.initial || !link.plan.playback) return
+                        val foreground = users.isUserForeground
+                        val frame = Routed(id, message.kind, message.payload, link.route)
+                        if (!foreground && currentViewer() == local && id in playbackPeers) {
+                            bridge.offer(local, frame)
+                            return
+                        }
+                        val separate = ProfileId(local) in app.managedUsers.linked.value
+                        when (mediaRoute(local, viewer, foreground, separate, bridge.current())) {
+                            MediaRoute.LIVE -> media.incoming(id, message.payload)
+                            MediaRoute.PARK -> media.park(local, id, peer.name, message.payload)
+                            MediaRoute.HOLD_FOR_USER -> bridge.park(local, frame)
+                            MediaRoute.DROP -> return
                         }
                     }
                     else -> Unit
@@ -574,14 +723,13 @@ internal class PairedTvs(private val app: AppContainer) {
         if (kind == Kind.MEDIA && (id !in playbackPeers || !link.plan.playback)) return
         if (kind != Kind.MEDIA && kind != Kind.PERSONAL) return
         if (kind == Kind.PERSONAL && ProfileId(local) !in app.managedUsers.linked.value) return
-        if (presence[id]?.viewer != local || currentViewer() != local) return
+        if ((kind == Kind.PERSONAL && presence[id]?.viewer != local) || currentViewer() != local) return
         send(id, Packet(kind, link.plan.id, local, raw))
     }
 
     fun exchange(caller: ProfileId, request: String): String {
         val poll = Json.decodeFromString<ManagedPoll>(request)
-        val enabled = state.value.links.isNotEmpty() && lan.state.value.peers.isNotEmpty() &&
-            power.isInteractive && !users.isUserForeground
+        val enabled = state.value.links.isNotEmpty() && syncOn.value && power.isInteractive && !users.isUserForeground
         val result = bridge.poll(caller.value, poll.ready && enabled)
         if (enabled && poll.ready) {
             poll.outgoing.take(8).filter(result::accepts).forEach { frame ->
@@ -591,12 +739,32 @@ internal class PairedTvs(private val app: AppContainer) {
                     }
                 }
             }
+            val personal = poll.personal
+            if (personal != null && caller in app.managedUsers.linked.value) hold(caller.value, personal)
         }
         val authorized = state.value.links.filterValues { link ->
-            caller.value in link.plan.managed && link.plan.playback && !link.initial && link.conflicts.isEmpty()
+            caller.value in link.plan.links && link.plan.playback && !link.initial && link.conflicts.isEmpty()
         }.keys
         // The same TV's owner supplies the caller's buttons even when no peer TVs are connected.
         val buttons = app.remoteControls.forManaged(caller, poll.buttons.takeIf { poll.ready })
-        return Json.encodeToString(result.copy(enabled = enabled, authorized = authorized, buttons = buttons))
+        val held = if (enabled) heldReplies.remove(caller.value) else null
+        val (sent, reply) = result.copy(
+            enabled = enabled, authorized = authorized, buttons = buttons,
+            held = held, house = houseCache.takeIf { enabled }, mainSettings = enabled,
+        ).fitted()
+        if (held != null && sent.held == null) heldReplies.putIfAbsent(caller.value, held)
+        return reply
+    }
+
+    private fun hold(person: String, personal: String) {
+        scope.launch {
+            try {
+                heldReplies[person] = data.holdPersonal(person, personal)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                heldReplies.remove(person)
+            }
+        }
     }
 }

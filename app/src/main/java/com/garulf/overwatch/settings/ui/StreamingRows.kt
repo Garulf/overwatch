@@ -26,6 +26,10 @@ private val BITRATES: List<Int?> = listOf(null) + BITRATE_CHOICES_KBPS
 internal fun StreamingIntegration(actions: MoonlightActions) {
     val streaming by actions.streaming.collectAsState(StreamingSettings())
     var expanded by remember { mutableStateOf(false) }
+    if (LocalMainUserLock.current) {
+        InfoRow("Game streaming", SET_ON_MAIN_USER)
+        return
+    }
     SettingRow(
         title = "Game streaming",
         subtitle = "${STREAM_CLIENT_LABEL}: ${streaming.client.label}",

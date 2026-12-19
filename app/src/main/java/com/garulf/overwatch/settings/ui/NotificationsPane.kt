@@ -32,17 +32,21 @@ internal val familyRows = listOf(
 internal fun NotificationsPane(settings: LauncherSettings, actions: NotificationActions) {
     val access by actions.access.collectAsStateWithLifecycle()
     SettingRow(title = "Notification access", value = if (access) "On" else "Off", onClick = actions.openAccess)
-    SettingRow(
-        title = "Show toasts",
-        trailing = { focused -> SettingsToggle(settings.showToasts, focused) },
-        onClick = { actions.setShowToasts(!settings.showToasts) },
-    )
+    MainUserRow("Show toasts") {
+        SettingRow(
+            title = "Show toasts",
+            trailing = { focused -> SettingsToggle(settings.showToasts, focused) },
+            onClick = { actions.setShowToasts(!settings.showToasts) },
+        )
+    }
     familyRows.forEach { (family, title) ->
         val on = family in settings.noticeFamilies
-        SettingRow(
-            title = title,
-            trailing = { focused -> SettingsToggle(on, focused) },
-            onClick = { actions.setFamily(family, !on) },
-        )
+        MainUserRow(title) {
+            SettingRow(
+                title = title,
+                trailing = { focused -> SettingsToggle(on, focused) },
+                onClick = { actions.setFamily(family, !on) },
+            )
+        }
     }
 }

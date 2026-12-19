@@ -23,6 +23,7 @@ import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexPlayback
 import com.garulf.overwatch.plex.PlexTranscode
 import com.garulf.overwatch.plex.PlexVersion
+import com.garulf.overwatch.profile.ProfileId
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +40,8 @@ internal class PlayerSession(
     private val sync: PlaybackSync,
     private val scope: CoroutineScope,
     private val appScope: CoroutineScope,
+    private val builtIn: BuiltInPlayer,
+    private val profile: ProfileId,
     private val exit: () -> Unit,
 ) : Player.Listener {
     val player = ExoPlayer.Builder(context)
@@ -49,7 +52,12 @@ internal class PlayerSession(
         )
         .setHandleAudioBecomingNoisy(true)
         .build()
-    private val session = MediaSession.Builder(context, player).setId(UUID.randomUUID().toString()).build()
+    private val sessionId = UUID.randomUUID().toString()
+    private val session = MediaSession.Builder(context, player).setId(sessionId).build()
+    private val controls = object : BuiltInControls {
+        override fun seek(positionMs: Long) = this@PlayerSession.seek(positionMs)
+        override fun stop() = exit()
+    }
     private var progress: PlaybackProgress? = null
     private var transcode: PlexTranscode? = null
     private var lastState = ""
@@ -86,9 +94,9 @@ internal class PlayerSession(
     var message by mutableStateOf<String?>(null)
         private set
 
-    fun start(fromStart: Boolean) {
+    fun start(fromStart: Boolean, positionMs: Long? = null) {
         player.addListener(this)
-        prepare(media.item.resumePosition(fromStart))
+        prepare(positionMs ?: media.item.resumePosition(fromStart))
         ticking = scope.launch {
             var ticks = 0
             while (isActive) {
@@ -210,10 +218,22 @@ internal class PlayerSession(
             }
         }
         report(force = events.contains(Player.EVENT_POSITION_DISCONTINUITY))
+        publish()
     }
 
     private fun readPosition() {
         position = partStart + player.currentPosition.coerceAtLeast(0L)
+        publish()
+    }
+
+    private fun publish() {
+        if (closed) return
+        val item = media.item
+        val state = BuiltInState(
+            sessionId, profile, item.ratingKey, item.grandparentRatingKey, item.videoTitle.take(240),
+            duration.takeIf { it > 0 }, position, playing, buffering, speed,
+        )
+        builtIn.publish(state, controls)
     }
 
     private fun report(force: Boolean) {
@@ -284,6 +304,7 @@ internal class PlayerSession(
     fun close() {
         if (closed) return
         closed = true
+        if (builtIn.current.value?.token == sessionId) builtIn.publish(null, null)
         selecting?.cancel()
         ticking?.cancel()
         if (ready) readPosition()

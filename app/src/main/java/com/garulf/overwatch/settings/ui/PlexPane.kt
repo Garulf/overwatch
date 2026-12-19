@@ -119,12 +119,14 @@ internal fun PlexIntegration(actions: PlexActions, builtInPlayer: Boolean = fals
         },
     )
     if (panelOpen) SignInPanel(state, actions, onCancel = closePanel)
-    ToggleRow(
-        title = PLEX_PLAYER_LABEL,
-        subtitle = PLEX_PLAYER_DESCRIPTION,
-        on = builtInPlayer,
-        onToggle = actions.setBuiltInPlayer,
-    )
+    MainUserRow(PLEX_PLAYER_LABEL) {
+        ToggleRow(
+            title = PLEX_PLAYER_LABEL,
+            subtitle = PLEX_PLAYER_DESCRIPTION,
+            on = builtInPlayer,
+            onToggle = actions.setBuiltInPlayer,
+        )
+    }
     if (status != PlexStatus.SignedOut) SettingRow(title = "Sign out", onClick = { confirmingSignOut = true })
     if (confirmingSignOut) {
         SignOutConfirm(

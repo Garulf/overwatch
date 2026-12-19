@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -375,6 +376,14 @@ private fun CategoryPane(
     }
 }
 
+internal val LocalMainUserLock = staticCompositionLocalOf { false }
+internal const val SET_ON_MAIN_USER = "Set on the main user"
+
+@Composable
+internal fun MainUserRow(title: String, content: @Composable () -> Unit) {
+    if (LocalMainUserLock.current) InfoRow(title, SET_ON_MAIN_USER) else content()
+}
+
 internal const val RECENT_PORTRAITS_TITLE = "Portrait art on Recent"
 internal const val RECENT_PORTRAITS_SUBTITLE = "Shows cover art after the first tile on Home's Recent row instead of wide art"
 
@@ -386,19 +395,25 @@ private fun AppearancePane(settings: LauncherSettings, actions: SettingsActions,
         on = settings.lowEffects,
         onToggle = actions.setLowEffects,
     )
-    ToggleRow(
-        title = RECENT_PORTRAITS_TITLE,
-        subtitle = RECENT_PORTRAITS_SUBTITLE,
-        on = settings.recentPortraits,
-        onToggle = actions.setRecentPortraits,
-    )
-    ToggleRow(title = "UI sounds", on = settings.uiSounds, onToggle = actions.setUiSounds)
-    ToggleRow(
-        title = "Navigation sounds",
-        on = settings.navigationSounds,
-        enabled = settings.uiSounds,
-        onToggle = actions.setNavigationSounds,
-    )
+    MainUserRow(RECENT_PORTRAITS_TITLE) {
+        ToggleRow(
+            title = RECENT_PORTRAITS_TITLE,
+            subtitle = RECENT_PORTRAITS_SUBTITLE,
+            on = settings.recentPortraits,
+            onToggle = actions.setRecentPortraits,
+        )
+    }
+    MainUserRow("UI sounds") {
+        ToggleRow(title = "UI sounds", on = settings.uiSounds, onToggle = actions.setUiSounds)
+    }
+    MainUserRow("Navigation sounds") {
+        ToggleRow(
+            title = "Navigation sounds",
+            on = settings.navigationSounds,
+            enabled = settings.uiSounds,
+            onToggle = actions.setNavigationSounds,
+        )
+    }
     AccentRow(active.accent) { actions.profiles.setAccent(active.id, it) }
 }
 
@@ -429,14 +444,17 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
         pickerOpen = false
         refocusLocation = true
     }
+    val mainUserLock = LocalMainUserLock.current
     SectionHeader("Weather", first = true)
-    SettingRow(
-        title = "Location",
-        subtitle = settings.location?.displayLabel() ?: "Not set",
-        onClick = { pickerOpen = !pickerOpen },
-        modifier = Modifier.focusRequester(locationRow),
-    )
-    if (pickerOpen) {
+    MainUserRow("Location") {
+        SettingRow(
+            title = "Location",
+            subtitle = settings.location?.displayLabel() ?: "Not set",
+            onClick = { pickerOpen = !pickerOpen },
+            modifier = Modifier.focusRequester(locationRow),
+        )
+    }
+    if (pickerOpen && !mainUserLock) {
         WeatherLocationPicker(
             search = actions.searchPlaces,
             onPick = {
@@ -446,14 +464,16 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
             onClose = closePicker,
         )
     }
-    ValueRow(
-        title = "Temperature unit",
-        options = TemperatureUnit.entries,
-        current = settings.unit,
-        label = { if (it == TemperatureUnit.FAHRENHEIT) "Fahrenheit" else "Celsius" },
-        onPick = actions.setUnit,
-    )
-    if (settings.location != null) {
+    MainUserRow("Temperature unit") {
+        ValueRow(
+            title = "Temperature unit",
+            options = TemperatureUnit.entries,
+            current = settings.unit,
+            label = { if (it == TemperatureUnit.FAHRENHEIT) "Fahrenheit" else "Celsius" },
+            onPick = actions.setUnit,
+        )
+    }
+    if (settings.location != null && !mainUserLock) {
         SettingRow(
             title = "Clear location",
             onClick = {

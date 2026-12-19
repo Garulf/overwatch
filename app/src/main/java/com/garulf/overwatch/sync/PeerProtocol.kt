@@ -6,6 +6,7 @@ import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerPerson
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
+import com.garulf.overwatch.sync.data.SCHEMA
 import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -20,6 +21,7 @@ internal data class Directory(
     val managed: Set<String>,
     val accounts: List<String>,
     val preferences: String,
+    val tombstones: Set<String> = emptySet(),
 ) {
     fun person(id: String?) = people.singleOrNull { it.id == id }
 
@@ -32,7 +34,8 @@ internal data class Directory(
     fun valid() = people.size in 1..MAX_PROFILES && person(OWNER_SEED.id.value) != null &&
         people.all { person(it.id) != null && it.id.length in 1..64 && it.name.length in 1..MAX_NAME_LENGTH } &&
         managed.all { person(it) != null && it != OWNER_SEED.id.value } &&
-        accounts.size <= 16 && accounts.all { it.length <= 160 } && preferences.length <= 1024
+        accounts.size <= 16 && accounts.all { it.length <= 160 } && preferences.length <= 1024 &&
+        tombstones.size <= 64 && tombstones.all { it.length in 1..64 }
 }
 
 @Serializable
@@ -46,17 +49,21 @@ internal data class Plan(
     val id: String = UUID.randomUUID().toString(),
     val links: Map<String, String>,
     val addHere: Set<String> = emptySet(),
+    val addThere: Set<String> = emptySet(),
+    val removeHere: Set<String> = emptySet(),
+    val removeThere: Set<String> = emptySet(),
+    val skipHere: Set<String> = emptySet(),
+    val skipThere: Set<String> = emptySet(),
     val preferHere: Boolean = true,
     val settings: Boolean = true,
     val playback: Boolean = true,
     val localReview: String = "",
     val remoteReview: String = "",
-    val managed: Set<String> = emptySet(),
+    val automatic: Boolean = false,
 ) {
     fun reviewed(local: Directory, remote: Directory) = copy(
         localReview = fingerprint(local),
         remoteReview = fingerprint(remote),
-        managed = links.keys.intersect(local.managed),
     )
 
     private fun fingerprint(directory: Directory) =
@@ -64,33 +71,69 @@ internal data class Plan(
 
     fun canApprove(local: Directory, remote: Directory) = valid(local, remote) && this == reviewed(local, remote)
 
-    fun stillMatches(managedIds: Set<String>) = managed == links.keys.intersect(managedIds)
-
     fun valid(local: Directory, remote: Directory): Boolean {
         if (!local.valid() || !remote.valid() || id.length != 36) return false
         if (links.size > MAX_PROFILES || links.values.toSet().size != links.size) return false
-        if (links.isEmpty() && !settings || !links.keys.containsAll(addHere)) return false
-        if (local.people.size + addHere.size > MAX_PROFILES) return false
+        if (links.isEmpty() && !settings || !links.keys.containsAll(addHere) || !links.values.containsAll(addThere)) return false
+        if (addHere.any { here -> links.getValue(here) in addThere }) return false
+        if (local.people.size + addHere.size > MAX_PROFILES || remote.people.size + addThere.size > MAX_PROFILES) return false
+        if (!droppable(removeHere + skipHere, local, links.keys) || !droppable(removeThere + skipThere, remote, links.values)) {
+            return false
+        }
         return links.all { (here, there) ->
-            val other = remote.person(there) ?: return@all false
-            val add = here in addHere
-            val validPerson = if (add) {
-                here.matches(Regex("p[0-9a-f]{8}")) && local.person(here) == null &&
-                    local.people.none { it.name.equals(other.name, ignoreCase = true) }
-            } else local.person(here) != null
-            validPerson && ProfileId(here).isOwner == ProfileId(there).isOwner &&
-                (here in local.managed) == (there in remote.managed)
+            val mine = local.person(here)
+            val theirs = remote.person(there)
+            val validHere = if (here in addHere) theirs != null && addable(here, local, theirs) else mine != null
+            val validThere = if (there in addThere) mine != null && addable(there, remote, mine) else theirs != null
+            validHere && validThere && ProfileId(here).isOwner == ProfileId(there).isOwner
         }
     }
 
+    private fun addable(id: String, side: Directory, person: PickerPerson) = id.matches(Regex("p[0-9a-f]{8}")) &&
+        side.person(id) == null && side.people.none { it.name.equals(person.name, ignoreCase = true) }
+
+    private fun droppable(ids: Set<String>, side: Directory, linked: Collection<String>) =
+        ids.all { side.person(it) != null && !ProfileId(it).isOwner && it !in linked }
+
     fun reversed() = copy(
         links = links.entries.associate { it.value to it.key },
+        addHere = addThere,
+        addThere = addHere,
+        removeHere = removeThere,
+        removeThere = removeHere,
+        skipHere = skipThere,
+        skipThere = skipHere,
         preferHere = !preferHere,
-        addHere = emptySet(),
         localReview = remoteReview,
         remoteReview = localReview,
-        managed = managed.map { links.getValue(it) }.toSet(),
     )
+
+    fun sameAs(other: Plan) = copy(id = "", localReview = "", remoteReview = "") ==
+        other.copy(id = "", localReview = "", remoteReview = "")
+
+    fun complete(local: Directory, remote: Directory) = unlinked(local, remote).all { it.second != null }
+
+    fun leftOut(local: Directory, remote: Directory) = unlinked(local, remote).mapNotNull { (name, reason) ->
+        reason?.let { "$name isn't synced: $it" }
+    }
+
+    private fun unlinked(local: Directory, remote: Directory): List<Pair<String, String?>> =
+        reasons(local, links.keys, removeHere + skipHere, remote, addThere.size) +
+            reasons(remote, links.values.toSet(), removeThere + skipThere, local, addHere.size)
+
+    private fun reasons(
+        side: Directory,
+        linked: Set<String>,
+        dropped: Set<String>,
+        other: Directory,
+        adding: Int,
+    ): List<Pair<String, String?>> = side.people.filter { it.id !in linked && it.id !in dropped }.map { person ->
+        person.name to when {
+            other.people.size + adding >= MAX_PROFILES -> "$MAX_PROFILES people max"
+            other.people.any { it.name.equals(person.name, ignoreCase = true) } -> "someone on the other TV has that name"
+            else -> null
+        }
+    }
 }
 
 @Serializable
@@ -100,15 +143,31 @@ internal data class Agreement(
     val initial: Boolean = true,
     val synced: Long? = null,
     val conflicts: List<String> = emptyList(),
+    val fresh: Set<String> = emptySet(),
 ) {
     val route get() = pairing + "/" + plan.id
 }
+
+/** People [next] links who already had a copy on both TVs, so neither copy's data comes from the other yet. */
+internal fun newlyMet(previous: Plan, next: Plan): Set<String> = next.links.filter { (here, there) ->
+    previous.links[here] != there && here !in next.addHere && there !in next.addThere
+}.keys
 
 @Serializable
 internal class LinkBook(
     val links: Map<String, Agreement>,
     val approvals: Map<String, Agreement>,
+    val tombstones: Set<String> = emptySet(),
 )
+
+private val savedLinks = Json { ignoreUnknownKeys = true }
+
+internal fun decodeLinkBook(raw: String): LinkBook = savedLinks.decodeFromString(raw)
+
+internal fun absentTombstones(tombstones: Set<String>, people: Collection<String>): Set<String> = tombstones - people.toSet()
+
+internal fun pruneTombstones(tombstones: Set<String>, agreements: Collection<Agreement>): Set<String> =
+    tombstones.filterTo(linkedSetOf()) { id -> agreements.any { id in it.plan.links } }
 
 @Serializable
 internal enum class Kind { DIRECTORY, PROPOSE, ACCEPT, REJECT, RETRY, PULSE, DATA, MEDIA, PERSONAL, DETACH }
@@ -121,7 +180,49 @@ internal class Packet(
     val payload: String = "",
     val playback: Boolean = false,
     val setup: SetupScope? = null,
+    val schema: Int = 1,
 )
+
+internal fun Packet.outdated() = schema < SCHEMA
+
+internal fun Packet.stamped() = Packet(kind, link, viewer, payload, playback, setup, SCHEMA)
+
+private val syncedKinds = setOf(Kind.DATA, Kind.PULSE, Kind.MEDIA, Kind.PERSONAL)
+
+internal fun syncAllows(kind: Kind, enabled: Boolean) = enabled || kind !in syncedKinds
+
+/** Remembers the DATA last sent to and applied from each peer so unchanged payloads aren't repeated. */
+internal class SyncMemory {
+    private val sent = mutableMapOf<String, String>()
+    private val received = mutableMapOf<String, String>()
+    private var enabled = false
+
+    fun isSent(peer: String, hash: String) = sent[peer] == hash
+    fun markSent(peer: String, hash: String) { sent[peer] = hash }
+    fun isReceived(peer: String, hash: String) = received[peer] == hash
+    fun markReceived(peer: String, hash: String) { received[peer] = hash }
+    fun resend(peer: String) { sent.remove(peer) }
+    fun reread(peer: String) { received.remove(peer) }
+
+    fun forget(peer: String) {
+        sent.remove(peer)
+        received.remove(peer)
+    }
+
+    /**
+     * True when sync has just turned on. Peers dropped DATA while it was off, so everything is forgotten and the
+     * caller asks each linked peer to send again.
+     */
+    fun switch(on: Boolean): Boolean {
+        val resumed = on && !enabled
+        enabled = on
+        if (resumed) {
+            sent.clear()
+            received.clear()
+        }
+        return resumed
+    }
+}
 
 internal data class Presence(val viewer: String?, val time: Long, val playback: Boolean)
 
@@ -140,4 +241,32 @@ internal fun linkedViewer(agreement: Agreement?, message: Packet): String? {
     if (agreement == null || agreement.plan.id != message.link || agreement.conflicts.isNotEmpty()) return null
     val remote = message.viewer ?: return null
     return agreement.plan.links.entries.singleOrNull { it.value == remote }?.key
+}
+
+internal fun mediaPeers(
+    viewer: String?,
+    links: Map<String, Agreement>,
+    connected: Map<String, String>,
+    enabled: Boolean,
+): Map<String, String> {
+    if (!enabled || viewer == null) return emptyMap()
+    return connected.filterKeys { peer ->
+        val link = links[peer]
+        link != null && !link.initial && link.conflicts.isEmpty() && link.plan.playback && viewer in link.plan.links
+    }
+}
+
+internal enum class MediaRoute { LIVE, PARK, HOLD_FOR_USER, DROP }
+
+internal fun mediaRoute(
+    person: String,
+    viewer: String?,
+    foreground: Boolean,
+    separate: Boolean,
+    bridgeViewer: String? = null,
+): MediaRoute = when {
+    separate && person != bridgeViewer -> MediaRoute.HOLD_FOR_USER
+    separate -> MediaRoute.DROP
+    foreground && person == viewer -> MediaRoute.LIVE
+    else -> MediaRoute.PARK
 }

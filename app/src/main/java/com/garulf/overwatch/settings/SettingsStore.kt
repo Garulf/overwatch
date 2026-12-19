@@ -71,11 +71,13 @@ object SettingsKeys {
     val LOCKED_AREAS = stringPreferencesKey("locked_areas")
     val ALLOWED_PEOPLE_JSON = stringPreferencesKey("allowed_people_json")
 
+    val TV_SYNC_ENABLED = booleanPreferencesKey("tv_sync_enabled")
+
     val all: List<Preferences.Key<*>> = listOf(
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, BUILT_IN_PLEX_PLAYER, STEAM_IDS_JSON, GAME_HOST_JSON,
         YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
         SHOW_TOASTS, MUTED_NOTICE_FAMILIES, STATUS_BAR, UI_SCALE, SCREEN_SIZE, AUTO_UI_SCALE, AUTO_SCREEN_SIZE,
-        RECENT_PORTRAITS, LOCKED_AREAS, ALLOWED_PEOPLE_JSON, STREAMING_JSON,
+        RECENT_PORTRAITS, LOCKED_AREAS, ALLOWED_PEOPLE_JSON, STREAMING_JSON, TV_SYNC_ENABLED,
     )
 }
 
@@ -93,12 +95,20 @@ class SettingsStore(
     private val defaultUnit: TemperatureUnit,
     private val readRetryDelayMs: Long = 1_000,
 ) {
-    val settings: Flow<LauncherSettings> = dataStore.data.retryWhen { cause, _ ->
+    private val readable: Flow<Preferences> = dataStore.data.retryWhen { cause, _ ->
         if (cause !is IOException) throw cause
         emit(emptyPreferences())
         delay(readRetryDelayMs)
         true
-    }.map(::readSettings)
+    }
+
+    val settings: Flow<LauncherSettings> = readable.map(::readSettings)
+
+    val tvSyncEnabled: Flow<Boolean> = readable.map { it[SettingsKeys.TV_SYNC_ENABLED] ?: true }.distinctUntilChanged()
+
+    suspend fun setTvSyncEnabled(on: Boolean) {
+        dataStore.edit { it[SettingsKeys.TV_SYNC_ENABLED] = on }
+    }
 
     // A recovery value shown by the UI must never become an outbound edit.
     internal suspend fun settingsForSync(): LauncherSettings {
@@ -116,6 +126,9 @@ class SettingsStore(
         prefs[SettingsKeys.PLEX_SERVER_JSON]?.let { requireNotNull(decodePlexServer(it)) }
         prefs[SettingsKeys.GAME_HOST_JSON]?.let { requireNotNull(decodeGameHost(it)) }
         prefs[SettingsKeys.LOCATION_JSON]?.let { requireNotNull(decodeLocation(it)) }
+        prefs[SettingsKeys.STATUS_BAR]?.let { Json.decodeFromString(StatusSettings.serializer(), it) }
+        prefs[SettingsKeys.PICKER_RULE]?.let { requireNotNull(decodePickerRule(it)) }
+        prefs[SettingsKeys.STREAMING_JSON]?.let { requireNotNull(decodeStreaming(it)) }
         return readSettings(prefs)
     }
 
@@ -372,6 +385,13 @@ class SettingsStore(
             prefs.writeYouTubeChannels(updated.youtubeChannels)
             prefs.writeChannelLists(SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON, updated.youtubeAccountChannels)
             prefs[SettingsKeys.PROFILES_JSON] = Json.encodeToString(profilesSerializer, updated.profiles.map { it.toStored() })
+            prefs[SettingsKeys.STATUS_BAR] = Json.encodeToString(StatusSettings.serializer(), updated.statusBar)
+            prefs[SettingsKeys.PICKER_RULE] = updated.pickerRule.name
+            prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = updated.builtInPlexPlayer
+            prefs[SettingsKeys.RECENT_PORTRAITS] = updated.recentPortraits
+            prefs[SettingsKeys.STREAMING_JSON] = Json.encodeToString(StreamingSettings.serializer(), updated.streaming)
+            prefs[SettingsKeys.LOCKED_AREAS] = encodeLockedAreas(updated.locks.locked)
+            prefs.writeAllowedPeople(updated.locks.allowed)
         }
     }
 
@@ -399,6 +419,7 @@ class SettingsStore(
         builtInPlexPlayer: Boolean? = null,
         recentPortraits: Boolean? = null,
         streaming: StreamingSettings? = null,
+        tvSyncEnabled: Boolean? = null,
     ) {
         dataStore.edit { prefs ->
             if (location == null) {
@@ -419,6 +440,7 @@ class SettingsStore(
             if (builtInPlexPlayer != null) prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = builtInPlexPlayer
             if (recentPortraits != null) prefs[SettingsKeys.RECENT_PORTRAITS] = recentPortraits
             if (streaming != null) prefs[SettingsKeys.STREAMING_JSON] = Json.encodeToString(StreamingSettings.serializer(), streaming)
+            if (tvSyncEnabled != null) prefs[SettingsKeys.TV_SYNC_ENABLED] = tvSyncEnabled
             prefs.writeSteamIds(steamIds)
             prefs.writeGameHost(gameHost)
             prefs.writeYouTubeChannels(youtubeChannels)

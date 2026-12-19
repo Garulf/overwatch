@@ -21,6 +21,7 @@ import com.garulf.overwatch.plex.PlexHeaders
 import com.garulf.overwatch.plex.PlexServerClient
 import com.garulf.overwatch.plex.toPlayback
 import com.garulf.overwatch.plex.ui.episodeItem
+import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -47,7 +48,7 @@ class PlayerScreenTest {
         val media = checkNotNull(dto.toPlayback(api, base, http, "session"))
         val session = compose.runOnIdle {
             val scope = compose.activity.lifecycleScope
-            PlayerSession(compose.activity, media, PlaybackSync(scope), scope, scope) {}
+            PlayerSession(compose.activity, media, PlaybackSync(scope), scope, scope, BuiltInPlayer(), ProfileId("owner")) {}
         }
         try {
             compose.setContent {

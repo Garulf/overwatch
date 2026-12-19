@@ -40,6 +40,7 @@ data class ProfilesActions(
     val locks: Flow<SettingsLocks> = flowOf(SettingsLocks()),
     val setAreaLocked: (SettingsArea, Boolean) -> Unit = { _, _ -> },
     val setCanChangeSettings: (ProfileId, Boolean) -> Unit = { _, _ -> },
+    val pairedTvs: (ProfileId) -> List<String> = { emptyList() },
 ) {
     fun requiresPlexPin(user: PlexHomeUser) = user.requiresPin(managedSecondary)
 

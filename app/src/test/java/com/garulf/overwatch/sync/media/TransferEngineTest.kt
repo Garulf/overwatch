@@ -32,6 +32,9 @@ private class FakePlayer : Players {
     val seeks = mutableListOf<Long>()
     var seekWorks = true
     var expected: String? = null
+    var resumable = true
+    var resumeRule: (Offer) -> Boolean = { resumable && it.canResume }
+    override fun resumes(offer: Offer) = resumeRule(offer)
     override fun canControl(viewer: String) = access && viewerReady(viewer)
     override fun matchesDestination(token: Any) = expected == null || token == expected
     override fun label(track: Track) = if (installed) "New Player" else null
@@ -130,6 +133,31 @@ private class TVs(initial: Playback = first) {
 
 class TransferEngineTest {
     @Test
+    fun bookmarkShowsWhenThePersonBecomesActive() {
+        val engine = TransferEngine(FakePlayer(), { 0L }, { _, _ -> }, {}, { _, _ -> })
+        val offer = Offer(newId(), episode, 12_000L, playing = true, canStop = true)
+        engine.update("viewer", rooms, true)
+        engine.restore("viewer", Bookmark(SOURCE, "Bedroom", offer))
+        val card = checkNotNull(engine.card.value)
+        assertFalse(card.live)
+        assertEquals("Last watched in Bedroom", card.detail)
+    }
+
+    @Test
+    fun aTargetThatCannotResumeOpensWithoutStoppingTheSource() = with(TVs()) {
+        destination.resumable = false
+        b.tick()
+        assertEquals("Open in New Player", card.action)
+        resume()
+        play()
+        deliver()
+        assertEquals(episode, destination.opened.single().track)
+        assertNull(confirmation)
+        assertTrue(source.stops.isEmpty())
+        assertFalse(a.busy)
+    }
+
+    @Test
     fun genericPlayerStopsExactlyOnceAfterMatchingProgressAndAcknowledgesActualStop() = with(TVs()) {
         assertEquals("Resume here", card.action)
         assertEquals("Bedroom", card.room)
@@ -161,6 +189,23 @@ class TransferEngineTest {
         assertNull(b.card.value)
         assertNull(saved())
         assertTrue(notices.isEmpty())
+    }
+
+    @Test
+    fun aPlexAppOfferResumesInTheBuiltInPlayerWithoutStoppingTheSource() {
+        val app = episode.copy(packageName = PLEX_PACKAGE, id = "405", server = "server", account = "c".repeat(64))
+        with(TVs(first.copy(track = app))) {
+            destination.resumeRule = { resumesHere(it, builtIn = true) }
+            b.tick()
+            assertEquals("Resume here", card.action)
+            resume()
+            play(second.copy(track = app.copy(packageName = BUILT_IN_PLEX, signer = "b".repeat(64))))
+            deliver()
+            assertTrue(notices.isEmpty())
+            assertFalse(b.busy)
+            assertNull(confirmation)
+            assertTrue(source.stops.isEmpty())
+        }
     }
 
     @Test

@@ -1,5 +1,12 @@
 package com.garulf.overwatch.sync.data
 
+import com.garulf.overwatch.profile.PickerRule
+import com.garulf.overwatch.settings.DEFAULT_LOCKED_AREAS
+import com.garulf.overwatch.settings.encodeLockedAreas
+import com.garulf.overwatch.status.StatusSettings
+import com.garulf.overwatch.stream.StreamingSettings
+import com.garulf.overwatch.update.UpdateInterval
+import com.garulf.overwatch.youtube.sanitizeChannels
 import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -130,8 +137,8 @@ internal fun resolve(
         key == PIN && remote.value == null && remote.version == Version.first(remote.version.writer) -> local
         preference == SyncPreference.LOCAL -> local
         preference == SyncPreference.REMOTE -> remote
-        local.untouchedRemoteSetting(key) -> remote
-        remote.untouchedRemoteSetting(key) -> local
+        local.untouchedDefault(key) -> remote
+        remote.untouchedDefault(key) -> local
         protected -> return null
         key.startsWith(APP) && local.value == HIDDEN -> local
         key.startsWith(APP) && remote.value == HIDDEN -> remote
@@ -142,11 +149,49 @@ internal fun resolve(
     return Field(chosen.value, if (resolved) joined.next(origin) else joined)
 }
 
-// Already paired TVs first see these fields after upgrading. An untouched TV must not erase existing bindings.
-private fun Field.untouchedRemoteSetting(key: String): Boolean = when (key) {
+/**
+ * Two copies of a person meet for the first time inside an existing agreement. Both TVs pass the same [winner] side,
+ * so concurrent lists combine with the winner's entries first and other fields take the winner's value. PINs and
+ * sign-ins still wait for the owner.
+ */
+internal fun meet(key: String, local: Field, remote: Field, winner: SyncPreference, origin: String): Field? {
+    val concurrent = !local.version.includes(remote.version) && !remote.version.includes(local.version)
+    return when {
+        !concurrent || local.value == remote.value || key == PIN || isGrant(key) ->
+            resolve(key, local, remote, SyncPreference.MERGE, origin)
+        key == ORDER || key == CHANNELS -> {
+            val (first, second) = if (winner == SyncPreference.LOCAL) local to remote else remote to local
+            Field(combine(key, first.value, second.value), local.version.join(remote.version).next(origin))
+        }
+        else -> resolve(key, local, remote, winner, origin)
+    }
+}
+
+private fun combine(key: String, first: String?, second: String?): String {
+    val items = listOfNotNull(first, second).flatMap { Json.decodeFromString<List<String>>(it) }.distinct()
+    return Json.encodeToString(if (key == CHANNELS) sanitizeChannels(items) else items)
+}
+
+// Already paired TVs first see these fields after upgrading, and a new separate-user copy first meets its held copy.
+// An untouched value must not erase a configured one.
+private fun Field.untouchedDefault(key: String): Boolean = when (key) {
     REMOTE_BUTTONS, REMOTE_OVERRIDES -> value == null
-    ALLOW_REMOTE_OVERRIDES -> value == "false"
-    else -> false
+    else -> key in addedDefaults && value == addedDefaults[key]
 } && version == Version.first(version.writer)
+
+private val addedDefaults: Map<String, String> = mapOf(
+    ALLOW_REMOTE_OVERRIDES to "false",
+    STATUS_BAR to Json.encodeToString(StatusSettings.serializer(), StatusSettings()),
+    PICKER_RULE to PickerRule.AFTER_30_MIN.name,
+    BUILT_IN_PLEX_PLAYER to "false",
+    RECENT_PORTRAITS to "false",
+    CAN_CHANGE_SETTINGS to "false",
+    STREAMING to Json.encodeToString(StreamingSettings.serializer(), StreamingSettings()),
+    LOCKED_AREAS to encodeLockedAreas(DEFAULT_LOCKED_AREAS),
+    UPDATE_AUTO_INSTALL to "true",
+    UPDATE_INTERVAL to UpdateInterval.MINUTES_15.minutes.toString(),
+    ORDER to "[]",
+    CHANNELS to "[]",
+)
 
 private val precedence = compareBy<Field>({ it.version.seen.getValue(it.version.writer) }, { it.version.writer })

@@ -20,6 +20,7 @@ import com.garulf.overwatch.plex.PlexServerConfig
 import com.garulf.overwatch.plex.PlexTvApi
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.PickerRule
 import com.garulf.overwatch.profile.PlexUserLink
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.remote.Binding
@@ -31,8 +32,17 @@ import com.garulf.overwatch.remote.RemoteKey
 import com.garulf.overwatch.remote.RemoteModel
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.PlexSecrets
+import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.SettingsKeys
 import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.status.SystemItem
+import com.garulf.overwatch.status.Visibility
+import com.garulf.overwatch.stream.StreamClient
+import com.garulf.overwatch.sync.HeldPeople
+import com.garulf.overwatch.sync.MAIN_USER
+import com.garulf.overwatch.update.UpdateChannel
+import com.garulf.overwatch.update.UpdateInterval
+import com.garulf.overwatch.update.UpdateStore
 import com.garulf.overwatch.youtube.oauth.AccessGrant
 import com.garulf.overwatch.youtube.oauth.DeviceCode
 import com.garulf.overwatch.youtube.oauth.DevicePoll
@@ -70,8 +80,11 @@ class SyncDataTest {
         val secrets = secretStore(dataStore(folder.root, "$name-secrets"))
         val apps = FakeAppPrefStore()
         val defaults = FakePlayDefaultStore()
+        val updates = UpdateStore(dataStore(folder.root, "$name-updates"))
         var remotes = RemoteBindings()
         var journal: String? = null
+        var heldStore: String? = null
+        val held = HeldPeople({ heldStore }, { heldStore = it })
         var sync = newSync()
 
         override fun snapshot() = remotes
@@ -83,7 +96,7 @@ class SyncDataTest {
 
         fun newSync() = SyncData(
             settings, secrets, apps, defaults, { journal }, { journal = it }, FakePlex, FakeGoogle,
-            remotes = this,
+            remotes = this, updates = updates, held = held,
         )
 
         suspend fun send(peer: Tv) = sync.export(peer.name, setOf(owner), true)
@@ -193,11 +206,164 @@ class SyncDataTest {
         assertEquals(TemperatureUnit.CELSIUS, current.unit)
         assertFalse(current.navigationSounds)
         assertFalse(current.lowEffects)
-        assertFalse(current.builtInPlexPlayer)
+        assertTrue(current.builtInPlexPlayer)
         assertTrue(a.settings.settings.first().builtInPlexPlayer)
         assertEquals(100, current.display.uiScale)
         assertEquals(listOf(owner, other.value), current.profiles.map { it.id.value })
         assertEquals("Local", current.profiles.last().name)
+    }
+
+    @Test
+    fun houseSettingsRoundTripAndPerTvSettingsStay() = test { a, b ->
+        a.settings.updateStatusBar { it.copy(enabled = true, opacity = 50) }
+        a.settings.setPickerRule(PickerRule.EVERY_WAKE)
+        a.settings.setBuiltInPlexPlayer(true)
+        a.settings.setRecentPortraits(true)
+        a.settings.updateStreaming { it.copy(client = StreamClient.OVERWATCH) }
+        a.settings.setAreaLocked(SettingsArea.APPEARANCE, true)
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "A") }
+        a.settings.setCanChangeSettings(baby, true)
+        a.updates.setAutoInstall(false)
+        a.updates.setInterval(UpdateInterval.HOURS_3)
+        a.updates.setChannel(UpdateChannel.BETA)
+        a.settings.setLowEffects(true)
+        a.settings.setScreenSize(90)
+        val links = mapOf(owner to owner, other.value to baby.value)
+        b.sync.receive(a.name, a.sync.export(b.name, setOf(owner, baby.value), true), links, true, SyncPreference.REMOTE)
+        val got = b.settings.settings.first()
+        assertEquals(a.settings.settings.first().statusBar, got.statusBar)
+        assertEquals(PickerRule.EVERY_WAKE, got.pickerRule)
+        assertTrue(got.builtInPlexPlayer && got.recentPortraits)
+        assertEquals(StreamClient.OVERWATCH, got.streaming.client)
+        assertTrue(SettingsArea.APPEARANCE in got.locks.locked)
+        assertEquals(setOf(other), got.locks.allowed)
+        val prefs = b.updates.prefs.first()
+        assertFalse(prefs.autoInstall)
+        assertEquals(UpdateInterval.HOURS_3, prefs.interval)
+        assertEquals(UpdateChannel.STABLE, prefs.channel)
+        assertFalse(got.lowEffects)
+        assertEquals(100, got.display.screenSize)
+    }
+
+    @Test
+    fun settingsFromANewerBuildApplyWhatThisBuildKnows() = test { a, b ->
+        pair(a, b)
+        a.settings.updateStatusBar { it.copy(enabled = true, opacity = 50) }
+        a.settings.setPickerRule(PickerRule.EVERY_WAKE)
+        a.settings.updateStreaming { it.copy(client = StreamClient.OVERWATCH) }
+        a.settings.setAreaLocked(SettingsArea.APPEARANCE, true)
+        val packet = Json.decodeFromString<SyncPacket>(a.send(b))
+        val shared = packet.groups.getValue(SHARED)
+        fun newer(key: String, change: (String) -> String) = key to shared.getValue(key).let { it.copy(value = change(it.value!!)) }
+        val fromNewer = shared + mapOf(
+            newer(STATUS_BAR) {
+                it.removeSuffix("}") + ",\"future\":1,\"systemOrder\":[\"CLOCK\",\"FUTURE\"]," +
+                    "\"visibility\":{\"FUTURE\":\"ALWAYS\",\"CLOCK\":\"NEVER\",\"WEATHER\":\"SOMETIMES\"}}"
+            },
+            newer(STREAMING) { it.removeSuffix("}") + ",\"future\":true}" },
+            newer(LOCKED_AREAS) { "$it,ZZ_FUTURE" },
+            newer(PICKER_RULE) { "FUTURE_RULE" },
+        )
+        val payload = Json.encodeToString(SyncPacket(SCHEMA, packet.groups + (SHARED to fromNewer), packet.retired, false))
+        assertTrue(b.receive(a, payload).isEmpty())
+        val got = b.settings.settings.first()
+        assertTrue(got.statusBar.enabled)
+        assertEquals(50, got.statusBar.opacity)
+        assertEquals(listOf(SystemItem.CLOCK), got.statusBar.systemOrder)
+        assertEquals(mapOf(SystemItem.CLOCK to Visibility.NEVER), got.statusBar.visibility)
+        assertEquals(StreamClient.OVERWATCH, got.streaming.client)
+        assertTrue(SettingsArea.APPEARANCE in got.locks.locked)
+        assertEquals(PickerRule.AFTER_30_MIN, got.pickerRule)
+        val reply = Json.decodeFromString<SyncPacket>(b.send(a)).groups.getValue(SHARED)
+        for (key in listOf(STATUS_BAR, STREAMING, LOCKED_AREAS)) {
+            assertEquals(key, fromNewer.getValue(key).version, reply.getValue(key).version)
+        }
+    }
+
+    @Test
+    fun peopleWhoFirstMeetInsideALinkCombineListsAndAgreeOnTheRest() = test { a, b ->
+        a.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000001"))
+        b.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000002"))
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "Ashley") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "Ashley") }
+        pair(a, b)
+        a.apps.prefs = listOf(AppPref(baby.value, "x", true, false, 0), AppPref(baby.value, "both", true, false, 1))
+        b.apps.prefs = listOf(AppPref(other.value, "both", true, false, 0), AppPref(other.value, "y", true, false, 1))
+        a.settings.updateYouTubeChannels(baby) { listOf("UC0000000000000000000001") }
+        b.settings.updateYouTubeChannels(other) { listOf("UC0000000000000000000002") }
+        a.settings.setSteamId(baby, "76561198000000001")
+        b.settings.setSteamId(other, "76561198000000002")
+        val linksA = mapOf(owner to owner, baby.value to other.value)
+        val linksB = mapOf(owner to owner, other.value to baby.value)
+        val left = a.sync.export(b.name, linksA.keys, true)
+        val right = b.sync.export(a.name, linksB.keys, true)
+        assertTrue(a.sync.receive(b.name, right, linksA, true, firstMeeting = mapOf(baby.value to SyncPreference.LOCAL)).isEmpty())
+        assertTrue(b.sync.receive(a.name, left, linksB, true, firstMeeting = mapOf(other.value to SyncPreference.REMOTE)).isEmpty())
+        b.sync.receive(a.name, a.sync.export(b.name, linksA.keys, true), linksB, true)
+        a.sync.receive(b.name, b.sync.export(a.name, linksB.keys, true), linksA, true)
+        for ((tv, id) in listOf(a to baby, b to other)) {
+            val pinned = tv.apps.prefs.filter { it.profileId == id.value && it.pinned }.sortedBy { it.pinOrder }
+            assertEquals(listOf("x", "both", "y"), pinned.map { it.packageName })
+            val current = tv.settings.settings.first()
+            assertEquals(listOf("UC0000000000000000000001", "UC0000000000000000000002"), current.youtubeChannels[id.value])
+            assertEquals("76561198000000001", current.steamIds[id.value])
+        }
+    }
+
+    @Test
+    fun aPinSetOnBothCopiesWhenTheyFirstMeetWaitsForTheOwner() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "Ashley", pinHash = pin) }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "Ashley", pinHash = pin.replace("s+Xx", "h+Xx")) }
+        pair(a, b)
+        val links = mapOf(owner to owner, other.value to baby.value)
+        val conflicts = b.sync.receive(
+            a.name, a.sync.export(b.name, setOf(owner, baby.value), true), links, true,
+            firstMeeting = mapOf(other.value to SyncPreference.REMOTE),
+        )
+        assertEquals(listOf("Ashley · PIN"), conflicts)
+        assertEquals(pin.replace("s+Xx", "h+Xx"), b.settings.profiles.first().last().pinHash)
+    }
+
+    @Test
+    fun upgradedPeerKeepsAConfiguredValueOverAnUntouchedDefault() = test { a, b ->
+        pair(a, b)
+        a.settings.setBuiltInPlexPlayer(true)
+        a.receive(b, b.send(a))
+        b.receive(a, a.send(b))
+        assertTrue(b.settings.settings.first().builtInPlexPlayer)
+        assertTrue(a.settings.settings.first().builtInPlexPlayer)
+    }
+
+    @Test
+    fun untouchedNewSettingLosesToAConfiguredOneFromAnUpgradedPeer() = test { a, b ->
+        a.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000001"))
+        b.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000002"))
+        a.settings.setBuiltInPlexPlayer(true)
+        a.updates.setInterval(UpdateInterval.HOURS_3)
+        val configured = a.send(b)
+        val untouched = b.send(a)
+        a.receive(b, untouched)
+        b.receive(a, configured)
+        assertTrue(a.settings.settings.first().builtInPlexPlayer)
+        assertTrue(b.settings.settings.first().builtInPlexPlayer)
+        assertEquals(UpdateInterval.HOURS_3, a.updates.prefs.first().interval)
+        assertEquals(UpdateInterval.HOURS_3, b.updates.prefs.first().interval)
+    }
+
+    @Test
+    fun untouchedEmptyPinOrderLosesToAConfiguredOne() = test { a, b ->
+        a.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000001"))
+        b.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000002"))
+        a.apps.prefs = listOf(AppPref(owner, "y", true, false, 0), AppPref(owner, "x", true, false, 1))
+        val configured = a.send(b)
+        val untouched = b.send(a)
+        a.receive(b, untouched)
+        b.receive(a, configured)
+        for (tv in listOf(a, b)) {
+            val pinned = tv.apps.prefs.filter { it.pinned }.sortedBy { it.pinOrder }
+            assertEquals(listOf("y", "x"), pinned.map { it.packageName })
+        }
     }
 
     @Test
@@ -328,6 +494,102 @@ class SyncDataTest {
         val managed = a.sync.export(b.name, setOf(owner), false, personalOnly = true)
         assertTrue(a.sync.inspectProfiles(managed).isEmpty())
         assertTrue(runCatching { b.receive(a, managed) }.isFailure)
+    }
+
+    private val her = "00000000-0000-0000-0000-00000000000f"
+
+    private fun personalPacket(order: List<String>): String {
+        val version = Version(her, mapOf(her to 5L))
+        val fields = order.associate { APP + it to Field(PINNED, version) } +
+            (ORDER to Field(Json.encodeToString(order), version))
+        return Json.encodeToString(SyncPacket(SCHEMA, mapOf(owner to fields), emptySet(), true))
+    }
+
+    private fun youtube(token: String) = Json.encodeToString(
+        YouTubeGrant(GoogleOAuthClient("test", "test-secret"), YouTubeAccount(token, "Ashley"), emptyList()),
+    )
+
+    @Test
+    fun changeOnOneTvWhileThePersonIsAwayArrivesLater() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "Ashley") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "Ashley") }
+        a.sync.holdPersonal(baby.value, personalPacket(listOf("org.example.app")))
+        val data = a.sync.export(b.name, setOf(owner, baby.value), true, setOf(baby.value))
+        b.sync.receive(a.name, data, mapOf(owner to owner, other.value to baby.value), true)
+        val pinned = b.apps.prefs.filter { it.profileId == other.value && it.pinned }.map { it.packageName }
+        assertEquals(listOf("org.example.app"), pinned)
+        assertTrue(a.apps.prefs.none { it.profileId == baby.value })
+    }
+
+    @Test
+    fun separateHereOrdinaryThereMergesThroughHeld() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "Ashley") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "Ashley") }
+        b.apps.prefs = listOf(AppPref(other.value, "org.example.app", true, false, 0))
+        val data = b.sync.export(a.name, setOf(owner, other.value), true)
+        a.sync.receive(b.name, data, mapOf(owner to owner, baby.value to other.value), true, managedIds = setOf(baby.value))
+        assertTrue(a.apps.prefs.none { it.profileId == baby.value })
+        val empty = Json.encodeToString(SyncPacket(SCHEMA, mapOf(owner to emptyMap()), emptySet(), true))
+        val reply = Json.decodeFromString<SyncPacket>(a.sync.holdPersonal(baby.value, empty))
+        assertTrue(reply.personalOnly)
+        val fields = reply.groups.getValue(owner)
+        assertEquals(PINNED, fields.getValue(APP + "org.example.app").value)
+        assertEquals(listOf("org.example.app"), Json.decodeFromString<List<String>>(fields.getValue(ORDER).value!!))
+        assertTrue(a.apps.prefs.none { it.profileId == baby.value })
+
+        val own = Tv("ashley")
+        own.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000000"))
+        own.sync.receive(MAIN_USER, Json.encodeToString(reply), mapOf(owner to owner), false, personalOnly = true)
+        assertEquals(listOf("org.example.app"), own.apps.prefs.filter { it.pinned }.map { it.packageName })
+    }
+
+    @Test
+    fun heldGrantFromOnePeerIsNotForwardedToAnother() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "Ashley") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "Ashley") }
+        b.secrets.setYouTubeClient(GoogleOAuthClient("test", "test-secret"))
+        b.secrets.updateYouTubeAccounts { mapOf(other.value to YouTubeAccount("grant-ashley", "Ashley")) }
+        val data = b.sync.export(a.name, setOf(owner, other.value), true)
+        assertTrue(data.contains("grant-ashley"))
+        a.sync.receive(b.name, data, mapOf(owner to owner, baby.value to other.value), true, managedIds = setOf(baby.value))
+        assertTrue(a.secrets.youtubeAccounts.first().isEmpty())
+        val third = a.sync.export("third", setOf(owner, baby.value), true, setOf(baby.value))
+        assertFalse(third.contains("grant-ashley"))
+        val back = a.sync.export(b.name, setOf(owner, baby.value), true, setOf(baby.value))
+        assertTrue(back.contains("grant-ashley"))
+        assertTrue(a.sync.holdPersonal(baby.value, personalPacket(emptyList())).contains("grant-ashley"))
+    }
+
+    @Test
+    fun ownGrantHeldFromTheirCopyIsSharedWithEveryPeer() = test { a, _ ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "Ashley") }
+        val fields = mapOf(YOUTUBE to Field(youtube("grant-own"), Version(her, mapOf(her to 1L))))
+        a.sync.holdPersonal(baby.value, Json.encodeToString(SyncPacket(SCHEMA, mapOf(owner to fields), emptySet(), true)))
+        assertTrue(a.sync.export("third", setOf(owner, baby.value), true, setOf(baby.value)).contains("grant-own"))
+        assertTrue(a.secrets.youtubeAccounts.first().isEmpty())
+    }
+
+    @Test
+    fun heldCopyIsDroppedOnceThePersonIsNoLongerSeparate() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "Ashley") }
+        a.sync.holdPersonal(baby.value, personalPacket(listOf("org.example.app")))
+        assertTrue(a.sync.export(b.name, setOf(owner, baby.value), true, setOf(baby.value)).contains("org.example.app"))
+        a.sync.export(b.name, setOf(owner, baby.value), true)
+        assertTrue(a.held.fields(baby.value).isEmpty())
+    }
+
+    @Test
+    fun houseExportCarriesSettingsButNoGrants() = test { a, b ->
+        a.signIn("grant-owner")
+        a.secrets.setGridApiKey(GridKey("house-grid"))
+        a.settings.setBuiltInPlexPlayer(true)
+        val house = a.sync.exportHouse()
+        assertFalse(house.contains("grant-owner"))
+        assertFalse(house.contains("house-grid"))
+        assertFalse(house.contains("\"$STEAM\""))
+        b.sync.receive(MAIN_USER, house, emptyMap(), true, SyncPreference.REMOTE)
+        assertTrue(b.settings.settings.first().builtInPlexPlayer)
+        assertNull(b.secrets.gridApiKey.first())
     }
 
     @Test

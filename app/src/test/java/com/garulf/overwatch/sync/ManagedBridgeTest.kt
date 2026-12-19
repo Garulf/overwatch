@@ -1,6 +1,7 @@
 package com.garulf.overwatch.sync
 
 import com.garulf.overwatch.profile.ProfileId
+import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -33,6 +34,54 @@ class ManagedBridgeTest {
         assertTrue(bridge.poll("b", true).incoming.isEmpty())
         bridge.poll("b", false)
         assertNull(bridge.current())
+    }
+
+    @Test fun parkedOfferReachesThePersonWhenTheyArriveWithoutPresence() {
+        val bridge = ManagedBridge { 0L }
+        bridge.park("a", media)
+        bridge.poll("a", true)
+        bridge.publish("a", emptyMap(), names, names, routes)
+        assertEquals(listOf(media), bridge.poll("a", true).incoming)
+        assertTrue(bridge.poll("a", true).incoming.isEmpty())
+    }
+
+    @Test fun parkedOfferWaitsForItsPersonAndDropsWithAStaleRouteOrPeer() {
+        val bridge = ManagedBridge { 0L }
+        val newer = Routed("peer", Kind.MEDIA, "newer", "pair/plan")
+        bridge.park("a", media)
+        bridge.park("a", newer)
+        bridge.poll("b", true)
+        bridge.publish("b", emptyMap(), names, names, routes)
+        assertTrue(bridge.poll("b", true).incoming.isEmpty())
+        bridge.poll("a", true)
+        bridge.publish("a", emptyMap(), names, names, routes)
+        assertEquals(listOf(newer), bridge.poll("a", true).incoming)
+
+        bridge.park("a", media)
+        bridge.publish("a", emptyMap(), names, names, mapOf("peer" to "pair/replanned"))
+        bridge.publish("a", emptyMap(), names, names, routes)
+        assertTrue(bridge.poll("a", true).incoming.isEmpty())
+
+        bridge.park("a", media)
+        bridge.drop("peer")
+        bridge.publish("a", emptyMap(), names, names, routes)
+        assertTrue(bridge.poll("a", true).incoming.isEmpty())
+    }
+
+    @Test fun pollWithoutPersonalDecodesFromTheOldShape() =
+        assertNull(Json.decodeFromString<ManagedPoll>("{\"ready\":true,\"outgoing\":[]}").personal)
+
+    @Test fun viewWithoutHeldOrHouseDecodesFromTheOldShape() {
+        val view = Json.decodeFromString<ManagedView>("{\"enabled\":true}")
+        assertNull(view.held)
+        assertNull(view.house)
+        assertFalse(view.mainSettings)
+    }
+
+    @Test fun aReplanKeepsBookmarksAndOnlyANewPairingForgetsThem() {
+        assertFalse(pairingChanged(null, "pair/plan"))
+        assertFalse(pairingChanged("pair/plan", "pair/replanned"))
+        assertTrue(pairingChanged("pair/plan", "repaired/plan"))
     }
 
     @Test fun changedRouteRejectsQueuedAndLateFramesEvenForTheSamePeer() {
@@ -130,4 +179,30 @@ class ManagedBridgeTest {
         assertEquals("new", outbox.next().single().raw)
         assertTrue(outbox.next().isEmpty())
     }
+
+    @Test fun aReplyTooBigForOneBinderCallDefersHouseThenHeld() {
+        val incoming = listOf(frame.copyRaw("r".repeat(60_000)))
+        val (both, bothText) = connected.copy(incoming = incoming, held = "h".repeat(50_000), house = "x".repeat(100_000)).fitted()
+        assertNull(both.house)
+        assertEquals(50_000, both.held?.length)
+        assertTrue(bothText.length <= BINDER_LIMIT)
+        val (big, bigText) = connected.copy(incoming = incoming, held = "h".repeat(150_000), house = "x".repeat(10_000)).fitted()
+        assertNull(big.held)
+        assertEquals(10_000, big.house?.length)
+        assertEquals(incoming.single().raw, big.incoming.single().raw)
+        assertTrue(bigText.length <= BINDER_LIMIT)
+        val small = connected.copy(held = "h", house = "x")
+        assertEquals(small, small.fitted().first)
+    }
+
+    @Test fun aRequestTooBigForOneBinderCallDefersThePersonalSnapshot() {
+        val poll = ManagedPoll(true, listOf(frame.copyRaw("r".repeat(120_000))), null, "p".repeat(100_000))
+        val (sent, text) = poll.fitted()
+        assertNull(sent.personal)
+        assertEquals(1, sent.outgoing.size)
+        assertTrue(text.length <= BINDER_LIMIT)
+        assertEquals("p", ManagedPoll(true, emptyList(), null, "p").fitted().first.personal)
+    }
+
+    private fun Routed.copyRaw(raw: String) = Routed(peer, kind, raw, route)
 }
