@@ -51,6 +51,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -76,6 +77,7 @@ import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.SettingsListFill
 import com.garulf.overwatch.ui.SettingsPaneFill
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamFocusEasing
 import com.garulf.overwatch.ui.theme.color
@@ -91,14 +93,12 @@ private val CategoryItemHeight = 31.5.dp
 private val CategoryItemPadding = 22.4.dp
 private val CategoryIconSize = 15.dp
 private val CategoryIconGap = 12.dp
-private val CategoryBar = 1.5.dp
-private val CategorySelectedFill = Brush.horizontalGradient(listOf(OverwatchColors.Accent.copy(alpha = 0.22f), OverwatchColors.Accent.copy(alpha = 0f)))
-private val CategoryFocusedFill = Brush.horizontalGradient(listOf(OverwatchColors.Accent.copy(alpha = 0.4f), OverwatchColors.Accent.copy(alpha = 0f)))
+private val CategoryBar = 3.dp
 private val CategoryScaleOrigin = TransformOrigin(0.12f, 0.5f)
 private const val CATEGORY_SCALE = 1.1f
 private const val CATEGORY_SCALE_MS = 320
 internal val PaneSidePadding = 27.dp
-private val PaneTopPadding = 48.dp
+private val PaneTopPadding = 30.dp
 private val PaneBottomPadding = 15.dp
 private val HeadingGap = 7.5.dp
 private val AccentDotSize = 9.dp
@@ -246,8 +246,8 @@ private fun PaneHeading(category: String, profileLine: String?) {
     Text(
         category,
         color = OverwatchColors.Text,
-        fontSize = 16.5.sp,
-        lineHeight = 21.sp,
+        fontSize = 19.sp,
+        lineHeight = 24.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.semantics { heading() },
     )
@@ -316,22 +316,24 @@ private fun CategoryItem(
         label = "categoryScale",
     )
     val textColor = if (focused || selected) OverwatchColors.Text else OverwatchColors.MenuIdle
-    val fill = when {
-        focused -> CategoryFocusedFill
-        selected -> CategorySelectedFill
-        else -> null
+    val accent = LocalAccent.current
+    val fill = remember(accent, focused, selected) {
+        if (focused || selected) {
+            Brush.horizontalGradient(listOf(accent.copy(alpha = if (focused) 0.5f else 0.25f), Color.Transparent))
+        } else null
     }
     Box(
         modifier
             .fillMaxWidth()
             .height(CategoryItemHeight)
+            .semantics { this.selected = selected }
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused && !selected) sounds.play(UiSound.CHANGE_TABS)
                 if (it.isFocused) onSelect()
             }
             .then(if (fill != null) Modifier.background(fill) else Modifier)
-            .then(if (focused) Modifier.drawBehind { drawRect(OverwatchColors.Accent, size = Size(CategoryBar.toPx(), size.height)) } else Modifier)
+            .then(if (focused) Modifier.drawBehind { drawRect(accent, size = Size(CategoryBar.toPx(), size.height)) } else Modifier)
             .clickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(horizontal = CategoryItemPadding),
         contentAlignment = Alignment.CenterStart,

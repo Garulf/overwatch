@@ -200,16 +200,16 @@ fun HouseholdScreen(
 private fun Header() {
     Column(Modifier.padding(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 24.dp, bottom = 8.dp)) {
         Text(text = HOUSEHOLD_TITLE, color = OverwatchColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(text = HOUSEHOLD_SUBTITLE, color = OverwatchColors.Muted, fontSize = 10.sp)
+        Text(text = HOUSEHOLD_SUBTITLE, color = OverwatchColors.MenuIdle, fontSize = 12.sp)
     }
 }
 
 @Composable
 private fun Notes(partial: Boolean, alone: Boolean) {
     Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(text = HOUSEHOLD_NOTE, color = OverwatchColors.Muted, fontSize = 9.sp)
-        if (partial) Text(text = HOUSEHOLD_PARTIAL, color = OverwatchColors.Muted, fontSize = 9.sp)
-        if (alone) Text(text = HOUSEHOLD_ALONE, color = OverwatchColors.Muted, fontSize = 9.sp)
+        Text(text = HOUSEHOLD_NOTE, color = OverwatchColors.MenuIdle, fontSize = 10.sp)
+        if (partial) Text(text = HOUSEHOLD_PARTIAL, color = OverwatchColors.MenuIdle, fontSize = 10.sp)
+        if (alone) Text(text = HOUSEHOLD_ALONE, color = OverwatchColors.MenuIdle, fontSize = 10.sp)
     }
 }
 
@@ -249,7 +249,7 @@ private fun HouseholdCard(
             NameRow(row)
             Status(row)
             Text(text = row.line, color = OverwatchColors.Text, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            row.sub?.let { Text(text = it, color = OverwatchColors.Muted, fontSize = 9.sp, maxLines = 1) }
+            row.sub?.let { Text(text = it, color = OverwatchColors.MenuIdle, fontSize = 10.sp, maxLines = 1) }
         }
         row.art?.let { Art(row, imageLoader, accent) }
     }

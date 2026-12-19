@@ -1,7 +1,5 @@
 package com.garulf.overwatch.plex.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,7 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -18,7 +15,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed as rowItemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,7 +26,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -39,12 +34,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.Text
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import coil3.ImageLoader
@@ -60,6 +51,8 @@ import com.garulf.overwatch.ui.LIBRARY_CAPSULE_WIDTH
 import com.garulf.overwatch.ui.LIBRARY_EDGE
 import com.garulf.overwatch.ui.LIBRARY_GRID_BOTTOM
 import com.garulf.overwatch.ui.LIBRARY_GRID_TOP
+import com.garulf.overwatch.shell.MenuItem
+import com.garulf.overwatch.ui.LibrarySetup
 import com.garulf.overwatch.ui.LibraryNote
 import com.garulf.overwatch.ui.LibraryTabs
 import com.garulf.overwatch.ui.SectionLabel
@@ -296,43 +289,10 @@ private fun LibraryGrid(
 
 @Composable
 private fun EmptyState(kind: PlexKind, message: String, actionLabel: String, onAction: () -> Unit, onOpenMenu: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        withFrameNanos {}
-        focus.requestFocusIfAttached()
-    }
-    Column(
-        Modifier.fillMaxSize().libraryBackground(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-    ) {
-        Text(
-            text = if (kind == PlexKind.SHOW) "TV Shows" else "Movies",
-            color = OverwatchColors.Text,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = message,
-            color = OverwatchColors.Muted,
-            fontSize = 12.sp,
-        )
-        var focused by remember { mutableStateOf(false) }
-        Text(
-            text = actionLabel,
-            color = if (focused) OverwatchColors.Background else OverwatchColors.Text,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .testTag(SIGN_IN_TAG)
-                .focusRequester(focus)
-                .onFocusChanged { focused = it.isFocused }
-                .onPreviewKeyEvent { consumeLeft(it, onOpenMenu) }
-                .background(if (focused) OverwatchColors.Text else OverwatchColors.Accent, RoundedCornerShape(50))
-                .clickable(interactionSource = null, indication = null, onClick = onAction)
-                .padding(horizontal = 16.dp, vertical = 7.dp),
-        )
-    }
+    LibrarySetup(
+        if (kind == PlexKind.SHOW) MenuItem.TV_SHOWS else MenuItem.MOVIES,
+        message, actionLabel, SIGN_IN_TAG, onAction, onOpenMenu, modifier = Modifier.libraryBackground(),
+    )
 }
 
 const val SIGN_IN_TAG = "library-sign-in"

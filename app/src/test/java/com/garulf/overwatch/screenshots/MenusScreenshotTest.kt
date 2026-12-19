@@ -18,7 +18,12 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ha.HaClient
+import com.garulf.overwatch.ha.HaEntity
+import com.garulf.overwatch.ha.HaKind
+import com.garulf.overwatch.ha.HaSession
 import com.garulf.overwatch.home.AccessoryKind
 import com.garulf.overwatch.home.ConnectedAccessory
 import com.garulf.overwatch.home.MessageBar
@@ -91,6 +96,24 @@ class MenusScreenshotTest {
     }
 
     @Test
+    fun quickHomeAssistant() {
+        val devices = listOf(
+            HaEntity("light.floor", "Floor lamp", "Lounge", HaKind.LIGHT, on = true, level = 65),
+            HaEntity("fan.ceiling", "Ceiling fan", "Bedroom", HaKind.FAN),
+            HaEntity("scene.movie", "Movie night", "Lounge", HaKind.SCENE),
+        )
+        val client = object : HaClient {
+            override val address = "https://ha.example"
+            override suspend fun load() = devices
+            override suspend fun execute(entity: HaEntity, level: Int?) = Unit
+        }
+        val session = HaSession(client, compose.activity.lifecycleScope, devices.map { it.id }, devices)
+        render(session)
+        dispatch(ShellEvent.OpenQuickAccess(QuickTab.HOME_ASSISTANT))
+        capture("menus-quick-home-assistant")
+    }
+
+    @Test
     fun powerMenu() {
         render()
         dispatch(ShellEvent.OpenMenu)
@@ -116,7 +139,7 @@ class MenusScreenshotTest {
         capture("menus-toast")
     }
 
-    private fun render() {
+    private fun render(session: HaSession? = null) {
         leaveTouchMode()
         compose.setContent {
             OverwatchTheme {
@@ -129,6 +152,7 @@ class MenusScreenshotTest {
                     quickAccess = { tab ->
                         QuickAccessPanel(
                             initialTab = tab,
+                            homeAssistant = session,
                             weather = seattle,
                             lowEffects = false,
                             onLowEffects = {},

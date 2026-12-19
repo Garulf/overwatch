@@ -184,8 +184,8 @@ private fun RowLayout(
                 Text(
                     subtitle,
                     color = if (focused) OverwatchColors.MenuLabel else OverwatchColors.MenuIdle,
-                    fontSize = 9.sp,
-                    lineHeight = 12.sp,
+                    fontSize = 10.5.sp,
+                    lineHeight = 14.sp,
                     modifier = Modifier.padding(top = DescriptionGap),
                 )
             }

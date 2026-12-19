@@ -26,20 +26,24 @@ import com.garulf.overwatch.ui.theme.SteamFocusEasing
 
 val SettingsListFill = Color(0xFF2B2D33)
 val SettingsPaneFill = Color(0xFF1A1C21)
-val RowCardFocusedFill = Color(0xFF383A41)
+val RowCardFocusedFill = Color(0xFF394451)
 
 private val RowRadius = 1.5.dp
-private const val ROW_FOCUS_MS = 500
+private const val ROW_FOCUS_MS = 140
 
 @Composable
 fun Modifier.settingsRowCard(focused: Boolean): Modifier {
     val instant = LocalLowEffects.current
+    val accent = LocalAccent.current
     val fill by animateColorAsState(
         targetValue = if (focused) RowCardFocusedFill else OverwatchColors.MenuRaised,
         animationSpec = if (instant) snap() else tween(ROW_FOCUS_MS, easing = SteamFocusEasing),
         label = "rowFill",
     )
-    return drawBehind { drawRoundRect(fill, cornerRadius = CornerRadius(RowRadius.toPx())) }
+    return drawBehind {
+        drawRoundRect(fill, cornerRadius = CornerRadius(RowRadius.toPx()))
+        if (focused) drawRect(accent, size = Size(3.dp.toPx(), size.height))
+    }
 }
 
 private val ToggleWidth = 28.5.dp

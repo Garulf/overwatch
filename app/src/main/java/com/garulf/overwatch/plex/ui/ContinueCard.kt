@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -76,8 +77,8 @@ fun ContinueCard(
     ) {
         Text(
             text = continueLabel(item),
-            color = OverwatchColors.Muted,
-            fontSize = 7.sp,
+            color = OverwatchColors.MenuIdle,
+            fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.1.sp,
             modifier = Modifier.padding(bottom = RING_CLEARANCE),
@@ -95,12 +96,13 @@ fun ContinueCard(
         Text(
             text = item.continueTitle(),
             color = OverwatchColors.Text,
-            fontSize = 8.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
+            overflow = TextOverflow.Ellipsis,
             maxLines = 1,
             modifier = Modifier.padding(top = RING_CLEARANCE),
         )
-        continueFoot(item)?.let { Text(text = it, color = OverwatchColors.Muted, fontSize = 7.sp, maxLines = 1) }
+        continueFoot(item)?.let { Text(text = it, color = OverwatchColors.MenuIdle, fontSize = 9.sp, maxLines = 1) }
     }
 }
 

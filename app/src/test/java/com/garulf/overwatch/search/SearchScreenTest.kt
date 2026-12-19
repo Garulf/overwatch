@@ -5,6 +5,7 @@ import android.view.View
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getBoundsInRoot
@@ -93,6 +94,23 @@ class SearchScreenTest {
         }
         compose.runOnUiThread { viewModel.setQuery(query) }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun emptySearchKeepsTheFieldFocusedAndExplainsHowToStart() {
+        render("", inShell = true)
+        compose.onNode(hasSetTextAction()).assertIsFocused()
+        compose.onNodeWithText("KEYBOARD").assertExists()
+        compose.onNodeWithText("Search your library").assertExists()
+        compose.onNodeWithText(NO_RESULTS).assertDoesNotExist()
+    }
+
+    @Test
+    fun resultsIncludeTheTitleAlongsideTheType() {
+        render("plex")
+        compose.onNodeWithTag(searchResultTag(SearchResult.App(plexApp))).assertTextContains(plexApp.label)
+        compose.onNodeWithTag(searchResultTag(SearchResult.Media(movie))).assertTextContains(movie.title)
+        compose.onNodeWithTag(searchResultTag(SearchResult.Video(video))).assertTextContains(video.title)
     }
 
     @Test

@@ -17,6 +17,8 @@ import com.garulf.overwatch.games.NativeGame
 import com.garulf.overwatch.games.GameFilter
 import com.garulf.overwatch.games.GameLibrary
 import com.garulf.overwatch.games.play.GameLauncher
+import com.garulf.overwatch.games.ui.AndroidGamePage
+import com.garulf.overwatch.games.ui.AndroidGameViewModel
 import com.garulf.overwatch.games.ui.FakeHost
 import com.garulf.overwatch.games.ui.FakeSteam
 import com.garulf.overwatch.games.ui.GamesScreen
@@ -31,6 +33,8 @@ import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
 import com.garulf.overwatch.steam.SteamGame
 import com.garulf.overwatch.steam.SteamStatus
+import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.ui.footer.WithFooter
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -81,6 +85,17 @@ class GamesScreenshotTest {
         banners = mapOf(local.app.packageName to FakeArt(0xFF296B71.toInt(), "ARCADE RUNNER")),
         steam = games.associate { SteamArt(it.appId, SteamArtKind.CAPSULE) to FakeArt(palette[it.appId % palette.size], it.name.uppercase()) },
     )
+
+    @Test
+    fun androidGame() {
+        leaveTouchMode()
+        val model = AndroidGameViewModel(local.app.packageName, kotlinx.coroutines.flow.flowOf(listOf(local))) { LaunchResult.Started }
+        val loader = fakeImageLoader(compose.activity, art)
+        compose.setContent { OverwatchTheme { WithFooter { AndroidGamePage(model, loader) } } }
+        compose.waitUntil(5000) { model.state.value.game != null }
+        settle()
+        capture("game-android")
+    }
 
     @Test
     fun all() {

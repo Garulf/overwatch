@@ -88,6 +88,30 @@ class SettingsScreenshotTest {
     )
 
     @Test
+    fun profiles() {
+        show(SettingsCategory.PROFILES)
+        capture("settings-profiles")
+    }
+
+    @Test
+    fun device() {
+        show(SettingsCategory.DEVICE)
+        capture("settings-device")
+    }
+
+    @Test
+    fun system() {
+        show(SettingsCategory.SYSTEM)
+        capture("settings-system")
+    }
+
+    @Test
+    fun about() {
+        show(SettingsCategory.ABOUT)
+        capture("settings-about")
+    }
+
+    @Test
     fun backupWithToggles() {
         show(SettingsCategory.BACKUP, lowEffects = true)
         focusRow("Include sign-ins and keys")

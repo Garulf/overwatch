@@ -52,9 +52,9 @@ class CapsuleFocusTest {
         assertEquals(1f, state.glowAlpha, 0.001f)
         assertEquals(1.053f, state.currentScale, 0.001f)
         assertEquals(1f, state.outlineProgress, 0.001f)
-        assertTrue("outline breathes down towards 24%", state.outlineAlpha < 0.35f)
+        assertTrue("focused outline stays visible through the pulse", state.outlineAlpha in 0.7f..0.78f)
         advance(600)
-        assertTrue("and back up towards 60%", state.outlineAlpha > 0.5f)
+        assertTrue("outline brightens again", state.outlineAlpha > 0.9f)
     }
 
     @Test
@@ -62,6 +62,7 @@ class CapsuleFocusTest {
         render(lowEffects = true)
         listOf(100L, 400L, 500L, 500L, 600L).forEach { step ->
             advance(step)
+            assertEquals(1f, state.outlineProgress, 0.001f)
             assertEquals(0f, state.shineAlpha, 0.001f)
             assertEquals(0f, state.glowAlpha, 0.001f)
         }

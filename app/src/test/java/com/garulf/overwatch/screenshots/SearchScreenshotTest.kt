@@ -69,6 +69,12 @@ class SearchScreenshotTest {
     )
 
     @Test
+    fun emptyQuery() {
+        render("")
+        capture("search-start")
+    }
+
+    @Test
     fun results() {
         render("moon")
         focus(SearchResult.Media(movies[1]))

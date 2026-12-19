@@ -185,7 +185,7 @@ private fun Hint(hint: FooterHint) {
         Text(
             hint.label.orEmpty().uppercase(),
             color = Color.White,
-            fontSize = 9.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.375.sp,
         )

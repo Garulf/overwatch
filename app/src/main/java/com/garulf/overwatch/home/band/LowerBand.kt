@@ -370,7 +370,7 @@ private fun CaptionDetail(card: BandCard) {
         }
         Text(
             text = details,
-            color = Color.White.copy(alpha = 0.5f),
+            color = OverwatchColors.MenuIdle,
             style = detailStyle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -379,8 +379,8 @@ private fun CaptionDetail(card: BandCard) {
 }
 
 private val detailStyle = TextStyle(
-    fontSize = 9.sp,
-    lineHeight = 10.5.sp,
+    fontSize = 10.sp,
+    lineHeight = 12.sp,
     fontWeight = FontWeight.Bold,
     letterSpacing = 0.375.sp,
 )
