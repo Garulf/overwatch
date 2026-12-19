@@ -318,7 +318,7 @@ internal class SyncData(
     suspend fun forgetArtwork(id: ProfileId) = update { journal ->
         artwork.forget(id)
         journal.records[id.value]?.keys?.removeAll { it.startsWith(ARTWORK) }
-        held?.forget(id.value)
+        held?.forgetPerson(id.value)
         Unit
     }
 
