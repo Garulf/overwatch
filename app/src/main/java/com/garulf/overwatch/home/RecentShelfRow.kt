@@ -64,6 +64,9 @@ fun RecentShelfRow(
     onLaunch: (ShelfItem) -> Unit,
     onOpenMenu: () -> Unit,
     onOpenApps: () -> Unit,
+    preferences: RecentPreferences = RecentPreferences(),
+    onOptions: (ShelfItem) -> Unit = {},
+    onRemove: (ShelfItem) -> Unit = {},
     modifier: Modifier = Modifier,
     layout: ShelfLayout = HomeShelf,
 ) {
@@ -115,6 +118,7 @@ fun RecentShelfRow(
                         entry = entry,
                         style = style,
                         imageLoader = imageLoader,
+                        onOptions = { onOptions(entry) },
                         onClick = { onLaunch(entry) },
                         modifier = capsuleModifier,
                     )
@@ -122,6 +126,7 @@ fun RecentShelfRow(
                         app = entry.app,
                         style = style,
                         imageLoader = imageLoader,
+                        removeRecent = { onRemove(entry) },
                         onClick = { onLaunch(entry) },
                         modifier = capsuleModifier,
                     )
@@ -129,6 +134,8 @@ fun RecentShelfRow(
                         entry = entry,
                         style = style,
                         imageLoader = imageLoader,
+                        onOptions = { onOptions(entry) },
+                        okLabel = if (entry.canResume && preferences.resumePlex) "Resume" else "Details",
                         onClick = { onLaunch(entry) },
                         modifier = capsuleModifier,
                     )
@@ -137,6 +144,7 @@ fun RecentShelfRow(
                         hostId = hostId.orEmpty(),
                         style = style,
                         imageLoader = imageLoader,
+                        removeRecent = { onRemove(entry) },
                         onClick = { onLaunch(entry) },
                         modifier = capsuleModifier,
                     )
@@ -144,6 +152,8 @@ fun RecentShelfRow(
                         video = entry.video,
                         style = style,
                         imageLoader = imageLoader,
+                        onOptions = { onOptions(entry) },
+                        okLabel = "Play",
                         onClick = { onLaunch(entry) },
                         modifier = capsuleModifier,
                     )

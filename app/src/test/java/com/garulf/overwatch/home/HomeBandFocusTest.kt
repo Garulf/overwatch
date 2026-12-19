@@ -670,10 +670,12 @@ class HomeBandFocusTest {
 
     @Test
     fun theFooterFollowsTheShelfAndTheBandCards() {
+        statsFlow.value = stats + LaunchStat("owner", videoKey, NOW, 1)
         val viewModel = viewModel()
         setHome { WithFooter { Home(viewModel) } }
         compose.onNodeWithText("SEARCH").assertExists()
-        compose.onNodeWithText("OPEN").assertExists()
+        compose.onNodeWithText("PLAY").assertExists()
+        compose.onNodeWithText("OPTIONS").assertExists()
         compose.onNodeWithText("BACK").assertDoesNotExist()
 
         press(Key.DirectionDown)

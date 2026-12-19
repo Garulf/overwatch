@@ -372,7 +372,10 @@ private fun CategoryPane(
 ) {
     when (category) {
         SettingsCategory.PROFILES -> ProfilesPane(actions.profiles, unlocked)
-        SettingsCategory.HOME_ROWS -> HiddenAppsList(hiddenApps, imageLoader, actions.unhide)
+        SettingsCategory.HOME_ROWS -> {
+            HiddenAppsList(hiddenApps, imageLoader, actions.unhide)
+            RecentSettings(active.id)
+        }
         SettingsCategory.INTEGRATIONS -> IntegrationsPane(settings, actions, active)
         SettingsCategory.DISPLAY -> DisplayPane(settings.display, actions, settings.lowEffects, deviceUnlocked)
         SettingsCategory.APPEARANCE -> AppearancePane(settings, actions, active)

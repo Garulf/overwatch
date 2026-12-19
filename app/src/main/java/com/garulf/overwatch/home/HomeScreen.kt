@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -198,8 +199,24 @@ fun HomeScreen(
     val active = container?.profileSession?.active?.collectAsStateWithLifecycle()?.value
     val offer = if (LocalProfilePickerOpen.current || active != profile?.id) null
     else media?.card?.collectAsStateWithLifecycle()?.value
-    val shelf = remember(state.shelf, state.visibleApps, offer, profile?.id) {
-        state.shelf?.withResumeCard(offer, profile?.id?.value, state.visibleApps)
+    val shelf = remember(state.shelf, state.visibleApps, offer, profile?.id, state.recent) {
+        state.shelf?.withResumeCard(offer?.takeUnless { "offer:${it.id}" in state.recent.dismissed }, profile?.id?.value, state.visibleApps)
+    }
+    var menuKey by remember(profile?.id) { mutableStateOf<String?>(null) }
+    val menuItem = menuKey?.let { key -> shelf?.firstOrNull { it.itemKey == key } }
+    val pickerOpen = LocalProfilePickerOpen.current
+    if (menuItem != null && !pickerOpen && !overlayOpen) {
+        RecentOptions(
+            title = nowTitle(menuItem),
+            entry = menuItem,
+            onDismiss = { menuKey = null },
+            onOpen = { viewModel.open(menuItem, resumeHere = { media?.resume(it) }) { returnToFirst = true } },
+            onResume = { viewModel.playPlex(it) { returnToFirst = true } },
+            onDetails = viewModel::details,
+            onRemove = { viewModel.dismiss(menuItem) },
+        )
+    } else if (menuKey != null) {
+        LaunchedEffect(menuKey) { menuKey = null }
     }
     val resumeKey = (shelf?.firstOrNull() as? ResumeShelfEntry)?.itemKey
     var previousResumeKey by remember { mutableStateOf<String?>(null) }
@@ -368,6 +385,9 @@ fun HomeScreen(
                         tint = art?.takeIf { it.key == backdropSource?.key }?.glow ?: OverwatchColors.Pill,
                         imageLoader = imageLoader,
                         hostId = hostId,
+                        preferences = state.recent,
+                        onOptions = { menuKey = it.itemKey },
+                        onRemove = viewModel::dismiss,
                         onLaunch = { entry ->
                             viewModel.open(entry, resumeHere = { media?.resume(it) }) { returnToFirst = true }
                         },
@@ -514,6 +534,7 @@ private fun NowLine(target: NowLineTarget?, modifier: Modifier) {
         Column(Modifier.padding(start = it.x, end = 12.dp)) {
             Text(
                 text = it.title,
+                modifier = Modifier.testTag("home_selected_title"),
                 color = OverwatchColors.Text,
                 fontSize = 13.5.sp,
                 lineHeight = 18.sp,
