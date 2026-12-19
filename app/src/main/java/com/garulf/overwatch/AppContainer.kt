@@ -143,6 +143,8 @@ import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.player.BuiltInPlayer
 import com.garulf.overwatch.plex.player.PlaybackSync
 import com.garulf.overwatch.plex.player.startPlexPlayer
+import com.garulf.overwatch.power.SleepTimer
+import com.garulf.overwatch.power.powerController
 import com.garulf.overwatch.plex.play.currentMachineId
 import com.garulf.overwatch.plex.play.RoomPlayDefaultStore
 import com.garulf.overwatch.profile.ManagedPickerClient
@@ -715,16 +717,22 @@ class AppContainer(val context: Context) {
         } else profileSession.localViewer
     }
 
-    private fun activeYouTubeProfile(): ProfileId? {
+    private fun activeMediaProfile(): ProfileId? {
         val users = context.getSystemService(UserManager::class.java) ?: return null
         val power = context.getSystemService(PowerManager::class.java) ?: return null
         return mediaViewer.value?.takeIf { users.isUserForeground && users.isUserUnlocked && power.isInteractive }
     }
 
+    internal val sleepTimer by lazy {
+        SleepTimer(applicationScope, mediaViewer, context.powerController(), ::activeMediaProfile) { profile ->
+            if (builtInPlayer.current.value?.profile == profile) builtInPlayer.controls?.stop()
+        }
+    }
+
     private val youtubePlayback by lazy {
         YouTubePlaybackMonitor(
             context, applicationScope, youtubeHistory,
-            activeProfile = ::activeYouTubeProfile,
+            activeProfile = ::activeMediaProfile,
             candidates = { profile ->
                 youtubeListings.load(profile).allVideos + youtubeRepository.videos(profile).first().orEmpty()
             },
@@ -738,7 +746,7 @@ class AppContainer(val context: Context) {
         if (!initial.enabled || !initial.lookupEnabled) return emptyList()
         repeat(2) {
             val token = youtubeAuth.accessToken(profile) as? AccessResult.Ok ?: return emptyList()
-            if (state.value.generation != initial.generation || activeYouTubeProfile() != profile ||
+            if (state.value.generation != initial.generation || activeMediaProfile() != profile ||
                 !notificationAccess.enabled.value || !notificationAccess.connected.value
             ) return emptyList()
             try {

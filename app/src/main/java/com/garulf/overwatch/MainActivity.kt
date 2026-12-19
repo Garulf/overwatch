@@ -1,7 +1,5 @@
 package com.garulf.overwatch
 
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
@@ -17,8 +15,6 @@ import androidx.compose.ui.Modifier
 import com.garulf.overwatch.home.MessageBar
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.garulf.overwatch.power.OverwatchAdminReceiver
-import com.garulf.overwatch.power.PowerController
 import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.DeviceVolume
 import com.garulf.overwatch.quick.OWNER_ONLY_MESSAGE
@@ -151,12 +147,6 @@ class MainActivity : ComponentActivity() {
 
     private val settingsMessage by lazy { TransientMessage(lifecycleScope) }
     private val deviceVolume by lazy { DeviceVolume(this) }
-
-    private val powerController by lazy {
-        val dpm = getSystemService(DevicePolicyManager::class.java)
-        val admin = ComponentName(this, OverwatchAdminReceiver::class.java)
-        PowerController(isAdminActive = { dpm.isAdminActive(admin) }, lockNow = { dpm.lockNow() })
-    }
 
     private var pendingSettingsCategory by mutableStateOf<SettingsCategory?>(null)
 
@@ -465,7 +455,7 @@ class MainActivity : ComponentActivity() {
                         imageLoader = container.imageLoader,
                     )
                 },
-                power = { PowerMenu(powerController, onClose = { shell.dispatch(ShellEvent.Back) }) },
+                power = { PowerMenu(container.sleepTimer, profile) { shell.dispatch(ShellEvent.Back) } },
                 noticeToast = { screenToastShowing ->
                     NoticeToastHost(
                         arrivals = container.notificationCenter.arrivals,
