@@ -9,10 +9,12 @@ import com.garulf.overwatch.settings.settingsAccess
 
 internal data class RestoreAccess(
     val settings: SettingsAccess,
-    val active: ProfileId,
+    val personalOnly: String?,
     val remoteOwner: Boolean,
 ) {
-    val personalOnly: String? get() = active.value.takeUnless { settings.ownerPresent }
+    init {
+        require(settings.ownerPresent == (personalOnly == null))
+    }
 
     fun refusal(category: RestoreCategory): String? = when (category) {
         RestoreCategory.APPEARANCE -> locked(SettingsArea.APPEARANCE) ?: locked(SettingsArea.DISPLAY)
@@ -32,12 +34,16 @@ internal fun LauncherSettings.tvRestoreAccess(profile: ProfileId, active: Profil
     if (profile != active || profiles.none { it.id == profile }) return null
     val access = settingsAccess(profile, profiles, locks)
     val verified = verifiedOwnerHash != null && profiles.any { it.id.isOwner && it.pinHash == verifiedOwnerHash }
-    return RestoreAccess(access.copy(ownerPresent = access.ownerPresent || verified), profile, remoteOwner = profile.isOwner)
+    val authorized = access.copy(ownerPresent = access.ownerPresent || verified)
+    return RestoreAccess(authorized, profile.value.takeUnless { authorized.ownerPresent }, remoteOwner = profile.isOwner)
 }
 
 internal fun LauncherSettings.phoneRestoreAccess(active: ProfileId?, pinUnlocked: Boolean): RestoreAccess? {
     if (active == null || profiles.none { it.id == active }) return null
     val owner = profiles.firstOrNull { it.id.isOwner } ?: return null
     val access = SettingsAccess(locks, ownerPresent = !owner.hasPin || pinUnlocked, personAllowed = false)
-    return RestoreAccess(access, active, remoteOwner = if (owner.hasPin) pinUnlocked else active.isOwner)
+    return RestoreAccess(
+        access, active.value.takeUnless { access.ownerPresent },
+        remoteOwner = if (owner.hasPin) pinUnlocked else active.isOwner,
+    )
 }

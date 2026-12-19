@@ -1,6 +1,5 @@
 package com.garulf.overwatch.backup
 
-import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.settings.SettingsAccess
 import com.garulf.overwatch.settings.SettingsArea
 import kotlinx.serialization.Serializable
@@ -58,7 +57,7 @@ internal fun BackupFile.restoreOptions(
     profileImportAllowed: Boolean = true,
     remoteAvailable: Boolean = true,
     localIds: Set<String> = profiles.mapTo(mutableSetOf()) { it.id },
-    access: RestoreAccess = RestoreAccess(SettingsAccess.Open, OWNER_PROFILE, remoteOwner = true),
+    access: RestoreAccess = RestoreAccess(SettingsAccess.Open, personalOnly = null, remoteOwner = true),
     mainUserLock: Boolean = false,
 ): RestoreOptions {
     val separate = !profileImportAllowed
