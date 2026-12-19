@@ -36,6 +36,13 @@ class HomeAppsRowTest {
     }
 
     @Test
+    fun pinsOnlyKeepsVisiblePinsInOrder() {
+        val prefs = listOf(pref(a, pinned = true, hidden = true), pref(c, pinned = true), pref(b, pinned = true, order = 1))
+        val row = homeAppsRow(all, listOf(count(d, 9)), prefs, includeUnpinned = false)
+        assertEquals(listOf("C", "B"), labels(row))
+    }
+
+    @Test
     fun hiddenPinnedAppIsLeftOut() {
         val row = homeAppsRow(all, emptyList(), listOf(pref(b, pinned = true, hidden = true), pref(c, pinned = true)))
         assertEquals(listOf("C", "A", "D", "E"), labels(row))

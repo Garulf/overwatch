@@ -98,6 +98,7 @@ import com.garulf.overwatch.youtube.YouTubeThumbFetcher
 import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.RecentStore
+import com.garulf.overwatch.home.band.HomeRowsStore
 import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.notify.NotificationAccess
 import com.garulf.overwatch.notify.hostNoticeId
@@ -878,10 +879,9 @@ class AppContainer(val context: Context) {
             forgetArtwork = { id ->
                 if (hasUsedPeerSync()) syncData.forgetArtwork(id) else artworkStore.forget(id)
             },
-            forgetGameLists = {
-                gameLists.forget(it)
-                recentStore.forget(it)
-            },
+            forgetGameLists = gameLists::forget,
+            forgetHomeRows = homeRows::forget,
+            forgetRecent = recentStore::forget,
             forgetRemoteButtons = remoteControls::forget,
             forgetYouTubeActivity = { profile ->
                 youtubeHistory.remove(profile)
@@ -960,6 +960,7 @@ class AppContainer(val context: Context) {
     internal val artworkStore by lazy { ArtworkStore(context.libraryPreferences) }
     internal val recentStore by lazy { RecentStore(context.libraryPreferences) }
     internal val gameLists by lazy { GameListsStore(context.libraryPreferences) }
+    internal val homeRows by lazy { HomeRowsStore(context.libraryPreferences) }
     internal val steamGridDb by lazy {
         SteamGridDb(secretStore.gridApiKey, File(context.cacheDir, "steamgriddb"), httpClient)
     }
@@ -1317,6 +1318,7 @@ class AppContainer(val context: Context) {
             weather = weatherRepository.state,
             lowEffects = settingsStore.settings.map { it.lowEffects },
             recentPortraits = settingsStore.settings.map { it.recentPortraits },
+            homeRows = homeRows.observe(profile),
             preferences = recentStore.observe(profile),
             removeRecent = { recentStore.dismiss(profile, it) },
             resumePlex = { item ->

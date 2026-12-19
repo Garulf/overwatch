@@ -75,7 +75,6 @@ class LowerBandTest {
     private val bandState = MutableStateFlow(band())
     private val upFocus = FocusRequester()
     private val focus = BandFocus()
-    private val reportedRows = mutableListOf<Int>()
 
     @Before
     fun leaveTouchMode() {
@@ -87,7 +86,7 @@ class LowerBandTest {
     @Test
     fun rowsStackInOrderUnderTheirHeadings() {
         render()
-        val tops = BandRowKind.entries.map { kind ->
+        val tops = bandState.value.rows.map { (kind) ->
             compose.onNode(hasText(kind.heading) and hasAnyAncestor(hasTestTag(bandRowTag(kind)))).assertExists()
             row(kind).top
         }
@@ -98,7 +97,7 @@ class LowerBandTest {
     @Test
     fun rowsTallerThanTheScreenKeepTheirFullHeight() {
         render(shelfHeight = 200.dp)
-        BandRowKind.entries.forEach { kind ->
+        bandState.value.rows.forEach { (kind) ->
             val bounds = compose.onNodeWithTag(bandRowTag(kind)).getUnclippedBoundsInRoot()
             assertEquals(kind.name, BAND_ROW_HEIGHT, bounds.bottom - bounds.top)
         }
@@ -167,8 +166,9 @@ class LowerBandTest {
     fun theFocusedRowIsReported() {
         render()
         press(Key.DirectionDown)
+        assertEquals(BandRowKind.WHATS_NEW, focus.focusedRow)
         press(Key.DirectionDown)
-        assertEquals(listOf(0, 1), reportedRows)
+        assertEquals(BandRowKind.RECOMMENDED, focus.focusedRow)
     }
 
     @Test
@@ -265,7 +265,6 @@ class LowerBandTest {
                         upFocus = upFocus,
                         onOpen = {},
                         isActive = { true },
-                        onRowFocused = { if (reportedRows.lastOrNull() != it) reportedRows += it },
                     )
                 }
             }
