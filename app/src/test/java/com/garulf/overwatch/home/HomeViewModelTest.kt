@@ -401,7 +401,7 @@ class HomeViewModelTest {
         val vm = subscribed(viewModel())
         var started = 0
 
-        vm.open(MediaShelfEntry(plexItem("9"), lastUsedAt = 1)) { started++ }
+        vm.open(MediaShelfEntry(plexItem("9"), lastUsedAt = 1, tag = null)) { started++ }
         runCurrent()
 
         assertEquals(listOf<Page>(Page.Details("9")), openedPages)
