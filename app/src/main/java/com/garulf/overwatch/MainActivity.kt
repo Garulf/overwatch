@@ -57,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garulf.overwatch.games.ui.AndroidGamePage
 import com.garulf.overwatch.games.ui.GamePage
 import com.garulf.overwatch.games.ui.GamesScreen
+import com.garulf.overwatch.apps.ui.LocalAppBanners
 import com.garulf.overwatch.games.ui.LocalArtwork
 import com.garulf.overwatch.games.ui.LocalTileOptions
 import com.garulf.overwatch.games.ui.TileOptions
@@ -272,6 +273,7 @@ class MainActivity : ComponentActivity() {
             val locks by container.settingsStore.locks.collectAsStateWithLifecycle(SettingsLocks())
             val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
             val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
+            val gridEnabled by container.gridEnabled.collectAsStateWithLifecycle(false)
             val pickerOpen = switchingUser || pickerState !is PickerState.Hidden
             val pickerProfiles by pickerViewModel.profiles.collectAsStateWithLifecycle()
             CompositionLocalProvider(
@@ -284,6 +286,7 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(
                         LocalTileOptions provides tileOptions,
                         LocalArtwork provides artwork,
+                        LocalAppBanners provides if (gridEnabled) container.appBanners else null,
                         LocalViewModelStoreOwner provides profileStores.owner(profile),
                         LocalProfilePickerOpen provides pickerOpen,
                     ) {

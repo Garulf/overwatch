@@ -23,14 +23,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil3.ImageLoader
-import coil3.compose.AsyncImage
 import com.garulf.overwatch.games.GridKind
 import com.garulf.overwatch.games.ui.CustomArtwork
 import com.garulf.overwatch.games.ui.LocalArtwork
@@ -50,11 +48,6 @@ private val LABEL_SIZE = 11.sp
 private val PADDING = 10.dp
 private val GAP = 8.dp
 
-/**
- * A 16:9 app tile whose width comes from [modifier]. It asks for the banner only. The label shows on the
- * tinted card until the banner has loaded and the icon joins it once the banner fails, so a tile
- * with a banner makes one art request.
- */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun AppTile(
@@ -82,28 +75,9 @@ internal fun AppTile(
             .tileClick(TileItem(app), onClick, okLabel),
     ) {
         CustomArtwork(header, app.label, imageLoader) {
-            AutomaticAppTile(app, imageLoader)
-        }
-    }
-}
-
-@Composable
-private fun AutomaticAppTile(app: LaunchableApp, imageLoader: ImageLoader) {
-    var bannerLoaded by remember(app.packageName, app.lastUpdateTime) { mutableStateOf(false) }
-    var bannerFailed by remember(app.packageName, app.lastUpdateTime) { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize()) {
-        TileBackdrop(app, imageLoader, showLabel = !bannerLoaded, showIcon = bannerFailed)
-        if (!bannerFailed) {
-            AsyncImage(
-                model = app.artKey(ArtKind.BANNER),
-                contentDescription = app.label,
-                imageLoader = imageLoader,
-                onLoading = { bannerLoaded = false },
-                onSuccess = { bannerLoaded = true; bannerFailed = false },
-                onError = { bannerLoaded = false; bannerFailed = true },
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+            AppBanner(app, imageLoader) { loaded, missing ->
+                TileBackdrop(app, imageLoader, showLabel = !loaded, showIcon = missing)
+            }
         }
     }
 }

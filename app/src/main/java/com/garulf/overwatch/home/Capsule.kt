@@ -47,6 +47,7 @@ import com.garulf.overwatch.games.ui.TileItem
 import com.garulf.overwatch.games.ui.tileClick
 import com.garulf.overwatch.apps.ArtKind
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.apps.ui.AppBanner
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.gridArt
 import com.garulf.overwatch.games.ui.GameCapsuleArt
@@ -320,11 +321,14 @@ internal fun PortraitAppArt(app: LaunchableApp, imageLoader: ImageLoader) {
 /** The automatic SteamGridDB cover (unless a header was chosen), else the banner, cropped to cover the card; with neither, the icon above the name. */
 @Composable
 private fun PortraitAppFallback(app: LaunchableApp, imageLoader: ImageLoader, header: String?) {
-    var covered by remember(app.packageName, app.label, header) { mutableStateOf(false) }
-    val layers = if (header != null) listOf(header) else listOfNotNull(app.artKey(ArtKind.BANNER), app.gridArt(GridKind.COVER))
+    val cover = header ?: app.gridArt(GridKind.COVER)
+    var covered by remember(app, cover) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
-        if (!covered) IconAndLabel(app, imageLoader)
-        layers.forEach { art ->
+        if (!covered) {
+            if (header != null) IconAndLabel(app, imageLoader)
+            else AppBanner(app, imageLoader) { loaded, _ -> if (!loaded) IconAndLabel(app, imageLoader) }
+        }
+        cover?.let { art ->
             AsyncImage(
                 model = art,
                 contentDescription = app.label,
@@ -395,7 +399,8 @@ fun BannerArt(
 
 @Composable
 private fun AutomaticBanner(app: LaunchableApp, tint: Color, imageLoader: ImageLoader, style: BannerArtStyle) {
-    Box(Modifier.fillMaxSize()) {
+    AppBanner(app, imageLoader) { loaded, _ ->
+        if (loaded) return@AppBanner
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -414,13 +419,6 @@ private fun AutomaticBanner(app: LaunchableApp, tint: Color, imageLoader: ImageL
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        AsyncImage(
-            model = app.artKey(ArtKind.BANNER),
-            contentDescription = app.label,
-            imageLoader = imageLoader,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
     }
 }
 
