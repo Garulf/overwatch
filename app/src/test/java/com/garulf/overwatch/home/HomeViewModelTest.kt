@@ -100,7 +100,13 @@ class HomeViewModelTest {
     private val history = MutableStateFlow(HistoryState())
     private val previews = MutableStateFlow(YouTubeRecommendations())
 
+    private val preferences = MutableStateFlow(RecentPreferences())
+    private val plexStarts = mutableListOf<PlexItem>()
+    private var canStartPlex = true
+
     private fun viewModel() = HomeViewModel(
+        preferences = preferences,
+        resumePlex = { plexStarts += it; canStartPlex },
         apps = apps,
         launchStats = stats,
         appPrefs = prefs,
@@ -397,6 +403,19 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun removalBackfillsTheShelfWithoutRemovingAppsFromTheLibrary() = runTest {
+        val installed = List(21) { termux.copy(packageName = "pkg.$it") }
+        apps.value = installed
+        stats.value = installed.mapIndexed { index, app -> LaunchStat("owner", app.itemKey, 100L - index, 1) }
+        val vm = subscribed(viewModel())
+        assertEquals(20, vm.state.value.shelf?.size)
+        preferences.value = RecentPreferences(dismissed = mapOf(installed.first().itemKey to 100L))
+        runCurrent()
+        assertEquals(installed.drop(1).map { it.itemKey }, vm.state.value.shelf?.map { it.itemKey })
+        assertEquals(21, vm.state.value.visibleApps.size)
+    }
+
+    @Test
     fun openMediaPushesDetails() = runTest {
         val vm = subscribed(viewModel())
         var started = 0
@@ -407,6 +426,36 @@ class HomeViewModelTest {
         assertEquals(listOf<Page>(Page.Details("9")), openedPages)
         assertEquals(0, launched)
         assertEquals(0, started)
+    }
+
+    @Test
+    fun unfinishedMovieResumesUnlessDetailsFirstIsSelected() = runTest {
+        val vm = subscribed(viewModel())
+        val movie = plexItem("42", viewOffsetMs = 12_000L)
+        val recent = MediaShelfEntry(movie, 1, null)
+        var started = 0
+        vm.open(recent) { started++ }
+        runCurrent()
+        assertEquals(listOf(movie), plexStarts)
+        assertEquals(1, started)
+        assertEquals(emptyList<Page>(), openedPages)
+
+        preferences.value = RecentPreferences(resumePlex = false)
+        runCurrent()
+        vm.open(recent) { started++ }
+        runCurrent()
+        assertEquals(listOf(movie), plexStarts)
+        assertEquals(listOf(Page.Details("42")), openedPages)
+        assertEquals(1, started)
+    }
+
+    @Test
+    fun unavailableResumeFallsBackToTheSameTitle() = runTest {
+        canStartPlex = false
+        val vm = subscribed(viewModel())
+        vm.open(MediaShelfEntry(plexItem("17", viewOffsetMs = 2_000), 1, null)) { error("Did not start") }
+        runCurrent()
+        assertEquals(listOf(Page.Details("17")), openedPages)
     }
 
     @Test

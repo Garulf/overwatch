@@ -133,6 +133,10 @@ private fun TileActions(item: TileItem, container: AppContainer, profile: Profil
                             }
                         }
                         TileAction.STOP -> remote?.askStop()
+                        TileAction.REMOVE_RECENT -> {
+                            options.close()
+                            item.removeRecent?.invoke()
+                        }
                         TileAction.ARTWORK -> options.open(item, artwork = true)
                         TileAction.FAVORITE -> run("Saving...") {
                             container.gameLists.favorite(profile, item.key, item.key !in current.favorites)

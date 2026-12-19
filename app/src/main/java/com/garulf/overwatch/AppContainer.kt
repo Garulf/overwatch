@@ -95,6 +95,7 @@ import com.garulf.overwatch.ui.art.DecodeSizeInterceptor
 import com.garulf.overwatch.youtube.YouTubeThumbFetcher
 import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
+import com.garulf.overwatch.home.RecentStore
 import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.notify.NotificationAccess
 import com.garulf.overwatch.notify.hostNoticeId
@@ -848,7 +849,10 @@ class AppContainer(val context: Context) {
             secrets = secretStore,
             session = profileSession,
             forgetArtwork = artworkStore::forget,
-            forgetGameLists = gameLists::forget,
+            forgetGameLists = {
+                gameLists.forget(it)
+                recentStore.forget(it)
+            },
             forgetRemoteButtons = remoteControls::forget,
             forgetYouTubeActivity = { profile ->
                 youtubeHistory.remove(profile)
@@ -925,6 +929,7 @@ class AppContainer(val context: Context) {
     private val artMatches by lazy { RoomArtMatches(database.hostAppSteamMatchDao(), steamStoreSearch, System::currentTimeMillis) }
 
     internal val artworkStore by lazy { ArtworkStore(context.libraryPreferences) }
+    internal val recentStore by lazy { RecentStore(context.libraryPreferences) }
     internal val gameLists by lazy { GameListsStore(context.libraryPreferences) }
     internal val steamGridDb by lazy {
         SteamGridDb(secretStore.gridApiKey, File(context.cacheDir, "steamgriddb"), httpClient)
@@ -1283,6 +1288,12 @@ class AppContainer(val context: Context) {
             weather = weatherRepository.state,
             lowEffects = settingsStore.settings.map { it.lowEffects },
             recentPortraits = settingsStore.settings.map { it.recentPortraits },
+            preferences = recentStore.observe(profile),
+            removeRecent = { recentStore.dismiss(profile, it) },
+            resumePlex = { item ->
+                profileSession.personal.value == profile &&
+                    plexHandoff.resumeFromHome(item, profile) == com.garulf.overwatch.plex.play.HandoffResult.Started
+            },
             launchApp = { appLauncher.launch(it, profile) },
             refreshWeather = { weatherRepository.refreshIfStale() },
             refreshApps = appRepository::refresh,

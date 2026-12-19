@@ -88,6 +88,15 @@ class TileMenuTest {
     }
 
     @Test
+    fun removeFromRecentIsSeparateFromHideForBothAppsAndGames() {
+        for (tile in listOf(TileItem(app), TileItem(entry))) {
+            val recent = tile.copy(removeRecent = {})
+            assertTrue(tileMenu(recent, GameLists(), emptyList()).groups.flatten().any { it.value == TileAction.REMOVE_RECENT })
+            assertTrue(tileMenu(tile, GameLists(), emptyList()).groups.flatten().none { it.value == TileAction.REMOVE_RECENT })
+        }
+    }
+
+    @Test
     fun nativeGamesShareTheSameOptionsAndArtworkAcrossBothLibraries() {
         val game = NativeGame(app.copy(isGame = true))
         val item = TileItem(game)

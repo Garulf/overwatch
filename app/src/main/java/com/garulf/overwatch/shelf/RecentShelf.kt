@@ -115,7 +115,13 @@ fun mediaShelfEntries(continueItems: List<PlexItem>, stats: List<LaunchStat>, no
 private const val GAME_WINDOW_MS = 90L * 24 * 60 * 60 * 1000
 private const val GAME_LIMIT = 10
 
-fun gameShelfEntries(games: List<GameEntry>, stats: List<LaunchStat>, now: Long, limit: Int = GAME_LIMIT): List<GameShelfEntry> {
+fun gameShelfEntries(
+    games: List<GameEntry>,
+    stats: List<LaunchStat>,
+    now: Long,
+    limit: Int = GAME_LIMIT,
+    include: (GameShelfEntry) -> Boolean = { true },
+): List<GameShelfEntry> {
     val launchedAt = stats.associate { it.itemKey to it.lastLaunchedAt }
     return games
         .mapNotNull { game ->
@@ -123,6 +129,7 @@ fun gameShelfEntries(games: List<GameEntry>, stats: List<LaunchStat>, now: Long,
                 ?.takeIf { now - it <= GAME_WINDOW_MS }
                 ?.let { GameShelfEntry(game, it) }
         }
+        .filter(include)
         .sortedWith(compareByDescending<GameShelfEntry> { it.lastUsedAt }.thenBy { it.itemKey })
         .take(limit)
 }
@@ -137,6 +144,7 @@ fun videoShelfEntries(
     perChannel: Int = 2,
     previews: List<YouTubeVideo> = emptyList(),
     history: HistoryState = HistoryState(),
+    include: (VideoShelfEntry) -> Boolean = { true },
 ): List<VideoShelfEntry> {
     val launchedAt = stats.associate { it.itemKey to it.lastLaunchedAt }
     val uploads = videos.associateBy { it.videoId }
@@ -159,6 +167,7 @@ fun videoShelfEntries(
             }
             VideoShelfEntry(video, used, source)
         }
+        .filter(include)
         .sortedWith(compareByDescending<VideoShelfEntry> { it.lastUsedAt }.thenBy { it.itemKey })
         .filter { it.video.channelId.value.isBlank() || perChannelCount.merge(it.video.channelId.value, 1, Int::plus)!! <= perChannel }
         .take(limit)
