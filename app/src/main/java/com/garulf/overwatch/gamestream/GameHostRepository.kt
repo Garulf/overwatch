@@ -8,7 +8,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,6 +41,8 @@ private const val STATUS_UNAUTHORIZED = 401
 private const val WAKE_TIMEOUT_MS = 120_000L
 private const val WAKE_POLL_MS = 3_000L
 private val SAFE_NAME = Regex("^[0-9A-Za-z_-]{1,64}$")
+
+internal enum class PairedWake { AWAKE, WAKING, SENT, NEEDS_PAIRING, NO_MAC, FAILED }
 
 sealed interface HostState {
     data object NotSetUp : HostState
@@ -293,8 +297,30 @@ class GameHostRepository(
         }
     }
 
+    internal suspend fun pairedPc(): GameHostConfig? {
+        val id = pairing.first()?.hostUniqueId?.takeIf { it.isNotBlank() } ?: return null
+        return source.first()?.takeIf { it.uniqueId == id && it.address.isNotBlank() }
+    }
+
+    internal suspend fun wakePaired(expected: GameHostConfig): PairedWake {
+        if (pairedPc() != expected) return PairedWake.NEEDS_PAIRING
+        if (state.value == HostState.Waking) return PairedWake.WAKING
+        val status = check()
+        if (status is HostState.Awake) {
+            return if (status.paired && status.info.uniqueId == expected.uniqueId) PairedWake.AWAKE
+            else PairedWake.NEEDS_PAIRING
+        }
+        if (status != HostState.Asleep || pairedPc() != expected) return PairedWake.NEEDS_PAIRING
+        if (expected.mac?.let(::isValidMac) != true) return PairedWake.NO_MAC
+        currentCoroutineContext().ensureActive()
+        return if (wakeOnly(expected)) PairedWake.SENT else PairedWake.FAILED
+    }
+
     override suspend fun wakeOnly(): Boolean {
-        val host = source.first() ?: return false
+        return wakeOnly(source.first() ?: return false)
+    }
+
+    private suspend fun wakeOnly(host: GameHostConfig): Boolean {
         if (!sendWake(host)) return false
         mutableState.value = HostState.Waking
         synchronized(pollers) {

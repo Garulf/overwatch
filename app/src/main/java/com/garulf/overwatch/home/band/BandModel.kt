@@ -12,11 +12,6 @@ import com.garulf.overwatch.youtube.YouTubeVideo
 import java.time.Instant
 import java.time.ZoneId
 
-enum class BandRowKind(val heading: String) {
-    WHATS_NEW("What's New"),
-    RECOMMENDED("Recommended"),
-}
-
 data class BandRow(val kind: BandRowKind, val cards: List<BandCard>)
 
 sealed interface BandArt {
@@ -41,7 +36,7 @@ data class BandCard(
     val summary: String?,
 )
 
-/** Home's rows under the Recent shelf, in order. A row with no cards is left out. */
+/** Apps loads its own tiles. All other rows need at least one card to appear. */
 data class HomeBand(
     val rows: List<BandRow>,
     val loaded: Boolean = true,
@@ -190,10 +185,13 @@ private fun <T> interleave(vararg sources: List<T>): List<T> = buildList {
     }
 }
 
-fun homeBand(whatsNew: List<BandCard>, recommended: List<BandCard>): HomeBand {
-    val rows = listOf(
-        BandRow(BandRowKind.WHATS_NEW, whatsNew),
-        BandRow(BandRowKind.RECOMMENDED, recommended),
-    )
-    return HomeBand(rows = rows.filter { it.cards.isNotEmpty() })
-}
+fun homeBand(whatsNew: List<BandCard>, recommended: List<BandCard>, settings: HomeRows = HomeRows()): HomeBand =
+    HomeBand(settings.order.mapNotNull { kind ->
+        if (kind in settings.hidden) return@mapNotNull null
+        val cards = when (kind) {
+            BandRowKind.WHATS_NEW -> whatsNew
+            BandRowKind.RECOMMENDED -> recommended
+            BandRowKind.APPS -> return@mapNotNull BandRow(kind, emptyList())
+        }
+        if (cards.isEmpty()) null else BandRow(kind, cards)
+    })

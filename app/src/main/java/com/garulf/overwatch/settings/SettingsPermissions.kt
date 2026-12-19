@@ -5,7 +5,7 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
 
 enum class SettingsArea(val label: String, val detail: String) {
-    HOME_ROWS("Home rows", "Hidden apps"),
+    HOME_ROWS("Home rows", "Row order, visibility, content and hidden apps"),
     INTEGRATIONS("Integrations", "Weather, Steam, Plex, YouTube, Moonlight and Home Assistant"),
     DISPLAY("Display", "UI scale, screen size, screensaver and the status bar"),
     APPEARANCE("Appearance", "Low effects, Recent art and sounds. Accent color stays open"),

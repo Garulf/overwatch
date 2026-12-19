@@ -36,6 +36,7 @@ data class ShellState(
     val pages: List<Page> = emptyList(),
     val searchRoot: Page? = null,
     val searchOrigin: List<Page> = emptyList(),
+    val movieNight: Boolean = false,
 )
 
 sealed interface ShellEvent {
@@ -47,6 +48,8 @@ sealed interface ShellEvent {
     data object OpenSearch : ShellEvent
     data class OpenPage(val page: Page) : ShellEvent
     data object ProfileSwitched : ShellEvent
+    data object StartMovieNight : ShellEvent
+    data object EndMovieNight : ShellEvent
 }
 
 fun MenuItem.toSection(): Section? = when (this) {
@@ -96,18 +99,20 @@ fun reduce(state: ShellState, event: ShellEvent): ShellState = when (event) {
     }
     ShellEvent.HomeIntent -> ShellState()
     ShellEvent.ProfileSwitched -> ShellState()
+    ShellEvent.StartMovieNight -> ShellState(section = Section.MOVIES, movieNight = true)
+    ShellEvent.EndMovieNight -> state.copy(overlay = null, movieNight = false)
     ShellEvent.Back -> when {
         state.overlay != null -> state.copy(overlay = null)
         state.searchRoot != null && state.pages.lastOrNull() == state.searchRoot ->
             state.copy(overlay = Overlay.Search, pages = state.searchOrigin, searchRoot = null, searchOrigin = emptyList())
         state.pages.isNotEmpty() -> state.copy(pages = state.pages.dropLast(1))
-        state.section != Section.HOME -> state.copy(section = Section.HOME)
+        state.section != Section.HOME -> ShellState()
         else -> state
     }
     is ShellEvent.Choose -> {
         val section = event.item.toSection()
         if (section == null) state.copy(overlay = Overlay.PowerMenu)
-        else ShellState(section = section, overlay = null)
+        else ShellState(section = section, movieNight = state.movieNight && section == Section.MOVIES)
     }
 }
 

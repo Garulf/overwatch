@@ -15,6 +15,7 @@ import com.garulf.overwatch.ui.TOAST_GAP_MS
 import com.garulf.overwatch.ui.TOAST_MOTION_MS
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -79,6 +80,37 @@ class NoticeToastTest {
         compose.mainClock.advanceTimeBy(1_000)
         compose.waitForIdle()
         compose.onNodeWithText("Made-up title").assertDoesNotExist()
+    }
+
+    @Test
+    fun movieNightDropsShowingQueuedAndIncomingToastsAndResumesWithTheCurrentPreference() {
+        val shell = ShellViewModel(flowOf(false))
+        var enabled by mutableStateOf(true)
+        compose.setContent {
+            OverwatchTheme {
+                ShellScreen(
+                    viewModel = shell,
+                    home = {}, apps = {}, settings = {}, quickAccess = {}, search = {}, power = {},
+                    noticeToast = { busy -> NoticeToastHost(arrivals, enabled, busy) },
+                )
+            }
+        }
+        arrive(notice(NoticeFamily.SYSTEM, "Showing"))
+        waitForText("Showing")
+        arrive(notice(NoticeFamily.SYSTEM, "Queued"))
+        compose.runOnIdle { shell.dispatch(ShellEvent.StartMovieNight) }
+        compose.onNodeWithText("Showing").assertDoesNotExist()
+        arrive(notice(NoticeFamily.SYSTEM, "Muted"))
+        compose.onNodeWithText("Muted").assertDoesNotExist()
+        compose.runOnIdle {
+            enabled = false
+            shell.dispatch(ShellEvent.Back)
+        }
+        arrive(notice(NoticeFamily.SYSTEM, "Still off"))
+        compose.runOnIdle { enabled = true }
+        arrive(notice(NoticeFamily.SYSTEM, "New arrival"))
+        waitForText("New arrival")
+        listOf("Showing", "Queued", "Muted", "Still off").forEach { compose.onNodeWithText(it).assertDoesNotExist() }
     }
 
     @Test

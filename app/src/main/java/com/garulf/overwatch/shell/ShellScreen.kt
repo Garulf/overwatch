@@ -16,6 +16,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -27,6 +29,8 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.garulf.overwatch.plex.PlexKind
@@ -65,11 +69,13 @@ fun ShellScreen(
     household: @Composable (overlayOpen: Boolean) -> Unit = {},
     pickerOpen: Boolean = false,
     settingsBadge: Boolean = false,
+    nightDialog: (@Composable (item: MenuItem, onDismiss: () -> Unit) -> Unit)? = null,
     tileOptions: @Composable () -> Unit = {},
     noticeToast: @Composable BoxScope.(screenToastShowing: Boolean) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val menuOpen = state.overlay == Overlay.Menu
+    var night by remember(menuOpen, pickerOpen) { mutableStateOf<MenuItem?>(null) }
     val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
     val overlayOpen = state.overlay != null || pickerOpen
     val contentFocus = remember { FocusRequester() }
@@ -156,12 +162,16 @@ fun ShellScreen(
                     exit = slideOutHorizontally(tween(MENU_SLIDE_MS, easing = SteamMenuEasing)) { -it },
                     modifier = Modifier.align(Alignment.CenterStart),
                 ) {
-                    SideMenu(
-                        current = state.section.toMenuItem(),
-                        onChoose = { viewModel.dispatch(ShellEvent.Choose(it)) },
-                        onClose = { viewModel.dispatch(ShellEvent.Back) },
-                        settingsBadge = settingsBadge,
-                    )
+                    FooterScreenHints(Overlay.Menu.footerHints(), FooterLevel.Overlay) {
+                        SideMenu(
+                            current = state.section.toMenuItem(),
+                            onChoose = { viewModel.dispatch(ShellEvent.Choose(it)) },
+                            onClose = { viewModel.dispatch(ShellEvent.Back) },
+                            settingsBadge = settingsBadge,
+                            onNight = if (nightDialog != null && menuOpen && !pickerOpen) ({ night = it }) else null,
+                            movieNight = state.movieNight,
+                        )
+                    }
                 }
                 if (state.overlay.hasOwnFocusContainer()) {
                     Box(Modifier.fillMaxSize().focusRequester(overlayFocus).focusGroup()) {
@@ -176,11 +186,19 @@ fun ShellScreen(
                     }
                 }
             }
-            state.overlay?.takeUnless { it == Overlay.Search }?.let { FooterScreenHints(it.footerHints(), FooterLevel.Overlay) }
+            state.overlay?.takeIf { it.hasOwnFocusContainer() && it != Overlay.Search }?.let {
+                FooterScreenHints(it.footerHints(), FooterLevel.Overlay)
+            }
             CompositionLocalProvider(LocalLowEffects provides lowEffects) { tileOptions() }
+            night?.let { item ->
+                LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { night = null }
+                CompositionLocalProvider(LocalLowEffects provides lowEffects) {
+                    nightDialog?.invoke(item) { night = null }
+                }
+            }
             Footer(Modifier.align(Alignment.BottomCenter))
             ToastBar(toasts.message, toasts.modifier)
-            noticeToast(toasts.message != null)
+            if (!state.movieNight) noticeToast(toasts.message != null)
         }
     }
 }

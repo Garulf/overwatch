@@ -77,7 +77,6 @@ import com.garulf.overwatch.games.play.GameDefaultStore
 import com.garulf.overwatch.games.play.GameLauncher
 import com.garulf.overwatch.games.play.PackageCheck
 import com.garulf.overwatch.games.play.RoomGameDefaultStore
-import com.garulf.overwatch.gamestream.GameHost
 import com.garulf.overwatch.gamestream.HostAppArtFetcher
 import com.garulf.overwatch.gamestream.HostAppArtKeyer
 import com.garulf.overwatch.gamestream.GameHostRepository
@@ -99,6 +98,7 @@ import com.garulf.overwatch.youtube.YouTubeThumbFetcher
 import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.RecentStore
+import com.garulf.overwatch.home.band.HomeRowsStore
 import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.notify.NotificationAccess
 import com.garulf.overwatch.notify.hostNoticeId
@@ -877,10 +877,9 @@ class AppContainer(val context: Context) {
             session = profileSession,
             forgetActivity = activityStore::forget,
             forgetArtwork = artworkStore::forget,
-            forgetGameLists = {
-                gameLists.forget(it)
-                recentStore.forget(it)
-            },
+            forgetGameLists = gameLists::forget,
+            forgetHomeRows = homeRows::forget,
+            forgetRecent = recentStore::forget,
             forgetRemoteButtons = remoteControls::forget,
             forgetYouTubeActivity = { profile ->
                 youtubeHistory.remove(profile)
@@ -911,7 +910,7 @@ class AppContainer(val context: Context) {
 
     val gameStreamApi: GameStreamApi by lazy { GameStreamClient(httpClient = { gameStreamHttp }, store = pairingStore) }
 
-    val gameHost: GameHost by lazy {
+    val gameHost: GameHostRepository by lazy {
         GameHostRepository(
             config = settingsStore.settings.map { it.gameHost }.distinctUntilChanged(),
             pairing = pairingStore.pairing,
@@ -959,6 +958,7 @@ class AppContainer(val context: Context) {
     internal val artworkStore by lazy { ArtworkStore(context.libraryPreferences) }
     internal val recentStore by lazy { RecentStore(context.libraryPreferences) }
     internal val gameLists by lazy { GameListsStore(context.libraryPreferences) }
+    internal val homeRows by lazy { HomeRowsStore(context.libraryPreferences) }
     internal val steamGridDb by lazy {
         SteamGridDb(secretStore.gridApiKey, File(context.cacheDir, "steamgriddb"), httpClient)
     }
@@ -1319,6 +1319,7 @@ class AppContainer(val context: Context) {
             weather = weatherRepository.state,
             lowEffects = settingsStore.settings.map { it.lowEffects },
             recentPortraits = settingsStore.settings.map { it.recentPortraits },
+            homeRows = homeRows.observe(profile),
             preferences = recentStore.observe(profile),
             removeRecent = { recentStore.dismiss(profile, it) },
             resumePlex = { item ->
