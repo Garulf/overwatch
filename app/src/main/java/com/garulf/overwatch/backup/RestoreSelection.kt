@@ -58,7 +58,7 @@ internal fun BackupFile.restoreOptions(
     val separate = !profileImportAllowed
     val matches = profiles.map { it.id }.toSet().intersect(localIds).size
     val matching = if (matches == 1) "1 matching profile" else "$matches matching profiles"
-    val unavailable = if (separate) "Separate Android users keep their profiles and sign-ins. Choose shared settings below." else null
+    val unavailable = if (separate) "Full import is unavailable while this TV uses separate Android users." else null
     val integrations = buildList {
         add("Weather")
         if (launcher.builtInPlexPlayer != null) add("Plex player")
@@ -74,7 +74,7 @@ internal fun BackupFile.restoreOptions(
         RestoreOption(RestoreCategory.INTEGRATIONS, integrations.joinToString(", ")),
         RestoreOption(
             RestoreCategory.REMOTE,
-            if (separate) "Shared buttons only. Personal bindings stay on this TV."
+            if (separate) "Shared buttons and the personal binding switch. Personal bindings stay on this TV."
             else "Defaults, personal binding switch and bindings for matching profiles",
             when {
                 remote == null -> "This backup has no remote bindings."
@@ -95,7 +95,7 @@ internal fun BackupFile.restoreOptions(
         RestoreOption(
             RestoreCategory.PROFILES, "Names, avatars, colors and PINs for $matching, plus picker and access settings",
             when {
-                separate -> "Separate Android users keep their own profiles and access settings."
+                separate -> "Separate Android users keep their profiles, access settings and sign-ins."
                 schemaVersion < 5 -> "This backup predates profile settings."
                 matches == 0 -> "No profile IDs in this backup match this TV."
                 else -> null

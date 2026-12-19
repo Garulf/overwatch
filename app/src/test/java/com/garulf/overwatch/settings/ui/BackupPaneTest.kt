@@ -10,6 +10,10 @@ import com.garulf.overwatch.backup.BackupFile
 import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
 import com.garulf.overwatch.backup.LauncherSection
+import com.garulf.overwatch.backup.RestoreCategory
+import com.garulf.overwatch.backup.RestoreRequest
+import com.garulf.overwatch.backup.RestoreSelection
+import com.garulf.overwatch.backup.restoreOptions
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.ui.theme.OverwatchTheme
@@ -37,7 +41,9 @@ class BackupPaneTest {
         emptyList(),
     )
 
-    private fun render() {
+    private var imported: RestoreRequest? = null
+
+    private fun render(preview: DecodeResult.Ok = DecodeResult.Ok(backup)) {
         val actions = BackupActions.Unavailable.copy(
             folderPath = "/backups",
             export = {
@@ -48,8 +54,9 @@ class BackupPaneTest {
                 lists++
                 files
             },
-            preview = { DecodeResult.Ok(backup) },
+            preview = { preview },
             import = {
+                imported = it
                 files = files + beforeImport
                 ImportResult.Applied(beforeImport.name)
             },
@@ -71,6 +78,45 @@ class BackupPaneTest {
         compose.onNodeWithText("Import").performClick()
         waitForText(beforeImport.name)
         assertEquals(2, lists)
+        assertEquals(RestoreSelection.Full, imported?.selection)
+    }
+
+    @Test
+    fun categoriesAreReviewedBeforeImportingThePreviewedFile() {
+        render()
+        compose.onNodeWithText("Import from file").performClick()
+        waitForText(saved.name)
+        compose.onNodeWithText(saved.name).performClick()
+        waitForText("Choose categories")
+        compose.onNodeWithText("Choose categories").performClick()
+        waitForText("This backup has no remote bindings.")
+        compose.onNodeWithText("Appearance and display").performClick()
+        compose.onNodeWithText("Home and apps").performClick()
+        compose.onNodeWithText("Review (2)").performClick()
+        waitForText("Appearance and display, Home and apps")
+        assertEquals(null, imported)
+        compose.onNodeWithText("Import").performClick()
+        waitForText(beforeImport.name)
+        assertEquals(backup, imported?.preview?.backup)
+        assertEquals(RestoreSelection.Only(setOf(RestoreCategory.APPEARANCE, RestoreCategory.HOME)), imported?.selection)
+    }
+
+    @Test
+    fun separateUsersSeeTheReasonAndMustSelectAnAvailableCategory() {
+        val options = backup.restoreOptions(profileImportAllowed = false)
+        render(DecodeResult.Ok(backup, options))
+        compose.onNodeWithText("Import from file").performClick()
+        waitForText(saved.name)
+        compose.onNodeWithText(saved.name).performClick()
+        waitForText(requireNotNull(options.fullUnavailable))
+        compose.onNodeWithText("Full import").assertDoesNotExist()
+        compose.onNodeWithText("Import").assertDoesNotExist()
+        compose.onNodeWithText("Integrations").performClick()
+        compose.onNodeWithText("Review (1)").performClick()
+        waitForText("Import only")
+        compose.onNodeWithText("Import").performClick()
+        waitForText(beforeImport.name)
+        assertEquals(RestoreSelection.Only(setOf(RestoreCategory.INTEGRATIONS)), imported?.selection)
     }
 
     @Test

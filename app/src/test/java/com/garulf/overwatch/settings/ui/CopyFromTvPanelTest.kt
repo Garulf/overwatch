@@ -53,8 +53,8 @@ class CopyFromTvPanelTest {
         findTvs = { found },
         download = { tv, code -> download(tv, code) },
         preview = { decoded },
-        import = { preview ->
-            imported += preview
+        import = { request ->
+            imported += request.preview
             ImportResult.Applied("undo.json")
         },
         showMessage = { messages += it },

@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.tv.material3.Text
 import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
+import com.garulf.overwatch.backup.RestoreRequest
 import com.garulf.overwatch.backup.share.ShareAdvertiser
 import com.garulf.overwatch.backup.share.ShareSession
 import com.garulf.overwatch.backup.share.ShareStatus
@@ -65,7 +66,7 @@ data class ShareActions(
     val exportText: suspend (includeSecrets: Boolean) -> String,
     val fileName: () -> String,
     val preview: suspend (String) -> DecodeResult,
-    val import: suspend (DecodeResult) -> ImportResult,
+    val import: suspend (RestoreRequest) -> ImportResult,
     val showMessage: (String) -> Unit,
     val addChannels: suspend (List<ChannelSeed>) -> AddResult = { AddResult(0, 0, 0) },
     val advertiser: ShareAdvertiser = ShareAdvertiser.None,
@@ -160,9 +161,9 @@ internal fun PendingUploadDialogs(session: ShareSession, actions: ShareActions) 
     if (uploaded != null && ready != null) {
         ImportConfirmDialog(
             preview = ready.second,
-            onImport = {
+            onImport = { request ->
                 session.clearUpload()
-                scope.launch { applyUpload(session, actions, ready.second) }
+                scope.launch { applyUpload(session, actions, request) }
             },
             onCancel = session::clearUpload,
         )
@@ -197,9 +198,9 @@ private suspend fun applyChannels(session: ShareSession, actions: ShareActions, 
     actions.showMessage(message)
 }
 
-private suspend fun applyUpload(session: ShareSession, actions: ShareActions, decoded: DecodeResult) {
+private suspend fun applyUpload(session: ShareSession, actions: ShareActions, request: RestoreRequest) {
     val message = try {
-        importResultMessage(actions.import(decoded))
+        importResultMessage(actions.import(request))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

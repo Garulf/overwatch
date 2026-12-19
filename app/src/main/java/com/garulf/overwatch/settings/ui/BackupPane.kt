@@ -14,6 +14,7 @@ import androidx.compose.ui.focus.focusRequester
 import com.garulf.overwatch.backup.BackupEntry
 import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
+import com.garulf.overwatch.backup.RestoreRequest
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import java.text.DateFormat
 import java.util.Date
@@ -25,7 +26,7 @@ data class BackupActions(
     val export: suspend (includeSecrets: Boolean) -> String,
     val list: suspend () -> List<BackupEntry>,
     val preview: suspend (name: String) -> DecodeResult,
-    val import: suspend (name: String) -> ImportResult,
+    val import: suspend (RestoreRequest) -> ImportResult,
     val showMessage: (String) -> Unit,
     val share: ShareActions = ShareActions.Unavailable,
     val copy: CopyFromTvActions = CopyFromTvActions.Unavailable,
@@ -42,8 +43,6 @@ data class BackupActions(
     }
 }
 
-private class PendingImport(val name: String, val preview: DecodeResult)
-
 @Composable
 internal fun BackupPane(actions: BackupActions) {
     var sharing by remember { mutableStateOf(false) }
@@ -57,7 +56,7 @@ internal fun BackupPane(actions: BackupActions) {
     var savedName by remember { mutableStateOf<String?>(null) }
     var listOpen by remember { mutableStateOf(false) }
     var entries by remember { mutableStateOf<List<BackupEntry>>(emptyList()) }
-    var pending by remember { mutableStateOf<PendingImport?>(null) }
+    var pending by remember { mutableStateOf<DecodeResult?>(null) }
     var refocusImport by remember { mutableStateOf(false) }
     val importRow = remember { FocusRequester() }
 
@@ -102,7 +101,7 @@ internal fun BackupPane(actions: BackupActions) {
     if (savedName != null) InfoRow("Folder", actions.folderPath)
     SettingRow(
         title = "Import from file",
-        subtitle = "Files in the backup folder",
+        subtitle = "Restore everything or choose settings from a backup",
         onClick = { listOpen = !listOpen },
         modifier = Modifier.focusRequester(importRow),
     )
@@ -115,7 +114,7 @@ internal fun BackupPane(actions: BackupActions) {
                 onClick = {
                     scope.launch {
                         attempt(actions, "Couldn't read that file") {
-                            pending = PendingImport(entry.name, actions.preview(entry.name))
+                            pending = actions.preview(entry.name)
                         }
                     }
                 },
@@ -160,18 +159,18 @@ internal fun BackupPane(actions: BackupActions) {
         )
     }
 
-    pending?.let { request ->
+    pending?.let { preview ->
         val close = {
             pending = null
             refocusImport = true
         }
         ImportConfirmDialog(
-            preview = request.preview,
-            onImport = {
+            preview = preview,
+            onImport = { request ->
                 close()
                 scope.launch {
                     attempt(actions, "Couldn't import that file") {
-                        reportImport(actions, request.name)
+                        actions.showMessage(importResultMessage(actions.import(request)))
                         if (listOpen) refreshEntries()
                     }
                 }
@@ -179,11 +178,6 @@ internal fun BackupPane(actions: BackupActions) {
             onCancel = close,
         )
     }
-}
-
-private suspend fun reportImport(actions: BackupActions, name: String) {
-    val message = importResultMessage(actions.import(name))
-    actions.showMessage(message)
 }
 
 private fun BackupEntry.describe(): String =

@@ -1188,7 +1188,60 @@ function savedAt(text) {
   return Number.isNaN(when) ? text : formatDate(when);
 }
 
-function previewCard(preview, importButton) {
+function restoreControls(entry, preview, submit) {
+  const local = S.local[entry.id] || (S.local[entry.id] = {});
+  const options = preview.categories;
+  if (!local.restore || local.restore.previewId !== preview.previewId) {
+    local.restore = {
+      previewId: preview.previewId,
+      full: preview.full,
+      categories: new Set(options.filter((c) => c.selected).map((c) => c.id)),
+    };
+  }
+  const choice = local.restore;
+  const controls = h("div", { class: "restore" }, h("div", { class: "title" }, "Choose what to import"));
+  const status = h("div", { class: "note", role: "status" });
+  const confirm = h("div", { class: "btn-row" });
+  const inputs = new Map();
+  function update() {
+    for (const [id, input] of inputs) input.checked = id === "full" ? choice.full : choice.categories.has(id);
+    const selected = options.filter((c) => choice.categories.has(c.id));
+    const ready = choice.full || selected.length > 0;
+    status.textContent = choice.full ? "Full import" : ready
+      ? "Import only " + selected.map((c) => c.label).join(", ")
+      : "Choose at least one available category.";
+    const payload = choice.full ? { full: true } : { categories: selected.map((c) => c.id) };
+    payload.previewId = preview.previewId;
+    confirm.replaceChildren(button("Import", () => submit(payload), {
+      primary: true, disabled: !ready, confirm: "Tap again to import",
+    }));
+  }
+  function row(id, title, detail, unavailable) {
+    const input = h("input", { type: "checkbox", disabled: Boolean(unavailable) });
+    inputs.set(id, input);
+    input.addEventListener("change", () => {
+      if (id === "full") {
+        choice.full = input.checked;
+        choice.categories.clear();
+      } else {
+        choice.full = false;
+        if (input.checked) choice.categories.add(id);
+        else choice.categories.delete(id);
+      }
+      update();
+    });
+    controls.append(h("label", { class: "toggle-line" },
+      h("span", null, title, h("div", { class: "sub" }, unavailable || detail)), input));
+  }
+  row("full", "Full import", preview.fullDetail, preview.fullUnavailable);
+  controls.append(h("div", { class: "note" }, preview.selectiveNote));
+  for (const option of options) row(option.id, option.label, option.detail, option.unavailable);
+  controls.append(status, h("div", { class: "note" }, "Your current settings are saved first so you can undo."), confirm);
+  update();
+  return controls;
+}
+
+function previewCard(entry, preview, submit) {
   if (!preview.ok) return h("div", { class: "preview" }, h("div", null, preview.message));
   const lines = [
     h("div", { class: "title" }, "From " + (preview.device || "another TV")),
@@ -1202,8 +1255,7 @@ function previewCard(preview, importButton) {
     preview.steamIdCount ? h("div", null, "Steam IDs: " + preview.steamIdCount) : null,
     preview.youtubeChannelCount ? h("div", null, "YouTube channels: " + preview.youtubeChannelCount) : null,
     h("div", null, "Sign-ins and keys: " + (preview.includesSecrets ? "included" : "not included")),
-    h("div", { class: "note" }, "Importing replaces this TV's settings. Your current settings are saved first so you can undo."),
-    importButton,
+    restoreControls(entry, preview, submit),
   ];
   return h("div", { class: "preview" }, lines);
 }
@@ -1235,12 +1287,12 @@ async function uploadBackup(entry, file) {
   const reply = await quietly(() => call("/api/backup", "POST", text, { raw: true }));
   if (!reply) return;
   if (!reply.ok) return setNote(entry.id, errorText(reply), "error");
-  S.local[entry.id] = Object.assign({}, S.local[entry.id], { preview: reply.data, source: { upload: true } });
+  S.local[entry.id] = Object.assign({}, S.local[entry.id], { preview: reply.data, source: { upload: true }, restore: null });
   refreshEntry(entry.id);
 }
 
-async function confirmUpload(entry) {
-  const reply = await quietly(() => call("/api/backup/confirm", "POST"));
+async function confirmUpload(entry, selection) {
+  const reply = await quietly(() => call("/api/backup/confirm", "POST", selection));
   if (!reply) return;
   if (!reply.ok) return setNote(entry.id, errorText(reply), "error");
   S.local[entry.id] = Object.assign({}, S.local[entry.id], { preview: null, source: null });
@@ -1279,12 +1331,16 @@ lists["backup.files"] = function (entry) {
       h("div", { class: "note" }, WIFI_NOTE),
     );
   }
-  if (local.preview) {
+  if (local.preview && !entry.readOnly) {
     const source = local.source || {};
-    const importButton = source.upload
-      ? button("Import", () => confirmUpload(entry), { primary: true, confirm: "Tap again to import" })
-      : actionButton(entry, "Import", "import", { name: source.name }, { primary: true, confirm: "Tap again to import", after: (r) => { setNote(entry.id, r && r.message, "ok"); S.local[entry.id].preview = null; refreshEntry(entry.id); } });
-    parts.push(previewCard(local.preview, local.preview.ok ? importButton : null));
+    parts.push(previewCard(entry, local.preview, async (selection) => {
+      if (source.upload) return confirmUpload(entry, selection);
+      const result = await act(entry, "import", { name: source.name, ...selection });
+      if (!result.ok) return;
+      S.local[entry.id].preview = null;
+      refreshEntry(entry.id);
+      setNote(entry.id, resultOf(result).message, "ok");
+    }));
     parts.push(button("Close preview", () => { S.local[entry.id].preview = null; refreshEntry(entry.id); }, { small: true }));
   }
   parts.push(h("div", { class: "label" }, "Files in the backup folder"));
@@ -1297,7 +1353,7 @@ lists["backup.files"] = function (entry) {
         actionButton(entry, "Preview", "preview", { name: file.name }, {
           small: true,
           after: (preview) => {
-            S.local[entry.id] = Object.assign({}, S.local[entry.id], { preview, source: { name: file.name } });
+            S.local[entry.id] = Object.assign({}, S.local[entry.id], { preview, source: { name: file.name }, restore: null });
             refreshEntry(entry.id);
           },
         }),
@@ -1534,7 +1590,7 @@ flows["backup.copyFromTv"] = function (entry) {
   const tvs = value.tvs || [];
   const parts = [];
   const find = button(value.searching || local.finding ? "Looking for TVs..." : "Find TVs", async () => {
-    S.local[entry.id] = Object.assign({}, S.local[entry.id], { finding: true, picked: null });
+    S.local[entry.id] = Object.assign({}, S.local[entry.id], { finding: true, picked: null, downloaded: null, restore: null });
     refreshEntry(entry.id);
     await act(entry, "find", {});
     S.local[entry.id].finding = false;
@@ -1560,7 +1616,7 @@ flows["backup.copyFromTv"] = function (entry) {
       const result = await act(entry, "download", { tvId: local.picked, code: input.value.trim() });
       if (result.ok) {
         clearDraft(entry, "code");
-        S.local[entry.id] = Object.assign({}, S.local[entry.id], { downloaded: resultOf(result) });
+        S.local[entry.id] = Object.assign({}, S.local[entry.id], { downloaded: resultOf(result), restore: null });
         refreshEntry(entry.id);
       }
     }, { primary: true });
@@ -1569,16 +1625,13 @@ flows["backup.copyFromTv"] = function (entry) {
   }
   const preview = value.preview || local.downloaded;
   if (preview) {
-    const importButton = actionButton(entry, "Import", "import", {}, {
-      primary: true,
-      confirm: "Tap again to import",
-      after: (r) => {
-        S.local[entry.id] = Object.assign({}, S.local[entry.id], { downloaded: null });
-        setNote(entry.id, (r && r.message) || "Imported.", "ok");
-        quietly(refetchState);
-      },
-    });
-    parts.push(previewCard(preview, preview.ok ? importButton : null));
+    parts.push(previewCard(entry, preview, async (selection) => {
+      const result = await act(entry, "import", selection);
+      if (!result.ok) return;
+      S.local[entry.id] = Object.assign({}, S.local[entry.id], { downloaded: null });
+      setNote(entry.id, resultOf(result).message, "ok");
+      await refetchState();
+    }));
   }
   return flowShell(entry, parts);
 };

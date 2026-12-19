@@ -94,7 +94,7 @@ internal class PhoneAccess(private val container: AppContainer) {
             exportBackup = container.backupManager::exportText,
             backupFileName = container.backupManager::exportFileName,
             previewBackup = container.backupManager::preview,
-            importBackup = container.backupManager::importDecoded,
+            importBackup = container.backupManager::restore,
             locks = container.settingsStore.locks,
         )
     }

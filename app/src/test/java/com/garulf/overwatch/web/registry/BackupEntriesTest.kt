@@ -4,6 +4,11 @@ import android.content.Intent
 import com.garulf.overwatch.backup.BackupEntry
 import com.garulf.overwatch.backup.BackupFile
 import com.garulf.overwatch.backup.LauncherSection
+import com.garulf.overwatch.backup.RestoreCategory
+import com.garulf.overwatch.backup.RestoreRequest
+import com.garulf.overwatch.backup.RestoreSelection
+import com.garulf.overwatch.backup.SecretsSection
+import com.garulf.overwatch.backup.restoreOptions
 import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.backup.CopyResult
 import com.garulf.overwatch.backup.DecodeResult
@@ -19,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -30,10 +36,10 @@ import org.junit.Test
 
 class BackupEntriesTest {
     private val exports = mutableListOf<Boolean>()
-    private val imports = mutableListOf<String>()
+    private val imports = mutableListOf<RestoreRequest>()
     private val files = mutableListOf(BackupEntry("one.json", 10L, 2048L))
     private val tv = FoundTv("svc", "Bedroom", "10.0.0.9", 8765, null)
-    private val copyImports = mutableListOf<DecodeResult>()
+    private val copyImports = mutableListOf<RestoreRequest>()
     private val sample = BackupFile(
         2, "2026-01-01T00:00:00Z", "Den",
         LauncherSection(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z),
@@ -47,13 +53,13 @@ class BackupEntriesTest {
         export = { secrets -> exports += secrets; "new.json" },
         list = { files.toList() },
         preview = { decoded },
-        import = { name -> imports += name; ImportResult.Applied("undo.json") },
+        import = { request -> imports += request; ImportResult.Applied("undo.json") },
         showMessage = {},
         copy = CopyFromTvActions(
             findTvs = { flowOf(listOf(tv)) },
             download = { _, _ -> codeResult },
             preview = { decoded },
-            import = { decoded -> copyImports += decoded; ImportResult.Applied("undo2.json") },
+            import = { request -> copyImports += request; ImportResult.Applied("undo2.json") },
             showMessage = {},
         ),
     )
@@ -82,7 +88,38 @@ class BackupEntriesTest {
         assertEquals(ActionResult.Stale, act("backup.files", "import", buildJsonObject { put("name", "../etc/passwd") }))
         assertTrue(imports.isEmpty())
         assertTrue(act("backup.files", "import", buildJsonObject { put("name", "one.json") }) is ActionResult.Ok)
-        assertEquals(listOf("one.json"), imports)
+        assertEquals(RestoreRequest(DecodeResult.Ok(sample), RestoreSelection.Full), imports.single())
+    }
+
+    @Test
+    fun fileAndCopyUseTheSameSelectionAndRefuseChangedPreviews() = runBlocking {
+        decoded = DecodeResult.Ok(sample, previewId = "v1")
+        val args = Json.parseToJsonElement("""{"previewId":"v1","categories":["APPEARANCE","HOME"]}""").jsonObject
+        val fileArgs = buildJsonObject { put("name", "one.json"); args.forEach { (k, v) -> put(k, v) } }
+        assertTrue(act("backup.files", "import", fileArgs) is ActionResult.Ok)
+        assertEquals(RestoreSelection.Only(setOf(RestoreCategory.APPEARANCE, RestoreCategory.HOME)), imports.single().selection)
+        codeResult = CopyResult.Ok("{}")
+        act("backup.copyFromTv", "find")
+        act("backup.copyFromTv", "download", buildJsonObject { put("tvId", "svc"); put("code", "123456") })
+        assertTrue(act("backup.copyFromTv", "import", args) is ActionResult.Ok)
+        assertEquals(imports.single(), copyImports.single())
+        assertTrue(act("backup.copyFromTv", "import", args) is ActionResult.Invalid)
+        decoded = DecodeResult.Ok(sample, previewId = "v2")
+        assertTrue(act("backup.files", "import", fileArgs) is ActionResult.Invalid)
+        assertEquals(1, imports.size)
+    }
+
+    @Test
+    fun separateUserPreviewExplainsRestrictionsWithoutDisclosingTokens() = runBlocking {
+        val file = sample.copy(secrets = SecretsSection("test-account", "test-token"))
+        decoded = DecodeResult.Ok(file, file.restoreOptions(profileImportAllowed = false))
+        val request = buildJsonObject { put("name", "one.json") }
+        val preview = (act("backup.files", "preview", request) as ActionResult.Ok).result.jsonObject
+        assertTrue(preview.getValue("fullUnavailable").jsonPrimitive.content.contains("Android users"))
+        assertTrue(preview.getValue("categories").toString().contains("This backup has no remote bindings."))
+        assertTrue(!preview.toString().contains("test-token"))
+        assertTrue(act("backup.files", "import", request) is ActionResult.Invalid)
+        assertTrue(imports.isEmpty())
     }
 
     @Test

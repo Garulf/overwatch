@@ -24,6 +24,7 @@ import com.garulf.overwatch.web.registry.SettingsRegistry
 import com.garulf.overwatch.web.registry.WriteResult
 import com.garulf.overwatch.web.registry.previewJson
 import com.garulf.overwatch.web.registry.requiresUnlock
+import com.garulf.overwatch.web.registry.restorePreview
 import com.garulf.overwatch.web.registry.text
 import java.io.IOException
 import java.io.InputStream
@@ -188,7 +189,7 @@ internal class WebControlServer(
             POST to "/api/lock" -> lock(phone)
             GET to "/api/backup" -> download(request, phone)
             POST to "/api/backup" -> preview(exchange, phone)
-            POST to "/api/backup/confirm" -> confirm(phone)
+            POST to "/api/backup/confirm" -> confirm(exchange, phone)
             GET to "/api/phones" -> jsonResponse(200, phonesJson(pairings.phones.first(), phone))
             POST to "/api/forget" -> forget(exchange.json(), phone)
             else -> errorResponse(404, NOT_FOUND)
@@ -321,10 +322,13 @@ internal class WebControlServer(
         return jsonResponse(200, previewJson(decoded))
     }
 
-    private suspend fun confirm(phone: PairedPhone): Response {
+    private suspend fun confirm(exchange: Exchange, phone: PairedPhone): Response {
         requireUnlocked(phone)
-        val decoded = previews.remove(phone.id) ?: return errorResponse(400, UPLOAD_FIRST)
-        val result = context.importBackup(decoded)
+        val decoded = previews[phone.id] ?: return errorResponse(400, UPLOAD_FIRST)
+        val result = restorePreview(decoded, exchange.json()) { request ->
+            if (previews.remove(phone.id, decoded)) context.importBackup(request)
+            else ImportResult.Invalid(UPLOAD_FIRST, selectionError = true)
+        }
         val message = importResultMessage(result)
         return if (result is ImportResult.Applied) {
             jsonResponse(200, buildJsonObject { put("message", message) })
