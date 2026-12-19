@@ -1,9 +1,13 @@
 package com.garulf.overwatch.quick
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.view.View
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -12,7 +16,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
+import androidx.lifecycle.lifecycleScope
+import com.garulf.overwatch.ha.HaClient
+import com.garulf.overwatch.ha.HaEntity
+import com.garulf.overwatch.ha.HaKind
+import com.garulf.overwatch.ha.HaSession
 import com.garulf.overwatch.home.AccessoryKind
 import com.garulf.overwatch.home.ConnectedAccessory
 import com.garulf.overwatch.home.NetworkKind
@@ -38,6 +48,8 @@ import org.robolectric.annotation.Config
 class QuickSettingsTabTest {
     @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
+    private var order by mutableStateOf(emptyList<String>())
+    private val scenes = mutableListOf<String>()
     private val launched = mutableListOf<String?>()
     private val volumes = mutableListOf<Int>()
     private val uiSounds = mutableListOf<Boolean>()
@@ -56,6 +68,8 @@ class QuickSettingsTabTest {
         state: QuickSystemState,
         initialTab: QuickTab = QuickTab.QUICK_SETTINGS,
         focusConnections: Boolean = false,
+        session: HaSession? = null,
+        canChooseScenes: Boolean = true,
     ) {
         val shell = ShellViewModel(flowOf(false))
         compose.setContent {
@@ -63,6 +77,8 @@ class QuickSettingsTabTest {
                 QuickAccessPanel(
                     initialTab = tab,
                     focusConnections = focusConnections,
+                    homeAssistant = session,
+                    pins = QuickPins(order, { order = it }, canChooseScenes) { scenes += it },
                     weather = WeatherState(null, null, TemperatureUnit.CELSIUS),
                     lowEffects = false,
                     onLowEffects = {},
@@ -86,6 +102,100 @@ class QuickSettingsTabTest {
     private fun press(key: Key) {
         compose.onRoot().performKeyInput { pressKey(key) }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun editorPinsMovesCancelsAndUnpinsWithoutRunningTheControls() {
+        show(QuickSystemState(availableLinks = emptySet()))
+        compose.onNodeWithText("Edit Quick Access").performScrollTo().performClick()
+        compose.onNodeWithText("Launcher sounds").assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Launcher sounds").assertIsFocused()
+        press(Key.DirectionDown)
+        compose.onNodeWithText("Low effects").assertIsFocused()
+        press(Key.DirectionCenter)
+        val first = QuickToggle.LAUNCHER_SOUNDS.name
+        val second = QuickToggle.LOW_EFFECTS.name
+        assertEquals(listOf(first, second), order)
+        press(Key.DirectionCenter)
+        press(Key.DirectionUp)
+        compose.onNodeWithText("Low effects").assertIsFocused()
+        press(Key.Back)
+        assertEquals(listOf(first, second), order)
+        press(Key.DirectionCenter)
+        press(Key.DirectionUp)
+        press(Key.DirectionCenter)
+        assertEquals(listOf(second, first), order)
+        press(Key.DirectionRight)
+        assertEquals(listOf(first), order)
+        press(Key.Back)
+        compose.onNodeWithText("Edit Quick Access").assertIsFocused()
+        assertEquals(emptyList<Boolean>(), uiSounds)
+        compose.onNodeWithText("Launcher sounds").performScrollTo().performClick()
+        assertEquals(listOf(false), uiSounds)
+    }
+
+    @Test
+    fun pinsTakeFocusAndKeepDeviceAndAppearanceLocks() {
+        order = listOf(SystemLink.DISPLAY.name, QuickToggle.LAUNCHER_SOUNDS.name)
+        show(QuickSystemState(ownerLocked = true, appearanceLocked = true), focusConnections = true)
+        compose.onNodeWithText("Display").assertIsFocused()
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        compose.onNodeWithText("Launcher sounds").assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Edit Quick Access").performScrollTo().performClick()
+        compose.onNodeWithText("Done").assertDoesNotExist()
+        assertEquals(3, lockedTaps)
+        assertEquals(emptyList<Boolean>(), uiSounds)
+        assertEquals(emptyList<String?>(), launched)
+    }
+
+    @Test
+    fun editListsAvailableScenesWithoutChangingFavoritesAndRunsOnlyOnExplicitActivation() {
+        val movie = HaEntity("scene.movie", "Film time", "Den", HaKind.SCENE)
+        val lamp = HaEntity("light.desk", "Desk", "Office", HaKind.LIGHT)
+        val items = listOf(lamp, movie, movie.copy(id = "scene.gone", name = "Gone", available = false))
+        val api = object : HaClient {
+            override val address = "https://ha.example"
+            override suspend fun load() = items
+            override suspend fun execute(entity: HaEntity, level: Int?) = error("Unexpected request")
+        }
+        val session = HaSession(api, compose.activity.lifecycleScope, listOf(lamp.id), items)
+        show(QuickSystemState(), session = session)
+        compose.onNodeWithText("Edit Quick Access").performScrollTo().performClick()
+        compose.onNodeWithText("Gone").assertDoesNotExist()
+        compose.onNodeWithText("Desk").assertDoesNotExist()
+        compose.onNodeWithText(movie.name).performScrollTo().performClick()
+        val key = session.shortcuts(session.state.value).first { it.label == movie.name }.key
+        assertEquals(listOf(SCENE_PREFIX + key), order)
+        assertEquals(listOf(lamp.id), session.pins)
+        assertEquals(emptyList<String>(), scenes)
+        press(Key.Back)
+        compose.onNodeWithText(movie.name).performScrollTo().performClick()
+        assertEquals(listOf(key), scenes)
+        session.close()
+    }
+
+    @Test
+    fun staleSceneIsInertAndCanBeRemovedWithNoConnection() {
+        order = listOf(SCENE_PREFIX + java.util.UUID.randomUUID())
+        show(QuickSystemState(), canChooseScenes = false)
+        compose.onNodeWithText("Unavailable").performClick()
+        assertEquals(emptyList<String>(), scenes)
+        compose.onNodeWithText("Edit Quick Access").performScrollTo().performClick()
+        compose.onNodeWithText("Home Assistant scene").assertIsFocused()
+        press(Key.DirectionRight)
+        assertEquals(emptyList<String>(), order)
+    }
+
+    @Test
+    fun localStoragePreservesOrderWithoutRepeatingPins() {
+        val preferences = compose.activity.getSharedPreferences("quick-test", Context.MODE_PRIVATE)
+        val scene = SCENE_PREFIX + java.util.UUID.randomUUID()
+        val pin = SystemLink.ACCESSORIES.name
+        QuickPinStore(preferences).save(listOf(scene, pin, scene))
+        assertEquals(listOf(scene, pin), QuickPinStore(preferences).read())
     }
 
     @Test

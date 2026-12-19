@@ -54,6 +54,7 @@ internal class PhoneAccess(private val container: AppContainer) {
 
     @Volatile
     var appInFront = false
+        get() = field && personal.value != null
 
     val runs: Flow<Boolean> by lazy {
         combine(pairings.enabled, pairings.phones.map { it.size }, rowOpen, ::shouldRun).distinctUntilChanged()
@@ -70,7 +71,8 @@ internal class PhoneAccess(private val container: AppContainer) {
     private val assetCache = ConcurrentHashMap<String, String>()
 
     private val settings by lazy { container.settingsStore.settings.sharedForWeb(container.appScope) }
-    private val activeProfile by lazy { container.profileSession.active.filterNotNull() }
+    private val personal = container.profileSession.personal
+    private val activeProfile = personal.filterNotNull()
     private val statusControls by lazy { StatusRuntimeControls(container.statusRuntime) }
 
     private val registry by lazy {
@@ -84,7 +86,11 @@ internal class PhoneAccess(private val container: AppContainer) {
 
     private val unlocks = OwnerUnlocks(container.pinGate, ::ownerHasPin, System::currentTimeMillis)
 
-    private val guard by lazy { WebGuard(pairings::verify) { (status.value as? PhoneAccessStatus.Running)?.address?.ip } }
+    private val guard by lazy {
+        WebGuard(pairings::verify, available = { personal.value != null }) {
+            (status.value as? PhoneAccessStatus.Running)?.address?.ip
+        }
+    }
 
     private val webContext by lazy {
         WebContext(
@@ -102,6 +108,7 @@ internal class PhoneAccess(private val container: AppContainer) {
 
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val serverThread: ExecutorService by lazy { Executors.newSingleThreadExecutor() }
+    private var requestedIp: String? = null
     private val binder = PhoneAccessBinder(newServer = ::newServer, publish = { status.value = it })
 
     init {
@@ -111,6 +118,15 @@ internal class PhoneAccess(private val container: AppContainer) {
             .drop(1)
             .map { }
         unlocks.lockOn(ownerPinChanges, container.appScope)
+        container.appScope.launch {
+            personal.map { it != null }.distinctUntilChanged().collect { available ->
+                if (!available) unlocks.lockAll()
+                serverThread.execute {
+                    if (!available) binder.stop()
+                    else requestedIp?.let { bind(it) }
+                }
+            }
+        }
         container.appScope.launch {
             combine(container.settingsStore.profiles, pairings.phones) { profiles, phones ->
                 profiles.map { it.id }.toSet() to phones.map { it.id }.toSet()
@@ -123,11 +139,21 @@ internal class PhoneAccess(private val container: AppContainer) {
     }
 
     fun follow(ip: String?) {
-        serverThread.execute { binder.moveTo(ip) }
+        serverThread.execute {
+            requestedIp = ip
+            bind(ip)
+        }
+    }
+
+    private fun bind(ip: String?) {
+        if (personal.value == null) binder.stop() else binder.moveTo(ip)
     }
 
     fun release() {
-        serverThread.execute { binder.stop() }
+        serverThread.execute {
+            requestedIp = null
+            binder.stop()
+        }
     }
 
     private fun newServer(): PortServer {
@@ -139,7 +165,7 @@ internal class PhoneAccess(private val container: AppContainer) {
     }
 
     private fun importsFor(client: String) = container.backupManager.Imports { latest ->
-        latest.phoneRestoreAccess(container.profileSession.active.value, unlocks.hasPinUnlock(client))
+        latest.phoneRestoreAccess(personal.value, unlocks.hasPinUnlock(client))
     }
 
     private fun entryContext(person: ProfileId, client: String): EntryContext {

@@ -314,7 +314,7 @@ class HomeScreenshotTest {
         val imageLoader = fakeImageLoader(context, art)
         val viewModel = HomeViewModel(
             apps = MutableStateFlow(appList),
-            launchStats = flowOf(stats),
+            launchStats = flowOf(stats + videos.map { LaunchStat("owner", "youtube:${it.videoId}", it.publishedAt, 1) }),
             appPrefs = flowOf(emptyList()),
             weather = MutableStateFlow(WeatherState(null, null, TemperatureUnit.CELSIUS)),
             lowEffects = flowOf(false),

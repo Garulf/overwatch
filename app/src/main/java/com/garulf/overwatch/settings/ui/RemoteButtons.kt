@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ha.LocalHomeAssistant
+import com.garulf.overwatch.ha.sceneChoices
 import com.garulf.overwatch.remote.Binding
 import com.garulf.overwatch.remote.ButtonGroup
 import com.garulf.overwatch.remote.RemoteAction
@@ -50,7 +52,7 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 internal val LocalRemoteControls = staticCompositionLocalOf<RemoteControls?> { null }
 
 @Composable
-internal fun RemoteButtonsRow(connected: Boolean, accessibility: (() -> Unit)? = null) {
+internal fun RemoteButtonsRow(connected: Boolean, canChooseScenes: Boolean = true, accessibility: (() -> Unit)? = null) {
     val controls = LocalRemoteControls.current ?: return
     val editor by controls.editor.collectAsStateWithLifecycle()
     if (editor.profile == null || (editor.owner && accessibility == null)) return
@@ -89,7 +91,7 @@ internal fun RemoteButtonsRow(connected: Boolean, accessibility: (() -> Unit)? =
             open = false
             refocus = true
         }) {
-            RemoteEditor(controls, editor, connected, accessibility)
+            RemoteEditor(controls, editor, connected, canChooseScenes, accessibility)
         }
     }
 }
@@ -99,9 +101,12 @@ private fun RemoteEditor(
     controls: RemoteControls,
     editor: RemoteEditorState,
     connected: Boolean,
+    canChooseScenes: Boolean,
     accessibility: (() -> Unit)?,
 ) {
     val layout = editor.layout
+    val session = LocalHomeAssistant.current?.session?.collectAsStateWithLifecycle()?.value
+    val choices = sceneChoices(session.takeIf { canChooseScenes })
     val apps by controls.apps.collectAsStateWithLifecycle()
     val systemActions by controls.systemActions.collectAsStateWithLifecycle()
     val model = layout.model
@@ -176,6 +181,7 @@ private fun RemoteEditor(
                     )
                 }
             }
+            choices.status?.let { InfoRow("Home Assistant scenes", it) }
             @Composable
             fun buttonRow(button: RemoteButton, binding: Binding?) {
                 val extra = button == RemoteButton.EXTRA
@@ -185,6 +191,9 @@ private fun RemoteEditor(
                 val target = when (binding?.action) {
                     null -> if (extra) "Learn" else "Default"
                     RemoteAction.OPEN_APP -> apps?.find { it.packageName == binding.packageName }?.label ?: "App unavailable"
+                    RemoteAction.SCENE -> if (!canChooseScenes) binding.action.label else {
+                        choices.scenes.find { it.key == binding.sceneKey && it.available }?.label ?: "Scene unavailable"
+                    }
                     else -> binding.action.label
                 }
                 val global = binding?.action?.globalAction
@@ -197,6 +206,7 @@ private fun RemoteEditor(
                 SettingRow(
                     title = name,
                     subtitle = when {
+                        binding?.action == RemoteAction.SCENE -> listOfNotNull(source, "Scene on this TV").joinToString(" · ")
                         !localOnly -> source
                         source == null -> "Overwatch only"
                         else -> "$source · Overwatch only"
@@ -217,7 +227,7 @@ private fun RemoteEditor(
                         .onFocusChanged { if (it.isFocused) selected = button },
                 ) { editing = true }
                 if (editing) {
-                    EditRemoteButton(controls, editor, button, binding, connected) {
+                    EditRemoteButton(controls, editor, button, binding, connected, choices.scenes) {
                         editing = false
                         returnTo = if (extra) addButton else request
                     }

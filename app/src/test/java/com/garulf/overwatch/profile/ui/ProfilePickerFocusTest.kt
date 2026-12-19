@@ -148,6 +148,45 @@ class ProfilePickerFocusTest {
     }
 
     @Test
+    fun guestHasItsOwnFocusTargetEvenAtTheProfileLimit() {
+        touchModeOff()
+        var started = false
+        val full = listOf(owner) + (1..5).map { owner.copy(id = ProfileId("p$it"), name = "Person $it") }
+        compose.setContent {
+            OverwatchTheme {
+                ProfilePicker(choosing, full, full[2].id, {}, {}, {}, {}, {}, onGuest = { started = true })
+            }
+        }
+        compose.onNodeWithTag(profileTag(full[2].id)).assertIsFocused()
+        compose.onNodeWithTag(ADD_TAG).assertDoesNotExist()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag("profile:guest").assertIsFocused()
+        compose.onNodeWithText("current Android sign-ins", substring = true).assertExists()
+        press(Key.Enter)
+        assertEquals(true, started)
+    }
+
+    @Test
+    fun emptyGuestLibraryStillHasAnExitAndNoProfileActions() {
+        touchModeOff()
+        var ended = false
+        compose.setContent {
+            OverwatchTheme {
+                GuestScreen(emptyList(), { error("No apps available") }, onEnd = { ended = true })
+            }
+        }
+        compose.onNodeWithText("Guest").assertExists()
+        compose.onNodeWithText("current Android sign-ins", substring = true).assertExists()
+        compose.onNodeWithTag(ADD_TAG).assertDoesNotExist()
+        compose.onNodeWithText("ALL APPS").assertIsFocused()
+        press(Key.DirectionRight)
+        compose.onNodeWithText("RECENT").assertIsFocused()
+        press(Key.DirectionUp)
+        press(Key.Enter)
+        compose.runOnIdle { assertEquals(true, ended) }
+    }
+
+    @Test
     fun lockBadgeForPinProfiles() {
         renderPicker(listOf(owner, person, kid), owner.id)
         compose.onAllNodesWithContentDescription("PIN", useUnmergedTree = true).assertCountEquals(1)

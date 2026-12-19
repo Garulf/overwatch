@@ -63,7 +63,7 @@ class SelectiveRestoreTest {
     private val service by lazy { BackupService(store, secrets, prefs, defaults, eraser, { "TV" }, clock, pins, remote) }
     private var profilesAllowed = true
     private var mainUserLock = false
-    private var active = OWNER_SEED.id
+    private var active: ProfileId? = OWNER_SEED.id
     private var verifiedOwnerHash: String? = null
     private val backups by lazy {
         BackupManager(service, folder, { "TV" }, profileImportAllowed = { profilesAllowed }, mainUserLock = { mainUserLock })
@@ -198,6 +198,22 @@ class SelectiveRestoreTest {
         assertTrue(kidImports.restore(RestoreRequest(preview, choice)) is ImportResult.Invalid)
         active = OWNER_SEED.id
         assertTrue(kidImports.restore(RestoreRequest(preview, choice)) is ImportResult.Invalid)
+        assertTrue(folder.list().isEmpty())
+    }
+
+    @Test
+    fun enteringGuestInvalidatesBothTvAndPhoneRestorePreviews() = runBlocking {
+        val phone = backups.Imports { it.phoneRestoreAccess(active, pinUnlocked = true) }
+        val text = BackupCodec.encode(backup)
+        val tvPreview = manager.preview(text) as DecodeResult.Ok
+        val phonePreview = phone.preview(text) as DecodeResult.Ok
+        val choice = RestoreSelection.Only(setOf(RestoreCategory.NOTIFICATIONS))
+        assertNull(tvPreview.options.refusal(choice))
+        assertNull(phonePreview.options.refusal(choice))
+
+        active = null
+        assertTrue(manager.restore(RestoreRequest(tvPreview, choice)) is ImportResult.Invalid)
+        assertTrue(phone.restore(RestoreRequest(phonePreview, choice)) is ImportResult.Invalid)
         assertTrue(folder.list().isEmpty())
     }
 
