@@ -4,11 +4,8 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.os.UserManager
 import com.garulf.overwatch.AppContainer
-import com.garulf.overwatch.profile.MAX_PROFILES
 import com.garulf.overwatch.profile.PickerPerson
 import com.garulf.overwatch.profile.ProfileId
-import com.garulf.overwatch.profile.checkName
-import com.garulf.overwatch.profile.NameCheck
 import com.garulf.overwatch.sync.data.SharedAccess
 import com.garulf.overwatch.sync.data.SyncData
 import com.garulf.overwatch.sync.data.sharedAccess
@@ -531,18 +528,14 @@ internal class PairedTvs(private val app: AppContainer) {
         removePeople(plan.removeHere)
         if (plan.addHere.isNotEmpty()) {
             val people = data.inspectProfiles(packet.payload).associateBy { it.id.value }
+            val adds = plan.addHere.associateWith { people[plan.links.getValue(it)] }
+            var waiting = plan.addHere
             app.settingsStore.updateProfiles { current ->
-                val list = current.toMutableList()
-                for (id in plan.addHere) {
-                    val person = people.getValue(plan.links.getValue(id)).copy(id = ProfileId(id))
-                    if (person in list) continue
-                    require(list.size < MAX_PROFILES && list.none { it.id == person.id })
-                    require(checkName(person.name, list) is NameCheck.Ok)
-                    list += person
-                }
+                val (list, left) = addPending(current, adds)
+                waiting = left
                 list
             }
-            save(peer, match.copy(plan = plan.copy(addHere = emptySet())))
+            if (waiting != plan.addHere) save(peer, match.copy(plan = plan.copy(addHere = waiting)))
         }
         val hash = packet.payload.encodeUtf8().sha256().hex()
         if (memory.isReceived(peer, hash) && resolutions[peer] == null) return

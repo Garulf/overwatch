@@ -1,8 +1,12 @@
 package com.garulf.overwatch.sync
 
 import com.garulf.overwatch.profile.MAX_PROFILES
+import com.garulf.overwatch.profile.NameCheck
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerPerson
+import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.profile.checkName
 import com.garulf.overwatch.sync.data.digest
 
 internal fun mintId(seed: String, taken: Set<String>): String =
@@ -26,8 +30,8 @@ internal fun autoPlan(local: Directory, remote: Directory, previous: Plan?): Pla
         if (here == owner || there == owner) continue
         val hereExists = local.person(here) != null
         val thereExists = remote.person(there) != null
-        val pendingHere = !hereExists && here in pendingAddsHere
-        val pendingThere = !thereExists && there in pendingAddsThere
+        val pendingHere = !hereExists && here in pendingAddsHere && remote.person(there)?.fitsOn(local, addHere.size) == true
+        val pendingThere = !thereExists && there in pendingAddsThere && local.person(here)?.fitsOn(remote, addThere.size) == true
         when {
             here in local.tombstones && !hereExists && thereExists -> if (there in remote.managed) skipThere += there else removeThere += there
             there in remote.tombstones && !thereExists && hereExists -> if (here in local.managed) skipHere += here else removeHere += here
@@ -84,6 +88,24 @@ internal fun autoPlan(local: Directory, remote: Directory, previous: Plan?): Pla
         playback = true,
         automatic = true,
     )
+}
+
+private fun PickerPerson.fitsOn(side: Directory, adding: Int) =
+    side.people.size + adding < MAX_PROFILES && side.people.none { it.name.equals(name, ignoreCase = true) }
+
+/** Adds each pending person who still fits; the ids left over wait for a later packet or a new plan. */
+internal fun addPending(current: List<Profile>, adds: Map<String, Profile?>): Pair<List<Profile>, Set<String>> {
+    val list = current.toMutableList()
+    val waiting = linkedSetOf<String>()
+    for ((id, person) in adds) {
+        when {
+            list.any { it.id.value == id } -> Unit
+            person != null && list.size < MAX_PROFILES && checkName(person.name, list) is NameCheck.Ok ->
+                list += person.copy(id = ProfileId(id))
+            else -> waiting += id
+        }
+    }
+    return list to waiting
 }
 
 internal fun invitationPlan(local: Directory, remote: Directory): Plan =

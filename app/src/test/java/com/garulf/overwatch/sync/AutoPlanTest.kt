@@ -4,6 +4,7 @@ import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.AvatarArt
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PickerPerson
+import com.garulf.overwatch.profile.ProfileId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -61,6 +62,49 @@ class AutoPlanTest {
         val again = autoPlan(dir(person("a1", "Max")), dir(), first)
         assertEquals(setOf(pending), again.addThere)
         assertTrue(again.sameAs(first))
+    }
+
+    @Test fun aPendingAddWhoseNameIsNowTakenIsNameMatchedInstead() {
+        val first = autoPlan(dir(), dir(person("b1", "Mia")), null)
+        val pending = first.addHere.single()
+        val local = dir(person("a1", "mia"))
+        val remote = dir(person("b1", "Mia"))
+        val again = autoPlan(local, remote, first)
+        assertTrue(again.addHere.isEmpty() && pending !in again.links)
+        assertEquals("b1", again.links["a1"])
+        assertTrue(again.valid(local, remote))
+        assertTrue(autoAccepts(again.reversed(), remote, local, first.reversed(), true, false, true))
+        val theirs = autoPlan(remote, local, first.reversed())
+        assertTrue(theirs.addThere.isEmpty())
+        assertEquals("a1", theirs.links["b1"])
+        assertTrue(autoAccepts(theirs.reversed(), local, remote, first, true, false, true))
+    }
+
+    @Test fun aPendingAddThatNoLongerFitsIsListedAsNotSynced() {
+        val remote = dir(person("b1", "Mia"))
+        val first = autoPlan(dir(), remote, null)
+        val full = dir(person("a1", "A"), person("a2", "B"), person("a3", "C"), person("a4", "D"), person("a5", "E"))
+        val again = autoPlan(full, remote, first)
+        assertTrue(again.addHere.isEmpty() && first.addHere.single() !in again.links && "b1" !in again.links.values)
+        assertTrue("Mia isn't synced: 6 people max" in again.leftOut(full, remote))
+        assertTrue(again.valid(full, remote))
+    }
+
+    @Test fun pendingAddsThatCannotHappenWaitInsteadOfFailing() {
+        val mia = OWNER_SEED.copy(id = ProfileId("a1"), name = "Mia")
+        val adds = mapOf(
+            "p00000001" to OWNER_SEED.copy(id = ProfileId("b1"), name = "mia"),
+            "p00000002" to OWNER_SEED.copy(id = ProfileId("b2"), name = "Leo"),
+            "p00000003" to null,
+            "a1" to mia,
+        )
+        val (list, waiting) = addPending(listOf(OWNER_SEED, mia), adds)
+        assertEquals(listOf(owner, "a1", "p00000002"), list.map { it.id.value })
+        assertEquals(setOf("p00000001", "p00000003"), waiting)
+        val crowd = (1..5).map { OWNER_SEED.copy(id = ProfileId("a$it"), name = "N$it") }
+        val (same, full) = addPending(listOf(OWNER_SEED) + crowd, mapOf("p00000002" to adds["p00000002"]))
+        assertEquals(6, same.size)
+        assertEquals(setOf("p00000002"), full)
     }
 
     @Test fun newPersonJoinsAnExistingLinkWithoutChangingIt() {
