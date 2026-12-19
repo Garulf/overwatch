@@ -12,11 +12,6 @@ import com.garulf.overwatch.youtube.YouTubeVideo
 import java.time.Instant
 import java.time.ZoneId
 
-enum class BandRowKind(val heading: String) {
-    WHATS_NEW("What's New"),
-    RECOMMENDED("Recommended"),
-}
-
 data class BandRow(val kind: BandRowKind, val cards: List<BandCard>)
 
 sealed interface BandArt {

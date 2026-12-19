@@ -87,7 +87,7 @@ class LowerBandTest {
     @Test
     fun rowsStackInOrderUnderTheirHeadings() {
         render()
-        val tops = BandRowKind.entries.map { kind ->
+        val tops = bandState.value.rows.map { (kind) ->
             compose.onNode(hasText(kind.heading) and hasAnyAncestor(hasTestTag(bandRowTag(kind)))).assertExists()
             row(kind).top
         }
@@ -98,7 +98,7 @@ class LowerBandTest {
     @Test
     fun rowsTallerThanTheScreenKeepTheirFullHeight() {
         render(shelfHeight = 200.dp)
-        BandRowKind.entries.forEach { kind ->
+        bandState.value.rows.forEach { (kind) ->
             val bounds = compose.onNodeWithTag(bandRowTag(kind)).getUnclippedBoundsInRoot()
             assertEquals(kind.name, BAND_ROW_HEIGHT, bounds.bottom - bounds.top)
         }

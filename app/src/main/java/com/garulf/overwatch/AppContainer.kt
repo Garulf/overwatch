@@ -95,6 +95,7 @@ import com.garulf.overwatch.ui.art.DecodeSizeInterceptor
 import com.garulf.overwatch.youtube.YouTubeThumbFetcher
 import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
+import com.garulf.overwatch.home.band.HomeRowsStore
 import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.notify.NotificationAccess
 import com.garulf.overwatch.notify.hostNoticeId
@@ -838,6 +839,7 @@ class AppContainer(val context: Context) {
             session = profileSession,
             forgetArtwork = artworkStore::forget,
             forgetGameLists = gameLists::forget,
+            forgetHomeRows = homeRows::forget,
             forgetRemoteButtons = remoteControls::forget,
             forgetYouTubeActivity = { profile ->
                 youtubeHistory.remove(profile)
@@ -915,6 +917,7 @@ class AppContainer(val context: Context) {
 
     internal val artworkStore by lazy { ArtworkStore(context.libraryPreferences) }
     internal val gameLists by lazy { GameListsStore(context.libraryPreferences) }
+    internal val homeRows by lazy { HomeRowsStore(context.libraryPreferences) }
     internal val steamGridDb by lazy {
         SteamGridDb(secretStore.gridApiKey, File(context.cacheDir, "steamgriddb"), httpClient)
     }
