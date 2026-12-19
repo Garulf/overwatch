@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -56,7 +58,8 @@ class HomeAssistantIntegrationTest {
         assertEquals(server, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
         compose.onNodeWithText("Next").performClick()
         assertEquals("", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
-        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        field.assert(hasAnyAncestor(hasTestTag(SETTINGS_DIALOG_TAG)))
+        compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("Disconnect Home Assistant").performClick()
         compose.onNodeWithText("Disconnect").performClick()

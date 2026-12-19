@@ -145,8 +145,8 @@ internal fun SettingsDialog(
             Modifier.weight(1f, fill = false).fillMaxWidth().scrollIndicator(scroll).verticalScroll(scroll),
             content = body,
         )
-        Row(
-            Modifier.fillMaxWidth().padding(top = FooterGap).onPreviewKeyEvent { event ->
+        DialogButtonRow(
+            Modifier.onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val direction = when {
                     event.key == Key.DirectionDown && scroll.canScrollForward -> 1
@@ -156,9 +156,17 @@ internal fun SettingsDialog(
                 scope.launch { scroll.scrollBy(direction * scroll.viewportSize * 0.75f) }
                 true
             },
-            horizontalArrangement = Arrangement.spacedBy(ButtonGap),
         ) { buttons(first) }
     }
+}
+
+@Composable
+internal fun DialogButtonRow(modifier: Modifier = Modifier, buttons: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier.fillMaxWidth().padding(top = FooterGap),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGap),
+        content = buttons,
+    )
 }
 
 private fun Modifier.scrollIndicator(scroll: ScrollState) = drawBehind {
