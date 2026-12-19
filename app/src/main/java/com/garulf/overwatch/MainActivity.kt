@@ -1,7 +1,5 @@
 package com.garulf.overwatch
 
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
@@ -17,8 +15,6 @@ import androidx.compose.ui.Modifier
 import com.garulf.overwatch.home.MessageBar
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.garulf.overwatch.power.OverwatchAdminReceiver
-import com.garulf.overwatch.power.PowerController
 import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.DeviceVolume
 import com.garulf.overwatch.quick.OWNER_ONLY_MESSAGE
@@ -91,6 +87,7 @@ import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.ha.LocalHomeAssistant
 import com.garulf.overwatch.status.LocalStatusRuntime
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.remember
@@ -116,6 +113,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.garulf.overwatch.profile.ui.AfterPick
+import com.garulf.overwatch.profile.ui.GuestScreen
 import com.garulf.overwatch.profile.ui.LocalLockClock
 import com.garulf.overwatch.profile.ui.PickerState
 import com.garulf.overwatch.profile.ui.PickerViewModel
@@ -154,12 +152,6 @@ class MainActivity : ComponentActivity() {
     private val settingsMessage by lazy { TransientMessage(lifecycleScope) }
     private val deviceVolume by lazy { DeviceVolume(this) }
 
-    private val powerController by lazy {
-        val dpm = getSystemService(DevicePolicyManager::class.java)
-        val admin = ComponentName(this, OverwatchAdminReceiver::class.java)
-        PowerController(isAdminActive = { dpm.isAdminActive(admin) }, lockNow = { dpm.lockNow() })
-    }
-
     private var pendingSettingsCategory by mutableStateOf<SettingsCategory?>(null)
 
     private var settingsRequests by mutableIntStateOf(0)
@@ -175,7 +167,8 @@ class MainActivity : ComponentActivity() {
         LauncherRemote(
             controls = container.remoteControls,
             allowed = {
-                hasWindowFocus() && !modalTracker.anyOpen && userSwitch.state.value == null &&
+                hasWindowFocus() && container.profileSession.personal.value != null &&
+                    !modalTracker.anyOpen && userSwitch.state.value == null &&
                     pickerViewModel.state.value is PickerState.Hidden && viewModel.state.value.section != Section.SETTINGS
             },
             sendKey = { super.dispatchKeyEvent(it) },
@@ -226,7 +219,11 @@ class MainActivity : ComponentActivity() {
         }
         if (mainUser) {
             lifecycleScope.launch {
-                repeatOnLifecycle(Lifecycle.State.STARTED) { container.updates.confirm.collect(::startInstallConfirm) }
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    container.profileSession.personal.map { it != null }.distinctUntilChanged().collectLatest { available ->
+                        if (available) container.updates.confirm.collect(::startInstallConfirm)
+                    }
+                }
             }
         }
         setContent {
@@ -264,8 +261,25 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Root(switchingUser: Boolean) {
-        val active by container.profileSession.active.collectAsStateWithLifecycle()
-        val profile = active
+        val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
+        val personal by container.profileSession.personal.collectAsStateWithLifecycle()
+        if (pickerState == PickerState.Guest) {
+            LaunchedEffect(Unit) {
+                onProfileChanged()
+                profileStores.clearProfiles()
+                pendingSettingsCategory = null
+                pendingAddPerson = false
+                onShelfReady()
+            }
+            val apps by container.appRepository.apps.collectAsStateWithLifecycle()
+            val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalLowEffects provides lowEffects) {
+                GuestScreen(apps, remember { PackageManagerIntentStarter(this) }, pickerViewModel::endGuest)
+            }
+            return
+        }
+        val profile = personal
+        val pickerOpen = switchingUser || pickerState !is PickerState.Hidden
         if (profile == null) {
             Box(Modifier.fillMaxSize().background(OverwatchColors.Background))
         } else {
@@ -273,13 +287,7 @@ class MainActivity : ComponentActivity() {
             val profiles by container.settingsStore.profiles.collectAsStateWithLifecycle(emptyList())
             val locks by container.settingsStore.locks.collectAsStateWithLifecycle(SettingsLocks())
             val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
-            val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
-            val pickerOpen = switchingUser || pickerState !is PickerState.Hidden
-            val pickerProfiles by pickerViewModel.profiles.collectAsStateWithLifecycle()
-            CompositionLocalProvider(
-                LocalAccent provides person.accent.color,
-                LocalLockClock provides container.lockClock,
-            ) {
+            CompositionLocalProvider(LocalAccent provides person.accent.color) {
                 key(profile.value) {
                     val artwork by remember(profile) { container.artworkStore.observe(profile) }
                         .collectAsStateWithLifecycle(emptyMap())
@@ -298,25 +306,29 @@ class MainActivity : ComponentActivity() {
                         ProfileContent(profile, person, settingsAccess(profile, profiles, locks), pickerOpen)
                     }
                 }
-                if (pickerState !is PickerState.Hidden) {
-                    ModalSound()
-                    val pickerActive by pickerViewModel.active.collectAsStateWithLifecycle()
-                    val activeRooms by container.pairedTvs.rooms.collectAsStateWithLifecycle()
-                    ProfilePicker(
-                        state = pickerState,
-                        profiles = pickerProfiles,
-                        active = pickerActive,
-                        activeRooms = activeRooms,
-                        canAdd = pickerViewModel.canAdd,
-                        needsPin = pickerViewModel::needsPin,
-                        onPick = pickerViewModel::pick,
-                        onAdd = pickerViewModel::addPerson,
-                        onDigit = pickerViewModel::digit,
-                        onDelete = pickerViewModel::deleteDigit,
-                        onBack = pickerViewModel::back,
-                    )
-                }
                 if (mainUser) UpdatePrompt(pickerOpen)
+            }
+        }
+        if (pickerState !is PickerState.Hidden) {
+            ModalSound()
+            val pickerProfiles by pickerViewModel.profiles.collectAsStateWithLifecycle()
+            val pickerActive by pickerViewModel.active.collectAsStateWithLifecycle()
+            val activeRooms by container.pairedTvs.rooms.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalLockClock provides container.lockClock) {
+                ProfilePicker(
+                    state = pickerState,
+                    profiles = pickerProfiles,
+                    active = if (profile == null) null else pickerActive,
+                    activeRooms = if (profile == null) emptyMap() else activeRooms,
+                    canAdd = profile != null && pickerViewModel.canAdd,
+                    needsPin = pickerViewModel::needsPin,
+                    onPick = pickerViewModel::pick,
+                    onAdd = pickerViewModel::addPerson,
+                    onGuest = if (pickerViewModel.canStartGuest) pickerViewModel::startGuest else null,
+                    onDigit = pickerViewModel::digit,
+                    onDelete = pickerViewModel::deleteDigit,
+                    onBack = pickerViewModel::back,
+                )
             }
         }
     }
@@ -469,7 +481,7 @@ class MainActivity : ComponentActivity() {
                         imageLoader = container.imageLoader,
                     )
                 },
-                power = { PowerMenu(powerController, onClose = { shell.dispatch(ShellEvent.Back) }) },
+                power = { PowerMenu(container.sleepTimer, profile) { shell.dispatch(ShellEvent.Back) } },
                 noticeToast = { screenToastShowing ->
                     NoticeToastHost(
                         arrivals = container.notificationCenter.arrivals,
@@ -526,7 +538,7 @@ class MainActivity : ComponentActivity() {
                 settingsBadge = updatePending,
                 nightDialog = { item, dismiss ->
                     NightDialog(container, item, shellState.movieNight, access, dismiss) { event, feedback ->
-                        if (shell.state.value.overlay == Overlay.Menu && container.profileSession.active.value == profile &&
+                        if (shell.state.value.overlay == Overlay.Menu && container.profileSession.personal.value == profile &&
                             pickerViewModel.state.value is PickerState.Hidden && userSwitch.state.value == null &&
                             lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                         ) {
@@ -670,13 +682,13 @@ class MainActivity : ComponentActivity() {
 
     private fun handleLauncherRequest(request: LauncherRequest) {
         if (pickerViewModel.state.value !is PickerState.Hidden || userSwitch.state.value != null) return
+        val profile = container.profileSession.personal.value ?: return
         tileOptions.close()
         when (request) {
             LauncherRequest.QuickSettings -> viewModel.dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
             is RemoteShortcut -> if (!modalTracker.anyOpen) runRemoteAction(request.binding)
             is LauncherRequest.Settings -> openSettingsCategory(request.category)
             is LauncherRequest.OpenNotice -> {
-                val profile = container.profileSession.active.value ?: return
                 container.notificationCenter.notices.value.firstOrNull { it.key == request.key }?.let { openNotice(profile, it) }
             }
         }
@@ -703,7 +715,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {
         KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SEARCH -> true.also {
-            shellEventFor(keyCode, pickerViewModel.state.value !is PickerState.Hidden)?.let(viewModel::dispatch)
+            val blocked = pickerViewModel.state.value !is PickerState.Hidden || container.profileSession.personal.value == null
+            shellEventFor(keyCode, blocked)?.let(viewModel::dispatch)
         }
         else -> super.onKeyDown(keyCode, event)
     }

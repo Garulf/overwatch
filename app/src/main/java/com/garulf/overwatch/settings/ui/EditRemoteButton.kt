@@ -18,6 +18,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.garulf.overwatch.ha.SceneShortcut
 import com.garulf.overwatch.remote.Binding
 import com.garulf.overwatch.remote.KeyPresses
 import com.garulf.overwatch.remote.RemoteAction
@@ -42,6 +43,7 @@ internal fun EditRemoteButton(
     button: RemoteButton,
     original: Binding?,
     connected: Boolean,
+    scenes: List<SceneShortcut>,
     close: () -> Unit,
 ) {
     val layout = editor.layout
@@ -51,7 +53,9 @@ internal fun EditRemoteButton(
     val physical = learned
     val conflict = physical?.let { layout.conflict(it, layout.model) }?.takeUnless { it == original }
     fun save(binding: Binding) {
-        controls.assign(editor, original, binding)
+        if (binding.action != RemoteAction.SCENE || scenes.any { it.available && it.key == binding.sceneKey }) {
+            controls.assign(editor, original, binding)
+        }
         close()
     }
     when {
@@ -64,14 +68,15 @@ internal fun EditRemoteButton(
         )
         else -> SettingsOverlay(close) {
             ActionPicker(
-                controls, "${button.label}  ·  ${physical.label}", original, connected,
+                controls, "${button.label}  ·  ${physical.label}", original, connected, scenes,
                 resetLabel = when {
                     original == null || original !in editor.editable -> null
+                    original.action == RemoteAction.SCENE -> "Remove scene shortcut"
                     editor.owner -> "Restore default"
                     else -> "Use owner default"
                 },
                 onPick = { pick ->
-                    val binding = Binding(layout.model, button, physical, pick.action, pick.packageName)
+                    val binding = Binding(layout.model, button, physical, pick.action, pick.packageName, pick.sceneKey)
                     if (conflict == null) save(binding) else replacement = binding
                 },
                 onLearn = { learned = null },
@@ -148,9 +153,10 @@ private fun LearnButton(
 }
 
 private sealed interface Pick {
-    data class Command(val action: RemoteAction, val packageName: String? = null) : Pick
+    data class Command(val action: RemoteAction, val packageName: String? = null, val sceneKey: String? = null) : Pick
     enum class Group(val label: String) : Pick {
         APPS("Launch app"), LAUNCHER("Overwatch"), NAVIGATION("Navigation"), MEDIA("Media and volume"),
+        SCENES("Home Assistant scene"),
     }
     data object Learn : Pick
     data object Default : Pick
@@ -162,6 +168,7 @@ private fun ActionPicker(
     title: String,
     original: Binding?,
     connected: Boolean,
+    scenes: List<SceneShortcut>,
     resetLabel: String?,
     onPick: (Pick.Command) -> Unit,
     onLearn: () -> Unit,
@@ -180,6 +187,9 @@ private fun ActionPicker(
     }
     val submenus = mapOf<Pick, List<ModalRow<Pick>>>(
         Pick.Group.APPS to apps.orEmpty().map { row(RemoteAction.OPEN_APP, it.label, it.packageName) },
+        Pick.Group.SCENES to scenes.filter { it.available }.map { scene ->
+            ModalRow<Pick>(Pick.Command(RemoteAction.SCENE, sceneKey = scene.key), scene.label, current = original?.sceneKey == scene.key)
+        },
         Pick.Group.LAUNCHER to RemoteAction.entries.filter { it.shellEvent() != null || it == RemoteAction.PROFILES }
             .map { row(it) },
         Pick.Group.NAVIGATION to RemoteAction.entries.filter { it.keyCode != null }.map { row(it) },

@@ -29,8 +29,9 @@ import com.garulf.overwatch.home.ConnectedAccessory
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.home.RemoteStatus
-import com.garulf.overwatch.power.PowerController
 import com.garulf.overwatch.power.PowerMenu
+import com.garulf.overwatch.power.rememberTestSleepTimer
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.quick.QuickAccessPanel
 import com.garulf.overwatch.quick.QuickSystemState
 import com.garulf.overwatch.quick.SystemLink
@@ -173,7 +174,7 @@ class MenusScreenshotTest {
                         )
                     },
                     search = {},
-                    power = { PowerMenu(PowerController(isAdminActive = { false }, lockNow = {}), onClose = {}) },
+                    power = { PowerMenu(rememberTestSleepTimer(), OWNER_PROFILE) {} },
                 )
             }
         }

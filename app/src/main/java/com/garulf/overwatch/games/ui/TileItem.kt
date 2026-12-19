@@ -17,7 +17,12 @@ import com.garulf.overwatch.ui.footer.FooterButton
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.footerHints
 
-internal data class TileItem(val key: String, val title: String, val app: LaunchableApp? = null) {
+internal data class TileItem(
+    val key: String,
+    val title: String,
+    val app: LaunchableApp? = null,
+    val removeRecent: (() -> Unit)? = null,
+) {
     constructor(app: LaunchableApp) : this(app.itemKey, app.label, app)
     constructor(game: LibraryGame) : this(game.key, game.title, (game as? NativeGame)?.app)
 
@@ -47,8 +52,13 @@ internal val LocalTileOptions = staticCompositionLocalOf { TileOptions() }
 private val optionsHint = FooterHint(FooterButton.HoldOk, "Options")
 
 @Composable
-internal fun Modifier.tileClick(item: TileItem?, onClick: () -> Unit, okLabel: String = "Open"): Modifier {
-    if (item == null) return clickable(interactionSource = null, indication = null, onClick = onClick)
+internal fun Modifier.tileClick(
+    item: TileItem?,
+    onClick: () -> Unit,
+    okLabel: String = "Open",
+    onOptions: (() -> Unit)? = null,
+): Modifier {
+    if (item == null && onOptions == null) return clickable(interactionSource = null, indication = null, onClick = onClick)
     val options = LocalTileOptions.current
     return footerHints(FooterHint.ok(okLabel), optionsHint)
         .combinedClickable(
@@ -56,6 +66,6 @@ internal fun Modifier.tileClick(item: TileItem?, onClick: () -> Unit, okLabel: S
             indication = null,
             onClick = onClick,
             onLongClickLabel = "Options",
-            onLongClick = { options.open(item) },
+            onLongClick = onOptions ?: { options.open(requireNotNull(item)) },
         )
 }

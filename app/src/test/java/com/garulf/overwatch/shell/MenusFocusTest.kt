@@ -14,8 +14,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
-import com.garulf.overwatch.power.PowerController
 import com.garulf.overwatch.power.PowerMenu
+import com.garulf.overwatch.power.rememberTestSleepTimer
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.quick.QuickAccessPanel
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.ui.footer.FooterButton
@@ -63,7 +64,7 @@ class MenusFocusTest {
                     )
                 },
                 search = {},
-                power = { PowerMenu(PowerController(isAdminActive = { false }, lockNow = {}), onClose = {}) },
+                power = { PowerMenu(rememberTestSleepTimer(), OWNER_PROFILE) {} },
                 nightDialog = { item, _ -> LaunchedEffect(item) { nights += item } },
             )
         }
@@ -141,10 +142,12 @@ class MenusFocusTest {
     }
 
     @Test
-    fun powerMenuFocusesSleepThenCancel() {
+    fun powerMenuFocusesSleepThenBedtimeThenCancel() {
         dispatch(ShellEvent.OpenMenu)
         dispatch(ShellEvent.Choose(MenuItem.POWER))
         compose.onNodeWithText("Sleep").assertIsFocused()
+        press(Key.DirectionDown)
+        compose.onNodeWithText("Bedtime").assertIsFocused()
         press(Key.DirectionDown)
         compose.onNodeWithText("Cancel").assertIsFocused()
     }

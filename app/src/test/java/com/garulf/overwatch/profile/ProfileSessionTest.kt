@@ -218,8 +218,56 @@ class ProfileSessionTest {
     }
 
     @Test
+    fun guestRetainsSelectionAndPinFailuresButHasNoViewerEvenAfterRestart() = runBlocking {
+        val session = session()
+        session.settleWake(1) { false }
+        session.acceptSelection(kid.id)
+        session.setFailures(kid.id, PinFailures(5, 99))
+        withTimeout(5000) { session.confirmed.first { it == kid.id } }
+        session.awaitLocalViewer(kid.id)
+
+        session.startGuest()
+        assertEquals(kid.id.value, storedActiveId())
+        assertNull(session.personal.value)
+        assertNull(session.localViewer.value)
+        assertNull(session.confirmed.value)
+        assertTrue(session.settleWake(1) { false })
+
+        val restored = session()
+        assertEquals(kid.id, restored.current())
+        assertTrue(restored.settleWake(2) { false })
+        assertEquals(PinFailures(5, 99), restored.failures(kid.id))
+        assertNull(restored.personal.value)
+        assertNull(restored.localViewer.value)
+        assertNull(restored.confirmed.value)
+
+        restored.setActive(OWNER_PROFILE)
+        restored.awaitActive(OWNER_PROFILE)
+        assertNull(restored.personal.value)
+        restored.pickCompleted()
+        withTimeout(5000) { restored.personal.first { it == OWNER_PROFILE } }
+        restored.awaitLocalViewer(OWNER_PROFILE)
+        assertFalse(restored.settleWake(2) { false })
+    }
+
+    @Test
+    fun guestDoesNotConfirmAnImplicitOwnerAndManagedReturnRestoresAccess() = runBlocking {
+        profiles.value = listOf(OWNER_SEED)
+        val session = session()
+        session.settleWake(1) { false }
+        session.awaitLocalViewer(OWNER_PROFILE)
+        session.startGuest()
+        assertNull(storedActiveId())
+        assertNull(session.localViewer.value)
+        assertTrue(session.settleWake(1) { false })
+        session.acceptSelection(OWNER_PROFILE)
+        withTimeout(5000) { session.personal.first { it == OWNER_PROFILE } }
+        assertFalse(session.settleWake(1) { false })
+    }
+
+    @Test
     fun sessionKeysNotBackedUp() {
-        val session = listOf(SessionKeys.ACTIVE_PROFILE_ID, SessionKeys.SCREEN_OFF_AT, SessionKeys.BOOT_COUNT, SessionKeys.PIN_FAILURES_JSON, SessionKeys.PICKER_OWED)
+        val session = listOf(SessionKeys.ACTIVE_PROFILE_ID, SessionKeys.SCREEN_OFF_AT, SessionKeys.BOOT_COUNT, SessionKeys.PIN_FAILURES_JSON, SessionKeys.PICKER_OWED, SessionKeys.GUEST_RETURN)
             .map { it.name }
         val backedUp = (SettingsKeys.all + SecretKeys.all).map { it.name }
         session.forEach { assertFalse(it, it in backedUp) }

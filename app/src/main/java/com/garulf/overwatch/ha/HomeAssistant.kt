@@ -31,6 +31,8 @@ internal class HaFailure(val reason: String) : Exception(reason)
 
 internal data class HaRoom(val name: String, val entities: List<HaEntity>)
 
+internal data class SceneShortcut(val key: String, val label: String, val available: Boolean)
+
 internal data class HaPanelState(
     val favorites: List<HaEntity> = emptyList(),
     val scenes: List<HaEntity> = emptyList(),
@@ -40,10 +42,8 @@ internal data class HaPanelState(
     val pending: String? = null,
     val message: String? = null,
 ) {
-    val availableScenes: List<HaEntity>
-        get() = scenes.filter { it.available } + rooms.flatMap { room ->
-            room.entities.filter { it.kind == HaKind.SCENE && it.available }
-        }
+    val entities get() = favorites + scenes + rooms.flatMap { it.entities }
+    val availableScenes get() = entities.filter { it.kind == HaKind.SCENE && it.available }
 }
 
 internal fun List<HaEntity>.byRoom(): List<HaRoom> = groupBy { it.room }

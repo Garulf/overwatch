@@ -14,6 +14,13 @@ class PowerControllerTest {
     }
 
     @Test
+    fun deniedAdminCheckNeedsSetup() {
+        val controller = PowerController(isAdminActive = { throw SecurityException() }, lockNow = { locks++ })
+        assertEquals(SleepResult.NeedsSetup, controller.sleep())
+        assertEquals(0, locks)
+    }
+
+    @Test
     fun activeAdminLocks() {
         val controller = PowerController(isAdminActive = { true }, lockNow = { locks++ })
         assertEquals(SleepResult.Locked, controller.sleep())

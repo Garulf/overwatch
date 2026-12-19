@@ -367,10 +367,11 @@ class SettingsStore(
         }
     }
 
-    internal suspend fun applySync(expected: LauncherSettings, updated: LauncherSettings) {
+    internal suspend fun applySync(expected: LauncherSettings, updated: LauncherSettings, beforeWrite: () -> Unit = {}) {
         if (expected == updated) return
         dataStore.edit { prefs ->
             check(readSettings(prefs) == expected)
+            beforeWrite()
             if (updated.location == null) prefs.remove(SettingsKeys.LOCATION_JSON)
             else prefs[SettingsKeys.LOCATION_JSON] = Json.encodeToString(GeoLocation.serializer(), updated.location)
             prefs[SettingsKeys.TEMPERATURE_UNIT] = updated.unit.name

@@ -2,6 +2,7 @@ package com.garulf.overwatch.ha
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import com.garulf.overwatch.settings.SecretKeys
 import com.garulf.overwatch.settings.SettingsKeys
@@ -135,6 +136,88 @@ class HomeAssistantRuntimeTest {
         assertNull(store.data.value[connectionKey])
         assertNotNull(restored.setFavorite(next, scene.id, false).await())
         assertNull(store.data.value[connectionKey])
+    }
+
+    @Test fun existingConnectionGainsStableLocalShortcutsWithoutLosingFavorites() = runTest {
+        store.edit {
+            it[connectionKey] = """{"address":"${api.address}","token":"test-value","pins":["${scene.id}"]}"""
+        }
+        suspend fun restore(): String {
+            val runtime = HomeAssistantRuntime(backgroundScope, store) { _, _ -> api }
+            val session = runtime.session.filterNotNull().first()
+            session.refresh()
+            assertEquals(listOf(scene), session.state.value.scenes)
+            return session.shortcuts(session.state.value).single().key
+        }
+        assertEquals(restore(), restore())
+    }
+
+    @Test fun sceneShortcutsIncludeUnpinnedScenesAndSurviveRestartButNotDisconnect() = runTest {
+        val runtime = HomeAssistantRuntime(backgroundScope, store) { _, _ -> api }
+        assertNull(runtime.connect(api.address, "private-value"))
+        val session = runtime.session.value!!
+        val (shortcut) = session.shortcuts(session.state.value)
+        assertEquals(scene.name, shortcut.label)
+        assertFalse(shortcut.key.contains(scene.id))
+        assertNull(runtime.setFavorite(session, scene.id, true).await())
+        assertEquals(listOf(shortcut), session.shortcuts(session.state.value))
+
+        val restored = HomeAssistantRuntime(backgroundScope, store) { _, _ -> api }
+        val messages = mutableListOf<String>()
+        restored.runScene(shortcut.key, { true }, messages::add)
+        runCurrent()
+        assertEquals(listOf(scene.id to null), api.calls)
+        assertEquals(listOf("Sent Reading"), messages)
+        assertNull(restored.disconnect())
+        assertNull(restored.connect(api.address, "private-value"))
+        restored.runScene(shortcut.key, { true }, messages::add)
+        runCurrent()
+        assertEquals(1, api.calls.size)
+        assertEquals("Scene unavailable on this TV.", messages.last())
+    }
+
+    @Test fun replacingCredentialsAtTheSameAddressInvalidatesSceneShortcuts() = runTest {
+        val runtime = HomeAssistantRuntime(backgroundScope, store) { _, _ -> api }
+        assertNull(runtime.connect(api.address, "first"))
+        val session = runtime.session.value!!
+        val shortcut = session.shortcuts(session.state.value).single()
+        assertNull(runtime.connect(api.address, "first"))
+        val unchanged = runtime.session.value!!
+        assertEquals(shortcut, unchanged.shortcuts(unchanged.state.value).single())
+
+        assertNull(runtime.connect(api.address, "second"))
+        val messages = mutableListOf<String>()
+        runtime.runScene(shortcut.key, { true }, messages::add)
+        runCurrent()
+        assertTrue(api.calls.isEmpty())
+        assertEquals(listOf("Scene unavailable on this TV."), messages)
+    }
+
+    @Test fun shortcutRechecksAvailabilityPermissionAndKindBeforeSendingOnlyOnce() = runTest {
+        val session = HaSession(api, backgroundScope, emptyList(), api.items)
+        val key = session.shortcuts(session.state.value).single().key
+        val messages = mutableListOf<String>()
+        for (items in listOf(emptyList(), listOf(scene.copy(available = false)), listOf(scene.copy(kind = HaKind.LIGHT)))) {
+            api.items = items
+            session.runScene(key, { true }, messages::add)
+            runCurrent()
+            assertEquals("Scene unavailable on this TV.", messages.last())
+        }
+        api.fail = true
+        session.runScene(key, { true }, messages::add)
+        runCurrent()
+        assertEquals("Could not connect", messages.last())
+        api.fail = false
+        api.items = listOf(scene)
+        session.runScene(key, { false }, messages::add)
+        runCurrent()
+        assertTrue(api.calls.isEmpty())
+        session.runScene(key, { true }, messages::add)
+        session.runScene(key, { true }, messages::add)
+        runCurrent()
+        assertEquals(listOf(scene.id to null), api.calls)
+        assertEquals(listOf("Home Assistant is busy.", "Sent Reading"), messages.takeLast(2))
+        assertNull(session.state.value.pending)
     }
 
     @Test fun leavingThePickerDoesNotCancelAnAcceptedChange() = runTest {
