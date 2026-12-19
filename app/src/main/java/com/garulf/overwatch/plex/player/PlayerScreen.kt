@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
@@ -78,7 +79,7 @@ internal fun PlayerScreen(
             error != null -> PlayerError(error, reload, external, exit)
             session == null -> Text("Opening video…", color = Color.White)
             session.failed -> PlayerError("Couldn't play this video.", session::retry, external, exit)
-            session.ended -> session.next?.let { UpNext(it, next, exit) }
+            session.ended -> session.autoNext?.let { UpNext(it, next, exit) }
             else -> key(session) {
                 VideoSurface(session)
                 Controls(session, next, exit)
@@ -210,6 +211,7 @@ private fun Transport(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Column(Modifier.weight(1f)) {
+                BedtimeStatus(session)
                 val quality = if (session.quality == Quality.ORIGINAL) "Direct Play" else session.quality.label
                 val info = if (session.buffering) "Buffering…" else quality
                 Text(info + "   ·   " + session.version.label, color = OverwatchColors.Soft, fontSize = 13.sp, maxLines = 1)
@@ -239,6 +241,18 @@ private fun Transport(
             }
         }
     }
+}
+
+@Composable
+private fun BedtimeStatus(session: PlayerSession) {
+    val countdown by session.sleepTimer.countdown.collectAsStateWithLifecycle()
+    val minutes = countdown?.takeIf { it.profile == session.profile }?.minutesLeft
+    if (minutes == null && !session.stopAfterEpisode) return
+    val status = listOfNotNull(
+        minutes?.let { "Sleep in $it min" },
+        "Stopping after this episode".takeIf { session.stopAfterEpisode },
+    )
+    Text(status.joinToString("   ·   "), color = LocalAccent.current, fontSize = 13.sp, fontWeight = FontWeight.Medium)
 }
 
 @Composable
