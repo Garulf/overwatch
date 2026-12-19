@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.29.0](https://github.com/Garulf/overwatch/compare/v0.28.0...v0.29.0) (2026-12-19)
+
+
+### Features
+
+* control Home Assistant devices and scenes from Quick Access ([#47](https://github.com/Garulf/overwatch/issues/47)) ([408629a](https://github.com/Garulf/overwatch/commit/408629a11bf688ed6ed3947980b96d3b15f45a91))
+* **home:** remove the Household row from Home ([#55](https://github.com/Garulf/overwatch/issues/55)) ([3c12a56](https://github.com/Garulf/overwatch/commit/3c12a56a177c5f03c5351053a1b5d3954c2e9890))
+* **home:** wide Recent shelf and a row for each band section ([#52](https://github.com/Garulf/overwatch/issues/52)) ([d95aa8b](https://github.com/Garulf/overwatch/commit/d95aa8b739441ae21346457d996b4f08ca680f94))
+* **plex:** browse and watch movies and TV in Overwatch ([#45](https://github.com/Garulf/overwatch/issues/45)) ([8405967](https://github.com/Garulf/overwatch/commit/8405967b8c434d6cc35d42bdceeeda8052341431))
+* **plex:** use icon buttons in the built-in player ([#51](https://github.com/Garulf/overwatch/issues/51)) ([38fb184](https://github.com/Garulf/overwatch/commit/38fb18459fa09900c33ead1979d632d7beaf9c5f))
+* **remote:** sync owner bindings and opt-in profile overrides across TVs ([#50](https://github.com/Garulf/overwatch/issues/50)) ([9f051a8](https://github.com/Garulf/overwatch/commit/9f051a8a753e67c1e57bc4760640293c80b60418))
+* **settings:** let the owner choose locked settings and who can change them ([#54](https://github.com/Garulf/overwatch/issues/54)) ([49698ac](https://github.com/Garulf/overwatch/commit/49698acca0ef95c7d37a103f99f5bdc3190f87b2))
+* **stream:** add Moonlight's video, audio and input bindings ([a2dbf35](https://github.com/Garulf/overwatch/commit/a2dbf356c6640af6df937e6646bb7f010dd18b2b))
+* **stream:** stream games inside Overwatch with a choice of client ([16e4212](https://github.com/Garulf/overwatch/commit/16e4212e44070e94867b81e54ad530fc2df53333))
+* **stream:** stream PC games inside Overwatch ([24822e3](https://github.com/Garulf/overwatch/commit/24822e316df2f2304efdd6af485be5db9daf0044))
+
+
+### Bug Fixes
+
+* **games:** keep clock as the launcher's last parameter ([404a420](https://github.com/Garulf/overwatch/commit/404a420a7b51f5c4d3a172a20742b5cbd92f1425))
+* **home:** keep the Recommended row at full height ([f9f7790](https://github.com/Garulf/overwatch/commit/f9f77902144804409b655e4057b6b0003fea66c2))
+* **home:** stop the last band row squeezing into what is left of the screen ([246401d](https://github.com/Garulf/overwatch/commit/246401d56ca7e1830a6e80f641447f814eca3e07))
+* keep TV controls visible and D-pad focus on usable actions ([#49](https://github.com/Garulf/overwatch/issues/49)) ([1ccaa6a](https://github.com/Garulf/overwatch/commit/1ccaa6a57d20f123dfd7d488568d90630fe5ee7b))
+* **plex:** stop the built-in player crashing on launch ([#48](https://github.com/Garulf/overwatch/issues/48)) ([00a5fbd](https://github.com/Garulf/overwatch/commit/00a5fbde529c3b84cf431c03d238e81d12b380d2))
+* **settings:** give game streaming its own entry under Moonlight ([13829df](https://github.com/Garulf/overwatch/commit/13829df5a6fd5053e2e1ce58dabfb8f3b3b064f4))
+* **settings:** restore the streaming settings import ([47f244c](https://github.com/Garulf/overwatch/commit/47f244ceef257ccff556231701fe88f7fbe25089))
+* **stream:** count attached controllers without an ambiguous method reference ([e7e3b0a](https://github.com/Garulf/overwatch/commit/e7e3b0acf0e8d7fd8588b26d53a81177f897eb4c))
+* **stream:** map controller ids through a list ([114de64](https://github.com/Garulf/overwatch/commit/114de6439dd53d0810e1b74c32f5f6b224da07e0))
+* **stream:** size the decoder before creating it and ignore the Back release that opens the menu ([d4bde67](https://github.com/Garulf/overwatch/commit/d4bde6762c813d6b84e7593a78defa464be9b15e))
+* **sync:** make TV sync one owner switch that covers everyone ([#57](https://github.com/Garulf/overwatch/issues/57)) ([0d5f073](https://github.com/Garulf/overwatch/commit/0d5f0731bf4b83baf60699625866dfeb1640bc1e))
+
 ## [0.28.0](https://github.com/Garulf/overwatch/compare/v0.27.0...v0.28.0) (2026-12-16)
 
 
