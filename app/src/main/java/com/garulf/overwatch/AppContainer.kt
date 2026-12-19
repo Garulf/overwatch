@@ -32,6 +32,8 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.garulf.overwatch.web.PhoneAccess
 import com.garulf.overwatch.web.pairing.PhonePairings
+import com.garulf.overwatch.activity.ActivityStore
+import com.garulf.overwatch.activity.WatchTimer
 import com.garulf.overwatch.apps.AppArtFetcher
 import com.garulf.overwatch.apps.AppArtKeyer
 import com.garulf.overwatch.apps.AppRepository
@@ -74,7 +76,6 @@ import com.garulf.overwatch.games.play.GameDefaultStore
 import com.garulf.overwatch.games.play.GameLauncher
 import com.garulf.overwatch.games.play.PackageCheck
 import com.garulf.overwatch.games.play.RoomGameDefaultStore
-import com.garulf.overwatch.gamestream.GameHost
 import com.garulf.overwatch.gamestream.HostAppArtFetcher
 import com.garulf.overwatch.gamestream.HostAppArtKeyer
 import com.garulf.overwatch.gamestream.GameHostRepository
@@ -96,6 +97,7 @@ import com.garulf.overwatch.youtube.YouTubeThumbFetcher
 import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.RecentStore
+import com.garulf.overwatch.home.band.HomeRowsStore
 import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.notify.NotificationAccess
 import com.garulf.overwatch.notify.hostNoticeId
@@ -233,6 +235,7 @@ import com.garulf.overwatch.weather.WeatherRepository
 import android.os.Build
 import android.provider.Settings
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import java.time.ZoneId
@@ -268,6 +271,7 @@ private val Context.profileSessionDataStore by preferencesDataStore(name = "prof
 private val Context.weatherCacheDataStore by preferencesDataStore(name = "weather_cache", corruptionHandler = resetOnCorruption())
 private val Context.phoneAccessDataStore by preferencesDataStore(name = "phone_access", corruptionHandler = resetOnCorruption())
 private val Context.updatesDataStore by preferencesDataStore(name = "updates", corruptionHandler = resetOnCorruption())
+private val Context.activityDataStore by preferencesDataStore(name = "activity", corruptionHandler = resetOnCorruption())
 private val Context.libraryPreferences by preferencesDataStore(name = "library_preferences", corruptionHandler = resetOnCorruption())
 
 private val PLEX_MACHINE_ID = stringPreferencesKey("plex_machine_id")
@@ -334,7 +338,10 @@ class AppContainer(val context: Context) {
 
     val appLauncher = AppLauncher(
         starter = launchSounds.wrap(PackageManagerIntentStarter(context)),
-        recorder = database.launchDao()::recordLaunch,
+        recorder = { profile, key, at ->
+            saveActivity { recordLaunch(ProfileId(profile), key.removePrefix("app:"), at) }
+            database.launchDao().recordLaunch(profile, key, at)
+        },
         clock = Instant::now,
     )
 
@@ -395,7 +402,7 @@ class AppContainer(val context: Context) {
 
     internal val syncData: SyncData by lazy {
         SyncData(
-            settingsStore, secretStore, database.appPrefDao(), playDefaults,
+            settingsStore, secretStore, database.appPrefDao(), playDefaults, artworkStore,
             ProtectedFile(context, "sync-revisions"), plexTv, googleAuth, youtubeData, remoteControls,
             updates = updateStore, held = HeldPeople(ProtectedFile(context, "held")),
         )
@@ -729,6 +736,25 @@ class AppContainer(val context: Context) {
         return mediaViewer.value?.takeIf { users.isUserForeground && users.isUserUnlocked && power.isInteractive }
     }
 
+    internal val activityStore by lazy { ActivityStore(context.activityDataStore, ::activeMediaProfile) }
+
+    internal val watchTimer by lazy {
+        WatchTimer(SystemClock::uptimeMillis, { mediaViewer.value }) { profile, elapsed ->
+            val end = System.currentTimeMillis()
+            saveActivity { recordPlayback(profile, end, elapsed) }
+        }
+    }
+
+    private fun saveActivity(write: suspend ActivityStore.() -> Unit) {
+        applicationScope.launch(Dispatchers.IO) {
+            try {
+                activityStore.write()
+            } catch (_: IOException) {
+                Log.w("AppContainer", "Could not save local activity")
+            }
+        }
+    }
+
     internal val sleepTimer by lazy {
         SleepTimer(applicationScope, mediaViewer, context.powerController(), ::activeMediaProfile) { profile ->
             if (builtInPlayer.current.value?.profile == profile) builtInPlayer.controls?.stop()
@@ -850,11 +876,13 @@ class AppContainer(val context: Context) {
             settings = settingsStore,
             secrets = secretStore,
             session = profileSession,
-            forgetArtwork = artworkStore::forget,
-            forgetGameLists = {
-                gameLists.forget(it)
-                recentStore.forget(it)
+            forgetActivity = activityStore::forget,
+            forgetArtwork = { id ->
+                if (hasUsedPeerSync()) syncData.forgetArtwork(id) else artworkStore.forget(id)
             },
+            forgetGameLists = gameLists::forget,
+            forgetHomeRows = homeRows::forget,
+            forgetRecent = recentStore::forget,
             forgetRemoteButtons = remoteControls::forget,
             forgetYouTubeActivity = { profile ->
                 youtubeHistory.remove(profile)
@@ -885,7 +913,7 @@ class AppContainer(val context: Context) {
 
     val gameStreamApi: GameStreamApi by lazy { GameStreamClient(httpClient = { gameStreamHttp }, store = pairingStore) }
 
-    val gameHost: GameHost by lazy {
+    val gameHost: GameHostRepository by lazy {
         GameHostRepository(
             config = settingsStore.settings.map { it.gameHost }.distinctUntilChanged(),
             pairing = pairingStore.pairing,
@@ -933,6 +961,7 @@ class AppContainer(val context: Context) {
     internal val artworkStore by lazy { ArtworkStore(context.libraryPreferences) }
     internal val recentStore by lazy { RecentStore(context.libraryPreferences) }
     internal val gameLists by lazy { GameListsStore(context.libraryPreferences) }
+    internal val homeRows by lazy { HomeRowsStore(context.libraryPreferences) }
     internal val steamGridDb by lazy {
         SteamGridDb(secretStore.gridApiKey, File(context.cacheDir, "steamgriddb"), httpClient)
     }
@@ -1290,6 +1319,7 @@ class AppContainer(val context: Context) {
             weather = weatherRepository.state,
             lowEffects = settingsStore.settings.map { it.lowEffects },
             recentPortraits = settingsStore.settings.map { it.recentPortraits },
+            homeRows = homeRows.observe(profile),
             preferences = recentStore.observe(profile),
             removeRecent = { recentStore.dismiss(profile, it) },
             resumePlex = { item ->

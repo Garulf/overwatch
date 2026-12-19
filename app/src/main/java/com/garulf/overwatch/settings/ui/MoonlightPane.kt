@@ -109,7 +109,8 @@ internal fun MoonlightIntegration(actions: MoonlightActions) {
     val config by actions.config.collectAsState()
     val paired by actions.paired.collectAsState(false)
     val pairing by actions.pairing.collectAsState()
-    var expanded by remember { mutableStateOf(false) }
+    val initiallyExpanded = expandSetting("Moonlight")
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
     var editingAddress by remember { mutableStateOf(false) }
     var addressError by remember { mutableStateOf<String?>(null) }
     var confirmingForget by remember { mutableStateOf(false) }

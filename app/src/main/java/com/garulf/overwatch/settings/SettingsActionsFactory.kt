@@ -2,6 +2,7 @@ package com.garulf.overwatch.settings
 
 import android.content.Intent
 import com.garulf.overwatch.AppContainer
+import com.garulf.overwatch.activity.activityActions
 import com.garulf.overwatch.apps.setHidden
 import com.garulf.overwatch.backup.BackupManager
 import com.garulf.overwatch.backup.share.shareServiceName
@@ -14,6 +15,7 @@ import com.garulf.overwatch.settings.ui.CopyFromTvActions
 import com.garulf.overwatch.settings.ui.GridActions
 import com.garulf.overwatch.settings.ui.HiddenApp
 import com.garulf.overwatch.settings.ui.HomeAssistantActions
+import com.garulf.overwatch.settings.ui.HomeRowsActions
 import com.garulf.overwatch.settings.ui.MoonlightActions
 import com.garulf.overwatch.settings.ui.NotificationActions
 import com.garulf.overwatch.settings.ui.PeerSignOut
@@ -61,7 +63,7 @@ internal fun AppContainer.settingsActions(
     scope: CoroutineScope = appScope,
 ): SettingsActions {
     val container = this
-    fun saveIntegrationPreference(service: String, change: suspend () -> Unit) {
+    fun savePreference(service: String, change: suspend () -> Unit) {
         scope.launch {
             try {
                 change()
@@ -70,7 +72,7 @@ internal fun AppContainer.settingsActions(
             }
         }
     }
-    fun saveYouTubePreference(change: suspend () -> Unit) = saveIntegrationPreference("YouTube", change)
+    fun saveYouTubePreference(change: suspend () -> Unit) = savePreference("YouTube", change)
     val share = ShareActions(
         lanIp = { hooks.lanIp() },
         exportText = container.backupManager::exportText,
@@ -97,6 +99,7 @@ internal fun AppContainer.settingsActions(
         setRecentPortraits = { on -> scope.launch { container.settingsStore.setRecentPortraits(on) } },
         setNavigationSounds = { on -> scope.launch { container.settingsStore.setNavigationSounds(on) } },
         setAppsOrder = { order -> scope.launch { container.settingsStore.setAppsOrder(order) } },
+        health = container.healthActions(profile),
         homeAssistant = HomeAssistantActions(
             address = container.homeAssistant.address,
             connect = container.homeAssistant::connect,
@@ -110,6 +113,10 @@ internal fun AppContainer.settingsActions(
         ),
         searchPlaces = container.weatherClient::searchPlaces,
         unhide = { entry -> scope.launch { container.unhide(profile, entry.packageName) } },
+        homeRows = HomeRowsActions(
+            rows = container.homeRows.observe(profile),
+            update = { change -> savePreference("Home rows") { container.homeRows.update(profile, change) } },
+        ),
         launchSettings = hooks.openSettings,
         homeKeyConnected = container.homeKeyConnected,
         openMenu = hooks.openMenu,
@@ -121,7 +128,7 @@ internal fun AppContainer.settingsActions(
             cancel = container.plexSignIn::cancel,
             choose = container.plexSignIn::choose,
             signOut = container::signOutOfPlex,
-            setBuiltInPlayer = { on -> saveIntegrationPreference("Plex") { container.settingsStore.setBuiltInPlexPlayer(on) } },
+            setBuiltInPlayer = { on -> savePreference("Plex") { container.settingsStore.setBuiltInPlexPlayer(on) } },
         ),
         steam = SteamActions(
             status = container.steamRepository.status(profile),
@@ -245,6 +252,7 @@ internal fun AppContainer.profilesActions(profile: ProfileId, hooks: SettingsHoo
     val linker = plexHomeLinker
     val users = managedUsers
     return ProfilesActions(
+        activity = activityActions(profile, scope, hooks.showMessage),
         androidUsers = if (hooks.restartUi != null && (users.primary || users.linked.value.isNotEmpty())) AndroidProfileActions(
             linked = users.linked,
             create = { person ->

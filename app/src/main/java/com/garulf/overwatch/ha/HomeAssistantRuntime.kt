@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -154,6 +155,8 @@ internal class HaSession(
         initial?.let { homePanel(it, pins) } ?: HaPanelState(loading = true),
     )
     val state = panel.asStateFlow()
+    private val refreshed = MutableStateFlow(initial?.let { System.currentTimeMillis() })
+    val lastRefresh = refreshed.asStateFlow()
 
     fun close() = scope.cancel()
 
@@ -172,6 +175,23 @@ internal class HaSession(
 
     fun retry() {
         scope.launch { refresh() }
+    }
+
+    suspend fun activateScene(id: String) = requests.withLock {
+        checkConnected()
+        reload()
+        checkConnected()
+        val latest = panel.value
+        latest.error?.let { throw HaFailure(it) }
+        val scene = latest.availableScenes.firstOrNull { it.id == id }
+            ?: throw HaFailure("This scene is no longer available.")
+        client.execute(scene)
+        checkConnected()
+    }
+
+    private suspend fun checkConnected() {
+        currentCoroutineContext().ensureActive()
+        if (!scope.isActive) throw HaFailure("Home Assistant connection changed.")
     }
 
     fun command(entity: HaEntity, level: Int?) {
@@ -239,6 +259,7 @@ internal class HaSession(
         try {
             val entities = client.load()
             currentCoroutineContext().ensureActive()
+            refreshed.value = System.currentTimeMillis()
             panel.update { homePanel(entities, pins).copy(message = it.message, pending = it.pending) }
         } catch (cancelled: CancellationException) {
             throw cancelled

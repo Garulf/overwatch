@@ -32,7 +32,7 @@ internal fun OwnerGatePane(ownerName: String, check: suspend (String) -> PinChec
         refocusRow = false
     }
     SettingRow(
-        title = "Ask the owner to unlock",
+        title = UNLOCK_ROW,
         subtitle = "$ownerName's PIN unlocks these settings until you leave Settings.",
         onClick = { entering = true },
         modifier = Modifier.focusRequester(row),

@@ -11,9 +11,11 @@ fun homeAppsRow(
     stats: List<LaunchStat>,
     prefs: List<AppPref>,
     limit: Int = HOME_APPS_ROW_LIMIT,
+    includeUnpinned: Boolean = true,
 ): List<LaunchableApp> {
     val visible = sortApps(apps, stats, prefs, AppOrder.MOST_USED)
     val pinOrder = prefs.filter { it.pinned }.associate { it.packageName to it.pinOrder }
     val (pinned, rest) = visible.partition { it.packageName in pinOrder }
-    return (pinned.sortedBy { pinOrder.getValue(it.packageName) } + rest).take(limit)
+    val ordered = pinned.sortedBy { pinOrder.getValue(it.packageName) }
+    return (if (includeUnpinned) ordered + rest else ordered).take(limit)
 }

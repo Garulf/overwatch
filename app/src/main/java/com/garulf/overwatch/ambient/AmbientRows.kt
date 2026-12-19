@@ -37,15 +37,44 @@ import com.garulf.overwatch.ui.requestFocusIfAttached
 import java.io.IOException
 import kotlinx.coroutines.launch
 
+internal const val AMBIENT_PREVIEW_TITLE = "Preview Overwatch Ambient"
+internal const val ANDROID_SCREENSAVER_TITLE = "Android screensaver settings"
+
 @Composable
 internal fun AmbientRows(actions: SettingsActions, lowEffects: Boolean, deviceUnlocked: Boolean) {
-    val app = LocalContext.current.applicationContext as? OverwatchApp ?: return
     val profile = actions.profiles.active
+    var preview by remember(profile) { mutableStateOf(false) }
+    var message by remember(profile) { mutableStateOf<String?>(null) }
+
+    SectionHeader("Screensaver")
+    SettingRow(AMBIENT_PREVIEW_TITLE, "Press any direction or Back to return. Locked profiles show only the clock.") {
+        message = null
+        preview = true
+    }
+    message?.let { InfoRow(it) }
+    if (deviceUnlocked) {
+        SettingRow(ANDROID_SCREENSAVER_TITLE, "Select Overwatch Ambient and set the idle time on supported TVs.") {
+            actions.launchSettings(SettingsIntents.screensaver())
+        }
+    }
+
+    val app = LocalContext.current.applicationContext as? OverwatchApp ?: return
+    if (preview) {
+        if (LocalProfilePickerOpen.current) {
+            LaunchedEffect(Unit) { preview = false }
+        } else {
+            AmbientPreview(onDismiss = { preview = false }) {
+                AmbientHost(app.container) {
+                    preview = false
+                    message = "Stop playback to preview the screensaver."
+                }
+            }
+        }
+    }
+
     val preferences = remember(profile) { AmbientPreferences(profile) }
     val options by remember(preferences) { preferences.observe(app) }.collectAsStateWithLifecycle(null)
     val current = options ?: return
-    var preview by remember(profile) { mutableStateOf(false) }
-    var message by remember(profile) { mutableStateOf<String?>(null) }
 
     fun update(change: (AmbientOptions) -> AmbientOptions) {
         app.container.appScope.launch {
@@ -58,17 +87,6 @@ internal fun AmbientRows(actions: SettingsActions, lowEffects: Boolean, deviceUn
         }
     }
 
-    SectionHeader("Screensaver")
-    SettingRow("Preview Overwatch Ambient", "Press any direction or Back to return. Locked profiles show only the clock.") {
-        message = null
-        preview = true
-    }
-    message?.let { InfoRow(it) }
-    if (deviceUnlocked) {
-        SettingRow("Android screensaver settings", "Select Overwatch Ambient and set the idle time on supported TVs.") {
-            actions.launchSettings(SettingsIntents.screensaver())
-        }
-    }
     ToggleRow("Plex artwork", "Movies and shows recently added to this profile’s library.", current.plex) { on ->
         update { it.copy(plex = on) }
     }
@@ -85,19 +103,6 @@ internal fun AmbientRows(actions: SettingsActions, lowEffects: Boolean, deviceUn
         "Gentle motion", if (lowEffects) "Disabled by Low effects." else "Slow zoom and crossfade between pictures.",
         current.animate(lowEffects), enabled = !lowEffects,
     ) { on -> update { it.copy(motion = on) } }
-
-    if (preview) {
-        if (LocalProfilePickerOpen.current) {
-            LaunchedEffect(Unit) { preview = false }
-        } else {
-            AmbientPreview(onDismiss = { preview = false }) {
-                AmbientHost(app.container) {
-                    preview = false
-                    message = "Stop playback to preview the screensaver."
-                }
-            }
-        }
-    }
 }
 
 @Composable

@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
+import com.garulf.overwatch.activity.ActivityDashboard
 import com.garulf.overwatch.plex.HomeUsersResult
 import com.garulf.overwatch.plex.LinkResult
 import com.garulf.overwatch.plex.PlexHomeUser
@@ -87,10 +88,11 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
             subtitle = "Choose a profile. Your apps will stay signed in.",
             onClick = returnToPicker,
         )
-        if (unlocked) {
-            val profiles by actions.profiles.collectAsState(emptyList())
-            profiles.firstOrNull { it.id == actions.active }?.let { profile ->
-                key(profile.id) { PlexUserRow(profile, actions) }
+        val profiles by actions.profiles.collectAsState(emptyList())
+        profiles.firstOrNull { it.id == actions.active }?.let { profile ->
+            key(profile.id) {
+                ActivityRow(profile, actions)
+                if (unlocked) PlexUserRow(profile, actions)
             }
         }
         return
@@ -98,7 +100,8 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
     val profiles by actions.profiles.collectAsState(listOf(OWNER_SEED))
     val rule by actions.pickerRule.collectAsState(PickerRule.AFTER_30_MIN)
     val scope = rememberCoroutineScope()
-    var editing by remember { mutableStateOf<String?>(null) }
+    val openActive = expandSetting(Setting.ME.title)
+    var editing by remember(openActive) { mutableStateOf(if (openActive) actions.active.value else null) }
     var adding by remember { mutableStateOf(actions.openAddOnStart) }
     var addError by remember { mutableStateOf<String?>(null) }
     val addRefocus = rememberRefocus()
@@ -114,10 +117,12 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
         key(profile.id.value) {
             SettingRow(
                 title = profile.name,
+                modifier = if (profile.id == actions.active) Modifier.settingAnchor(Setting.ME.title) else Modifier,
                 subtitle = profileRowSubtitle(profile),
                 leading = { AvatarTile(profile, 18.dp) },
                 onClick = { editing = if (editing == profile.id.value) null else profile.id.value },
             )
+            if (profile.id == actions.active) ActivityRow(profile, actions)
             if (editing == profile.id.value) {
                 ProfileEditor(profile, unlocked, actions, onRemoved = {
                     editing = null
@@ -184,6 +189,27 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
                 confirm = "Stop managing",
                 action = androidUsers.release,
             )
+        }
+    }
+}
+
+@Composable
+private fun ActivityRow(profile: Profile, actions: ProfilesActions) {
+    val activity = actions.activity ?: return
+    val viewer by activity.viewer.collectAsState()
+    if (profile.id != activity.profile || viewer != profile.id) return
+    var open by remember { mutableStateOf(false) }
+    val refocus = rememberRefocus()
+    SettingRow(
+        title = Setting.ACTIVITY.title,
+        subtitle = "Watch time, games played and most-used apps for ${profile.name}",
+        modifier = Modifier.focusRequester(refocus.requester),
+        onClick = { open = true },
+    )
+    if (open) {
+        ActivityDashboard(profile, activity) {
+            open = false
+            refocus.pending = true
         }
     }
 }
@@ -320,7 +346,7 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
     AccentRow(profile.accent) { actions.setAccent(profile.id, it) }
     SettingRow(
         title = if (profile.hasPin) "Change PIN" else "Set PIN",
-        modifier = Modifier.focusRequester(pinRefocus.requester),
+        modifier = Modifier.settingAnchor(Setting.PIN.title).focusRequester(pinRefocus.requester),
         onClick = {
             notice = null
             pinMessage = null

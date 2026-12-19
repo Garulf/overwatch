@@ -19,6 +19,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
+import com.garulf.overwatch.activity.WatchTimer
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexPlayback
@@ -45,6 +46,7 @@ internal class PlayerSession(
     private val builtIn: BuiltInPlayer,
     val profile: ProfileId,
     val sleepTimer: SleepTimer,
+    private val watchTimer: WatchTimer? = null,
     private val exit: () -> Unit,
 ) : Player.Listener {
     val player = ExoPlayer.Builder(context)
@@ -110,6 +112,7 @@ internal class PlayerSession(
                 if (ready) {
                     readPosition()
                     if (++ticks % 20 == 0) report(force = true)
+                    if (ticks % 120 == 0) watchTimer?.sample(profile, sessionId, player.isPlaying)
                 }
             }
         }
@@ -174,6 +177,10 @@ internal class PlayerSession(
         quality = Quality.FULL_HD
         message = "Converting on your Plex server"
         startPart(partStart, (position - partStart).coerceAtLeast(0), resume)
+    }
+
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+        if (!closed) watchTimer?.sample(profile, sessionId, isPlaying)
     }
 
     override fun onPlayerError(error: PlaybackException) {
@@ -314,6 +321,7 @@ internal class PlayerSession(
     fun close() {
         if (closed) return
         closed = true
+        watchTimer?.sample(profile, sessionId, false)
         if (builtIn.current.value?.token == sessionId) builtIn.publish(null, null)
         selecting?.cancel()
         ticking?.cancel()
