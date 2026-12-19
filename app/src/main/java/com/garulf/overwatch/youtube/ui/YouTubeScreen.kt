@@ -1,7 +1,5 @@
 package com.garulf.overwatch.youtube.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,7 +13,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -37,7 +33,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,6 +45,8 @@ import com.garulf.overwatch.ui.consumeLeft
 import com.garulf.overwatch.ui.LIBRARY_EDGE
 import com.garulf.overwatch.ui.LIBRARY_GRID_BOTTOM
 import com.garulf.overwatch.ui.LIBRARY_GRID_TOP
+import com.garulf.overwatch.shell.MenuItem
+import com.garulf.overwatch.ui.LibrarySetup
 import com.garulf.overwatch.ui.LibraryNote
 import com.garulf.overwatch.ui.LibraryTabs
 import com.garulf.overwatch.ui.TabContent
@@ -281,27 +278,12 @@ private fun SetupPrompt(
     onSettings: () -> Unit,
     onOpenMenu: () -> Unit,
 ) {
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = LIBRARY_EDGE),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-    ) {
-        Text(text = text, color = OverwatchColors.Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
-        var focused by remember { mutableStateOf(false) }
-        Text(
-            text = if (subscriptions) ADD_CHANNELS_LABEL else "YouTube settings",
-            color = if (focused) OverwatchColors.Background else OverwatchColors.Text,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .testTag(if (subscriptions) ADD_CHANNELS_TAG else YOUTUBE_SETTINGS_TAG)
-                .focusRequester(focus)
-                .focusProperties { up = topFocus }
-                .onFocusChanged { focused = it.isFocused }
-                .onPreviewKeyEvent { consumeLeft(it, onOpenMenu) }
-                .background(if (focused) OverwatchColors.Text else OverwatchColors.Accent, RoundedCornerShape(50))
-                .clickable(interactionSource = null, indication = null, onClick = onSettings)
-                .padding(horizontal = 16.dp, vertical = 7.dp),
-        )
-    }
+    LibrarySetup(
+        MenuItem.YOUTUBE, text,
+        if (subscriptions) ADD_CHANNELS_LABEL else "YouTube settings",
+        if (subscriptions) ADD_CHANNELS_TAG else YOUTUBE_SETTINGS_TAG,
+        onSettings, onOpenMenu,
+        actionModifier = Modifier.focusProperties { up = topFocus },
+        actionFocus = focus,
+    )
 }

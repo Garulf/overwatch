@@ -51,6 +51,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -81,6 +82,7 @@ import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.icon
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
+import com.garulf.overwatch.ui.LibraryPrompt
 import com.garulf.overwatch.ui.LibraryTabs
 import com.garulf.overwatch.ui.SearchTile
 import com.garulf.overwatch.ui.TabContent
@@ -107,16 +109,15 @@ private const val PLACEHOLDER = "Search apps, Plex, games and videos"
 private const val SEARCH_COLUMNS = 6
 private const val HEADER_ASPECT = 460f / 215f
 private val SEARCH_EDGE = 27.dp
-private val FIELD_HEIGHT = 30.dp
+private val FIELD_HEIGHT = 38.dp
 private val FIELD_ICON = 13.5.dp
-private val FIELD_ICON_INSET = 7.5.dp
+private val FIELD_ICON_INSET = 10.dp
 private val GRID_GAP = 9.dp
 private val TILE_HEIGHT = 96.dp
 private val TILE_ART_MARGIN = 4.5.dp
 private val TYPE_ROW_HEIGHT = 16.5.dp
 private val TYPE_ICON = 12.dp
-private val TYPE_ICON_GAP = 7.2.dp
-private val NO_RESULTS_TOP = 121.5.dp
+private val TYPE_ICON_GAP = 5.dp
 private val TILE_ART_STYLE = BannerArtStyle(iconSize = 28.dp, labelSize = 10.sp, padding = 8.dp, gap = 6.dp)
 
 private data class SearchPage(val tab: SearchTab, val results: List<SearchResult>)
@@ -164,7 +165,14 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                     },
                 )
             }
-            if (query.isNotBlank() && results.isEmpty()) NoResults()
+            if (results.isEmpty()) {
+                if (query.isBlank()) {
+                    LibraryPrompt(searchIcon, "Search your library", "Press OK to enter a title or part of a name.")
+                } else {
+                    LibraryPrompt(searchIcon, NO_RESULTS, "Check the spelling or try a shorter search.")
+                }
+                return@Column
+            }
             TabContent(
                 state = SearchPage(tab, resultsIn(tab, results)),
                 key = { it.tab },
@@ -205,17 +213,13 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
     }
 }
 
-@Composable
-private fun NoResults() {
-    Text(
-        text = NO_RESULTS,
-        color = Color.White,
-        fontSize = 12.sp,
-        lineHeight = 15.sp,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = NO_RESULTS_TOP),
-    )
-}
+private val SearchResult.title: String
+    get() = when (this) {
+        is SearchResult.App -> app.label
+        is SearchResult.Game -> entry.title
+        is SearchResult.Media -> item.title
+        is SearchResult.Video -> video.title
+    }
 
 @Composable
 private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageLoader, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -227,7 +231,7 @@ private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageL
         is SearchResult.Video -> Modifier.footerHints(FooterHint.ok("Play")).tileClick(null, onClick)
     }
     val focus = rememberCapsuleFocus(focused, SearchTile)
-    val typeColor = if (focused) Color.White else OverwatchColors.MenuIcon
+    val typeColor = if (focused) OverwatchColors.AccentLight else OverwatchColors.MenuIdle
     Column(
         modifier
             .testTag(searchResultTag(result))
@@ -240,6 +244,7 @@ private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageL
                 .padding(vertical = TILE_ART_MARGIN)
                 .fillMaxWidth()
                 .aspectRatio(HEADER_ASPECT)
+                .clearAndSetSemantics {}
                 .capsuleScale(focus)
                 .capsuleDecor(focus, focused)
                 .clip(RectangleShape)
@@ -247,6 +252,16 @@ private fun ResultTile(result: SearchResult, hostId: String, imageLoader: ImageL
         ) {
             ResultArt(result, hostId, imageLoader)
         }
+        Text(
+            text = result.title,
+            color = if (focused) Color.White else OverwatchColors.Soft,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 3.dp),
+        )
         Row(Modifier.height(TYPE_ROW_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
             Image(
                 imageVector = result.typeIcon,
@@ -349,6 +364,7 @@ private fun SearchField(
         modifier = modifier
             .fillMaxWidth()
             .height(FIELD_HEIGHT)
+            .footerHints(FooterHint.ok("Keyboard"))
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { event ->
                 val isKeyDown = event.type == KeyEventType.KeyDown
@@ -361,7 +377,7 @@ private fun SearchField(
             .background(fill),
         decorationBox = { inner ->
             Row(
-                Modifier.fillMaxSize().padding(start = FIELD_ICON_INSET, end = SEARCH_EDGE),
+                Modifier.fillMaxSize().padding(horizontal = SEARCH_EDGE),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Image(
@@ -371,7 +387,7 @@ private fun SearchField(
                     modifier = Modifier.size(FIELD_ICON),
                 )
                 Box(Modifier.padding(start = FIELD_ICON_INSET).weight(1f)) {
-                    if (query.isEmpty()) Text(PLACEHOLDER, color = OverwatchColors.MenuIcon, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
+                    if (query.isEmpty()) Text(PLACEHOLDER, color = if (focused) OverwatchColors.Pill else OverwatchColors.MenuIdle, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
                     inner()
                 }
             }
