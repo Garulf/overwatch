@@ -564,11 +564,11 @@ internal class PairedTvs(private val app: AppContainer) {
         val link = state.value.links[peer]?.takeIf { it.plan.id == linkId } ?: return
         val plan = link.plan
         val local = directory()
-        val payload = data.export(peer, plan.links.keys, plan.settings, local.managed)
-        val hash = payload.encodeUtf8().sha256().hex()
-        if (memory.isSent(peer, hash)) return
-        if (send(peer, Packet(Kind.DATA, linkId, payload = payload))) {
-            val changed = memory.markSent(peer, hash)
+        val page = data.exportPage(peer, plan.links.keys, plan.settings, local.managed)
+        val hash = page.payload.encodeUtf8().sha256().hex()
+        if (memory.isSent(peer, hash, page.offset)) return
+        if (send(peer, Packet(Kind.DATA, linkId, payload = page.payload))) {
+            val changed = memory.markSent(peer, hash, page.offset)
             if (changed && link.conflicts.isNotEmpty()) {
                 memory.reread(peer)
                 send(peer, Packet(Kind.RETRY, linkId))

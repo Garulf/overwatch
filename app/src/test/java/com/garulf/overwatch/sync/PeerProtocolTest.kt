@@ -202,6 +202,28 @@ class PeerProtocolTest {
         assertEquals(MediaRoute.PARK, mediaRoute("here", "here", foreground = false, separate = false))
     }
 
+    @Test fun unchangedPagesStayQuietUntilThePeerRequestsARetry() {
+        val memory = SyncMemory()
+        memory.markSent("tv", "first", 0)
+        memory.markSent("tv", "second", 100)
+        memory.markSent("other", "first", 0)
+        assertTrue(memory.isSent("tv", "first", 0))
+        assertTrue(memory.isSent("tv", "second", 100))
+        assertFalse(memory.isSent("tv", "changed", 100))
+        memory.resend("tv")
+        assertTrue(memory.isSent("other", "first", 0))
+        assertFalse(memory.isSent("tv", "first", 0))
+        assertFalse(memory.isSent("tv", "second", 100))
+        assertFalse(memory.markSent("tv", "first", 0))
+        assertTrue(memory.isSent("tv", "first", 0))
+        assertFalse(memory.isSent("tv", "second", 100))
+        assertFalse(memory.markSent("tv", "second", 100))
+        assertTrue(memory.isSent("tv", "second", 100))
+        memory.resend("tv")
+        assertTrue(memory.markSent("tv", "changed", 100))
+        assertFalse(memory.isSent("tv", "first", 0))
+    }
+
     @Test fun turningSyncBackOnForgetsWhatWasSentWhileItWasOff() {
         val memory = SyncMemory()
         assertTrue(memory.switch(true))

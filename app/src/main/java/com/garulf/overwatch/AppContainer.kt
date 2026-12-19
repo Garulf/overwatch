@@ -402,7 +402,7 @@ class AppContainer(val context: Context) {
 
     internal val syncData: SyncData by lazy {
         SyncData(
-            settingsStore, secretStore, database.appPrefDao(), playDefaults,
+            settingsStore, secretStore, database.appPrefDao(), playDefaults, artworkStore,
             ProtectedFile(context, "sync-revisions"), plexTv, googleAuth, youtubeData, remoteControls,
             updates = updateStore, held = HeldPeople(ProtectedFile(context, "held")),
         )
@@ -875,7 +875,9 @@ class AppContainer(val context: Context) {
             secrets = secretStore,
             session = profileSession,
             forgetActivity = activityStore::forget,
-            forgetArtwork = artworkStore::forget,
+            forgetArtwork = { id ->
+                if (hasUsedPeerSync()) syncData.forgetArtwork(id) else artworkStore.forget(id)
+            },
             forgetGameLists = gameLists::forget,
             forgetHomeRows = homeRows::forget,
             forgetRecent = recentStore::forget,
