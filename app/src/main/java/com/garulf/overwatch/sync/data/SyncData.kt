@@ -29,7 +29,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 internal const val SCHEMA = 2
-private const val MAX_PAYLOAD = 1_048_576
 private val digestPattern = Regex("[0-9a-f]{64}")
 
 internal data class SharedAccess(val label: String, val fingerprint: String) {
@@ -73,6 +72,9 @@ internal class SyncData(
     ) : this(settings, secrets, appPrefs, defaults, artwork, file::read, file::write, plex, google, youtube, remotes, updates, held)
 
     private val serial = Mutex()
+    private val exports = ArtworkPages()
+    private val personalExports = ArtworkPages()
+    private val heldReplies = ArtworkPages()
 
     private suspend fun <T> update(block: suspend (Journal) -> T): T = withContext(Dispatchers.IO) {
         serial.withLock {
@@ -91,7 +93,16 @@ internal class SyncData(
         shareSettings: Boolean,
         managedIds: Set<String> = emptySet(),
         personalOnly: Boolean = false,
-    ): String = update { journal ->
+    ): String = exportPage(peer, localIds, shareSettings, managedIds, personalOnly).payload
+
+    suspend fun exportPage(
+        peer: String,
+        localIds: Set<String>,
+        shareSettings: Boolean,
+        managedIds: Set<String> = emptySet(),
+        personalOnly: Boolean = false,
+        retryOffset: Int? = null,
+    ): SyncPage = update { journal ->
         val local = readProjection(journal, localIds - managedIds)
         val groups = local.groups(localIds, shareSettings, managedIds, personalOnly)
         val send = groups.mapValues { (id, fields) ->
@@ -101,9 +112,8 @@ internal class SyncData(
             } + if (id in managedIds) heldFields(id, peer, journal) else emptyMap<String, Field>()
         }
         if (!personalOnly) held?.retain(managedIds)
-        Json.encodeToString(SyncPacket(SCHEMA, send, journal.retired, personalOnly)).also {
-            require(it.length <= MAX_PAYLOAD)
-        }
+        val pages = if (personalOnly) personalExports else exports
+        pages.next(peer, SyncPacket(SCHEMA, send, journal.retired, personalOnly), retryOffset)
     }
 
     private fun heldFields(person: String, peer: String?, journal: Journal): Map<String, Field> =
@@ -134,9 +144,8 @@ internal class SyncData(
         val fields = personalFields(packet.groups[OWNER_SEED.id.value].orEmpty(), machine, journal)
         people.merge(person, fields, null, SyncPreference.MERGE, journal.origin)
         val reply = heldFields(person, null, journal)
-        Json.encodeToString(SyncPacket(SCHEMA, mapOf(OWNER_SEED.id.value to reply), journal.retired, true)).also {
-            require(it.length <= BINDER_LIMIT)
-        }
+        val response = SyncPacket(SCHEMA, mapOf(OWNER_SEED.id.value to reply), journal.retired, true)
+        heldReplies.next(person, response).payload.also { require(it.length <= BINDER_LIMIT) }
     }
 
     suspend fun exportHouse(): String = update { journal ->
@@ -181,7 +190,7 @@ internal class SyncData(
         require(packet.schema == SCHEMA && packet.groups.size <= MAX_PROFILES + 1)
         require(packet.retired.size <= 4096 && packet.retired.all(digestPattern::matches))
         packet.groups.forEach { (id, fields) ->
-            require(id.length <= 64 && fields.size <= 4096)
+            require(id.length <= 64 && fields.size <= MAX_GROUP_FIELDS)
             fields.forEach { (key, field) ->
                 require(key.length <= 600)
                 field.version.validate()
@@ -319,7 +328,7 @@ internal class SyncData(
         artwork.forget(id)
         journal.records[id.value]?.keys?.removeAll { it.startsWith(ARTWORK) }
         held?.forgetPerson(id.value)
-        Unit
+        heldReplies.forget(id.value)
     }
 
     suspend fun rehashPin(id: ProfileId, previous: String, hash: String) = update { journal ->
@@ -361,6 +370,8 @@ internal class SyncData(
     }
 
     suspend fun forget(peer: String) = update { journal ->
+        exports.forget(peer)
+        personalExports.forget(peer)
         journal.records.values.forEach { records ->
             records.entries.forEach { (key, record) ->
                 if (record.from == peer) records[key] = record.copy(from = "")

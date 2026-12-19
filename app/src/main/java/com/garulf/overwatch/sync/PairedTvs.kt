@@ -517,10 +517,10 @@ internal class PairedTvs(private val app: AppContainer) {
         val link = state.value.links[peer]?.takeIf { it.plan.id == linkId } ?: return
         val plan = link.plan
         val local = directory()
-        val payload = data.export(peer, plan.links.keys, plan.settings, local.managed)
-        val hash = payload.encodeUtf8().sha256().hex()
-        if (memory.isSent(peer, hash) && resolutions[peer] == null) return
-        if (send(peer, Packet(Kind.DATA, linkId, payload = payload))) memory.markSent(peer, hash)
+        val page = data.exportPage(peer, plan.links.keys, plan.settings, local.managed)
+        val hash = page.payload.encodeUtf8().sha256().hex()
+        if (memory.isSent(peer, hash, page.offset) && resolutions[peer] == null) return
+        if (send(peer, Packet(Kind.DATA, linkId, payload = page.payload))) memory.markSent(peer, hash, page.offset)
     }
 
     private suspend fun apply(peer: String, packet: Packet) {

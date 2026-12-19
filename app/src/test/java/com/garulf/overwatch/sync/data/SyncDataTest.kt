@@ -10,6 +10,7 @@ import com.garulf.overwatch.backup.secretStore
 import com.garulf.overwatch.backup.settingsStore
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.PlayDefaultEntity
+import com.garulf.overwatch.games.ArtworkSlot
 import com.garulf.overwatch.games.ArtworkStore
 import com.garulf.overwatch.games.GridKey
 import com.garulf.overwatch.games.GridKind
@@ -41,8 +42,14 @@ import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.status.SystemItem
 import com.garulf.overwatch.status.Visibility
 import com.garulf.overwatch.stream.StreamClient
+import com.garulf.overwatch.sync.BINDER_LIMIT
 import com.garulf.overwatch.sync.HeldPeople
+import com.garulf.overwatch.sync.Kind
 import com.garulf.overwatch.sync.MAIN_USER
+import com.garulf.overwatch.sync.ManagedPoll
+import com.garulf.overwatch.sync.ManagedView
+import com.garulf.overwatch.sync.Routed
+import com.garulf.overwatch.sync.fitted
 import com.garulf.overwatch.update.UpdateChannel
 import com.garulf.overwatch.update.UpdateInterval
 import com.garulf.overwatch.update.UpdateStore
@@ -129,6 +136,77 @@ class SyncDataTest {
     private val cdn = "https://cdn2.steamgriddb.com"
     private val cover = "$cdn/grid/cover.png"
     private val header = "$cdn/grid/header.png"
+
+    private fun library(games: Int) = buildMap {
+        for (game in 1..games) {
+            for (kind in GridKind.entries) {
+                val file = game.toString(16).padStart(32, '0')
+                put(ArtworkSlot("steam:$game", kind), "$cdn/${kind.path}/$file.png")
+            }
+        }
+    }
+
+    @Test
+    fun largeLibraryKeepsProfilesAndPinsInEveryPageAndResetsBeyondTheFirstPage() = test { a, b ->
+        a.apps.prefs = listOf(AppPref(owner, "org.example.app", true, false, 0))
+        val legacy = a.send(b)
+        val choices = library(1250)
+        a.artwork.applySync(OWNER_SEED.id, emptyMap(), choices)
+        val first = a.send(b)
+        assertEquals(first, a.sync.export("third", setOf(owner), true))
+        val second = a.send(b)
+        assertNotEquals(first, second)
+        assertEquals(MAX_GROUP_FIELDS, Json.decodeFromString<SyncPacket>(first).groups.getValue(owner).size)
+        for (payload in listOf(first, second)) {
+            assertTrue(payload.length <= MAX_PAYLOAD)
+            assertEquals(2, Json.decodeFromString<SyncPacket>(payload).schema)
+            assertEquals(OWNER_SEED, b.sync.inspectProfiles(payload).single())
+            assertTrue(b.receive(a, payload, SyncPreference.REMOTE).isEmpty())
+            assertEquals(a.apps.prefs, b.apps.prefs)
+        }
+        b.receive(a, legacy, SyncPreference.REMOTE)
+        assertEquals(choices, b.artwork.snapshot(setOf(owner)).getValue(owner))
+
+        val last = choices.keys.maxBy { it.key }
+        a.artwork.set(OWNER_SEED.id, last.item, last.kind, null)
+        a.sync = a.newSync()
+        b.receive(a, a.send(b))
+        assertEquals(choices, b.artwork.snapshot(setOf(owner)).getValue(owner))
+        b.receive(a, a.send(b))
+        b.sync = b.newSync()
+        b.receive(a, second)
+        assertEquals(choices - last, b.artwork.snapshot(setOf(owner)).getValue(owner))
+    }
+
+    @Test
+    fun managedLibraryAndResetsFitBothDirectionsOfTheBridgeAlongsideRoutedData() = test { separate, main ->
+        main.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
+        val restored = Tv("restored")
+        val choices = library(250)
+        separate.artwork.applySync(OWNER_SEED.id, emptyMap(), choices)
+        separate.apps.prefs = listOf(AppPref(owner, "org.example.app", true, false, 0))
+        suspend fun exchange() {
+            val personal = separate.sync.export(MAIN_USER, setOf(owner), false, personalOnly = true)
+            val direct = separate.sync.export("peer/route", setOf(owner), false, personalOnly = true)
+            val routed = listOf(Routed("peer", Kind.PERSONAL, direct, "route"))
+            val (poll, request) = ManagedPoll(true, routed, personal = personal).fitted()
+            assertTrue(request.length <= BINDER_LIMIT)
+            assertEquals(personal, poll.personal)
+            val held = main.sync.holdPersonal(baby.value, personal)
+            val (view, response) = ManagedView(incoming = routed, held = held).fitted()
+            assertTrue(response.length <= BINDER_LIMIT)
+            assertEquals(held, view.held)
+            restored.sync.receive(MAIN_USER, held, mapOf(owner to owner), false, personalOnly = true)
+            assertEquals(separate.apps.prefs, restored.apps.prefs)
+        }
+        repeat(6) { exchange() }
+        assertEquals(choices, restored.artwork.snapshot(setOf(owner)).getValue(owner))
+        val reset = choices.keys.maxBy { it.key }
+        separate.artwork.set(OWNER_SEED.id, reset.item, reset.kind, null)
+        repeat(6) { exchange() }
+        assertEquals(choices - reset, restored.artwork.snapshot(setOf(owner)).getValue(owner))
+        assertTrue(main.artwork.snapshot(setOf(baby.value)).getValue(baby.value).isEmpty())
+    }
 
     @Test
     fun artworkFollowsOnlyLinkedProfilesWithoutSharingSettingsOrRequiringAKey() = test { a, b ->

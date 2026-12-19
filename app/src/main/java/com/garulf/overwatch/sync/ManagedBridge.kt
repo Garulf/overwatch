@@ -11,6 +11,7 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.remote.ManagedRemote
 import com.garulf.overwatch.remote.PersonalEdit
 import com.garulf.overwatch.sync.data.SyncData
+import com.garulf.overwatch.sync.data.SyncPage
 import com.garulf.overwatch.sync.data.SyncPreference
 import com.garulf.overwatch.sync.media.MediaHandoff
 import kotlinx.coroutines.CancellationException
@@ -206,6 +207,7 @@ internal class ManagedEndpoint(
     private val mainJobs = mutableMapOf<String, Job>()
     private var appliedHouse: String? = null
     private var nextHold = 0L
+    private var retryHold: Int? = null
     private val knownRoutes = mutableMapOf<String, String>()
     private val service = ManagedService { active ->
         if (active) PeerService.ensure(app.context)
@@ -269,8 +271,9 @@ internal class ManagedEndpoint(
         if (!ready && service.active) clear(ManagedView(enabled = true, rooms = outgoing.view.rooms))
         val edit = if (ready) app.remoteControls.pendingEdit() else null
         val snapshot = if (ready) personal() else null
-        val (sent, request) = ManagedPoll(ready, if (ready) outgoing.next() else emptyList(), edit, snapshot).fitted()
-        if (snapshot != null && sent.personal == null) nextHold = 0
+        val (sent, request) = ManagedPoll(ready, if (ready) outgoing.next() else emptyList(), edit, snapshot?.payload).fitted()
+        retryHold = if (sent.personal == null) snapshot?.offset else null
+        if (retryHold != null) nextHold = 0
         val result = Json.decodeFromString<ManagedView>(client.exchange(request))
         if (!foreground()) return clear()
         mainSettings.value = result.mainSettings
@@ -310,11 +313,12 @@ internal class ManagedEndpoint(
         }
     }
 
-    private suspend fun personal(): String? {
+    private suspend fun personal(): SyncPage? {
         val now = SystemClock.elapsedRealtime()
         if (now < nextHold) return null
         nextHold = now + HEARTBEAT_MS
-        return data.export(MAIN_USER, setOf(local), false, personalOnly = true).takeIf { it.length <= BINDER_LIMIT }
+        return data.exportPage(MAIN_USER, setOf(local), false, personalOnly = true, retryOffset = retryHold)
+            .takeIf { it.payload.length <= BINDER_LIMIT }
     }
 
     private fun receiveFromMain(result: ManagedView) {
