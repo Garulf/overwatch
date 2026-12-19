@@ -317,7 +317,7 @@ internal class WebControlServer(
 
     private suspend fun preview(exchange: Exchange, phone: PairedPhone): Response {
         requireUnlocked(phone)
-        val decoded = context.previewBackup(exchange.text(BACKUP_BODY_LIMIT))
+        val decoded = context.previewBackup(phone.id, exchange.text(BACKUP_BODY_LIMIT))
         if (decoded is DecodeResult.Ok) previews[phone.id] = decoded else previews.remove(phone.id)
         return jsonResponse(200, previewJson(decoded))
     }
@@ -326,7 +326,7 @@ internal class WebControlServer(
         requireUnlocked(phone)
         val decoded = previews[phone.id] ?: return errorResponse(400, UPLOAD_FIRST)
         val result = restorePreview(decoded, exchange.json()) { request ->
-            if (previews.remove(phone.id, decoded)) context.importBackup(request)
+            if (previews.remove(phone.id, decoded)) context.importBackup(phone.id, request)
             else ImportResult.Invalid(UPLOAD_FIRST, selectionError = true)
         }
         val message = importResultMessage(result)

@@ -59,9 +59,9 @@ class BackupService internal constructor(
     private val artPins: SteamArtPinStore = NoSteamArtPins,
     private val remotes: RemoteBindingStore? = null,
 ) {
-    internal suspend fun options(backup: BackupFile, profileImportAllowed: Boolean) = backup.restoreOptions(
-        profileImportAllowed, remotes != null, settings.settings.first().profiles.mapTo(mutableSetOf()) { it.id.value },
-    )
+    internal val remoteAvailable get() = remotes != null
+
+    internal suspend fun settingsForRestore() = settings.settingsForRestore()
 
     suspend fun snapshot(includeSecrets: Boolean): BackupFile {
         val current = settings.settings.first()
@@ -118,13 +118,16 @@ class BackupService internal constructor(
         backup: BackupFile,
         selection: RestoreSelection = RestoreSelection.Full,
         profileImportAllowed: Boolean = true,
+        personalOnly: String? = null,
     ) {
         val full = selection == RestoreSelection.Full
         val current = settings.settings.first()
         val replaceProfiles = full && backup.schemaVersion >= 5
         val profiles = if (replaceProfiles) importedProfiles(backup.profiles) else current.profiles
         val listedIds = profiles.map { it.id.value }.toSet()
-        val sections = backup.profiles.filter { profileImportAllowed && it.id in listedIds }.distinctBy { it.id }
+        val sections = backup.profiles.filter {
+            profileImportAllowed && it.id in listedIds && (personalOnly == null || it.id == personalOnly)
+        }.distinctBy { it.id }
         val replaced = sections.map { it.id }.toSet()
         if (full) applySecrets(backup, listedIds)
         if (replaceProfiles) {

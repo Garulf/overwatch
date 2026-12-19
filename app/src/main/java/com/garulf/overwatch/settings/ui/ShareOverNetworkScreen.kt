@@ -68,6 +68,7 @@ data class ShareActions(
     val preview: suspend (String) -> DecodeResult,
     val import: suspend (RestoreRequest) -> ImportResult,
     val showMessage: (String) -> Unit,
+    val channelImportRefusal: suspend () -> String? = { null },
     val addChannels: suspend (List<ChannelSeed>) -> AddResult = { AddResult(0, 0, 0) },
     val advertiser: ShareAdvertiser = ShareAdvertiser.None,
     val identity: suspend () -> ShareIdentity = { ShareIdentity("", "") },
@@ -188,7 +189,7 @@ internal fun PendingUploadDialogs(session: ShareSession, actions: ShareActions) 
 
 private suspend fun applyChannels(session: ShareSession, actions: ShareActions, seeds: List<ChannelSeed>) {
     val message = try {
-        channelAddMessage(actions.addChannels(seeds))
+        actions.channelImportRefusal() ?: channelAddMessage(actions.addChannels(seeds))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

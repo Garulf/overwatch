@@ -1236,7 +1236,7 @@ function restoreControls(entry, preview, submit) {
   row("full", "Full import", preview.fullDetail, preview.fullUnavailable);
   controls.append(h("div", { class: "note" }, preview.selectiveNote));
   for (const option of options) row(option.id, option.label, option.detail, option.unavailable);
-  controls.append(status, h("div", { class: "note" }, "Your current settings are saved first so you can undo."), confirm);
+  controls.append(status, h("div", { class: "note" }, "Overwatch saves a backup of your current settings before importing."), confirm);
   update();
   return controls;
 }
@@ -1309,6 +1309,7 @@ lists["backup.files"] = function (entry) {
   if (entry.readOnly) {
     parts.push(h("div", { class: "empty" }, "Unlock with the owner PIN to download, upload or import backups."));
   } else {
+    const needsOwner = !S.state.unlocked;
     const secrets = h("input", { type: "checkbox", id: "backup-secrets", checked: Boolean(local.secrets) });
     secrets.addEventListener("change", () => { S.local[entry.id] = Object.assign({}, S.local[entry.id], { secrets: secrets.checked }); });
     const chooser = h("input", { type: "file", accept: ".json,application/json", hidden: true });
@@ -1323,11 +1324,12 @@ lists["backup.files"] = function (entry) {
       h(
         "div",
         { class: "btn-row" },
-        button("Download to this phone", () => downloadBackup(entry, secrets.checked), { primary: true }),
+        button("Download to this phone", () => downloadBackup(entry, secrets.checked), { primary: true, disabled: needsOwner }),
         actionButton(entry, "Save on the TV", "export", () => ({ secrets: secrets.checked }), { after: (r) => toast("Saved " + (r && r.name ? r.name : "the backup")) }),
-        button("Upload a file", () => chooser.click()),
+        button("Upload a file", () => chooser.click(), { disabled: needsOwner }),
         chooser,
       ),
+      needsOwner ? h("div", { class: "note" }, "Unlock with the owner PIN to download or upload. You can import unlocked categories from files on the TV.") : null,
       h("div", { class: "note" }, WIFI_NOTE),
     );
   }

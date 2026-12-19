@@ -120,6 +120,20 @@ class BackupPaneTest {
     }
 
     @Test
+    fun fullyRestrictedPreviewExplainsWhyAndOffersOnlyClose() {
+        val options = backup.restoreOptions(profileImportAllowed = false, mainUserLock = true)
+        render(DecodeResult.Ok(backup, options))
+        compose.onNodeWithText("Import from file").performClick()
+        waitForText(saved.name)
+        compose.onNodeWithText(saved.name).performClick()
+        waitForText(requireNotNull(options.fullUnavailable))
+        compose.onNodeWithText("Import").assertDoesNotExist()
+        compose.onNodeWithText("Full import").assertDoesNotExist()
+        compose.onNodeWithText("Close").performClick()
+        assertEquals(null, imported)
+    }
+
+    @Test
     fun fileListRefreshesAfterAnExport() {
         render()
         compose.onNodeWithText("Import from file").performClick()

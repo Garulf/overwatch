@@ -17,7 +17,7 @@ class WebContext(
     val contextFor: (person: ProfileId, client: String) -> EntryContext,
     val exportBackup: suspend (includeSecrets: Boolean) -> String,
     val backupFileName: () -> String,
-    val previewBackup: suspend (String) -> DecodeResult,
-    val importBackup: suspend (RestoreRequest) -> ImportResult,
+    val previewBackup: suspend (client: String, text: String) -> DecodeResult,
+    val importBackup: suspend (client: String, request: RestoreRequest) -> ImportResult,
     val locks: Flow<SettingsLocks> = flowOf(SettingsLocks()),
 )

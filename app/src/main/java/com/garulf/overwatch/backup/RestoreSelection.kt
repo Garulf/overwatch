@@ -1,5 +1,8 @@
 package com.garulf.overwatch.backup
 
+import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.settings.SettingsAccess
+import com.garulf.overwatch.settings.SettingsArea
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -31,7 +34,7 @@ data class RestoreOption(
 )
 
 const val SELECT_CATEGORIES = "Choose at least one available category."
-const val REVIEW_BACKUP = "This backup or this TV's profiles changed. Preview the backup again."
+const val REVIEW_BACKUP = "The backup, profiles or permissions changed. Preview the backup again."
 const val SELECTIVE_NOTE = "Choosing categories keeps the profile list, sign-ins, keys, Plex connection and TV sync setting."
 
 data class RestoreOptions(
@@ -40,6 +43,7 @@ data class RestoreOptions(
     val categories: List<RestoreOption>,
     val initial: RestoreSelection,
     internal val localIds: Set<String>,
+    internal val personalOnly: String?,
 ) {
     fun refusal(selection: RestoreSelection): String? = when (selection) {
         RestoreSelection.Full -> fullUnavailable
@@ -54,11 +58,29 @@ internal fun BackupFile.restoreOptions(
     profileImportAllowed: Boolean = true,
     remoteAvailable: Boolean = true,
     localIds: Set<String> = profiles.mapTo(mutableSetOf()) { it.id },
+    access: RestoreAccess = RestoreAccess(SettingsAccess.Open, OWNER_PROFILE, remoteOwner = true),
+    mainUserLock: Boolean = false,
 ): RestoreOptions {
     val separate = !profileImportAllowed
-    val matches = profiles.map { it.id }.toSet().intersect(localIds).size
-    val matching = if (matches == 1) "1 matching profile" else "$matches matching profiles"
-    val unavailable = if (separate) "Full import is unavailable while this TV uses separate Android users." else null
+    val personalOnly = access.personalOnly
+    val matches = profiles.map { it.id }.toSet().intersect(localIds).count { personalOnly == null || it == personalOnly }
+    val matching = when {
+        matches == 0 -> "0 matching profiles"
+        personalOnly != null -> "the active profile only"
+        matches == 1 -> "1 matching profile"
+        else -> "$matches matching profiles"
+    }
+    val blocked = when {
+        mainUserLock -> "Import shared settings on the main Android user while TV sync is on."
+        else -> access.locked(SettingsArea.BACKUP)
+    }
+    val unavailable = when {
+        blocked != null -> blocked
+        separate -> "Full import is unavailable while this TV uses separate Android users."
+        !access.settings.ownerPresent -> "Only the owner can import everything. Other profiles can import unlocked categories."
+        remote != null -> access.remoteRefusal()
+        else -> null
+    }
     val integrations = buildList {
         add("Weather")
         if (launcher.builtInPlexPlayer != null) add("Plex player")
@@ -101,15 +123,20 @@ internal fun BackupFile.restoreOptions(
                 else -> null
             },
         ),
-    )
+    ).map { option ->
+        option.copy(unavailable = blocked ?: option.unavailable ?: access.refusal(option.category))
+    }
     val initial = when {
         undoCategories != null -> RestoreSelection.Only(
             options.filter { it.unavailable == null && it.category in undoCategories }.map { it.category }.toSet(),
         )
-        separate -> RestoreSelection.Only(emptySet())
+        unavailable != null -> RestoreSelection.Only(emptySet())
         else -> RestoreSelection.Full
     }
-    val people = if (schemaVersion >= 5) "Replaces profiles and removes people missing from the backup." else "Keeps the current profile list."
+    val people = if (schemaVersion >= 5) {
+        "Replaces profiles, PINs and access settings. People missing from the backup are removed. " +
+            "Undo can't recover their history, custom artwork or game lists. They may need to sign in again."
+    } else "Keeps the current profile list."
     val credentials = if (secrets != null) "Replaces saved sign-ins and keys." else "No sign-ins or keys in this file."
-    return RestoreOptions(unavailable, "$people $credentials", options, initial, localIds)
+    return RestoreOptions(unavailable, "$people $credentials", options, initial, localIds, personalOnly)
 }

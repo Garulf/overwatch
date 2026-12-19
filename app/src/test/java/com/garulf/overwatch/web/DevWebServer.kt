@@ -172,13 +172,13 @@ internal class DevWebServer(private val flags: Set<String>, private val dir: Fil
                     BackupEntry("overwatch-2026-11-02.json", System.currentTimeMillis() - 40 * 86_400_000L, 17_900),
                 )
             },
-            preview = { DecodeResult.Ok(sample) },
+            preview = { DecodeResult.Ok(sample, previewId = "file") },
             import = { ImportResult.Applied("overwatch-before-import-1.json") },
             showMessage = {},
             copy = CopyFromTvActions(
                 findTvs = { flowOf(listOf(FoundTv("bedroom", "Bedroom TV", "10.0.0.31", 8091, null))) },
                 download = { _, _ -> CopyResult.Ok("{}") },
-                preview = { DecodeResult.Ok(sample) },
+                preview = { DecodeResult.Ok(sample, previewId = "copy") },
                 import = { ImportResult.Applied("overwatch-before-import-2.json") },
                 showMessage = {},
             ),
@@ -247,8 +247,8 @@ internal class DevWebServer(private val flags: Set<String>, private val dir: Fil
             contextFor = { person, client -> EntryContext(person, actions, settings, status, client, active) },
             exportBackup = { "{}" },
             backupFileName = { "overwatch-backup.json" },
-            previewBackup = { DecodeResult.Ok(sample) },
-            importBackup = { ImportResult.Applied("overwatch-before-import-3.json") },
+            previewBackup = { _, _ -> DecodeResult.Ok(sample, previewId = "upload") },
+            importBackup = { _, _ -> ImportResult.Applied("overwatch-before-import-3.json") },
         )
         val registry = buildRegistry(
             hiddenApps = { flowOf(listOf(HiddenApp("tv.example.news", null), HiddenApp("tv.example.radio", null))) },

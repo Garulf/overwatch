@@ -155,6 +155,7 @@ class SettingsStoreTest {
         store.updateProfiles { it + kid }
         profilesDataStore.edit { it[SettingsKeys.PROFILES_JSON] = "not json" }
         assertEquals(listOf(OWNER_SEED), store.profiles.first())
+        assertNull(store.settingsForRestore())
     }
 
     @Test
@@ -374,8 +375,9 @@ class SettingsStoreTest {
             override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
                 throw IOException("disk")
         }
-        val settings = SettingsStore(broken, TemperatureUnit.CELSIUS).settings.first()
-        assertEquals(LauncherSettings(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z), settings)
+        val store = SettingsStore(broken, TemperatureUnit.CELSIUS)
+        assertEquals(LauncherSettings(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z), store.settings.first())
+        assertNull(store.settingsForRestore())
     }
 
     @Test

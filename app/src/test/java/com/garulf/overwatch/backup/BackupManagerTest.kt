@@ -4,6 +4,7 @@ import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.notify.NoticeTarget
 import com.garulf.overwatch.notify.OwnEvent
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.settings.ui.INVALID_MESSAGE
 import com.garulf.overwatch.settings.ui.TOO_NEW_MESSAGE
 import com.garulf.overwatch.settings.PlexSecrets
@@ -28,6 +29,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class BackupManagerTest {
+    private fun BackupManager.ownerImports() = this.Imports { it.tvRestoreAccess(OWNER_PROFILE, OWNER_PROFILE, null) }
+
     @get:Rule
     val tmp = TemporaryFolder()
 
@@ -38,7 +41,10 @@ class BackupManagerTest {
     private val prefs = FakeAppPrefStore(listOf(AppPref("owner", "plex", true, false, 0)))
     private val folder by lazy { BackupFolder(File(tmp.root, "backups"), clock, ZoneId.of("UTC")) }
     private val manager by lazy {
-        BackupManager(BackupService(store, secrets, prefs, FakePlayDefaultStore(), RecordingEraser(), { "tv" }, clock), folder, { "tv" }, io = kotlinx.coroutines.Dispatchers.Unconfined, notices = { posted += it })
+        BackupManager(
+            BackupService(store, secrets, prefs, FakePlayDefaultStore(), RecordingEraser(), { "tv" }, clock),
+            folder, { "tv" }, io = Dispatchers.Unconfined, notices = { posted += it },
+        ).ownerImports()
     }
 
     private fun incoming(pinned: String) = BackupCodec.encode(
@@ -56,7 +62,7 @@ class BackupManagerTest {
             folder, { "tv" }, profileImportAllowed = { false },
         )
         val backup = protected.exportText(includeSecrets = false)
-        assertTrue(protected.importText(backup) is ImportResult.Invalid)
+        assertTrue(protected.ownerImports().importText(backup) is ImportResult.Invalid)
         assertTrue(folder.list().isEmpty())
     }
 
@@ -138,7 +144,7 @@ class BackupManagerTest {
         )
         manager.exportText(includeSecrets = false)
         val afterExport = codec.dispatches.get()
-        manager.preview(incoming("youtube"))
+        manager.ownerImports().preview(incoming("youtube"))
         assertTrue(afterExport > 0)
         assertTrue(codec.dispatches.get() > afterExport)
     }
@@ -157,7 +163,7 @@ class BackupManagerTest {
             BackupService(store, secrets, slow, FakePlayDefaultStore(), RecordingEraser(), { "tv" }, clock), folder, { "tv" },
             io = Dispatchers.Unconfined, codec = Dispatchers.Unconfined,
         )
-        val job = launch(Dispatchers.Default) { manager.importText(incoming("youtube")) }
+        val job = launch(Dispatchers.Default) { manager.ownerImports().importText(incoming("youtube")) }
         while (store.settings.first().unit != TemperatureUnit.CELSIUS) delay(5)
         job.cancel()
         job.join()

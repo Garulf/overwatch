@@ -112,6 +112,20 @@ class SettingsStore(
         dataStore.edit { it[SettingsKeys.TV_SYNC_ENABLED] = on }
     }
 
+    // Never infer an unlocked owner from the UI's recovery value.
+    internal suspend fun settingsForRestore(): LauncherSettings? {
+        val prefs = try {
+            dataStore.data.first()
+        } catch (_: IOException) {
+            return null
+        }
+        val current = readSettings(prefs)
+        prefs[SettingsKeys.PROFILES_JSON]?.let { raw ->
+            if (decodeProfiles(raw) != current.profiles.map { it.toStored() }) return null
+        }
+        return current
+    }
+
     // A recovery value shown by the UI must never become an outbound edit.
     internal suspend fun settingsForSync(): LauncherSettings {
         val prefs = dataStore.data.first()

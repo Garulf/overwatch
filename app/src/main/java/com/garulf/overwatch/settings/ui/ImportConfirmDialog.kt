@@ -32,7 +32,7 @@ import com.garulf.overwatch.ui.requestFocusIfAttached
 import java.time.ZoneId
 import java.util.Locale
 
-const val IMPORT_WARNING = "Your current settings are saved first so you can undo."
+const val IMPORT_WARNING = "Overwatch saves a backup of your current settings before importing."
 const val TOO_NEW_MESSAGE = "This backup is from a newer version of Overwatch."
 const val INVALID_MESSAGE = "This file isn't an Overwatch backup."
 private const val IMPORT_TITLE = "Import backup?"
@@ -57,6 +57,10 @@ fun ImportConfirmDialog(preview: DecodeResult, onImport: (RestoreRequest) -> Uni
 @Composable
 private fun ReviewBackup(preview: DecodeResult.Ok, onImport: (RestoreRequest) -> Unit, onCancel: () -> Unit) {
     val options = preview.options
+    if (options.fullUnavailable != null && options.categories.none { it.unavailable == null }) {
+        CantImportDialog(options.fullUnavailable, onCancel)
+        return
+    }
     var selection by remember(preview) { mutableStateOf(options.initial) }
     var choosing by remember(preview) { mutableStateOf(options.refusal(options.initial) != null) }
     if (choosing) {
@@ -106,7 +110,7 @@ private fun CategoryPicker(
     SettingsDialogFrame("Choose what to import", onBack) {
         LaunchedEffect(Unit) { first.requestFocusIfAttached() }
         DialogText(options.fullUnavailable ?: SELECTIVE_NOTE)
-        val unavailable = options.categories.mapNotNull { it.unavailable }
+        val unavailable = options.categories.mapNotNull { it.unavailable }.distinct()
         if (unavailable.isNotEmpty()) DialogText(*unavailable.toTypedArray())
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())) {
             options.categories.filter { it.unavailable == null }.forEachIndexed { index, option ->

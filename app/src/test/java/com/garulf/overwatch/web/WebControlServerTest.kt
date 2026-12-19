@@ -186,11 +186,11 @@ class WebControlServerTest {
                 """{"schemaVersion":2}"""
             },
             backupFileName = { "overwatch-den.json" },
-            previewBackup = { text ->
+            previewBackup = { _, text ->
                 uploads += text
                 DecodeResult.Ok(sample, previewId = "preview")
             },
-            importBackup = { request ->
+            importBackup = { _, request ->
                 imports += request
                 ImportResult.Applied("undo.json")
             },
@@ -485,6 +485,19 @@ class WebControlServerTest {
         assertEquals(200, http.post(path, """{"previewId":"$id","categories":["HOME"]}""").code)
         assertEquals(RestoreSelection.Only(setOf(RestoreCategory.HOME)), imports.single().selection)
         assertEquals(400, http.post(path, "{}").code)
+    }
+
+    @Test
+    fun lockingThePhoneAfterUploadBlocksConfirmationEvenWithBackupOpen() {
+        http.pair(pairings)
+        locks.value = SettingsLocks(locked = emptySet())
+        unlock()
+        val preview = http.post("/api/backup", "{}")
+        val id = preview.json.getValue("previewId").jsonPrimitive.content
+        assertEquals(200, http.post("/api/lock", "{}").code)
+        val response = http.post("/api/backup/confirm", """{"previewId":"$id","full":true}""")
+        assertEquals(403, response.code)
+        assertTrue(imports.isEmpty())
     }
 
     @Test

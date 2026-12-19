@@ -18,6 +18,8 @@ import com.garulf.overwatch.remote.RemoteButton
 import com.garulf.overwatch.remote.RemoteKey
 import com.garulf.overwatch.remote.RemoteModel
 import com.garulf.overwatch.settings.PlexSecrets
+import com.garulf.overwatch.settings.SettingsArea
+import com.garulf.overwatch.settings.SettingsLocks
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.AppOrder
 import java.io.File
@@ -60,7 +62,14 @@ class SelectiveRestoreTest {
     }
     private val service by lazy { BackupService(store, secrets, prefs, defaults, eraser, { "TV" }, clock, pins, remote) }
     private var profilesAllowed = true
-    private val manager by lazy { BackupManager(service, folder, { "TV" }, profileImportAllowed = { profilesAllowed }) }
+    private var mainUserLock = false
+    private var active = OWNER_SEED.id
+    private var verifiedOwnerHash: String? = null
+    private val backups by lazy {
+        BackupManager(service, folder, { "TV" }, profileImportAllowed = { profilesAllowed }, mainUserLock = { mainUserLock })
+    }
+    private val manager by lazy { backups.Imports { it.tvRestoreAccess(OWNER_SEED.id, active, verifiedOwnerHash) } }
+    private val kidImports by lazy { backups.Imports { it.tvRestoreAccess(kid.id, active, verifiedOwnerHash) } }
     private val button = Binding(RemoteModel.ONN, RemoteButton.HOME, RemoteKey("", 3, 0), RemoteAction.MENU)
     private val server = PlexServerConfig("local", "Local", listOf("http://local"), null)
     private val plex = PlexSecrets("local-account", "local-token")
@@ -97,6 +106,137 @@ class SelectiveRestoreTest {
     private suspend fun restore(vararg categories: RestoreCategory, file: BackupFile = backup): ImportResult {
         val decoded = manager.preview(BackupCodec.encode(file)) as DecodeResult.Ok
         return manager.restore(RestoreRequest(decoded, RestoreSelection.Only(categories.toSet())))
+    }
+
+    private suspend fun openBackupForKid() {
+        active = kid.id
+        store.updateProfiles { listOf(originalOwner.copy(pinHash = "owner-pin"), kid) }
+        store.replaceLocks(SettingsLocks(locked = emptySet()))
+    }
+
+    @Test
+    fun backupAndLockedSettingsGrantsNeverAuthorizeOwnerChanges() = runBlocking {
+        openBackupForKid()
+        val before = service.snapshot(true)
+        val text = BackupCodec.encode(backup)
+        for (trusted in listOf(false, true)) {
+            store.setCanChangeSettings(kid.id, trusted)
+            val preview = kidImports.preview(text) as DecodeResult.Ok
+            assertTrue(preview.options.fullUnavailable!!.contains("owner"))
+            assertEquals(RestoreSelection.Only(emptySet()), preview.options.initial)
+            assertTrue(kidImports.restore(RestoreRequest(preview, RestoreSelection.Full)) is ImportResult.Invalid)
+            for (category in listOf(RestoreCategory.PROFILES, RestoreCategory.REMOTE)) {
+                val choice = RestoreSelection.Only(setOf(category, RestoreCategory.NOTIFICATIONS))
+                assertTrue(kidImports.restore(RestoreRequest(preview, choice)) is ImportResult.Invalid)
+            }
+        }
+        store.setCanChangeSettings(kid.id, false)
+        assertEquals(before, service.snapshot(true))
+        assertTrue(folder.list().isEmpty())
+        assertTrue(eraser.erased.isEmpty())
+    }
+
+    @Test
+    fun everyAreaIsCheckedAgainAtConfirmationIncludingBothAppearanceLocks() = runBlocking {
+        openBackupForKid()
+        val text = BackupCodec.encode(backup)
+        for ((area, category) in listOf(
+            SettingsArea.BACKUP to RestoreCategory.HOME,
+            SettingsArea.HOME_ROWS to RestoreCategory.HOME,
+            SettingsArea.INTEGRATIONS to RestoreCategory.INTEGRATIONS,
+            SettingsArea.DISPLAY to RestoreCategory.APPEARANCE,
+            SettingsArea.APPEARANCE to RestoreCategory.APPEARANCE,
+            SettingsArea.NOTIFICATIONS to RestoreCategory.NOTIFICATIONS,
+            SettingsArea.DEVICE to RestoreCategory.REMOTE,
+        )) {
+            val preview = kidImports.preview(text) as DecodeResult.Ok
+            store.setAreaLocked(area, true)
+            val choice = RestoreSelection.Only(setOf(category))
+            val locked = kidImports.preview(text) as DecodeResult.Ok
+            assertTrue(locked.options.refusal(choice)!!.contains(area.label))
+            if (area == SettingsArea.INTEGRATIONS || area == SettingsArea.BACKUP) {
+                assertTrue(kidImports.channelImportRefusal()!!.contains(area.label))
+            } else {
+                assertNull(kidImports.channelImportRefusal())
+            }
+            assertTrue(kidImports.restore(RestoreRequest(preview, choice)) is ImportResult.Invalid)
+            store.setAreaLocked(area, false)
+        }
+        assertTrue(folder.list().isEmpty())
+    }
+
+    @Test
+    fun unlockedCategoriesOnlyEditTheActivePersonsData() = runBlocking {
+        openBackupForKid()
+        store.replaceLocks(SettingsLocks(allowed = setOf(kid.id)))
+        val file = backup.copy(profiles = backup.profiles + backup.profiles.first().copy(id = kid.id.value))
+        val choice = RestoreSelection.Only(setOf(RestoreCategory.HOME, RestoreCategory.INTEGRATIONS))
+        val preview = kidImports.preview(BackupCodec.encode(file)) as DecodeResult.Ok
+        assertTrue(preview.options.categories.single { it.category == RestoreCategory.HOME }.detail.contains("active profile only"))
+        assertTrue(kidImports.restore(RestoreRequest(preview, choice)) is ImportResult.Applied)
+        assertEquals(listOf(kid.id.value), prefs.prefs.map { it.profileId })
+        assertEquals(listOf("new.app"), prefs.prefs.map { it.packageName })
+        assertEquals(listOf(kid.id.value), defaults.defaults.map { it.profileId })
+        assertEquals(mapOf(kid.id.value to steamId), store.settings.first().steamIds)
+        assertEquals(mapOf(kid.id.value to listOf(manual)), store.settings.first().youtubeChannels)
+    }
+
+    @Test
+    fun switchingProfilesOrLosingTheTvPinUnlockInvalidatesThePreview() = runBlocking {
+        openBackupForKid()
+        val text = BackupCodec.encode(backup)
+        verifiedOwnerHash = "owner-pin"
+        val preview = kidImports.preview(text) as DecodeResult.Ok
+        val choice = RestoreSelection.Only(setOf(RestoreCategory.PROFILES))
+        assertNull(preview.options.refusal(choice))
+        assertTrue(preview.options.fullUnavailable!!.contains("remote"))
+        assertTrue(kidImports.importText(text, RestoreSelection.Only(setOf(RestoreCategory.REMOTE))) is ImportResult.Invalid)
+        verifiedOwnerHash = null
+        assertTrue(kidImports.restore(RestoreRequest(preview, choice)) is ImportResult.Invalid)
+        verifiedOwnerHash = "owner-pin"
+        store.updateProfiles { listOf(originalOwner.copy(pinHash = "changed"), kid) }
+        assertTrue(kidImports.restore(RestoreRequest(preview, choice)) is ImportResult.Invalid)
+        active = OWNER_SEED.id
+        assertTrue(kidImports.restore(RestoreRequest(preview, choice)) is ImportResult.Invalid)
+        assertTrue(folder.list().isEmpty())
+    }
+
+    @Test
+    fun phoneNeedsItsOwnUnlockEvenWhenTheActiveProfileIsOwnerOrTrusted() = runBlocking {
+        openBackupForKid()
+        store.replaceLocks(SettingsLocks(locked = setOf(SettingsArea.DISPLAY), allowed = setOf(kid.id)))
+        var unlocked = false
+        val phone = backups.Imports { it.phoneRestoreAccess(active, unlocked) }
+        val text = BackupCodec.encode(backup)
+        for (person in listOf(OWNER_SEED.id, kid.id)) {
+            active = person
+            val preview = phone.preview(text) as DecodeResult.Ok
+            assertTrue(preview.options.fullUnavailable!!.contains("owner"))
+            for (category in listOf(RestoreCategory.APPEARANCE, RestoreCategory.PROFILES, RestoreCategory.REMOTE)) {
+                assertTrue(phone.restore(RestoreRequest(preview, RestoreSelection.Only(setOf(category)))) is ImportResult.Invalid)
+            }
+        }
+        unlocked = true
+        val preview = phone.preview(text) as DecodeResult.Ok
+        assertNull(preview.options.fullUnavailable)
+        assertTrue(preview.options.fullDetail.contains("Undo can't recover"))
+        unlocked = false
+        assertTrue(phone.restore(RestoreRequest(preview, RestoreSelection.Full)) is ImportResult.Invalid)
+        assertTrue(folder.list().isEmpty())
+        unlocked = true
+        assertTrue(phone.restore(RestoreRequest(preview, RestoreSelection.Full)) is ImportResult.Applied)
+    }
+
+    @Test
+    fun secondaryUserCannotImportSharedSettingsWhenManagedByTheMainUser() = runBlocking {
+        profilesAllowed = false
+        val preview = manager.preview(BackupCodec.encode(backup)) as DecodeResult.Ok
+        mainUserLock = true
+        val choice = RestoreSelection.Only(setOf(RestoreCategory.NOTIFICATIONS))
+        assertTrue(manager.restore(RestoreRequest(preview, choice)) is ImportResult.Invalid)
+        val locked = manager.preview(BackupCodec.encode(backup)) as DecodeResult.Ok
+        assertTrue(locked.options.categories.all { it.unavailable!!.contains("main Android user") })
+        assertTrue(folder.list().isEmpty())
     }
 
     @Test
