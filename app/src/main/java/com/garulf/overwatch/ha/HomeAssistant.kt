@@ -43,6 +43,7 @@ internal data class HaPanelState(
     val message: String? = null,
 ) {
     val entities get() = favorites + scenes + rooms.flatMap { it.entities }
+    val availableScenes get() = entities.filter { it.kind == HaKind.SCENE && it.available }
 }
 
 internal fun List<HaEntity>.byRoom(): List<HaRoom> = groupBy { it.room }
