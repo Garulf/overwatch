@@ -20,7 +20,6 @@ import com.garulf.overwatch.remote.RemoteBindings
 import com.garulf.overwatch.remote.validateBindings
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.LauncherSettings
-import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.SyncSecrets
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.decodeLockedAreas
@@ -28,6 +27,8 @@ import com.garulf.overwatch.settings.encodeLockedAreas
 import com.garulf.overwatch.settings.ui.gamingPcAddressError
 import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.status.StatusSettings
+import com.garulf.overwatch.status.SystemItem
+import com.garulf.overwatch.status.Visibility
 import com.garulf.overwatch.steam.parseSteamApiKey
 import com.garulf.overwatch.steam.parseSteamId
 import com.garulf.overwatch.stream.StreamingSettings
@@ -38,6 +39,11 @@ import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 internal const val SHARED = ""
 internal const val NAME = "name"
@@ -77,6 +83,8 @@ internal val SYNCED_UPDATE_PREFS: Set<String> = setOf("autoInstall", "interval")
 internal val PER_TV_UPDATE_PREFS: Set<String> = setOf("channel")
 
 private val packageId = Regex("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)*")
+private val enumName = Regex("[A-Z][A-Z0-9_]{0,63}")
+private val lenient = Json { ignoreUnknownKeys = true }
 
 private val personalKeys = setOf(STEAM_ID, CHANNELS, ORDER, PLEX_USER, YOUTUBE)
 internal fun isPersonalKey(key: String): Boolean = key in personalKeys || key.startsWith(APP) || key.startsWith(DEFAULT)
@@ -236,10 +244,8 @@ internal fun verifyField(key: String, value: String?) {
         key == PICKER_RULE -> PickerRule.valueOf(requireNotNull(value))
         key == LOCKED_AREAS -> verifyLockedAreas(requireNotNull(value))
         key == UPDATE_INTERVAL -> require(UpdateInterval.entries.any { it.minutes.toString() == requireNotNull(value) })
-        key == STATUS_BAR -> Json.decodeFromString(StatusSettings.serializer(), requireNotNull(value)).let {
-            require(it == it.normalized())
-        }
-        key == STREAMING -> Json.decodeFromString(StreamingSettings.serializer(), requireNotNull(value))
+        key == STATUS_BAR -> decodeStatusBar(requireNotNull(value)).let { require(it == it.normalized()) }
+        key == STREAMING -> decodeStreaming(requireNotNull(value))
         key == ORDER -> require(Json.decodeFromString<List<String>>(requireNotNull(value)).all {
             it.length <= 255 && packageId.matches(it)
         })
@@ -271,10 +277,46 @@ internal fun verifyField(key: String, value: String?) {
 
 private fun verifyChannels(ids: List<String>) = require(sanitizeChannels(ids) == ids)
 
-private fun verifyLockedAreas(value: String) = require(
-    encodeLockedAreas(decodeLockedAreas(value)) == value &&
-        value.split(',').all { name -> name.isEmpty() || SettingsArea.entries.any { it.name == name } },
-)
+private fun verifyLockedAreas(value: String) {
+    if (value.isEmpty()) return
+    val names = value.split(',')
+    require(names.size <= 64 && names == names.sorted().distinct() && names.all(enumName::matches))
+}
+
+/** Newer builds may send values this one can't represent; those fields keep their local value. */
+internal fun understood(key: String, value: String?): Boolean = when (key) {
+    UNIT -> TemperatureUnit.entries.any { it.name == value }
+    APPS_ORDER -> AppOrder.entries.any { it.name == value }
+    PICKER_RULE -> PickerRule.entries.any { it.name == value }
+    STREAMING -> value != null && runCatching { decodeStreaming(value) }.isSuccess
+    else -> true
+}
+
+/** A received value as this build stores it, so dropping parts it doesn't know isn't mistaken for a local edit. */
+internal fun storedForm(key: String, value: String?): String? = when {
+    value == null -> null
+    key == STATUS_BAR -> Json.encodeToString(StatusSettings.serializer(), decodeStatusBar(value))
+    key == STREAMING -> Json.encodeToString(StreamingSettings.serializer(), decodeStreaming(value))
+    key == LOCKED_AREAS -> encodeLockedAreas(decodeLockedAreas(value))
+    else -> value
+}
+
+internal fun decodeStreaming(value: String): StreamingSettings = lenient.decodeFromString(StreamingSettings.serializer(), value)
+
+internal fun decodeStatusBar(value: String): StatusSettings {
+    val items = SystemItem.entries.map { it.name }.toSet()
+    val choices = Visibility.entries.map { it.name }.toSet()
+    val known = JsonObject(lenient.parseToJsonElement(value).jsonObject.mapValues { (name, element) ->
+        when (name) {
+            "systemOrder" -> JsonArray(element.jsonArray.filter { it.jsonPrimitive.content in items })
+            "visibility" -> JsonObject(element.jsonObject.filter { (item, choice) ->
+                item in items && choice.jsonPrimitive.content in choices
+            })
+            else -> element
+        }
+    })
+    return lenient.decodeFromJsonElement(StatusSettings.serializer(), known)
+}
 
 internal fun previewProfile(id: String, fields: Map<String, Field>): Profile {
     for (key in listOf(NAME, AVATAR, ACCENT, PIN)) verifyField(key, fields.getValue(key).value)

@@ -231,6 +231,7 @@ internal class SyncData(
                 if (key !in values && !dynamic) continue
                 if (key.startsWith(DEFAULT) && !dynamic) continue
                 if (key.startsWith(APP) && !dynamic) continue
+                if (!understood(key, incoming.value)) continue
                 verifyField(key, incoming.value)
                 if (isGrant(key) && incoming.value == null) continue
                 if (isGrant(key) && grantId(key, incoming.value) in journal.retired) continue
@@ -246,7 +247,8 @@ internal class SyncData(
                 if (changed) changes += key
                 fields[key] = merged
                 val source = if (changed && isGrant(key)) peer else previous?.from
-                accepted[key] = Record(merged.value?.let(::digest), merged.version, source, grantId = grantId(key, merged.value))
+                val stored = storedForm(key, merged.value)
+                accepted[key] = Record(stored?.let(::digest), merged.version, source, grantId = grantId(key, merged.value))
             }
             patch.apply(id, fields, changes) { key ->
                 accepted.remove(key)

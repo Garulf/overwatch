@@ -23,8 +23,6 @@ import com.garulf.overwatch.settings.PlexSecrets
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.decodeLockedAreas
 import com.garulf.overwatch.shelf.AppOrder
-import com.garulf.overwatch.status.StatusSettings
-import com.garulf.overwatch.stream.StreamingSettings
 import com.garulf.overwatch.update.UpdateInterval
 import com.garulf.overwatch.update.UpdatePrefs
 import com.garulf.overwatch.youtube.api.YouTubeDataApi
@@ -63,11 +61,11 @@ internal class SyncApply(
             key == NAVIGATION -> settings.copy(navigationSounds = value.toBoolean())
             key == TOASTS -> settings.copy(showToasts = value.toBoolean())
             key == HOST -> settings.copy(gameHost = value?.let { GameHostConfig(it) })
-            key == STATUS_BAR -> settings.copy(statusBar = Json.decodeFromString(StatusSettings.serializer(), requireNotNull(value)))
+            key == STATUS_BAR -> settings.copy(statusBar = decodeStatusBar(requireNotNull(value)))
             key == PICKER_RULE -> settings.copy(pickerRule = PickerRule.valueOf(requireNotNull(value)))
             key == BUILT_IN_PLEX_PLAYER -> settings.copy(builtInPlexPlayer = value.toBoolean())
             key == RECENT_PORTRAITS -> settings.copy(recentPortraits = value.toBoolean())
-            key == STREAMING -> settings.copy(streaming = Json.decodeFromString(StreamingSettings.serializer(), requireNotNull(value)))
+            key == STREAMING -> settings.copy(streaming = decodeStreaming(requireNotNull(value)))
             key == LOCKED_AREAS -> settings.copy(locks = settings.locks.copy(locked = decodeLockedAreas(value)))
             key.startsWith(NOTICE) -> {
                 val family = NoticeFamily.valueOf(key.removePrefix(NOTICE))

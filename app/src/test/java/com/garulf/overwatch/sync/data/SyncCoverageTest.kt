@@ -37,6 +37,7 @@ class SyncCoverageTest {
         verifyField(PICKER_RULE, PickerRule.EVERY_WAKE.name)
         verifyField(LOCKED_AREAS, "")
         verifyField(LOCKED_AREAS, "BACKUP,DEVICE")
+        verifyField(LOCKED_AREAS, "BACKUP,ZZ_FROM_A_NEWER_BUILD")
         verifyField(UPDATE_INTERVAL, "60")
         verifyField(BUILT_IN_PLEX_PLAYER, "true")
         verifyField(CAN_CHANGE_SETTINGS, "false")
@@ -45,7 +46,7 @@ class SyncCoverageTest {
         val bad = listOf(
             PICKER_RULE to "SOMETIMES",
             LOCKED_AREAS to "DEVICE,BACKUP",
-            LOCKED_AREAS to "NOPE",
+            LOCKED_AREAS to "nope",
             UPDATE_INTERVAL to "61",
             BUILT_IN_PLEX_PLAYER to "yes",
             UPDATE_AUTO_INSTALL to null,

@@ -35,6 +35,8 @@ import com.garulf.overwatch.settings.PlexSecrets
 import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.SettingsKeys
 import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.status.SystemItem
+import com.garulf.overwatch.status.Visibility
 import com.garulf.overwatch.stream.StreamClient
 import com.garulf.overwatch.sync.HeldPeople
 import com.garulf.overwatch.sync.MAIN_USER
@@ -242,6 +244,41 @@ class SyncDataTest {
         assertEquals(UpdateChannel.STABLE, prefs.channel)
         assertFalse(got.lowEffects)
         assertEquals(100, got.display.screenSize)
+    }
+
+    @Test
+    fun settingsFromANewerBuildApplyWhatThisBuildKnows() = test { a, b ->
+        pair(a, b)
+        a.settings.updateStatusBar { it.copy(enabled = true, opacity = 50) }
+        a.settings.setPickerRule(PickerRule.EVERY_WAKE)
+        a.settings.updateStreaming { it.copy(client = StreamClient.OVERWATCH) }
+        a.settings.setAreaLocked(SettingsArea.APPEARANCE, true)
+        val packet = Json.decodeFromString<SyncPacket>(a.send(b))
+        val shared = packet.groups.getValue(SHARED)
+        fun newer(key: String, change: (String) -> String) = key to shared.getValue(key).let { it.copy(value = change(it.value!!)) }
+        val fromNewer = shared + mapOf(
+            newer(STATUS_BAR) {
+                it.removeSuffix("}") + ",\"future\":1,\"systemOrder\":[\"CLOCK\",\"FUTURE\"]," +
+                    "\"visibility\":{\"FUTURE\":\"ALWAYS\",\"CLOCK\":\"NEVER\",\"WEATHER\":\"SOMETIMES\"}}"
+            },
+            newer(STREAMING) { it.removeSuffix("}") + ",\"future\":true}" },
+            newer(LOCKED_AREAS) { "$it,ZZ_FUTURE" },
+            newer(PICKER_RULE) { "FUTURE_RULE" },
+        )
+        val payload = Json.encodeToString(SyncPacket(SCHEMA, packet.groups + (SHARED to fromNewer), packet.retired, false))
+        assertTrue(b.receive(a, payload).isEmpty())
+        val got = b.settings.settings.first()
+        assertTrue(got.statusBar.enabled)
+        assertEquals(50, got.statusBar.opacity)
+        assertEquals(listOf(SystemItem.CLOCK), got.statusBar.systemOrder)
+        assertEquals(mapOf(SystemItem.CLOCK to Visibility.NEVER), got.statusBar.visibility)
+        assertEquals(StreamClient.OVERWATCH, got.streaming.client)
+        assertTrue(SettingsArea.APPEARANCE in got.locks.locked)
+        assertEquals(PickerRule.AFTER_30_MIN, got.pickerRule)
+        val reply = Json.decodeFromString<SyncPacket>(b.send(a)).groups.getValue(SHARED)
+        for (key in listOf(STATUS_BAR, STREAMING, LOCKED_AREAS)) {
+            assertEquals(key, fromNewer.getValue(key).version, reply.getValue(key).version)
+        }
     }
 
     @Test
