@@ -252,9 +252,10 @@ fun SettingsScreen(
             }
             CompositionLocalProvider(LocalSettingFocus provides focus) {
                 val unlocked = paneUnlocked(shown)
+                val deviceUnlocked = paneUnlocked(SettingsCategory.DEVICE)
                 val wholePaneLocked = shown.area != null && shown != SettingsCategory.SYSTEM
                 if (shown == SettingsCategory.SEARCH) {
-                    SettingsSearch(query, { query = it }, actions, ::requiresUnlock, ::open)
+                    SettingsSearch(query, { query = it }, actions, deviceUnlocked, ::requiresUnlock, ::open)
                 } else if (shown == SettingsCategory.SETUP || shown == SettingsCategory.HEALTH) {
                     if (ready) key(activeId) {
                         val checks = setupChecks(settings, actions, ::paneUnlocked)
@@ -270,7 +271,7 @@ fun SettingsScreen(
                         }
                     }
                 } else {
-                    CategoryPane(shown, settings, hiddenApps, imageLoader, actions, active, unlocked, paneUnlocked(SettingsCategory.DEVICE)) {
+                    CategoryPane(shown, settings, hiddenApps, imageLoader, actions, active, unlocked, deviceUnlocked) {
                         if (ready) ownerGate()
                     }
                     if (shown == SettingsCategory.PROFILES && ready && !unlocked) ownerGate()

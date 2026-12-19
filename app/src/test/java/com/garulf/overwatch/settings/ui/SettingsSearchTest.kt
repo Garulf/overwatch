@@ -1,6 +1,7 @@
 package com.garulf.overwatch.settings.ui
 
 import android.app.Application
+import android.provider.Settings
 import android.view.View
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
@@ -39,6 +40,8 @@ class SettingsSearchTest {
     @get:Rule
     val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
+    private val launchedSettings = mutableListOf<String?>()
+
     @Test
     fun searchRanksNamesAndCategoriesAndMatchesAliasesAcrossWords() {
         assertEquals(Setting.REMOTE, findSettings(" REMOTE ").first())
@@ -47,6 +50,8 @@ class SettingsSearchTest {
         assertEquals(listOf(Setting.IMPORT), findSettings("backup restore"))
         assertEquals(listOf(Setting.WIFI), findSettings("wifi"))
         assertEquals(listOf(Setting.GOOGLE_ACCOUNT), findSettings("subscriptions account"))
+        assertEquals(listOf(Setting.AMBIENT, Setting.ANDROID_SCREENSAVER), findSettings("ambient"))
+        assertEquals(Setting.ANDROID_SCREENSAVER, findSettings("screen saver").first())
         assertTrue(findSettings("  ").isEmpty())
         assertTrue(findSettings("nothing-matches").isEmpty())
     }
@@ -64,7 +69,7 @@ class SettingsSearchTest {
         val hidden = mutableStateOf(hiddenApps)
         val actions = SettingsActions(
             setUnit = {}, setLocation = {}, setLowEffects = {}, searchPlaces = { emptyList() },
-            unhide = { hidden.value = hidden.value - it }, launchSettings = {}, openMenu = {},
+            unhide = { hidden.value = hidden.value - it }, launchSettings = { launchedSettings += it.action }, openMenu = {},
             health = health,
             profiles = ProfilesActions.Unavailable.copy(
                 profiles = flowOf(listOf(OWNER_SEED.copy(pinHash = "hash"), child)),
@@ -144,6 +149,35 @@ class SettingsSearchTest {
         openFirstResult("unhide", "Hidden apps")
         compose.onNodeWithText("No hidden apps").assertIsFocused()
         backToResult("unhide", "Hidden apps")
+    }
+
+    @Test
+    fun ambientLinksFocusThePreviewAndAndroidSettingsAndRestoreEachResult() {
+        render()
+        openFirstResult("ambient", "Preview Overwatch Ambient")
+        compose.onNodeWithText("Screensaver").assertExists()
+        compose.onNodeWithText("Preview Overwatch Ambient").assertIsFocused()
+        backToResult("ambient", "Preview Overwatch Ambient")
+
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        val android = compose.onNodeWithText("Android screensaver settings")
+        android.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNodeWithText("Screensaver").assertExists()
+        compose.runOnIdle { assertTrue(launchedSettings.isEmpty()) }
+        android.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.runOnIdle { assertEquals(listOf(Settings.ACTION_DREAM_SETTINGS), launchedSettings) }
+        backToResult("ambient", "Android screensaver settings")
+    }
+
+    @Test
+    fun lockedDeviceKeepsTheAmbientPreviewButHidesAndroidSettings() {
+        render(locked = true)
+        openFirstResult("screensaver", "Preview Overwatch Ambient")
+        compose.onNodeWithText("Screensaver").assertExists()
+        compose.onNodeWithText("Preview Overwatch Ambient").assertIsFocused()
+        compose.onNodeWithText("Android screensaver settings").assertDoesNotExist()
+        backToResult("screensaver", "Preview Overwatch Ambient")
+        compose.onNodeWithText("Android screensaver settings").assertDoesNotExist()
     }
 
     @Test

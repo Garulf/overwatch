@@ -6,6 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
+import com.garulf.overwatch.ambient.AMBIENT_PREVIEW_TITLE
+import com.garulf.overwatch.ambient.ANDROID_SCREENSAVER_TITLE
 import com.garulf.overwatch.settings.ui.SettingsCategory.*
 
 internal enum class Setting(
@@ -67,6 +69,8 @@ internal enum class Setting(
     RECEIVER(INTEGRATIONS, "Receive status indicators", "perch home assistant receiver"),
     UI_SCALE(DISPLAY, "Automatically Scale User Interface", "ui scale font larger text"),
     IMAGE_SCALE(DISPLAY, "Automatically Scale Image", "screen size overscan"),
+    AMBIENT(DISPLAY, AMBIENT_PREVIEW_TITLE, "screensaver scenes gentle motion plex artwork"),
+    ANDROID_SCREENSAVER(DISPLAY, ANDROID_SCREENSAVER_TITLE, "ambient idle time"),
     STATUS(DISPLAY, "Show over other apps", "status bar overlay"),
     OVERLAY(DISPLAY, "Display over other apps", "status bar overlay permission", fallback = "Show over other apps"),
     USAGE(DISPLAY, "Usage access", "status bar permission", fallback = "Show over other apps"),
@@ -135,13 +139,15 @@ internal fun SettingsSearch(
     query: String,
     onChange: (String) -> Unit,
     actions: SettingsActions,
+    deviceUnlocked: Boolean,
     locked: (Setting) -> Boolean,
     open: (Setting, String) -> Unit,
 ) {
     val focus = LocalFocusManager.current
-    val results = remember(query, actions.profiles.managedSecondary, actions.updates.mainUser) {
+    val results = remember(query, actions.profiles.managedSecondary, actions.updates.mainUser, deviceUnlocked) {
         findSettings(query).filter {
             when {
+                it == Setting.ANDROID_SCREENSAVER -> deviceUnlocked
                 it.category == SYSTEM -> actions.updates.mainUser
                 !actions.profiles.managedSecondary -> true
                 it.category == PROFILES -> it == Setting.PLEX_USER
