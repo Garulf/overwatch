@@ -179,4 +179,30 @@ class ManagedBridgeTest {
         assertEquals("new", outbox.next().single().raw)
         assertTrue(outbox.next().isEmpty())
     }
+
+    @Test fun aReplyTooBigForOneBinderCallDefersHouseThenHeld() {
+        val incoming = listOf(frame.copyRaw("r".repeat(60_000)))
+        val (both, bothText) = connected.copy(incoming = incoming, held = "h".repeat(50_000), house = "x".repeat(100_000)).fitted()
+        assertNull(both.house)
+        assertEquals(50_000, both.held?.length)
+        assertTrue(bothText.length <= BINDER_LIMIT)
+        val (big, bigText) = connected.copy(incoming = incoming, held = "h".repeat(150_000), house = "x".repeat(10_000)).fitted()
+        assertNull(big.held)
+        assertEquals(10_000, big.house?.length)
+        assertEquals(incoming.single().raw, big.incoming.single().raw)
+        assertTrue(bigText.length <= BINDER_LIMIT)
+        val small = connected.copy(held = "h", house = "x")
+        assertEquals(small, small.fitted().first)
+    }
+
+    @Test fun aRequestTooBigForOneBinderCallDefersThePersonalSnapshot() {
+        val poll = ManagedPoll(true, listOf(frame.copyRaw("r".repeat(120_000))), null, "p".repeat(100_000))
+        val (sent, text) = poll.fitted()
+        assertNull(sent.personal)
+        assertEquals(1, sent.outgoing.size)
+        assertTrue(text.length <= BINDER_LIMIT)
+        assertEquals("p", ManagedPoll(true, emptyList(), null, "p").fitted().first.personal)
+    }
+
+    private fun Routed.copyRaw(raw: String) = Routed(peer, kind, raw, route)
 }

@@ -61,6 +61,24 @@ private const val BRIDGE_TTL = 4_000L
 internal const val BINDER_LIMIT = 180_000
 private const val RETRY_MS = 4 * HEARTBEAT_MS
 
+// Binder transactions fail past about 1 MB in total, so the parts that can wait move to a later poll.
+internal fun <T> firstFitting(choices: List<T>, limit: Int = BINDER_LIMIT, encode: (T) -> String): Pair<T, String> {
+    for (choice in choices) {
+        val text = encode(choice)
+        if (text.length <= limit) return choice to text
+    }
+    val last = choices.last()
+    return last to encode(last)
+}
+
+internal fun ManagedView.fitted(limit: Int = BINDER_LIMIT): Pair<ManagedView, String> = firstFitting(
+    listOf(this, copy(house = null), copy(held = null), copy(held = null, house = null)), limit,
+) { Json.encodeToString(it) }
+
+internal fun ManagedPoll.fitted(limit: Int = BINDER_LIMIT): Pair<ManagedPoll, String> = firstFitting(
+    listOf(this, ManagedPoll(ready, outgoing, buttons, null)), limit,
+) { Json.encodeToString(it) }
+
 internal fun pairingChanged(previous: String?, route: String) =
     previous != null && previous.substringBefore('/') != route.substringBefore('/')
 
@@ -250,8 +268,10 @@ internal class ManagedEndpoint(
         val ready = app.profileSession.managedReady.value
         if (!ready && service.active) clear(ManagedView(enabled = true, rooms = outgoing.view.rooms))
         val edit = if (ready) app.remoteControls.pendingEdit() else null
-        val request = ManagedPoll(ready, if (ready) outgoing.next() else emptyList(), edit, if (ready) personal() else null)
-        val result = Json.decodeFromString<ManagedView>(client.exchange(Json.encodeToString(request)))
+        val snapshot = if (ready) personal() else null
+        val (sent, request) = ManagedPoll(ready, if (ready) outgoing.next() else emptyList(), edit, snapshot).fitted()
+        if (snapshot != null && sent.personal == null) nextHold = 0
+        val result = Json.decodeFromString<ManagedView>(client.exchange(request))
         if (!foreground()) return clear()
         mainSettings.value = result.mainSettings
         if (ready && app.profileSession.managedReady.value && result.buttons != null) {

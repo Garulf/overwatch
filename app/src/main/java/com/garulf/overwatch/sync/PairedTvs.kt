@@ -745,12 +745,12 @@ internal class PairedTvs(private val app: AppContainer) {
         // The same TV's owner supplies the caller's buttons even when no peer TVs are connected.
         val buttons = app.remoteControls.forManaged(caller, poll.buttons.takeIf { poll.ready })
         val held = if (enabled) heldReplies.remove(caller.value) else null
-        return Json.encodeToString(
-            result.copy(
-                enabled = enabled, authorized = authorized, buttons = buttons,
-                held = held, house = houseCache.takeIf { enabled }, mainSettings = enabled,
-            ),
-        )
+        val (sent, reply) = result.copy(
+            enabled = enabled, authorized = authorized, buttons = buttons,
+            held = held, house = houseCache.takeIf { enabled }, mainSettings = enabled,
+        ).fitted()
+        if (held != null && sent.held == null) heldReplies.putIfAbsent(caller.value, held)
+        return reply
     }
 
     private fun hold(person: String, personal: String) {
