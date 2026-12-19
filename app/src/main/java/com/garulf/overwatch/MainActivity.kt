@@ -38,6 +38,8 @@ import com.garulf.overwatch.settings.SettingsAccess
 import com.garulf.overwatch.settings.SettingsLocks
 import com.garulf.overwatch.settings.settingsAccess
 import com.garulf.overwatch.shell.MenuItem
+import com.garulf.overwatch.shell.NightDialog
+import com.garulf.overwatch.shell.Overlay
 import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.shell.NoticeToastHost
 import com.garulf.overwatch.notify.Notice
@@ -520,6 +522,18 @@ class MainActivity : ComponentActivity() {
                 },
                 pickerOpen = pickerOpen,
                 settingsBadge = updatePending,
+                nightDialog = { item, dismiss ->
+                    NightDialog(container, item, shellState.movieNight, access, dismiss) { event, feedback ->
+                        if (shell.state.value.overlay == Overlay.Menu && container.profileSession.active.value == profile &&
+                            pickerViewModel.state.value is PickerState.Hidden && userSwitch.state.value == null &&
+                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                        ) {
+                            shell.dispatch(event)
+                            feedback?.let(settingsMessage::replace)
+                        }
+                        dismiss()
+                    }
+                },
                 tileOptions = {
                     TileOptionsHost(container, profile, onSettings = { openSettingsCategory(SettingsCategory.INTEGRATIONS) })
                 },

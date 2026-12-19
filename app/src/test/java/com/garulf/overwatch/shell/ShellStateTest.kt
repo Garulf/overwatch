@@ -7,6 +7,30 @@ import org.junit.Assert.assertTrue
 
 class ShellStateTest {
     @Test
+    fun movieNightCoversMoviesAndItsDetailsUntilYouLeave() {
+        val menu = ShellState(Section.GAMES, Overlay.Menu, listOf(Page.Game("440")))
+        val movies = reduce(menu, ShellEvent.StartMovieNight)
+        assertEquals(ShellState(Section.MOVIES, movieNight = true), movies)
+        val details = reduce(movies, ShellEvent.OpenPage(Page.Details("1")))
+        val overlay = reduce(details, ShellEvent.OpenQuickAccess(QuickTab.NOTIFICATIONS))
+        assertTrue(overlay.movieNight)
+        assertEquals(details, reduce(overlay, ShellEvent.Back))
+        assertEquals(movies, reduce(details, ShellEvent.Back))
+        assertEquals(movies, reduce(details, ShellEvent.Choose(MenuItem.MOVIES)))
+        assertEquals(ShellState(), reduce(movies, ShellEvent.Back))
+        assertEquals(ShellState(), reduce(details, ShellEvent.HomeIntent))
+        assertEquals(ShellState(), reduce(overlay, ShellEvent.ProfileSwitched))
+        assertEquals(ShellState(Section.GAMES), reduce(overlay, ShellEvent.Choose(MenuItem.GAMES)))
+    }
+
+    @Test
+    fun endingMovieNightLeavesTheCurrentMovieOpen() {
+        val details = ShellState(Section.MOVIES, pages = listOf(Page.Details("1")))
+        val menu = details.copy(overlay = Overlay.Menu, movieNight = true)
+        assertEquals(details, reduce(menu, ShellEvent.EndMovieNight))
+    }
+
+    @Test
     fun chooseSectionClosesMenu() {
         val next = reduce(ShellState(Section.HOME, Overlay.Menu), ShellEvent.Choose(MenuItem.APPS))
         assertEquals(ShellState(Section.APPS, null), next)
