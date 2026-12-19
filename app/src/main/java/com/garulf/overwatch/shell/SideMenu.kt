@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,7 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
+import com.garulf.overwatch.ui.footer.FooterButton
+import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.MENU_TOP_INSET
+import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.focusFlash
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -75,6 +79,8 @@ fun SideMenu(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     settingsBadge: Boolean = false,
+    onNight: ((MenuItem) -> Unit)? = null,
+    movieNight: Boolean = false,
 ) {
     val initialFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { initialFocus.requestFocusIfAttached() }
@@ -102,14 +108,38 @@ fun SideMenu(
                 item = item,
                 current = item == current,
                 badged = settingsBadge && item == MenuItem.SETTINGS,
-                onClick = { onChoose(item) },
                 modifier = Modifier
                     .then(if (item == current) Modifier.focusRequester(initialFocus) else Modifier)
                     .then(if (item == MenuItem.entries.first()) Modifier.focusProperties { up = FocusRequester.Cancel } else Modifier)
                     .then(if (item == MenuItem.entries.last()) Modifier.focusProperties { down = FocusRequester.Cancel } else Modifier),
+                action = Modifier.menuAction(item, movieNight, onChoose, onNight),
             )
         }
     }
+}
+
+private fun Modifier.menuAction(
+    item: MenuItem,
+    movieNight: Boolean,
+    onChoose: (MenuItem) -> Unit,
+    onNight: ((MenuItem) -> Unit)?,
+): Modifier {
+    val label = when (item) {
+        MenuItem.MOVIES -> if (movieNight) "End movie night" else "Movie night"
+        MenuItem.GAMES -> "Game night"
+        else -> null
+    }
+    if (label == null || onNight == null) {
+        return clickable(interactionSource = null, indication = null) { onChoose(item) }
+    }
+    return footerHints(FooterHint(FooterButton.HoldOk, label))
+        .combinedClickable(
+            interactionSource = null,
+            indication = null,
+            onClick = { onChoose(item) },
+            onLongClickLabel = label,
+            onLongClick = { onNight(item) },
+        )
 }
 
 private fun DrawScope.drawShadowAboveFooter() {
@@ -139,7 +169,7 @@ internal fun menuRowLook(focused: Boolean, current: Boolean): MenuRowLook = when
 }
 
 @Composable
-private fun MenuRow(item: MenuItem, current: Boolean, badged: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun MenuRow(item: MenuItem, current: Boolean, badged: Boolean, modifier: Modifier, action: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val look = menuRowLook(focused, current)
     val scale by animateFloatAsState(
@@ -159,7 +189,7 @@ private fun MenuRow(item: MenuItem, current: Boolean, badged: Boolean, onClick: 
             }
             .focusFlash(focused, look.flash, look.settle)
             .then(if (look.bar) Modifier.currentPageBar() else Modifier)
-            .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .then(action)
             .padding(start = 18.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
