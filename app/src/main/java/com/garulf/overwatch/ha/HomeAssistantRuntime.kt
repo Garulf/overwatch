@@ -70,8 +70,12 @@ internal class HomeAssistantRuntime(
         val api = client(address.trim(), token.trim())
         val entities = api.load()
         val previous = session.value?.takeIf { it.address == api.address }
+        val unchanged = previous != null && store.data.first()[connectionKey]?.let {
+            Json.decodeFromString(Connection.serializer(), it).token == token.trim()
+        } == true
         val connection = Connection(
-            api.address, token.trim(), previous?.pins.orEmpty(), previous?.sceneNamespace ?: UUID.randomUUID().toString(),
+            api.address, token.trim(), previous?.pins.orEmpty(),
+            previous?.sceneNamespace?.takeIf { unchanged } ?: UUID.randomUUID().toString(),
         )
         save(connection)
         replace(connection, api, entities)

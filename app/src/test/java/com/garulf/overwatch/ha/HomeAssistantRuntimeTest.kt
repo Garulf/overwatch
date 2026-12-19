@@ -135,6 +135,23 @@ class HomeAssistantRuntimeTest {
         assertEquals("Scene unavailable on this TV.", messages.last())
     }
 
+    @Test fun replacingCredentialsAtTheSameAddressInvalidatesSceneShortcuts() = runTest {
+        val runtime = HomeAssistantRuntime(backgroundScope, store) { _, _ -> api }
+        assertNull(runtime.connect(api.address, "first"))
+        val session = runtime.session.value!!
+        val shortcut = session.shortcuts(session.state.value).single()
+        assertNull(runtime.connect(api.address, "first"))
+        val unchanged = runtime.session.value!!
+        assertEquals(shortcut, unchanged.shortcuts(unchanged.state.value).single())
+
+        assertNull(runtime.connect(api.address, "second"))
+        val messages = mutableListOf<String>()
+        runtime.runScene(shortcut.key, { true }, messages::add)
+        runCurrent()
+        assertTrue(api.calls.isEmpty())
+        assertEquals(listOf("Scene unavailable on this TV."), messages)
+    }
+
     @Test fun shortcutRechecksAvailabilityPermissionAndKindBeforeSendingOnlyOnce() = runTest {
         val session = HaSession(api, backgroundScope, emptyList(), api.items)
         val key = session.shortcuts(session.state.value).single().key
