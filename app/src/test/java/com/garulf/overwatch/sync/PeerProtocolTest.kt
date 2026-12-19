@@ -161,4 +161,15 @@ class PeerProtocolTest {
         assertFalse(memory.isSent("tv", "a"))
         assertFalse(memory.isReceived("tv", "b"))
     }
+
+    @Test fun onlyPeopleWithACopyOnBothTvsMeetForTheFirstTime() {
+        val before = Plan(links = mapOf("owner" to "owner", "a1" to "b1", "a5" to "b5"))
+        val after = Plan(
+            links = mapOf(
+                "owner" to "owner", "a1" to "b1", "a2" to "b2", "p00000001" to "b3", "a4" to "p00000002", "a5" to "b6",
+            ),
+            addHere = setOf("p00000001"), addThere = setOf("p00000002"),
+        )
+        assertEquals(setOf("a2", "a5"), newlyMet(before, after))
+    }
 }

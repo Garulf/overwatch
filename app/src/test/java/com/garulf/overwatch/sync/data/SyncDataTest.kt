@@ -282,6 +282,50 @@ class SyncDataTest {
     }
 
     @Test
+    fun peopleWhoFirstMeetInsideALinkCombineListsAndAgreeOnTheRest() = test { a, b ->
+        a.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000001"))
+        b.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000002"))
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "Ashley") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "Ashley") }
+        pair(a, b)
+        a.apps.prefs = listOf(AppPref(baby.value, "x", true, false, 0), AppPref(baby.value, "both", true, false, 1))
+        b.apps.prefs = listOf(AppPref(other.value, "both", true, false, 0), AppPref(other.value, "y", true, false, 1))
+        a.settings.updateYouTubeChannels(baby) { listOf("UC0000000000000000000001") }
+        b.settings.updateYouTubeChannels(other) { listOf("UC0000000000000000000002") }
+        a.settings.setSteamId(baby, "76561198000000001")
+        b.settings.setSteamId(other, "76561198000000002")
+        val linksA = mapOf(owner to owner, baby.value to other.value)
+        val linksB = mapOf(owner to owner, other.value to baby.value)
+        val left = a.sync.export(b.name, linksA.keys, true)
+        val right = b.sync.export(a.name, linksB.keys, true)
+        assertTrue(a.sync.receive(b.name, right, linksA, true, firstMeeting = mapOf(baby.value to SyncPreference.LOCAL)).isEmpty())
+        assertTrue(b.sync.receive(a.name, left, linksB, true, firstMeeting = mapOf(other.value to SyncPreference.REMOTE)).isEmpty())
+        b.sync.receive(a.name, a.sync.export(b.name, linksA.keys, true), linksB, true)
+        a.sync.receive(b.name, b.sync.export(a.name, linksB.keys, true), linksA, true)
+        for ((tv, id) in listOf(a to baby, b to other)) {
+            val pinned = tv.apps.prefs.filter { it.profileId == id.value && it.pinned }.sortedBy { it.pinOrder }
+            assertEquals(listOf("x", "both", "y"), pinned.map { it.packageName })
+            val current = tv.settings.settings.first()
+            assertEquals(listOf("UC0000000000000000000001", "UC0000000000000000000002"), current.youtubeChannels[id.value])
+            assertEquals("76561198000000001", current.steamIds[id.value])
+        }
+    }
+
+    @Test
+    fun aPinSetOnBothCopiesWhenTheyFirstMeetWaitsForTheOwner() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "Ashley", pinHash = pin) }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "Ashley", pinHash = pin.replace("s+Xx", "h+Xx")) }
+        pair(a, b)
+        val links = mapOf(owner to owner, other.value to baby.value)
+        val conflicts = b.sync.receive(
+            a.name, a.sync.export(b.name, setOf(owner, baby.value), true), links, true,
+            firstMeeting = mapOf(other.value to SyncPreference.REMOTE),
+        )
+        assertEquals(listOf("Ashley · PIN"), conflicts)
+        assertEquals(pin.replace("s+Xx", "h+Xx"), b.settings.profiles.first().last().pinHash)
+    }
+
+    @Test
     fun upgradedPeerKeepsAConfiguredValueOverAnUntouchedDefault() = test { a, b ->
         pair(a, b)
         a.settings.setBuiltInPlexPlayer(true)

@@ -329,7 +329,8 @@ internal class PairedTvs(private val app: AppContainer) {
             remoteLinks.remove(peer)
             memory.forget(peer)
             nextSync.remove(peer)
-            save(peer, previous.copy(pairing = trusted.pairingId, plan = plan))
+            val fresh = (previous.fresh + newlyMet(previous.plan, plan)).filterTo(linkedSetOf()) { it in plan.links }
+            save(peer, previous.copy(pairing = trusted.pairingId, plan = plan, fresh = fresh))
         } else {
             reset(peer)
             media.forget(peer)
@@ -541,15 +542,17 @@ internal class PairedTvs(private val app: AppContainer) {
         if (memory.isReceived(peer, hash) && resolutions[peer] == null) return
         val local = directory()
         if (plan.links.keys.any { local.person(it) == null }) return
-        val preference = resolutions[peer] ?: when {
-            !match.initial -> SyncPreference.MERGE
-            plan.preferHere -> SyncPreference.LOCAL
-            else -> SyncPreference.REMOTE
-        }
-        val conflicts = data.receive(peer, packet.payload, plan.links, plan.settings, preference, local.managed)
+        val winner = if (plan.preferHere) SyncPreference.LOCAL else SyncPreference.REMOTE
+        val preference = resolutions[peer] ?: if (match.initial) winner else SyncPreference.MERGE
+        val meeting = if (preference == SyncPreference.MERGE) match.fresh.associateWith { winner } else emptyMap()
+        val conflicts = data.receive(
+            peer, packet.payload, plan.links, plan.settings, preference, local.managed, firstMeeting = meeting,
+        )
+        val met = if (match.fresh.isEmpty()) emptySet() else data.inspectProfiles(packet.payload).map { it.id.value }.toSet()
         save(peer, match.copy(
             plan = plan.copy(addHere = emptySet()), initial = false,
             synced = System.currentTimeMillis(), conflicts = conflicts,
+            fresh = match.fresh.filterTo(linkedSetOf()) { plan.links[it] !in met },
         ))
         memory.markReceived(peer, hash)
         resolutions.remove(peer)

@@ -4,6 +4,7 @@ import com.garulf.overwatch.sync.data.Field
 import com.garulf.overwatch.sync.data.SyncPreference
 import com.garulf.overwatch.sync.data.grantId
 import com.garulf.overwatch.sync.data.isGrant
+import com.garulf.overwatch.sync.data.meet
 import com.garulf.overwatch.sync.data.resolve
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -36,13 +37,18 @@ internal class HeldPeople(private val read: () -> String?, private val write: (S
         from: String?,
         preference: SyncPreference,
         origin: String,
+        winner: SyncPreference? = null,
     ): List<String> {
         val all = load()
         val held = all[person].orEmpty().toMutableMap()
         val conflicts = mutableListOf<String>()
         for ((key, field) in incoming) {
             val current = held[key]
-            val merged = if (current == null) field else resolve(key, current.field, field, preference, origin)
+            val merged = when {
+                current == null -> field
+                winner != null -> meet(key, current.field, field, winner, origin)
+                else -> resolve(key, current.field, field, preference, origin)
+            }
             if (merged == null) {
                 conflicts += key
                 continue

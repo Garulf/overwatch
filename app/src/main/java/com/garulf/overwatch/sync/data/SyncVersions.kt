@@ -6,6 +6,7 @@ import com.garulf.overwatch.settings.encodeLockedAreas
 import com.garulf.overwatch.status.StatusSettings
 import com.garulf.overwatch.stream.StreamingSettings
 import com.garulf.overwatch.update.UpdateInterval
+import com.garulf.overwatch.youtube.sanitizeChannels
 import java.util.UUID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -146,6 +147,29 @@ internal fun resolve(
     val joined = chosen.version.join(if (chosen === local) remote.version else local.version)
     val resolved = !same && preference != SyncPreference.MERGE
     return Field(chosen.value, if (resolved) joined.next(origin) else joined)
+}
+
+/**
+ * Two copies of a person meet for the first time inside an existing agreement. Both TVs pass the same [winner] side,
+ * so concurrent lists combine with the winner's entries first and other fields take the winner's value. PINs and
+ * sign-ins still wait for the owner.
+ */
+internal fun meet(key: String, local: Field, remote: Field, winner: SyncPreference, origin: String): Field? {
+    val concurrent = !local.version.includes(remote.version) && !remote.version.includes(local.version)
+    return when {
+        !concurrent || local.value == remote.value || key == PIN || isGrant(key) ->
+            resolve(key, local, remote, SyncPreference.MERGE, origin)
+        key == ORDER || key == CHANNELS -> {
+            val (first, second) = if (winner == SyncPreference.LOCAL) local to remote else remote to local
+            Field(combine(key, first.value, second.value), local.version.join(remote.version).next(origin))
+        }
+        else -> resolve(key, local, remote, winner, origin)
+    }
+}
+
+private fun combine(key: String, first: String?, second: String?): String {
+    val items = listOfNotNull(first, second).flatMap { Json.decodeFromString<List<String>>(it) }.distinct()
+    return Json.encodeToString(if (key == CHANNELS) sanitizeChannels(items) else items)
 }
 
 // Already paired TVs first see these fields after upgrading, and a new separate-user copy first meets its held copy.

@@ -143,9 +143,15 @@ internal data class Agreement(
     val initial: Boolean = true,
     val synced: Long? = null,
     val conflicts: List<String> = emptyList(),
+    val fresh: Set<String> = emptySet(),
 ) {
     val route get() = pairing + "/" + plan.id
 }
+
+/** People [next] links who already had a copy on both TVs, so neither copy's data comes from the other yet. */
+internal fun newlyMet(previous: Plan, next: Plan): Set<String> = next.links.filter { (here, there) ->
+    previous.links[here] != there && here !in next.addHere && there !in next.addThere
+}.keys
 
 @Serializable
 internal class LinkBook(

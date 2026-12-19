@@ -199,6 +199,7 @@ internal class SyncData(
         preference: SyncPreference = SyncPreference.MERGE,
         managedIds: Set<String> = emptySet(),
         personalOnly: Boolean = false,
+        firstMeeting: Map<String, SyncPreference> = emptyMap(),
     ): List<String> = update { journal ->
         val packet = decode(payload)
         require(packet.personalOnly == personalOnly)
@@ -218,9 +219,10 @@ internal class SyncData(
             val label = local.settings.profiles.firstOrNull { it.id.value == id }?.name
             val people = held
             val separate = id != SHARED && id in managedIds
+            val winner = firstMeeting[id]
             if (separate && people != null) {
                 val personal = personalFields(sent, machine, journal)
-                people.merge(id, personal, peer, preference, journal.origin).forEach { conflicts += conflictName(it, label) }
+                people.merge(id, personal, peer, preference, journal.origin, winner).forEach { conflicts += conflictName(it, label) }
             }
             val remote = if (separate) sent.filterKeys { !isPersonalKey(it) } else sent
             val fields = journal.capture(id, values, machine)
@@ -238,7 +240,11 @@ internal class SyncData(
                 val previous = journal.records[id]?.get(key)
                 if (previous?.suppressed == true) continue
                 val current = fields[key]
-                val merged = if (current == null) incoming else resolve(key, current, incoming, preference, journal.origin)
+                val merged = when {
+                    current == null -> incoming
+                    winner != null -> meet(key, current, incoming, winner, journal.origin)
+                    else -> resolve(key, current, incoming, preference, journal.origin)
+                }
                 if (merged == null) {
                     conflicts += conflictName(key, label)
                     continue
