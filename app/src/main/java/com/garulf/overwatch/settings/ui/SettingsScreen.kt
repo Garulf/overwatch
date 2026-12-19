@@ -215,12 +215,16 @@ fun SettingsScreen(
                 if (loadedProfiles != null) {
                     val gatePadding = if (shown == SettingsCategory.DISPLAY) PaneSidePadding else 0.dp
                     Column(Modifier.padding(horizontal = gatePadding)) {
-                        LockedPaneRows(shown, actions, active)
+                        LockedPaneRows(shown, actions, active, paneUnlocked(SettingsCategory.INTEGRATIONS))
                         ownerGate()
                     }
                 }
             } else {
-                CategoryPane(shown, settings, hiddenApps, imageLoader, actions, active, unlocked, paneUnlocked(SettingsCategory.DEVICE)) {
+                CategoryPane(
+                    shown, settings, hiddenApps, imageLoader, actions, active, unlocked,
+                    canChooseScenes = paneUnlocked(SettingsCategory.INTEGRATIONS),
+                    deviceUnlocked = paneUnlocked(SettingsCategory.DEVICE),
+                ) {
                     if (loadedProfiles != null) ownerGate()
                 }
                 if (shown == SettingsCategory.PROFILES && loadedProfiles != null && !unlocked) ownerGate()
@@ -230,11 +234,11 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun LockedPaneRows(category: SettingsCategory, actions: SettingsActions, active: Profile) {
+private fun LockedPaneRows(category: SettingsCategory, actions: SettingsActions, active: Profile, canChooseScenes: Boolean) {
     when (category) {
         SettingsCategory.DEVICE -> {
             val connected by actions.homeKeyConnected.collectAsStateWithLifecycle()
-            RemoteButtonsRow(connected)
+            RemoteButtonsRow(connected, canChooseScenes)
         }
         SettingsCategory.APPEARANCE -> AccentRow(active.accent) { actions.profiles.setAccent(active.id, it) }
         else -> Unit
@@ -362,6 +366,7 @@ private fun CategoryPane(
     actions: SettingsActions,
     active: Profile,
     unlocked: Boolean,
+    canChooseScenes: Boolean,
     deviceUnlocked: Boolean,
     ownerGate: @Composable () -> Unit,
 ) {
@@ -373,7 +378,7 @@ private fun CategoryPane(
         SettingsCategory.APPEARANCE -> AppearancePane(settings, actions, active)
         SettingsCategory.NOTIFICATIONS -> NotificationsPane(settings, actions.notifications)
         SettingsCategory.BACKUP -> BackupPane(actions.backup)
-        SettingsCategory.DEVICE -> DevicePane(actions)
+        SettingsCategory.DEVICE -> DevicePane(actions, canChooseScenes)
         SettingsCategory.SYSTEM -> SystemPane(actions.updates, unlocked, ownerGate)
         SettingsCategory.ABOUT -> AboutPane()
     }
@@ -499,13 +504,13 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
 }
 
 @Composable
-private fun DevicePane(actions: SettingsActions) {
+private fun DevicePane(actions: SettingsActions, canChooseScenes: Boolean) {
     val launch = actions.launchSettings
     val connected by actions.homeKeyConnected.collectAsStateWithLifecycle()
     SettingRow("Wi-Fi", onClick = { launch(SettingsIntents.wifi()) })
     SettingRow("Display", onClick = { launch(SettingsIntents.display()) })
     SettingRow("Sound", onClick = { launch(SettingsIntents.sound()) })
-    RemoteButtonsRow(connected) { launch(SettingsIntents.accessibility()) }
+    RemoteButtonsRow(connected, canChooseScenes) { launch(SettingsIntents.accessibility()) }
     SettingRow(
         title = "Hold Home for quick settings",
         subtitle = if (connected) "Hold Home in any app to open the sidebar."

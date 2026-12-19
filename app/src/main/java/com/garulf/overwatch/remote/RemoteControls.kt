@@ -75,24 +75,34 @@ internal class RemoteControls(
         store(saved.withEnabled(layer(state), enabled))
     }
 
-    @Synchronized private fun edit(state: RemoteEditorState, update: (RemoteLayout) -> RemoteLayout) {
+    @Synchronized private fun edit(
+        state: RemoteEditorState,
+        localOnly: Boolean = false,
+        update: (RemoteLayout) -> RemoteLayout,
+    ) {
         if (!isCurrent(state) || !state.canEdit) return
-        val updated = update(state.layout.copy(bindings = state.editable))
-        store(saved.withLayer(layer(state), updated.bindings))
+        val id = layer(state)
+        fun changed(bindings: List<Binding>) = update(state.layout.copy(bindings = bindings)).bindings
+        // A scene shadows the synced action on this TV. Removing it reveals the latest shared action.
+        val scenes = changed(saved.localScenes[id].orEmpty()).filter { it.action == RemoteAction.SCENE }
+        val next = if (localOnly) saved else saved.withLayer(id, changed(saved.portableLayer(id)))
+        store(next.withScenes(id, scenes))
     }
 
-    fun assign(state: RemoteEditorState, original: Binding?, binding: Binding) = edit(state) {
-        (if (original == null) it else it.clear(original)).assign(binding)
-    }
+    fun assign(state: RemoteEditorState, original: Binding?, binding: Binding) =
+        edit(state, localOnly = binding.action == RemoteAction.SCENE) {
+            (if (original == null) it else it.clear(original)).assign(binding)
+        }
 
-    fun clear(state: RemoteEditorState, original: Binding) = edit(state) { it.clear(original) }
+    fun clear(state: RemoteEditorState, original: Binding) =
+        edit(state, localOnly = original.action == RemoteAction.SCENE) { it.clear(original) }
 
     fun reset(state: RemoteEditorState) = edit(state) { it.reset() }
 
     @Synchronized fun forget(profile: ProfileId) {
         require(!profile.isOwner)
         val id = profile.value
-        store(saved.withLayer(id, emptyList()).withEnabled(id, true).copy(models = saved.models - id))
+        store(saved.withLayer(id, emptyList()).withScenes(id, emptyList()).withEnabled(id, true).copy(models = saved.models - id))
     }
 
     @Synchronized override fun snapshot() = if (secondary) RemoteBindings() else saved.bindings

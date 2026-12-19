@@ -10,6 +10,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
+import com.garulf.overwatch.quick.QuickPins
 import com.garulf.overwatch.quick.QuickSystemActions
 import com.garulf.overwatch.quick.QuickSystemState
 import androidx.compose.ui.Modifier
@@ -74,6 +75,8 @@ class StatusSettingsTest {
                             QuickSystemState(statusBarHidden = paused.takeIf { settings.enabled }),
                             QuickSystemActions(setStatusBarHidden = { runtime.paused.value = it }),
                             remember { FocusRequester() },
+                            pins = QuickPins(),
+                            homeAssistant = null,
                         )
                     } else {
                         Column(Modifier.verticalScroll(rememberScrollState())) { StatusBarPane(actions) }
