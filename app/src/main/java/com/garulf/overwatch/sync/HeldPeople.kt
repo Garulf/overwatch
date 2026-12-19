@@ -61,4 +61,6 @@ internal class HeldPeople(private val read: () -> String?, private val write: (S
     })
 
     @Synchronized fun retain(people: Set<String>) = store(load().filterKeys { it in people })
+
+    @Synchronized fun forgetPerson(person: String) = store(load() - person)
 }

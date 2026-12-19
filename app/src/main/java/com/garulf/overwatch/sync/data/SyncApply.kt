@@ -2,6 +2,7 @@ package com.garulf.overwatch.sync.data
 
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.PlayDefaultEntity
+import com.garulf.overwatch.games.ArtworkSlot
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.plex.PlexProfileTokens
@@ -49,6 +50,7 @@ internal class SyncApply(
     val watchLater = mutableMapOf<String, MutableMap<String, SavedTitle?>>()
     val apps = mutableMapOf<String, List<AppPref>>()
     val defaults = mutableMapOf<String, List<PlayDefaultEntity>>()
+    val artwork = mutableMapOf<String, MutableMap<ArtworkSlot, String?>>()
 
     private fun applyShared(key: String, value: String?) {
         when (key) {
@@ -127,6 +129,10 @@ internal class SyncApply(
                 key.startsWith(WATCH_LATER) -> {
                     val changes = watchLater.getOrPut(group) { mutableMapOf() }
                     changes[key.removePrefix(WATCH_LATER)] = value?.let { Json.decodeFromString<SavedTitle>(it) }
+                }
+                key.startsWith(ARTWORK) -> {
+                    val slot = requireNotNull(ArtworkSlot.parse(key.removePrefix(ARTWORK)))
+                    artwork.getOrPut(group) { mutableMapOf() }[slot] = value
                 }
                 else -> updatePerson(group, key, value)
             }

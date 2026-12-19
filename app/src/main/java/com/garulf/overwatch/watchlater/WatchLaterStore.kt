@@ -83,6 +83,7 @@ internal class WatchLaterStore(private val data: DataStore<Preferences>) {
         }
 
     suspend fun snapshot(profiles: List<ProfileId>): Map<String, Map<String, SavedTitle>> {
+        if (profiles.isEmpty()) return emptyMap()
         val prefs = data.data.first()
         return profiles.associate { it.value to prefs.read(it) }
     }

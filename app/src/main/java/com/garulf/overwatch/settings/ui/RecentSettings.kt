@@ -16,7 +16,7 @@ internal fun RecentSettings(profile: ProfileId) {
     val current = preferences ?: return
     SectionHeader("Recent")
     ToggleRow(
-        title = "Resume Plex with one press",
+        title = Setting.RESUME_PLEX.title,
         subtitle = "Open unfinished movies and episodes in your player. Turn off to see details first.",
         on = current.resumePlex,
     ) { enabled -> scope.launch { store.setResume(profile, enabled) } }

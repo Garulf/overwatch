@@ -10,7 +10,10 @@ import com.garulf.overwatch.backup.secretStore
 import com.garulf.overwatch.backup.settingsStore
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.data.PlayDefaultEntity
+import com.garulf.overwatch.games.ArtworkSlot
+import com.garulf.overwatch.games.ArtworkStore
 import com.garulf.overwatch.games.GridKey
+import com.garulf.overwatch.games.GridKind
 import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.plex.PlexConnection
 import com.garulf.overwatch.plex.PlexHomeUser
@@ -40,11 +43,17 @@ import com.garulf.overwatch.status.SystemItem
 import com.garulf.overwatch.status.Visibility
 import com.garulf.overwatch.stream.StreamClient
 import com.garulf.overwatch.sync.Agreement
+import com.garulf.overwatch.sync.BINDER_LIMIT
 import com.garulf.overwatch.sync.ExpiredSync
 import com.garulf.overwatch.sync.HeldPeople
+import com.garulf.overwatch.sync.Kind
 import com.garulf.overwatch.sync.MAIN_USER
+import com.garulf.overwatch.sync.ManagedPoll
+import com.garulf.overwatch.sync.ManagedView
 import com.garulf.overwatch.sync.PairingUi
 import com.garulf.overwatch.sync.Plan
+import com.garulf.overwatch.sync.Routed
+import com.garulf.overwatch.sync.fitted
 import com.garulf.overwatch.update.UpdateChannel
 import com.garulf.overwatch.update.UpdateInterval
 import com.garulf.overwatch.update.UpdateStore
@@ -92,6 +101,7 @@ class SyncDataTest {
         val apps = FakeAppPrefStore()
         val defaults = FakePlayDefaultStore()
         val library = dataStore(folder.root, "$name-library")
+        val artwork = ArtworkStore(library)
         val watchLater = WatchLaterStore(library)
         val updates = UpdateStore(dataStore(folder.root, "$name-updates"))
         var remotes = RemoteBindings()
@@ -108,7 +118,7 @@ class SyncDataTest {
         }
 
         fun newSync(google: GoogleAuthApi? = FakeGoogle) = SyncData(
-            settings, secrets, apps, defaults, watchLater, { journal }, { journal = it }, FakePlex, google,
+            settings, secrets, apps, defaults, artwork, watchLater, { journal }, { journal = it }, FakePlex, google,
             remotes = this, updates = updates, held = held,
         )
 
@@ -136,6 +146,280 @@ class SyncDataTest {
     private suspend fun pair(a: Tv, b: Tv) {
         assertTrue(b.receive(a, a.send(b), SyncPreference.REMOTE).isEmpty())
         assertTrue(a.receive(b, b.send(a)).isEmpty())
+    }
+
+    private val cdn = "https://cdn2.steamgriddb.com"
+    private val cover = "$cdn/grid/cover.png"
+    private val header = "$cdn/grid/header.png"
+
+    private fun library(games: Int) = buildMap {
+        for (game in 1..games) {
+            for (kind in GridKind.entries) {
+                val file = game.toString(16).padStart(32, '0')
+                put(ArtworkSlot("steam:$game", kind), "$cdn/${kind.path}/$file.png")
+            }
+        }
+    }
+
+    @Test
+    fun largeLibraryKeepsProfilesAndPinsInEveryPageAndResetsBeyondTheFirstPage() = test { a, b ->
+        a.apps.prefs = listOf(AppPref(owner, "org.example.app", true, false, 0))
+        val legacy = a.send(b)
+        val choices = library(1250)
+        a.artwork.applySync(OWNER_SEED.id, emptyMap(), choices)
+        val first = a.send(b)
+        assertEquals(first, a.sync.export("third", setOf(owner), true))
+        val second = a.send(b)
+        assertNotEquals(first, second)
+        assertEquals(MAX_GROUP_FIELDS, Json.decodeFromString<SyncPacket>(first).groups.getValue(owner).size)
+        for (payload in listOf(first, second)) {
+            assertTrue(payload.length <= MAX_PAYLOAD)
+            assertEquals(SCHEMA, Json.decodeFromString<SyncPacket>(payload).schema)
+            assertEquals(OWNER_SEED, b.sync.inspectProfiles(payload).single())
+            assertTrue(b.receive(a, payload, SyncPreference.REMOTE).isEmpty())
+            assertEquals(a.apps.prefs, b.apps.prefs)
+        }
+        b.receive(a, legacy, SyncPreference.REMOTE)
+        assertEquals(choices, b.artwork.snapshot(setOf(owner)).getValue(owner))
+
+        val last = choices.keys.maxBy { it.key }
+        a.artwork.set(OWNER_SEED.id, last.item, last.kind, null)
+        a.sync = a.newSync()
+        b.receive(a, a.send(b))
+        assertEquals(choices, b.artwork.snapshot(setOf(owner)).getValue(owner))
+        b.receive(a, a.send(b))
+        b.sync = b.newSync()
+        b.receive(a, second)
+        assertEquals(choices - last, b.artwork.snapshot(setOf(owner)).getValue(owner))
+    }
+
+    @Test
+    fun managedLibraryAndResetsFitBothDirectionsOfTheBridgeAlongsideRoutedData() = test { separate, main ->
+        main.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
+        val restored = Tv("restored")
+        val choices = library(250)
+        separate.artwork.applySync(OWNER_SEED.id, emptyMap(), choices)
+        separate.apps.prefs = listOf(AppPref(owner, "org.example.app", true, false, 0))
+        suspend fun exchange() {
+            val personal = separate.sync.export(MAIN_USER, setOf(owner), false, personalOnly = true)
+            val direct = separate.sync.export("peer/route", setOf(owner), false, personalOnly = true)
+            val routed = listOf(Routed("peer", Kind.PERSONAL, direct, "route"))
+            val (poll, request) = ManagedPoll(true, routed, personal = personal).fitted()
+            assertTrue(request.length <= BINDER_LIMIT)
+            assertEquals(personal, poll.personal)
+            val held = main.sync.holdPersonal(baby.value, personal)
+            val (view, response) = ManagedView(incoming = routed, held = held).fitted()
+            assertTrue(response.length <= BINDER_LIMIT)
+            assertEquals(held, view.held)
+            restored.sync.receive(MAIN_USER, held, mapOf(owner to owner), false, personalOnly = true)
+            assertEquals(separate.apps.prefs, restored.apps.prefs)
+        }
+        repeat(6) { exchange() }
+        assertEquals(choices, restored.artwork.snapshot(setOf(owner)).getValue(owner))
+        val reset = choices.keys.maxBy { it.key }
+        separate.artwork.set(OWNER_SEED.id, reset.item, reset.kind, null)
+        repeat(6) { exchange() }
+        assertEquals(choices - reset, restored.artwork.snapshot(setOf(owner)).getValue(owner))
+        assertTrue(main.artwork.snapshot(setOf(baby.value)).getValue(baby.value).isEmpty())
+    }
+
+    @Test
+    fun artworkFollowsOnlyLinkedProfilesWithoutSharingSettingsOrRequiringAKey() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") + OWNER_SEED.copy(id = other, name = "B") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "A") }
+        a.secrets.setGridApiKey(GridKey("private-grid-key"))
+        a.artwork.set(OWNER_SEED.id, "app:owner", GridKind.COVER, header)
+        a.artwork.set(other, "app:unlinked", GridKind.COVER, header)
+        a.artwork.set(baby, "app:org.example.tv", GridKind.HEADER, header)
+        a.artwork.set(baby, "hostapp:ポータル-2", GridKind.COVER, cover)
+        b.artwork.set(other, "steam:620", GridKind.LOGO, "$cdn/logo/portal.png")
+        val payload = a.sync.export(b.name, setOf(baby.value), false)
+        assertFalse(payload.contains("private-grid-key"))
+        assertFalse(payload.contains("app:owner"))
+        assertFalse(payload.contains("app:unlinked"))
+        assertFalse(a.sync.exportHouse().contains(cdn))
+        assertFalse(a.journal!!.contains(cdn))
+        b.sync.receive(a.name, payload, mapOf(other.value to baby.value), false, SyncPreference.REMOTE)
+        val received = b.artwork.observe(other).first()
+        assertEquals(header, received["app:org.example.tv"]?.get(GridKind.HEADER))
+        assertEquals(cover, received["hostapp:ポータル-2"]?.get(GridKind.COVER))
+        assertEquals("$cdn/logo/portal.png", received["steam:620"]?.get(GridKind.LOGO))
+        assertTrue(b.artwork.observe(OWNER_SEED.id).first().isEmpty())
+        assertNull(b.secrets.gridApiKey.first())
+    }
+
+    @Test
+    fun artworkSlotsMergeIndependentlyAndResetSurvivesRestartAndReplay() = test { a, b ->
+        val profile = OWNER_SEED.id
+        val game = "steam:620"
+        a.artwork.set(profile, game, GridKind.COVER, cover)
+        a.artwork.set(profile, game, GridKind.HEADER, header)
+        pair(a, b)
+        val stale = a.send(b)
+        a.artwork.set(profile, game, GridKind.COVER, null)
+        a.artwork.set(profile, "app:other", GridKind.COVER, cover)
+        b.artwork.set(profile, game, GridKind.HEADER, "$cdn/grid/new.png")
+        b.artwork.set(profile, game, GridKind.HERO, "$cdn/hero/new.png")
+        val left = a.send(b)
+        val right = b.send(a)
+        a.receive(b, right)
+        b.receive(a, left)
+        b.sync = b.newSync()
+        b.receive(a, stale)
+        val expected = mapOf(
+            game to mapOf(GridKind.HEADER to "$cdn/grid/new.png", GridKind.HERO to "$cdn/hero/new.png"),
+            "app:other" to mapOf(GridKind.COVER to cover),
+        )
+        assertEquals(expected, a.artwork.observe(profile).first())
+        assertEquals(expected, b.artwork.observe(profile).first())
+    }
+
+    @Test
+    fun concurrentArtworkResetAndReplacementConvergeWithoutAPageDependentReview() = test { a, b ->
+        a.journal = Json.encodeToString(Journal(her))
+        b.journal = Json.encodeToString(Journal("00000000-0000-0000-0000-000000000001"))
+        val slot = ArtworkSlot("steam:620", GridKind.COVER)
+        val key = ARTWORK + slot.key
+        fun field(payload: String) = Json.decodeFromString<SyncPacket>(payload).groups.getValue(owner).getValue(key)
+        a.artwork.set(OWNER_SEED.id, slot.item, slot.kind, cover)
+        pair(a, b)
+        a.artwork.set(OWNER_SEED.id, slot.item, slot.kind, null)
+        b.artwork.set(OWNER_SEED.id, slot.item, slot.kind, header)
+        val reset = a.send(b)
+        val replacement = b.send(a)
+        assertTrue(a.receive(b, replacement).isEmpty())
+        assertTrue(b.receive(a, reset).isEmpty())
+        val joined = field(a.send(b))
+        assertNull(joined.value)
+        assertEquals(joined, field(b.send(a)))
+        assertTrue(joined.version.includes(field(reset).version))
+        assertTrue(joined.version.includes(field(replacement).version))
+        b.sync = b.newSync()
+        assertTrue(b.receive(a, replacement).isEmpty())
+        assertTrue(b.artwork.observe(OWNER_SEED.id).first().isEmpty())
+    }
+
+    @Test
+    fun firstArtworkPageAndLaterPagesUseTheSameTieBreaker() {
+        val key = ARTWORK + "COVER:app:tv"
+        val left = Field(cover, Version.first(her))
+        val right = Field(header, Version.first("00000000-0000-0000-0000-000000000001"))
+        val first = reconcile(key, left, right, SyncPreference.REMOTE)
+        val later = reconcile(key, right, left)
+        assertEquals(cover, first?.value)
+        assertEquals(first, later)
+    }
+
+    @Test
+    fun expiredConnectionCannotCommitArtworkAfterTheInitialCheck() = test { a, b ->
+        a.artwork.set(OWNER_SEED.id, "app:tv", GridKind.COVER, cover)
+        val payload = a.send(b)
+        var connected = true
+        val error = runCatching {
+            b.sync.receive(a.name, payload, mapOf(owner to owner), true) {
+                if (!connected) throw ExpiredSync()
+                connected = false
+            }
+        }.exceptionOrNull()
+        assertTrue(error is ExpiredSync)
+        assertTrue(b.artwork.observe(OWNER_SEED.id).first().isEmpty())
+        assertNull(b.journal)
+        assertTrue(b.receive(a, payload).isEmpty())
+        assertEquals(cover, b.artwork.observe(OWNER_SEED.id).first()["app:tv"]?.get(GridKind.COVER))
+    }
+
+    @Test
+    fun missingArtworkFromAnOlderPeerDoesNotResetAnExistingChoice() = test { a, b ->
+        fun art(packet: String) = Json.decodeFromString<SyncPacket>(packet).groups.getValue(owner)
+            .filterKeys { it.startsWith(ARTWORK) }
+        a.artwork.set(OWNER_SEED.id, "app:tv", GridKind.COVER, cover)
+        val sent = a.send(b)
+        val legacy = b.send(a)
+        a.receive(b, legacy, SyncPreference.REMOTE)
+        assertEquals(cover, a.artwork.observe(OWNER_SEED.id).first()["app:tv"]?.get(GridKind.COVER))
+        assertEquals(art(sent), art(a.send(b)))
+    }
+
+    @Test
+    fun invalidStoredUrlIsNeitherSharedNorMistakenForAReset() = test { a, b ->
+        val key = stringPreferencesKey("5:owner:COVER:app:tv")
+        a.library.edit { it[key] = cover }
+        pair(a, b)
+        a.library.edit { it[key] = "$cover?token=private" }
+        val payload = a.send(b)
+        assertFalse(payload.contains("private"))
+        assertFalse(payload.contains(ARTWORK))
+        b.receive(a, payload)
+        assertEquals(cover, b.artwork.observe(OWNER_SEED.id).first()["app:tv"]?.get(GridKind.COVER))
+        a.artwork.set(OWNER_SEED.id, "app:tv", GridKind.COVER, null)
+        b.receive(a, a.send(b))
+        assertTrue(b.artwork.observe(OWNER_SEED.id).first().isEmpty())
+    }
+
+    @Test
+    fun managedArtworkAndResetsPassThroughTheHeldCopyUntilProfileDeletion() = test { main, peer ->
+        main.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
+        peer.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "A") }
+        val separate = Tv("separate")
+        val linked = mapOf(baby.value to other.value)
+        val managed = setOf(baby.value)
+        val game = "steam:620"
+        main.artwork.set(baby, "app:local", GridKind.HEADER, header)
+        main.sync.export(peer.name, managed, false)
+        peer.artwork.set(other, game, GridKind.COVER, cover)
+        val payload = peer.sync.export(main.name, setOf(other.value), false)
+        main.sync.receive(peer.name, payload, linked, false, managedIds = managed)
+        assertFalse(game in main.artwork.observe(baby).first())
+        suspend fun personal() = separate.sync.export(MAIN_USER, setOf(owner), false, personalOnly = true)
+        val reply = main.sync.holdPersonal(baby.value, personal())
+        separate.sync.receive(MAIN_USER, reply, mapOf(owner to owner), false, personalOnly = true)
+        assertEquals(cover, separate.artwork.observe(OWNER_SEED.id).first()[game]?.get(GridKind.COVER))
+        separate.artwork.set(OWNER_SEED.id, game, GridKind.COVER, null)
+        main.sync.holdPersonal(baby.value, personal())
+        val reset = main.sync.export(peer.name, managed, false, managed)
+        assertFalse(reset.contains("app:local"))
+        peer.sync.receive(main.name, reset, mapOf(other.value to baby.value), false)
+        assertTrue(peer.artwork.observe(other).first().isEmpty())
+
+        main.sync.forgetArtwork(baby)
+        main.settings.updateProfiles { list -> list.filterNot { it.id == baby } }
+        main.sync.receive(peer.name, payload, linked, false, managedIds = managed)
+        assertTrue(runCatching { main.sync.holdPersonal(baby.value, personal()) }.isFailure)
+        assertTrue(main.artwork.observe(baby).first().isEmpty())
+        assertTrue(main.held.fields(baby.value).isEmpty())
+        assertFalse(main.journal!!.contains(ARTWORK))
+    }
+
+    @Test
+    fun untrustedArtworkNeverReplacesLocalChoicesOrEntersManagedStorage() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
+        a.artwork.set(OWNER_SEED.id, "app:tv", GridKind.COVER, cover)
+        val fields = mapOf(
+            "COVER:app:tv" to "$cover?token=private",
+            "HEADER:app:tv" to "https://user:password@cdn2.steamgriddb.com/grid/a.png",
+            "LOGO:app:tv" to "https://cdn2.steamgriddb.com.example.org/logo/a.png",
+            "HERO:app:tv" to "file:///private/a.png",
+            "COVER:steam:1" to "data:image/png;base64,abcd",
+            "COVER:steam:2" to "$cdn/grid/${"a".repeat(2048)}.png",
+            "COVER:steam:0" to cover,
+            "COVER:steam:01" to cover,
+            "COVER:app:../other" to cover,
+            "COVER:hostapp:" to cover,
+            "COVER:hostapp:${"x".repeat(512)}" to cover,
+            "HEADER:plex:1" to cover,
+            "NEW_KIND:app:tv" to cover,
+            "HEADER:app:valid" to header,
+        ).mapKeys { ARTWORK + it.key }.mapValues { Field(it.value, Version.first(her)) }
+        fun packet(personal: Boolean) = Json.encodeToString(SyncPacket(SCHEMA, mapOf(owner to fields), emptySet(), personal))
+        a.receive(b, packet(false), SyncPreference.REMOTE)
+        assertEquals(
+            mapOf("app:tv" to mapOf(GridKind.COVER to cover), "app:valid" to mapOf(GridKind.HEADER to header)),
+            a.artwork.observe(OWNER_SEED.id).first(),
+        )
+        a.sync.holdPersonal(baby.value, packet(true))
+        assertEquals(setOf(ARTWORK + "HEADER:app:valid"), a.held.fields(baby.value).keys)
+        a.artwork.set(OWNER_SEED.id, "app:invalid/item", GridKind.COVER, cover)
+        assertFalse(a.send(b).contains("invalid/item"))
     }
 
     @Test
@@ -180,6 +464,8 @@ class SyncDataTest {
 
         a.library.edit { it[pref] = original.dropLast(1) }
         assertTrue(runCatching { a.send(b) }.exceptionOrNull() is IOException)
+        assertEquals(journal, a.journal)
+        assertTrue(runCatching { a.receive(b, b.send(a)) }.exceptionOrNull() is IOException)
         assertEquals(journal, a.journal)
         a.library.edit { it[pref] = original }
         assertTrue(b.receive(a, a.send(b)).isEmpty())

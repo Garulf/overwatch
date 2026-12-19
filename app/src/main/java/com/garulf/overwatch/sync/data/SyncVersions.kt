@@ -125,15 +125,17 @@ internal fun reconcile(
         return remote.takeUnless { weakensLock(key, local.value, remote.value) }
     }
     val sharedHistory = local.version.seen.keys.any { it in remote.version.seen }
+    // Unlike settings, a slot can first arrive on a later page, after setup and review have ended.
+    val artwork = key.startsWith(ARTWORK)
     val first = when {
-        !sharedHistory && setup == SyncPreference.LOCAL -> local
-        !sharedHistory && setup == SyncPreference.REMOTE -> remote
+        !artwork && !sharedHistory && setup == SyncPreference.LOCAL -> local
+        !artwork && !sharedHistory && setup == SyncPreference.REMOTE -> remote
         else -> maxOf(local, remote, precedence)
     }
     val second = if (first === local) remote else local
     val joined = first.version.join(second.version)
     val value = when {
-        local.value == remote.value -> first.value
+        artwork || local.value == remote.value -> first.value
         isGrant(key) -> when {
             local.value == null -> remote.value
             remote.value == null -> local.value

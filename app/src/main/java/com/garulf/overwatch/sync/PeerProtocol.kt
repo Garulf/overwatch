@@ -192,24 +192,25 @@ private val syncedKinds = setOf(Kind.DATA, Kind.PULSE, Kind.MEDIA, Kind.PERSONAL
 
 internal fun syncAllows(kind: Kind, enabled: Boolean) = enabled || kind !in syncedKinds
 
-/** Remembers the DATA last sent to and applied from each peer so unchanged payloads aren't repeated. */
+/** Remember each outgoing page so cycling through a large library doesn't continuously trigger replies. */
 internal class SyncMemory {
-    private val sent = mutableMapOf<String, String>()
+    private val sent = mutableMapOf<String, MutableMap<Int, String>>()
     private val received = mutableMapOf<String, String>()
-    private val requested = mutableSetOf<String>()
+    private val requested = mutableMapOf<String, MutableSet<Int>>()
     private var enabled = false
 
-    fun isSent(peer: String, hash: String) = peer !in requested && sent[peer] == hash
+    fun isSent(peer: String, hash: String, offset: Int = 0) =
+        offset !in requested[peer].orEmpty() && sent[peer]?.get(offset) == hash
 
     /** A RETRY with unchanged data must not trigger another RETRY in return. */
-    fun markSent(peer: String, hash: String): Boolean {
-        requested.remove(peer)
-        return sent.put(peer, hash) != hash
+    fun markSent(peer: String, hash: String, offset: Int = 0): Boolean {
+        requested[peer]?.remove(offset)
+        return sent.getOrPut(peer) { mutableMapOf() }.put(offset, hash) != hash
     }
 
     fun isReceived(peer: String, hash: String) = received[peer] == hash
     fun markReceived(peer: String, hash: String) { received[peer] = hash }
-    fun resend(peer: String) { requested.add(peer) }
+    fun resend(peer: String) { requested[peer] = sent[peer].orEmpty().keys.toMutableSet() }
     fun reread(peer: String) { received.remove(peer) }
 
     fun forget(peer: String) {

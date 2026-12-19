@@ -1,6 +1,7 @@
 package com.garulf.overwatch.sync.data
 
 import com.garulf.overwatch.backup.AppPrefStore
+import com.garulf.overwatch.games.ArtworkStore
 import com.garulf.overwatch.plex.PlexTvApi
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.profile.MAX_PROFILES
@@ -30,7 +31,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 internal const val SCHEMA = 3
-private const val MAX_PAYLOAD = 1_048_576
 private val digestPattern = Regex("[0-9a-f]{64}")
 
 internal data class SharedAccess(val label: String, val fingerprint: String) {
@@ -48,6 +48,7 @@ internal class SyncData(
     private val secrets: SecretStore,
     private val appPrefs: AppPrefStore,
     private val defaults: PlayDefaultStore,
+    private val artwork: ArtworkStore,
     private val watchLater: WatchLaterStore,
     private val read: () -> String?,
     private val write: (String) -> Unit,
@@ -63,17 +64,21 @@ internal class SyncData(
         secrets: SecretStore,
         appPrefs: AppPrefStore,
         defaults: PlayDefaultStore,
-        file: ProtectedFile,
+        artwork: ArtworkStore,
         watchLater: WatchLaterStore,
+        file: ProtectedFile,
         plex: PlexTvApi? = null,
         google: GoogleAuthApi? = null,
         youtube: YouTubeDataApi? = null,
         remotes: RemoteBindingStore? = null,
         updates: UpdateStore? = null,
         held: HeldPeople? = null,
-    ) : this(settings, secrets, appPrefs, defaults, watchLater, file::read, file::write, plex, google, youtube, remotes, updates, held)
+    ) : this(settings, secrets, appPrefs, defaults, artwork, watchLater, file::read, file::write, plex, google, youtube, remotes, updates, held)
 
     private val serial = Mutex()
+    private val exports = ArtworkPages()
+    private val personalExports = ArtworkPages()
+    private val heldReplies = ArtworkPages()
 
     private suspend fun <T> update(block: suspend (Journal) -> T): T = withContext(Dispatchers.IO) {
         serial.withLock {
@@ -92,8 +97,17 @@ internal class SyncData(
         shareSettings: Boolean,
         managedIds: Set<String> = emptySet(),
         personalOnly: Boolean = false,
-    ): String = update { journal ->
-        val local = readProjection(journal)
+    ): String = exportPage(peer, localIds, shareSettings, managedIds, personalOnly).payload
+
+    suspend fun exportPage(
+        peer: String,
+        localIds: Set<String>,
+        shareSettings: Boolean,
+        managedIds: Set<String> = emptySet(),
+        personalOnly: Boolean = false,
+        retryOffset: Int? = null,
+    ): SyncPage = update { journal ->
+        val local = readProjection(journal, localIds - managedIds)
         val groups = local.groups(localIds, shareSettings, managedIds, personalOnly)
         val send = groups.mapValues { (id, fields) ->
             journal.capture(id, fields, local.settings.plexServer?.machineId).filterKeys { key ->
@@ -102,9 +116,8 @@ internal class SyncData(
             } + if (id in managedIds) heldFields(id, peer, journal) else emptyMap<String, Field>()
         }
         if (!personalOnly) held?.retain(managedIds)
-        Json.encodeToString(SyncPacket(SCHEMA, send, journal.retired, personalOnly)).also {
-            require(it.length <= MAX_PAYLOAD)
-        }
+        val pages = if (personalOnly) personalExports else exports
+        pages.next(peer, SyncPacket(SCHEMA, send, journal.retired, personalOnly), retryOffset)
     }
 
     private fun heldFields(person: String, peer: String?, journal: Journal): Map<String, Field> =
@@ -129,13 +142,14 @@ internal class SyncData(
         val packet = decode(payload)
         require(packet.personalOnly)
         journal.retired.addAll(packet.retired)
-        val machine = settings.settingsForSync().plexServer?.machineId
+        val current = settings.settingsForSync()
+        require(current.profiles.any { it.id.value == person })
+        val machine = current.plexServer?.machineId
         val fields = personalFields(packet.groups[OWNER_SEED.id.value].orEmpty(), machine, journal)
         people.merge(person, fields, null, Reconciliation(person, null, journal.origin, SyncPreference.MERGE, null))
         val reply = heldFields(person, null, journal)
-        Json.encodeToString(SyncPacket(SCHEMA, mapOf(OWNER_SEED.id.value to reply), journal.retired, true)).also {
-            require(it.length <= BINDER_LIMIT)
-        }
+        val response = SyncPacket(SCHEMA, mapOf(OWNER_SEED.id.value to reply), journal.retired, true)
+        heldReplies.next(person, response).payload.also { require(it.length <= BINDER_LIMIT) }
     }
 
     suspend fun exportHouse(): String = update { journal ->
@@ -147,7 +161,7 @@ internal class SyncData(
         }
     }
 
-    private suspend fun readProjection(journal: Journal): Projection {
+    private suspend fun readProjection(journal: Journal, personalIds: Set<String> = emptySet()): Projection {
         val current = secrets.secretsForSync()
         val retiredIds = current.youtubeAccounts.filterValues { it.refreshToken?.let(::digest) in journal.retired }.keys
         val clearPlex = current.plex?.accountToken?.let(::digest) in journal.retired
@@ -169,8 +183,9 @@ internal class SyncData(
             clean,
             appPrefs.all(),
             defaults.all(),
+            artwork.snapshot(personalIds),
             remotes?.snapshot(),
-            watchLater.snapshot(stored.profiles.map { it.id }),
+            watchLater.snapshot(stored.profiles.map { it.id }.filter { it.value in personalIds }),
             updates?.prefs?.first(),
         )
     }
@@ -181,7 +196,7 @@ internal class SyncData(
         require(packet.schema == SCHEMA && packet.groups.size <= MAX_PROFILES + 1)
         require(packet.retired.size <= 4096 && packet.retired.all(digestPattern::matches))
         packet.groups.forEach { (id, fields) ->
-            require(id.length <= 64 && fields.size <= 4096)
+            require(id.length <= 64 && fields.size <= MAX_GROUP_FIELDS)
             fields.forEach { (key, field) ->
                 require(key.length <= 600)
                 field.version.validate()
@@ -215,7 +230,7 @@ internal class SyncData(
             id.isNotEmpty() && other.isNotEmpty() && ProfileId(id).isOwner == ProfileId(other).isOwner
         })
         if (journal.retired.addAll(packet.retired)) write(Json.encodeToString(journal))
-        val local = readProjection(journal)
+        val local = readProjection(journal, links.keys - managedIds)
         val groups = local.groups(links.keys, shareSettings, managedIds, personalOnly)
         val patch = SyncApply(local, plex, google, youtube)
         val conflicts = mutableListOf<SyncConflict>()
@@ -239,9 +254,9 @@ internal class SyncData(
             val changes = mutableSetOf<String>()
             val beforeGrant = mutableMapOf<String, Field>()
             for ((key, incoming) in remote) {
-                val dynamic = id != SHARED && id !in managedIds && validDynamic(key, incoming.value, machine)
-                if (key !in values && !dynamic) continue
-                if (isDynamicKey(key) && !dynamic) continue
+                if (isDynamicKey(key)) {
+                    if (id == SHARED || separate || !validDynamic(key, incoming.value, machine)) continue
+                } else if (key !in values) continue
                 if (!understood(key, incoming.value)) continue
                 verifyField(key, incoming.value)
                 if (isGrant(key) && incoming.value == null) continue
@@ -290,6 +305,7 @@ internal class SyncData(
         val keys = values.keys + records[group].orEmpty().keys.filter { ORDER in values && validDynamic(it, null, machine) }
         for (key in keys) {
             val value = values[key]
+            if (key.startsWith(ARTWORK) && !validDynamic(key, value, machine)) continue
             val record = observe(group, key, value)
             fields[key] = Field(value, record.version)
         }
@@ -312,7 +328,9 @@ internal class SyncData(
             updates?.applySync(updatesBefore, updatesAfter)
         }
         for ((id, changes) in patch.watchLater) {
-            watchLater.applySync(ProfileId(id), before.watchLater[id].orEmpty(), changes)
+            check(settings.settingsForSync().profiles.any { it.id.value == id })
+            beforeCommit()
+            watchLater.applySync(ProfileId(id), before.watchLater.getValue(id), changes)
         }
         for ((id, prefs) in patch.apps) {
             val expected = before.apps.filter { it.profileId == id }
@@ -322,6 +340,18 @@ internal class SyncData(
             val expected = before.defaults.filter { it.profileId == id }
             if (defaults.all().filter { it.profileId == id } == expected) defaults.replaceProfile(id, rows)
         }
+        for ((id, changes) in patch.artwork) {
+            check(settings.settingsForSync().profiles.any { it.id.value == id })
+            beforeCommit()
+            artwork.applySync(ProfileId(id), before.artwork.getValue(id), changes)
+        }
+    }
+
+    suspend fun forgetArtwork(id: ProfileId) = update { journal ->
+        artwork.forget(id)
+        journal.records[id.value]?.keys?.removeAll { it.startsWith(ARTWORK) }
+        held?.forgetPerson(id.value)
+        heldReplies.forget(id.value)
     }
 
     suspend fun rehashPin(id: ProfileId, previous: String, hash: String) = update { journal ->
@@ -363,6 +393,8 @@ internal class SyncData(
     }
 
     suspend fun forget(peer: String) = update { journal ->
+        exports.forget(peer)
+        personalExports.forget(peer)
         held?.forget(peer)
         journal.records.values.forEach { records ->
             records.entries.forEach { (key, record) ->

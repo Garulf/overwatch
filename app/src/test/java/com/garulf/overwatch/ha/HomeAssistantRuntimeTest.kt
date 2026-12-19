@@ -138,6 +138,18 @@ class HomeAssistantRuntimeTest {
         assertNull(store.data.value[connectionKey])
     }
 
+    @Test fun failedRefreshKeepsTheTimeOfTheLastSuccessfulDeviceList() = runTest {
+        val session = HaSession(api, backgroundScope, emptyList(), null)
+        assertNull(session.lastRefresh.value)
+        session.refresh()
+        val success = session.lastRefresh.value
+        assertNotNull(success)
+        api.fail = true
+        session.refresh()
+        assertEquals("Could not connect", session.state.value.error)
+        assertEquals(success, session.lastRefresh.value)
+    }
+
     @Test fun existingConnectionGainsStableLocalShortcutsWithoutLosingFavorites() = runTest {
         store.edit {
             it[connectionKey] = """{"address":"${api.address}","token":"test-value","pins":["${scene.id}"]}"""

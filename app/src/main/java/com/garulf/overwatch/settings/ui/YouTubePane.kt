@@ -111,7 +111,8 @@ internal fun YouTubeIntegration(actions: YouTubeActions) {
     val status by actions.status.collectAsState(YouTubeStatus.Loading)
     val channels by actions.channels.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
-    var expanded by remember { mutableStateOf(false) }
+    val initiallyExpanded = expandSetting("YouTube")
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
     var entering by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<ChannelInfo?>(null) }
