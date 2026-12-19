@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
@@ -338,14 +339,14 @@ class HomeBandFocusTest {
     }
 
     @Test
-    fun cardDroppingOutBehindOverlayDoesNotMoveFocus() {
+    fun cardAndRowDroppingOutBehindOverlayDoNotMoveFocus() {
         val recent = MutableStateFlow(listOf(recentMovie("m1")))
         val overlay = FocusRequester()
         val viewModel = viewModel(recent = recent)
         setHome {
             Box(Modifier.fillMaxSize()) {
                 Home(viewModel)
-                if (overlayOpen) Box(Modifier.size(10.dp).focusRequester(overlay).focusable())
+                if (overlayOpen) Box(Modifier.size(10.dp).testTag("overlay").focusRequester(overlay).focusable())
             }
             LaunchedEffect(overlayOpen) { if (overlayOpen) overlay.requestFocus() }
         }
@@ -361,6 +362,11 @@ class HomeBandFocusTest {
         compose.onNodeWithTag(bandCardTag("plex:m1")).assertDoesNotExist()
         compose.onNode(hasAnyAncestor(hasTestTag(LOWER_BAND_TAG)) and isFocused()).assertDoesNotExist()
         assertEquals(SLID_ROW_TOP, rowTop(BandRowKind.WHATS_NEW))
+
+        rows.value = rows.value.show(BandRowKind.WHATS_NEW, false)
+        settle()
+        compose.onNodeWithTag(bandRowTag(BandRowKind.WHATS_NEW)).assertDoesNotExist()
+        compose.onNodeWithTag("overlay").assertIsFocused()
     }
 
     @Test
@@ -497,6 +503,25 @@ class HomeBandFocusTest {
         press(Key.DirectionDown)
         capsule(0).assertIsFocused()
         assertEquals(shelfTop, capsule(0).getBoundsInRoot().top)
+    }
+
+    @Test
+    fun hidingTheMiddleRowRestoresTheAppsTileThenTheSelectedRecentCapsule() {
+        render()
+        press(Key.DirectionRight)
+        repeat(3) { press(Key.DirectionDown) }
+        press(Key.DirectionRight)
+        tile("pkg.bravo").assertIsFocused()
+        press(Key.DirectionUp)
+        card("plex:old").assertIsFocused()
+
+        rows.value = rows.value.show(BandRowKind.RECOMMENDED, false)
+        settle()
+        tile("pkg.bravo").assertIsFocused()
+
+        rows.value = rows.value.show(BandRowKind.WHATS_NEW, false).show(BandRowKind.APPS, false)
+        settle()
+        capsule(1).assertIsFocused()
     }
 
     @Test

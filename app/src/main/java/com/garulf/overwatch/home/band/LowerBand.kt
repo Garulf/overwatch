@@ -55,6 +55,7 @@ import com.garulf.overwatch.ui.RecomposeProbe
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onEach
 
 const val LOWER_BAND_TAG = "lower-band"
 
@@ -147,6 +148,15 @@ class BandFocus {
         return rows[kind]?.requestFocus() == true
     }
 
+    internal fun moveBeforeRemoval(next: List<BandRow>) {
+        val current = focusedRow ?: return
+        if (next.any { it.kind == current }) return
+        val index = order.indexOf(current)
+        if (index < 0) return
+        val replacement = next.getOrNull(index) ?: next.lastOrNull()
+        if (replacement == null || rows[replacement.kind]?.requestFocus() != true) up.requestFocusIfAttached()
+    }
+
     private fun destination(kind: BandRowKind): FocusRequester? = rows[kind]?.destination()
 
     internal fun above(kind: BandRowKind): FocusRequester {
@@ -178,7 +188,11 @@ fun LowerBand(
     appsRow: @Composable (isActive: () -> Boolean, onFocused: () -> Unit) -> Unit = { _, _ -> },
 ) {
     RecomposeProbe("band")
-    val state by band.collectAsStateWithLifecycle()
+    val activeNow by rememberUpdatedState(isActive)
+    // Hand off focus while the old row is still attached, before Home can restore focus to Recent.
+    val state by remember(band, focus) {
+        band.onEach { next -> if (activeNow()) focus.moveBeforeRemoval(next.rows) }
+    }.collectAsStateWithLifecycle(initialValue = band.value)
     val kinds = remember(state.rows) { state.rows.map { it.kind } }
     var focusedName by rememberSaveable { mutableStateOf<String?>(null) }
     val focusedKind = BandRowKind.entries.firstOrNull { it.name == focusedName }
@@ -190,8 +204,6 @@ fun LowerBand(
     DisposableEffect(focus) {
         onDispose { focus.order = emptyList() }
     }
-    LostRowRecovery(kinds, focusedKind, focus, upFocus, isActive)
-
     Column(
         modifier
             .wrapContentHeight(Alignment.Top, unbounded = true)
@@ -211,29 +223,6 @@ fun LowerBand(
                 }
             }
         }
-    }
-}
-
-private class LastRows(var kinds: List<BandRowKind>)
-
-/** When the focused row empties and goes away, focus moves to the row that took its place, else the one above, else the shelf. */
-@Composable
-private fun LostRowRecovery(
-    kinds: List<BandRowKind>,
-    focused: BandRowKind?,
-    focus: BandFocus,
-    upFocus: FocusRequester,
-    isActive: () -> Boolean,
-) {
-    val previous = remember { LastRows(kinds) }
-    LaunchedEffect(kinds) {
-        val before = previous.kinds
-        previous.kinds = kinds
-        if (focused == null || focused in kinds || !isActive()) return@LaunchedEffect
-        val lostAt = before.indexOf(focused).takeIf { it >= 0 } ?: return@LaunchedEffect
-        withFrameNanos {}
-        val replacement = kinds.getOrNull(lostAt.coerceAtMost(kinds.lastIndex))
-        if (replacement == null || focus.rows[replacement]?.requestFocus() != true) upFocus.requestFocusIfAttached()
     }
 }
 
