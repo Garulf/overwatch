@@ -149,9 +149,9 @@ class RecentShelfTest {
     }
 
     @Test
-    fun unlaunchedAppsAfterMedia() {
+    fun unlaunchedAppsStayInApps() {
         val result = mix(listOf(stat(a, 100)), listOf(media("1", viewedAt = 5)))
-        assertEquals(listOf("A", "m1", "B", "C", "D", "E"), result)
+        assertEquals(listOf("A", "m1"), result)
     }
 
     @Test
@@ -303,7 +303,7 @@ class RecentShelfTest {
         val stats = (1..3).map { videoStat("v$it", now - it * hour) } + videoStat("v4", now - 8 * day)
         val entries = videoShelfEntries(emptyList(), stats, now, previews = previews)
         assertEquals(listOf("v1", "v2", "v3"), entries.map { it.video.videoId })
-        assertTrue(entries.all { it.tag == null && it.source == VideoShelfEntry.Source.PREVIEW })
+        assertTrue(entries.all { it.source == VideoShelfEntry.Source.PREVIEW })
         assertEquals(now - hour, entries.first().lastUsedAt)
     }
 
@@ -323,7 +323,6 @@ class RecentShelfTest {
         )
         assertEquals(listOf(upload, video("gone", 0)), entries.map { it.video })
         assertEquals(listOf(now - hour, now - 2 * hour), entries.map { it.lastUsedAt })
-        assertTrue(entries.all { it.tag == null })
         assertTrue(videoShelfEntries(emptyList(), emptyList(), now, history = history.copy(enabled = false)).isEmpty())
     }
 
@@ -340,7 +339,7 @@ class RecentShelfTest {
 
     @Test
     fun videosJoinByLastUse() {
-        val result = mix(listOf(stat(a, now - 300)), listOf(media("1", viewedAt = now - 200)), videos = listOf(video("x", now - 100)))
+        val result = mix(listOf(stat(a, now - 300), videoStat("x", now - 100)), listOf(media("1", viewedAt = now - 200)), videos = listOf(video("x", now - day)))
         assertEquals(listOf("vx", "m1", "A"), result.take(3))
     }
 
@@ -360,7 +359,7 @@ class RecentShelfTest {
     @Test
     fun atMostFiveVideos() {
         val videos = (1..8).map { video("v$it", now - it * hour, channel = "0$it") }
-        val entries = videoShelfEntries(videos, emptyList(), now)
+        val entries = videoShelfEntries(videos, videos.map { videoStat(it.videoId, it.publishedAt) }, now)
         assertEquals(listOf("v1", "v2", "v3", "v4", "v5"), entries.map { it.video.videoId })
     }
 
@@ -370,29 +369,29 @@ class RecentShelfTest {
             video("a1", now - 1 * hour), video("a2", now - 2 * hour), video("a3", now - 3 * hour),
             video("b1", now - 4 * hour, channel = "02"),
         )
-        assertEquals(listOf("a1", "a2", "b1"), videoShelfEntries(videos, emptyList(), now).map { it.video.videoId })
+        assertEquals(listOf("a1", "a2", "b1"), videoShelfEntries(videos, videos.map { videoStat(it.videoId, it.publishedAt) }, now).map { it.video.videoId })
     }
 
     @Test
-    fun newTagUnderADayAndUnlaunched() {
+    fun newUploadsAloneDoNotCountAsActivity() {
         val entries = videoShelfEntries(
             listOf(video("fresh", now - 2 * hour), video("day", now - 25 * hour, channel = "02")),
             emptyList(),
             now,
         )
-        assertEquals(listOf("NEW", null), entries.map { it.tag })
+        assertTrue(entries.isEmpty())
     }
 
     @Test
-    fun launchedUploadLosesNewTag() {
-        val entries = videoShelfEntries(listOf(video("x", now - 2 * hour)), listOf(videoStat("x", now - hour)), now)
-        assertEquals(null, entries.single().tag)
+    fun newerPublicationTimestampDoesNotOverrideLastUse() {
+        val entries = videoShelfEntries(listOf(video("x", now)), listOf(videoStat("x", now - hour)), now)
+        assertEquals(now - hour, entries.single().lastUsedAt)
     }
 
     @Test
     fun pinnedAppsStayFirstWithVideos() {
         val result = mix(
-            listOf(stat(c, 50)),
+            listOf(stat(c, 50), videoStat("x", now - 10)),
             emptyList(),
             prefs = listOf(pref(b, pinned = true, order = 0)),
             videos = listOf(video("x", now - 10)),
@@ -404,7 +403,7 @@ class RecentShelfTest {
     fun perChannelCapAppliesBeforeTheLimit() {
         val videos = (1..4).map { video("a$it", now - it * hour) } +
             (1..4).map { video("b$it", now - (4 + it) * hour, channel = "0${it + 1}") }
-        val ids = videoShelfEntries(videos, emptyList(), now).map { it.video.videoId }
+        val ids = videoShelfEntries(videos, videos.map { videoStat(it.videoId, it.publishedAt) }, now).map { it.video.videoId }
         assertEquals(listOf("a1", "a2", "b1", "b2", "b3"), ids)
     }
 }
