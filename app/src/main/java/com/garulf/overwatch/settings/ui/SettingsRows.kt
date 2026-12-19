@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
@@ -81,14 +82,21 @@ internal fun SectionHeader(text: String, first: Boolean = false) {
 }
 
 @Composable
-internal fun InfoRow(title: String, subtitle: String? = null, value: String? = null) {
+internal fun InfoRow(
+    title: String,
+    subtitle: String? = null,
+    value: String? = null,
+    anchor: String = title,
+    modifier: Modifier = Modifier,
+) {
     val focus = LocalSettingFocus.current
-    if (focus != null && (focus.title == title || focus.fallback == title)) {
-        InteractiveRow(title, subtitle, Modifier, Modifier.focusable()) { focused ->
+    if (focus != null && (focus.title == anchor || focus.fallback == anchor)) {
+        val interaction = Modifier.semantics(mergeDescendants = true) {}.focusable()
+        InteractiveRow(title, subtitle, modifier, interaction, anchor = anchor) { focused ->
             if (value != null) ValueText(value, focused)
         }
     } else {
-        RowLayout(Modifier.padding(top = RowGap), title, subtitle, focused = false) {
+        RowLayout(modifier.padding(top = RowGap), title, subtitle, focused = false) {
             if (value != null) ValueText(value, focused = false)
         }
     }
@@ -103,6 +111,7 @@ internal fun SettingRow(
     trailing: @Composable (focused: Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    anchor: String? = title,
     onClick: () -> Unit,
 ) {
     val press = if (onLongClick == null) {
@@ -110,7 +119,7 @@ internal fun SettingRow(
     } else {
         Modifier.combinedClickable(interactionSource = null, indication = null, onClick = onClick, onLongClick = onLongClick)
     }
-    InteractiveRow(title, subtitle, modifier, press, leading) { focused ->
+    InteractiveRow(title, subtitle, modifier, press, leading, anchor) { focused ->
         if (value != null) ValueText(value, focused)
         trailing(focused)
     }
@@ -123,12 +132,13 @@ private fun InteractiveRow(
     modifier: Modifier,
     interaction: Modifier,
     leading: @Composable () -> Unit = {},
+    anchor: String? = title,
     trailing: @Composable (focused: Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     RowLayout(
         modifier = modifier
-            .settingAnchor(title)
+            .settingAnchor(anchor)
             .padding(top = RowGap)
             .onFocusChanged { focused = it.isFocused }
             .settingsRowCard(focused)

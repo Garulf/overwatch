@@ -80,7 +80,8 @@ internal fun SettingsVisit.focus(locked: Boolean): SettingFocus? = when {
 }
 
 @Composable
-internal fun Modifier.settingAnchor(title: String): Modifier {
+internal fun Modifier.settingAnchor(title: String?): Modifier {
+    if (title == null) return this
     val target = LocalSettingFocus.current ?: return this
     val rowTitle = if (title == "Resume remote buttons") Setting.REMOTE.title else title
     val requester = when (rowTitle) {

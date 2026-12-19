@@ -25,7 +25,7 @@ internal enum class Setting(
     ADD_PERSON(PROFILES, "Add a person", "new profile"),
     PICKER(PROFILES, "Show the picker", "switch person wake"),
     LOCKS(PROFILES, "Locked settings", "owner permissions pin", fallback = "Home rows"),
-    HIDDEN_APPS(HOME_ROWS, "Hidden apps", "unhide show", fallback = "No hidden apps"),
+    HIDDEN_APPS(HOME_ROWS, "Hidden apps", "unhide show"),
     LOCATION(INTEGRATIONS, "Location", "weather city forecast"),
     UNIT(INTEGRATIONS, "Temperature unit", "weather fahrenheit celsius"),
     CLEAR_LOCATION(INTEGRATIONS, "Clear location", "weather", fallback = "Location"),

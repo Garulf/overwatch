@@ -2,6 +2,7 @@ package com.garulf.overwatch.settings.ui
 
 import android.app.Application
 import android.view.View
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
@@ -54,19 +55,21 @@ class SettingsSearchTest {
         locked: Boolean = false,
         initial: SettingsCategory = SettingsCategory.SEARCH,
         health: HealthActions = HealthActions(),
+        hiddenApps: List<HiddenApp> = emptyList(),
     ) {
         val decor = compose.activity.window.decorView
         val info = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         info.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(info, false)
         val child = OWNER_SEED.copy(id = ProfileId("p00000002"), name = "Kid")
+        val hidden = mutableStateOf(hiddenApps)
         val actions = SettingsActions(
             setUnit = {}, setLocation = {}, setLowEffects = {}, searchPlaces = { emptyList() },
-            unhide = {}, launchSettings = {}, openMenu = {},
+            unhide = { hidden.value = hidden.value - it }, launchSettings = {}, openMenu = {},
             health = health,
             profiles = ProfilesActions.Unavailable.copy(
                 profiles = flowOf(listOf(OWNER_SEED.copy(pinHash = "hash"), child)),
                 active = if (locked) child.id else OWNER_SEED.id,
-                checkPin = { _, _ -> PinCheck.Ok },
+                checkPin = { _, pin -> if (pin == "1234") PinCheck.Ok else PinCheck.Wrong },
             ),
         )
         val loader = ImageLoader.Builder(compose.activity).build()
@@ -74,34 +77,73 @@ class SettingsSearchTest {
             OverwatchTheme {
                 SettingsScreen(
                     LauncherSettings(null, TemperatureUnit.CELSIUS, false),
-                    emptyList(), loader, actions, initial,
+                    hidden.value, loader, actions, initial,
                 )
             }
         }
     }
 
+    private fun openFirstResult(query: String, title: String) {
+        compose.onNode(hasSetTextAction()).performTextInput(query)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithText(title).assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+    }
+
+    private fun backToResult(query: String, title: String) {
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNode(hasSetTextAction() and hasText(query)).assertExists()
+        compose.onNodeWithText(title).assertIsFocused()
+    }
+
     @Test
     fun remoteOpensTheNestedControlAndBackRestoresTheResult() {
         render()
-        compose.onNode(hasSetTextAction()).performTextInput("steamid64")
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        compose.onNodeWithText("SteamID64").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        openFirstResult("steamid64", "SteamID64")
         compose.onNodeWithText("API key").assertExists()
         compose.onNodeWithText("SteamID64").assertIsFocused()
-        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNode(hasSetTextAction() and hasText("steamid64")).assertExists()
-        compose.onNodeWithText("SteamID64").assertIsFocused()
+        backToResult("steamid64", "SteamID64")
     }
 
     @Test
     fun lockedResultWaitsForTheOwnerThenFocusesTheRequestedControl() {
         render(locked = true)
         compose.onNode(hasSetTextAction()).performTextInput("restore")
-        compose.onNode(hasText("Import from file") and hasText("Owner PIN")).performClick()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNode(hasText("Import from file") and hasText("Owner PIN")).assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionCenter) }
         compose.onNodeWithText("Import from file").assertDoesNotExist()
-        compose.onNodeWithText(UNLOCK_ROW).assertIsFocused().performClick()
-        (1..4).forEach { compose.onNodeWithTag("pin:$it").performClick() }
+        compose.onNodeWithText(UNLOCK_ROW).assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        val pad = compose.onNodeWithTag("pin:1")
+        pad.assertIsFocused().performKeyInput { repeat(4) { pressKey(Key.Zero) } }
+        compose.onNodeWithText("Wrong PIN.").assertExists()
+        compose.onNodeWithText("Import from file").assertDoesNotExist()
+        pad.assertIsFocused().performKeyInput {
+            pressKey(Key.One)
+            pressKey(Key.Two)
+            pressKey(Key.Three)
+            pressKey(Key.Four)
+        }
+        compose.onNodeWithTag(SETTINGS_DIALOG_TAG).assertDoesNotExist()
         compose.onNodeWithText("Import from file").assertIsFocused()
+        backToResult("restore", "Import from file")
+    }
+
+    @Test
+    fun hiddenAppsFocusesTheFirstAppAndKeepsFocusAfterTheLastUnhide() {
+        render(hiddenApps = listOf(HiddenApp("first.app", null), HiddenApp("second.app", null)))
+        openFirstResult("unhide", "Hidden apps")
+        compose.onNodeWithText("first.app").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNodeWithText("second.app").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNodeWithText("No hidden apps").assertIsFocused()
+        backToResult("unhide", "Hidden apps")
+    }
+
+    @Test
+    fun hiddenAppsFocusesTheEmptyMessage() {
+        render()
+        openFirstResult("unhide", "Hidden apps")
+        compose.onNodeWithText("No hidden apps").assertIsFocused()
+        backToResult("unhide", "Hidden apps")
     }
 
     @Test

@@ -381,8 +381,11 @@ private fun CategoryItem(
             .semantics { this.selected = selected }
             .onFocusChanged {
                 focused = it.isFocused
-                if (it.isFocused && !selected) sounds.play(UiSound.CHANGE_TABS)
-                if (it.isFocused) onSelect()
+                // Removing the focused row can return focus to the current category mid-link.
+                if (it.isFocused && !selected) {
+                    sounds.play(UiSound.CHANGE_TABS)
+                    onSelect()
+                }
             }
             .then(if (fill != null) Modifier.background(fill) else Modifier)
             .then(if (focused) Modifier.drawBehind { drawRect(accent, size = Size(CategoryBar.toPx(), size.height)) } else Modifier)
