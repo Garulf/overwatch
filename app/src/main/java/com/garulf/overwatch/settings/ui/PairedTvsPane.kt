@@ -250,9 +250,7 @@ internal fun syncStatus(
 }
 
 @Composable
-private fun ReviewChange(room: String, review: SyncConflict, resolve: (SyncChoice) -> Unit) {
-    var choosing by remember { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf(false) }
+internal fun ReviewChange(room: String, review: SyncConflict, resolve: (SyncChoice) -> Unit) {
     if (review.nameTaken) {
         val detail = "Another profile here uses a name from $room. Rename that profile or keep this TV’s names."
         SettingRow(review.label, detail, value = "Keep here") {
@@ -269,23 +267,40 @@ private fun ReviewChange(room: String, review: SyncConflict, resolve: (SyncChoic
     val here = "This TV · ${review.here}"
     val there = "$room · ${review.there}"
     val detail = if (review.needsSignIn) "Couldn’t verify the sign-in. Keep this TV’s sign-in or retry." else "$here   /   $there"
-    SettingRow(review.label, detail, value = "Choose") { choosing = true }
-    if (choosing) ChoiceModal(
-        title = review.label,
-        groups = listOf(listOf(ModalRow(true, here), ModalRow(false, there))),
-        onChoose = { keepHere ->
-            choosing = false
-            if (!keepHere && review.weakensLock) confirm = true else resolve(SyncChoice(review, keepHere))
-        },
-        onDismiss = { choosing = false },
-    )
+    val row = remember { FocusRequester() }
+    var choosing by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    var restore by remember { mutableStateOf(false) }
+    LaunchedEffect(restore) {
+        if (!restore) return@LaunchedEffect
+        withFrameNanos {}
+        row.requestFocusIfAttached()
+        restore = false
+    }
+    val dismiss = {
+        choosing = false
+        confirm = false
+        restore = true
+    }
+    SettingRow(review.label, detail, value = "Choose", modifier = Modifier.focusRequester(row)) { choosing = true }
+    if (choosing) SettingsOverlay(onDismiss = dismiss) {
+        ChoiceModal(
+            title = review.label,
+            groups = listOf(listOf(ModalRow(true, here), ModalRow(false, there))),
+            onChoose = { keepHere ->
+                choosing = false
+                if (!keepHere && review.weakensLock) confirm = true else resolve(SyncChoice(review, keepHere))
+            },
+            onDismiss = dismiss,
+        )
+    }
     if (confirm) ConfirmDialog(
         title = review.label,
         prompt = if (review.key == PIN) "Remove this PIN on this TV? Anyone can open this profile."
             else "This gives more access to settings on this TV. Use the access from $room?",
         confirmLabel = if (review.key == PIN) "Remove PIN" else "Allow access",
         onConfirm = { confirm = false; resolve(SyncChoice(review, keepHere = false)) },
-        onCancel = { confirm = false },
+        onCancel = dismiss,
     )
 }
 
