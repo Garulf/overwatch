@@ -158,6 +158,8 @@ private val savedLinks = Json { ignoreUnknownKeys = true }
 
 internal fun decodeLinkBook(raw: String): LinkBook = savedLinks.decodeFromString(raw)
 
+internal fun absentTombstones(tombstones: Set<String>, people: Collection<String>): Set<String> = tombstones - people.toSet()
+
 internal fun pruneTombstones(tombstones: Set<String>, agreements: Collection<Agreement>): Set<String> =
     tombstones.filterTo(linkedSetOf()) { id -> agreements.any { id in it.plan.links } }
 

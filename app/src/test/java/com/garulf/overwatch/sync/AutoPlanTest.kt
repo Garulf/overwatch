@@ -213,6 +213,25 @@ class AutoPlanTest {
         assertTrue(autoPlan(dir(), remote, plan).addHere.isEmpty())
     }
 
+    @Test fun aTombstoneForSomeoneWhoIsBackHereRemovesNoOne() {
+        val previous = Plan(links = mapOf(owner to owner, "a1" to "b1"))
+        val local = dir(person("a1", "Mia"), tombstones = setOf("a1"))
+        val remote = dir(person("b1", "Mia"))
+        val plan = autoPlan(local, remote, previous)
+        assertTrue(plan.removeThere.isEmpty() && plan.skipThere.isEmpty())
+        assertEquals("b1", plan.links["a1"])
+        val theirs = autoPlan(remote, local, previous.reversed())
+        assertTrue(theirs.removeHere.isEmpty())
+        assertEquals("a1", theirs.links["b1"])
+        val removal = Plan(links = mapOf(owner to owner), removeThere = setOf("b1"), automatic = true)
+        assertFalse(autoAccepts(removal.reversed(), remote, local, previous.reversed(), true, false, true))
+        assertTrue(autoAccepts(removal.reversed(), remote, dir(tombstones = setOf("a1")), previous.reversed(), true, false, true))
+    }
+
+    @Test fun directoriesOnlyCarryTombstonesForPeopleWhoAreGone() {
+        assertEquals(setOf("a2"), absentTombstones(setOf("a1", "a2"), listOf(owner, "a1")))
+    }
+
     @Test fun removalWithoutATombstoneIsRefused() {
         val previous = Plan(links = mapOf(owner to owner, "b1" to "a1"))
         val forged = Plan(links = mapOf(owner to owner), removeHere = setOf("b1"), automatic = true)

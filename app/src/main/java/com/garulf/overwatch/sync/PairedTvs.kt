@@ -287,12 +287,29 @@ internal class PairedTvs(private val app: AppContainer) {
         return lan.state.value.peers.filter { person.value in links[it.id]?.plan?.links.orEmpty() }.map { it.name }
     }
 
-    suspend fun tombstone(person: ProfileId) = edits.withLock { addTombstone(person.value) }
+    suspend fun deletePerson(person: ProfileId, erase: suspend () -> Unit) = edits.withLock { tombstoned(person.value, erase) }
 
-    private fun addTombstone(person: String) {
+    private suspend fun tombstoned(person: String, erase: suspend () -> Unit) {
+        val added = addTombstone(person)
+        try {
+            erase()
+        } catch (failure: Throwable) {
+            if (added) dropTombstone(person)
+            throw failure
+        }
+    }
+
+    private fun addTombstone(person: String): Boolean {
         val saved = state.value
-        if ((saved.links.values + saved.approvals.values).none { person in it.plan.links }) return
+        if (person in saved.tombstones) return false
+        if ((saved.links.values + saved.approvals.values).none { person in it.plan.links }) return false
         persist(saved.links, saved.approvals, saved.tombstones + person)
+        return true
+    }
+
+    private fun dropTombstone(person: String) {
+        val saved = state.value
+        persist(saved.links, saved.approvals, saved.tombstones - person)
     }
 
     private fun observeConnection(id: String): Boolean {
@@ -346,7 +363,7 @@ internal class PairedTvs(private val app: AppContainer) {
         ).joinToString(" · ")
         return Directory(
             current.profiles.map(::PickerPerson), app.managedUsers.linked.value.map { it.value }.toSet(), accounts, summary,
-            state.value.tombstones,
+            absentTombstones(state.value.tombstones, current.profiles.map { it.id.value }),
         )
     }
 
@@ -552,8 +569,7 @@ internal class PairedTvs(private val app: AppContainer) {
         val existing = app.settingsStore.settingsForSync().profiles.map { it.id }
         for (id in ids.map(::ProfileId)) {
             if (id !in existing || id in separate) continue
-            addTombstone(id.value)
-            app.profileRepository.remove(id)
+            tombstoned(id.value) { app.profileRepository.remove(id) }
         }
     }
 

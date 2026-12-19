@@ -270,8 +270,7 @@ internal fun AppContainer.profilesActions(profile: ProfileId, hooks: SettingsHoo
         removePin = { id -> scope.launch { repository.removePin(id) } },
         remove = { id ->
             scope.launch {
-                if (!users.secondary) pairedTvs.tombstone(id)
-                repository.remove(id)
+                if (users.secondary) repository.remove(id) else pairedTvs.deletePerson(id) { repository.remove(id) }
             }
         },
         checkPin = pinGate::check,

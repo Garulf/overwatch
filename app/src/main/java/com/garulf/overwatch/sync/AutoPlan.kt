@@ -29,8 +29,8 @@ internal fun autoPlan(local: Directory, remote: Directory, previous: Plan?): Pla
         val pendingHere = !hereExists && here in pendingAddsHere
         val pendingThere = !thereExists && there in pendingAddsThere
         when {
-            here in local.tombstones && thereExists -> if (there in remote.managed) skipThere += there else removeThere += there
-            there in remote.tombstones && hereExists -> if (here in local.managed) skipHere += here else removeHere += here
+            here in local.tombstones && !hereExists && thereExists -> if (there in remote.managed) skipThere += there else removeThere += there
+            there in remote.tombstones && !thereExists && hereExists -> if (here in local.managed) skipHere += here else removeHere += here
             (hereExists || thereExists) && (hereExists || pendingHere) && (thereExists || pendingThere) -> {
                 links[here] = there
                 if (pendingHere) addHere += here
@@ -106,11 +106,11 @@ internal fun autoAccepts(
     if (previous == null) return setup && dropsHere.isEmpty() && dropsThere.isEmpty()
     val tombstonedThere = dropsHere.all { here ->
         here in previous.skipHere || here in previous.removeHere ||
-            previous.links[here]?.let { it in remote.tombstones } == true
+            previous.links[here]?.let { it in remote.tombstones && remote.person(it) == null } == true
     }
     val tombstonedHere = dropsThere.all { there ->
         there in previous.skipThere || there in previous.removeThere ||
-            previous.links.any { (here, linked) -> linked == there && here in local.tombstones }
+            previous.links.any { (here, linked) -> linked == there && here in local.tombstones && local.person(here) == null }
     }
     val kept = previous.links.all { (here, there) ->
         plan.links[here] == there || local.person(here) == null || remote.person(there) == null ||
