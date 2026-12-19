@@ -17,6 +17,8 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -175,12 +177,16 @@ class SettingsBigPictureTest {
             compose.onRoot().performKeyInput { pressKey(key) }
             compose.waitForIdle()
         }
+        fun pressInDialog(key: Key) {
+            compose.onNode(isFocused() and hasAnyAncestor(hasTestTag(SETTINGS_DIALOG_TAG))).performKeyInput { pressKey(key) }
+            compose.waitForIdle()
+        }
         compose.onNodeWithText("Ask the owner to unlock").performClick()
-        repeat(4) { press(Key.DirectionCenter) }
+        repeat(4) { pressInDialog(Key.DirectionCenter) }
         compose.onNodeWithText("Wrong PIN.").assertExists()
         compose.onNodeWithTag("pin:1").assertIsFocused()
-        press(Key.DirectionRight)
-        repeat(4) { press(Key.DirectionCenter) }
+        pressInDialog(Key.DirectionRight)
+        repeat(4) { pressInDialog(Key.DirectionCenter) }
         compose.onNodeWithText("Pair another TV").assertIsFocused()
         press(Key.DirectionCenter)
         compose.onNodeWithTag(SETTINGS_DIALOG_TAG).assertExists()

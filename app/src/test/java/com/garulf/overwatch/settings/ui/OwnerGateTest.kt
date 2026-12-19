@@ -15,6 +15,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import coil3.ImageLoader
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.AvatarArt
@@ -101,6 +104,7 @@ class OwnerGateTest {
         compose.onNodeWithText("Owner's PIN unlocks these settings until you leave Settings.").assertExists()
         compose.onNodeWithText("Ask the owner to unlock").performClick()
         compose.waitForIdle()
+        compose.onNodeWithTag("pin:1").assert(hasAnyAncestor(hasTestTag(SETTINGS_DIALOG_TAG)))
         enter(0, 0, 0, 0)
         compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Wrong PIN.") == 1 }
         assertEquals(0, unlocked)
