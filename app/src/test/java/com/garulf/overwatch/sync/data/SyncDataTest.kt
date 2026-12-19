@@ -165,6 +165,29 @@ class SyncDataTest {
     }
 
     @Test
+    fun simultaneousSavesCombineWithoutASettingsReviewAndAConcurrentRemovalWins() = test { a, b ->
+        val key = "youtube/1234567890a"
+        a.watchLater.set(OWNER_SEED.id, key, "Earlier", 1)
+        b.watchLater.set(OWNER_SEED.id, key, "Later", 2)
+        val first = a.send(b)
+        val second = b.send(a)
+        assertTrue(a.receive(b, second).isEmpty())
+        assertTrue(b.receive(a, first).isEmpty())
+        val expected = mapOf(key to SavedTitle("Later", 2))
+        assertEquals(expected, a.watchLater.observe(OWNER_SEED.id).first())
+        assertEquals(expected, b.watchLater.observe(OWNER_SEED.id).first())
+        a.watchLater.set(OWNER_SEED.id, key, null)
+        b.watchLater.set(OWNER_SEED.id, key, null)
+        b.watchLater.set(OWNER_SEED.id, key, "Another save", 3)
+        val remove = a.send(b)
+        val save = b.send(a)
+        assertTrue(a.receive(b, save).isEmpty())
+        assertTrue(b.receive(a, remove).isEmpty())
+        assertTrue(a.watchLater.observe(OWNER_SEED.id).first().isEmpty())
+        assertTrue(b.watchLater.observe(OWNER_SEED.id).first().isEmpty())
+    }
+
+    @Test
     fun separateAndroidUsersKeepWatchLaterInTheHeldCopy() = test { a, b ->
         val key = "youtube/1234567890_"
         b.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
