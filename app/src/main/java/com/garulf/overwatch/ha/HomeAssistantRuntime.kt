@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.garulf.overwatch.sync.ProtectedPreferences
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -31,7 +32,12 @@ import kotlinx.serialization.json.Json
 internal val connectionKey = stringPreferencesKey("home_assistant_connection")
 
 @Serializable
-private data class Connection(val address: String, val token: String, val pins: List<String>) {
+private data class Connection(
+    val address: String,
+    val token: String,
+    val pins: List<String>,
+    val sceneNamespace: String? = null,
+) {
     override fun toString() = "Connection(***)"
 }
 
@@ -53,17 +59,36 @@ internal class HomeAssistantRuntime(
         guarded {
             val saved = store.data.first()[connectionKey] ?: return@guarded
             val connection = Json.decodeFromString(Connection.serializer(), saved)
-            replace(connection, client(connection.address, connection.token))
+            val config = if (connection.sceneNamespace != null) connection else {
+                connection.copy(sceneNamespace = UUID.randomUUID().toString()).also { save(it) }
+            }
+            replace(config, client(config.address, config.token))
         }
     }
 
     suspend fun connect(address: String, token: String): String? = change {
         val api = client(address.trim(), token.trim())
         val entities = api.load()
-        val pins = session.value?.takeIf { it.address == api.address }?.pins.orEmpty()
-        val connection = Connection(api.address, token.trim(), pins)
+        val previous = session.value?.takeIf { it.address == api.address }
+        val unchanged = previous != null && store.data.first()[connectionKey]?.let {
+            Json.decodeFromString(Connection.serializer(), it).token == token.trim()
+        } == true
+        val connection = Connection(
+            api.address, token.trim(), previous?.pins.orEmpty(),
+            previous?.sceneNamespace?.takeIf { unchanged } ?: UUID.randomUUID().toString(),
+        )
         save(connection)
         replace(connection, api, entities)
+    }
+
+    fun runScene(key: String, allowed: () -> Boolean, result: (String) -> Unit) {
+        scope.launch {
+            ready.await()
+            if (!allowed()) return@launch
+            val source = current.value
+            if (source == null) result("Home Assistant is disconnected.")
+            else source.runScene(key, allowed, result)
+        }
     }
 
     suspend fun disconnect(): String? = change {
@@ -91,7 +116,7 @@ internal class HomeAssistantRuntime(
 
     private fun replace(config: Connection, api: HaClient, entities: List<HaEntity>? = null) {
         current.value?.close()
-        current.value = HaSession(api, scope, config.pins, entities)
+        current.value = HaSession(api, scope, config.pins, entities, requireNotNull(config.sceneNamespace))
     }
 
     private suspend fun change(action: suspend () -> Unit): String? {
@@ -116,6 +141,7 @@ internal class HaSession(
     parent: CoroutineScope,
     pins: List<String>,
     initial: List<HaEntity>?,
+    internal val sceneNamespace: String = UUID.randomUUID().toString(),
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     private val requests = Mutex()
@@ -136,14 +162,13 @@ internal class HaSession(
     fun updatePins(ids: List<String>) {
         pins = ids
         panel.update { old ->
-            val items = old.favorites + old.scenes + old.rooms.flatMap { it.entities }
-            val next = homePanel(items, ids)
+            val next = homePanel(old.entities, ids)
             old.copy(favorites = next.favorites, scenes = next.scenes, rooms = next.rooms)
         }
     }
 
     suspend fun refresh() = requests.withLock {
-        if (panel.value.error != null) panel.value = HaPanelState(loading = true)
+        if (panel.value.error != null) panel.update { HaPanelState(loading = true, pending = it.pending) }
         reload()
     }
 
@@ -153,27 +178,63 @@ internal class HaSession(
 
     fun command(entity: HaEntity, level: Int?) {
         if (!entity.available || level != null && (entity.level == null || level !in 0..100)) return
+        send(entity.id, level, ::notify) {
+            panel.value.entities.firstOrNull { it.id == entity.id && it.available }
+        }
+    }
+
+    // Only opaque, connection-specific keys leave the Home Assistant store.
+    private fun sceneKey(entity: HaEntity) =
+        UUID.nameUUIDFromBytes("$sceneNamespace/${entity.id}".toByteArray()).toString()
+
+    fun shortcuts(state: HaPanelState): List<SceneShortcut> {
+        val scenes = state.entities.filter { it.kind == HaKind.SCENE }
+        val names = scenes.groupingBy { it.name }.eachCount()
+        return scenes.map {
+            val label = if (names[it.name] == 1) it.name else "${it.name} · ${it.room}"
+            SceneShortcut(sceneKey(it), label, it.available)
+        }.sortedBy { it.label.lowercase() }
+    }
+
+    fun runScene(key: String, allowed: () -> Boolean, result: (String) -> Unit) {
+        val accepted = send(key, null, result) {
+            reload()
+            currentCoroutineContext().ensureActive()
+            if (!allowed()) return@send null
+            val latest = panel.value
+            latest.error?.let { throw HaFailure(it) }
+            latest.entities.singleOrNull { it.kind == HaKind.SCENE && it.available && sceneKey(it) == key }
+                ?: throw HaFailure("Scene unavailable on this TV.")
+        }
+        if (!accepted) result("Home Assistant is busy.")
+    }
+
+    private fun send(
+        id: String,
+        level: Int?,
+        result: (String) -> Unit,
+        resolve: suspend () -> HaEntity?,
+    ): Boolean {
         val before = state.value
-        if (before.pending != null || !panel.compareAndSet(before, before.copy(pending = entity.id, message = null))) return
+        if (before.pending != null || !panel.compareAndSet(before, before.copy(pending = id, message = null))) return false
         feedback?.cancel()
         scope.launch {
             try {
                 requests.withLock {
-                    val latest = panel.value
-                    val found = latest.favorites + latest.scenes + latest.rooms.flatMap { it.entities }
-                    val target = found.firstOrNull { it.id == entity.id && it.available } ?: return@withLock
+                    val target = resolve() ?: return@withLock
                     client.execute(target, level)
-                    if (target.kind == HaKind.SCENE) notify("Sent ${target.name}")
+                    if (target.kind == HaKind.SCENE) result("Sent ${target.name}")
                     reload()
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                notify((failure as? HaFailure)?.reason ?: "Couldn’t control ${entity.name}.")
+                result((failure as? HaFailure)?.reason ?: "Couldn’t send the Home Assistant command.")
             } finally {
                 panel.update { it.copy(pending = null) }
             }
         }
+        return true
     }
 
     private suspend fun reload() {
@@ -186,7 +247,7 @@ internal class HaSession(
             throw cancelled
         } catch (failure: Exception) {
             val error = (failure as? HaFailure)?.reason ?: "Couldn’t reach Home Assistant."
-            panel.value = HaPanelState(error = error)
+            panel.update { HaPanelState(error = error, pending = it.pending) }
         }
     }
 

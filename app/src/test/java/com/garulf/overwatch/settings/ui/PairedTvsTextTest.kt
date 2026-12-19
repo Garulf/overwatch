@@ -54,6 +54,23 @@ class PairedTvsTextTest {
     }
 
     @Test
+    fun syncStatusExplainsWhereToReviewAndWhenResumeReturns() {
+        fun status(
+            enabled: Boolean = true, connected: Boolean = true, live: Boolean = true, count: Int = 0,
+            pending: Boolean = false, remote: Boolean = false,
+        ) = syncStatus("Den", enabled, connected, live, count, pending, remote)
+
+        assertTrue(status(enabled = false, count = 2).contains("paused"))
+        assertTrue(status(connected = false, count = 1).contains("reconnects"))
+        assertTrue(status(live = false, count = 1).contains("Waiting"))
+        assertTrue(status(pending = true, count = 1).contains("Checking"))
+        assertTrue(status(count = 1).contains("Review 1 change to restore Resume"))
+        assertTrue(status(count = 2, remote = true).contains("Review 2 changes"))
+        assertTrue(status(remote = true).contains("on Den"))
+        assertTrue(status().contains("Resume is on"))
+    }
+
+    @Test
     fun peerRowOffersOnlyTheStepThatApplies() {
         fun step(
             connected: Boolean = true,

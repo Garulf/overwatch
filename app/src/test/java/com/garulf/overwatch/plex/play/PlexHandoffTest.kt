@@ -40,6 +40,14 @@ class PlexHandoffTest {
     }
 
     @Test
+    fun recentResumeRequestsTheSpecificEpisodeInsteadOfItsShow() = runTest {
+        val episode = plexItem(ratingKey = "7", kind = PlexKind.EPISODE, grandparentRatingKey = "3")
+        assertEquals(HandoffResult.Started, handoff().resumeFromHome(episode, ProfileId("viewer")))
+        assertEquals(listOf("plex://play/?metadataKey=%2Flibrary%2Fmetadata%2F7&server=$machine" to PLEX_PACKAGE), started)
+        assertEquals(listOf("plex:7", "plex:3"), recorded.map { it.second })
+    }
+
+    @Test
     fun episodeRecordsEpisodeAndShowKeys() = runTest {
         val episode = plexItem(ratingKey = "7", kind = PlexKind.EPISODE, grandparentRatingKey = "3")
         handoff().open(episode, PlayOption.PLEX_APP, ProfileId("owner"))

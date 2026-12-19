@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
+import com.garulf.overwatch.activity.ActivityDashboard
 import com.garulf.overwatch.plex.HomeUsersResult
 import com.garulf.overwatch.plex.LinkResult
 import com.garulf.overwatch.plex.PlexHomeUser
@@ -87,10 +88,11 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
             subtitle = "Choose a profile. Your apps will stay signed in.",
             onClick = returnToPicker,
         )
-        if (unlocked) {
-            val profiles by actions.profiles.collectAsState(emptyList())
-            profiles.firstOrNull { it.id == actions.active }?.let { profile ->
-                key(profile.id) { PlexUserRow(profile, actions) }
+        val profiles by actions.profiles.collectAsState(emptyList())
+        profiles.firstOrNull { it.id == actions.active }?.let { profile ->
+            key(profile.id) {
+                ActivityRow(profile, actions)
+                if (unlocked) PlexUserRow(profile, actions)
             }
         }
         return
@@ -120,6 +122,7 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
                 leading = { AvatarTile(profile, 18.dp) },
                 onClick = { editing = if (editing == profile.id.value) null else profile.id.value },
             )
+            if (profile.id == actions.active) ActivityRow(profile, actions)
             if (editing == profile.id.value) {
                 ProfileEditor(profile, unlocked, actions, onRemoved = {
                     editing = null
@@ -186,6 +189,27 @@ internal fun ProfilesPane(actions: ProfilesActions, unlocked: Boolean) {
                 confirm = "Stop managing",
                 action = androidUsers.release,
             )
+        }
+    }
+}
+
+@Composable
+private fun ActivityRow(profile: Profile, actions: ProfilesActions) {
+    val activity = actions.activity ?: return
+    val viewer by activity.viewer.collectAsState()
+    if (profile.id != activity.profile || viewer != profile.id) return
+    var open by remember { mutableStateOf(false) }
+    val refocus = rememberRefocus()
+    SettingRow(
+        title = "My activity",
+        subtitle = "Watch time, games played and most-used apps for ${profile.name}",
+        modifier = Modifier.focusRequester(refocus.requester),
+        onClick = { open = true },
+    )
+    if (open) {
+        ActivityDashboard(profile, activity) {
+            open = false
+            refocus.pending = true
         }
     }
 }

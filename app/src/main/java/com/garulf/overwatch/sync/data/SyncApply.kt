@@ -82,7 +82,6 @@ internal class SyncApply(
 
     private fun updatePerson(id: String, key: String, value: String?) {
         when (key) {
-            NAME -> editPerson(id) { it.copy(name = requireNotNull(value)) }
             AVATAR -> editPerson(id) { it.copy(avatar = AvatarArt.valueOf(requireNotNull(value))) }
             ACCENT -> editPerson(id) { it.copy(accent = AccentColor.valueOf(requireNotNull(value))) }
             PIN -> editPerson(id) { it.copy(pinHash = value) }
@@ -141,8 +140,15 @@ internal class SyncApply(
         }
     }
 
-    fun namesValid(): Boolean = settings.profiles.all { person ->
-        checkName(person.name, settings.profiles.filterNot { it.id == person.id }) is NameCheck.Ok
+    fun applyNames(resolved: Map<String, Field>) {
+        val profiles = settings.profiles.map { person ->
+            val name = resolved[person.id.value]?.value
+            if (name == null || name == person.name) person else person.copy(name = name)
+        }
+        require(profiles.all { person ->
+            checkName(person.name, profiles.filterNot { it.id == person.id }) is NameCheck.Ok
+        })
+        settings = settings.copy(profiles = profiles)
     }
 
     private suspend fun installGrant(group: String, key: String, value: String): Boolean {

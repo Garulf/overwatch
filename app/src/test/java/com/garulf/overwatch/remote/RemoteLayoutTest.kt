@@ -99,6 +99,22 @@ class RemoteLayoutTest {
     }
 
     @Test
+    fun scenesAcceptOnlyLocalReferencesAndAreNeverPortableCommands() {
+        val scene = onn.copy(action = RemoteAction.SCENE, sceneKey = java.util.UUID.randomUUID().toString())
+        assertEquals(listOf(scene), RemoteLayout().assign(scene).bindings)
+        for (invalid in listOf(
+            scene.copy(sceneKey = null),
+            scene.copy(sceneKey = "scene.movie"),
+            scene.copy(sceneKey = "https://example.invalid"),
+            scene.copy(packageName = "org.example"),
+            scene.copy(action = RemoteAction.HOME),
+        )) {
+            assertThrows(IllegalArgumentException::class.java) { RemoteLayout().assign(invalid) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { validateBindings(listOf(scene.copy(key = onn.key.copy(descriptor = "")))) }
+    }
+
+    @Test
     fun appAssignmentsAndLayoutPreferencesSurviveJsonRoundTrip() {
         val layout = RemoteLayout(model = RemoteModel.CHROMECAST, enabled = false)
             .assign(onn).assign(chromecast.copy(action = RemoteAction.OPEN_APP, packageName = "org.example.player"))

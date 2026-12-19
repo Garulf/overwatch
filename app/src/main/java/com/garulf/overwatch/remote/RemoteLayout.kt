@@ -94,6 +94,7 @@ internal enum class RemoteAction(val label: String, val keyCode: Int? = null) {
     NEXT("Next track"),
     ANDROID_SETTINGS("Android settings"),
     OPEN_APP("Launch app"),
+    SCENE("Home Assistant scene"),
     NONE("Do nothing"),
 }
 
@@ -104,6 +105,7 @@ internal data class Binding(
     val key: RemoteKey,
     val action: RemoteAction,
     val packageName: String? = null,
+    val sceneKey: String? = null,
 )
 
 @Serializable
@@ -126,7 +128,8 @@ internal data class RemoteLayout(
 
     fun assign(binding: Binding): RemoteLayout {
         require(binding.button.availableOn(binding.model))
-        require((binding.action == RemoteAction.OPEN_APP) == !binding.packageName.isNullOrBlank())
+        require(if (binding.action == RemoteAction.OPEN_APP) !binding.packageName.isNullOrBlank() else binding.packageName == null)
+        require(if (binding.action == RemoteAction.SCENE) binding.sceneKey?.matches(sceneKeyFormat) == true else binding.sceneKey == null)
         val others = bindings.filterNot {
             it.key == binding.key && binding.key.descriptor.isNotEmpty() ||
                 it.model == binding.model && it.key.sameSignal(binding.key) ||
@@ -139,5 +142,7 @@ internal data class RemoteLayout(
 
     fun reset() = copy(bindings = bindings.filterNot { it.model == model })
 }
+
+private val sceneKeyFormat = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 private fun RemoteKey.sameSignal(other: RemoteKey) = code == other.code && scan == other.scan
