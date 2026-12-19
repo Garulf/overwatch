@@ -85,6 +85,22 @@ class NightDialogTest {
     }
 
     @Test
+    fun withoutHomeAssistantOnlyRegularMoviesCanOpen() {
+        compose.setContent {
+            OverwatchTheme {
+                if (open) MovieNightDialog(null, { open = false }, ::finish)
+            }
+        }
+        compose.onNodeWithText("Connect Home Assistant in Settings > Integrations.").assertExists()
+        assertTrue(events.isEmpty())
+        compose.onNodeWithText("Open Movies only").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(ShellEvent.Choose(MenuItem.MOVIES)), events)
+            assertNull(message)
+        }
+    }
+
+    @Test
     fun choosingASceneRequiresConfirmationBeforeStartingMovieNight() {
         movies()
         compose.onNodeWithText("Dim · Den").performClick()

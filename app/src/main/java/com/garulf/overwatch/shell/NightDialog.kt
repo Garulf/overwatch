@@ -86,11 +86,20 @@ internal fun MovieNightDialog(
     session: HaSession?,
     onDismiss: () -> Unit,
     onFinish: (ShellEvent, String?) -> Unit,
-) = key(session) {
+) {
     if (session == null) {
         NightUnavailable(MenuItem.MOVIES, "Connect Home Assistant in Settings > Integrations.", onDismiss, onFinish)
-        return@key
+    } else {
+        key(session) { MovieNightScenes(session, onDismiss, onFinish) }
     }
+}
+
+@Composable
+private fun MovieNightScenes(
+    session: HaSession,
+    onDismiss: () -> Unit,
+    onFinish: (ShellEvent, String?) -> Unit,
+) {
     var panel by remember { mutableStateOf<HaPanelState?>(null) }
     var selected by remember { mutableStateOf<HaEntity?>(null) }
     var starting by remember { mutableStateOf(false) }
