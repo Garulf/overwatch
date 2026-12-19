@@ -2,6 +2,7 @@ package com.garulf.overwatch.settings
 
 import android.content.Intent
 import com.garulf.overwatch.AppContainer
+import com.garulf.overwatch.activity.activityActions
 import com.garulf.overwatch.apps.setHidden
 import com.garulf.overwatch.backup.share.shareServiceName
 import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
@@ -242,6 +243,7 @@ internal fun AppContainer.profilesActions(profile: ProfileId, hooks: SettingsHoo
     val linker = plexHomeLinker
     val users = managedUsers
     return ProfilesActions(
+        activity = activityActions(profile, scope, hooks.showMessage),
         androidUsers = if (hooks.restartUi != null && (users.primary || users.linked.value.isNotEmpty())) AndroidProfileActions(
             linked = users.linked,
             create = { person ->

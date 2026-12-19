@@ -77,6 +77,7 @@ class ActivityStoreTest {
         store.setEnabled(a, true)
         store.recordLaunch(a, "old", now)
         now += 30L * 86_400_000
+        assertEquals(emptyMap<Long, DailyTotals>(), store.observe(a).first()!!.days)
         store.recordLaunch(a, "new", now)
         assertEquals(mapOf("new" to 1), store.observe(a).first()!!.days.values.single().launches)
         store.setEnabled(a, false)

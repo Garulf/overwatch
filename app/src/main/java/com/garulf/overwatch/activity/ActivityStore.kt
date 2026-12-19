@@ -10,6 +10,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -38,7 +39,9 @@ internal class ActivityStore(
     }
 
     fun observe(profile: ProfileId): Flow<LocalActivity?> =
-        data.data.map { it.read(profile) }.distinctUntilChanged()
+        data.data.map { it.read(profile) }
+            .onStart { update(profile, now()) }
+            .distinctUntilChanged()
 
     suspend fun setEnabled(profile: ProfileId, enabled: Boolean) {
         data.edit { prefs ->
@@ -81,7 +84,7 @@ internal class ActivityStore(
     private suspend fun update(
         profile: ProfileId,
         from: Long,
-        change: (MutableMap<Long, DailyTotals>, ZoneId) -> Unit,
+        change: (MutableMap<Long, DailyTotals>, ZoneId) -> Unit = { _, _ -> },
     ) {
         data.edit { prefs ->
             val current = prefs.read(profile) ?: return@edit
@@ -91,7 +94,7 @@ internal class ActivityStore(
             val days = current.days.toMutableMap()
             change(days, localZone)
             days.keys.retainAll { it in (today - HISTORY_DAYS + 1)..today }
-            prefs[key(profile)] = Json.encodeToString(current.copy(days = days))
+            if (days != current.days) prefs[key(profile)] = Json.encodeToString(current.copy(days = days))
         }
     }
 }
