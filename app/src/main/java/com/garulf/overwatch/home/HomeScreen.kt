@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -135,6 +136,7 @@ fun HomeScreen(
     updatePending: Boolean = false,
     onUpdate: () -> Unit = {},
     recentRequests: Flow<Unit> = emptyFlow(),
+    onShelfFocused: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val networkKind by network.collectAsStateWithLifecycle()
@@ -245,6 +247,12 @@ fun HomeScreen(
             shelfReadyReported = true
             currentOnShelfReady()
         }
+    }
+
+    var shelfFocused by remember { mutableStateOf(false) }
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(shelfFocused, windowFocused, overlayOpen) {
+        if (shelfFocused && windowFocused && !overlayOpen) onShelfFocused()
     }
 
     LaunchedEffect(shelf != null, inBand) {
@@ -368,7 +376,10 @@ fun HomeScreen(
                         modifier = Modifier
                             .offset(x = layout.inset, y = SHELF_Y)
                             .then(shelfFade)
-                            .onFocusChanged { if (it.hasFocus) zone = FocusZone.SHELF }
+                            .onFocusChanged {
+                                shelfFocused = it.hasFocus
+                                if (it.hasFocus) zone = FocusZone.SHELF
+                            }
                             .focusGroup(),
                     )
                     NowLine(

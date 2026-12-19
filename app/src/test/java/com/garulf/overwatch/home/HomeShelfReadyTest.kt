@@ -2,23 +2,30 @@ package com.garulf.overwatch.home
 
 import android.app.Application
 import android.view.View
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import com.garulf.overwatch.apps.AppDiscoveryIssue
 import com.garulf.overwatch.apps.LaunchableApp
-import com.garulf.overwatch.shell.MenuItem
-import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.shell.MenuItem
+import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.weather.WeatherState
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +44,11 @@ import org.robolectric.annotation.Config
 class HomeShelfReadyTest {
     @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
+    private val window = object : WindowInfo {
+        override var isWindowFocused by mutableStateOf(true)
+    }
+    private var overlayOpen by mutableStateOf(false)
+    private var focusReports = 0
     private val crossy = LaunchableApp("pkg.crossy", "crossy.Main", "Crossy Road", isLeanback = true)
     private val netflix = LaunchableApp("pkg.netflix", "netflix.Main", "Netflix", isLeanback = true)
 
@@ -54,6 +66,25 @@ class HomeShelfReadyTest {
         apps.value = listOf(crossy, netflix)
         settle()
         assertEquals(1, ready)
+    }
+
+    @Test
+    fun shelfDataAloneCannotReportActionableFocus() {
+        window.isWindowFocused = false
+        var ready = 0
+        render(MutableStateFlow(listOf(crossy, netflix))) { ready++ }
+        assertEquals(1, ready)
+        assertEquals(0, focusReports)
+        overlayOpen = true
+        window.isWindowFocused = true
+        settle()
+        assertEquals(0, focusReports)
+        overlayOpen = false
+        settle()
+        compose.onNodeWithTag("home_shelf_0").assertHasClickAction().assertIsFocused()
+        assertEquals(1, focusReports)
+        press(Key.DirectionRight)
+        compose.onNodeWithTag("home_shelf_1").assertHasClickAction().assertIsFocused()
     }
 
     @Test
@@ -79,12 +110,14 @@ class HomeShelfReadyTest {
         press(Key.DirectionCenter)
         assertEquals(initialRefreshes + 1, refreshes)
         assertEquals(1, ready)
+        assertEquals(0, focusReports)
 
         apps.value = listOf(crossy)
         issue.value = null
         settle()
         compose.onNodeWithText("Retry").assertDoesNotExist()
-        compose.onAllNodes(hasClickAction())[0].assertIsFocused()
+        compose.onNodeWithTag("home_shelf_0").assertIsFocused()
+        assertEquals(1, focusReports)
         assertEquals(1, ready)
     }
 
@@ -118,18 +151,21 @@ class HomeShelfReadyTest {
             computeDispatcher = Dispatchers.Unconfined,
         )
         compose.setContent {
-            OverwatchTheme {
-                HomeScreen(
-                    viewModel = viewModel,
-                    network = MutableStateFlow(NetworkKind.WIFI),
-                    imageLoader = imageLoader,
-                    backdropLoader = BackdropArtLoader(context, imageLoader, worker = Dispatchers.Unconfined),
-                    overlayOpen = false,
-                    onShellEvent = onShellEvent,
-                    profile = null,
-                    onOpenProfiles = {},
-                    onShelfReady = onShelfReady,
-                )
+            CompositionLocalProvider(LocalWindowInfo provides window) {
+                OverwatchTheme {
+                    HomeScreen(
+                        viewModel = viewModel,
+                        network = MutableStateFlow(NetworkKind.WIFI),
+                        imageLoader = imageLoader,
+                        backdropLoader = BackdropArtLoader(context, imageLoader, worker = Dispatchers.Unconfined),
+                        overlayOpen = overlayOpen,
+                        onShellEvent = onShellEvent,
+                        profile = null,
+                        onOpenProfiles = {},
+                        onShelfReady = onShelfReady,
+                        onShelfFocused = { focusReports++ },
+                    )
+                }
             }
         }
         settle()

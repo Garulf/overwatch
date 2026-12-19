@@ -31,6 +31,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.IntOffset
 import coil3.ImageLoader
 import com.garulf.overwatch.shelf.GameShelfEntry
@@ -81,6 +84,7 @@ fun RecentShelfRow(
 
     Row(
         modifier = modifier
+            .semantics { testTagsAsResourceId = true }
             .wrapContentWidth(Alignment.Start, unbounded = true)
             .offset { IntOffset(-scroll.roundToPx(), 0) },
         horizontalArrangement = Arrangement.spacedBy(layout.gap),
@@ -105,7 +109,7 @@ fun RecentShelfRow(
                 )
                 val capsuleModifier = rememberCapsuleFocus(
                     index, selectedIndex, selectedFocus, upFocus, downFocus, onFocusIndex, onBlurIndex, onOpenMenu,
-                )
+                ).testTag("home_shelf_$index")
                 when (entry) {
                     is ResumeShelfEntry -> ResumeCapsule(
                         entry = entry,

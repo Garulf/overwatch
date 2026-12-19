@@ -401,7 +401,7 @@ class MainActivity : ComponentActivity() {
         pageStores.retain(emptyList())
     }
 
-    private fun onShelfReady() {
+    private fun onShelfFocused() {
         if (fullyDrawnReported) return
         fullyDrawnReported = true
         reportFullyDrawn()
@@ -432,10 +432,8 @@ class MainActivity : ComponentActivity() {
                         onShellEvent = shell::dispatch,
                         profile = person,
                         onOpenProfiles = { openProfiles() },
-                        onShelfReady = {
-                            onShelfReady()
-                            pickerViewModel.homeReady()
-                        },
+                        onShelfReady = pickerViewModel::homeReady,
+                        onShelfFocused = ::onShelfFocused,
                         noticeCount = unseenNotices,
                         updatePending = updatePending,
                         onUpdate = { openSettingsCategory(SettingsCategory.SYSTEM) },
