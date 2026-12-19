@@ -154,7 +154,11 @@ internal data class Agreement(
 internal class LinkBook(
     val links: Map<String, Agreement>,
     val approvals: Map<String, Agreement>,
+    val tombstones: Set<String> = emptySet(),
 )
+
+internal fun pruneTombstones(tombstones: Set<String>, agreements: Collection<Agreement>): Set<String> =
+    tombstones.filterTo(linkedSetOf()) { id -> agreements.any { id in it.plan.links } }
 
 @Serializable
 internal enum class Kind { DIRECTORY, PROPOSE, ACCEPT, REJECT, RETRY, PULSE, DATA, MEDIA, PERSONAL, DETACH }

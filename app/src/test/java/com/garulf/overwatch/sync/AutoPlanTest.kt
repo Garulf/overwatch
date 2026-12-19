@@ -172,6 +172,59 @@ class AutoPlanTest {
         assertFalse(autoAccepts(mine, local, remote, previous, enabled = true, setup = false, fromLowerId = false))
     }
 
+    @Test fun deletedHereIsRemovedThereAndNotAddedBack() {
+        val previous = Plan(links = mapOf(owner to owner, "a1" to "b1"))
+        val local = dir(tombstones = setOf("a1"))
+        val remote = dir(person("b1", "Mia"))
+        val plan = autoPlan(local, remote, previous)
+        assertEquals(setOf("b1"), plan.removeThere)
+        assertFalse("b1" in plan.links.values)
+        assertTrue(plan.addHere.isEmpty())
+        assertTrue(plan.complete(local, remote))
+    }
+
+    @Test fun deletionReachesTheOtherTvWhenItProposes() {
+        val previous = Plan(links = mapOf(owner to owner, "b1" to "a1"))
+        val local = dir(person("b1", "Mia"))
+        val remote = dir(tombstones = setOf("a1"))
+        val plan = autoPlan(local, remote, previous)
+        assertEquals(setOf("b1"), plan.removeHere)
+        assertTrue(plan.valid(local, remote) && plan.addThere.isEmpty())
+        assertTrue(autoAccepts(plan.reversed(), remote, local, previous.reversed(), true, false, true))
+    }
+
+    @Test fun pendingRemovalSurvivesReplanAfterTheTombstoneIsPruned() {
+        val previous = Plan(links = mapOf(owner to owner, "a1" to "b1"))
+        val remote = dir(person("b1", "Mia"))
+        val first = autoPlan(dir(tombstones = setOf("a1")), remote, previous)
+        val again = autoPlan(dir(), remote, first)
+        assertEquals(setOf("b1"), again.removeThere)
+        assertTrue(again.addHere.isEmpty() && again.sameAs(first))
+        assertTrue(autoAccepts(again.reversed(), remote, dir(), first.reversed(), true, false, true))
+        assertTrue(autoPlan(dir(), dir(), first).removeThere.isEmpty())
+    }
+
+    @Test fun deletingSomeoneWhoIsSeparateThereSkipsInsteadOfRemoving() {
+        val previous = Plan(links = mapOf(owner to owner, "a1" to "b1"))
+        val remote = dir(person("b1", "Ashley"), managed = setOf("b1"))
+        val plan = autoPlan(dir(tombstones = setOf("a1")), remote, previous)
+        assertTrue(plan.removeThere.isEmpty())
+        assertEquals(setOf("b1"), plan.skipThere)
+        assertTrue(autoPlan(dir(), remote, plan).addHere.isEmpty())
+    }
+
+    @Test fun removalWithoutATombstoneIsRefused() {
+        val previous = Plan(links = mapOf(owner to owner, "b1" to "a1"))
+        val forged = Plan(links = mapOf(owner to owner), removeHere = setOf("b1"), automatic = true)
+        assertFalse(autoAccepts(forged, dir(person("b1", "Mia")), dir(person("a1", "Mia")), previous, true, false, true))
+    }
+
+    @Test fun tombstonesArePrunedOnceNoAgreementLinksThem() {
+        val linked = Agreement("pair", Plan(links = mapOf(owner to owner, "a1" to "b1")))
+        assertEquals(setOf("a1"), pruneTombstones(setOf("a1", "a2"), listOf(linked)))
+        assertTrue(pruneTombstones(setOf("a1"), emptyList()).isEmpty())
+    }
+
     @Test fun switchOffBlocksDataPulseMediaAndPersonal() {
         for (kind in listOf(Kind.DATA, Kind.PULSE, Kind.MEDIA, Kind.PERSONAL)) assertFalse(syncAllows(kind, false))
         for (kind in Kind.entries) assertTrue(syncAllows(kind, true))

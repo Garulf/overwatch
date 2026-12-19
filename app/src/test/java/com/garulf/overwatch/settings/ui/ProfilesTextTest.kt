@@ -29,6 +29,22 @@ class ProfilesTextTest {
     }
 
     @Test
+    fun removePromptNamesPairedTvs() {
+        assertEquals(
+            "Their shelf, pins and links on this TV are deleted. Their accounts in other apps are untouched.",
+            removePrompt("Mia", emptyList()),
+        )
+        assertEquals(
+            "Mia is also removed from Bedroom and Den. Their shelf, pins and links on these TVs are deleted. " +
+                "Offline TVs update when they reconnect. Their accounts in other apps are untouched.",
+            removePrompt("Mia", listOf("Bedroom", "Den")),
+        )
+        assertEquals("Bedroom", tvList(listOf("Bedroom")))
+        assertEquals("Bedroom and Den", tvList(listOf("Bedroom", "Den")))
+        assertEquals("Bedroom, Den and Kitchen", tvList(listOf("Bedroom", "Den", "Kitchen")))
+    }
+
+    @Test
     fun plexUserValues() {
         assertEquals("Not linked", plexUserValue(person))
         assertEquals("Account owner", plexUserValue(person.copy(plexUser = PlexUserLink(1001, "test-uuid-1", "Test Owner", true))))

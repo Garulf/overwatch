@@ -51,6 +51,17 @@ private const val PICKER_NOTE =
         "YouTube channels, avatar and accent. Apps like YouTube, Steam Link and Plex keep one sign-in each, " +
         "so they stay signed in as whoever last used them."
 
+internal fun removePrompt(name: String, tvs: List<String>): String =
+    if (tvs.isEmpty()) {
+        "Their shelf, pins and links on this TV are deleted. Their accounts in other apps are untouched."
+    } else {
+        "$name is also removed from ${tvList(tvs)}. Their shelf, pins and links on these TVs are deleted. " +
+            "Offline TVs update when they reconnect. Their accounts in other apps are untouched."
+    }
+
+internal fun tvList(names: List<String>): String =
+    if (names.size <= 2) names.joinToString(" and ") else names.dropLast(1).joinToString(", ") + " and " + names.last()
+
 @Stable
 private class RowRefocus(val requester: FocusRequester) {
     var pending by mutableStateOf(false)
@@ -380,7 +391,7 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
     if (confirmRemove) {
         ConfirmDialog(
             title = "Remove ${profile.name}?",
-            prompt = "Their shelf, pins and links on this TV are deleted. Their accounts in other apps are untouched.",
+            prompt = removePrompt(profile.name, actions.pairedTvs(profile.id)),
             confirmLabel = "Remove",
             onConfirm = {
                 confirmRemove = false

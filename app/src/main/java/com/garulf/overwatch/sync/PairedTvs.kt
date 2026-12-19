@@ -45,6 +45,7 @@ internal data class PairingUi(
     val waiting: Map<String, Plan> = emptyMap(),
     val links: Map<String, Agreement> = emptyMap(),
     val approvals: Map<String, Agreement> = emptyMap(),
+    val tombstones: Set<String> = emptySet(),
     val outdated: Set<String> = emptySet(),
     val message: String? = null,
 )
@@ -108,7 +109,7 @@ internal class PairedTvs(private val app: AppContainer) {
             handle {
                 file.read()?.let { raw ->
                     val saved = Json.decodeFromString<LinkBook>(raw)
-                    localState.update { it.copy(links = saved.links, approvals = saved.approvals) }
+                    localState.update { it.copy(links = saved.links, approvals = saved.approvals, tombstones = saved.tombstones) }
                 }
             }
             launch { lan.messages.collect { item -> handle { incoming(item) } } }
@@ -256,8 +257,7 @@ internal class PairedTvs(private val app: AppContainer) {
     private fun stage(peer: String, proposed: Agreement?) {
         val saved = state.value
         val approvals = if (proposed == null) saved.approvals - peer else saved.approvals + (peer to proposed)
-        file.write(Json.encodeToString(LinkBook(saved.links, approvals)))
-        localState.update { it.copy(approvals = approvals) }
+        persist(saved.links, approvals, saved.tombstones)
     }
 
     private fun save(peer: String, link: Agreement?) {
@@ -266,8 +266,26 @@ internal class PairedTvs(private val app: AppContainer) {
         val approvals = if (link == null || saved.approvals[peer]?.plan?.id == link.plan.id) {
             saved.approvals - peer
         } else saved.approvals
-        file.write(Json.encodeToString(LinkBook(links, approvals)))
-        localState.update { it.copy(links = links, approvals = approvals) }
+        persist(links, approvals, saved.tombstones)
+    }
+
+    private fun persist(links: Map<String, Agreement>, approvals: Map<String, Agreement>, tombstones: Set<String>) {
+        val kept = pruneTombstones(tombstones, links.values + approvals.values)
+        file.write(Json.encodeToString(LinkBook(links, approvals, kept)))
+        localState.update { it.copy(links = links, approvals = approvals, tombstones = kept) }
+    }
+
+    fun linkedTvNames(person: ProfileId): List<String> {
+        val links = state.value.links
+        return lan.state.value.peers.filter { person.value in links[it.id]?.plan?.links.orEmpty() }.map { it.name }
+    }
+
+    suspend fun tombstone(person: ProfileId) = edits.withLock { addTombstone(person.value) }
+
+    private fun addTombstone(person: String) {
+        val saved = state.value
+        if ((saved.links.values + saved.approvals.values).none { person in it.plan.links }) return
+        persist(saved.links, saved.approvals, saved.tombstones + person)
     }
 
     private fun observeConnection(id: String): Boolean {
@@ -322,6 +340,7 @@ internal class PairedTvs(private val app: AppContainer) {
         ).joinToString(" · ")
         return Directory(
             current.profiles.map(::PickerPerson), app.managedUsers.linked.value.map { it.value }.toSet(), accounts, summary,
+            state.value.tombstones,
         )
     }
 
@@ -467,6 +486,7 @@ internal class PairedTvs(private val app: AppContainer) {
     private suspend fun apply(peer: String, packet: Packet) {
         val match = state.value.links[peer]?.takeIf { it.plan.id == packet.link } ?: return
         val plan = match.plan
+        removePeople(plan.removeHere)
         if (plan.addHere.isNotEmpty()) {
             val people = data.inspectProfiles(packet.payload).associateBy { it.id.value }
             app.settingsStore.updateProfiles { current ->
@@ -500,6 +520,16 @@ internal class PairedTvs(private val app: AppContainer) {
         resolutions.remove(peer)
         nextSync.remove(peer)
         directoryAt = 0
+    }
+
+    private suspend fun removePeople(ids: Set<String>) {
+        val separate = app.managedUsers.linked.value
+        val existing = app.settingsStore.settingsForSync().profiles.map { it.id }
+        for (id in ids.map(::ProfileId)) {
+            if (id !in existing || id in separate) continue
+            addTombstone(id.value)
+            app.profileRepository.remove(id)
+        }
     }
 
     private suspend fun incoming(item: LanMessage) {

@@ -175,10 +175,7 @@ fun AppContainer.settingsActions(
                 signOut = { container.signOutOfYouTube(profile) },
                 peerSignOut = {
                     if (!container.hasUsedPeerSync()) null else {
-                        val peers = container.pairedTvs
-                        val linked = peers.state.value.links.filterValues { profile.value in it.plan.links }
-                        val devices = peers.lan.state.value.peers.filter { it.id in linked }.map { it.name }
-                        PeerSignOut(devices) { expected ->
+                        PeerSignOut(container.pairedTvs.linkedTvNames(profile)) { expected ->
                             container.appScope.launch {
                                 val result = try {
                                     container.signOutYouTubeEverywhere(profile, expected)
@@ -271,7 +268,12 @@ internal fun AppContainer.profilesActions(profile: ProfileId, hooks: SettingsHoo
         setAccent = { id, color -> scope.launch { repository.setAccent(id, color) } },
         setPin = repository::setPin,
         removePin = { id -> scope.launch { repository.removePin(id) } },
-        remove = { id -> scope.launch { repository.remove(id) } },
+        remove = { id ->
+            scope.launch {
+                if (!users.secondary) pairedTvs.tombstone(id)
+                repository.remove(id)
+            }
+        },
         checkPin = pinGate::check,
         pickerRule = store.settings.map { it.pickerRule },
         setPickerRule = { rule -> scope.launch { store.setPickerRule(rule) } },
@@ -282,6 +284,7 @@ internal fun AppContainer.profilesActions(profile: ProfileId, hooks: SettingsHoo
         locks = store.settings.map { it.locks }.distinctUntilChanged(),
         setAreaLocked = { area, locked -> scope.launch { store.setAreaLocked(area, locked) } },
         setCanChangeSettings = { id, allowed -> scope.launch { store.setCanChangeSettings(id, allowed) } },
+        pairedTvs = { id -> if (users.secondary) emptyList() else pairedTvs.linkedTvNames(id) },
     )
 }
 

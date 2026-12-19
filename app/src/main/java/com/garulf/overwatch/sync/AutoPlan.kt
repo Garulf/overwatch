@@ -15,8 +15,8 @@ internal fun autoPlan(local: Directory, remote: Directory, previous: Plan?): Pla
     val links = linkedMapOf(owner to owner)
     val addHere = linkedSetOf<String>()
     val addThere = linkedSetOf<String>()
-    val removeHere = linkedSetOf<String>()
-    val removeThere = linkedSetOf<String>()
+    val removeHere = previous?.removeHere.orEmpty().filterTo(linkedSetOf<String>()) { local.person(it) != null }
+    val removeThere = previous?.removeThere.orEmpty().filterTo(linkedSetOf<String>()) { remote.person(it) != null }
     val skipHere = previous?.skipHere.orEmpty().filterTo(linkedSetOf<String>()) { local.person(it) != null }
     val skipThere = previous?.skipThere.orEmpty().filterTo(linkedSetOf<String>()) { remote.person(it) != null }
     val pendingAddsHere = previous?.addHere.orEmpty()
@@ -103,10 +103,12 @@ internal fun autoAccepts(
     val dropsThere = plan.removeThere + plan.skipThere
     if (previous == null) return setup && dropsHere.isEmpty() && dropsThere.isEmpty()
     val tombstonedThere = dropsHere.all { here ->
-        here in previous.skipHere || previous.links[here]?.let { it in remote.tombstones } == true
+        here in previous.skipHere || here in previous.removeHere ||
+            previous.links[here]?.let { it in remote.tombstones } == true
     }
     val tombstonedHere = dropsThere.all { there ->
-        there in previous.skipThere || previous.links.any { (here, linked) -> linked == there && here in local.tombstones }
+        there in previous.skipThere || there in previous.removeThere ||
+            previous.links.any { (here, linked) -> linked == there && here in local.tombstones }
     }
     val kept = previous.links.all { (here, there) ->
         plan.links[here] == there || local.person(here) == null || remote.person(there) == null ||
