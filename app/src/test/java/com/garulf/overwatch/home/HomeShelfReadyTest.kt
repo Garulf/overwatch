@@ -12,6 +12,9 @@ import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasNoClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -85,6 +88,21 @@ class HomeShelfReadyTest {
         assertEquals(1, focusReports)
         press(Key.DirectionRight)
         compose.onNodeWithTag("home_shelf_1").assertHasClickAction().assertIsFocused()
+    }
+
+    @Test
+    fun refreshingTheAppListKeepsTheSelectedPackageFocusedAfterItMoves() {
+        val apps = MutableStateFlow<List<LaunchableApp>?>(listOf(crossy, netflix))
+        render(apps) {}
+        press(Key.DirectionRight)
+        compose.onNodeWithTag("home_shelf_1").assertIsFocused().assertTextContains(netflix.label)
+
+        val updated = netflix.copy(label = "Netflix TV", lastUpdateTime = 1)
+        val added = LaunchableApp("pkg.music", "music.Main", "Music", isLeanback = true)
+        apps.value = listOf(crossy, added, updated)
+        settle()
+        compose.onNodeWithTag("home_shelf_2").assertIsFocused().assertTextContains(updated.label)
+        compose.onNode(hasText(updated.label) and hasNoClickAction()).assertExists()
     }
 
     @Test

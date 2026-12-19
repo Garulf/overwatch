@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
@@ -14,6 +15,7 @@ import coil3.asImage
 import coil3.decode.DataSource
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
+import coil3.request.CachePolicy
 import coil3.request.Options
 import com.garulf.overwatch.apps.AppArtKey
 import com.garulf.overwatch.apps.AppBanners
@@ -38,28 +40,51 @@ import org.robolectric.annotation.Config
 class AppTileTest {
     @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
-    private val requests = CopyOnWriteArrayList<Any>()
+    private val app = LaunchableApp("pkg.alpha", "alpha.Main", "Alpha", isLeanback = true)
+    private val cached = "https://cdn2.steamgriddb.com/cached.png"
+    private val installedRequests = CopyOnWriteArrayList<AppArtKey>()
+    private val imageRequests = CopyOnWriteArrayList<BannerRequest>()
 
-    private fun <T : Any> recording(installed: Boolean = true) = object : Fetcher.Factory<T> {
+    private data class BannerRequest(val url: String, val cacheOnly: Boolean)
+
+    private fun <T : Any> recording(available: (T, Options) -> Boolean) = object : Fetcher.Factory<T> {
         override fun create(data: T, options: Options, imageLoader: ImageLoader) = Fetcher {
-            requests.add(data)
-            if (!installed && data is AppArtKey && data.kind == ArtKind.BANNER) throw NoSuchElementException()
+            if (!available(data, options)) throw NoSuchElementException()
             ImageFetchResult(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).asImage(), false, DataSource.MEMORY)
         }
     }
 
-    private fun loader(installed: Boolean = true) = ImageLoader.Builder(ApplicationProvider.getApplicationContext())
+    private fun loader(
+        installed: Boolean = true,
+        cachedUrl: String? = null,
+    ) = ImageLoader.Builder(ApplicationProvider.getApplicationContext())
         .coroutineContext(Dispatchers.Unconfined)
         .components {
-            add(recording<AppArtKey>(installed), AppArtKey::class)
-            add(recording<Uri>(), Uri::class)
+            add(recording<AppArtKey> { key, _ ->
+                installedRequests.add(key)
+                installed || key.kind != ArtKind.BANNER
+            }, AppArtKey::class)
+            add(recording<Uri> { uri, options ->
+                val request = BannerRequest(uri.toString(), options.networkCachePolicy == CachePolicy.DISABLED)
+                imageRequests.add(request)
+                !request.cacheOnly || request.url == cachedUrl
+            }, Uri::class)
         }
         .build()
+
+    private fun awaitArtwork(description: String, condition: () -> Boolean) {
+        compose.waitUntil(description, 5_000) {
+            // Coil's AsyncImage needs an Android layout pass to resolve its size under Robolectric.
+            compose.waitForIdle()
+            condition()
+        }
+    }
+
+    private fun labelHidden() = compose.onAllNodesWithText(app.label).fetchSemanticsNodes().isEmpty()
 
     @Test
     fun disablingAutomaticArtRestoresTheLabelWhenAndroidHasNoBanner() {
         val loader = loader(installed = false)
-        val app = LaunchableApp("pkg.alpha", "alpha.Main", "Alpha", isLeanback = true)
         val automatic = "https://cdn2.steamgriddb.com/automatic.png"
         val source = mutableStateOf<AppBanners?>(AppBanners({ null }) { automatic })
         compose.setContent {
@@ -67,22 +92,44 @@ class AppTileTest {
                 OverwatchTheme { AppTile(app, loader, onClick = {}) }
             }
         }
-        compose.waitUntil(5_000) {
-            requests.any { it.toString() == automatic } && compose.onAllNodesWithText(app.label).fetchSemanticsNodes().isEmpty()
+        awaitArtwork("automatic banner replaces the label") {
+            BannerRequest(automatic, cacheOnly = false) in imageRequests && labelHidden()
         }
-        source.value = null
-        compose.waitUntil(5_000) { requests.contains(app.artKey(ArtKind.ICON)) }
+        compose.onNodeWithContentDescription(app.label).assertExists()
+        compose.runOnIdle { source.value = null }
+        awaitArtwork("icon and label return after disabling automatic art") {
+            app.artKey(ArtKind.ICON) in installedRequests && !labelHidden()
+        }
         compose.onNodeWithText(app.label).assertExists()
+        compose.onNodeWithContentDescription(app.label).assertDoesNotExist()
+    }
+
+    @Test
+    fun cachedBytesHideTheLabelWhileRefreshIsPendingWithoutAnInstalledBanner() {
+        val loader = loader(installed = false, cachedUrl = cached)
+        val pending = CompletableDeferred<String?>()
+        val banners = AppBanners({ cached }) { pending.await() }
+        compose.setContent {
+            CompositionLocalProvider(LocalAppBanners provides banners) {
+                OverwatchTheme { AppTile(app, loader, onClick = {}) }
+            }
+        }
+        awaitArtwork("cached banner replaces the label before refresh") {
+            imageRequests.isNotEmpty() && labelHidden()
+        }
+        compose.runOnIdle { pending.complete(null) }
+        compose.onNodeWithText(app.label).assertDoesNotExist()
+        compose.onNodeWithContentDescription(app.label).assertExists()
+        assertEquals(listOf(BannerRequest(cached, cacheOnly = true)), imageRequests)
     }
 
     @Test
     fun installedBannerDisplaysDuringLookupAndManualChoiceCancelsRefresh() {
         val loader = loader()
-        val app = LaunchableApp("pkg.alpha", "alpha.Main", "Alpha", isLeanback = true)
         val pending = CompletableDeferred<String>()
         val started = CompletableDeferred<Unit>()
         val cancelled = CompletableDeferred<Unit>()
-        val banners = AppBanners({ null }) {
+        val banners = AppBanners({ cached }) {
             started.complete(Unit)
             try {
                 pending.await()
@@ -98,32 +145,34 @@ class AppTileTest {
                 OverwatchTheme { AppTile(app, loader, onClick = {}) }
             }
         }
-        compose.waitUntil(5_000) {
-            started.isCompleted && compose.onAllNodesWithText(app.label).fetchSemanticsNodes().isEmpty()
+        awaitArtwork("installed banner displays after a cache miss") {
+            started.isCompleted && labelHidden()
         }
-        assertEquals(listOf(app.artKey(ArtKind.BANNER)), requests)
-        custom.value = true
-        compose.waitUntil(5_000) { cancelled.isCompleted && requests.last().toString() == manual }
-        pending.complete("https://cdn2.steamgriddb.com/automatic.png")
-        compose.waitForIdle()
-        assertEquals(manual, requests.filterIsInstance<Uri>().single().toString())
+        assertEquals(listOf(app.artKey(ArtKind.BANNER)), installedRequests)
+        val cacheMiss = BannerRequest(cached, cacheOnly = true)
+        assertEquals(listOf(cacheMiss), imageRequests)
+        val chosen = BannerRequest(manual, cacheOnly = false)
+        compose.runOnIdle { custom.value = true }
+        awaitArtwork("manual art cancels the refresh") { cancelled.isCompleted && chosen in imageRequests }
+        compose.runOnIdle { pending.complete("https://cdn2.steamgriddb.com/automatic.png") }
+        compose.onNodeWithContentDescription(app.label).assertExists()
+        compose.onNodeWithText(app.label).assertDoesNotExist()
+        assertEquals(listOf(cacheMiss, chosen), imageRequests)
     }
 
     @Test
     fun labelShowsOnTheFirstFrameBeforeAnyBannerLoads() {
         compose.mainClock.autoAdvance = false
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
-        val app = LaunchableApp("pkg.alpha", "alpha.Main", "Alpha", isLeanback = true)
         compose.setContent { OverwatchTheme { AppTile(app, loader, onClick = {}) } }
-        compose.onNodeWithText("Alpha").assertExists()
+        compose.onNodeWithText(app.label).assertExists()
     }
 
     @Test
     fun labelStaysWhenTheBannerCannotLoad() {
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
-        val app = LaunchableApp("pkg.alpha", "alpha.Main", "Alpha", isLeanback = true)
         compose.setContent { OverwatchTheme { AppTile(app, loader, onClick = {}) } }
         compose.mainClock.advanceTimeBy(1_000)
-        compose.onNodeWithText("Alpha").assertExists()
+        compose.onNodeWithText(app.label).assertExists()
     }
 }
