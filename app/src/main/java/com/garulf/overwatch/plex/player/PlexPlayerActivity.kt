@@ -69,6 +69,8 @@ class PlexPlayerActivity : ComponentActivity() {
     private var session by mutableStateOf<PlayerSession?>(null)
     private var error by mutableStateOf<String?>(null)
     private var stopped = false
+    private val channel by lazy { intent.channel() }
+    private var tune = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -114,6 +116,22 @@ class PlexPlayerActivity : ComponentActivity() {
         error = null
         loading = lifecycleScope.launch {
             app.playbackSync.awaitStop()
+            val station = channel
+            if (station != null && tune) {
+                val id = station.advance()?.toString()
+                val selected = if (station.series && id != null) {
+                    library.browse(viewer) { server ->
+                        val season = server.children(id).filter { it.kind == PlexKind.SEASON }.randomOrNull()
+                        season?.let { server.children(it.ratingKey).filter { ep -> ep.kind == PlexKind.EPISODE }.randomOrNull()?.ratingKey }
+                    }
+                } else id
+                if (selected == null) {
+                    error = "Couldn’t tune in. Retry for another title."
+                    return@launch
+                }
+                key = selected
+                tune = false
+            }
             val media = library.playback(key, viewer)
             if (media == null) {
                 error = "Couldn't open this video on your Plex server."
@@ -123,17 +141,23 @@ class PlexPlayerActivity : ComponentActivity() {
                 PlayerSession(
                     this@PlexPlayerActivity, media, app.playbackSync, lifecycleScope, app.appScope,
                     app.builtInPlayer, viewer.profile,
+                    advanceChannel = if (station != null) ::next else null,
                     sleepTimer = app.sleepTimer, watchTimer = app.watchTimer, exit = ::exitPlayer,
                 ).also {
                     session = it
                     it.start(fromStart, startAt)
                 }
             }
-            if (media.item.kind == PlexKind.EPISODE) current.next = library.nextEpisode(media.item, viewer)
+            if (station == null && media.item.kind == PlexKind.EPISODE) current.next = library.nextEpisode(media.item, viewer)
         }
     }
 
     private fun next() {
+        if (channel != null) {
+            tune = true
+            load()
+            return
+        }
         val item = session?.next ?: return
         queuedItem = item
         key = item.ratingKey

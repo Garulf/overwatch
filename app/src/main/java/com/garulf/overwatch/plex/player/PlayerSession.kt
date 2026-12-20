@@ -47,6 +47,7 @@ internal class PlayerSession(
     val profile: ProfileId,
     val sleepTimer: SleepTimer,
     private val watchTimer: WatchTimer? = null,
+    private val advanceChannel: (() -> Unit)? = null,
     private val exit: () -> Unit,
 ) : Player.Listener {
     val player = ExoPlayer.Builder(context)
@@ -226,7 +227,8 @@ internal class PlayerSession(
                 position = duration.takeIf { it > 0 } ?: (partStart + player.currentPosition)
                 stopReporting()
                 stopTranscode()
-                if (autoNext == null) exit()
+                if (advanceChannel != null && !stopAfterEpisode) advanceChannel()
+                else if (autoNext == null) exit()
                 return
             }
         }
