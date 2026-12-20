@@ -37,7 +37,7 @@ internal fun assignPlayers(pads: List<Pad>): List<Pad> {
     }.sortedBy { it.player }
 }
 
-private fun connectedPads() = assignPlayers(InputDevice.getDeviceIds().mapNotNull { id ->
+private fun connectedPads() = assignPlayers(InputDevice.getDeviceIds().asList().mapNotNull { id ->
     val device = InputDevice.getDevice(id) ?: return@mapNotNull null
     if (device.isVirtual || inputKind(device.name, device.sources, device.keyboardType) != AccessoryKind.CONTROLLER) null
     else Pad(id, device.name, device.controllerNumber, device.nativeBatteryPercent())
