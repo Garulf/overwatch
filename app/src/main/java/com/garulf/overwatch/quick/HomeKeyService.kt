@@ -36,6 +36,17 @@ class HomeKeyService : AccessibilityService() {
     private val presses = KeyPresses()
     private val handler = Handler(Looper.getMainLooper())
     private val hold = HomeHold()
+    private val singleHome = Runnable { goHome() }
+
+    private fun tapHome() {
+        if (handler.hasCallbacks(singleHome)) {
+            handler.removeCallbacks(singleHome)
+            handOff(LauncherRequest.Switcher)
+        } else {
+            handler.postDelayed(singleHome, ViewConfiguration.getDoubleTapTimeout().toLong())
+        }
+    }
+
     private val openOnHold = Runnable { if (hold.timerFired()) onHold() }
     private val deviceVolume by lazy { DeviceVolume(this) }
     private var overlay: QuickOverlayWindow? = null
@@ -95,7 +106,7 @@ class HomeKeyService : AccessibilityService() {
             }
             KeyEvent.ACTION_UP -> {
                 handler.removeCallbacks(openOnHold)
-                if (event.isCanceled) hold.cancel() else if (hold.release()) shortPress?.invoke(event) ?: goHome()
+                if (event.isCanceled) hold.cancel() else if (hold.release()) shortPress?.invoke(event) ?: tapHome()
             }
         }
     }
@@ -113,6 +124,7 @@ class HomeKeyService : AccessibilityService() {
     }
 
     private fun onHold() {
+        handler.removeCallbacks(singleHome)
         if (container.profileSession.personal.value == null) return
         val target = holdTarget(overlay != null, container.statusRuntime.homeVisible.value)
         when (target) {
@@ -160,6 +172,7 @@ class HomeKeyService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
     override fun onInterrupt() {
+        handler.removeCallbacks(singleHome)
         presses.clear()
         handler.removeCallbacks(openOnHold)
         hold.cancel()

@@ -158,6 +158,7 @@ class MainActivity : ComponentActivity() {
 
     private var pendingSettingsCategory by mutableStateOf<SettingsCategory?>(null)
 
+    private var switcherProfile by mutableStateOf<ProfileId?>(null)
     private var settingsRequests by mutableIntStateOf(0)
 
     private val pageStores = PageStores()
@@ -416,6 +417,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onProfileChanged() {
+        switcherProfile = null
         viewModel.dispatch(ShellEvent.ProfileSwitched)
         pageStores.retain(emptyList())
     }
@@ -430,6 +432,12 @@ class MainActivity : ComponentActivity() {
     private fun ProfileContent(profile: ProfileId, person: Profile, access: SettingsAccess, pickerOpen: Boolean) {
         val shell = viewModel
         val openPage = remember(shell) { { page: Page -> shell.dispatch(ShellEvent.OpenPage(page)) } }
+        if (switcherProfile == profile && !pickerOpen) {
+            com.garulf.overwatch.home.QuickSwitcher(
+                viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage)),
+                container.imageLoader,
+            ) { switcherProfile = null }
+        }
         val remote by container.accessories.remoteStatus.collectAsStateWithLifecycle(initialValue = null)
         val message by settingsMessage.text.collectAsStateWithLifecycle()
         val shellState by shell.state.collectAsStateWithLifecycle()
@@ -695,6 +703,7 @@ class MainActivity : ComponentActivity() {
         val profile = container.profileSession.personal.value ?: return
         tileOptions.close()
         when (request) {
+            LauncherRequest.Switcher -> if (!modalTracker.anyOpen) switcherProfile = profile
             LauncherRequest.QuickSettings -> viewModel.dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
             is RemoteShortcut -> if (!modalTracker.anyOpen) runRemoteAction(request.binding)
             is LauncherRequest.Settings -> openSettingsCategory(request.category)
