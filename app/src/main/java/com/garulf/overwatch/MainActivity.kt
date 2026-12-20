@@ -268,6 +268,21 @@ class MainActivity : ComponentActivity() {
     private fun Root(switchingUser: Boolean) {
         val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
         val personal by container.profileSession.personal.collectAsStateWithLifecycle()
+        val child by container.profileSession.child.collectAsStateWithLifecycle()
+        child?.let { selected ->
+            LaunchedEffect(selected.profile) {
+                onProfileChanged()
+                profileStores.clearProfiles()
+                reportFullyDrawnOnce()
+                pickerViewModel.homeReady()
+            }
+            key(selected.profile) {
+                CompositionLocalProvider(LocalLockClock provides container.lockClock) {
+                    com.garulf.overwatch.profile.ui.KidsScreen(container, selected)
+                }
+            }
+            return
+        }
         if (pickerState == PickerState.Guest) {
             LaunchedEffect(Unit) {
                 onProfileChanged()

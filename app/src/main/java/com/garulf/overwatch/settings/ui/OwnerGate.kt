@@ -45,7 +45,10 @@ internal fun OwnerGatePane(ownerName: String, check: suspend (String) -> PinChec
 }
 
 @Composable
-private fun OwnerPinEntry(ownerName: String, check: suspend (String) -> PinCheck, onUnlocked: () -> Unit, onClose: () -> Unit) {
+internal fun OwnerPinEntry(
+    ownerName: String, check: suspend (String) -> PinCheck, onUnlocked: () -> Unit, onClose: () -> Unit,
+    title: String = "Unlock settings",
+) {
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
     var lockedUntil by remember { mutableStateOf<Long?>(null) }
@@ -73,7 +76,7 @@ private fun OwnerPinEntry(ownerName: String, check: suspend (String) -> PinCheck
     }
 
     PinDialog(
-        title = "Unlock settings",
+        title = title,
         prompt = "Enter $ownerName's PIN",
         message = message,
         busy = busy,

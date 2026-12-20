@@ -43,6 +43,8 @@ data class ProfilesActions(
     val setCanChangeSettings: (ProfileId, Boolean) -> Unit = { _, _ -> },
     val pairedTvs: (ProfileId) -> List<String> = { emptyList() },
     val activity: ActivityActions? = null,
+    val kidsSession: com.garulf.overwatch.profile.ProfileSession? = null,
+    val installed: Flow<List<com.garulf.overwatch.apps.LaunchableApp>?> = flowOf(null),
 ) {
     fun requiresPlexPin(user: PlexHomeUser) = user.requiresPin(managedSecondary)
 

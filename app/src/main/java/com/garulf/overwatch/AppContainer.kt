@@ -1,5 +1,6 @@
 package com.garulf.overwatch
 
+import com.garulf.overwatch.profile.trackKidsTime
 import android.os.Handler
 import android.os.SystemClock
 import android.os.PowerManager
@@ -416,6 +417,8 @@ class AppContainer(val context: Context) {
     val managedUsers by lazy { ManagedUsers(context) }
 
     val profileSession = ProfileSession(context.profileSessionDataStore, settingsStore.profiles, applicationScope)
+
+    init { profileSession.trackKidsTime(context, applicationScope) }
 
     val statusRuntime = com.garulf.overwatch.status.StatusRuntime(
         context, settingsStore, appRepository, applicationScope,

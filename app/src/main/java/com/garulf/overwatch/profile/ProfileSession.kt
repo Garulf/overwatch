@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -60,7 +61,9 @@ class ProfileSession(
     private val selection = combine(preferences, profiles) { prefs, list ->
         val stored = prefs[SessionKeys.ACTIVE_PROFILE_ID]
         val id = list.firstOrNull { it.id.value == stored }?.id ?: OWNER_PROFILE
-        id to (prefs[SessionKeys.GUEST_RETURN] == true)
+        val guest = prefs[SessionKeys.GUEST_RETURN] == true
+        val rules = if (guest) null else prefs.rules(id)
+        Triple(id, guest || rules != null, rules)
     }
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
@@ -71,6 +74,20 @@ class ProfileSession(
     internal val personal: StateFlow<ProfileId?> = selection.map { (id, restricted) -> id.takeUnless { restricted } }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
+    internal val child = selection.map { (id, _, rules) -> rules?.let { ChildSession(id, it) } }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    internal fun kids(id: ProfileId) = preferences.map { it.rules(id) }.distinctUntilChanged()
+    internal suspend fun hasKids() = preferences.first().asMap().keys.any { it.name.startsWith("kids.") }
+
+    internal suspend fun editKids(id: ProfileId, update: (KidsRules?) -> KidsRules?) {
+        require(!id.isOwner)
+        dataStore.edit { prefs ->
+            val rules = update(prefs.rules(id))
+            if (rules == null) prefs.remove(kidsKey(id)) else prefs[kidsKey(id)] = Json.encodeToString(rules)
+        }
+    }
+
     private val wakeChecked = kotlinx.coroutines.flow.MutableStateFlow(false)
     private val unlocked = combine(preferences, wakeChecked) { prefs, ready ->
         prefs.takeIf {
@@ -79,13 +96,13 @@ class ProfileSession(
     }
     internal val confirmed = combine(unlocked, profiles) { prefs, people ->
         val target = prefs?.get(SessionKeys.ACTIVE_PROFILE_ID)
-        people.singleOrNull { it.id.value == target }?.id
+        people.singleOrNull { it.id.value == target && prefs?.rules(it.id) == null }?.id
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
     internal val localViewer = combine(unlocked, profiles) { prefs, people ->
         if (prefs == null) return@combine null
         val target = prefs[SessionKeys.ACTIVE_PROFILE_ID]
-        if (target != null) return@combine people.singleOrNull { it.id.value == target }?.id
+        if (target != null) return@combine people.singleOrNull { it.id.value == target && prefs.rules(it.id) == null }?.id
         if (prefs[SessionKeys.BOOT_COUNT] == null) return@combine null
         people.singleOrNull()?.takeIf { it.id.isOwner && !it.hasPin }?.id
     }.stateIn(scope, SharingStarted.Eagerly, null)
@@ -117,6 +134,7 @@ class ProfileSession(
     suspend fun forget(id: ProfileId) {
         if (active.value == id) wakeChecked.value = false
         dataStore.edit { prefs ->
+            prefs.remove(kidsKey(id))
             prefs.writeFailure(id, null)
             if (prefs[SessionKeys.ACTIVE_PROFILE_ID] == id.value) prefs[SessionKeys.ACTIVE_PROFILE_ID] = OWNER_PROFILE.value
         }

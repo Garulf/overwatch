@@ -396,6 +396,9 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
     if (unlocked) {
         val users = actions.androidUsers
         val linked = users?.linked?.collectAsState()?.value?.contains(profile.id) == true
+        if (!linked && !profile.id.isOwner && actions.active.isOwner) {
+            actions.kidsSession?.let { KidsControls(profile, actions, it) }
+        }
         if (linked) {
             InfoRow("Switch to ${profile.name} and choose Settings > Profiles > Plex user.")
         } else {
