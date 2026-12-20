@@ -203,13 +203,21 @@ internal fun Container.items(): List<PlexItem> =
     (metadata + hubs.flatMap { it.metadata }).mapNotNull { it.toItem() }
 
 @Serializable
-internal class SessionsResponse(@SerialName("MediaContainer") val container: SessionsContainer = SessionsContainer())
+internal class MetadataResponse(@SerialName("MediaContainer") val container: MetadataContainer = MetadataContainer())
 
 @Serializable
-internal class SessionsContainer(@SerialName("Metadata") val metadata: List<JsonElement> = emptyList())
+internal class MetadataContainer(@SerialName("Metadata") val metadata: List<JsonElement> = emptyList())
+
+internal fun parseChildren(body: String): List<PlexItem> =
+    plexJson.decodeFromString<MetadataResponse>(body).container.metadata.mapNotNull { element ->
+        val entry = element as? JsonObject ?: return@mapNotNull null
+        val key = (entry["key"] as? JsonPrimitive)?.content
+        if (key?.endsWith("/allLeaves") == true || "ratingKey" !in entry) return@mapNotNull null
+        plexJson.decodeFromJsonElement<ItemDto>(entry).toItem()
+    }
 
 internal fun parseSessions(body: String): List<PlexSession> =
-    plexJson.decodeFromString<SessionsResponse>(body).container.metadata.mapNotNull { element ->
+    plexJson.decodeFromString<MetadataResponse>(body).container.metadata.mapNotNull { element ->
         runCatching { plexJson.decodeFromJsonElement<ItemDto>(element) }.getOrNull()?.toSession()
     }
 

@@ -54,6 +54,7 @@ data class ShowUiState(
     val rich: PlexRichDetail? = null,
     val sections: List<DetailsSection> = emptyList(),
     val shuffling: Boolean = false,
+    val refreshing: Boolean = true,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -71,6 +72,7 @@ class ShowViewModel(
     private val notFound = MutableStateFlow(false)
     private val clearLogo = MutableStateFlow<String?>(null)
     private val loadFailed = MutableStateFlow(false)
+    private val refreshing = MutableStateFlow(true)
     private val shuffling = MutableStateFlow(false)
     private val rich = MutableStateFlow(library.cachedRich(showKey, profile))
     private val related = MutableStateFlow<List<RelatedRow>>(emptyList())
@@ -116,7 +118,7 @@ class ShowViewModel(
         }
 
     val state: StateFlow<ShowUiState> = combine(
-        combine(show, seasons, playbackSeason, shuffling, ::Browse),
+        combine(show, seasons, playbackSeason, shuffling, refreshing, ::Browse),
         nextUp,
         model,
         shownMessage,
@@ -127,6 +129,7 @@ class ShowViewModel(
             rich = extras.rich,
             sections = showSections(extras.rich, extras.related),
             shuffling = browse.shuffling,
+            refreshing = browse.refreshing,
         )
     }.stateIn(
         viewModelScope,
@@ -139,6 +142,7 @@ class ShowViewModel(
         val seasons: List<PlexItem>?,
         val current: String?,
         val shuffling: Boolean,
+        val refreshing: Boolean,
     )
 
     private class Extras(val gone: Boolean, val logo: String?, val rich: PlexRichDetail?, val related: List<RelatedRow>)
@@ -156,6 +160,7 @@ class ShowViewModel(
 
     fun refresh(maxAgeMs: Long = 0) {
         refreshJob?.cancel()
+        refreshing.value = true
         refreshJob = viewModelScope.launch {
             handoff.awaitPlaybackSync()
             coroutineScope {
@@ -163,7 +168,8 @@ class ShowViewModel(
                 launch { library.refreshContinue(profile, minOf(maxAgeMs, CONTINUE_MAX_AGE_MS)) }
                 launch { library.refreshChildren(showKey, profile, maxAgeMs) }
             }
-            playbackSeason.first()?.let { season -> launch { library.refreshChildren(season, profile, maxAgeMs) } }
+            playbackSeason.first()?.let { season -> library.refreshChildren(season, profile, maxAgeMs) }
+            refreshing.value = false
         }
     }
 

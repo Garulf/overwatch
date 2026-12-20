@@ -33,6 +33,7 @@ class FakePlexLibrary(vararg cached: PlexItem) : PlexLibrary {
     val libraryRefreshAges = mutableListOf<Long>()
     val continueRefreshes = mutableListOf<Long>()
     val childItems = MutableStateFlow<Map<String, List<PlexItem>>>(emptyMap())
+    var onRefreshChildren: suspend (String) -> Unit = {}
     val childRefreshes = mutableListOf<Pair<String, Long>>()
     val itemRefreshes = mutableListOf<Pair<String, Boolean>>()
 
@@ -65,6 +66,7 @@ class FakePlexLibrary(vararg cached: PlexItem) : PlexLibrary {
 
     override suspend fun refreshChildren(ratingKey: String, profile: ProfileId, maxAgeMs: Long) {
         childRefreshes += ratingKey to maxAgeMs
+        onRefreshChildren(ratingKey)
     }
 
     override suspend fun refreshItem(ratingKey: String, profile: ProfileId, includeOnDeck: Boolean): ItemRefresh =
