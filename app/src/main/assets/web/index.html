@@ -39,6 +39,18 @@
       </label>
     </div>
   </header>
+  <details id="remote" class="remote">
+    <summary>Send to TV</summary>
+    <p class="muted">Keep Overwatch open on the TV. Text crosses your Wi-Fi without encryption.</p>
+    <form id="send-form" autocomplete="off">
+      <input id="send-text" type="text" maxlength="256" placeholder="Search or enter text" aria-label="Search or enter text">
+      <button class="btn primary" type="submit">Search</button>
+      <button class="btn" id="send-type" type="button">Type on TV</button>
+    </form>
+    <p id="send-note" class="note" role="status"></p>
+    <div id="send-queue"></div>
+    <div id="send-results"></div>
+  </details>
   <main id="categories"></main>
 </div>
 

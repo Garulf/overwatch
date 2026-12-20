@@ -183,6 +183,8 @@ internal class WebControlServer(
         val request = exchange.request
         return when (request.method to request.path) {
             GET to "/api/state" -> state(request, phone)
+            POST to "/api/remote" -> context.remote(exchange.json())?.let { jsonResponse(200, it) }
+                ?: errorResponse(409, "Open Overwatch on the TV with the same profile and try again.")
             POST to "/api/set" -> set(exchange.json(), phone)
             POST to "/api/action" -> action(exchange.json(), phone)
             POST to "/api/unlock" -> unlock(exchange.json(), phone)

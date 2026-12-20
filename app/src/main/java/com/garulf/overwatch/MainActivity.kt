@@ -50,6 +50,9 @@ import com.garulf.overwatch.update.isSystemUser
 import com.garulf.overwatch.update.InstallOutcome
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
+import com.garulf.overwatch.web.PhoneRemote
+import com.garulf.overwatch.search.SearchResult
+import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.watchlater.LocalWatchLater
 import com.garulf.overwatch.watchlater.rememberWatchLaterActions
 import com.garulf.overwatch.search.SearchScreen
@@ -447,6 +450,34 @@ class MainActivity : ComponentActivity() {
     private fun ProfileContent(profile: ProfileId, person: Profile, access: SettingsAccess, pickerOpen: Boolean) {
         val shell = viewModel
         val openPage = remember(shell) { { page: Page -> shell.dispatch(ShellEvent.OpenPage(page)) } }
+        if (!pickerOpen) {
+            val search: SearchViewModel = viewModel(key = "search", factory = container.searchViewModelFactory(profile, openPage))
+            DisposableEffect(profile, search) {
+                val phone = container.phoneAccess
+                lateinit var remote: PhoneRemote
+                remote = PhoneRemote(
+                    profile,
+                    active = {
+                        phone.remote === remote && phone.appInFront && container.profileSession.personal.value == profile &&
+                            pickerViewModel.state.value == PickerState.Hidden && userSwitch.state.value == null &&
+                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                    },
+                    blocked = { modalTracker.anyOpen || switcherProfile != null },
+                    field = { phone.textField },
+                    search = search::phoneSearch,
+                    open = { result ->
+                        when (result) {
+                            is SearchResult.App -> search.launch(result.app)
+                            is SearchResult.Video -> search.play(result)
+                            is SearchResult.Media -> search.open(result)
+                            is SearchResult.Game -> search.open(result)
+                        }
+                    },
+                )
+                phone.remote = remote
+                onDispose { if (phone.remote === remote) phone.remote = null }
+            }
+        }
         if (switcherProfile == profile && !pickerOpen) {
             com.garulf.overwatch.home.QuickSwitcher(
                 viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage)),

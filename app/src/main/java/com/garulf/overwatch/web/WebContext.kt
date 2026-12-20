@@ -20,4 +20,5 @@ class WebContext(
     val previewBackup: suspend (client: String, text: String) -> DecodeResult,
     val importBackup: suspend (client: String, request: RestoreRequest) -> ImportResult,
     val locks: Flow<SettingsLocks> = flowOf(SettingsLocks()),
+    val remote: suspend (kotlinx.serialization.json.JsonObject) -> kotlinx.serialization.json.JsonObject? = { null },
 )
