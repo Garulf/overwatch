@@ -765,6 +765,10 @@ class MainActivity : ComponentActivity() {
             LauncherRequest.QuickSettings -> viewModel.dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
             is RemoteShortcut -> if (!modalTracker.anyOpen) runRemoteAction(request.binding)
             is LauncherRequest.Settings -> openSettingsCategory(request.category)
+            is LauncherRequest.OpenPage -> {
+                switcherProfile = null
+                viewModel.dispatch(ShellEvent.OpenPage(request.page))
+            }
             is LauncherRequest.OpenNotice -> {
                 container.notificationCenter.notices.value.firstOrNull { it.key == request.key }?.let { openNotice(profile, it) }
             }
