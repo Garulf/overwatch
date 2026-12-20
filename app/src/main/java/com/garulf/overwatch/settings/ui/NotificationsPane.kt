@@ -2,6 +2,12 @@ package com.garulf.overwatch.settings.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import com.garulf.overwatch.status.LocalStatusRuntime
+import com.garulf.overwatch.status.validCamera
+import com.garulf.overwatch.profile.isOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.settings.LauncherSettings
@@ -26,6 +32,7 @@ internal val familyRows = listOf(
     NoticeFamily.GAME_HOST to "Game PC status",
     NoticeFamily.BACKUP to "Backups",
     NoticeFamily.UPDATES to "Overwatch updates",
+    NoticeFamily.DOORBELL to "Doorbell notifications",
 )
 
 @Composable
@@ -48,5 +55,39 @@ internal fun NotificationsPane(settings: LauncherSettings, actions: Notification
                 onClick = { actions.setFamily(family, !on) },
             )
         }
+    }
+    MainUserRow("Doorbell camera") { DoorbellSettings() }
+}
+
+@Composable
+private fun DoorbellSettings() {
+    val runtime = LocalStatusRuntime.current ?: return
+    val person by runtime.profile.collectAsStateWithLifecycle()
+    if (person?.id?.isOwner != true) return
+    val url by runtime.camera.collectAsStateWithLifecycle()
+    val enabled by runtime.receiverEnabled.collectAsStateWithLifecycle()
+    val overlay by runtime.overlayGranted.collectAsStateWithLifecycle()
+    var editing by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    SettingRow("Doorbell camera", if (url.isEmpty()) "Set a live HLS feed" else "Show a muted preview for 15 seconds") {
+        editing = !editing
+    }
+    if (editing) {
+        TextEntryPanel(
+            title = "Camera stream", initial = "", secret = true,
+            hint = "Enter an HTTP or HTTPS HLS address. Leave blank to remove.", error = error,
+            onSubmit = { value ->
+                if (validCamera(value.trim())) {
+                    runtime.setCamera(value.trim())
+                    error = null
+                    editing = false
+                } else error = "Use an HTTP or HTTPS address without a username or password."
+            },
+            onClose = { editing = false },
+        )
+    }
+    if (url.isNotEmpty()) {
+        if (!enabled || !overlay) InfoRow("Enable the status bar, overlay permission and Home Assistant receiver.")
+        else SettingRow("Preview doorbell", "Requires doorbell notifications") { runtime.doorbell.tryEmit(false) }
     }
 }

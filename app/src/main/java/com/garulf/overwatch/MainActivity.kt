@@ -706,6 +706,7 @@ class MainActivity : ComponentActivity() {
         when (val target = notice.target) {
             is NoticeTarget.SystemIntent -> openSystemNotice(target.key)
             is NoticeTarget.OpenApp -> openApp(profile, target.packageName)
+            NoticeTarget.Doorbell -> container.statusRuntime.doorbell.tryEmit(false)
             NoticeTarget.Games -> viewModel.dispatch(ShellEvent.Choose(MenuItem.GAMES))
             NoticeTarget.Backup, NoticeTarget.SoftwareUpdates -> settingsCategoryFor(target)?.let(::openSettingsCategory)
         }
