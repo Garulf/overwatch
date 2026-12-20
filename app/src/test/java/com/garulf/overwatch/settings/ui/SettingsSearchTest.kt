@@ -57,6 +57,10 @@ class SettingsSearchTest {
         assertEquals(Setting.ACTIVITY, findSettings("watch time").first())
         assertEquals(Setting.TVS, findSettings("sync conflicts").single())
         assertEquals(Setting.REMOTE, findSettings("remote scenes").single())
+        assertEquals(Setting.DOORBELL, findSettings("doorbell camera").single())
+        assertEquals(Setting.CONTROLLERS, findSettings("gamepad test").single())
+        assertEquals(Setting.STORAGE, findSettings("cache").single())
+        assertEquals(Setting.PLAYER, findSettings("hallmark holiday").single())
         assertTrue(findSettings("  ").isEmpty())
         assertTrue(findSettings("nothing-matches").isEmpty())
     }

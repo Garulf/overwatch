@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import com.garulf.overwatch.ambient.AMBIENT_PREVIEW_TITLE
 import com.garulf.overwatch.ambient.ANDROID_SCREENSAVER_TITLE
 import com.garulf.overwatch.home.band.BandRowKind
+import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.settings.ui.SettingsCategory.*
 
 internal enum class Setting(
@@ -22,6 +23,7 @@ internal enum class Setting(
     CONNECTIONS(HEALTH, "Integration health", "status connections retry reconnect refresh"),
     ME(PROFILES, "My profile", "edit person"),
     PROFILE_NAME(PROFILES, "Name", "rename person", "My profile"),
+    BACKGROUND(PROFILES, "Home background", "theme dim gradient accent artwork", "My profile"),
     AVATAR(PROFILES, "Avatar", "picture", "My profile"),
     PIN(PROFILES, "PIN", "password change set", "My profile"),
     PLEX_USER(PROFILES, "Plex user", "home link account", "My profile"),
@@ -42,7 +44,9 @@ internal enum class Setting(
     STEAM_KEY(INTEGRATIONS, "API key", "steam web", "Steam"),
     STEAM_ID(INTEGRATIONS, "SteamID64", "steam id account", "Steam"),
     PLEX(INTEGRATIONS, "Plex", "server sign in movies shows"),
-    PLAYER(INTEGRATIONS, PLEX_PLAYER_LABEL, "playback movies"),
+    PLAYER(INTEGRATIONS, PLEX_PLAYER_LABEL, "playback movies channels hallmark holiday commercials"),
+    INTRO(INTEGRATIONS, "Skip intros automatically", "plex playback", fallback = PLEX_PLAYER_LABEL),
+    CREDITS(INTEGRATIONS, "Skip credits automatically", "plex playback", fallback = PLEX_PLAYER_LABEL),
     YOUTUBE(INTEGRATIONS, "YouTube", "videos channels"),
     ADD_CHANNEL(INTEGRATIONS, "Add channel", "youtube", "YouTube"),
     PHONE_CHANNELS(INTEGRATIONS, "Add channels from your phone", "youtube", "YouTube"),
@@ -58,7 +62,8 @@ internal enum class Setting(
     LISTINGS(INTEGRATIONS, "TV listings permission", "youtube recommendations", "YouTube", "YouTube recommendations"),
     HISTORY_ACCESS(INTEGRATIONS, "Allow notification access", "youtube history", "YouTube", "YouTube history"),
     MOONLIGHT(INTEGRATIONS, "Moonlight", "sunshine moonshine game host"),
-    PC(INTEGRATIONS, "Gaming PC", "address host", "Moonlight"),
+    PC(INTEGRATIONS, "Gaming PC", "address host add switch paired computers", "Moonlight"),
+    CONTROLLERS(INTEGRATIONS, "Controllers", "input test battery gamepad player", "Moonlight"),
     PAIR(INTEGRATIONS, "Pair this TV", "pc host", "Moonlight", "Gaming PC"),
     STREAMING(INTEGRATIONS, "Game streaming", "moonlight sunshine"),
     CLIENT(INTEGRATIONS, STREAM_CLIENT_LABEL, "client moonlight", "Game streaming"),
@@ -96,7 +101,9 @@ internal enum class Setting(
     GAME_STATUS(NOTIFICATIONS, "Game PC status"),
     BACKUP_NOTICES(NOTIFICATIONS, "Backups"),
     UPDATE_NOTICES(NOTIFICATIONS, "Overwatch updates"),
+    DOORBELL(NOTIFICATIONS, "Doorbell notifications", "camera hls live preview home assistant"),
     EXPORT(BACKUP, "Export to file", "save"),
+    STORAGE(BACKUP, "Manage storage", "delete cleanup artwork cache space downloads files"),
     IMPORT(BACKUP, "Import from file", "restore selective categories"),
     KEYS(BACKUP, "Include sign-ins and keys", "passwords accounts"),
     SHARE(BACKUP, "Share over network", "phone download upload"),
@@ -105,9 +112,9 @@ internal enum class Setting(
     ANDROID_DISPLAY(DEVICE, "Display", "android resolution"),
     SOUND(DEVICE, "Sound", "android audio"),
     REMOTE(DEVICE, "Remote buttons", "rebind remap shortcuts scenes", fallback = "Hold Home for quick settings"),
-    HOME(DEVICE, "Hold Home for quick settings", "accessibility remote button"),
+    HOME(DEVICE, "Hold Home for quick settings", "accessibility remote button double tap switcher"),
     BLUETOOTH(DEVICE, "Bluetooth devices", "nearby permission battery remote"),
-    PHONE(DEVICE, "Phone access", "pair web browser"),
+    PHONE(DEVICE, "Phone access", "pair web browser send to tv queue"),
     TVS(DEVICE, "Paired TVs", "sync conflicts resume linked profiles"),
     ANDROID(DEVICE, "All settings", "android system"),
     UPDATES(SYSTEM, "Software Updates", "overwatch version check"),
@@ -152,9 +159,11 @@ internal fun SettingsSearch(
 ) {
     val focus = LocalFocusManager.current
     val activityAvailable = actions.profiles.activity != null
-    val results = remember(query, actions.profiles.managedSecondary, actions.updates.mainUser, deviceUnlocked, activityAvailable) {
+    val owner = actions.profiles.active.isOwner
+    val results = remember(query, actions.profiles.managedSecondary, actions.updates.mainUser, deviceUnlocked, activityAvailable, owner) {
         findSettings(query).filter {
             when {
+                it == Setting.STORAGE -> owner && actions.updates.mainUser
                 it == Setting.ACTIVITY -> activityAvailable
                 it == Setting.ANDROID_SCREENSAVER -> deviceUnlocked
                 it.category == SYSTEM -> actions.updates.mainUser
