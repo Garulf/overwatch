@@ -7,6 +7,7 @@ import android.os.PowerManager
 import android.os.UserManager
 import com.garulf.overwatch.update.FeedCache
 import com.garulf.overwatch.update.InstallAccess
+import com.garulf.overwatch.update.OpenPlayers
 import com.garulf.overwatch.update.PackageInstallerSessions
 import com.garulf.overwatch.update.PackageSignerCheck
 import com.garulf.overwatch.update.ReleaseFeed
@@ -528,6 +529,10 @@ class AppContainer(val context: Context) {
         updateStore.prefs.stateIn(applicationScope, SharingStarted.Eagerly, UpdatePrefs())
     }
 
+    val openPlayers = OpenPlayers {
+        if (isSystemUser(context)) applicationScope.launch { updates.recheckGate() }
+    }
+
     val updates: UpdateRepository by lazy {
         val power = requireNotNull(context.getSystemService(PowerManager::class.java))
         val users = requireNotNull(context.getSystemService(UserManager::class.java))
@@ -537,7 +542,7 @@ class AppContainer(val context: Context) {
             downloader = UpdateDownloader(httpClient, File(updateCache, "builds"), PackageSignerCheck(context)),
             sessions = PackageInstallerSessions(context),
             store = updateStore,
-            tv = { TvState(power.isInteractive, users.isUserForeground, statusRuntime.homeVisible.value) },
+            tv = { TvState(power.isInteractive, users.isUserForeground, statusRuntime.homeVisible.value, openPlayers.any) },
             notices = notificationCenter,
             clock = System::currentTimeMillis,
             installedCode = BuildConfig.VERSION_CODE,

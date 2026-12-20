@@ -36,4 +36,19 @@ class UpdateGateTest {
     fun secondaryUserWaitsForSleep() {
         assertEquals(GateDecision.WAIT_FOR_SLEEP, decide(state(true, false, false)))
     }
+
+    @Test
+    fun openPlayerWaitsEvenWithOverwatchVisible() {
+        assertEquals(GateDecision.WAIT_FOR_PLAYER, decide(TvState(true, true, overwatchVisible = true, playerOpen = true)))
+    }
+
+    @Test
+    fun openPlayerWaitsWithOverwatchHidden() {
+        assertEquals(GateDecision.WAIT_FOR_PLAYER, decide(TvState(true, true, overwatchVisible = false, playerOpen = true)))
+    }
+
+    @Test
+    fun screenOffInstallsEvenWithAPlayerOpen() {
+        assertEquals(GateDecision.INSTALL, decide(TvState(false, true, overwatchVisible = false, playerOpen = true)))
+    }
 }

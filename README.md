@@ -138,7 +138,7 @@ Overwatch checks GitHub when the TV boots and every 15 minutes by default. Unloc
 
 If **Install without asking** appears under **Settings > System**, select it and allow Overwatch to install apps. Without this access, select **Apply** and follow the prompts on the TV.
 
-With permission, Overwatch can update while the TV sleeps or while the primary Android user is in another app. If Overwatch is on screen, choose **Restart Now** or **Later**. When a separate Android user is active, the update waits until the TV sleeps.
+With permission, Overwatch can update while the TV sleeps or while the primary Android user is in another app. If Overwatch is on screen, choose **Restart Now** or **Later**. When a separate Android user is active, the update waits until the TV sleeps. Updates also wait while Overwatch's Plex player or a game stream is open.
 
 **Overwatch Restart** keeps a full-screen progress animation on the TV while Android replaces the launcher. It comes inside the Overwatch APK and has no launcher tile. On TVs where Overwatch is the device owner, the first update you start from the TV installs the companion automatically. Background updates never open it.
 
