@@ -1,6 +1,10 @@
 package com.garulf.overwatch.settings.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalContext
+import com.garulf.overwatch.plex.player.SKIP_INTROS
+import com.garulf.overwatch.plex.player.SKIP_CREDITS
+import com.garulf.overwatch.plex.player.playbackPreferences
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -126,6 +130,16 @@ internal fun PlexIntegration(actions: PlexActions, builtInPlayer: Boolean = fals
             on = builtInPlayer,
             onToggle = actions.setBuiltInPlayer,
         )
+    }
+    if (builtInPlayer) {
+        val preferences = LocalContext.current.playbackPreferences()
+        for ((key, label) in listOf(SKIP_INTROS to "Skip intros automatically", SKIP_CREDITS to "Skip credits automatically")) {
+            var enabled by remember(key) { mutableStateOf(preferences.getBoolean(key, false)) }
+            ToggleRow(label, "When Plex provides a marker", on = enabled) {
+                preferences.edit().putBoolean(key, it).apply()
+                enabled = it
+            }
+        }
     }
     if (status != PlexStatus.SignedOut) SettingRow(title = "Sign out", onClick = { confirmingSignOut = true })
     if (confirmingSignOut) {

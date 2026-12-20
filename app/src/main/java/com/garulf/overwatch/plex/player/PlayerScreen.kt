@@ -115,6 +115,14 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit)
     var interaction by remember { mutableIntStateOf(0) }
     var lastMenu by remember { mutableStateOf<PlayerMenu?>(null) }
     val marker = session.media.markers.activeSkip(session.position)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val automatic = remember(session) {
+        val preferences = context.playbackPreferences()
+        AutomaticSkips { preferences.getBoolean(it, false) }
+    }
+    LaunchedEffect(marker, session.playing) {
+        automatic.target(marker, session.playing)?.let(session::seek)
+    }
     val skipLabel = if (marker?.type == "intro") "Skip intro" else "Skip credits"
     val focus = remember { FocusRequester() }
     val panel = menu
