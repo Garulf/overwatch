@@ -1,6 +1,5 @@
 package com.garulf.overwatch.settings.ui
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,10 +29,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -142,7 +139,7 @@ internal fun SettingsDialog(
         val scope = rememberCoroutineScope()
         LaunchedEffect(Unit) { first.requestFocusIfAttached() }
         Column(
-            Modifier.weight(1f, fill = false).fillMaxWidth().scrollIndicator(scroll).verticalScroll(scroll),
+            Modifier.weight(1f, fill = false).fillMaxWidth().scrollIndicator(scroll, endInset = (-9).dp).verticalScroll(scroll),
             content = body,
         )
         Row(
@@ -159,14 +156,6 @@ internal fun SettingsDialog(
             horizontalArrangement = Arrangement.spacedBy(ButtonGap),
         ) { buttons(first) }
     }
-}
-
-private fun Modifier.scrollIndicator(scroll: ScrollState) = drawBehind {
-    if (scroll.maxValue <= 0) return@drawBehind
-    val scale = size.height / (size.height + scroll.maxValue)
-    val x = size.width + 9.dp.toPx()
-    val top = scroll.value * scale
-    drawLine(OverwatchColors.MenuIcon, Offset(x, top), Offset(x, top + size.height * scale), strokeWidth = 2.dp.toPx())
 }
 
 @Composable

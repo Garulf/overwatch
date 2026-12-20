@@ -1,6 +1,7 @@
 package com.garulf.overwatch.settings.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -27,14 +27,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,8 +57,7 @@ private val RowGap = 4.5.dp
 private val RowContentGap = 9.dp
 private val LabelOnlyHeight = 33.dp
 private val DescriptionGap = 3.dp
-private val SectionGap = 18.dp
-private val SectionLineBox = 27.dp
+private val SectionGap = 14.dp
 private val DropDownHeight = 30.dp
 private val DropDownMinWidth = 187.5.dp
 private val DropDownPadding = 12.dp
@@ -65,20 +68,32 @@ private val DropDownShadow = RectShadow(Color.Black.copy(alpha = 0.25f), blurRad
 private val DropDownShape = RoundedCornerShape(1.5.dp)
 private const val DISABLED_ALPHA = 0.4f
 
+internal fun Modifier.scrollIndicator(scroll: ScrollState, endInset: Dp) = drawWithContent {
+    drawContent()
+    if (scroll.maxValue <= 0) return@drawWithContent
+    val scale = size.height / (size.height + scroll.maxValue)
+    val x = size.width - endInset.toPx()
+    val top = scroll.value * scale
+    drawLine(OverwatchColors.MenuIcon, Offset(x, top), Offset(x, top + size.height * scale), strokeWidth = 2.dp.toPx())
+}
+
 @Composable
 internal fun SectionHeader(text: String, first: Boolean = false) {
-    Text(
-        text,
-        color = OverwatchColors.MenuLabel,
-        fontSize = 12.sp,
-        lineHeight = 27.sp,
-        fontWeight = FontWeight.Medium,
-        modifier = Modifier
-            .padding(top = if (first) 0.dp else SectionGap)
-            // The row below adds its own 4.5 dp gap, which Steam leaves out after a header.
-            .height(SectionLineBox - RowGap)
-            .wrapContentHeight(Alignment.Top, unbounded = true),
-    )
+    Row(
+        Modifier.fillMaxWidth().padding(top = if (first) 0.dp else SectionGap, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text,
+            color = OverwatchColors.MenuLabel,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() },
+        )
+        Box(Modifier.weight(1f).height(1.dp).background(OverwatchColors.Segment))
+    }
 }
 
 @Composable

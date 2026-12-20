@@ -32,7 +32,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -55,14 +54,9 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions, lowEffects: Boolean, deviceUnlocked: Boolean) {
-    Text(
-        "DISPLAY SCALING",
-        color = OverwatchColors.Muted,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = PaneSidePadding, top = 24.dp, bottom = 9.dp).semantics { heading() },
-    )
-    Divider()
+    Column(Modifier.padding(horizontal = PaneSidePadding)) {
+        SectionHeader("Display scaling", first = true)
+    }
     LocalView.current.display?.mode?.let { mode ->
         Row(
             Modifier.fillMaxWidth().padding(horizontal = PaneSidePadding, vertical = 8.dp),

@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -59,6 +60,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,6 +72,7 @@ import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.isOwner
+import com.garulf.overwatch.profile.ui.AvatarTile
 import com.garulf.overwatch.quick.SettingsIntents
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.LauncherSettings
@@ -92,9 +96,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 private val CategoryColumnWidth = 192.dp
-private val CategoryListTop = 30.dp
-private val CategoryListBottom = 12.dp
-private val CategoryItemHeight = 31.5.dp
+private val CategoryListPadding = 12.dp
 private val CategoryItemPadding = 22.4.dp
 private val CategoryIconSize = 15.dp
 private val CategoryIconGap = 12.dp
@@ -103,9 +105,7 @@ private val CategoryScaleOrigin = TransformOrigin(0.12f, 0.5f)
 private const val CATEGORY_SCALE = 1.1f
 private const val CATEGORY_SCALE_MS = 320
 internal val PaneSidePadding = 27.dp
-private val PaneTopPadding = 30.dp
 private val PaneBottomPadding = 15.dp
-private val HeadingGap = 7.5.dp
 private val AccentDotSize = 9.dp
 
 data class SettingsActions(
@@ -228,64 +228,61 @@ fun SettingsScreen(
             onEnterRows = ::enterRows,
             onOpenMenu = actions.openMenu,
         )
+        val scroll = key(shown) { rememberScrollState() }
         val sidePadding = if (shown == SettingsCategory.DISPLAY) 0.dp else PaneSidePadding
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .background(SettingsPaneFill)
-                .pageChange(page)
-                .focusRequester(rowsFocus)
-                .onFocusChanged { inRows = it.hasFocus }
-                .focusGroup()
-                .verticalScroll(key(shown) { rememberScrollState() })
-                .padding(start = sidePadding, end = sidePadding, top = PaneTopPadding, bottom = PaneBottomPadding),
-        ) {
-            if (shown == SettingsCategory.DISPLAY) {
-                Column(Modifier.padding(horizontal = PaneSidePadding)) { PaneHeading(shown.label, null) }
-            } else {
-                val header = settingsHeader(active, owner.hasPin, access.personAllowed)
-                PaneHeading(shown.label, if (loadedProfiles == null) "" else header)
-            }
-            val ownerGate: @Composable () -> Unit = {
-                OwnerGatePane(
-                    ownerName = owner.name,
-                    check = { pin -> actions.profiles.checkPin(owner.id, pin) },
-                    onUnlocked = {
-                        ownerUnlock.value = owner.pinHash
-                        refocusRows = focus?.title != UNLOCK_ROW
-                    },
-                )
-            }
-            CompositionLocalProvider(LocalSettingFocus provides focus) {
-                val unlocked = paneUnlocked(shown)
-                val deviceUnlocked = paneUnlocked(SettingsCategory.DEVICE)
-                val wholePaneLocked = shown.area != null && shown != SettingsCategory.SYSTEM
-                if (shown == SettingsCategory.SEARCH) {
-                    SettingsSearch(query, { query = it }, actions, deviceUnlocked, ::requiresUnlock, ::open)
-                } else if (shown == SettingsCategory.SETUP || shown == SettingsCategory.HEALTH) {
-                    if (ready) key(activeId) {
-                        val checks = setupChecks(settings, actions, ::paneUnlocked)
-                        if (shown == SettingsCategory.SETUP) SetupChecklist(checks, ::open)
-                        else IntegrationHealth(checks, ::open)
-                    }
-                } else if (wholePaneLocked && !unlocked) {
-                    if (ready) {
-                        val gatePadding = if (shown == SettingsCategory.DISPLAY) PaneSidePadding else 0.dp
-                        Column(Modifier.padding(horizontal = gatePadding)) {
-                            LockedPaneRows(shown, actions, active, paneUnlocked(SettingsCategory.INTEGRATIONS))
-                            ownerGate()
+        Column(Modifier.weight(1f).fillMaxHeight().background(SettingsPaneFill).pageChange(page)) {
+            PaneHeading(shown.label, if (ready) active else null, owner.hasPin, access.personAllowed)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .focusRequester(rowsFocus)
+                    .onFocusChanged { inRows = it.hasFocus }
+                    .focusGroup()
+                    .scrollIndicator(scroll, endInset = 12.dp)
+                    .verticalScroll(scroll)
+                    .padding(start = sidePadding, end = sidePadding, top = 8.dp, bottom = PaneBottomPadding),
+            ) {
+                val ownerGate: @Composable () -> Unit = {
+                    OwnerGatePane(
+                        ownerName = owner.name,
+                        check = { pin -> actions.profiles.checkPin(owner.id, pin) },
+                        onUnlocked = {
+                            ownerUnlock.value = owner.pinHash
+                            refocusRows = focus?.title != UNLOCK_ROW
+                        },
+                    )
+                }
+                CompositionLocalProvider(LocalSettingFocus provides focus) {
+                    val unlocked = paneUnlocked(shown)
+                    val deviceUnlocked = paneUnlocked(SettingsCategory.DEVICE)
+                    val wholePaneLocked = shown.area != null && shown != SettingsCategory.SYSTEM
+                    if (shown == SettingsCategory.SEARCH) {
+                        SettingsSearch(query, { query = it }, actions, deviceUnlocked, ::requiresUnlock, ::open)
+                    } else if (shown == SettingsCategory.SETUP || shown == SettingsCategory.HEALTH) {
+                        if (ready) key(activeId) {
+                            val checks = setupChecks(settings, actions, ::paneUnlocked)
+                            if (shown == SettingsCategory.SETUP) SetupChecklist(checks, ::open)
+                            else IntegrationHealth(checks, ::open)
                         }
+                    } else if (wholePaneLocked && !unlocked) {
+                        if (ready) {
+                            val gatePadding = if (shown == SettingsCategory.DISPLAY) PaneSidePadding else 0.dp
+                            Column(Modifier.padding(horizontal = gatePadding)) {
+                                LockedPaneRows(shown, actions, active, paneUnlocked(SettingsCategory.INTEGRATIONS))
+                                ownerGate()
+                            }
+                        }
+                    } else {
+                        CategoryPane(
+                            shown, settings, hiddenApps, imageLoader, actions, active, unlocked,
+                            canChooseScenes = paneUnlocked(SettingsCategory.INTEGRATIONS),
+                            deviceUnlocked = deviceUnlocked,
+                        ) {
+                            if (ready) ownerGate()
+                        }
+                        if (shown == SettingsCategory.PROFILES && ready && !unlocked) ownerGate()
                     }
-                } else {
-                    CategoryPane(
-                        shown, settings, hiddenApps, imageLoader, actions, active, unlocked,
-                        canChooseScenes = paneUnlocked(SettingsCategory.INTEGRATIONS),
-                        deviceUnlocked = deviceUnlocked,
-                    ) {
-                        if (ready) ownerGate()
-                    }
-                    if (shown == SettingsCategory.PROFILES && ready && !unlocked) ownerGate()
                 }
             }
         }
@@ -305,23 +302,35 @@ private fun LockedPaneRows(category: SettingsCategory, actions: SettingsActions,
 }
 
 @Composable
-private fun PaneHeading(category: String, profileLine: String?) {
-    Text(
-        category,
-        color = OverwatchColors.Text,
-        fontSize = 19.sp,
-        lineHeight = 24.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.semantics { heading() },
-    )
-    if (profileLine == null) return
-    Text(
-        profileLine,
-        color = OverwatchColors.MenuLabel,
-        fontSize = 12.sp,
-        lineHeight = 15.sp,
-        modifier = Modifier.padding(top = HeadingGap, bottom = HeadingGap),
-    )
+private fun PaneHeading(category: String, active: Profile?, ownerHasPin: Boolean, allowed: Boolean) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = PaneSidePadding).padding(top = 17.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            category,
+            color = OverwatchColors.Text,
+            fontSize = 21.sp,
+            lineHeight = 26.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.semantics { heading() },
+        )
+        if (active != null) {
+            Text(
+                settingsHeader(active, ownerHasPin, allowed),
+                color = OverwatchColors.MenuIdle,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+                textAlign = TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            AvatarTile(active, 21.dp)
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(OverwatchColors.Segment))
 }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -334,12 +343,12 @@ private fun CategoryColumn(
     onOpenMenu: () -> Unit,
 ) {
     val sounds = LocalUiSounds.current
-    Column(
+    BoxWithConstraints(
         Modifier
             .width(CategoryColumnWidth)
             .fillMaxHeight()
             .background(SettingsListFill)
-            .padding(top = CategoryListTop, bottom = CategoryListBottom)
+            .padding(vertical = CategoryListPadding)
             .onPreviewKeyEvent { event ->
                 val handled = event.key == Key.DirectionLeft || event.key == Key.DirectionRight
                 if (handled && event.type == KeyEventType.KeyDown) {
@@ -353,14 +362,39 @@ private fun CategoryColumn(
                 handled
             }
             .focusProperties { onEnter = { selectedItem.requestFocusIfAttached() } }
-            .focusGroup()
-            .verticalScroll(rememberScrollState()),
+            .focusGroup(),
     ) {
-        SettingsCategory.entries.forEach { category ->
-            val requester = if (selected == category) Modifier.focusRequester(selectedItem) else Modifier
-            CategoryItem(category, selected == category, onSelect = { onSelect(category) }, onClick = onEnterRows, modifier = requester)
+        val itemHeight = if (maxHeight >= 480.dp) 31.dp else 27.dp
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            SettingsCategory.entries.forEach { category ->
+                when (category) {
+                    SettingsCategory.SEARCH -> CategoryHeading("Overview", first = true)
+                    SettingsCategory.HOME_ROWS -> CategoryHeading("Launcher")
+                    SettingsCategory.BACKUP -> CategoryHeading("This TV")
+                    else -> Unit
+                }
+                val requester = if (selected == category) Modifier.focusRequester(selectedItem) else Modifier
+                CategoryItem(
+                    category, selected == category, onSelect = { onSelect(category) },
+                    onClick = onEnterRows, modifier = requester.height(itemHeight),
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun CategoryHeading(label: String, first: Boolean = false) {
+    Text(
+        label.uppercase(),
+        color = OverwatchColors.MenuIdle,
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.sp,
+        modifier = Modifier.padding(start = CategoryItemPadding, top = if (first) 0.dp else 6.dp, bottom = 6.dp)
+            .semantics { heading() },
+    )
 }
 
 @Composable
@@ -389,7 +423,6 @@ private fun CategoryItem(
     Box(
         modifier
             .fillMaxWidth()
-            .height(CategoryItemHeight)
             .semantics { this.selected = selected }
             .onFocusChanged {
                 focused = it.isFocused
@@ -400,7 +433,7 @@ private fun CategoryItem(
                 }
             }
             .then(if (fill != null) Modifier.background(fill) else Modifier)
-            .then(if (focused) Modifier.drawBehind { drawRect(accent, size = Size(CategoryBar.toPx(), size.height)) } else Modifier)
+            .then(if (focused || selected) Modifier.drawBehind { drawRect(accent, size = Size(CategoryBar.toPx(), size.height)) } else Modifier)
             .clickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(horizontal = CategoryItemPadding),
         contentAlignment = Alignment.CenterStart,
@@ -469,6 +502,7 @@ internal const val RECENT_PORTRAITS_SUBTITLE = "Shows cover art after the first 
 
 @Composable
 private fun AppearancePane(settings: LauncherSettings, actions: SettingsActions, active: Profile) {
+    SectionHeader("Visuals", first = true)
     ToggleRow(
         title = "Low effects",
         subtitle = "Swaps the app art backdrop on Home for a plain gradient, which is smoother on slower hardware",
@@ -483,6 +517,7 @@ private fun AppearancePane(settings: LauncherSettings, actions: SettingsActions,
             onToggle = actions.setRecentPortraits,
         )
     }
+    SectionHeader("Sounds")
     MainUserRow("UI sounds") {
         ToggleRow(title = "UI sounds", on = settings.uiSounds, onToggle = actions.setUiSounds)
     }
@@ -494,6 +529,7 @@ private fun AppearancePane(settings: LauncherSettings, actions: SettingsActions,
             onToggle = actions.setNavigationSounds,
         )
     }
+    SectionHeader("Profile")
     AccentRow(active.accent) { actions.profiles.setAccent(active.id, it) }
 }
 
@@ -562,11 +598,17 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
             },
         )
     }
-    InfoRow("Steam ID, YouTube channels and Google sign-in below belong to ${active.name}.")
     SectionHeader("Services")
+    Text(
+        "Steam ID, YouTube channels and Google sign-in belong to ${active.name}.",
+        color = OverwatchColors.MenuIdle,
+        fontSize = 11.sp,
+        modifier = Modifier.padding(bottom = 4.dp),
+    )
     SteamIntegration(actions.steam)
     PlexIntegration(actions.plex, settings.builtInPlexPlayer)
     YouTubeIntegration(actions.youtube)
+    SectionHeader("PC gaming")
     MoonlightIntegration(actions.moonlight)
     StreamingIntegration(actions.moonlight)
     SteamGridIntegration(actions.grid)
@@ -579,9 +621,11 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
 private fun DevicePane(actions: SettingsActions, canChooseScenes: Boolean) {
     val launch = actions.launchSettings
     val connected by actions.homeKeyConnected.collectAsStateWithLifecycle()
+    SectionHeader("TV shortcuts", first = true)
     SettingRow("Wi-Fi", onClick = { launch(SettingsIntents.wifi()) })
     SettingRow("Display", onClick = { launch(SettingsIntents.display()) })
     SettingRow("Sound", onClick = { launch(SettingsIntents.sound()) })
+    SectionHeader("Remotes and accessories")
     RemoteButtonsRow(connected, canChooseScenes) { launch(SettingsIntents.accessibility()) }
     SettingRow(
         title = "Hold Home for quick settings",
@@ -590,6 +634,7 @@ private fun DevicePane(actions: SettingsActions, canChooseScenes: Boolean) {
         value = if (connected) "Active" else "Inactive",
     ) { launch(SettingsIntents.accessibility()) }
     RemoteBatteryRow(launch)
+    SectionHeader("Connections and settings")
     PhoneAccessRow()
     PairedTvsRow()
     SettingRow("All settings", onClick = { launch(SettingsIntents.all()) })
