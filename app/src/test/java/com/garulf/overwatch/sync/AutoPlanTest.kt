@@ -188,6 +188,31 @@ class AutoPlanTest {
         assertFalse(autoAccepts(mine, local, remote.copy(tombstones = emptySet()), previous, true, false, true))
     }
 
+    private fun withAccounts(directory: Directory, vararg accounts: String) = directory.copy(accounts = accounts.toList())
+
+    @Test fun firstLinkKeepsDataFromTheTvWithMoreAccounts() {
+        val local = withAccounts(dir(person("a1", "Mia")), "Steam")
+        val remote = withAccounts(dir(person("b1", "Leo")), "Plex · Home", "Steam")
+        assertFalse(firstLinkPlan(local, remote).preferHere)
+        assertTrue(firstLinkPlan(remote, local).preferHere)
+    }
+
+    @Test fun firstLinkTieKeepsTheProposersData() {
+        val local = withAccounts(dir(person("a1", "Mia")), "Steam")
+        val remote = withAccounts(dir(person("b1", "Leo")), "Plex · Home")
+        assertTrue(firstLinkPlan(local, remote).preferHere)
+    }
+
+    @Test fun firstLinkIsAcceptedOnlyWithTheAgreedWinner() {
+        val proposer = withAccounts(dir(person("a1", "Mia")))
+        val receiver = withAccounts(dir(person("b1", "Leo")), "Plex · Home")
+        val plan = firstLinkPlan(proposer, receiver)
+        assertTrue(plan.valid(proposer, receiver))
+        assertTrue(agreesOnFirstLink(plan, proposer, receiver))
+        assertFalse(agreesOnFirstLink(plan.copy(preferHere = !plan.preferHere), proposer, receiver))
+        assertTrue(autoAccepts(plan.reversed(), receiver, proposer, null, true, setup = true, fromLowerId = true))
+    }
+
     @Test fun onlyTheLowerIdProposes() {
         assertTrue(proposes("A", "B"))
         assertFalse(proposes("B", "A"))

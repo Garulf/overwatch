@@ -108,6 +108,15 @@ internal fun addPending(current: List<Profile>, adds: Map<String, Profile?>): Pa
     return list to waiting
 }
 
+/** On a first link without a pairing setup, the TV with more connected accounts keeps its data; a tie keeps the proposer's. */
+private fun proposerKeepsData(proposer: Directory, other: Directory) = proposer.accounts.size >= other.accounts.size
+
+internal fun firstLinkPlan(local: Directory, remote: Directory): Plan =
+    autoPlan(local, remote, null).copy(preferHere = proposerKeepsData(local, remote)).reviewed(local, remote)
+
+internal fun agreesOnFirstLink(plan: Plan, proposer: Directory, receiver: Directory) =
+    plan.preferHere == proposerKeepsData(proposer, receiver)
+
 internal fun invitationPlan(local: Directory, remote: Directory): Plan =
     autoPlan(local, remote, null).copy(automatic = false).reviewed(local, remote)
 
