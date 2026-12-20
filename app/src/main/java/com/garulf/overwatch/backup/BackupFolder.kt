@@ -42,6 +42,12 @@ class BackupFolder(
             .map { BackupEntry(it.name, it.lastModified(), it.length()) }
             .sortedWith(compareByDescending<BackupEntry> { it.modifiedAt }.thenByDescending { it.name })
 
+    internal fun remove(entry: BackupEntry): Boolean {
+        if (!entry.name.startsWith("overwatch-backup-") && !entry.name.startsWith(BEFORE_IMPORT_PREFIX)) return false
+        if (entry !in list()) return false
+        return File(dir, plainName(entry.name)).delete()
+    }
+
     fun read(name: String): String = File(dir, plainName(name)).readText()
 
     private fun plainName(name: String): String {
