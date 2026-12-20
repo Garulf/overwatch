@@ -22,6 +22,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -202,9 +203,10 @@ private fun Seasons(
         modifier = Modifier
             .fillMaxWidth()
             .focusProperties {
-                enter = {
+                enter = { direction ->
+                    val vertical = direction == FocusDirection.Down || direction == FocusDirection.Up
                     val visible = rowState.layoutInfo.visibleItemsInfo.any { it.index == currentIndex }
-                    if (visible) currentFocus else FocusRequester.Default
+                    if (vertical && visible) currentFocus else FocusRequester.Default
                 }
             }
             .focusGroup(),
