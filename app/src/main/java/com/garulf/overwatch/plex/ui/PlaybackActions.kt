@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 
 const val PLEX_NOT_INSTALLED_MESSAGE = "Plex isn't installed on this TV."
 const val PLEX_UNREACHABLE_MESSAGE = "Couldn't reach your Plex server."
+const val NOTHING_TO_SHUFFLE_MESSAGE = "No episodes to shuffle yet."
 
 /** Play, pick and row actions shared by the details page and the show page. Each returns a message to show, or null. */
 class PlaybackActions(
@@ -21,13 +22,17 @@ class PlaybackActions(
     private val handoff: PlexHandoff,
     private val profile: ProfileId,
 ) {
-    suspend fun play(item: PlexItem, option: PlayOption): String? =
-        when (handoff.open(item, option, profile)) {
-            HandoffResult.Started -> null
-            HandoffResult.NotInstalled -> PLEX_NOT_INSTALLED_MESSAGE
-            HandoffResult.BuiltInUnavailable -> "Couldn't open the built-in player."
-            HandoffResult.NoServer -> PLEX_UNREACHABLE_MESSAGE
-        }
+    suspend fun play(item: PlexItem, option: PlayOption): String? = messageFor(handoff.open(item, option, profile))
+
+    suspend fun shuffle(show: PlexItem, episodes: List<PlexItem>): String? =
+        if (episodes.isEmpty()) NOTHING_TO_SHUFFLE_MESSAGE else messageFor(handoff.shuffle(show, episodes, profile))
+
+    private fun messageFor(result: HandoffResult): String? = when (result) {
+        HandoffResult.Started -> null
+        HandoffResult.NotInstalled -> PLEX_NOT_INSTALLED_MESSAGE
+        HandoffResult.BuiltInUnavailable -> "Couldn't open the built-in player."
+        HandoffResult.NoServer -> PLEX_UNREACHABLE_MESSAGE
+    }
 
     suspend fun pick(item: PlexItem, option: PlayOption): String? {
         if (!handoff.builtIn.first()) defaults.set(profile.value, defaultKey(item), option)

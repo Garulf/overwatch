@@ -4,6 +4,7 @@ import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.widePath
+import com.garulf.overwatch.plex.ui.pageFor
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamGame
 import com.garulf.overwatch.ui.formatBandDate
@@ -101,7 +102,7 @@ private fun newPlexCard(item: PlexItem, dateLabel: String): BandCard {
         title = if (episode) episodeTitle(item) else item.title,
         category = if (episode) "NEW EPISODE" else "NEW TO LIBRARY",
         art = BandArt.Plex(widePath(item)),
-        target = BandTarget.Open(Page.Details(item.ratingKey)),
+        target = BandTarget.Open(pageFor(item)),
         subtitle = if (episode) item.grandparentTitle.orEmpty() else movieSubtitle(item),
         summary = item.summary,
     )

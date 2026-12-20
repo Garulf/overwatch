@@ -85,8 +85,11 @@ fun noteFor(status: PlexStatus, hasCache: Boolean): String? = when {
     else -> null
 }
 
-fun pageFor(item: PlexItem): Page =
-    if (item.kind == PlexKind.SHOW) Page.Show(item.ratingKey) else Page.Details(item.ratingKey)
+fun pageFor(item: PlexItem): Page = when (item.kind) {
+    PlexKind.SHOW -> Page.Show(item.ratingKey)
+    PlexKind.SEASON -> Page.Season(item.ratingKey)
+    else -> Page.Details(item.ratingKey)
+}
 
 @Composable
 fun LibraryScreen(

@@ -21,6 +21,7 @@ import com.garulf.overwatch.home.band.homeBand
 import com.garulf.overwatch.home.band.recommendedCards
 import com.garulf.overwatch.home.band.whatsNewCards
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.ui.pageFor
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.shelf.MediaShelfEntry
@@ -321,7 +322,7 @@ class HomeViewModel(
         }
     }
 
-    internal fun details(entry: MediaShelfEntry) = openPage(Page.Details(entry.item.ratingKey))
+    internal fun details(entry: MediaShelfEntry) = openPage(pageFor(entry.item))
 
     private var resuming: Job? = null
 

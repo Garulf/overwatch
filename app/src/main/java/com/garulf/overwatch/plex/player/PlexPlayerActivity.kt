@@ -44,6 +44,17 @@ internal fun Activity.startPlexPlayer(item: PlexItem, option: PlayOption, profil
         startActivity(plexPlayerIntent(item.ratingKey, option == PlayOption.FROM_START, profile, machine))
     }
 
+/** Plays [episodes] back to back in the given order, as a one-show channel. */
+internal fun Activity.startPlexShuffle(episodes: LongArray, profile: ProfileId, machine: String) =
+    episodes.isNotEmpty() && startedWithoutError {
+        startActivity(
+            plexPlayerIntent(episodes.first().toString(), true, profile, machine)
+                .putExtra(PROGRAMS, episodes)
+                .putExtra(SERIES, false)
+                .putExtra(SPOTS, longArrayOf()),
+        )
+    }
+
 internal fun Context.plexPlayerIntent(
     ratingKey: String,
     fromStart: Boolean,

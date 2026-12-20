@@ -40,6 +40,9 @@ internal fun fallbackSeason(seasons: List<PlexItem>): PlexItem? {
 
 fun countedSeasons(seasons: List<PlexItem>): Int = seasons.count(::isRegular)
 
+/** The seasons a show shuffle draws from: the regular ones, or the specials when a show has nothing else. */
+fun shuffleSeasons(seasons: List<PlexItem>): List<PlexItem> = seasons.filter(::isRegular).ifEmpty { seasons }
+
 fun isNewEpisode(episode: PlexItem, now: Long): Boolean {
     val addedAt = episode.addedAt ?: return false
     return episode.viewOffsetMs == 0L && episode.viewCount == 0 && now - addedAt in 0..NEW_EPISODE_WINDOW_MS

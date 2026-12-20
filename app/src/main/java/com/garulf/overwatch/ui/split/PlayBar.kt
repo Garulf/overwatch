@@ -26,7 +26,7 @@ private val PlayRowTint = Color(0x400E141B)
 
 /**
  * A page's play row in Steam's layout: the split button, then the info items led by how it plays,
- * then the gear at the far end. [info] adds the page's own items after the how item.
+ * then the gear at the far end. [buttons] sit right of the split button; [info] adds the page's own items after the how item.
  */
 @Composable
 fun <P, A> PlayBar(
@@ -37,6 +37,7 @@ fun <P, A> PlayBar(
     playFocus: FocusRequester,
     modifier: Modifier = Modifier,
     onStop: () -> Unit = {},
+    buttons: @Composable RowScope.() -> Unit = {},
     info: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -53,6 +54,7 @@ fun <P, A> PlayBar(
             val hold: (() -> Unit)? = if (ui.actionGroups().isEmpty()) null else modals::openFromPlay
             SplitButton(ui, onPlay, modals, Modifier.focusRequester(playFocus), onStop, onLongClick = hold)
         }
+        buttons()
         Row(horizontalArrangement = Arrangement.spacedBy(INFO_GAP), verticalAlignment = Alignment.CenterVertically) {
             val howItem = if (ui != null && how != null) howInfo(how, ui.enabled) else null
             howItem?.let { InfoItem(it.label, it.value) }

@@ -6,6 +6,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
@@ -15,8 +17,10 @@ import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.play.plexDetail
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.split.SPLIT_GEAR_TAG
+import com.garulf.overwatch.ui.split.SPLIT_MAIN_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import java.time.Instant
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -46,12 +50,11 @@ class ShowPageFocusTest {
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
     }
 
-    private fun render(): ShowViewModel {
+    private fun render() {
         val viewModel = ShowViewModel("5", ProfileId("owner"), library, FakePlayDefaults(), handoff, FULL_CAPS)
         val loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()
-        compose.setContent { OverwatchTheme { ShowPage(viewModel, loader, onOpenPage = {}, now = { 0L }) } }
+        compose.setContent { OverwatchTheme { ShowPage(viewModel, loader, onOpenPage = {}) } }
         settle()
-        return viewModel
     }
 
     private fun settle() = repeat(6) {
@@ -60,23 +63,7 @@ class ShowPageFocusTest {
     }
 
     @Test
-    fun losingTheSplitRowMovesFocusToTheFirstEpisode() {
-        val viewModel = render()
-        viewModel.selectSeason("12")
-        settle()
-        compose.onNodeWithTag(SPLIT_GEAR_TAG).requestFocus()
-        settle()
-        compose.onNodeWithTag(SPLIT_GEAR_TAG).assertIsFocused()
-
-        library.childItems.value = mapOf("5" to seasons, "11" to emptyList(), "12" to seasonTwo)
-        settle()
-
-        compose.onNodeWithTag(SPLIT_GEAR_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(episodeTag("201")).assertIsFocused()
-    }
-
-    @Test
-    fun losingTheSplitRowWithoutEpisodesMovesFocusToTheFirstSeasonPill() {
+    fun losingTheSplitRowMovesFocusToTheFirstSeason() {
         render()
         compose.onNodeWithTag(SPLIT_GEAR_TAG).requestFocus()
         settle()
@@ -86,6 +73,15 @@ class ShowPageFocusTest {
         settle()
 
         compose.onNodeWithTag(SPLIT_GEAR_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(seasonPillTag("11")).assertIsFocused()
+        compose.onNodeWithTag(seasonCardTag("11")).assertIsFocused()
+    }
+
+    @Test
+    fun shuffleSitsRightOfPlay() {
+        render()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
+        val play = compose.onNodeWithTag(SPLIT_MAIN_TAG).getBoundsInRoot()
+        val shuffle = compose.onNodeWithTag(SHUFFLE_TAG).assertIsDisplayed().getBoundsInRoot()
+        assertTrue(shuffle.left > play.right)
     }
 }
