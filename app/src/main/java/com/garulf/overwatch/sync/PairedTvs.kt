@@ -449,13 +449,13 @@ internal class PairedTvs(private val app: AppContainer) {
             ui.copy(live = live, pending = ui.pending.filterKeys { it in live }, remoteReview = ui.remoteReview.intersect(live))
         }
         val active = if (state.value.links.isEmpty()) null else currentViewer()
-        if ((managing || state.value.links.isNotEmpty()) && now >= directoryAt) {
+        if ((managing || syncOn.value || state.value.links.isNotEmpty()) && now >= directoryAt) {
             val local = directory()
             val access = if (managing) app.secretStore.secretsForSync().sharedAccess() else null
             if (managing && access != null) localState.update { it.copy(local = local, access = access) }
             val payload = Json.encodeToString(local)
             for (peer in peers) {
-                if (!managing && peer.id !in state.value.links) continue
+                if (!managing && !syncOn.value && peer.id !in state.value.links) continue
                 val setup = lan.state.value.offer?.takeIf { it.availableTo(peer, now) }?.scope
                 send(peer.id, Packet(Kind.DIRECTORY, payload = payload, setup = setup))
             }
@@ -521,11 +521,13 @@ internal class PairedTvs(private val app: AppContainer) {
             val link = current.links[id]
             if (link != null && link.pairing != peer.pairingId) continue
             val hosted = lan.state.value.offer?.takeIf { it.availableTo(peer, now) }?.scope
-            val setup = if (link == null) hosted ?: current.setups[id] ?: continue else null
+            val setup = if (link == null) hosted ?: current.setups[id] else null
             val here = local ?: directory().also { local = it }
-            val next = if (link == null) {
-                autoPlan(here, remote, null).copy(preferHere = hosted != null).reviewed(here, remote)
-            } else autoPlan(here, remote, link.plan)
+            val next = when {
+                link != null -> autoPlan(here, remote, link.plan)
+                setup != null -> autoPlan(here, remote, null).copy(preferHere = hosted != null).reviewed(here, remote)
+                else -> firstLinkPlan(here, remote)
+            }
             if (link != null && next.sameAs(link.plan) || !next.valid(here, remote)) continue
             val last = proposed[id]
             if (last != null && last.first.sameAs(next) && now < last.second + HEARTBEAT_MS) continue
@@ -658,7 +660,7 @@ internal class PairedTvs(private val app: AppContainer) {
         if (id in state.value.outdated) localState.update { it.copy(outdated = it.outdated - id) }
         if (!syncAllows(message.kind, syncOn.value)) return
         when (message.kind) {
-            Kind.DIRECTORY -> if (managing || id in state.value.links || id in state.value.approvals) {
+            Kind.DIRECTORY -> if (managing || syncOn.value || id in state.value.links || id in state.value.approvals) {
                 val other = Json.decodeFromString<Directory>(message.payload)
                 require(other.valid())
                 localState.update {
@@ -675,12 +677,15 @@ internal class PairedTvs(private val app: AppContainer) {
                 val other = state.value.directories[id]
                 val link = state.value.links[id]?.takeIf { it.pairing == peer.pairingId }
                 val joining = link == null && message.setup != null && state.value.setups[id] == message.setup && plan.preferHere
-                if (plan.automatic && (link != null || joining)) {
+                val setupOpen = lan.state.value.offer?.availableTo(peer, SystemClock.elapsedRealtime()) == true
+                val firstLink = link == null && message.setup == null && syncOn.value && other != null && !setupOpen
+                if (plan.automatic && (link != null || joining || firstLink)) {
                     val mine = if (other != null) directory() else null
+                    val agreed = joining || firstLink && mine != null && agreesOnFirstLink(plan, checkNotNull(other), mine)
                     val accepted = other != null && mine != null && plan.id == message.link && id !in state.value.waiting &&
                         autoAccepts(
                             plan.reversed(), mine, other, link?.plan, syncOn.value,
-                            setup = joining, fromLowerId = proposes(id, lan.state.value.ownId),
+                            setup = agreed, fromLowerId = proposes(id, lan.state.value.ownId),
                         )
                     if (accepted) {
                         approve(peer, plan)
