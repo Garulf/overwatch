@@ -94,6 +94,7 @@ import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.ha.LocalHomeAssistant
 import com.garulf.overwatch.status.LocalStatusRuntime
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -285,6 +286,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
             return
+        }
+        if (personal == null && pickerState == PickerState.Hidden && child == null) {
+            val selected by container.profileSession.active.collectAsStateWithLifecycle()
+            LaunchedEffect(selected) {
+                val id = selected ?: return@LaunchedEffect
+                if (container.profileSession.kids(id).first() != null &&
+                    container.settingsStore.profiles.first().none { it.id == OWNER_SEED.id && it.hasPin }
+                ) pickerViewModel.open(dismissible = false)
+            }
         }
         if (pickerState == PickerState.Guest) {
             LaunchedEffect(Unit) {

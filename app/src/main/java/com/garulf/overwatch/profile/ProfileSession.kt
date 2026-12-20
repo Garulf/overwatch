@@ -62,8 +62,10 @@ class ProfileSession(
         val stored = prefs[SessionKeys.ACTIVE_PROFILE_ID]
         val id = list.firstOrNull { it.id.value == stored }?.id ?: OWNER_PROFILE
         val guest = prefs[SessionKeys.GUEST_RETURN] == true
-        val rules = if (guest) null else prefs.rules(id)
-        Triple(id, guest || rules != null, rules)
+        val ownerHasPin = list.any { it.id.isOwner && it.hasPin }
+        val rules = if (guest || !ownerHasPin) null else prefs.rules(id)
+        val restricted = guest || (!id.isOwner && prefs[kidsKey(id)] != null)
+        Triple(id, restricted, rules)
     }
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)

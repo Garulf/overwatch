@@ -32,6 +32,7 @@ internal fun KidsControls(profile: Profile, actions: ProfilesActions, session: P
         scope.launch { session.editKids(profile.id) { if (on) KidsRules() else null } }
     }
     val current = rules ?: return
+    InfoRow("When time runs out", "The Home button service can return the TV to Home. Without it, open apps keep running.")
     fun edit(change: (KidsRules) -> KidsRules) {
         scope.launch { session.editKids(profile.id) { it?.let(change) } }
     }
