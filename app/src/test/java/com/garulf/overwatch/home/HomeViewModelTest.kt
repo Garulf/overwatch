@@ -10,6 +10,7 @@ import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.plexItem
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shelf.MediaShelfEntry
@@ -426,6 +427,14 @@ class HomeViewModelTest {
         assertEquals(listOf<Page>(Page.Details("9")), openedPages)
         assertEquals(0, launched)
         assertEquals(0, started)
+    }
+
+    @Test
+    fun openShowPushesTheShowPageWithItsSeasons() = runTest {
+        val vm = subscribed(viewModel())
+        vm.open(MediaShelfEntry(plexItem("8", kind = PlexKind.SHOW), lastUsedAt = 1, tag = null))
+        runCurrent()
+        assertEquals(listOf<Page>(Page.Show("8")), openedPages)
     }
 
     @Test

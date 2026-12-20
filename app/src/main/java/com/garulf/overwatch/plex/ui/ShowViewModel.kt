@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.garulf.overwatch.plex.CONTINUE_MAX_AGE_MS
 import com.garulf.overwatch.plex.ItemRefresh
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexLibrary
 import com.garulf.overwatch.plex.PlexRichDetail
 import com.garulf.overwatch.plex.RelatedRow
@@ -23,6 +24,8 @@ import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
 import com.garulf.overwatch.ui.TransientMessage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,8 +45,7 @@ const val CHILDREN_OPEN_MAX_AGE_MS = 15 * 60_000L
 data class ShowUiState(
     val show: PlexItem?,
     val seasons: List<PlexItem>?,
-    val selectedSeason: String?,
-    val episodes: List<PlexItem>?,
+    val currentSeason: String?,
     val nextUp: PlexItem?,
     val model: PlayButtonModel?,
     val message: String?,
@@ -51,6 +53,7 @@ data class ShowUiState(
     val clearLogo: String? = null,
     val rich: PlexRichDetail? = null,
     val sections: List<DetailsSection> = emptyList(),
+    val shuffling: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -68,7 +71,7 @@ class ShowViewModel(
     private val notFound = MutableStateFlow(false)
     private val clearLogo = MutableStateFlow<String?>(null)
     private val loadFailed = MutableStateFlow(false)
-    private val chosenSeason = MutableStateFlow<String?>(null)
+    private val shuffling = MutableStateFlow(false)
     private val rich = MutableStateFlow(library.cachedRich(showKey, profile))
     private val related = MutableStateFlow<List<RelatedRow>>(emptyList())
     private var relatedLoaded = false
@@ -90,13 +93,6 @@ class ShowViewModel(
         next?.parentRatingKey?.takeIf { key -> seasons.orEmpty().any { it.ratingKey == key } }
             ?: fallbackSeason(seasons.orEmpty())?.ratingKey
     }.distinctUntilChanged()
-
-    private val selectedSeason: Flow<String?> =
-        combine(chosenSeason, playbackSeason) { chosen, next -> chosen ?: next }.distinctUntilChanged()
-
-    private val episodes: Flow<List<PlexItem>?> = selectedSeason.flatMapLatest { key ->
-        if (key == null) flowOf(null) else library.children(key, profile)
-    }
 
     private val model: Flow<PlayButtonModel?> =
         combine(nextUp, notFound) { next, gone -> next.takeUnless { gone } }
@@ -120,28 +116,29 @@ class ShowViewModel(
         }
 
     val state: StateFlow<ShowUiState> = combine(
-        combine(show, seasons, selectedSeason, episodes, ::Quad),
+        combine(show, seasons, playbackSeason, shuffling, ::Browse),
         nextUp,
         model,
         shownMessage,
         combine(notFound, clearLogo, rich, related, ::Extras),
-    ) { quad, next, model, shown, extras ->
+    ) { browse, next, model, shown, extras ->
         ShowUiState(
-            quad.show, quad.seasons, quad.selected, quad.episodes, next, model, shown, extras.gone, extras.logo,
+            browse.show, browse.seasons, browse.current, next, model, shown, extras.gone, extras.logo,
             rich = extras.rich,
             sections = showSections(extras.rich, extras.related),
+            shuffling = browse.shuffling,
         )
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS),
-        ShowUiState(null, null, null, null, null, null, null),
+        ShowUiState(null, null, null, null, null, null),
     )
 
-    private class Quad(
+    private class Browse(
         val show: PlexItem?,
         val seasons: List<PlexItem>?,
-        val selected: String?,
-        val episodes: List<PlexItem>?,
+        val current: String?,
+        val shuffling: Boolean,
     )
 
     private class Extras(val gone: Boolean, val logo: String?, val rich: PlexRichDetail?, val related: List<RelatedRow>)
@@ -166,8 +163,7 @@ class ShowViewModel(
                 launch { library.refreshContinue(profile, minOf(maxAgeMs, CONTINUE_MAX_AGE_MS)) }
                 launch { library.refreshChildren(showKey, profile, maxAgeMs) }
             }
-            val targets = listOfNotNull(chosenSeason.value, playbackSeason.first()).distinct()
-            for (season in targets) launch { library.refreshChildren(season, profile, maxAgeMs) }
+            playbackSeason.first()?.let { season -> launch { library.refreshChildren(season, profile, maxAgeMs) } }
         }
     }
 
@@ -192,9 +188,34 @@ class ShowViewModel(
         viewModelScope.launch { related.value = library.related(showKey, profile) }
     }
 
-    fun selectSeason(ratingKey: String) {
-        chosenSeason.value = ratingKey
-        viewModelScope.launch { library.refreshChildren(ratingKey, profile, CHILDREN_OPEN_MAX_AGE_MS) }
+    /** Plays every episode of the show in random order, specials left out unless there is nothing else. */
+    fun shuffle() {
+        val show = state.value.show ?: return
+        if (shuffling.value) return
+        shuffling.value = true
+        viewModelScope.launch {
+            try {
+                actions.shuffle(show, allEpisodes())?.let(message::show)
+            } finally {
+                shuffling.value = false
+            }
+        }
+    }
+
+    private suspend fun allEpisodes(): List<PlexItem> = coroutineScope {
+        val known = seasons.first()
+        if (known == null) library.refreshChildren(showKey, profile, CHILDREN_OPEN_MAX_AGE_MS)
+        val all = known ?: seasons.first().orEmpty()
+        shuffleSeasons(all)
+            .map { season ->
+                async {
+                    library.refreshChildren(season.ratingKey, profile, CHILDREN_OPEN_MAX_AGE_MS)
+                    library.children(season.ratingKey, profile).first().orEmpty()
+                }
+            }
+            .awaitAll()
+            .flatten()
+            .filter { it.kind == PlexKind.EPISODE }
     }
 
     fun play() {

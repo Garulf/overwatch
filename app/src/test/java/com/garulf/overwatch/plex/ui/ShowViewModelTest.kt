@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -34,6 +35,7 @@ class ShowViewModelTest {
     private val recorded = mutableListOf<String>()
     private val builtInEnabled = MutableStateFlow(false)
     private val internalStarts = mutableListOf<Pair<String, PlayOption>>()
+    private val shuffles = mutableListOf<List<Long>>()
     private var pendingSync: CompletableDeferred<Unit>? = null
 
     @Before
@@ -57,6 +59,10 @@ class ShowViewModelTest {
             true
         },
         awaitPlaybackSync = { pendingSync?.await() },
+        startShuffle = { episodes, _, _ ->
+            shuffles += episodes.toList()
+            true
+        },
     )
 
     private val seasons = listOf(seasonItem("11", 1), seasonItem("12", 2), seasonItem("13", 3))
@@ -86,8 +92,8 @@ class ShowViewModelTest {
         val library = library()
         val viewModel = viewModel(library)
         advanceUntilIdle()
-        assertEquals("13", viewModel.state.value.selectedSeason)
-        assertEquals(seasonThreeEpisodes, viewModel.state.value.episodes)
+        assertEquals("13", viewModel.state.value.currentSeason)
+        assertEquals(seasons, viewModel.state.value.seasons)
         assertEquals(true, library.itemRefreshes.contains("5" to true))
         assertEquals(true, library.childRefreshes.contains("13" to CHILDREN_OPEN_MAX_AGE_MS))
     }
@@ -106,7 +112,7 @@ class ShowViewModelTest {
     fun withoutNextUpTheFirstSeasonIsShown() = runTest {
         val viewModel = viewModel(library(onDeck = null))
         advanceUntilIdle()
-        assertEquals("11", viewModel.state.value.selectedSeason)
+        assertEquals("11", viewModel.state.value.currentSeason)
         assertEquals("22", viewModel.state.value.nextUp?.ratingKey)
     }
 
@@ -119,14 +125,13 @@ class ShowViewModelTest {
         val viewModel = viewModel(library)
         advanceUntilIdle()
         assertEquals(listOf("5", "12"), library.childRefreshes.map { it.first })
-        assertEquals("12", viewModel.state.value.selectedSeason)
+        assertEquals("12", viewModel.state.value.currentSeason)
         assertNull(viewModel.state.value.nextUp)
 
         val rewatch = episodeItem("32", 2, 2, viewCount = 1, viewOffsetMs = 20_000)
         val episodes = listOf(episodeItem("31", 2, 1), rewatch, episodeItem("33", 2, 3))
         library.childItems.value += "12" to episodes
         advanceUntilIdle()
-        assertEquals(episodes, viewModel.state.value.episodes)
         assertEquals(rewatch, viewModel.state.value.nextUp)
         assertEquals("Resume S2 E2", viewModel.state.value.model?.label)
     }
@@ -139,16 +144,14 @@ class ShowViewModelTest {
         val viewModel = viewModel(library)
         advanceUntilIdle()
         assertEquals(listOf("5", "13"), library.childRefreshes.map { it.first })
-        assertEquals("13", viewModel.state.value.selectedSeason)
+        assertEquals("13", viewModel.state.value.currentSeason)
         assertEquals(continuing, viewModel.state.value.nextUp)
     }
 
     @Test
-    fun finishingASeasonAdvancesThePlayButtonWithoutChangingTheSeasonBeingBrowsed() = runTest {
+    fun finishingASeasonMovesThePlayButtonAndCurrentSeasonOn() = runTest {
         val library = library(onDeck = null)
         val viewModel = viewModel(library)
-        advanceUntilIdle()
-        viewModel.selectSeason("11")
         advanceUntilIdle()
         library.childRefreshes.clear()
 
@@ -157,21 +160,53 @@ class ShowViewModelTest {
         library.childItems.value += mapOf("5" to listOf(finished, seasons[1], seasons[2]), "12" to listOf(next))
         viewModel.refresh()
         advanceUntilIdle()
-        assertEquals(setOf("5", "11", "12"), library.childRefreshes.map { it.first }.toSet())
-        assertEquals("11", viewModel.state.value.selectedSeason)
+        assertEquals(true, library.childRefreshes.map { it.first }.containsAll(listOf("5", "12")))
+        assertEquals("12", viewModel.state.value.currentSeason)
         assertEquals(next, viewModel.state.value.nextUp)
     }
 
     @Test
-    fun selectingSeasonLoadsEpisodes() = runTest {
-        val library = library()
+    fun shuffleQueuesEveryRegularEpisodeInTheBuiltInPlayerAndRecordsTheShow() = runTest {
+        builtInEnabled.value = true
+        val library = library().apply {
+            childItems.value += mapOf(
+                "5" to listOf(seasonItem("10", 0)) + seasons,
+                "10" to listOf(episodeItem("30", 0, 1, seasonKey = "10")),
+                "12" to listOf(episodeItem("31", 2, 1)),
+            )
+        }
         val viewModel = viewModel(library)
         advanceUntilIdle()
-        viewModel.selectSeason("11")
+        viewModel.shuffle()
         advanceUntilIdle()
-        assertEquals("11", viewModel.state.value.selectedSeason)
-        assertEquals(seasonOneEpisodes, viewModel.state.value.episodes)
-        assertEquals(true, library.childRefreshes.contains("11" to CHILDREN_OPEN_MAX_AGE_MS))
+        assertEquals(1, shuffles.size)
+        assertEquals(setOf(21L, 22L, 31L, 39L, 40L), shuffles.single().toSet())
+        assertEquals(5, shuffles.single().size)
+        assertEquals(listOf("plex:5"), recorded)
+        assertEquals(false, viewModel.state.value.shuffling)
+    }
+
+    @Test
+    fun shuffleWithThePlexAppPlaysOneRandomEpisodeFromTheStart() = runTest {
+        val viewModel = viewModel(library())
+        advanceUntilIdle()
+        viewModel.shuffle()
+        advanceUntilIdle()
+        assertEquals(emptyList<List<Long>>(), shuffles)
+        assertEquals(1, started.size)
+        assertEquals(true, recorded.first() in setOf("plex:21", "plex:22", "plex:39", "plex:40"))
+    }
+
+    @Test
+    fun shuffleWithoutEpisodesSaysSo() = runTest {
+        builtInEnabled.value = true
+        val library = library().apply { childItems.value = mapOf("5" to seasons) }
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        viewModel.shuffle()
+        runCurrent()
+        assertEquals(emptyList<List<Long>>(), shuffles)
+        assertEquals(NOTHING_TO_SHUFFLE_MESSAGE, viewModel.state.value.message)
     }
 
     @Test
@@ -273,7 +308,7 @@ class ShowViewModelTest {
         }
         val viewModel = viewModel(library)
         advanceUntilIdle()
-        assertEquals("11", viewModel.state.value.selectedSeason)
+        assertEquals("11", viewModel.state.value.currentSeason)
         assertEquals("22", viewModel.state.value.nextUp?.ratingKey)
     }
 

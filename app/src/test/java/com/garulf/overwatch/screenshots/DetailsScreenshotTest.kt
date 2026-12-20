@@ -30,6 +30,8 @@ import com.garulf.overwatch.plex.ui.FakePlayDefaults
 import com.garulf.overwatch.plex.ui.FakePlexLibrary
 import com.garulf.overwatch.ui.split.SPLIT_GEAR_TAG
 import com.garulf.overwatch.ui.split.SPLIT_MAIN_TAG
+import com.garulf.overwatch.plex.ui.SeasonPage
+import com.garulf.overwatch.plex.ui.SeasonViewModel
 import com.garulf.overwatch.plex.ui.ShowPage
 import com.garulf.overwatch.plex.ui.ShowViewModel
 import com.garulf.overwatch.profile.ProfileId
@@ -166,7 +168,7 @@ class DetailsScreenshotTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val viewModel = ShowViewModel("5", profile, library, FakePlayDefaults(), handoff, FULL_CAPS)
         compose.setContent {
-            OverwatchTheme { WithFooter { ShowPage(viewModel, fakeImageLoader(context, art), onOpenPage = {}, now = { NOW }) } }
+            OverwatchTheme { WithFooter { ShowPage(viewModel, fakeImageLoader(context, art), onOpenPage = {}) } }
         }
         settle()
         focus(SPLIT_MAIN_TAG)
@@ -272,11 +274,31 @@ class DetailsScreenshotTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val viewModel = ShowViewModel("5", profile, library, FakePlayDefaults(), handoff, FULL_CAPS)
         compose.setContent {
-            OverwatchTheme { WithFooter { ShowPage(viewModel, fakeImageLoader(context, art), onOpenPage = {}, now = { NOW }) } }
+            OverwatchTheme { WithFooter { ShowPage(viewModel, fakeImageLoader(context, art), onOpenPage = {}) } }
         }
         settle()
         focus(SPLIT_MAIN_TAG)
         capture("show-page")
+    }
+
+    @Test
+    fun seasonPage() {
+        val season = seasons[1].copy(parentTitle = "Severance", art = "/art/5")
+        val library = FakePlexLibrary(season, show()).apply {
+            childItems.value = mapOf("12" to episodes(12, 2))
+            onRefreshItem = { key ->
+                ItemRefresh.Ok(if (key == "12") plexDetail(season) else plexDetail(show()).copy(clearLogo = "/logo/5"))
+            }
+        }
+        leaveTouchMode()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val viewModel = SeasonViewModel("12", profile, library, FakePlayDefaults(), handoff, FULL_CAPS)
+        compose.setContent {
+            OverwatchTheme { WithFooter { SeasonPage(viewModel, fakeImageLoader(context, art), onOpenPage = {}, now = { NOW }) } }
+        }
+        settle()
+        focus(SPLIT_MAIN_TAG)
+        capture("season-page")
     }
 
     private fun show() = movie(started = false).copy(
@@ -285,7 +307,10 @@ class DetailsScreenshotTest {
     )
 
     private val seasons = listOf(1, 2).map { n ->
-        movie(false).copy(ratingKey = "1$n", kind = PlexKind.SEASON, title = "Season $n", index = n, parentRatingKey = "5")
+        movie(false).copy(
+            ratingKey = "1$n", kind = PlexKind.SEASON, title = "Season $n", index = n, parentRatingKey = "5",
+            thumb = "/poster/1$n", leafCount = 4, viewedLeafCount = if (n == 1) 4 else 1,
+        )
     }
 
     private fun episodes(seasonKey: Int, season: Int) = (1..4).map { n ->

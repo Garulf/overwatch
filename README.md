@@ -91,6 +91,8 @@ Under **Settings > Integrations > Plex**, turn on **Skip intros automatically** 
 
 Open a movie or show and select **Play** or **Resume**. The arrow beside the button offers **Play from beginning** for partially watched videos and **Open in Plex app** for a single handoff. The built-in player uses the profile's Plex Home user for both playback and Continue Watching.
 
+A show's page lists its seasons under the play button. Select a season to see its episodes, then an episode for its details. **Play** on a show or season page starts the next episode to watch. Select **Shuffle** beside it to play the show's episodes in random order, one after another, with specials left out. Shuffle keeps going until you press Back. When playback goes to the Plex app, Shuffle plays one random episode instead.
+
 - Press OK to pause or play. Use Left or Right on the timeline to seek ten seconds at a time. Hold to move faster.
 - Press Up or Down to show the controls. Move down from the timeline to change audio, subtitles, quality or speed. Chapters, alternate versions and skip prompts appear when available.
 - Press Back to close a menu, hide the controls or leave the player. At the end of an episode, move to **Back to show** to cancel the ten-second countdown.

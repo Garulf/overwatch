@@ -68,6 +68,7 @@ import com.garulf.overwatch.games.ui.TileOptionsHost
 import com.garulf.overwatch.youtube.ui.YouTubeScreen
 import com.garulf.overwatch.household.ui.HouseholdScreen
 import com.garulf.overwatch.plex.ui.DetailsPage
+import com.garulf.overwatch.plex.ui.SeasonPage
 import com.garulf.overwatch.plex.ui.ShowPage
 import com.garulf.overwatch.plex.ui.LibraryScreen
 import androidx.compose.runtime.CompositionLocalProvider
@@ -645,6 +646,13 @@ class MainActivity : ComponentActivity() {
             is Page.Show -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
                 ShowPage(
                     viewModel = viewModel(factory = container.showViewModelFactory(profile, page.ratingKey)),
+                    imageLoader = container.imageLoader,
+                    onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
+                )
+            }
+            is Page.Season -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
+                SeasonPage(
+                    viewModel = viewModel(factory = container.seasonViewModelFactory(profile, page.ratingKey)),
                     imageLoader = container.imageLoader,
                     onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
                 )

@@ -62,7 +62,7 @@ class ShowPageSectionsTest {
 
     private val handoff = PlexHandoff({ _, _ -> true }, { _, _, _ -> }, { "machine" }, { Instant.EPOCH })
     private val show = showItem().copy(summary = "A show about severance.")
-    private val seasons = listOf(seasonItem("11", 1))
+    private val seasons = listOf(seasonItem("11", 1), seasonItem("12", 2), seasonItem("13", 3))
     private val episodes = (1..4).map { episodeItem("10$it", 1, it) }
     private val rich = PlexRichDetail(network = "Apple TV+", cast = (1..5).map { PlexPerson("$it", "Actor $it", "Role $it", null) })
     private val library = FakePlexLibrary(show).apply {
@@ -97,7 +97,7 @@ class ShowPageSectionsTest {
         val holder = rememberSaveableStateHolder()
         if (openPage == null) {
             holder.SaveableStateProvider("show") {
-                ShowPage(viewModel, loader, onOpenPage = { opened += it; openPage = it }, now = { 0L })
+                ShowPage(viewModel, loader, onOpenPage = { opened += it; openPage = it })
             }
         } else {
             Box(Modifier.testTag(OTHER_PAGE).focusable())
@@ -126,15 +126,15 @@ class ShowPageSectionsTest {
     }
 
     @Test
-    fun downFromTheEpisodesRevealsAboutAndFocusesTheCast() {
+    fun downFromTheSeasonsRevealsAboutAndFocusesTheCast() {
         render()
-        compose.onNodeWithTag(episodeTag("101")).requestFocus()
+        compose.onNodeWithTag(seasonCardTag("11")).requestFocus()
         settle()
         press(Key.DirectionDown)
         compose.onNodeWithTag(pageTileTag("cast", "cast:0")).assertIsFocused()
         assertEquals(12.dp, topOf(pageSectionTag(ABOUT_KEY)))
         press(Key.DirectionUp)
-        compose.onNodeWithTag(episodeTag("101")).assertIsFocused()
+        compose.onNodeWithTag(seasonCardTag("11")).assertIsFocused()
     }
 
     @Test
@@ -142,34 +142,34 @@ class ShowPageSectionsTest {
         library.relatedRows = emptyList()
         library.onRefreshItem = { ItemRefresh.Ok(plexDetail(show).copy(rich = PlexRichDetail(network = "Apple TV+"))) }
         render()
-        compose.onNodeWithTag(episodeTag("101")).requestFocus()
+        compose.onNodeWithTag(seasonCardTag("11")).requestFocus()
         settle()
         press(Key.DirectionDown)
         assertEquals(12.dp, topOf(pageSectionTag(ABOUT_KEY)))
-        compose.onNodeWithTag(episodeTag("101")).assertIsNotFocused()
+        compose.onNodeWithTag(seasonCardTag("11")).assertIsNotFocused()
         press(Key.DirectionUp)
         assertEquals(0.dp, topOf(PAGE_TOP_TAG))
     }
 
     @Test
-    fun theEpisodeRowStillRestoresAfterAnEpisodePage() {
+    fun aSeasonOpensItsPageAndFocusComesBackToIt() {
         render()
-        compose.onNodeWithTag(episodeTag("101")).requestFocus()
+        compose.onNodeWithTag(seasonCardTag("11")).requestFocus()
         settle()
         press(Key.DirectionRight)
         press(Key.DirectionRight)
-        compose.onNodeWithTag(episodeTag("103")).assertIsFocused()
+        compose.onNodeWithTag(seasonCardTag("13")).assertIsFocused()
         press(Key.DirectionCenter)
-        assertEquals(listOf<Page>(Page.Details("103")), opened)
+        assertEquals(listOf<Page>(Page.Season("13")), opened)
         compose.runOnIdle { openPage = null }
         settle()
-        compose.onNodeWithTag(episodeTag("103")).assertIsFocused()
+        compose.onNodeWithTag(seasonCardTag("13")).assertIsFocused()
     }
 
     @Test
     fun aRelatedShowOpensItsPageAndFocusComesBack() {
         render()
-        compose.onNodeWithTag(episodeTag("101")).requestFocus()
+        compose.onNodeWithTag(seasonCardTag("11")).requestFocus()
         settle()
         press(Key.DirectionDown)
         press(Key.DirectionDown)

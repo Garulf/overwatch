@@ -145,12 +145,14 @@ import com.garulf.overwatch.plex.play.AndroidUriStarter
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.ui.DetailsViewModel
 import com.garulf.overwatch.plex.ui.LibraryViewModel
+import com.garulf.overwatch.plex.ui.SeasonViewModel
 import com.garulf.overwatch.plex.ui.ShowViewModel
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.player.BuiltInPlayer
 import com.garulf.overwatch.plex.player.PlaybackSync
 import com.garulf.overwatch.plex.player.startPlexPlayer
+import com.garulf.overwatch.plex.player.startPlexShuffle
 import com.garulf.overwatch.power.SleepTimer
 import com.garulf.overwatch.power.powerController
 import com.garulf.overwatch.plex.play.currentMachineId
@@ -1036,6 +1038,9 @@ class AppContainer(val context: Context) {
                 mediaViewer.value == profile && playbackHost?.startPlexPlayer(item, option, profile, machine) == true
             },
             awaitPlaybackSync = playbackSync::awaitStop,
+            startShuffle = { episodes, profile, machine ->
+                mediaViewer.value == profile && playbackHost?.startPlexShuffle(episodes, profile, machine) == true
+            },
         )
     }
 
@@ -1300,6 +1305,10 @@ class AppContainer(val context: Context) {
 
     fun showViewModelFactory(profile: ProfileId, ratingKey: String) = ShowViewModel.Factory {
         ShowViewModel(ratingKey, profile, plexRepository, playDefaults, plexHandoff)
+    }
+
+    fun seasonViewModelFactory(profile: ProfileId, ratingKey: String) = SeasonViewModel.Factory {
+        SeasonViewModel(ratingKey, profile, plexRepository, playDefaults, plexHandoff)
     }
 
     fun libraryViewModelFactory(profile: ProfileId, kind: PlexKind) = LibraryViewModel.Factory {

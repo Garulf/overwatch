@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.random.Random
 
 const val PLEX_PACKAGE = "com.plexapp.android"
 
@@ -41,6 +42,7 @@ class PlexHandoff(
     private val startBuiltIn: (item: PlexItem, option: PlayOption, profile: ProfileId, machineId: String) -> Boolean =
         { _, _, _, _ -> false },
     val awaitPlaybackSync: suspend () -> Unit = {},
+    private val startShuffle: (episodes: LongArray, profile: ProfileId, machineId: String) -> Boolean = { _, _, _ -> false },
 ) {
     @Volatile
     private var started = false
@@ -61,6 +63,29 @@ class PlexHandoff(
         } else if (!starter.start(plexLinkUri(link, machine, item, option), PLEX_PACKAGE)) {
             return HandoffResult.NotInstalled
         }
+        record(item, profile)
+        started = true
+        return HandoffResult.Started
+    }
+
+    /**
+     * Plays [episodes] of [show] in random order back to back in the built-in player.
+     * With the Plex app, which can't take a queue, it plays one random episode instead.
+     */
+    suspend fun shuffle(show: PlexItem, episodes: List<PlexItem>, profile: ProfileId, random: Random = Random.Default): HandoffResult {
+        if (!builtIn.first()) {
+            val episode = episodes.randomOrNull(random) ?: return HandoffResult.NoServer
+            return open(episode, PlayOption.FROM_START, profile)
+        }
+        val machine = machineId() ?: return HandoffResult.NoServer
+        val order = episodes.mapNotNull { it.ratingKey.toLongOrNull() }.shuffled(random).toLongArray()
+        if (!startShuffle(order, profile, machine)) return HandoffResult.BuiltInUnavailable
+        record(show, profile)
+        started = true
+        return HandoffResult.Started
+    }
+
+    private suspend fun record(item: PlexItem, profile: ProfileId) {
         try {
             val at = clock().toEpochMilli()
             recorder.record(profile.value, item.itemKey, at)
@@ -71,8 +96,6 @@ class PlexHandoff(
             throw e
         } catch (_: Exception) {
         }
-        started = true
-        return HandoffResult.Started
     }
 }
 
