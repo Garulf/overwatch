@@ -1,5 +1,7 @@
 package com.garulf.overwatch.settings.ui
 
+import com.garulf.overwatch.home.HomeBackground
+import com.garulf.overwatch.home.rememberHomeTheme
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -344,6 +346,14 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
         leading = { AvatarTile(profile, 18.dp) },
     )
     AccentRow(profile.accent) { actions.setAccent(profile.id, it) }
+    var theme by rememberHomeTheme(profile.id)
+    ValueRow(
+        title = "Home background", options = HomeBackground.entries, current = theme.background,
+        label = { it.label }, onPick = { theme = theme.copy(background = it) },
+    )
+    ToggleRow("Match Home accent to artwork", "Uses the profile accent in Low effects", on = theme.dynamic) {
+        theme = theme.copy(dynamic = it)
+    }
     SettingRow(
         title = if (profile.hasPin) "Change PIN" else "Set PIN",
         modifier = Modifier.settingAnchor(Setting.PIN.title).focusRequester(pinRefocus.requester),
