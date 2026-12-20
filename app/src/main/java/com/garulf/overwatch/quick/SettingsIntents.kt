@@ -3,12 +3,15 @@ package com.garulf.overwatch.quick
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 
 const val SETTINGS_UNAVAILABLE_MESSAGE = "Settings can't be opened on this device"
 
 object SettingsIntents {
     fun all() = Intent(Settings.ACTION_SETTINGS)
+    fun appDetails(packageName: String) =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
     fun wifi() = Intent(Settings.ACTION_WIFI_SETTINGS)
     fun display() = Intent(Settings.ACTION_DISPLAY_SETTINGS)
     fun sound() = Intent(Settings.ACTION_SOUND_SETTINGS)
