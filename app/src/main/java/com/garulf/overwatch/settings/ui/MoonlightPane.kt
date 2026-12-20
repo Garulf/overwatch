@@ -69,6 +69,7 @@ data class MoonlightActions(
     val start: () -> Unit,
     val cancel: () -> Unit,
     val forget: () -> Unit,
+    val savedHosts: Flow<List<GameHostConfig>> = flowOf(emptyList()),
     val streaming: Flow<StreamingSettings> = flowOf(StreamingSettings()),
     val setStreaming: ((StreamingSettings) -> StreamingSettings) -> Unit = {},
 ) {
@@ -111,6 +112,7 @@ internal fun MoonlightIntegration(actions: MoonlightActions) {
     val pairing by actions.pairing.collectAsState()
     val initiallyExpanded = expandSetting("Moonlight")
     var expanded by remember { mutableStateOf(initiallyExpanded) }
+    var adding by remember { mutableStateOf(false) }
     var editingAddress by remember { mutableStateOf(false) }
     var addressError by remember { mutableStateOf<String?>(null) }
     var confirmingForget by remember { mutableStateOf(false) }
@@ -181,8 +183,21 @@ internal fun MoonlightIntegration(actions: MoonlightActions) {
         title = "Gaming PC",
         value = config?.address ?: "Not set",
         modifier = Modifier.focusRequester(addressRow),
-        onClick = { editingAddress = true },
+        onClick = {
+            adding = false
+            editingAddress = true
+        },
     )
+    val savedHosts by actions.savedHosts.collectAsState(emptyList())
+    if (!panelOpen) {
+        if (paired) SettingRow("Add another PC", "Keep the current pairing on this TV") {
+            adding = true
+            editingAddress = true
+        }
+        for (saved in savedHosts) {
+            SettingRow("Switch to ${saved.displayName()}", saved.address) { actions.setAddress(saved.address) }
+        }
+    }
     if (editingAddress) {
         val close = {
             editingAddress = false
@@ -190,11 +205,11 @@ internal fun MoonlightIntegration(actions: MoonlightActions) {
         }
         TextEntryPanel(
             title = "Gaming PC",
-            initial = config?.address.orEmpty(),
+            initial = if (adding) "" else config?.address.orEmpty(),
             hint = ADDRESS_HINT,
             error = addressError,
             onSubmit = { text ->
-                addressError = gamingPcAddressError(text)
+                addressError = if (adding && text.isBlank()) INVALID_ADDRESS else gamingPcAddressError(text)
                 if (addressError == null) {
                     actions.setAddress(text)
                     close()

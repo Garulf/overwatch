@@ -5,6 +5,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -24,8 +27,16 @@ object PairingKeys {
     val HOST_UNIQUE_ID = stringPreferencesKey("gs_host_unique_id")
     val SERVER_CERT_PEM = stringPreferencesKey("gs_server_cert_pem")
 
-    val all: List<Preferences.Key<*>> = listOf(CLIENT_CERT_PEM, CLIENT_KEY_PEM, UNIQUE_ID, HOST_UNIQUE_ID, SERVER_CERT_PEM)
+    val SAVED_HOSTS = stringPreferencesKey("gs_saved_hosts")
+    val all: List<Preferences.Key<*>> = listOf(SAVED_HOSTS, CLIENT_CERT_PEM, CLIENT_KEY_PEM, UNIQUE_ID, HOST_UNIQUE_ID, SERVER_CERT_PEM)
 }
+
+@Serializable
+internal class SavedHost(val config: GameHostConfig, val certificate: String)
+
+private fun Preferences.savedHosts() = this[PairingKeys.SAVED_HOSTS]?.let {
+    Json.decodeFromString<List<SavedHost>>(it)
+}.orEmpty()
 
 data class Pairing(val hostUniqueId: String, val serverCertPem: String) {
     override fun toString() = "Pairing(hostUniqueId=$hostUniqueId, serverCertPem=***)"
@@ -53,6 +64,23 @@ class PairingStore(
             if (host != null && cert != null) Pairing(host, cert) else null
         }
 
+    val savedHosts: Flow<List<GameHostConfig>> = dataStore.data.map { prefs ->
+        prefs.savedHosts().map { it.config }
+    }
+
+    internal suspend fun park(config: GameHostConfig?) {
+        dataStore.edit { prefs ->
+            val host = prefs.remove(PairingKeys.HOST_UNIQUE_ID)
+            val cert = prefs.remove(PairingKeys.SERVER_CERT_PEM)
+            if (config != null && host != null && cert != null && (config.uniqueId == null || config.uniqueId == host)) {
+                val others = prefs.savedHosts().filterNot { it.config.uniqueId == host || it.config.address == config.address }
+                prefs[PairingKeys.SAVED_HOSTS] = Json.encodeToString(others + SavedHost(config.copy(uniqueId = host), cert))
+            }
+        }
+    }
+
+    internal suspend fun saved(address: String) = dataStore.data.first().savedHosts().find { it.config.address == address }
+
     suspend fun identity(): ClientIdentity = cachedIdentity ?: identityLock.withLock {
         cachedIdentity?.let { return it }
         stored()?.let {
@@ -61,6 +89,7 @@ class PairingStore(
         }
         val fresh = withContext(worker) { create() }
         dataStore.edit { prefs ->
+            prefs.remove(PairingKeys.SAVED_HOSTS)
             prefs[PairingKeys.CLIENT_CERT_PEM] = fresh.certificatePem()
             prefs[PairingKeys.CLIENT_KEY_PEM] = fresh.privateKeyPem()
             prefs.remove(PairingKeys.HOST_UNIQUE_ID)
@@ -100,6 +129,7 @@ class PairingStore(
     suspend fun savePairing(p: Pairing) {
         cachedIdentity = null
         dataStore.edit { prefs ->
+            prefs[PairingKeys.SAVED_HOSTS] = Json.encodeToString(prefs.savedHosts().filterNot { it.config.uniqueId == p.hostUniqueId })
             prefs[PairingKeys.HOST_UNIQUE_ID] = p.hostUniqueId
             prefs[PairingKeys.SERVER_CERT_PEM] = p.serverCertPem
         }

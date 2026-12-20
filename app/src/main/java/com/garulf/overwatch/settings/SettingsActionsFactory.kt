@@ -141,6 +141,7 @@ internal fun AppContainer.settingsActions(
         grid = GridActions(container.gridEnabled, container.steamGridDb.rejected, container::setGridKey),
         moonlight = MoonlightActions(
             config = container.gameHost.config,
+            savedHosts = container.pairingStore.savedHosts,
             paired = container.pairingStore.pairing.map { it != null },
             pairing = container.pairingFlow.state,
             moonlightInstalled = { container.packageCheck.installed(MOONLIGHT_PACKAGE) },
