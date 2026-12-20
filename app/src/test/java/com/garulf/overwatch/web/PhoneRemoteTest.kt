@@ -9,6 +9,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PhoneRemoteTest {
+    @Test fun typesOnlyIntoTheActiveProfilesRegisteredField() = runTest {
+        var typed = ""
+        var field: ((String) -> Unit)? = { typed = it }
+        val remote = PhoneRemote(OWNER_PROFILE, { true }, { true }, { field }, { emptyList() }, {})
+        fun request(person: String, text: String) = buildJsonObject {
+            put("action", "type")
+            put("person", person)
+            put("text", text)
+        }
+        assertNull(remote.handle(request("someone-else", "stale")))
+        assertNull(remote.handle(request(OWNER_PROFILE.value, "hello\nworld")))
+        assertNotNull(remote.handle(request(OWNER_PROFILE.value, "hello")))
+        field = null
+        assertNull(remote.handle(request(OWNER_PROFILE.value, "secret")))
+        assertEquals("hello", typed)
+    }
+
     @Test fun onlyOpensCurrentResultsWhileTheProfileRemainsActive() = runTest {
         val app = SearchResult.App(LaunchableApp("example", "main", "Example", true))
         var active = true

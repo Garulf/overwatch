@@ -750,6 +750,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (userSwitch.state.value == null && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            switcherProfile = null
             tileOptions.close()
             viewModel.dispatch(ShellEvent.HomeIntent)
         }

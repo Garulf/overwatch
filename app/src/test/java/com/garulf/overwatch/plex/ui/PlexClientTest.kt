@@ -184,6 +184,20 @@ class PlexClientTest {
     }
 
     @Test
+    fun channelGuideShowsHolidaySetupAndCollectionsOnDemand() {
+        render()
+        assertEquals(0, collectionsLoaded)
+        compose.onNodeWithText("CHANNELS").requestFocus()
+        settle()
+        compose.onNodeWithText("Movie shuffle").assertIsDisplayed()
+        compose.onNodeWithText("Road trips").assertIsDisplayed()
+        compose.onNodeWithText("Hallmark Holiday").performClick()
+        settle()
+        compose.onNodeWithText("Add your holiday movies to Hallmark Holiday in Plex, then reopen Channels.").assertExists()
+        assertEquals(1, collectionsLoaded)
+    }
+
+    @Test
     fun historyLoadsOnDemandAndOpensThePlayedMovie() {
         render()
         assertEquals(0, historyRefreshes)

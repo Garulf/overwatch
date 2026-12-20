@@ -56,7 +56,7 @@ internal fun NotificationsPane(settings: LauncherSettings, actions: Notification
             )
         }
     }
-    MainUserRow("Doorbell camera") { DoorbellSettings() }
+    if (!LocalMainUserLock.current) DoorbellSettings()
 }
 
 @Composable
