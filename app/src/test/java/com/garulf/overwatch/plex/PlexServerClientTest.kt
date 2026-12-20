@@ -249,10 +249,33 @@ class PlexServerClientTest {
         route = { ok(fixture("show-children.json")) }
         val seasons = client.children("201")
         assertEquals("/library/metadata/201/children", path(recorded.single()))
+        assertEquals("1", recorded.single().requestUrl?.queryParameter("excludeAllLeaves"))
         assertEquals(listOf(PlexKind.SEASON, PlexKind.SEASON), seasons.map { it.kind })
         assertEquals(listOf(1, 2), seasons.map { it.index })
         assertEquals("201", seasons[0].parentRatingKey)
         assertEquals(3, seasons[0].leafCount)
+    }
+
+    @Test
+    fun anAllEpisodesShortcutDoesNotHideTheSeasons() = runTest {
+        route = {
+            ok(
+                """{"MediaContainer":{"Metadata":[
+                {"type":"season","key":"/library/metadata/201/allLeaves","title":"All episodes"},
+                {"type":"season","ratingKey":"210","index":0,"title":"Specials"},
+                {"type":"season","ratingKey":"211","index":1,"title":"Season 1"}
+                ]}}""",
+            )
+        }
+        assertEquals(listOf("210", "211"), client.children("201").map { it.ratingKey })
+    }
+
+    @Test
+    fun childrenOfASeasonStillReturnEpisodes() = runTest {
+        route = { ok(fixture("season-children.json")) }
+        val episodes = client.children("211")
+        assertTrue(episodes.isNotEmpty())
+        assertTrue(episodes.all { it.kind == PlexKind.EPISODE })
     }
 
     @Test

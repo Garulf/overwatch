@@ -123,8 +123,10 @@ class PlexServerClient(
         return parsing { parseContainer(body) }.items().map { it.copy(sectionKey = it.sectionKey ?: section.key) }
     }
 
-    override suspend fun children(ratingKey: String): List<PlexItem> =
-        parsing { parsePlexItems(fetch("library/metadata/$ratingKey/children")) }
+    override suspend fun children(ratingKey: String): List<PlexItem> {
+        val body = fetch("library/metadata/$ratingKey/children", mapOf("excludeAllLeaves" to "1"))
+        return parsing { parseChildren(body) }
+    }
 
     override suspend fun detail(ratingKey: String, includeOnDeck: Boolean): PlexDetail? {
         val query = if (includeOnDeck) mapOf("includeOnDeck" to "1") else emptyMap()
