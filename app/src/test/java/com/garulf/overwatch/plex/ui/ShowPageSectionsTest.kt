@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -45,6 +46,7 @@ import com.garulf.overwatch.ui.pageTileTag
 import com.garulf.overwatch.ui.split.SPLIT_MAIN_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -123,6 +125,53 @@ class ShowPageSectionsTest {
         compose.onNodeWithTag(pageSectionTag(ABOUT_KEY)).assertDoesNotExist()
         compose.onNodeWithTag(PAGE_MORE_TAG).assertIsDisplayed().assertContentDescriptionEquals("Scroll down for About, Cast, More like this")
         assertTrue(probed.none { it.startsWith("section:") })
+    }
+
+    @Test
+    fun missingSeasonsShowDetailsAndRetryLoadsTheCardsAndPlay() {
+        library.childItems.value = emptyMap()
+        val response = CompletableDeferred<Unit>()
+        library.onRefreshChildren = { response.await() }
+        render()
+        compose.onNodeWithText("Loading…").assertIsDisplayed()
+        compose.onNodeWithText(show.summary!!).assertIsDisplayed()
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+
+        response.complete(Unit)
+        settle()
+        compose.onNodeWithText("Couldn't load seasons").assertIsDisplayed()
+        compose.onNodeWithText("Try again").assertIsFocused()
+        compose.onNodeWithTag(PAGE_MORE_TAG).assertContentDescriptionEquals("Scroll down for Cast, More like this")
+
+        library.onRefreshChildren = { key ->
+            if (key == "5") library.childItems.value = mapOf("5" to seasons, "11" to episodes)
+        }
+        press(Key.DirectionCenter)
+        assertTrue(library.childRefreshes.contains("5" to 0L))
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
+        compose.onNodeWithTag(seasonCardTag("11")).assertIsDisplayed()
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+        compose.onNodeWithTag(PAGE_MORE_TAG).assertContentDescriptionEquals("Scroll down for About, Cast, More like this")
+    }
+
+    @Test
+    fun emptySeasonsKeepTheSummaryAndNextEpisodeOnScreen() {
+        library.childItems.value = mapOf("5" to emptyList())
+        library.onRefreshItem = { ItemRefresh.Ok(plexDetail(show).copy(onDeck = episodes.first())) }
+        render()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
+        compose.onNodeWithText("No seasons available").assertIsDisplayed()
+        compose.onNodeWithText("Try again").assertIsDisplayed()
+        compose.onNodeWithText(show.summary!!).assertIsDisplayed()
+    }
+
+    @Test
+    fun seasonsRemainNavigableWithoutAPlayButton() {
+        library.childItems.value = mapOf("5" to seasons)
+        render()
+        compose.onNodeWithTag(seasonCardTag("11")).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(listOf<Page>(Page.Season("11")), opened)
     }
 
     @Test

@@ -40,6 +40,7 @@ import com.garulf.overwatch.ui.PAGE_EDGE
 import com.garulf.overwatch.ui.PageBlock
 import com.garulf.overwatch.ui.PageBody
 import com.garulf.overwatch.ui.PageSection
+import com.garulf.overwatch.ui.PillButton
 import com.garulf.overwatch.ui.SummaryAndDetails
 import com.garulf.overwatch.ui.rememberPageRestore
 import com.garulf.overwatch.ui.pageBackground
@@ -72,6 +73,9 @@ fun ShowPage(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
 
     val playFocus = remember { FocusRequester() }
+    val firstSeasonFocus = remember { FocusRequester() }
+    val hasSeasons = !state.seasons.isNullOrEmpty()
+    val primaryFocus = if (state.model != null) playFocus else firstSeasonFocus
     val modals = rememberSplitModalState()
     val ui = remember(state.model) { state.model?.toSplitUi() }
     val restoreFocus = remember { FocusRequester() }
@@ -80,7 +84,8 @@ fun ShowPage(
     var focusPlaced by rememberSaveable { mutableStateOf(false) }
     val seasonKeys = state.seasons?.map { it.ratingKey }
     val restorable = restoreKey != null && seasonKeys?.contains(restoreKey) == true
-    LaunchedEffect(restorable, seasonKeys != null, state.model != null, restoreKey == null) {
+    val ready = state.show != null && !state.notFound && (ui != null || !state.refreshing)
+    LaunchedEffect(restorable, hasSeasons, primaryFocus, ready, state.refreshing, restoreKey == null) {
         when {
             restorable -> {
                 rowState.scrollToItem(seasonKeys.orEmpty().indexOf(restoreKey).coerceAtLeast(0))
@@ -93,18 +98,16 @@ fun ShowPage(
                     }
                 }
             }
-            restoreKey != null && seasonKeys != null -> {
+            restoreKey != null && (seasonKeys != null || !state.refreshing) -> {
                 restoreKey = null
                 focusPlaced = false
             }
-            restoreKey == null && !focusPlaced && !pageRestore.pending && state.model != null -> {
-                playFocus.requestFocusIfAttached()
-                focusPlaced = true
+            restoreKey == null && !focusPlaced && !pageRestore.pending && ready -> {
+                focusPlaced = primaryFocus.requestFocusIfAttached()
             }
         }
     }
 
-    val firstSeasonFocus = remember { FocusRequester() }
     var focusWasInSplitRow by remember { mutableStateOf(false) }
     LaunchedEffect(ui == null) {
         if (ui != null || !focusWasInSplitRow) return@LaunchedEffect
@@ -119,10 +122,11 @@ fun ShowPage(
     val show = state.show
     Box(Modifier.fillMaxSize().pageBackground()) {
         if (show != null) {
-            val sections = remember(state.sections, state.rich, show, imageLoader) {
-                aboutSection(show, state.rich) + state.sections.map { it.toPageSection(imageLoader, onOpenPage) }
+            val sections = remember(state.sections, state.rich, show, imageLoader, hasSeasons) {
+                val about = if (hasSeasons) aboutSection(show, state.rich) else emptyList()
+                about + state.sections.map { it.toPageSection(imageLoader, onOpenPage) }
             }
-            PageBody(sections, playFocus, pageRestore, firstRowUp = null) { heroModifier ->
+            PageBody(sections, primaryFocus, pageRestore, firstRowUp = null) { heroModifier ->
                 PlexHero(
                     artPath = widePath(show),
                     logoPath = state.clearLogo,
@@ -132,8 +136,17 @@ fun ShowPage(
                     modifier = heroModifier,
                 )
                 Column {
-                    Bar(state, ui, viewModel, playFocus, modals, state.seasons?.let(::countedSeasons) ?: show.childCount) { focusWasInSplitRow = true }
-                    if (!state.notFound) {
+                    Bar(
+                        state, ui, viewModel, playFocus, modals, firstSeasonFocus,
+                        onRetry = {
+                            focusPlaced = false
+                            viewModel.refresh()
+                        },
+                        onFocusIn = { focusWasInSplitRow = true },
+                    )
+                    if (!state.notFound && !hasSeasons) {
+                        SummaryAndDetails(show.summary, state.rich?.tagline, showDetailRows(state.rich))
+                    } else if (!state.notFound) {
                         // Compose re-enters focus by geometry when the split row vanishes; that landing must not cancel the move below.
                         Column(Modifier.onFocusChanged { if (it.hasFocus && ui != null) focusWasInSplitRow = false }) {
                             Seasons(state, imageLoader, rowState, restoreKey, restoreFocus, firstSeasonFocus) {
@@ -144,6 +157,8 @@ fun ShowPage(
                     }
                 }
             }
+        } else if (state.message == null) {
+            BrowseMessage("Loading show…")
         }
         SplitModalLayer(
             ui = ui,
@@ -167,14 +182,38 @@ fun ShowPage(
 }
 
 @Composable
-private fun Bar(state: ShowUiState, ui: SplitButtonUi<PlayOption, PlayAction>?, viewModel: ShowViewModel, playFocus: FocusRequester, modals: SplitModalState, seasonCount: Int?, onFocusIn: () -> Unit) {
+private fun Bar(
+    state: ShowUiState,
+    ui: SplitButtonUi<PlayOption, PlayAction>?,
+    viewModel: ShowViewModel,
+    playFocus: FocusRequester,
+    modals: SplitModalState,
+    retryFocus: FocusRequester,
+    onRetry: () -> Unit,
+    onFocusIn: () -> Unit,
+) {
     val next = state.nextUp
+    val seasonStatus = when {
+        state.notFound -> null
+        !state.seasons.isNullOrEmpty() -> countedSeasons(state.seasons).takeIf { it > 0 }?.toString()
+        state.refreshing -> "Loading…"
+        state.seasons == null -> "Couldn't load seasons"
+        else -> "No seasons available"
+    }
     PlayBar(
         ui, state.model?.how, viewModel::play, modals, playFocus,
         Modifier.onFocusChanged { if (it.hasFocus) onFocusIn() },
-        buttons = { if (ui != null) ShuffleButton(state.shuffling, viewModel::shuffle) },
+        buttons = {
+            if (state.seasons.isNullOrEmpty()) {
+                if (!state.refreshing && !state.notFound) {
+                    PillButton("Try again", onRetry, Modifier.focusRequester(retryFocus))
+                }
+            } else if (ui != null) {
+                ShuffleButton(state.shuffling, viewModel::shuffle)
+            }
+        },
     ) {
-        InfoItem("SEASONS", seasonCount?.takeIf { it > 0 }?.toString())
+        InfoItem("SEASONS", seasonStatus)
         InfoItem("EPISODES", state.show?.leafCount?.takeIf { it > 0 }?.toString())
         if (next != null) InfoItem("NEXT UP", nextUpStat(next))
     }
