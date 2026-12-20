@@ -446,7 +446,7 @@ private fun CategoryPane(
         SettingsCategory.NOTIFICATIONS -> NotificationsPane(settings, actions.notifications)
         SettingsCategory.BACKUP -> {
             BackupPane(actions.backup)
-            if (actions.profiles.active == com.garulf.overwatch.profile.OWNER_PROFILE && actions.updates.mainUser) {
+            if (actions.profiles.active.isOwner && actions.updates.mainUser) {
                 StorageManager()
             }
         }

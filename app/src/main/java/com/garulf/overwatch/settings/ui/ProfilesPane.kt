@@ -346,14 +346,6 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
         leading = { AvatarTile(profile, 18.dp) },
     )
     AccentRow(profile.accent) { actions.setAccent(profile.id, it) }
-    var theme by rememberHomeTheme(profile.id)
-    ValueRow(
-        title = "Home background", options = HomeBackground.entries, current = theme.background,
-        label = { it.label }, onPick = { theme = theme.copy(background = it) },
-    )
-    ToggleRow("Match Home accent to artwork", "Uses the profile accent in Low effects", on = theme.dynamic) {
-        theme = theme.copy(dynamic = it)
-    }
     SettingRow(
         title = if (profile.hasPin) "Change PIN" else "Set PIN",
         modifier = Modifier.settingAnchor(Setting.PIN.title).focusRequester(pinRefocus.requester),
@@ -396,9 +388,6 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
     if (unlocked) {
         val users = actions.androidUsers
         val linked = users?.linked?.collectAsState()?.value?.contains(profile.id) == true
-        if (!linked && !profile.id.isOwner && actions.active.isOwner) {
-            actions.kidsSession?.let { KidsControls(profile, actions, it) }
-        }
         if (linked) {
             InfoRow("Switch to ${profile.name} and choose Settings > Profiles > Plex user.")
         } else {
@@ -412,6 +401,17 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
             }
         }
         if (!profile.id.isOwner && !linked) SettingRow(title = "Remove ${profile.name}", onClick = { confirmRemove = true })
+        if (!linked && !profile.id.isOwner && actions.active.isOwner) {
+            actions.kidsSession?.let { KidsControls(profile, actions, it) }
+        }
+    }
+    var theme by rememberHomeTheme(profile.id)
+    ValueRow(
+        title = "Home background", options = HomeBackground.entries, current = theme.background,
+        label = { it.label }, onPick = { theme = theme.copy(background = it) },
+    )
+    ToggleRow("Match Home accent to artwork", "Uses the profile accent in Low effects", on = theme.dynamic) {
+        theme = theme.copy(dynamic = it)
     }
     if (confirmRemovePin) {
         ConfirmDialog(

@@ -19,7 +19,7 @@ internal fun KidsControls(profile: Profile, actions: ProfilesActions, session: P
         return
     }
     if (approving) {
-        OwnerPinEntry(owner.name, { actions.checkPin(OWNER_PROFILE, it) }, {
+        OwnerPinEntry(owner.name, { actions.checkPin(owner.id, it) }, {
             approving = false
             editing = true
         }, { approving = false }, "Manage kids profile")
