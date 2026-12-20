@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -59,6 +60,7 @@ class SeasonViewModel(
     private val message = TransientMessage(viewModelScope)
     private val notFound = MutableStateFlow(false)
     private val loadFailed = MutableStateFlow(false)
+    private val episodesFailed = MutableStateFlow(false)
     private val clearLogo = MutableStateFlow<String?>(null)
     private var logoLoaded = false
 
@@ -83,10 +85,17 @@ class SeasonViewModel(
             }
 
     private val shownMessage: Flow<String?> =
-        combine(season, notFound, loadFailed, message.text) { season, gone, failed, transient ->
+        combine(
+            combine(season, episodes, ::Pair),
+            notFound,
+            loadFailed,
+            episodesFailed,
+            message.text,
+        ) { (season, episodes), gone, failed, unloaded, transient ->
             when {
                 gone -> TITLE_GONE_MESSAGE
                 failed && season == null -> PLEX_UNREACHABLE_MESSAGE
+                unloaded && episodes == null -> PLEX_UNREACHABLE_MESSAGE
                 else -> transient
             }
         }
@@ -123,7 +132,10 @@ class SeasonViewModel(
             coroutineScope {
                 launch { refreshSeason() }
                 launch { library.refreshContinue(profile, minOf(maxAgeMs, CONTINUE_MAX_AGE_MS)) }
-                launch { library.refreshChildren(seasonKey, profile, maxAgeMs) }
+                launch {
+                    library.refreshChildren(seasonKey, profile, maxAgeMs)
+                    episodesFailed.value = episodes.first() == null
+                }
             }
         }
     }
