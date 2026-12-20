@@ -6,6 +6,7 @@ import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,13 +27,18 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.garulf.overwatch.AppContainer
 import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.SettingsLocks
 import com.garulf.overwatch.settings.settingsAccess
@@ -50,8 +56,9 @@ import kotlinx.coroutines.flow.map
 private const val OVERLAY_SCRIM_ALPHA = 0.5f
 
 /** A focusable window over whatever app is in front; the app keeps running underneath. Single use: open once, then close. */
-internal class QuickOverlayWindow(context: Context) : SavedStateRegistryOwner {
+internal class QuickOverlayWindow(context: Context) : SavedStateRegistryOwner, ViewModelStoreOwner {
     override val lifecycle = LifecycleRegistry(this)
+    override val viewModelStore = ViewModelStore()
     private val savedState = SavedStateRegistryController.create(this)
     override val savedStateRegistry get() = savedState.savedStateRegistry
     private val manager = context.getSystemService(WindowManager::class.java)
@@ -62,6 +69,7 @@ internal class QuickOverlayWindow(context: Context) : SavedStateRegistryOwner {
         lifecycle.currentState = Lifecycle.State.RESUMED
         view.setViewTreeLifecycleOwner(this)
         view.setViewTreeSavedStateRegistryOwner(this)
+        view.setViewTreeViewModelStoreOwner(this)
         view.setContent(content)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -77,6 +85,7 @@ internal class QuickOverlayWindow(context: Context) : SavedStateRegistryOwner {
         view.disposeComposition()
         if (view.parent != null) manager.removeViewImmediate(view)
         lifecycle.currentState = Lifecycle.State.DESTROYED
+        viewModelStore.clear()
     }
 }
 
@@ -86,24 +95,39 @@ internal fun QuickOverlayContent(
     deviceVolume: DeviceVolume,
     routes: QuickAccessRoutes,
     onClose: () -> Unit,
-) {
-    val settings = container.settingsStore
-    val display by remember { settings.settings.map { it.display } }.collectAsStateWithLifecycle(DisplaySettings())
-    val lowEffects by remember { settings.settings.map { it.lowEffects } }.collectAsStateWithLifecycle(false)
-    val active by container.profileSession.personal.collectAsStateWithLifecycle()
-    if (active == null) {
-        LaunchedEffect(Unit) { onClose() }
-        return
-    }
-    val profiles by settings.profiles.collectAsStateWithLifecycle(emptyList())
-    val person = profiles.firstOrNull { it.id == active } ?: OWNER_SEED
-    val locks by settings.locks.collectAsStateWithLifecycle(SettingsLocks())
+) = OverlayFrame(container, onClose) { active, profiles ->
+    val locks by container.settingsStore.locks.collectAsStateWithLifecycle(SettingsLocks())
     val access = settingsAccess(active, profiles, locks)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         withFrameNanos {}
         focus.requestFocus()
     }
+    Box(Modifier.fillMaxSize().focusRequester(focus).focusGroup()) {
+        QuickAccessHost(container, QuickTab.QUICK_SETTINGS, access, deviceVolume, routes, bottomInset = 0.dp)
+    }
+    FullStatusStrip(container)
+}
+
+/** Theme, display scale and Back handling for a window drawn over another app. Closes itself when no profile is active. */
+@Composable
+internal fun OverlayFrame(
+    container: AppContainer,
+    onClose: () -> Unit,
+    scrimAlpha: Float = OVERLAY_SCRIM_ALPHA,
+    content: @Composable BoxScope.(active: ProfileId, profiles: List<Profile>) -> Unit,
+) {
+    val settings = container.settingsStore
+    val display by remember { settings.settings.map { it.display } }.collectAsStateWithLifecycle(DisplaySettings())
+    val lowEffects by remember { settings.settings.map { it.lowEffects } }.collectAsStateWithLifecycle(false)
+    val active by container.profileSession.personal.collectAsStateWithLifecycle()
+    val profile = active
+    if (profile == null) {
+        LaunchedEffect(Unit) { onClose() }
+        return
+    }
+    val profiles by settings.profiles.collectAsStateWithLifecycle(emptyList())
+    val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
     LauncherDisplay(display) {
         OverwatchTheme {
             CompositionLocalProvider(
@@ -120,12 +144,9 @@ internal fun QuickOverlayContent(
                             true
                         }
                         .uiSoundKeys()
-                        .background(Color.Black.copy(alpha = OVERLAY_SCRIM_ALPHA)),
+                        .background(Color.Black.copy(alpha = scrimAlpha)),
                 ) {
-                    Box(Modifier.fillMaxSize().focusRequester(focus).focusGroup()) {
-                        QuickAccessHost(container, QuickTab.QUICK_SETTINGS, access, deviceVolume, routes, bottomInset = 0.dp)
-                    }
-                    FullStatusStrip(container)
+                    content(profile, profiles)
                 }
             }
         }

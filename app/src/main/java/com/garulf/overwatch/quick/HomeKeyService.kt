@@ -18,8 +18,11 @@ import android.view.KeyEvent
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
+import androidx.compose.runtime.Composable
 import com.garulf.overwatch.MainActivity
 import com.garulf.overwatch.OverwatchApp
+import com.garulf.overwatch.home.APP_NOT_INSTALLED_MESSAGE
+import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.remote.Binding
 import com.garulf.overwatch.remote.KeyHandler
 import com.garulf.overwatch.remote.KeyPresses
@@ -29,14 +32,20 @@ import com.garulf.overwatch.remote.RemoteKey
 import com.garulf.overwatch.remote.globalAction
 import com.garulf.overwatch.remote.runDeviceAction
 import com.garulf.overwatch.remote.shellEvent
+import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.shelf.ShelfItem
+import com.garulf.overwatch.shell.Page
 
-internal enum class HoldTarget { CLOSE_OVERLAY, LAUNCHER_PANEL, OVERLAY }
+internal enum class PanelTarget { CLOSE_OVERLAY, LAUNCHER_PANEL, OVERLAY }
 
-/** Overwatch in front opens its own panel; over any other app the panel shows in an overlay so that app keeps running. */
-internal fun holdTarget(overlayShowing: Boolean, launcherVisible: Boolean): HoldTarget = when {
-    overlayShowing -> HoldTarget.CLOSE_OVERLAY
-    launcherVisible -> HoldTarget.LAUNCHER_PANEL
-    else -> HoldTarget.OVERLAY
+/**
+ * Overwatch in front opens its own panel; over any other app the panel shows in an overlay so that app keeps running.
+ * The same gesture again closes the overlay.
+ */
+internal fun panelTarget(overlayShowing: Boolean, launcherVisible: Boolean): PanelTarget = when {
+    overlayShowing -> PanelTarget.CLOSE_OVERLAY
+    launcherVisible -> PanelTarget.LAUNCHER_PANEL
+    else -> PanelTarget.OVERLAY
 }
 
 class HomeKeyService : AccessibilityService() {
@@ -50,7 +59,7 @@ class HomeKeyService : AccessibilityService() {
     private fun tapHome() {
         if (handler.hasCallbacks(singleHome)) {
             handler.removeCallbacks(singleHome)
-            handOff(LauncherRequest.Switcher)
+            onDoubleTap()
         } else {
             handler.postDelayed(singleHome, ViewConfiguration.getDoubleTapTimeout().toLong())
         }
@@ -59,6 +68,7 @@ class HomeKeyService : AccessibilityService() {
     private val openOnHold = Runnable { if (hold.timerFired()) onHold() }
     private val deviceVolume by lazy { DeviceVolume(this) }
     private var overlay: QuickOverlayWindow? = null
+    private var switcherShowing = false
     private var kidsTimer: Job? = null
 
     private val routes = QuickAccessRoutes(
@@ -157,29 +167,59 @@ class HomeKeyService : AccessibilityService() {
     private fun onHold() {
         handler.removeCallbacks(singleHome)
         if (container.profileSession.personal.value == null) return
-        val target = holdTarget(overlay != null, container.statusRuntime.homeVisible.value)
-        when (target) {
-            HoldTarget.CLOSE_OVERLAY -> closeOverlay()
-            HoldTarget.LAUNCHER_PANEL -> container.launcherRequests.send(LauncherRequest.QuickSettings)
-            HoldTarget.OVERLAY -> showOverlay()
+        when (panelTarget(overlay != null, container.statusRuntime.homeVisible.value)) {
+            PanelTarget.CLOSE_OVERLAY -> closeOverlay()
+            PanelTarget.LAUNCHER_PANEL -> container.launcherRequests.send(LauncherRequest.QuickSettings)
+            PanelTarget.OVERLAY -> showOverlay {
+                QuickOverlayContent(container, deviceVolume, routes, onClose = ::closeOverlay)
+            }
         }
     }
+
+    private fun onDoubleTap() {
+        when (panelTarget(switcherShowing, container.statusRuntime.homeVisible.value)) {
+            PanelTarget.CLOSE_OVERLAY -> closeOverlay()
+            PanelTarget.LAUNCHER_PANEL -> handOff(LauncherRequest.Switcher)
+            PanelTarget.OVERLAY -> {
+                showOverlay { SwitcherOverlayContent(container, ::openRecent, ::openPage, onClose = ::closeOverlay) }
+                switcherShowing = true
+            }
+        }
+    }
+
+    private fun openRecent(profile: ProfileId, item: ShelfItem) {
+        when (val pick = switcherPick(item)) {
+            is SwitcherPick.Launch -> {
+                closeOverlay()
+                container.appScope.launch {
+                    val result = container.appLauncher.launch(pick.app, profile)
+                    if (result == LaunchResult.NotFound) handler.post { toast(APP_NOT_INSTALLED_MESSAGE) }
+                }
+            }
+            is SwitcherPick.Open -> openPage(pick.page)
+            null -> closeOverlay()
+        }
+    }
+
+    private fun openPage(page: Page) = handOff(LauncherRequest.OpenPage(page))
 
     private fun goHome() {
         closeOverlay()
         performGlobalAction(GLOBAL_ACTION_HOME)
     }
 
-    private fun showOverlay() {
+    private fun showOverlay(content: @Composable () -> Unit) {
+        closeOverlay()
         val window = QuickOverlayWindow(this)
         overlay = window
-        window.open { QuickOverlayContent(container, deviceVolume, routes, onClose = ::closeOverlay) }
+        window.open(content)
         container.statusRuntime.quickOverlayOpen.value = true
     }
 
     private fun closeOverlay() {
         overlay?.close()
         overlay = null
+        switcherShowing = false
         container.statusRuntime.quickOverlayOpen.value = false
     }
 

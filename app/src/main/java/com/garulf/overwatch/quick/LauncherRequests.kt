@@ -2,6 +2,7 @@ package com.garulf.overwatch.quick
 
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.remote.Binding
+import com.garulf.overwatch.shell.Page
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -11,6 +12,7 @@ sealed interface LauncherRequest {
     data object QuickSettings : LauncherRequest
     data class Settings(val category: SettingsCategory) : LauncherRequest
     data class OpenNotice(val key: String) : LauncherRequest
+    data class OpenPage(val page: Page) : LauncherRequest
 }
 
 internal data class RemoteShortcut(val binding: Binding) : LauncherRequest

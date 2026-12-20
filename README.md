@@ -192,7 +192,7 @@ In Overwatch, open **Settings > Device > Hold Home for quick settings**. The row
 
 Under **Services**, select **Overwatch Home button > Enable > OK**. Repeat this for each Android user on the TV, including profiles with separate app sign-ins. If the TV opens its main settings page, look for **Accessibility** there or under **System** or **Device Preferences**.
 
-Hold Home to open the sidebar and press Back to close it. A short press goes Home. Double-tap Home for a carousel of recent apps and games, then use Left, Right and OK. A custom Home binding takes precedence over the tap gestures. Over another app, the sidebar opens on top so playback can continue, with the status bar across the top. Holding Home again closes the overlay. Links that need Overwatch bring it to the front.
+Hold Home to open the sidebar and press Back to close it. A short press goes Home. Double-tap Home for a carousel of recent apps and games, then use Left, Right and OK. Over another app, the carousel opens on top of it; Back or another double-tap closes it and leaves the app where it was. Android and Steam games open their page in Overwatch. A custom Home binding takes precedence over the tap gestures. Over another app, the sidebar opens on top so playback can continue, with the status bar across the top. Holding Home again closes the overlay. Links that need Overwatch bring it to the front.
 
 To turn it on over adb, append it to the services already enabled instead of replacing them:
 
