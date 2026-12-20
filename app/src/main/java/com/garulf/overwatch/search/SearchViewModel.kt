@@ -35,6 +35,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -108,6 +110,10 @@ class SearchViewModel(
     /** The paired host's id, for reading cached host art. Reading it never contacts the PC. */
     val hostId: StateFlow<String?> = hostId
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS), null)
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    internal suspend fun phoneSearch(text: String) = index.map { it.search(text).take(30) }
+        .flowOn(Dispatchers.Default).debounce(200).first()
 
     fun setQuery(text: String) {
         returnTo = null

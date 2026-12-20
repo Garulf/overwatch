@@ -1,6 +1,15 @@
 package com.garulf.overwatch.quick
 
 import android.accessibilityservice.AccessibilityService
+import android.os.PowerManager
+import android.os.UserManager
+import java.time.LocalDateTime
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Handler
@@ -36,9 +45,21 @@ class HomeKeyService : AccessibilityService() {
     private val presses = KeyPresses()
     private val handler = Handler(Looper.getMainLooper())
     private val hold = HomeHold()
+    private val singleHome = Runnable { goHome() }
+
+    private fun tapHome() {
+        if (handler.hasCallbacks(singleHome)) {
+            handler.removeCallbacks(singleHome)
+            handOff(LauncherRequest.Switcher)
+        } else {
+            handler.postDelayed(singleHome, ViewConfiguration.getDoubleTapTimeout().toLong())
+        }
+    }
+
     private val openOnHold = Runnable { if (hold.timerFired()) onHold() }
     private val deviceVolume by lazy { DeviceVolume(this) }
     private var overlay: QuickOverlayWindow? = null
+    private var kidsTimer: Job? = null
 
     private val routes = QuickAccessRoutes(
         launchSettings = { intent ->
@@ -54,6 +75,27 @@ class HomeKeyService : AccessibilityService() {
         super.onServiceConnected()
         onSystemActionsChanged()
         container.homeKeyConnected.value = true
+        kidsTimer?.cancel()
+        kidsTimer = container.appScope.launch {
+            val power = getSystemService(PowerManager::class.java)
+            val users = getSystemService(UserManager::class.java)
+            val child = container.profileSession.child
+            child.map { it?.profile }.distinctUntilChanged().collectLatest { profile ->
+                if (profile == null) return@collectLatest
+                closeOverlay()
+                onInterrupt()
+                var allowed = false
+                while (true) {
+                    val rules = child.value?.takeIf { it.profile == profile }?.rules ?: break
+                    val next = rules.left(LocalDateTime.now()) > 0
+                    if (allowed && !next && !container.statusRuntime.homeVisible.value &&
+                        power.isInteractive && users.isUserForeground
+                    ) goHome()
+                    allowed = next
+                    delay(1000)
+                }
+            }
+        }
     }
 
     override fun onSystemActionsChanged() {
@@ -95,7 +137,7 @@ class HomeKeyService : AccessibilityService() {
             }
             KeyEvent.ACTION_UP -> {
                 handler.removeCallbacks(openOnHold)
-                if (event.isCanceled) hold.cancel() else if (hold.release()) shortPress?.invoke(event) ?: goHome()
+                if (event.isCanceled) hold.cancel() else if (hold.release()) shortPress?.invoke(event) ?: tapHome()
             }
         }
     }
@@ -113,6 +155,7 @@ class HomeKeyService : AccessibilityService() {
     }
 
     private fun onHold() {
+        handler.removeCallbacks(singleHome)
         if (container.profileSession.personal.value == null) return
         val target = holdTarget(overlay != null, container.statusRuntime.homeVisible.value)
         when (target) {
@@ -160,12 +203,14 @@ class HomeKeyService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
     override fun onInterrupt() {
+        handler.removeCallbacks(singleHome)
         presses.clear()
         handler.removeCallbacks(openOnHold)
         hold.cancel()
     }
 
     override fun onDestroy() {
+        kidsTimer?.cancel()
         presses.clear()
         controls.systemActions.value = emptySet()
         container.homeKeyConnected.value = false

@@ -11,7 +11,8 @@ import org.junit.Test
 
 class StatusReceiverTest {
     private val items = MutableStateFlow<List<Indicator>>(emptyList())
-    private val receiver = StatusReceiver("local-test", items)
+    private var rings = 0
+    private val receiver = StatusReceiver("local-test", items) { rings++ }
     private val port = receiver.start(0)
     private val client = OkHttpClient()
     private val door = """{"type":"status","title":"Back door","message":"locked","id":"door","icon":"mdi:lock","hideTitle":true,"hideOnMedia":true}"""
@@ -28,6 +29,17 @@ class StatusReceiverTest {
             assertEquals(code, it.code)
             it.body.string()
         }
+    }
+
+    @Test fun doorbellIsAuthenticatedAndNeverAcceptsACameraFromThePush() {
+        val push = """{"type":"doorbell","url":"file:///ignored"}"""
+        request("POST", "/notify", 403, push, "wrong")
+        assertEquals(0, rings)
+        request("POST", "/notify", 200, push)
+        assertEquals(1, rings)
+        assertTrue(items.value.isEmpty())
+        assertFalse(validCamera("file:///camera"))
+        assertTrue(validCamera("https://door.local/live.m3u8"))
     }
 
     @Test fun setupAndAuthorization() {

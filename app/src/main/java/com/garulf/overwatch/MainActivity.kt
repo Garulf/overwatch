@@ -50,6 +50,9 @@ import com.garulf.overwatch.update.isSystemUser
 import com.garulf.overwatch.update.InstallOutcome
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
+import com.garulf.overwatch.web.PhoneRemote
+import com.garulf.overwatch.search.SearchResult
+import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.watchlater.LocalWatchLater
 import com.garulf.overwatch.watchlater.rememberWatchLaterActions
 import com.garulf.overwatch.search.SearchScreen
@@ -91,6 +94,7 @@ import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.ha.LocalHomeAssistant
 import com.garulf.overwatch.status.LocalStatusRuntime
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -158,6 +162,7 @@ class MainActivity : ComponentActivity() {
 
     private var pendingSettingsCategory by mutableStateOf<SettingsCategory?>(null)
 
+    private var switcherProfile by mutableStateOf<ProfileId?>(null)
     private var settingsRequests by mutableIntStateOf(0)
 
     private val pageStores = PageStores()
@@ -267,6 +272,30 @@ class MainActivity : ComponentActivity() {
     private fun Root(switchingUser: Boolean) {
         val pickerState by pickerViewModel.state.collectAsStateWithLifecycle()
         val personal by container.profileSession.personal.collectAsStateWithLifecycle()
+        val child by container.profileSession.child.collectAsStateWithLifecycle()
+        child?.let { selected ->
+            LaunchedEffect(selected.profile) {
+                onProfileChanged()
+                profileStores.clearProfiles()
+                reportFullyDrawnOnce()
+                pickerViewModel.homeReady()
+            }
+            key(selected.profile) {
+                CompositionLocalProvider(LocalLockClock provides container.lockClock) {
+                    com.garulf.overwatch.profile.ui.KidsScreen(container, selected)
+                }
+            }
+            return
+        }
+        if (personal == null && pickerState == PickerState.Hidden && child == null) {
+            val selected by container.profileSession.active.collectAsStateWithLifecycle()
+            LaunchedEffect(selected) {
+                val id = selected ?: return@LaunchedEffect
+                if (container.profileSession.kids(id).first() != null &&
+                    container.settingsStore.profiles.first().none { it.id == OWNER_SEED.id && it.hasPin }
+                ) pickerViewModel.open(dismissible = false)
+            }
+        }
         if (pickerState == PickerState.Guest) {
             LaunchedEffect(Unit) {
                 onProfileChanged()
@@ -416,6 +445,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onProfileChanged() {
+        switcherProfile = null
         viewModel.dispatch(ShellEvent.ProfileSwitched)
         pageStores.retain(emptyList())
     }
@@ -430,6 +460,40 @@ class MainActivity : ComponentActivity() {
     private fun ProfileContent(profile: ProfileId, person: Profile, access: SettingsAccess, pickerOpen: Boolean) {
         val shell = viewModel
         val openPage = remember(shell) { { page: Page -> shell.dispatch(ShellEvent.OpenPage(page)) } }
+        if (!pickerOpen) {
+            val search: SearchViewModel = viewModel(key = "search", factory = container.searchViewModelFactory(profile, openPage))
+            DisposableEffect(profile, search) {
+                val phone = container.phoneAccess
+                lateinit var remote: PhoneRemote
+                remote = PhoneRemote(
+                    profile,
+                    active = {
+                        phone.remote === remote && phone.appInFront && container.profileSession.personal.value == profile &&
+                            pickerViewModel.state.value == PickerState.Hidden && userSwitch.state.value == null &&
+                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                    },
+                    blocked = { modalTracker.anyOpen || switcherProfile != null },
+                    field = { phone.textField },
+                    search = search::phoneSearch,
+                    open = { result ->
+                        when (result) {
+                            is SearchResult.App -> search.launch(result.app)
+                            is SearchResult.Video -> search.play(result)
+                            is SearchResult.Media -> search.open(result)
+                            is SearchResult.Game -> search.open(result)
+                        }
+                    },
+                )
+                phone.remote = remote
+                onDispose { if (phone.remote === remote) phone.remote = null }
+            }
+        }
+        if (switcherProfile == profile && !pickerOpen) {
+            com.garulf.overwatch.home.QuickSwitcher(
+                viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage)),
+                container.imageLoader,
+            ) { switcherProfile = null }
+        }
         val remote by container.accessories.remoteStatus.collectAsStateWithLifecycle(initialValue = null)
         val message by settingsMessage.text.collectAsStateWithLifecycle()
         val shellState by shell.state.collectAsStateWithLifecycle()
@@ -652,6 +716,7 @@ class MainActivity : ComponentActivity() {
         when (val target = notice.target) {
             is NoticeTarget.SystemIntent -> openSystemNotice(target.key)
             is NoticeTarget.OpenApp -> openApp(profile, target.packageName)
+            NoticeTarget.Doorbell -> container.statusRuntime.doorbell.tryEmit(false)
             NoticeTarget.Games -> viewModel.dispatch(ShellEvent.Choose(MenuItem.GAMES))
             NoticeTarget.Backup, NoticeTarget.SoftwareUpdates -> settingsCategoryFor(target)?.let(::openSettingsCategory)
         }
@@ -685,6 +750,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (userSwitch.state.value == null && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            switcherProfile = null
             tileOptions.close()
             viewModel.dispatch(ShellEvent.HomeIntent)
         }
@@ -695,6 +761,7 @@ class MainActivity : ComponentActivity() {
         val profile = container.profileSession.personal.value ?: return
         tileOptions.close()
         when (request) {
+            LauncherRequest.Switcher -> if (!modalTracker.anyOpen) switcherProfile = profile
             LauncherRequest.QuickSettings -> viewModel.dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
             is RemoteShortcut -> if (!modalTracker.anyOpen) runRemoteAction(request.binding)
             is LauncherRequest.Settings -> openSettingsCategory(request.category)

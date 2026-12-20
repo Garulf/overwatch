@@ -266,6 +266,23 @@ class ProfileSessionTest {
     }
 
     @Test
+    fun kidsProfileStaysRestrictedAcrossRestartsAndForgettingErasesTheRules() = runBlocking {
+        profiles.value = listOf(OWNER_SEED.copy(pinHash = "test"), kid)
+        val session = session()
+        session.editKids(kid.id) { KidsRules(packages = setOf("example")) }
+        session.acceptSelection(kid.id)
+        val restored = session()
+        restored.clearWakeMarks(1)
+        withTimeout(5000) { restored.child.first { it?.profile == kid.id } }
+        assertNull(restored.personal.value)
+        assertNull(restored.localViewer.value)
+        assertNull(restored.confirmed.value)
+        restored.forget(kid.id)
+        assertNull(restored.kids(kid.id).first())
+        assertFalse(restored.hasKids())
+    }
+
+    @Test
     fun sessionKeysNotBackedUp() {
         val session = listOf(SessionKeys.ACTIVE_PROFILE_ID, SessionKeys.SCREEN_OFF_AT, SessionKeys.BOOT_COUNT, SessionKeys.PIN_FAILURES_JSON, SessionKeys.PICKER_OWED, SessionKeys.GUEST_RETURN)
             .map { it.name }

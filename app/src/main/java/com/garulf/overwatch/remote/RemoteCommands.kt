@@ -49,6 +49,7 @@ internal val RemoteAction.globalAction: Int?
     }
 
 internal fun AppContainer.runDeviceAction(binding: Binding) {
+    if (profileSession.personal.value == null) return
     fun message(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
     when (binding.action) {
         RemoteAction.OPEN_APP -> {

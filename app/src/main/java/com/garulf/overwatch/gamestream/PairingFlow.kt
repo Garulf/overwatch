@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private const val TAG = "PairingFlow"
 private const val FALLBACK_HOST_NAME = "your PC"
@@ -36,6 +38,7 @@ class PairingFlow(
     private val mutableState = MutableStateFlow<PairingState>(PairingState.Idle)
     val state: StateFlow<PairingState> = mutableState.asStateFlow()
 
+    private val changes = Mutex()
     private var job: Job? = null
 
     fun start() {
@@ -52,16 +55,20 @@ class PairingFlow(
 
     fun forget(): Job {
         cancel()
-        return scope.launch { guarded { forgetPairing() } }
+        return scope.launch { guarded { changes.withLock { forgetPairing() } } }
     }
 
-    suspend fun setAddress(address: String) {
+    suspend fun setAddress(address: String) = changes.withLock {
         val wanted = address.trim()
         val current = host.config.value
-        if (current?.address == wanted) return
+        if (current?.address == wanted) return@withLock
         cancel()
-        forgetPairing()
-        updateHost { if (wanted.isEmpty()) null else GameHostConfig(wanted) }
+        val saved = store.saved(wanted)
+        if (wanted.isEmpty()) forgetPairing() else store.park(current)
+        updateHost { saved?.config ?: wanted.takeIf { it.isNotEmpty() }?.let { GameHostConfig(it) } }
+        if (saved != null) {
+            store.savePairing(Pairing(requireNotNull(saved.config.uniqueId), saved.certificate))
+        }
     }
 
     private suspend fun forgetPairing() {
@@ -81,7 +88,10 @@ class PairingFlow(
         val shownAt = clock()
         mutableState.value = when (val result = pairing.pair(config, pin)) {
             is PairResult.Paired -> {
-                complete(result)
+                changes.withLock {
+                    if (host.config.value?.address != config.address) return
+                    complete(result)
+                }
                 PairingState.Paired(result.info.hostname.ifEmpty { name })
             }
             PairResult.WrongPin -> PairingState.Failed("Wrong PIN. Try again.")

@@ -56,6 +56,14 @@ class StatusRuntime(
 
     private val local by lazy { context.getSharedPreferences("status_receiver", Context.MODE_PRIVATE) }
     val receiverEnabled by lazy { MutableStateFlow(local.getBoolean("enabled", false)) }
+    internal val doorbell = kotlinx.coroutines.flow.MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
+    internal val camera by lazy { MutableStateFlow(local.getString("camera", "").orEmpty()) }
+
+    internal fun setCamera(url: String) {
+        local.edit().putString("camera", url).apply()
+        camera.value = url
+    }
+
     val receiverError = MutableStateFlow<String?>(null)
 
     fun enableReceiver(enabled: Boolean) {

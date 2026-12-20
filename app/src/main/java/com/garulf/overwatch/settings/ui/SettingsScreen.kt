@@ -444,7 +444,12 @@ private fun CategoryPane(
         SettingsCategory.DISPLAY -> DisplayPane(settings.display, actions, settings.lowEffects, deviceUnlocked)
         SettingsCategory.APPEARANCE -> AppearancePane(settings, actions, active)
         SettingsCategory.NOTIFICATIONS -> NotificationsPane(settings, actions.notifications)
-        SettingsCategory.BACKUP -> BackupPane(actions.backup)
+        SettingsCategory.BACKUP -> {
+            BackupPane(actions.backup)
+            if (actions.profiles.active.isOwner && actions.updates.mainUser) {
+                StorageManager()
+            }
+        }
         SettingsCategory.DEVICE -> DevicePane(actions, canChooseScenes)
         SettingsCategory.SYSTEM -> SystemPane(actions.updates, unlocked, ownerGate)
         SettingsCategory.ABOUT -> AboutPane()

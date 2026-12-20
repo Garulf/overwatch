@@ -1,5 +1,9 @@
 package com.garulf.overwatch.status
 
+import com.garulf.overwatch.notify.NoticeFamily
+import com.garulf.overwatch.notify.NoticeTarget
+import com.garulf.overwatch.notify.OwnEvent
+import kotlinx.coroutines.flow.first
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -73,7 +77,9 @@ class StatusService : Service() {
             runtime.receiverEnabled.collectLatest { enabled ->
                 runtime.receiverError.value = null
                 if (!enabled) return@collectLatest
-                val receiver = StatusReceiver(runtime.receiverToken(), runtime.indicators)
+                val receiver = StatusReceiver(runtime.receiverToken(), runtime.indicators) {
+                    runtime.doorbell.tryEmit(true)
+                }
                 try {
                     receiver.start()
                     awaitCancellation()
@@ -81,6 +87,34 @@ class StatusService : Service() {
                     runtime.receiverError.value = "Could not listen on port $STATUS_PORT. Toggle the receiver to retry."
                 } finally {
                     receiver.stop()
+                }
+            }
+        }
+        scope.launch {
+            runtime.doorbell.collectLatest { ring ->
+                val viewer = container.mediaViewer.value ?: return@collectLatest
+                val camera = runtime.camera.value
+                val power = getSystemService(android.os.PowerManager::class.java)
+                fun available() = runtime.overlayGranted.value && runtime.receiverEnabled.value &&
+                    power.isInteractive && container.mediaViewer.value == viewer &&
+                    container.profileSession.personal.value == viewer && runtime.camera.value == camera
+                if (!available() || camera.isBlank()) return@collectLatest
+                if (!container.settingsStore.settings.first().noticeFamilies.contains(NoticeFamily.DOORBELL)) return@collectLatest
+                if (ring) container.notificationCenter.post(
+                    OwnEvent(NoticeFamily.DOORBELL, "front", "Doorbell", "Open live camera", NoticeTarget.Doorbell, toast = false),
+                )
+                val preview = StatusWindow(this@StatusService)
+                try {
+                    preview.attach { DoorbellCamera(camera) }
+                    preview.show(true)
+                    repeat(60) {
+                        delay(250)
+                        if (!available()) return@collectLatest
+                    }
+                } catch (_: RuntimeException) {
+                    runtime.error.value = "Couldn’t display the doorbell camera."
+                } finally {
+                    preview.close()
                 }
             }
         }

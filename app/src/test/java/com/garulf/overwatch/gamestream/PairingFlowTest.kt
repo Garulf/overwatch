@@ -201,14 +201,33 @@ class PairingFlowTest {
     }
 
     @Test
-    fun newAddressClearsPairing() = runTest {
+    fun newAddressClearsActivePairing() = runTest {
         store.savePairing(oldPairing)
         val old = configured.copy(name = "testhost", uniqueId = FakePairingHost.UNIQUE_ID, mac = "00:11:22:33:44:55")
         val e = env(FakePairingHost(), initial = old)
         e.flow.setAddress(" 192.168.1.30 ")
         assertNull(store.pairing.first())
         assertEquals(GameHostConfig("192.168.1.30"), e.host.config.value)
-        assertEquals(listOf("forgetApps(pairingPresent=true)", "updateHost(pairingSaved=false)"), e.host.events)
+        assertEquals(listOf("updateHost(pairingSaved=false)"), e.host.events)
+    }
+
+    @Test
+    fun movingBetweenPcsKeepsTheirCertificatesSeparateAndForgetRemovesOnlyOne() = runTest {
+        val first = configured.copy(uniqueId = oldPairing.hostUniqueId)
+        val second = GameHostConfig("gaming.local", uniqueId = "second")
+        val secondPairing = Pairing("second", "another-pem")
+        val e = env(FakePairingHost(), initial = first)
+        store.savePairing(oldPairing)
+        e.flow.setAddress(second.address)
+        e.host.config.value = second
+        store.savePairing(secondPairing)
+        e.flow.setAddress(first.address)
+        assertEquals(oldPairing, store.pairing.first())
+        e.flow.forget().join()
+        e.flow.setAddress(second.address)
+        assertEquals(secondPairing, store.pairing.first())
+        e.flow.setAddress(first.address)
+        assertNull(store.pairing.first())
     }
 
     @Test

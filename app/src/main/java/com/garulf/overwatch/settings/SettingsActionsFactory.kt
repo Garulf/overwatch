@@ -141,6 +141,7 @@ internal fun AppContainer.settingsActions(
         grid = GridActions(container.gridEnabled, container.steamGridDb.rejected, container::setGridKey),
         moonlight = MoonlightActions(
             config = container.gameHost.config,
+            savedHosts = container.pairingStore.savedHosts,
             paired = container.pairingStore.pairing.map { it != null },
             pairing = container.pairingFlow.state,
             moonlightInstalled = { container.packageCheck.installed(MOONLIGHT_PACKAGE) },
@@ -252,12 +253,15 @@ internal fun AppContainer.profilesActions(profile: ProfileId, hooks: SettingsHoo
     val linker = plexHomeLinker
     val users = managedUsers
     return ProfilesActions(
+        kidsSession = if (profile == OWNER_SEED.id && !users.secondary) profileSession else null,
+        installed = appRepository.apps,
         activity = activityActions(profile, scope, hooks.showMessage),
         androidUsers = if (hooks.restartUi != null && (users.primary || users.linked.value.isNotEmpty())) AndroidProfileActions(
             linked = users.linked,
             create = { person ->
                 check(profileSession.current() == OWNER_SEED.id)
                 check(store.profiles.first().any { it.id == person.id })
+                check(profileSession.kids(person.id).first() == null)
                 users.create(person)
             },
             remove = { id ->
@@ -278,7 +282,12 @@ internal fun AppContainer.profilesActions(profile: ProfileId, hooks: SettingsHoo
         setAvatar = { id, art -> scope.launch { repository.setAvatar(id, art) } },
         setAccent = { id, color -> scope.launch { repository.setAccent(id, color) } },
         setPin = repository::setPin,
-        removePin = { id -> scope.launch { repository.removePin(id) } },
+        removePin = { id ->
+            scope.launch {
+                if (id == OWNER_SEED.id && profileSession.hasKids()) hooks.showMessage("Turn off Kids profiles first.")
+                else repository.removePin(id)
+            }
+        },
         remove = { id ->
             scope.launch {
                 if (users.secondary) repository.remove(id) else pairedTvs.deletePerson(id) { repository.remove(id) }

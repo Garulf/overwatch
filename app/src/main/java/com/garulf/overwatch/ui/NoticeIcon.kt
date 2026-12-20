@@ -66,7 +66,7 @@ fun loadAppIcon(context: Context, packageName: String): ImageBitmap? {
 }
 
 private fun familyGlyph(family: NoticeFamily): ImageVector = when (family) {
-    NoticeFamily.SYSTEM -> bellIcon
+    NoticeFamily.SYSTEM, NoticeFamily.DOORBELL -> bellIcon
     NoticeFamily.APPS -> downloadGlyph
     NoticeFamily.GAME_HOST -> monitorGlyph
     NoticeFamily.BACKUP -> archiveGlyph

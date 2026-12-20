@@ -137,7 +137,7 @@ internal fun ClientLibrary(
             } else key(sectionKey, filter, order) {
                 ClientGrid(
                     shown, "${shown.size} ${if (shown.size == 1) "title" else "titles"}", false, imageLoader, filters,
-                    overlayOpen || picker != null, onOpenMenu, onOpenPage, Modifier.focusRequester(entry),
+                    overlayOpen || picker != null, onOpenMenu, onOpenPage, Modifier.focusRequester(entry), alphabetical = order == ClientOrder.TITLE,
                 )
             }
         }

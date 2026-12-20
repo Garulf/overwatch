@@ -272,6 +272,7 @@ function applyValues(values) {
 /* ---------- pairing ---------- */
 
 function showPairing(message) {
+  clearRemote();
   closeEvents();
   $("app").hidden = true;
   $("pairing").hidden = false;
@@ -396,6 +397,8 @@ function signature(state) {
 }
 
 function applyState(state) {
+  if (S.state && S.state.active !== state.active) clearRemote();
+  $("remote").hidden = state.active !== state.editingFor;
   const first = S.state === null;
   const previous = S.signature;
   S.state = state;
@@ -1703,7 +1706,67 @@ function renderPhones() {
 
 /* ---------- start ---------- */
 
+const videoQueue = [];
+
+function clearRemote() {
+  videoQueue.length = 0;
+  $("send-results").replaceChildren();
+  $("send-queue").replaceChildren();
+  $("send-text").value = "";
+  $("send-note").textContent = "";
+}
+
+async function sendToTv(action, text, key) {
+  const person = S.state.active;
+  const response = await quietly(() => call("/api/remote", "POST", { action, text, key, person }));
+  if (!response || !S.state || person !== S.state.active) return false;
+  if (!response.ok) {
+    $("send-note").textContent = action === "type"
+      ? "Select an ordinary text field in Overwatch settings first."
+      : "Open Overwatch, close any dialogs and try again.";
+    return false;
+  }
+  $("send-note").textContent = action === "search" ? "" : "Sent to TV";
+  if (action === "search") {
+    const results = response.data.results;
+    if (!results.length) $("send-note").textContent = "No matching titles.";
+    $("send-results").replaceChildren(...results.map((item) =>
+      h("div", { class: "send-row" },
+        h("button", { class: "btn", onclick: () => sendToTv("open", text, item.key) }, item.title + " · " + item.kind),
+        ["VIDEO", "MOVIE", "EPISODE"].includes(item.kind) && h("button", { class: "btn", onclick: () => {
+          if (!videoQueue.some((queued) => queued.key === item.key)) videoQueue.push({ ...item, text });
+          renderQueue();
+        } }, "+ Queue"),
+      ),
+    ));
+  }
+  return true;
+}
+
+function renderQueue() {
+  $("send-queue").replaceChildren();
+  if (!videoQueue.length) return;
+  $("send-queue").append(h("h3", {}, "Up next"), ...videoQueue.map((item) => {
+    const remove = () => {
+      const index = videoQueue.indexOf(item);
+      if (index >= 0) videoQueue.splice(index, 1);
+      renderQueue();
+    };
+    return h("div", { class: "send-row" },
+      h("button", { class: "btn primary", onclick: async () => {
+        if (await sendToTv("open", item.text, item.key)) remove();
+      } }, item.title),
+      h("button", { class: "btn", onclick: remove }, "Remove"),
+    );
+  }));
+}
+
 async function start() {
+  $("send-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    sendToTv("search", $("send-text").value);
+  });
+  $("send-type").addEventListener("click", () => sendToTv("type", $("send-text").value));
   const state = await quietly(loadState);
   if (!state) return;
   connectEvents();

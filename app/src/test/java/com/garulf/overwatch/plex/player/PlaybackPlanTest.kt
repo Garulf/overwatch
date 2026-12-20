@@ -12,6 +12,16 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PlaybackPlanTest {
+    @Test
+    fun automaticSkipRespectsPauseAndLetsYouRewindIntoAnIntro() {
+        val intro = PlexMarker("intro", 0, 5000)
+        val skips = AutomaticSkips { it == SKIP_INTROS }
+        assertNull(skips.target(intro, false))
+        assertNull(skips.target(intro.copy(type = "credits"), true))
+        assertEquals(5000L, skips.target(intro, true))
+        assertNull(skips.target(intro, true))
+    }
+
     private fun version(vararg durations: Long?) = PlexVersion(
         0,
         "Original",

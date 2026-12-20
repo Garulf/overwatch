@@ -22,5 +22,5 @@ enum class SettingsCategory(val label: String, val area: SettingsArea? = null) {
 fun settingsCategoryFor(target: NoticeTarget): SettingsCategory? = when (target) {
     NoticeTarget.Backup -> SettingsCategory.BACKUP
     NoticeTarget.SoftwareUpdates -> SettingsCategory.SYSTEM
-    is NoticeTarget.SystemIntent, is NoticeTarget.OpenApp, NoticeTarget.Games -> null
+    is NoticeTarget.SystemIntent, is NoticeTarget.OpenApp, NoticeTarget.Games, NoticeTarget.Doorbell -> null
 }

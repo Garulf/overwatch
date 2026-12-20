@@ -47,6 +47,10 @@ class BackupManager(
 
     private suspend fun encode(backup: BackupFile): String = withContext(codec) { BackupCodec.encode(backup) }
 
+    internal suspend fun removeBackup(entry: BackupEntry): Boolean = imports.withLock {
+        withContext(io) { folder.remove(entry) }
+    }
+
     suspend fun listBackups(): List<BackupEntry> = withContext(io) { folder.list() }
 
     internal inner class Imports(private val access: (LauncherSettings) -> RestoreAccess?) {

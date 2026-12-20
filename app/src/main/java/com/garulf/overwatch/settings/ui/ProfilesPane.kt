@@ -1,5 +1,7 @@
 package com.garulf.overwatch.settings.ui
 
+import com.garulf.overwatch.home.HomeBackground
+import com.garulf.overwatch.home.rememberHomeTheme
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -399,6 +401,17 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
             }
         }
         if (!profile.id.isOwner && !linked) SettingRow(title = "Remove ${profile.name}", onClick = { confirmRemove = true })
+        if (!linked && !profile.id.isOwner && actions.active.isOwner) {
+            actions.kidsSession?.let { KidsControls(profile, actions, it) }
+        }
+    }
+    var theme by rememberHomeTheme(profile.id)
+    ValueRow(
+        title = "Home background", options = HomeBackground.entries, current = theme.background,
+        label = { it.label }, onPick = { theme = theme.copy(background = it) },
+    )
+    ToggleRow("Match Home accent to artwork", "Uses the profile accent in Low effects", on = theme.dynamic) {
+        theme = theme.copy(dynamic = it)
     }
     if (confirmRemovePin) {
         ConfirmDialog(

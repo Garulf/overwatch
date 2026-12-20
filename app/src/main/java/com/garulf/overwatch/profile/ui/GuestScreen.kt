@@ -80,7 +80,11 @@ internal class GuestApps(private val starter: IntentStarter) {
 }
 
 @Composable
-internal fun GuestScreen(installed: List<LaunchableApp>?, starter: IntentStarter, onEnd: () -> Unit) {
+internal fun GuestScreen(
+    installed: List<LaunchableApp>?, starter: IntentStarter, onEnd: () -> Unit,
+    child: String? = null, time: String? = null, extend: (() -> Unit)? = null,
+) {
+    val endLabel = if (child == null) "End guest" else "Exit kids"
     BackHandler(onBack = onEnd)
     val guest = remember { GuestApps(starter) }
     val context = LocalContext.current.applicationContext
@@ -108,7 +112,7 @@ internal fun GuestScreen(installed: List<LaunchableApp>?, starter: IntentStarter
         first.requestFocusIfAttached()
     }
     ProvideFooterHost {
-        FooterScreenHints(listOf(FooterHint.back("End guest"))) {
+        FooterScreenHints(listOf(FooterHint.back(endLabel))) {
             Box(Modifier.fillMaxSize().libraryBackground()) {
                 Column(Modifier.fillMaxSize().padding(bottom = FOOTER_HEIGHT)) {
                     Row(
@@ -116,14 +120,15 @@ internal fun GuestScreen(installed: List<LaunchableApp>?, starter: IntentStarter
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Guest", color = OverwatchColors.Text, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                        Text(child ?: "Guest", color = OverwatchColors.Text, fontWeight = FontWeight.Bold, fontSize = 21.sp)
                         Text(
-                            "Overwatch forgets your activity when you leave. Other apps still use the current Android sign-ins.",
+                            time ?: "Overwatch forgets your activity when you leave. Other apps still use the current Android sign-ins.",
                             color = OverwatchColors.MenuIdle,
                             fontSize = 11.sp,
                             modifier = Modifier.weight(1f),
                         )
-                        TabPill("End guest", selected = false, onClick = onEnd)
+                        if (extend != null) TabPill("+15 min", selected = false, onClick = extend)
+                        TabPill(endLabel, selected = false, onClick = onEnd)
                     }
                     LibraryTabs(
                         tabs = GuestTab.entries,
@@ -138,7 +143,7 @@ internal fun GuestScreen(installed: List<LaunchableApp>?, starter: IntentStarter
                         launchable.isEmpty() -> LibraryNote("No apps available.")
                         else -> {
                             val apps = if (tab == GuestTab.RECENT) guest.recent(launchable) else launchable
-                            if (apps.isEmpty()) LibraryNote("Apps you open as Guest appear here.")
+                            if (apps.isEmpty()) LibraryNote(if (child == null) "Apps you open as Guest appear here." else "Your recent apps appear here.")
                             else GuestGrid(apps, images) { if (!guest.launch(it)) messages.show(APP_NOT_INSTALLED_MESSAGE) }
                         }
                     }

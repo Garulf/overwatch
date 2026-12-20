@@ -20,7 +20,7 @@ private const val MAX_ITEMS = 32
 internal data class StatusPush(
     val id: String = "",
     val type: String,
-    val title: String,
+    val title: String = "",
     val message: String = "",
     val icon: String = "",
     val color: String = "",
@@ -54,6 +54,7 @@ internal data class StatusPush(
 internal class StatusReceiver(
     private val token: String,
     private val items: MutableStateFlow<List<Indicator>>,
+    private val ring: (() -> Unit)? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -88,6 +89,10 @@ internal class StatusReceiver(
                 val body = server.readExactly(input, length.toInt()).toString(Charsets.UTF_8)
                 try {
                     val push = json.decodeFromString(StatusPush.serializer(), body)
+                    if (push.type == "doorbell" && ring != null) {
+                        ring.invoke()
+                        return reply(200, success)
+                    }
                     val item = push.indicator()
                     if (!publish(item, push)) return reply(503, buildJsonObject { put("error", "unavailable") })
                     reply(200, buildJsonObject { put("ok", true); put("id", item.id) })

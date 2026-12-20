@@ -71,6 +71,8 @@ internal class PhoneAccess(private val container: AppContainer) {
     private val assetCache = ConcurrentHashMap<String, String>()
 
     private val settings by lazy { container.settingsStore.settings.sharedForWeb(container.appScope) }
+    internal var remote: PhoneRemote? = null
+    internal var textField: ((String) -> Unit)? = null
     private val personal = container.profileSession.personal
     private val activeProfile = personal.filterNotNull()
     private val statusControls by lazy { StatusRuntimeControls(container.statusRuntime) }
@@ -95,6 +97,11 @@ internal class PhoneAccess(private val container: AppContainer) {
     private val webContext by lazy {
         WebContext(
             tvName = container.deviceName,
+            remote = { body ->
+                kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                    remote?.handle(body)
+                }
+            },
             activeProfile = activeProfile,
             profiles = container.settingsStore.profiles,
             contextFor = ::entryContext,

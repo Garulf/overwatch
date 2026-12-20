@@ -45,6 +45,10 @@ On first start, Overwatch downloads Steam's UI sounds from Valve, verifies the p
 
 If Overwatch has no cached app list and discovery stalls, choose **Retry** or open **Settings**. App tiles can show installed or cached banners while SteamGridDB refreshes. Your custom artwork takes priority.
 
+Hold **Up** or **Down** in an alphabetical Apps, Games or Plex library grid to jump between initials. A short press still moves one row.
+
+Under **Settings > Profiles**, open a person to choose their accent and Home background. Choose artwork, dimmed artwork, an accent gradient or solid charcoal. **Match Home accent to artwork** uses the selected title's colors when available. Low effects keeps the profile accent. Background choices stay on this TV.
+
 **Search** understands common aliases and small typos. It uses your profile’s activity and excludes hidden apps and games. Episode matches come from cached Continue Watching, Recently Added and Recently Played entries. Open a result and press Back to return to the same query, tab and position.
 
 Under **Settings**, use **Search settings** to jump to a control, **Setup checklist** to finish setting up your profile, and **Integration health** to check connections and retry a refresh. Locked settings still ask for the owner PIN.
@@ -61,6 +65,14 @@ Choose **Guest** in the profile picker on the main Android user. Guest has a tem
 
 Open **Settings > Profiles > My activity** for today, the last 7 days or the last 30 days. Turn on local recording to count successful app launches and time spent playing video in the built-in Plex player. Turning it off erases the saved totals. Games use Steam’s last-played dates, which can include other devices.
 
+### Kids profiles
+
+On the main Android user, set an owner PIN, then open another person under **Settings > Profiles > Kids profile**. Confirm with the owner PIN. Choose the allowed apps, daily screen time and viewing hours. Equal start and end times allow all hours. A later start than end allows overnight viewing. A new kids profile starts with no allowed apps.
+
+Time counts while the profile is active and the TV is awake. It resets at local midnight. **+15 min** asks for the owner PIN and can extend viewing outside the schedule. **Exit kids** requires the owner PIN. With the Home button service active, Overwatch requests Home when time expires. Otherwise the limit applies when you return to the launcher.
+
+These controls stay on this TV and apply to shared Android sign-ins. Apps keep their accounts and can open other content. Use the controls in each app for content restrictions. The launcher cannot block physical app shortcut buttons or enforce limits if Android stops its process.
+
 ## App and game options
 
 Hold **OK** on an app or game tile to open **Options**. Press **Right** or **OK** on **Manage** to see more actions. **Left** or **Back** returns to the main menu.
@@ -75,12 +87,17 @@ Search for a title, then choose an image for the portrait **Cover** or wide **He
 
 Connect your Plex server in **Settings > Integrations > Plex**. By default, Overwatch shows the poster grid and opens the Plex app for playback. Turn on **Settings > Integrations > Use built-in Plex client** to browse and watch in Overwatch. The choice applies to this TV and is included in backups.
 
-With the built-in client on, **Movies** and **TV Shows** each have four tabs. Press Left or Right across the tabs, then Down to browse.
+With the built-in client on, **Movies** and **TV Shows** each have five tabs. Press Left or Right across the tabs, then Down to browse.
 
 - **Recommended** opens with Continue Watching and suggestions from your Plex server. Move between titles to see artwork, a description and how much is left to watch.
 - **Library** lets you choose a library, filter by watch status and sort by title, date added, release year or last played.
 - **Collections** shows the collections on your server. Press Back inside a collection to return to its poster.
 - **Recently played** shows up to 100 movies or episodes for the linked Plex Home user. Choose **Go to show** in an episode's options to see its seasons.
+- **Channels** plays movies or episodes continuously in shuffled order. Choose the whole library or use a Plex collection as a channel. For shows, Overwatch picks a random episode per series. Press Back to leave the player.
+
+For **Hallmark Holiday**, create a Plex movie collection named `Hallmark Holiday` and add your movies. To include ads, put your own clips in a separate Plex movie collection named `Commercials`. Open **Movies > Channels** and turn on **Commercial breaks**. Overwatch inserts one clip between movies on movie channels. The clips stay out of Movie shuffle. No movies, commercials or live TV subscription are included.
+
+Under **Settings > Integrations > Plex**, turn on **Skip intros automatically** or **Skip credits automatically** independently. The built-in player skips each Plex marker once so you can rewind to watch it.
 
 Open a movie or show and select **Play** or **Resume**. The arrow beside the button offers **Play from beginning** for partially watched videos and **Open in Plex app** for a single handoff. The built-in player uses the profile's Plex Home user for both playback and Continue Watching.
 
@@ -93,6 +110,10 @@ Overwatch tries the original file first. If the TV can't decode a track, the pla
 ## Game streaming
 
 Overwatch can stream PC games itself instead of handing them to the Moonlight app. Pair the gaming PC in **Settings > Integrations > Moonlight**, then open **Game streaming** just below it and set **Stream games with** to **Overwatch**. The Moonlight app doesn't need to be installed for this. The choice applies to this TV and is included in backups.
+
+Open **Moonlight > Add another PC** to pair more computers. Use **Switch to** to select the PC that supplies games and handles launches. **Forget pairing** applies to the selected PC. Saved pairings stay on this TV.
+
+**Moonlight > Controllers** lists connected controllers, player numbers and battery levels when Android reports them. Select a controller and press its buttons to light up the diagram. Press Back to return.
 
 With **Overwatch** chosen, **Play** on a PC game opens the stream straight away. If another game is already running on the PC, Overwatch asks before quitting it. **Stream via Moonlight app** in the **Play from** menu hands just that launch to Moonlight when it's installed.
 
@@ -181,7 +202,7 @@ In Overwatch, open **Settings > Device > Hold Home for quick settings**. The row
 
 Under **Services**, select **Overwatch Home button > Enable > OK**. Repeat this for each Android user on the TV, including profiles with separate app sign-ins. If the TV opens its main settings page, look for **Accessibility** there or under **System** or **Device Preferences**.
 
-Hold Home to open the sidebar and press Back to close it. A short press goes Home unless you rebind it. Over another app, the sidebar opens on top so playback can continue, with the status bar across the top. Holding Home again closes the overlay. Links that need Overwatch bring it to the front.
+Hold Home to open the sidebar and press Back to close it. A short press goes Home. Double-tap Home for a carousel of recent apps and games, then use Left, Right and OK. A custom Home binding takes precedence over the tap gestures. Over another app, the sidebar opens on top so playback can continue, with the status bar across the top. Holding Home again closes the overlay. Links that need Overwatch bring it to the front.
 
 To turn it on over adb, append it to the services already enabled instead of replacing them:
 
@@ -247,6 +268,18 @@ curl -X DELETE "http://$TV_IP:8092/notify/door" -H "X-Token: $TOKEN"
 
 An update with the same ID replaces the indicator in place. Set `hideOnMedia` to true to hide an indicator during playback and games. A change to the message, icon or color can reveal it during playback for five seconds. Identical refreshes leave the timer alone. Set `hideTitle` for icon-only display or `showChanges` to false to suppress reveals. Override these options per indicator in Display. Use `severity` of `warning` or `critical` for amber or red, or supply `color` as `#RRGGBB`. The [bundled icons](app/src/main/res/values/status_icons.xml) work offline. Unknown names use a bell.
 
+### Doorbell camera
+
+As the owner, open **Settings > Notifications**, enable **Doorbell notifications** and enter an HLS stream under **Doorbell camera**. Use an HTTP or HTTPS URL without embedded login credentials. Enable the status bar, overlay permission and the Home Assistant receiver described above. Choose **Preview doorbell** to check the picture.
+
+Have your doorbell automation send the following request on a ring, using the receiver token and TV address from the previous section.
+
+```sh
+curl "http://$TV_IP:8092/notify" -H "X-Token: $TOKEN" -H "Content-Type: application/json" -d '{"type":"doorbell"}'
+```
+
+Overwatch shows the muted feed in the corner for 15 seconds. Select **Doorbell** in Quick Access notifications to reopen the live view. The TV uses the configured feed only. The event contains no URL and the notification stores no footage. Clear the stream field to remove the camera.
+
 ## Screensaver
 
 Open **Settings > Display > Preview Overwatch Ambient**. Press a direction or Back to return. Choose Plex artwork, weather or read-only Home Assistant device status. Locked profiles show the clock alone and Low effects disables motion. Under **Android screensaver settings**, select Overwatch Ambient and an idle time if your TV supports it.
@@ -266,6 +299,10 @@ Anyone else who opens a locked group sees **Ask the owner to unlock**. The owner
 Change Overwatch's settings from a phone on the same home network. Open **Settings > Device > Phone access** on the TV, then scan the code with the phone or type the address shown and enter the 6-digit code. A code lasts five minutes. Once paired, the phone can open the same address at any time.
 
 The page uses plain HTTP and answers only devices on the home network, so values typed on the phone, such as keys and PINs, cross the Wi-Fi unencrypted. Sections that need the owner PIN on the TV ask for it on the phone too. Screens that open Android settings work only while Overwatch is on screen. Forget one phone or all of them from the same row. Turning **Phone access** off stops the page until it is turned back on. A notification shows the address while the page is running.
+
+Open **Send to TV** on a paired phone while Overwatch is in front and the same profile is selected. Search for apps, games, Plex titles and YouTube videos. Tap a result to open it. **+ Queue** keeps videos, movies and episodes in a list on this phone page. Tap each title when ready. Changing the active profile or reloading the page clears the queue.
+
+Select an ordinary text field in Overwatch settings and use **Type on TV** to fill it. Save on the TV. Password and PIN fields do not accept this input.
 
 ## Pair two TVs
 
@@ -325,6 +362,8 @@ Profile links are local to the TV. Overwatch blocks profile-replacing imports wh
 Preview the backup on the TV or a paired phone. Choose a full import or select just the categories you need, such as appearance, integrations, remote buttons, Home and apps, notifications or profiles. The preview shows which categories are available and who they affect.
 
 Selective imports keep your sign-ins and existing profile list. On a TV with separate Android users, you can import eligible shared settings while keeping personal data in place. An undo backup records the selected categories. Undo cannot recover deleted profiles’ history, artwork, game lists or sign-ins.
+
+The owner can open **Settings > Backup > Manage storage** to see free space, artwork cache size, downloaded updates and backup files. Confirm each cleanup separately. Deleting a backup is permanent. Downloads cannot be cleared during an update.
 
 Exports are written to `/sdcard/Android/data/com.garulf.overwatch/files/backups/`.
 

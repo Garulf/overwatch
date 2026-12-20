@@ -95,6 +95,16 @@ internal fun EntryField(
     placeholder: String? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
+    if (focused && !secret) {
+        val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.garulf.overwatch.OverwatchApp
+        val latest = androidx.compose.runtime.rememberUpdatedState(onTextChange)
+        androidx.compose.runtime.DisposableEffect(app) {
+            val phone = app?.container?.phoneAccess
+            val send: (String) -> Unit = { latest.value(it) }
+            phone?.textField = send
+            onDispose { if (phone?.textField === send) phone.textField = null }
+        }
+    }
     val keyboard = LocalSoftwareKeyboardController.current
     val done = {
         keyboard?.hide()

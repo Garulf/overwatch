@@ -230,8 +230,15 @@ class WebControlServerTest {
     @Test
     fun unpairedStateIs401() {
         assertEquals(401, http.get("/api/state").code)
+        assertEquals(401, http.post("/api/remote", """{"action":"search","text":"films"}""").code)
         assertEquals(401, http.post("/api/set", """{"id":"appearance.lowEffects","value":true}""").code)
         assertFalse(lowEffects.value)
+    }
+
+    @Test
+    fun pairedPhoneNeedsAForegroundLauncherForRemoteActions() {
+        http.pair(pairings)
+        assertEquals(409, http.post("/api/remote", """{"action":"open","text":"films"}""").code)
     }
 
     @Test

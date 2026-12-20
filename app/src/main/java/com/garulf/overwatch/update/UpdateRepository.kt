@@ -145,6 +145,17 @@ class UpdateRepository(
         return press != null && press.code == installedCode && clock() - press.pressedAt < STALE_INSTALL_MS
     }
 
+    internal suspend fun clearDownloads(): Boolean = pipelineLock.withLock {
+        if (pipeline?.isActive == true || _state.value is UpdateState.Installing || store.personInstall() != null) {
+            return@withLock false
+        }
+        val release = build?.release
+        dropBuild()
+        _askToRestart.value = null
+        if (release != null) _state.value = UpdateState.Available(release)
+        true
+    }
+
     suspend fun finishUpdate() {
         notices.post(updatedEvent(installedName))
         withContext(io) { downloader.clear() }

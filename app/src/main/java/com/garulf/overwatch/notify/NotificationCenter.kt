@@ -142,6 +142,7 @@ private const val SOFTWARE_UPDATES = "software_updates"
 
 private fun NoticeTarget.encode(): String = when (this) {
     is NoticeTarget.OpenApp -> APP_PREFIX + packageName
+    NoticeTarget.Doorbell -> "doorbell"
     NoticeTarget.Games -> GAMES
     NoticeTarget.Backup -> BACKUP
     NoticeTarget.SoftwareUpdates -> SOFTWARE_UPDATES
@@ -150,6 +151,7 @@ private fun NoticeTarget.encode(): String = when (this) {
 
 private fun decodeTarget(encoded: String): NoticeTarget? = when {
     encoded.startsWith(APP_PREFIX) -> NoticeTarget.OpenApp(encoded.removePrefix(APP_PREFIX))
+    encoded == "doorbell" -> NoticeTarget.Doorbell
     encoded == GAMES -> NoticeTarget.Games
     encoded == BACKUP -> NoticeTarget.Backup
     encoded == SOFTWARE_UPDATES -> NoticeTarget.SoftwareUpdates

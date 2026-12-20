@@ -46,7 +46,7 @@ import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private enum class ClientTab(val label: String) {
-    RECOMMENDED("Recommended"), LIBRARY("Library"), COLLECTIONS("Collections"), HISTORY("Recently played"),
+    RECOMMENDED("Recommended"), LIBRARY("Library"), COLLECTIONS("Collections"), HISTORY("Recently played"), CHANNELS("Channels"),
 }
 
 @Composable
@@ -113,6 +113,7 @@ internal fun PlexClient(
                     ClientTab.COLLECTIONS -> Collections(
                         browser, viewer, tabs, imageLoader, overlayOpen, onOpenMenu, onOpenPage, destination,
                     )
+                    ClientTab.CHANNELS -> Channels(browser, viewer, state.items.orEmpty(), tabs)
                     ClientTab.HISTORY -> History(browser, tabs, imageLoader, overlayOpen, onOpenMenu, onOpenPage, destination)
                 }
             }

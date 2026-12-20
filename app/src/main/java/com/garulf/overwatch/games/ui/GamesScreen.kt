@@ -1,5 +1,6 @@
 package com.garulf.overwatch.games.ui
 
+import com.garulf.overwatch.ui.rememberLetterJump
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -228,8 +229,12 @@ private fun Games(
                 order = { it.ordinal },
                 modifier = Modifier.fillMaxWidth(),
             ) { tab, active ->
+                val gridState = rememberLazyGridState()
+                val jump = rememberLetterJump(gridState, remember(tab) {
+                    if (tab.filter == GameFilter.RECENT) emptyList() else tab.games.map { it.title }
+                })
                 LazyVerticalGrid(
-                    state = rememberLazyGridState(),
+                    state = gridState,
                     columns = GridCells.Fixed(grid.columns),
                     contentPadding = PaddingValues(start = LIBRARY_EDGE, end = LIBRARY_EDGE, top = LIBRARY_GRID_TOP, bottom = LIBRARY_GRID_BOTTOM),
                     horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
@@ -254,7 +259,7 @@ private fun Games(
                                 }
                             },
                             onFocused = { lastFocusedKey = game.key },
-                            modifier = Modifier
+                            modifier = jump.tile(index)
                                 .then(if (active && game.key == target) Modifier.focusRequester(restoreFocus) else Modifier)
                                 .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
                                 .onPreviewKeyEvent { consumeLeft(it, openMenu.takeIf { isFirstColumn(index, grid.columns) }) },

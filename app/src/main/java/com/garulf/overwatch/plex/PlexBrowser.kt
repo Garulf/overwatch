@@ -26,8 +26,10 @@ class PlexBrowser internal constructor(
     internal val contents: suspend (PlexViewer, String) -> List<PlexItem>?,
     internal val history: Flow<List<PlexItem>?>,
     internal val refreshHistory: suspend () -> Unit,
+    internal val kind: PlexKind = PlexKind.MOVIE,
 ) {
     internal constructor(repository: PlexRepository, profile: ProfileId, kind: PlexKind, enabled: Flow<Boolean>) : this(
+        kind = kind,
         enabled = enabled,
         viewer = repository.viewer(profile),
         discover = { viewer -> repository.browse(viewer) { it.discover(kind) } },
