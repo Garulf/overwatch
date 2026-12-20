@@ -294,6 +294,7 @@ class UpdateRepository(
                 askUnlessDeclined(ready)
                 retryGateLater()
             }
+            GateDecision.WAIT_FOR_PLAYER -> retryGateLater()
             GateDecision.WAIT_FOR_SLEEP -> {
                 retryGateLater()
                 if (notifyIfWaiting && store.declinedCode() != ready.code) notifyAvailableOnce(ready.release)

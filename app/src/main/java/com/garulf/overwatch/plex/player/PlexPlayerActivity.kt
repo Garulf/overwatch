@@ -78,6 +78,7 @@ class PlexPlayerActivity : ComponentActivity() {
             finish()
             return
         }
+        lifecycle.addObserver(app.openPlayers)
         window.decorView.windowInsetsController?.hide(WindowInsets.Type.systemBars())
         key = ratingKey
         fromStart = intent.getBooleanExtra(FROM_START, false)

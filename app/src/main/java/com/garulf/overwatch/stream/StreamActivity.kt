@@ -114,6 +114,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
             return
         }
         appId = id
+        lifecycle.addObserver(app.openPlayers)
         appTitle = intent.getStringExtra(APP_TITLE).orEmpty()
         startedAt = SystemClock.elapsedRealtime()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

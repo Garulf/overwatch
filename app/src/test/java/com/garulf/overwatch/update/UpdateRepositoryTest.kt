@@ -114,6 +114,28 @@ class UpdateRepositoryTest {
     }
 
     @Test
+    fun autoWaitsQuietlyWhileAPlayerIsOpen() = runTest {
+        restartScreen = { error("A player is open") }
+        tvState = TvState(screenOn = true, systemUserForeground = true, overwatchVisible = false, playerOpen = true)
+        feed.found = stable
+        val repo = repository()
+
+        repo.check(manual = false)
+
+        assertTrue(sessions.commits.isEmpty())
+        assertEquals(UpdateState.Ready(stable), repo.state.value)
+        assertNull(repo.askToRestart.value)
+        assertTrue(posted.isEmpty())
+        assertEquals(1, gateRetries)
+
+        awake(overwatchVisible = true)
+        repo.recheckGate()
+
+        assertTrue(sessions.commits.isEmpty())
+        assertEquals(stable, repo.askToRestart.value)
+    }
+
+    @Test
     fun declinedVersionNeverAsksAgain() = runTest {
         awake(overwatchVisible = true)
         feed.found = stable

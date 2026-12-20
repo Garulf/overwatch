@@ -1,0 +1,52 @@
+package com.garulf.overwatch.update
+
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OpenPlayersTest {
+    private var closedCalls = 0
+    private val players = OpenPlayers { closedCalls++ }
+
+    private fun player(): LifecycleRegistry {
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry.createUnsafe(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        return owner.registry.also { it.addObserver(players) }
+    }
+
+    @Test
+    fun aStartedPlayerCountsAsOpen() {
+        val plex = player()
+        plex.currentState = Lifecycle.State.CREATED
+        assertFalse(players.any)
+
+        plex.currentState = Lifecycle.State.RESUMED
+        assertTrue(players.any)
+
+        plex.currentState = Lifecycle.State.DESTROYED
+        assertFalse(players.any)
+        assertEquals(1, closedCalls)
+    }
+
+    @Test
+    fun staysOpenUntilTheLastPlayerStops() {
+        val plex = player()
+        val stream = player()
+        plex.currentState = Lifecycle.State.STARTED
+        stream.currentState = Lifecycle.State.STARTED
+
+        plex.currentState = Lifecycle.State.CREATED
+        assertTrue(players.any)
+        assertEquals(0, closedCalls)
+
+        stream.currentState = Lifecycle.State.CREATED
+        assertFalse(players.any)
+        assertEquals(1, closedCalls)
+    }
+}
