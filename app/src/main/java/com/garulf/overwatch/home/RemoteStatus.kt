@@ -132,7 +132,7 @@ private fun Context.inputUpdates(): Flow<Inputs> {
     }
 }
 
-private fun InputDevice.nativeBatteryPercent(): Int? =
+internal fun InputDevice.nativeBatteryPercent(): Int? =
     try {
         val battery = batteryState
         if (battery.isPresent) batteryPercent(battery.capacity) else null

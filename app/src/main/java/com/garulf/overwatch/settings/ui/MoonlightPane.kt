@@ -178,6 +178,7 @@ internal fun MoonlightIntegration(actions: MoonlightActions) {
         },
     )
     if (!expanded) return
+    ControllerDashboard()
 
     SettingRow(
         title = "Gaming PC",
