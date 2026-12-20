@@ -493,6 +493,7 @@ class MainActivity : ComponentActivity() {
             com.garulf.overwatch.home.QuickSwitcher(
                 viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage)),
                 container.imageLoader,
+                access,
             ) { switcherProfile = null }
         }
         val remote by container.accessories.remoteStatus.collectAsStateWithLifecycle(initialValue = null)

@@ -300,6 +300,18 @@ internal fun CapsuleFrame(
     okLabel: String = "Open",
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val clicks = if (watchAction != null) Modifier.watchClick(watchAction, onClick, okLabel)
+        else Modifier.tileClick(item, onClick, okLabel, onOptions)
+    CapsuleSurface(style, modifier, clicks, content)
+}
+
+@Composable
+internal fun CapsuleSurface(
+    style: CapsuleStyle,
+    modifier: Modifier,
+    clicks: Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
     val scale by animateFloatAsState(
         targetValue = if (style.focused) FOCUSED_SCALE else 1f,
         animationSpec = tween(FOCUS_MS, easing = SnapEasing),
@@ -313,10 +325,7 @@ internal fun CapsuleFrame(
                 scaleY = scale
             }
             .focusOutline(style.focused, glow = style.tint)
-            .then(
-                if (watchAction != null) Modifier.watchClick(watchAction, onClick, okLabel)
-                else Modifier.tileClick(item, onClick, okLabel, onOptions),
-            )
+            .then(clicks)
             .clip(artShape)
             .background(OverwatchColors.Card),
         content = content,
@@ -382,7 +391,7 @@ private fun IconAndLabel(app: LaunchableApp, imageLoader: ImageLoader) {
 }
 
 @Composable
-private fun HeroAppArt(app: LaunchableApp, tint: Color, imageLoader: ImageLoader) {
+internal fun HeroAppArt(app: LaunchableApp, tint: Color, imageLoader: ImageLoader) {
     BannerArt(
         app = app,
         tint = tint,

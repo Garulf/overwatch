@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garulf.overwatch.AppContainer
 import com.garulf.overwatch.apps.LaunchableApp
@@ -21,6 +22,8 @@ import com.garulf.overwatch.games.isNativeGame
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.SwitcherPanel
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.SettingsLocks
+import com.garulf.overwatch.settings.settingsAccess
 import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
@@ -46,12 +49,14 @@ internal fun SwitcherOverlayContent(
     pick: (ProfileId, ShelfItem) -> Unit,
     openPage: (Page) -> Unit,
     onClose: () -> Unit,
-) = OverlayFrame(container, onClose, scrimAlpha = 0f) { active, _ ->
+) = OverlayFrame(container, onClose, scrimAlpha = 0f) { active, profiles ->
+    val locks by container.settingsStore.locks.collectAsStateWithLifecycle(SettingsLocks())
+    val access = settingsAccess(active, profiles, locks)
     val home: HomeViewModel = viewModel(key = "switcher:${active.value}", factory = container.homeViewModelFactory(active, openPage))
     val fallback = remember { FocusRequester() }
     var holdsFocus by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().onFocusChanged { holdsFocus = it.hasFocus }.focusRequester(fallback).focusable()) {
-        SwitcherPanel(home, container.imageLoader) { pick(active, it) }
+        SwitcherPanel(home, container.imageLoader, access, onClose) { pick(active, it) }
     }
     LaunchedEffect(Unit) {
         withFrameNanos {}
