@@ -1,5 +1,6 @@
 package com.garulf.overwatch.apps.ui
 
+import com.garulf.overwatch.ui.rememberLetterJump
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -111,7 +112,12 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
                         order = { it.ordinal },
                         modifier = Modifier.fillMaxSize(),
                     ) { tab, active ->
+                        val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+                        val jump = rememberLetterJump(gridState, remember(tab) {
+                            if (tab.order == AppOrder.A_TO_Z) tab.apps.map { it.label } else emptyList()
+                        })
                         LazyVerticalGrid(
+                            state = gridState,
                             columns = GridCells.Fixed(grid.columns),
                             contentPadding = PaddingValues(start = LIBRARY_EDGE, end = LIBRARY_EDGE, top = LIBRARY_GRID_TOP, bottom = LIBRARY_GRID_BOTTOM),
                             horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
@@ -126,7 +132,7 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
                                     okLabel = "Launch",
                                     onOpenMenu = onOpenMenu.takeIf { isFirstColumn(index, grid.columns) },
                                     onFocusChange = { if (it) focusedIndex = index },
-                                    modifier = Modifier
+                                    modifier = jump.tile(index)
                                         .then(if (active && index == selected) Modifier.focusRequester(tileFocus) else Modifier)
                                         .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier),
                                 )

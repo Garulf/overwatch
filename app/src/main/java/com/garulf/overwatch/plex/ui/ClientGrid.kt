@@ -1,5 +1,6 @@
 package com.garulf.overwatch.plex.ui
 
+import com.garulf.overwatch.ui.rememberLetterJump
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -15,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -98,9 +99,13 @@ internal fun ClientGrid(
     onOpenMenu: () -> Unit,
     onOpenPage: (Page) -> Unit,
     modifier: Modifier = Modifier,
+    alphabetical: Boolean = false,
 ) {
     val tabFocus = up
     val state = rememberLazyGridState()
+    val jump = rememberLetterJump(state, remember(items, alphabetical) {
+        if (alphabetical) items.map { it.titleSort ?: it.title } else emptyList()
+    }, offset = 1)
     val saved = rememberSaveable(saver = RestorePoint.Saver) { RestorePoint(null) }
     var pending by remember { mutableStateOf(saved.id) }
     val restore = remember { FocusRequester() }
@@ -143,12 +148,12 @@ internal fun ClientGrid(
                     LibraryNote(if (history) "No titles played yet." else "No titles to show.")
                 }
             }
-            items(
+            itemsIndexed(
                 items = cells,
-                key = { it.item.ratingKey },
-                span = { GridItemSpan(it.span) },
-                contentType = { it.item.kind },
-            ) { cell ->
+                key = { _, cell -> cell.item.ratingKey },
+                span = { _, cell -> GridItemSpan(cell.span) },
+                contentType = { _, cell -> cell.item.kind },
+            ) { cellIndex, cell ->
                 val item = cell.item
                 val key = item.ratingKey
                 val openMenu = {
@@ -161,7 +166,7 @@ internal fun ClientGrid(
                         onOpenPage(pageFor(item))
                     }
                 }
-                val tile = Modifier
+                val tile = jump.tile(cellIndex)
                     .then(if (pending == key) Modifier.focusRequester(restore) else Modifier)
                     .focusProperties {
                         canFocus = !overlayOpen

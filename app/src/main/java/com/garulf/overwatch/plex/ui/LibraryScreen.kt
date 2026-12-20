@@ -1,5 +1,6 @@
 package com.garulf.overwatch.plex.ui
 
+import com.garulf.overwatch.ui.rememberLetterJump
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -228,6 +229,9 @@ private fun LibraryGrid(
     val gridState = rememberLazyGridState()
     var continueFocused by remember { mutableStateOf(false) }
     val hasContinue = library.continueItems.isNotEmpty()
+    val jump = rememberLetterJump(gridState, remember(library) {
+        if (library.sort == LibrarySort.A_TO_Z) library.items.map { it.titleSort ?: it.title } else emptyList()
+    }, if (hasContinue) 2 else 1)
     LaunchedEffect(gridState) {
         snapshotFlow { continueFocused && gridState.firstVisibleItemScrollOffset != 0 }
             .filter { it }
@@ -275,7 +279,7 @@ private fun LibraryGrid(
                 imageLoader = imageLoader,
                 onClick = { onOpenPage(id, pageFor(item)) },
                 onFocused = { onFocused(id) },
-                modifier = attach(id)
+                modifier = jump.tile(index).then(attach(id))
                     .then(if (!hasContinue && index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
                     .onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { isFirstColumn(index, grid.columns) }) },
             )
