@@ -10,7 +10,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.getBoundsInRoot
@@ -507,6 +509,22 @@ class SettingsBigPictureTest {
     }
 
     @Test
+    fun allCategoriesFitAtLargeScaleAndTheRemoteSkipsGroupHeadings() {
+        display.value = DisplaySettings(uiScale = 110, autoUiScale = false)
+        render(SettingsCategory.HEALTH, inShell = true)
+        fun category(item: SettingsCategory) = compose.onNode(hasText(item.label) and hasClickAction())
+        compose.onNode(hasText("OVERVIEW") and isHeading).assertIsDisplayed()
+        val footer = compose.onNodeWithTag(FOOTER_TAG).getBoundsInRoot()
+        val last = category(SettingsCategory.ABOUT).getUnclippedBoundsInRoot()
+        assertTrue("About ends at ${last.bottom}, footer starts at ${footer.top}", last.bottom <= footer.top)
+
+        category(SettingsCategory.HEALTH).requestFocus().performKeyInput { pressKey(Key.DirectionDown) }
+        category(SettingsCategory.HOME_ROWS).assertIsFocused().assertIsSelected()
+        category(SettingsCategory.NOTIFICATIONS).requestFocus().performKeyInput { pressKey(Key.DirectionDown) }
+        category(SettingsCategory.BACKUP).assertIsFocused().assertIsSelected()
+    }
+
+    @Test
     fun categoryStaysSelectedWhileEditingItsRows() {
         render(SettingsCategory.INTEGRATIONS)
         val integrations = compose.onNode(hasText("Integrations") and hasClickAction())
@@ -580,8 +598,10 @@ class SettingsBigPictureTest {
     }
 
     @Test
-    fun movingDownTheRowsKeepsTheFocusedRowAboveTheFooter() {
+    fun movingDownTheRowsKeepsTheHeadingFixedAndTheFocusedRowAboveTheFooter() {
         render(SettingsCategory.INTEGRATIONS, inShell = true)
+        val heading = compose.onNode(hasText("Integrations") and isHeading)
+        val initialBounds = heading.getUnclippedBoundsInRoot()
         compose.onNodeWithText("Temperature unit").requestFocus()
         compose.waitForIdle()
         var moves = 0
@@ -597,5 +617,8 @@ class SettingsBigPictureTest {
             assertTrue("focused row ends at $bottom, the footer starts at $footerTop", bottom <= footerTop)
         }
         assertTrue("walked past at least a screen of rows", moves > 3)
+        compose.onNodeWithText("Weather").assertIsNotDisplayed()
+        assertEquals(initialBounds, heading.getUnclippedBoundsInRoot())
+        compose.onNodeWithText("Owner · owner, all settings unlocked").assertIsDisplayed()
     }
 }

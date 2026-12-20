@@ -38,6 +38,7 @@ internal val familyRows = listOf(
 @Composable
 internal fun NotificationsPane(settings: LauncherSettings, actions: NotificationActions) {
     val access by actions.access.collectAsStateWithLifecycle()
+    SectionHeader("Delivery", first = true)
     SettingRow(title = "Notification access", value = if (access) "On" else "Off", onClick = actions.openAccess)
     MainUserRow("Show toasts") {
         SettingRow(
@@ -46,6 +47,7 @@ internal fun NotificationsPane(settings: LauncherSettings, actions: Notification
             onClick = { actions.setShowToasts(!settings.showToasts) },
         )
     }
+    SectionHeader("Notification types")
     familyRows.forEach { (family, title) ->
         val on = family in settings.noticeFamilies
         MainUserRow(title) {
@@ -69,6 +71,7 @@ private fun DoorbellSettings() {
     val overlay by runtime.overlayGranted.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    SectionHeader("Doorbell preview")
     SettingRow("Doorbell camera", if (url.isEmpty()) "Set a live HLS feed" else "Show a muted preview for 15 seconds") {
         editing = !editing
     }
