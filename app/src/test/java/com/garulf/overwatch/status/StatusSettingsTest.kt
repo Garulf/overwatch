@@ -2,6 +2,7 @@ package com.garulf.overwatch.status
 
 import android.app.Application
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,7 @@ import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -54,11 +56,29 @@ class StatusSettingsTest {
     private val apps = AppRepository(object : AppSource {
         override fun query() = listOf(LaunchableApp("test.app", "Test", "Test player", true, 0))
     }, scope, Dispatchers.Default)
+    private val syncing = MutableStateFlow(false)
     private val runtime by lazy {
-        StatusRuntime(compose.activity, SettingsStore(dataStore(folder.root, "status"), TemperatureUnit.CELSIUS), apps, scope)
+        StatusRuntime(
+            compose.activity, SettingsStore(dataStore(folder.root, "status"), TemperatureUnit.CELSIUS),
+            apps, scope, syncing = syncing,
+        )
     }
 
     @After fun cleanup() = scope.cancel()
+
+    @Test fun homeShowsSyncEvenWithTheOverlayOff() {
+        compose.setContent {
+            CompositionLocalProvider(LocalStatusRuntime provides runtime) {
+                OverwatchTheme { Row { HomeIndicators() } }
+            }
+        }
+        val spinner = compose.onNodeWithContentDescription("Syncing changes")
+        spinner.assertDoesNotExist()
+        compose.runOnIdle { syncing.value = true }
+        spinner.assertExists()
+        compose.runOnIdle { syncing.value = false }
+        spinner.assertDoesNotExist()
+    }
 
     @Test fun displaySettingsAndQuickAccessControlTheSameBar() {
         val actions = SettingsActions({}, {}, {}, { emptyList() }, {}, {}, {})

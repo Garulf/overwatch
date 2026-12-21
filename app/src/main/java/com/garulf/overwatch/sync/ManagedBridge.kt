@@ -273,7 +273,10 @@ internal class ManagedEndpoint(
         val (sent, request) = ManagedPoll(ready, if (ready) outgoing.next() else emptyList(), edit, snapshot?.payload).fitted()
         retryHold = if (sent.personal == null) snapshot?.offset else null
         if (retryHold != null) nextHold = 0
-        val result = Json.decodeFromString<ManagedView>(client.exchange(request))
+        val reply = if (sent.outgoing.any { it.kind == Kind.PERSONAL }) {
+            app.syncActivity.track { client.exchange(request) }
+        } else client.exchange(request)
+        val result = Json.decodeFromString<ManagedView>(reply)
         if (!foreground()) return clear()
         mainSettings.value = result.mainSettings
         if (ready && app.profileSession.managedReady.value && result.buttons != null) {
@@ -298,7 +301,9 @@ internal class ManagedEndpoint(
             if (!result.accepts(item)) continue
             if (item.kind == Kind.MEDIA) media.incoming(item.peer, item.raw)
             else process(imports, item.peer, item.route) { source ->
-                data.receive(source, item.raw, mapOf(local to local), false, personalOnly = true)
+                app.syncActivity.track {
+                    data.receive(source, item.raw, mapOf(local to local), false, personalOnly = true)
+                }
             }
         }
         val now = SystemClock.elapsedRealtime()
@@ -327,7 +332,7 @@ internal class ManagedEndpoint(
         val house = result.house
         if (house != null && house != appliedHouse) {
             fromMain("house") {
-                data.receive(MAIN_USER, house, emptyMap(), true)
+                app.syncActivity.track { data.receive(MAIN_USER, house, emptyMap(), true) }
                 appliedHouse = house
             }
         }

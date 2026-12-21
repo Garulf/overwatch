@@ -226,6 +226,7 @@ import com.garulf.overwatch.settings.SecretKeys
 import com.garulf.overwatch.settings.SettingsKeys
 import com.garulf.overwatch.sync.HeldPeople
 import com.garulf.overwatch.sync.PairedTvs
+import com.garulf.overwatch.sync.SyncActivity
 import com.garulf.overwatch.sync.ProtectedFile
 import com.garulf.overwatch.sync.ProtectedPreferences
 import com.garulf.overwatch.sync.data.SyncData
@@ -415,6 +416,7 @@ class AppContainer(val context: Context) {
         )
     }
 
+    internal val syncActivity = SyncActivity(applicationScope)
     internal val pairedTvs: PairedTvs by lazy { PairedTvs(this) }
 
     val managedUsers by lazy { ManagedUsers(context) }
@@ -425,6 +427,7 @@ class AppContainer(val context: Context) {
 
     val statusRuntime = com.garulf.overwatch.status.StatusRuntime(
         context, settingsStore, appRepository, applicationScope,
+        syncing = syncActivity.visible,
         profile = combine(profileSession.personal, settingsStore.profiles) { id, profiles ->
             id?.let { profiles.firstOrNull { it.id == id } ?: com.garulf.overwatch.profile.OWNER_SEED }
         },

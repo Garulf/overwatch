@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -37,6 +38,7 @@ class StatusRuntime(
     val apps: com.garulf.overwatch.apps.AppRepository,
     private val scope: CoroutineScope,
     profile: Flow<Profile?> = flowOf(null),
+    val syncing: StateFlow<Boolean> = MutableStateFlow(false),
 ) {
     val profile = profile.stateIn(scope, SharingStarted.Eagerly, null)
     val settings = store.settings.map { it.statusBar }

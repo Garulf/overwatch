@@ -102,6 +102,30 @@ class StatusStripTest {
         assertTrue(bellRight() > reserved)
     }
 
+    @Test fun syncSpinnerAppearsOnlyDuringSyncAndLeavesSearchInPlace() {
+        val readings = mutableStateOf(SystemReadings(NetworkKind.WIFI))
+        val settings = mutableStateOf(StatusSettings(enabled = true))
+        compose.setContent {
+            OverwatchTheme {
+                StatusStrip(settings.value, emptyList(), VisibleItems.everything(emptyList()), readings.value)
+            }
+        }
+        val spinner = compose.onNodeWithContentDescription("Syncing changes")
+        fun searchLeft() = compose.onNodeWithContentDescription("Search").fetchSemanticsNode().boundsInRoot.left
+        val initial = searchLeft()
+        spinner.assertDoesNotExist()
+        compose.runOnIdle { readings.value = readings.value.copy(syncing = true) }
+        spinner.assertExists()
+        assertEquals(initial, searchLeft())
+        compose.runOnIdle { settings.value = settings.value.copy(visibility = mapOf(SystemItem.SYNC to Visibility.NEVER)) }
+        spinner.assertDoesNotExist()
+        compose.runOnIdle {
+            settings.value = StatusSettings(enabled = true)
+            readings.value = readings.value.copy(syncing = false)
+        }
+        spinner.assertDoesNotExist()
+    }
+
     @Test fun stripShowsUpdateSlotWhenPending() {
         val readings = mutableStateOf(SystemReadings(NetworkKind.WIFI))
         compose.setContent {

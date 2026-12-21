@@ -569,7 +569,8 @@ internal class PairedTvs(private val app: AppContainer) {
         val page = data.exportPage(peer, plan.links.keys, plan.settings, local.managed)
         val hash = page.payload.encodeUtf8().sha256().hex()
         if (memory.isSent(peer, hash, page.offset)) return
-        if (send(peer, Packet(Kind.DATA, linkId, payload = page.payload))) {
+        val sent = app.syncActivity.track { send(peer, Packet(Kind.DATA, linkId, payload = page.payload)) }
+        if (sent) {
             val changed = memory.markSent(peer, hash, page.offset)
             if (changed && link.conflicts.isNotEmpty()) {
                 memory.reread(peer)
@@ -611,11 +612,13 @@ internal class PairedTvs(private val app: AppContainer) {
         if (plan.links.keys.any { local.person(it) == null }) return
         val winner = if (plan.preferHere) SyncPreference.LOCAL else SyncPreference.REMOTE
         val setup = if (match.initial) winner else SyncPreference.MERGE
-        val conflicts = data.receive(
-            peer, packet.payload, plan.links, plan.settings, setup, local.managed,
-            firstMeeting = match.fresh.associateWith { winner }, choice = choice,
-        ) {
-            state.value.requireCurrent(peer, match.route, choice, syncOn.value, connection, lan.connection(peer))
+        val conflicts = app.syncActivity.track {
+            data.receive(
+                peer, packet.payload, plan.links, plan.settings, setup, local.managed,
+                firstMeeting = match.fresh.associateWith { winner }, choice = choice,
+            ) {
+                state.value.requireCurrent(peer, match.route, choice, syncOn.value, connection, lan.connection(peer))
+            }
         }
         val met = if (match.fresh.isEmpty()) emptySet() else data.inspectProfiles(packet.payload).map { it.id.value }.toSet()
         save(peer, match.copy(

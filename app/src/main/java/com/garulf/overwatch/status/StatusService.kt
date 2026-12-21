@@ -149,6 +149,7 @@ class StatusService : Service() {
             ) { current, paused, home, quickOverlay, granted ->
                 current.copy(blocked = current.blocked || paused || home || quickOverlay || !granted)
             }.combine(runtime.music) { current, music -> current.withMusic(music) }
+                .combine(runtime.syncing) { current, syncing -> current.copy(syncing = syncing) }
                 .combine(container.profileSession.personal) { current, profile ->
                     current.copy(blocked = current.blocked || profile == null)
                 }
