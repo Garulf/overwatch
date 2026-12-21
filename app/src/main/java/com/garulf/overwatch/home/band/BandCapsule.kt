@@ -66,7 +66,7 @@ internal fun BandCapsule(
         val app = (card.target as? BandTarget.App)?.app
         if (app != null) {
             com.garulf.overwatch.home.HeroAppArt(app, glow, imageLoader)
-        } else if (card.saved != null || model == null) {
+        } else if (card.saved != null || card.shortcut != null) {
             Text(
                 card.title, color = OverwatchColors.Text, fontWeight = FontWeight.Bold,
                 fontSize = 16.sp, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis,

@@ -202,6 +202,15 @@ class LowerBandTest {
     }
 
     @Test
+    fun aChannelShortcutWithoutArtworkHasALabelBeforeFocus() {
+        val channel = card("channel").copy(target = BandTarget.Channel("channel"), shortcut = "channel/channel")
+        bandState.value = band(whatsNew = listOf(channel, card("other")))
+        render()
+        compose.onNodeWithText("Title channel").assertExists()
+        compose.onNodeWithText("Title other").assertDoesNotExist()
+    }
+
+    @Test
     fun unloadedBandShowsNoRows() {
         bandState.value = LOADING_BAND
         render()
