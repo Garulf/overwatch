@@ -58,15 +58,15 @@ private fun tabPillColors(selected: Boolean, focused: Boolean): TabPillColors = 
 
 /**
  * A Big Picture tab pill: bare text, a translucent fill when its tab is selected, and solid white
- * with a shadow while focused. [count] follows the label when it is above zero. Home's band selects
- * a tab on focus ([onFocused]); pills that select on press pass [onClick].
+ * with a shadow while focused. [count] follows the label when it is above zero. [onFocused] selects
+ * a tab while browsing. [onClick] can then enter its content or select a press-only pill.
  */
 @Composable
 fun TabPill(
     label: String,
     selected: Boolean,
     modifier: Modifier = Modifier,
-    onFocused: () -> Unit = {},
+    onFocused: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     count: Int = 0,
 ) {
@@ -84,13 +84,13 @@ fun TabPill(
             .onFocusChanged {
                 val gained = it.isFocused && !focused
                 focused = it.isFocused
-                if (gained && onClick == null && !selected) sounds.play(UiSound.CHANGE_TABS)
-                if (gained) onFocused()
+                if (gained && onFocused != null && !selected) sounds.play(UiSound.CHANGE_TABS)
+                if (gained) onFocused?.invoke()
             }
             .then(
                 if (onClick != null) {
                     Modifier.clickable(interactionSource = null, indication = null) {
-                        if (!selected) sounds.play(UiSound.CHANGE_TABS)
+                        if (!selected && onFocused == null) sounds.play(UiSound.CHANGE_TABS)
                         onClick()
                     }
                 } else {

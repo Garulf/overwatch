@@ -36,6 +36,7 @@ import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.play.PLEX_CHOICES_TITLE
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.shell.Page
+import com.garulf.overwatch.ui.pageMenuEdge
 import com.garulf.overwatch.ui.InfoItem
 import com.garulf.overwatch.ui.PAGE_EDGE
 import com.garulf.overwatch.ui.PageBlock
@@ -194,6 +195,7 @@ private fun Episodes(
                 isNew = isNewEpisode(episode, now),
                 onClick = { onOpen(episode) },
                 modifier = (if (episode.ratingKey == restoreKey) Modifier.focusRequester(restoreFocus) else Modifier)
+                    .pageMenuEdge(index == 0)
                     .then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier),
             )
         }

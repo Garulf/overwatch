@@ -83,9 +83,8 @@ internal fun PlexClient(
             count = { if (it == ClientTab.LIBRARY) state.total ?: 0 else 0 },
             onSelect = { tab = it },
             onOpenMenu = onOpenMenu,
-            pillModifier = { option ->
-                if (tab == option) Modifier.focusRequester(tabs).focusProperties { down = entry } else Modifier
-            },
+            contentFocus = entry,
+            pillModifier = { if (it == tab) Modifier.focusRequester(tabs) else Modifier },
             modifier = Modifier.background(OverwatchColors.Deep).padding(bottom = 10.dp),
         )
         noteFor(state.status, !state.items.isNullOrEmpty())?.let { LibraryNote(it) }
@@ -113,7 +112,7 @@ internal fun PlexClient(
                     ClientTab.COLLECTIONS -> Collections(
                         browser, viewer, tabs, imageLoader, overlayOpen, onOpenMenu, onOpenPage, destination,
                     )
-                    ClientTab.CHANNELS -> Channels(browser, viewer, state.items.orEmpty(), tabs)
+                    ClientTab.CHANNELS -> Channels(browser, viewer, state.items.orEmpty(), tabs, onOpenMenu)
                     ClientTab.HISTORY -> History(browser, tabs, imageLoader, overlayOpen, onOpenMenu, onOpenPage, destination)
                 }
             }

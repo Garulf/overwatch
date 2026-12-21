@@ -327,7 +327,7 @@ fun HomeScreen(
         if (!overlayOpenNow && !capsuleFocus.requestFocusIfAttached()) searchFocus.requestFocusIfAttached()
     }
 
-    BackHandler(enabled = inBand && !overlayOpen) { capsuleFocus.requestFocusIfAttached() }
+    BackHandler(enabled = zone != FocusZone.SHELF && !overlayOpen) { capsuleFocus.requestFocusIfAttached() }
     HomeColors(theme, glow) {
         FooterScreenHints(homeFooterHints(onTopBar = zone == FocusZone.TOP_BAR, inBand = inBand)) {
             Box(
@@ -411,6 +411,7 @@ fun HomeScreen(
                             focus = bandFocus,
                             upFocus = capsuleFocus,
                             onOpen = { card -> viewModel.open(card) },
+                            onOpenMenu = { onShellEvent(ShellEvent.OpenMenu) },
                             isActive = { zone == FocusZone.BAND && !overlayOpenNow },
                             appsRow = { isActive, onFocused ->
                                 AppsRow(
@@ -473,11 +474,10 @@ internal enum class HomePress { SELECT_MOST_RECENT, OPEN_MENU }
 internal fun homePressAction(onMostRecent: Boolean): HomePress =
     if (onMostRecent) HomePress.OPEN_MENU else HomePress.SELECT_MOST_RECENT
 
-/** Back only does something in the band or the apps row, where it returns to the shelf; Home's root is the end of the Back stack. */
 internal fun homeFooterHints(onTopBar: Boolean, inBand: Boolean): List<FooterHint> = listOf(
     FooterHint.search(),
     FooterHint.ok(if (onTopBar) "Select" else "Open"),
-    if (inBand) FooterHint.back("Back") else FooterHint.hidden(FooterButton.Back),
+    if (onTopBar || inBand) FooterHint.back("Back") else FooterHint.hidden(FooterButton.Back),
 )
 
 /** The index of the keyed item after a reorder or removal; a removed key falls back to the clamped old index. */

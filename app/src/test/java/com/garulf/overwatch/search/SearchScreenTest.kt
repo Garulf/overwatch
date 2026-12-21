@@ -208,6 +208,36 @@ class SearchScreenTest {
         compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).assertIsSelected()
     }
 
+    @Test
+    fun downReturnsToTheSameResultUntilTheTabChanges() {
+        render("plex")
+        val movieResult = compose.onNodeWithTag(searchResultTag(SearchResult.Media(movie)))
+        movieResult.requestFocus()
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(searchTabTag(SearchTab.ALL)).assertIsFocused()
+        press(Key.DirectionDown)
+        movieResult.assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).requestFocus()
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(searchResultTag(SearchResult.Video(video))).assertIsFocused()
+    }
+
+    @Test
+    fun okEntersTheSelectedResultsAndUpReturnsThroughTheTabToTheField() {
+        render("plex")
+        val videos = compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS))
+        videos.requestFocus()
+        compose.waitForIdle()
+        press(Key.DirectionCenter)
+        compose.onNodeWithTag(searchResultTag(SearchResult.Video(video))).assertIsFocused()
+        press(Key.DirectionUp)
+        videos.assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNode(hasSetTextAction()).assertIsFocused()
+    }
+
     private fun dispatch(event: ShellEvent) {
         compose.runOnIdle { shell.dispatch(event) }
         compose.waitForIdle()

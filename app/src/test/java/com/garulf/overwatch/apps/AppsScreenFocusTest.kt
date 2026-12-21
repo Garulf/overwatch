@@ -12,7 +12,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -93,7 +92,7 @@ class AppsScreenFocusTest {
         render()
         compose.onNodeWithText("MOST USED").requestFocus()
         compose.waitForIdle()
-        compose.onAllNodes(hasClickAction())[0].requestFocus()
+        compose.onNodeWithText(apps.first().label).requestFocus()
         compose.runOnIdle { installedApps.value = emptyList() }
         compose.onNodeWithText("No apps to show", substring = true).assertExists()
         compose.onNodeWithText("MOST USED").assertIsFocused()
@@ -117,10 +116,23 @@ class AppsScreenFocusTest {
         render()
         compose.onNodeWithText("MOST USED").requestFocus()
         compose.waitForIdle()
-        compose.onAllNodes(hasClickAction())[0].requestFocus()
+        compose.onNodeWithText(apps.first().label).requestFocus()
         press(Key.DirectionUp)
         compose.onNodeWithText("MOST USED").assertIsFocused()
         assertEquals(AppOrder.MOST_USED, viewModel.order.value)
+    }
+
+    @Test
+    fun downAndOkReturnToTheAppThatLeftTheGrid() {
+        render()
+        val app = compose.onNodeWithText(apps[1].label)
+        app.requestFocus()
+        for (key in listOf(Key.DirectionDown, Key.DirectionCenter)) {
+            press(Key.DirectionUp)
+            compose.onNodeWithText("A TO Z").assertIsFocused()
+            press(key)
+            app.assertIsFocused()
+        }
     }
 
     @Test
@@ -136,6 +148,6 @@ class AppsScreenFocusTest {
         compose.onNodeWithText("MOST USED").requestFocus()
         compose.waitForIdle()
         compose.onNodeWithText("OPTIONS").assertDoesNotExist()
-        compose.onNodeWithText("SELECT").assertExists()
+        compose.onNodeWithText("BROWSE").assertExists()
     }
 }

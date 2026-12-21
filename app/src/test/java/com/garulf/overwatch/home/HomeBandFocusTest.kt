@@ -252,6 +252,29 @@ class HomeBandFocusTest {
     }
 
     @Test
+    fun leftOpensTheMenuOnlyFromTheFirstCardInALowerRow() {
+        render()
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        press(Key.DirectionLeft)
+        card(videoKey).assertIsFocused()
+        assertTrue(shellEvents.isEmpty())
+        press(Key.DirectionLeft)
+        assertEquals(listOf(ShellEvent.OpenMenu), shellEvents)
+    }
+
+    @Test
+    fun backFromTheTopBarReturnsToTheSelectedRecentTile() {
+        render()
+        press(Key.DirectionRight)
+        press(Key.DirectionUp)
+        compose.onNode(hasContentDescription("Search") and isFocused()).assertExists()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        capsule(1).assertIsFocused()
+    }
+
+    @Test
     fun backFromBandReturnsToShelf() {
         render()
         press(Key.DirectionRight)

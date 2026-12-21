@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
@@ -211,7 +212,7 @@ fun SettingsScreen(
         navigation.open(setting, from)
         page.finish(setting.category)
     }
-    BackHandler(enabled = inRows && (navigation.canGoBack || selected == SettingsCategory.SEARCH)) {
+    BackHandler(enabled = inRows) {
         if (navigation.canGoBack) {
             navigation.back()
             page.finish(navigation.visit.category)
@@ -220,7 +221,7 @@ fun SettingsScreen(
         }
     }
 
-    Row(Modifier.fillMaxSize()) {
+    Row(Modifier.fillMaxSize().focusRestorer().focusGroup()) {
         CategoryColumn(
             selected = selected,
             selectedItem = selectedItem,
@@ -238,6 +239,7 @@ fun SettingsScreen(
                     .weight(1f)
                     .focusRequester(rowsFocus)
                     .onFocusChanged { inRows = it.hasFocus }
+                    .focusRestorer()
                     .focusGroup()
                     .scrollIndicator(scroll, endInset = 12.dp)
                     .verticalScroll(scroll)
@@ -364,6 +366,7 @@ private fun CategoryColumn(
             .focusProperties { onEnter = { selectedItem.requestFocusIfAttached() } }
             .focusGroup(),
     ) {
+        LaunchedEffect(selectedItem) { selectedItem.requestFocusIfAttached() }
         val itemHeight = if (maxHeight >= 480.dp) 31.dp else 27.dp
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SettingsCategory.entries.forEach { category ->

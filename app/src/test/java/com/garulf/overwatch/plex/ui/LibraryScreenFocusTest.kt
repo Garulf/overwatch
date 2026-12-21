@@ -92,6 +92,19 @@ class LibraryScreenFocusTest {
     }
 
     @Test
+    fun opensAtTheFirstPosterAndRemembersTheColumnAcrossTheSortRow() {
+        render()
+        val first = viewModel.state.value.items!!.first()
+        compose.onNodeWithTag(posterTag(first.ratingKey)).assertIsFocused()
+        press(Key.DirectionRight)
+        val second = viewModel.state.value.items!![1]
+        press(Key.DirectionUp)
+        compose.onNodeWithText(LibrarySort.RECENTLY_ADDED.label).assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.onNodeWithTag(posterTag(second.ratingKey)).assertIsFocused()
+    }
+
+    @Test
     fun focusingASortPillSelectsIt() {
         render()
         compose.onNodeWithText(LibrarySort.A_TO_Z.label).requestFocus()
@@ -118,10 +131,12 @@ class LibraryScreenFocusTest {
         render(resuming)
         compose.onNodeWithText(LibrarySort.A_TO_Z.label).requestFocus()
         compose.waitForIdle()
-        compose.onNodeWithTag(continueTag("101")).requestFocus()
+        compose.onNodeWithTag(continueTag("102")).requestFocus()
         press(Key.DirectionUp)
         compose.onNodeWithText(LibrarySort.A_TO_Z.label).assertIsFocused()
         assertEquals(LibrarySort.A_TO_Z, viewModel.state.value.sort)
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(continueTag("102")).assertIsFocused()
     }
 
     @Test

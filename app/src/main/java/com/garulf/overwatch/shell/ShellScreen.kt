@@ -1,5 +1,6 @@
 package com.garulf.overwatch.shell
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -36,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.home.ToastBar
 import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.LocalPageMenu
 import com.garulf.overwatch.ui.LocalToastLayer
 import com.garulf.overwatch.ui.ToastLayer
 import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
@@ -78,6 +80,8 @@ fun ShellScreen(
     var night by remember(menuOpen, pickerOpen) { mutableStateOf<MenuItem?>(null) }
     val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
     val overlayOpen = state.overlay != null || pickerOpen
+    val topPage = state.pages.lastOrNull()
+    var pageOpener by remember(topPage) { mutableStateOf<FocusRequester?>(null) }
     val contentFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
     val stateHolder = rememberSaveableStateHolder()
@@ -109,8 +113,10 @@ fun ShellScreen(
         savedPageKeys.addAll(open)
     }
 
-    LaunchedEffect(overlayOpen, state.section, state.pages.size) {
-        if (!overlayOpen) contentFocus.requestFocusIfAttached()
+    LaunchedEffect(overlayOpen, state.section, topPage) {
+        if (overlayOpen) return@LaunchedEffect
+        if (pageOpener?.requestFocusIfAttached() != true) contentFocus.requestFocusIfAttached()
+        pageOpener = null
     }
 
     LaunchedEffect(state.overlay) {
@@ -132,7 +138,6 @@ fun ShellScreen(
                             .focusProperties { onEnter = { if (overlayOpen) cancelFocusChange() } }
                             .focusGroup(),
                     ) {
-                        val topPage = state.pages.lastOrNull()
                         val pageKeys = state.pages.mapIndexed { index, page -> "$index:$page" }
                         if (topPage == null) {
                             stateHolder.SaveableStateProvider(state.section.name) {
@@ -141,7 +146,12 @@ fun ShellScreen(
                                 }
                             }
                         } else {
-                            stateHolder.SaveableStateProvider(pageKeys.last()) { page(topPage) }
+                            stateHolder.SaveableStateProvider(pageKeys.last()) {
+                                CompositionLocalProvider(LocalPageMenu provides { opener ->
+                                    pageOpener = opener
+                                    openMenu()
+                                }) { page(topPage) }
+                            }
                         }
                     }
                 }
@@ -156,6 +166,9 @@ fun ShellScreen(
                     .background(Color.Black),
             )
             CompositionLocalProvider(LocalLowEffects provides lowEffects) {
+                if (state.overlay != null) {
+                    BackHandler(enabled = !pickerOpen) { viewModel.dispatch(ShellEvent.Back) }
+                }
                 AnimatedVisibility(
                     visible = menuOpen,
                     enter = slideInHorizontally(tween(MENU_SLIDE_MS, easing = SteamMenuEasing)) { -it },
@@ -165,6 +178,7 @@ fun ShellScreen(
                     FooterScreenHints(Overlay.Menu.footerHints(), FooterLevel.Overlay) {
                         SideMenu(
                             current = state.section.toMenuItem(),
+                            active = menuOpen,
                             onChoose = { viewModel.dispatch(ShellEvent.Choose(it)) },
                             onClose = { viewModel.dispatch(ShellEvent.Back) },
                             settingsBadge = settingsBadge,

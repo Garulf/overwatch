@@ -3,8 +3,15 @@ package com.garulf.overwatch.shell
 import android.app.Application
 import android.view.View
 import android.view.ViewConfiguration
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -14,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.power.rememberTestSleepTimer
 import com.garulf.overwatch.profile.OWNER_PROFILE
@@ -21,6 +29,7 @@ import com.garulf.overwatch.quick.QuickAccessPanel
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.ui.footer.FooterButton
 import com.garulf.overwatch.ui.footer.footerGlyphTag
+import com.garulf.overwatch.ui.pageMenuEdge
 import com.garulf.overwatch.weather.WeatherState
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -40,6 +49,7 @@ class MenusFocusTest {
     @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private val shell = ShellViewModel(flowOf(false))
+    private var pageBacks = 0
     private val nights = mutableListOf<MenuItem>()
 
     @Before
@@ -64,6 +74,13 @@ class MenusFocusTest {
                     )
                 },
                 search = {},
+                page = {
+                    BackHandler { pageBacks++ }
+                    Column {
+                        Box(Modifier.size(40.dp).testTag("play").pageMenuEdge().focusable())
+                        Box(Modifier.size(40.dp).testTag("first-card").pageMenuEdge().focusable())
+                    }
+                },
                 power = { PowerMenu(rememberTestSleepTimer(), OWNER_PROFILE) {} },
                 nightDialog = { item, _ -> LaunchedEffect(item) { nights += item } },
             )
@@ -116,6 +133,34 @@ class MenusFocusTest {
         compose.onNodeWithText("Movies").assertIsFocused()
         press(Key.DirectionDown)
         compose.onNodeWithText("TV Shows").assertIsFocused()
+    }
+
+    @Test
+    fun backAndRightCloseTheMenuBeforeThePageAndRestoreTheOpeningRow() {
+        dispatch(ShellEvent.Choose(MenuItem.MOVIES))
+        dispatch(ShellEvent.OpenPage(Page.Details("movie")))
+        compose.onNodeWithTag("play").assertIsFocused()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag("first-card").assertIsFocused()
+        press(Key.DirectionLeft)
+        compose.onNodeWithText("Movies").assertIsFocused()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("first-card").assertIsFocused()
+        press(Key.DirectionLeft)
+        press(Key.DirectionRight)
+        compose.onNodeWithTag("first-card").assertIsFocused()
+        assertEquals(0, pageBacks)
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        assertEquals(1, pageBacks)
+    }
+
+    @Test
+    fun okOnTheQuickAccessRailEntersTheSelectedPanel() {
+        dispatch(ShellEvent.OpenQuickAccess(QuickTab.NOTIFICATIONS))
+        press(Key.DirectionDown)
+        compose.onNodeWithContentDescription("Quick settings").assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Sound output").assertIsFocused()
     }
 
     @Test

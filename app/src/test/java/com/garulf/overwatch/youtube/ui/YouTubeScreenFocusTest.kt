@@ -102,6 +102,24 @@ class YouTubeScreenFocusTest {
     }
 
     @Test
+    fun okStepsThroughTheFiltersWithoutStartingPlayback() {
+        render(FakeYouTube(videos))
+        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).requestFocus()
+        press(Key.DirectionUp)
+        press(Key.DirectionCenter)
+        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.onNodeWithTag(videoTag("v0000000001")).assertIsFocused()
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(videoTag("v0000000002")).assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(pillTag(VideoFilter.ALL)).assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.onNodeWithTag(videoTag("v0000000002")).assertIsFocused()
+        assertEquals(emptyList<String>(), started)
+    }
+
+    @Test
     fun upFromTheFirstRowReturnsToPills() {
         render(FakeYouTube(videos))
         compose.runOnUiThread { viewModel.setFilter(VideoFilter.WEEK) }
@@ -135,6 +153,7 @@ class YouTubeScreenFocusTest {
         render(FakeYouTube(emptyList(), YouTubeStatus.Ready(0)))
         compose.onNodeWithTag(pillTag(VideoFilter.ALL)).assertIsFocused()
         press(Key.DirectionDown)
+        press(Key.DirectionCenter)
         compose.onNodeWithTag(pillTag(VideoFilter.ALL)).assertIsFocused()
     }
 

@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -37,6 +36,7 @@ import com.garulf.overwatch.ui.LIBRARY_EDGE
 import com.garulf.overwatch.ui.LIBRARY_GRID_BOTTOM
 import com.garulf.overwatch.ui.LIBRARY_GRID_TOP
 import com.garulf.overwatch.ui.LibraryNote
+import com.garulf.overwatch.ui.LibraryGridFocus
 import com.garulf.overwatch.ui.LibraryTabs
 import com.garulf.overwatch.ui.TabContent
 import com.garulf.overwatch.ui.gridMetrics
@@ -58,23 +58,23 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
 
     var focusedIndex by rememberSaveable { mutableIntStateOf(0) }
     val tileFocus = remember { FocusRequester() }
+    val gridFocus = remember(order) { LibraryGridFocus() }
     val pillFocus = remember { FocusRequester() }
     var tileFocusPlaced by remember { mutableStateOf(false) }
     var screenHasFocus by remember { mutableStateOf(false) }
-    val overlayOpenNow by rememberUpdatedState(overlayOpen)
     val appList = apps
     val hasTiles by rememberUpdatedState(!appList.isNullOrEmpty())
 
-    LaunchedEffect(appList?.size) {
+    LaunchedEffect(appList?.size, overlayOpen) {
         if (appList == null) return@LaunchedEffect
         if (appList.isEmpty()) {
             withFrameNanos {}
-            if (!overlayOpenNow && !screenHasFocus) pillFocus.requestFocusIfAttached()
+            if (!overlayOpen && !screenHasFocus) pillFocus.requestFocusIfAttached()
             return@LaunchedEffect
         }
         repeat(TILE_FOCUS_ATTEMPTS) {
             withFrameNanos {}
-            if (overlayOpenNow || screenHasFocus && tileFocusPlaced) return@LaunchedEffect
+            if (overlayOpen || screenHasFocus && tileFocusPlaced) return@LaunchedEffect
             val placed = tileFocus.requestFocusIfAttached()
             if (placed) {
                 tileFocusPlaced = true
@@ -100,6 +100,7 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
                     label = ::orderLabel,
                     onSelect = viewModel::setOrder,
                     onOpenMenu = onOpenMenu,
+                    contentFocus = gridFocus.entry.takeIf { hasTiles },
                     pillModifier = { if (it == order) Modifier.focusRequester(pillFocus) else Modifier },
                 )
                 if (appList != null && appList.isEmpty()) {
@@ -122,7 +123,10 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
                             contentPadding = PaddingValues(start = LIBRARY_EDGE, end = LIBRARY_EDGE, top = LIBRARY_GRID_TOP, bottom = LIBRARY_GRID_BOTTOM),
                             horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
                             verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize()
+                                .then(if (active) Modifier.focusRequester(gridFocus.group) else Modifier)
+                                .focusRestorer()
+                                .focusGroup(),
                         ) {
                             itemsIndexed(tab.apps, key = { _, app -> app.packageName }) { index, app ->
                                 AppTile(
@@ -134,7 +138,7 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
                                     onFocusChange = { if (it) focusedIndex = index },
                                     modifier = jump.tile(index)
                                         .then(if (active && index == selected) Modifier.focusRequester(tileFocus) else Modifier)
-                                        .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier),
+                                        .then(if (index < grid.columns) gridFocus.firstRow(pillFocus) else Modifier),
                                 )
                             }
                         }

@@ -50,6 +50,7 @@ import com.garulf.overwatch.ui.LIBRARY_GRID_TOP
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.ui.LibrarySetup
 import com.garulf.overwatch.ui.LibraryNote
+import com.garulf.overwatch.ui.LibraryGridFocus
 import com.garulf.overwatch.ui.LibraryTabs
 import com.garulf.overwatch.ui.TabContent
 import com.garulf.overwatch.ui.gridMetrics
@@ -137,17 +138,17 @@ private fun Games(
     var lastFocusedKey by remember { mutableStateOf<String?>(null) }
     val restoreFocus = remember { FocusRequester() }
     val pillFocus = remember { FocusRequester() }
-    val gridEntry = remember { FocusRequester() }
+    val gridFocus = remember(state.filter) { LibraryGridFocus() }
     var screenHasFocus by remember { mutableStateOf(false) }
     val keys = remember(games) { games.mapTo(HashSet()) { it.key } }
     val target = remember(games, keys) { restorePoint.id?.takeIf { it in keys } ?: games.firstOrNull()?.key }
     val hasTarget = target != null
-    val downFromHeader = if (hasTarget) gridEntry else FocusRequester.Cancel
+    val downFromHeader = if (hasTarget) gridFocus.entry else FocusRequester.Cancel
     val keepPlace = { restorePoint.id = lastFocusedKey }
     val openMenu = { keepPlace(); onOpenMenu() }
     val wakeShown = showsWakePill(state.host, state.canWake)
     val gridEmpty by rememberUpdatedState(games.isEmpty())
-    val focusPastWakePill = { if (gridEmpty || !gridEntry.requestFocusIfAttached()) pillFocus.requestFocusIfAttached() }
+    val focusPastWakePill = { if (gridEmpty || !gridFocus.entry.requestFocusIfAttached()) pillFocus.requestFocusIfAttached() }
     val wakeShownNow by rememberUpdatedState(wakeShown)
     var wakeHeldFocus by remember { mutableStateOf(false) }
 
@@ -192,11 +193,8 @@ private fun Games(
                 onSelect = viewModel::setFilter,
                 onOpenMenu = openMenu,
                 count = { state.counts[it] ?: 0 },
-                pillModifier = { option ->
-                    Modifier
-                        .then(if (option == state.filter) Modifier.focusRequester(pillFocus) else Modifier)
-                        .focusProperties { down = downFromHeader }
-                },
+                contentFocus = gridFocus.entry.takeIf { hasTarget },
+                pillModifier = { if (it == state.filter) Modifier.focusRequester(pillFocus) else Modifier },
             ) {
                 if (nativeOnly) {
                     TabPill(
@@ -241,8 +239,8 @@ private fun Games(
                     verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (active) Modifier.focusRequester(gridEntry) else Modifier)
-                        .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
+                        .then(if (active) Modifier.focusRequester(gridFocus.group) else Modifier)
+                        .focusRestorer()
                         .focusGroup(),
                 ) {
                     itemsIndexed(tab.games, key = { _, game -> game.key }) { index, game ->
@@ -261,7 +259,7 @@ private fun Games(
                             onFocused = { lastFocusedKey = game.key },
                             modifier = jump.tile(index)
                                 .then(if (active && game.key == target) Modifier.focusRequester(restoreFocus) else Modifier)
-                                .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
+                                .then(if (index < grid.columns) gridFocus.firstRow(pillFocus) else Modifier)
                                 .onPreviewKeyEvent { consumeLeft(it, openMenu.takeIf { isFirstColumn(index, grid.columns) }) },
                         )
                     }

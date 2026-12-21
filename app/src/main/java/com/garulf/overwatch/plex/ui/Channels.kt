@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.plex.*
@@ -16,13 +17,20 @@ import com.garulf.overwatch.settings.ui.SettingRow
 import com.garulf.overwatch.settings.ui.ToggleRow
 import com.garulf.overwatch.ui.LIBRARY_EDGE
 import com.garulf.overwatch.ui.LibraryNote
+import com.garulf.overwatch.ui.consumeLeft
 import kotlinx.coroutines.launch
 
 private const val HOLIDAY = "Hallmark Holiday"
 private const val ADS = "Commercials"
 
 @Composable
-internal fun Channels(browser: PlexBrowser, viewer: PlexViewer, library: List<PlexItem>, tabs: FocusRequester) {
+internal fun Channels(
+    browser: PlexBrowser,
+    viewer: PlexViewer,
+    library: List<PlexItem>,
+    tabs: FocusRequester,
+    onOpenMenu: () -> Unit,
+) {
     val context = LocalContext.current
     val preferences = context.playbackPreferences()
     val scope = rememberCoroutineScope()
@@ -77,7 +85,7 @@ internal fun Channels(browser: PlexBrowser, viewer: PlexViewer, library: List<Pl
             collections == null -> "Loading channels…"
             else -> "Play continuously in shuffled order. Add more channels with Plex collections."
         })
-        LazyColumn {
+        LazyColumn(Modifier.onPreviewKeyEvent { consumeLeft(it, onOpenMenu) }) {
             item {
                 SettingRow(
                     if (movies) "Movie shuffle" else "Episode shuffle",
