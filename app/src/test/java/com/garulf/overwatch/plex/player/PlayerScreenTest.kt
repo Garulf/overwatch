@@ -92,7 +92,10 @@ class PlayerScreenTest {
             compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
             compose.onNodeWithText("0:10").assertExists()
             compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-            compose.onNodeWithText("0:20").assertExists()
+            compose.onNodeWithText("0:30").assertExists()
+            compose.runOnIdle { assertEquals(0L, session.position) }
+            compose.mainClock.advanceTimeBy(400)
+            compose.runOnIdle { assertEquals(30_000L, session.position) }
             compose.onNodeWithContentDescription("Speed").performClick()
             compose.onNodeWithText("Normal").assertIsFocused()
             compose.onNodeWithText("1.5×").performClick()
@@ -132,6 +135,7 @@ class PlayerScreenTest {
                 OverwatchTheme { PlayerScreen(session, null, {}, {}, {}, {}) }
             }
             compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+            compose.mainClock.advanceTimeBy(400)
             compose.onNodeWithContentDescription("Bedtime").performClick()
             compose.onNodeWithText(SLEEP_SETUP_MESSAGE).assertExists()
             compose.onNodeWithText("Stop after this episode").assertIsFocused().performClick()

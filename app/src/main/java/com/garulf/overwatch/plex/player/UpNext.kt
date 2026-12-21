@@ -132,7 +132,7 @@ internal fun UpNext(
                     next()
                 }
                 NextAction(
-                    if (!ended) "Watch credits" else if (item.grandparentTitle != null) "Back to show" else "Back to library",
+                    if (!ended) "Watch credits" else if (item.kind == com.garulf.overwatch.plex.PlexKind.EPISODE) "Back to show" else "Back to library",
                     PlayerIcons.Back,
                     Modifier.weight(1f).onFocusChanged { if (it.isFocused) countdown.cancel() },
                 ) {

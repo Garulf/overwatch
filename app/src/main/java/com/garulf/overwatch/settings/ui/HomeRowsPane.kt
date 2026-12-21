@@ -108,7 +108,7 @@ private fun PersonalSettings(layout: PersonalLayout, update: ((PersonalLayout) -
     SectionHeader("Sidebar and startup")
     layout.ordered.forEach { item ->
         key(item) {
-            SettingRow(item.label, value = when {
+            SettingRow("Sidebar · ${item.label}", value = when {
                 item !in layout.visible -> "Hidden"
                 layout.landing == item -> "Start here"
                 else -> "Shown"
