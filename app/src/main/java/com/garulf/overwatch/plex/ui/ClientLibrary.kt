@@ -26,6 +26,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil3.ImageLoader
+import com.garulf.overwatch.home.band.LocalHomeEditor
+import com.garulf.overwatch.home.band.MovieView
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexSection
@@ -54,9 +56,11 @@ internal fun filteredLibrary(
     sectionKey: String?,
     filter: PlayFilter,
     order: ClientOrder,
+    minutes: Int = 0,
 ): List<PlexItem> {
     val filtered = items.filter { item ->
-        (sectionKey == null || sectionKey == item.sectionKey) && when (filter) {
+        (minutes == 0 || (item.durationMs ?: 0L) in 1L until minutes * 60_000L) &&
+            (sectionKey == null || sectionKey == item.sectionKey) && when (filter) {
             PlayFilter.ALL -> true
             PlayFilter.UNWATCHED -> !isWatched(item)
             PlayFilter.WATCHED -> isWatched(item)
@@ -73,7 +77,7 @@ internal fun filteredLibrary(
     }
 }
 
-private enum class Picker { LIBRARY, WATCHED, ORDER }
+private enum class Picker { LIBRARY, WATCHED, ORDER, RUNTIME, SAVE }
 
 @Composable
 internal fun ClientLibrary(
@@ -85,7 +89,10 @@ internal fun ClientLibrary(
     onOpenMenu: () -> Unit,
     onOpenPage: (Page) -> Unit,
     modifier: Modifier = Modifier,
+    movieLibrary: String? = null,
 ) {
+    val editor = LocalHomeEditor.current
+    var minutes by rememberSaveable { mutableStateOf(0) }
     var sectionKey by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable { mutableStateOf(PlayFilter.ALL) }
     var order by rememberSaveable { mutableStateOf(ClientOrder.TITLE) }
@@ -99,8 +106,8 @@ internal fun ClientLibrary(
     val section = sections.firstOrNull { it.key == sectionKey }
     val filters = remember { FocusRequester() }
     val entry = remember { FocusRequester() }
-    val titles by produceState<List<PlexItem>?>(null, items, section, filter, order) {
-        value = withContext(Dispatchers.Default) { filteredLibrary(items, section?.key, filter, order) }
+    val titles by produceState<List<PlexItem>?>(null, items, section, filter, order, minutes) {
+        value = withContext(Dispatchers.Default) { filteredLibrary(items, section?.key, filter, order, minutes) }
     }
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -111,10 +118,13 @@ internal fun ClientLibrary(
             ) {
                 val options = listOfNotNull(
                     Picker.LIBRARY.takeIf { sections.size > 1 }, Picker.WATCHED, Picker.ORDER,
+                    Picker.RUNTIME.takeIf { movieLibrary != null }, Picker.SAVE.takeIf { movieLibrary != null && editor != null },
                 )
                 options.forEachIndexed { index, option ->
                     val label = when (option) {
                         Picker.LIBRARY -> section?.title ?: "All libraries"
+                        Picker.RUNTIME -> if (minutes == 0) "Runtime" else "Under $minutes min"
+                        Picker.SAVE -> "Save to Home"
                         Picker.WATCHED -> filter.label
                         Picker.ORDER -> "Sort by ${order.label}"
                     }
@@ -134,7 +144,7 @@ internal fun ClientLibrary(
             val shown = titles
             if (shown == null) {
                 BrowseMessage("Loading library…")
-            } else key(sectionKey, filter, order) {
+            } else key(sectionKey, filter, order, minutes) {
                 ClientGrid(
                     shown, "${shown.size} ${if (shown.size == 1) "title" else "titles"}", false, imageLoader, filters,
                     overlayOpen || picker != null, onOpenMenu, onOpenPage, Modifier.focusRequester(entry), alphabetical = order == ClientOrder.TITLE,
@@ -160,6 +170,26 @@ internal fun ClientLibrary(
                 "Sort by", listOf(ClientOrder.entries.map { ModalRow(it, it.label, checked = it == order) }),
                 onChoose = { order = it; close() }, onDismiss = close, modifier = Modifier.zIndex(1f),
             )
+            Picker.RUNTIME -> ChoiceModal(
+                "Runtime", listOf(listOf(0, 60, 90, 120, 150).map {
+                    ModalRow(it, if (it == 0) "Any length" else "Under $it minutes", checked = minutes == it)
+                }),
+                onChoose = { minutes = it; close() }, onDismiss = close, modifier = Modifier.zIndex(1f),
+            )
+            Picker.SAVE -> {
+                val names = listOfNotNull(
+                    "Weeknight movies".takeIf { minutes in 1..90 }, section?.title,
+                    "${filter.label} movies".takeIf { filter != PlayFilter.ALL }, "Family movie night", "Movie picks",
+                ).distinct()
+                ChoiceModal(
+                    if (editor?.layout?.movies == null) "Name your Home row" else "Replace saved movie row",
+                    listOf(names.map { ModalRow(it, it) }),
+                    onChoose = { name ->
+                        if (movieLibrary != null) editor?.save(MovieView(movieLibrary, section?.key, filter.name, order.name, minutes, name))
+                        close()
+                    }, onDismiss = close, modifier = Modifier.zIndex(1f),
+                )
+            }
             null -> Unit
         }
     }

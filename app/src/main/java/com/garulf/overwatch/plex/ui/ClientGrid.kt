@@ -110,6 +110,16 @@ internal fun ClientGrid(
     val saved = rememberSaveable(saver = RestorePoint.Saver) { RestorePoint(null) }
     var pending by remember { mutableStateOf(saved.id) }
     val restore = remember { FocusRequester() }
+    var focusedKey by remember { mutableStateOf<String?>(null) }
+    var focusedIndex by remember { mutableStateOf(0) }
+    LaunchedEffect(items) {
+        val previous = focusedKey ?: return@LaunchedEffect
+        if (items.none { it.ratingKey == previous }) {
+            focusedKey = null
+            pending = items.getOrNull(focusedIndex.coerceAtMost(items.lastIndex))?.ratingKey
+            if (pending == null) tabFocus.requestFocusIfAttached()
+        }
+    }
     val index = remember(items, pending) { if (pending == null) -1 else items.indexOfFirst { it.ratingKey == pending } }
     LaunchedEffect(pending, index, overlayOpen) {
         if (overlayOpen || index < 0) return@LaunchedEffect
@@ -168,6 +178,12 @@ internal fun ClientGrid(
                     }
                 }
                 val tile = jump.tile(cellIndex)
+                    .onFocusChanged {
+                        if (it.isFocused) {
+                            focusedKey = key
+                            focusedIndex = cellIndex
+                        }
+                    }
                     .then(if (pending == key) Modifier.focusRequester(restore) else Modifier)
                     .focusProperties {
                         canFocus = !overlayOpen

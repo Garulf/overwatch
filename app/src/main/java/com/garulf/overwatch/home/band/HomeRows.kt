@@ -5,6 +5,15 @@ enum class BandRowKind(val heading: String) {
     RECOMMENDED("Recommended"),
     WATCH_LATER("Watch Later"),
     APPS("Apps"),
+    SHORTCUTS("Shortcuts"),
+    SAVED_VIEW("Saved movies"),
+    FINISH("Finish Watching"),
+    REDISCOVER("Rediscover"),
+    RELEASES("Recent Releases");
+
+    companion object {
+        val standard = entries.takeWhile { it != SHORTCUTS }
+    }
 }
 
 enum class RowSource(val row: BandRowKind, val label: String) {
@@ -19,11 +28,13 @@ enum class RowSource(val row: BandRowKind, val label: String) {
 }
 
 data class HomeRows(
-    val order: List<BandRowKind> = BandRowKind.entries,
+    val order: List<BandRowKind> = BandRowKind.standard,
     val hidden: Set<BandRowKind> = emptySet(),
     val disabled: Set<RowSource> = emptySet(),
     val layout: PersonalLayout = PersonalLayout(),
 ) {
+    fun add(row: BandRowKind) = copy(order = (order + row).distinct(), hidden = hidden - row)
+
     fun includes(source: RowSource): Boolean = source.row !in hidden && source !in disabled
 
     fun move(row: BandRowKind, by: Int): HomeRows {

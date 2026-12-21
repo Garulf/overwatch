@@ -115,7 +115,8 @@ private fun TileActions(item: TileItem, container: AppContainer, profile: Profil
         )
         current == null || (remote != null && state?.entry == null && state?.message == null) -> Waiting("Loading...")
         else -> {
-            val menu = tileMenu(item, current, pinned, state?.model)
+            val shortcut = com.garulf.overwatch.home.band.LocalHomeEditor.current?.shortcut(item.key, item.title)
+            val menu = tileMenu(item, current, pinned, state?.model, shortcut?.label)
             ChoiceModal(
                 title = item.title,
                 groups = menu.groups,
@@ -131,6 +132,10 @@ private fun TileActions(item: TileItem, container: AppContainer, profile: Profil
                                 requireNotNull(remote).play()
                                 remote.awaitAction()
                             }
+                        }
+                        TileAction.SHORTCUT -> {
+                            shortcut?.run?.invoke()
+                            options.close()
                         }
                         TileAction.STOP -> remote?.askStop()
                         TileAction.REMOVE_RECENT -> {

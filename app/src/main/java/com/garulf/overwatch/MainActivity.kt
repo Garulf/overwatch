@@ -336,6 +336,20 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    val permissions = settingsAccess(profile, profiles, locks)
+                    val editor = if (layout != null && permissions.canChange(com.garulf.overwatch.settings.SettingsArea.HOME_ROWS)) {
+                        com.garulf.overwatch.home.band.HomeEditor(layout) { change ->
+                            lifecycleScope.launch {
+                                if (container.profileSession.personal.value != profile) return@launch
+                                try {
+                                    container.homeRows.update(profile, change)
+                                    settingsMessage.replace("Home rows updated.")
+                                } catch (_: java.io.IOException) {
+                                    settingsMessage.replace("Couldn't save Home rows.")
+                                }
+                            }
+                        }
+                    } else null
                     val mediaMenu = remember(profile) { com.garulf.overwatch.plex.ui.MediaMenu() }
                     val watchLater = remember(profile) { container.watchLater(profile) }
                     val artwork by remember(profile) { container.artworkStore.observe(profile) }
@@ -343,6 +357,7 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(
                         com.garulf.overwatch.home.band.LocalLayout provides (layout ?: com.garulf.overwatch.home.band.PersonalLayout(hideSpoilers = true)),
                         com.garulf.overwatch.plex.ui.LocalMediaMenu provides mediaMenu,
+                        com.garulf.overwatch.home.band.LocalHomeEditor provides editor,
                         LocalTileOptions provides tileOptions,
                         LocalWatchLater provides rememberWatchLaterActions(watchLater, settingsMessage::replace),
                         LocalArtwork provides artwork,
@@ -356,7 +371,7 @@ class MainActivity : ComponentActivity() {
                                 profileStores.release(profile)
                             }
                         }
-                        ProfileContent(profile, person, settingsAccess(profile, profiles, locks), pickerOpen)
+                        ProfileContent(profile, person, permissions, pickerOpen)
                     }
                 }
                 if (mainUser) UpdatePrompt(pickerOpen)

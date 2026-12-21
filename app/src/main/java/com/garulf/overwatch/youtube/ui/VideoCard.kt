@@ -53,6 +53,21 @@ fun VideoCard(
     modifier: Modifier = Modifier,
 ) {
     val video = card.video
+    var choosing by remember(video.videoId) { mutableStateOf(false) }
+    val watch = LocalWatchLater.current?.action(video)
+    val editor = com.garulf.overwatch.home.band.LocalHomeEditor.current
+    val pin = com.garulf.overwatch.youtube.parseChannelId(video.channelId.value)?.let { id ->
+        editor?.shortcut("channel/${id.value}", video.channelTitle ?: id.value)
+    }
+    val action = if (pin == null) watch else com.garulf.overwatch.watchlater.WatchAction("Options") { choosing = true }
+    if (choosing && pin != null) {
+        com.garulf.overwatch.settings.ui.SettingsOverlay({ choosing = false }) {
+            com.garulf.overwatch.ui.modal.ChoiceModal(
+                video.channelTitle ?: "YouTube", listOf(listOfNotNull(watch, pin).map { com.garulf.overwatch.ui.modal.ModalRow(it, it.label) }),
+                onChoose = { it.run(); choosing = false }, onDismiss = { choosing = false },
+            )
+        }
+    }
     var focused by remember { mutableStateOf(false) }
     val focus = rememberCapsuleFocus(focused)
     val glow = rememberArtGlow(YouTubeThumb(video.videoId, ThumbKind.CARD), imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
@@ -64,7 +79,7 @@ fun VideoCard(
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .watchClick(LocalWatchLater.current?.action(video), onClick, if (card.resumeAtMs > 0) "Resume" else "Play"),
+            .watchClick(action, onClick, if (card.resumeAtMs > 0) "Resume" else "Play"),
     ) {
         if (card.dateLabel.isNotEmpty()) {
             Text(

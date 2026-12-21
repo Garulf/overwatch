@@ -103,43 +103,42 @@ fun SideMenu(
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-
-    Column(
-        modifier = modifier
-            .padding(top = MENU_TOP_INSET, bottom = FOOTER_HEIGHT)
-            .width(SIDE_MENU_WIDTH)
-            .fillMaxHeight()
-            .background(OverwatchColors.Deep)
-            .clipToBounds()
-            .drawWithContent {
-                drawContent()
-                drawShadowAboveFooter()
+        Column(
+            modifier = modifier
+                .padding(top = MENU_TOP_INSET, bottom = FOOTER_HEIGHT)
+                .width(SIDE_MENU_WIDTH)
+                .fillMaxHeight()
+                .background(OverwatchColors.Deep)
+                .clipToBounds()
+                .drawWithContent {
+                    drawContent()
+                    drawShadowAboveFooter()
+                }
+                .onPreviewKeyEvent { event ->
+                    val isRight = event.key == Key.DirectionRight
+                    if (isRight && event.type == KeyEventType.KeyDown) onClose()
+                    isRight
+                },
+            verticalArrangement = Arrangement.Center,
+        ) {
+            items.forEach { item ->
+                MenuRow(
+                    item = item,
+                    current = item == current,
+                    badged = settingsBadge && item == MenuItem.SETTINGS,
+                    modifier = Modifier
+                        .focusProperties { canFocus = active }
+                        .onFocusChanged { if (it.isFocused) highlighted = item }
+                        .then(if (item == initial) Modifier.focusRequester(initialFocus) else Modifier)
+                        .then(if (item == items.first()) Modifier.focusProperties { up = FocusRequester.Cancel } else Modifier)
+                        .then(if (item == items.last()) Modifier.focusProperties { down = FocusRequester.Cancel } else Modifier),
+                    action = Modifier.menuAction(item, movieNight, onChoose, onNight),
+                )
             }
-            .onPreviewKeyEvent { event ->
-                val isRight = event.key == Key.DirectionRight
-                if (isRight && event.type == KeyEventType.KeyDown) onClose()
-                isRight
-            },
-        verticalArrangement = Arrangement.Center,
-    ) {
-        items.forEach { item ->
-            MenuRow(
-                item = item,
-                current = item == current,
-                badged = settingsBadge && item == MenuItem.SETTINGS,
-                modifier = Modifier
-                    .focusProperties { canFocus = active }
-                    .onFocusChanged { if (it.isFocused) highlighted = item }
-                    .then(if (item == initial) Modifier.focusRequester(initialFocus) else Modifier)
-                    .then(if (item == items.first()) Modifier.focusProperties { up = FocusRequester.Cancel } else Modifier)
-                    .then(if (item == items.last()) Modifier.focusProperties { down = FocusRequester.Cancel } else Modifier),
-                action = Modifier.menuAction(item, movieNight, onChoose, onNight),
-            )
         }
-    }
-    if (show) settled?.let { item ->
-        Box(Modifier.padding(start = 24.dp)) { preview(item) }
-    }
+        if (show) settled?.let { item ->
+            Box(Modifier.padding(start = 24.dp)) { preview(item) }
+        }
     }
 }
 

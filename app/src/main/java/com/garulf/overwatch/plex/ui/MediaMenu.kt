@@ -18,6 +18,8 @@ import com.garulf.overwatch.ui.modal.ModalRow
 import com.garulf.overwatch.watchlater.LocalWatchLater
 import com.garulf.overwatch.watchlater.WatchAction
 import com.garulf.overwatch.watchlater.watchClick
+import com.garulf.overwatch.watchlater.watchKey
+import com.garulf.overwatch.home.band.LocalHomeEditor
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -37,11 +39,14 @@ internal fun Modifier.mediaClick(item: PlexItem, open: () -> Unit): Modifier {
 @Composable
 internal fun MediaMenuHost(app: AppContainer, profile: ProfileId, open: (Page) -> Unit, message: (String) -> Unit) {
     val menu = LocalMediaMenu.current ?: return
+    val scope = rememberCoroutineScope()
     val item = menu.item ?: return
     val viewer by remember(profile) { app.plexRepository.viewer(profile) }.collectAsStateWithLifecycle(null)
     val builtIn by app.plexHandoff.builtIn.collectAsStateWithLifecycle(false)
-    val watch = LocalWatchLater.current?.action(item)
-    val scope = rememberCoroutineScope()
+    val later = LocalWatchLater.current
+    val watch = later?.action(item)
+    val editor = LocalHomeEditor.current
+    val shortcut = item.watchKey(later?.libraryId)?.takeIf { item.kind == PlexKind.SHOW }?.let { editor?.shortcut(it, item.title) }
     val close = { menu.item = null }
     var queueOpen by remember { mutableStateOf(false) }
     val current = viewer
@@ -49,8 +54,11 @@ internal fun MediaMenuHost(app: AppContainer, profile: ProfileId, open: (Page) -
     val queued = current?.let(queue::items).orEmpty()
     fun play(title: PlexItem) {
         close()
-        app.appScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
-            if (app.profileSession.personal.value != profile || app.plexRepository.viewer(profile).first() != current) return@launch
+        scope.launch {
+            if (current == null || app.profileSession.personal.value != profile || app.plexRepository.viewer(profile).first() != current) {
+                message(PLEX_UNREACHABLE_MESSAGE)
+                return@launch
+            }
             if (app.plexHandoff.resumeFromHome(title, profile) != HandoffResult.Started) message("Couldn't play this title.")
         }
     }
@@ -73,6 +81,7 @@ internal fun MediaMenuHost(app: AppContainer, profile: ProfileId, open: (Page) -
                     })
                 }
                 if (builtIn && queued.isNotEmpty()) add(WatchAction("View queue (${queued.size})") { queueOpen = true })
+                if (shortcut != null) add(WatchAction(shortcut.label) { shortcut.run(); close() })
                 if (watch != null) add(WatchAction(watch.label) { watch.run(); close() })
                 item.grandparentRatingKey?.takeIf { item.kind == PlexKind.EPISODE }?.let { id ->
                     add(WatchAction("Go to show") { close(); open(Page.Show(id)) })

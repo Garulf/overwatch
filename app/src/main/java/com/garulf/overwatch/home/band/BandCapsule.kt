@@ -52,12 +52,21 @@ internal fun BandCapsule(
     val model = header ?: artModel(card.art)
     val glow by rememberArtGlow(model, imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     val style = CapsuleStyle(BAND_CAPSULE_WIDTH, BAND_CAPSULE_HEIGHT, hero = true, focused = focused, tint = glow)
+    val editor = LocalHomeEditor.current
+    val menu = com.garulf.overwatch.plex.ui.LocalMediaMenu.current
     val remove = card.saved?.let { LocalWatchLater.current?.remove(it.key) }
+        ?: card.shortcut?.let { editor?.shortcut(it, card.title) }
+        ?: card.media?.let { item ->
+            if (menu == null) null else com.garulf.overwatch.watchlater.WatchAction("Options") { menu.item = item }
+        }
     CapsuleFrame(
         style, onClick, modifier.testTag(bandCardTag(card.key)), game,
         watchAction = remove, okLabel = if (card.target is BandTarget.Play) "Play" else "Open",
     ) {
-        if (card.saved != null) {
+        val app = (card.target as? BandTarget.App)?.app
+        if (app != null) {
+            com.garulf.overwatch.home.HeroAppArt(app, glow, imageLoader)
+        } else if (card.saved != null || model == null) {
             Text(
                 card.title, color = OverwatchColors.Text, fontWeight = FontWeight.Bold,
                 fontSize = 16.sp, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis,

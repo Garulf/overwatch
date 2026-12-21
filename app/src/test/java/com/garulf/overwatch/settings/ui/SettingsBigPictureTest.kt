@@ -186,7 +186,7 @@ class SettingsBigPictureTest {
         pressInDialog(Key.DirectionUp)
         compose.onNodeWithText("Move up").assertIsFocused()
         pressInDialog(Key.DirectionCenter)
-        assertEquals(BandRowKind.entries, rows.value.order)
+        assertEquals(BandRowKind.standard, rows.value.order)
         compose.onNode(hasText("Watch Later") and hasText("No sources selected")).assertIsFocused()
     }
 

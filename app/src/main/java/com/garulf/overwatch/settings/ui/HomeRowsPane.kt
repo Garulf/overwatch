@@ -21,6 +21,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
 import com.garulf.overwatch.home.band.PersonalLayout
+import com.garulf.overwatch.home.band.MovieView
+import com.garulf.overwatch.home.band.heading
+import com.garulf.overwatch.watchlater.LocalWatchLater
 import com.garulf.overwatch.home.band.canStart
 import com.garulf.overwatch.home.band.required
 import com.garulf.overwatch.shell.MenuItem
@@ -58,7 +61,7 @@ internal fun HomeRowsPane(
     rows.order.forEach { row ->
         key(row) {
             SettingRow(
-                title = row.heading,
+                title = rows.heading(row),
                 subtitle = rows.description(row),
                 value = if (row in rows.hidden) "Hidden" else "Shown",
                 modifier = Modifier.focusRequester(requesters.getValue(row)),
@@ -66,6 +69,23 @@ internal fun HomeRowsPane(
         }
     }
     HiddenAppsList(hiddenApps, imageLoader, onUnhide, requesters.getValue(rows.order.last()))
+    val library = LocalWatchLater.current?.libraryId
+    val available = listOfNotNull(
+        BandRowKind.SAVED_VIEW.takeIf { library != null }, BandRowKind.FINISH, BandRowKind.RELEASES, BandRowKind.REDISCOVER,
+    ).filterNot { it in rows.order }
+    if (available.isNotEmpty()) SectionHeader("Add a smart row")
+    available.forEach { row ->
+        val label = if (row == BandRowKind.SAVED_VIEW) "Weeknight movies" else row.heading
+        SettingRow(label, subtitle = rows.description(row), value = "Add") {
+            actions.update {
+                val added = it.add(row)
+                if (row == BandRowKind.SAVED_VIEW && library != null) {
+                    val view = MovieView(library, null, "UNWATCHED", "ADDED", 90, label)
+                    added.copy(layout = it.layout.copy(movies = view))
+                } else added
+            }
+        }
+    }
     PersonalSettings(rows.layout) { change -> actions.update { it.copy(layout = change(it.layout)) } }
     editing?.let { row ->
         HomeRowDialog(row, rows, actions) {
@@ -122,6 +142,14 @@ private fun PersonalSettings(layout: PersonalLayout, update: ((PersonalLayout) -
 }
 
 private fun HomeRows.description(row: BandRowKind): String {
+    when (row) {
+        BandRowKind.SHORTCUTS -> return "Pinned apps, PC games, Plex shows and YouTube channels"
+        BandRowKind.SAVED_VIEW -> return if (layout.movies == null) "Unwatched Plex movies under 90 minutes" else "Saved Plex movie filters"
+        BandRowKind.FINISH -> return "Plex titles with less than 30 minutes left"
+        BandRowKind.RELEASES -> return "Movies released this year or last year"
+        BandRowKind.REDISCOVER -> return "Steam games last played at least 180 days ago"
+        else -> Unit
+    }
     if (row == BandRowKind.APPS) {
         return if (RowSource.UNPINNED_APPS in disabled) "Pinned apps and All apps" else "Pinned apps first, then most used"
     }
@@ -136,7 +164,7 @@ private fun HomeRows.description(row: BandRowKind): String {
 private fun HomeRowDialog(row: BandRowKind, rows: HomeRows, actions: HomeRowsActions, close: () -> Unit) {
     val first = remember { FocusRequester() }
     val index = rows.order.indexOf(row)
-    SettingsDialogFrame(row.heading, close, listOf(FooterHint.back("Done"))) {
+    SettingsDialogFrame(rows.heading(row), close, listOf(FooterHint.back("Done"))) {
         LaunchedEffect(Unit) { first.requestFocusIfAttached() }
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())) {
             ToggleRow("Show on Home", on = row !in rows.hidden, modifier = Modifier.focusRequester(first)) { on ->
@@ -154,7 +182,19 @@ private fun HomeRowDialog(row: BandRowKind, rows: HomeRows, actions: HomeRowsAct
                     close()
                 }
             }
-            SectionHeader("Content")
+            if (row !in BandRowKind.standard) {
+                SettingRow("Remove row") {
+                    actions.update {
+                        val layout = when (row) {
+                            BandRowKind.SAVED_VIEW -> it.layout.copy(movies = null)
+                            BandRowKind.SHORTCUTS -> it.layout.copy(shortcuts = emptyMap())
+                            else -> it.layout
+                        }
+                        it.copy(layout = layout, order = it.order - row, hidden = it.hidden - row)
+                    }
+                    close()
+                }
+            } else SectionHeader("Content")
             RowSource.entries.filter { it.row == row }.forEach { source ->
                 val detail = if (source == RowSource.UNPINNED_APPS) "Pinned apps and All apps always appear." else null
                 ToggleRow(source.label, detail, on = source !in rows.disabled) { on ->

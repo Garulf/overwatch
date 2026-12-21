@@ -11,6 +11,8 @@ data class PersonalLayout(
     val start: String = MenuItem.HOME.name,
     val hideSpoilers: Boolean = false,
     val previews: Boolean = true,
+    val shortcuts: Map<String, String> = emptyMap(),
+    val movies: MovieView? = null,
 ) {
     val ordered get() = (menu.mapNotNull { name -> MenuItem.entries.find { it.name == name } } + MenuItem.entries).distinct()
     val visible get() = ordered.filter { it.required || it.name !in hidden }
