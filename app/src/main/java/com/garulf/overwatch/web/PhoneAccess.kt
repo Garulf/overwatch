@@ -8,6 +8,7 @@ import com.garulf.overwatch.backup.share.lanIpv4
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.quick.launchSettings
+import com.garulf.overwatch.remote.RemoteAction
 import com.garulf.overwatch.settings.SettingsHooks
 import com.garulf.overwatch.settings.hiddenApps
 import com.garulf.overwatch.settings.settingsActions
@@ -72,6 +73,7 @@ internal class PhoneAccess(private val container: AppContainer) {
 
     private val settings by lazy { container.settingsStore.settings.sharedForWeb(container.appScope) }
     internal var remote: PhoneRemote? = null
+    internal var playerPress: ((ProfileId, RemoteAction) -> Boolean)? = null
     internal var textField: ((String) -> Unit)? = null
     private val personal = container.profileSession.personal
     private val activeProfile = personal.filterNotNull()
@@ -97,6 +99,9 @@ internal class PhoneAccess(private val container: AppContainer) {
     private val webContext by lazy {
         WebContext(
             tvName = container.deviceName,
+            linkedTvs = combine(
+                container.pairedTvs.state, container.pairedTvs.lan.state, container.settingsStore.tvSyncEnabled, ::linkedTvs,
+            ).distinctUntilChanged(),
             remote = { body ->
                 kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
                     remote?.handle(body)

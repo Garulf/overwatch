@@ -81,7 +81,7 @@ internal fun AppContainer.runDeviceAction(binding: Binding) {
     }
 }
 
-private fun Context.sendAudioCommand(action: RemoteAction): Boolean {
+internal fun Context.sendAudioCommand(action: RemoteAction): Boolean {
     val audio = getSystemService(AudioManager::class.java) ?: return false
     fun media(code: Int) {
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))

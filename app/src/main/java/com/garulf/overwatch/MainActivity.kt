@@ -2,6 +2,9 @@ package com.garulf.overwatch
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.PowerManager
+import android.os.SystemClock
+import android.view.InputDevice
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -28,6 +31,7 @@ import com.garulf.overwatch.remote.RemoteAction
 import com.garulf.overwatch.remote.RemoteKey
 import com.garulf.overwatch.remote.runDeviceAction
 import com.garulf.overwatch.remote.shellEvent
+import com.garulf.overwatch.remote.sendAudioCommand
 import com.garulf.overwatch.quick.QuickAccessHost
 import com.garulf.overwatch.quick.QuickAccessRoutes
 import com.garulf.overwatch.settings.SettingsAccess
@@ -51,6 +55,7 @@ import com.garulf.overwatch.update.InstallOutcome
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.web.PhoneRemote
+import com.garulf.overwatch.web.phoneLibrary
 import com.garulf.overwatch.search.SearchResult
 import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.watchlater.LocalWatchLater
@@ -497,15 +502,20 @@ class MainActivity : ComponentActivity() {
             DisposableEffect(profile, search) {
                 val phone = container.phoneAccess
                 lateinit var remote: PhoneRemote
+                fun canBrowse() = phone.remote === remote && container.profileSession.personal.value == profile &&
+                    container.profileSession.confirmed.value == profile && pickerViewModel.state.value == PickerState.Hidden &&
+                    userSwitch.state.value == null
+                fun active() = canBrowse() && phone.appInFront && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                fun blocked() = modalTracker.anyOpen || switcherProfile != null
                 remote = PhoneRemote(
                     profile,
-                    active = {
-                        phone.remote === remote && phone.appInFront && container.profileSession.personal.value == profile &&
-                            pickerViewModel.state.value == PickerState.Hidden && userSwitch.state.value == null &&
-                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                    },
-                    blocked = { modalTracker.anyOpen || switcherProfile != null },
+                    active = ::active,
+                    blocked = ::blocked,
+                    canBrowse = ::canBrowse,
+                    library = container.phoneLibrary(profile) { active() && !blocked() && hasWindowFocus() },
                     field = { phone.textField },
+                    press = ::pressPhoneButton,
+                    playerPress = { phone.playerPress?.invoke(profile, it) == true },
                     search = search::phoneSearch,
                     open = { result ->
                         when (result) {
@@ -817,6 +827,24 @@ class MainActivity : ComponentActivity() {
                 container.notificationCenter.notices.value.firstOrNull { it.key == request.key }?.let { openNotice(profile, it) }
             }
         }
+    }
+
+    private fun pressPhoneButton(action: RemoteAction): Boolean {
+        if (!hasWindowFocus() || getSystemService(PowerManager::class.java)?.isInteractive != true) return false
+        if (action == RemoteAction.BACK) {
+            onBackPressedDispatcher.onBackPressed()
+            return true
+        }
+        action.shellEvent()?.let {
+            viewModel.dispatch(it)
+            return true
+        }
+        val code = action.keyCode ?: return sendAudioCommand(action)
+        val now = SystemClock.uptimeMillis()
+        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, 0, -1, 0, 0, InputDevice.SOURCE_DPAD)
+        super.dispatchKeyEvent(down)
+        super.dispatchKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP))
+        return true
     }
 
     private fun runRemoteAction(binding: Binding) {

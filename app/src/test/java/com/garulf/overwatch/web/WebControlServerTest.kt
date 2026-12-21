@@ -80,6 +80,7 @@ class WebControlServerTest {
 
     private val kid = Profile(ProfileId("kid"), "Kid", AvatarArt.ORBIT, AccentColor.GREEN, pinHash = null, plexUser = null)
     private val profiles = MutableStateFlow(listOf(OWNER_SEED.copy(pinHash = "owner-hash"), kid))
+    private val tvs = MutableStateFlow(emptyList<LinkedTv>())
     private val active = MutableStateFlow(OWNER_PROFILE)
     private val lowEffects = MutableStateFlow(false)
     private val locks = MutableStateFlow(SettingsLocks())
@@ -178,6 +179,7 @@ class WebControlServerTest {
         unlocks.lockOn(pinChanges, scope)
         val context = WebContext(
             tvName = { "Den" },
+            linkedTvs = tvs,
             activeProfile = active,
             profiles = profiles,
             contextFor = { person, client -> EntryContext(person, actions, settings, null, client, active) },
@@ -412,6 +414,23 @@ class WebControlServerTest {
         while (state()["unlocked"]!!.jsonPrimitive.boolean && System.currentTimeMillis() < deadline) Thread.sleep(10)
         assertEquals(403, set("integrations.toggle", "false").code)
         assertTrue(ownerToggle.value)
+    }
+
+    @Test
+    fun linkedTvsUpdateOnThePairedStreamWithoutASettingsChange() {
+        assertEquals(401, http.get("/api/events").code)
+        http.pair(pairings)
+        http.events("/api/events").use { events ->
+            assertTrue(events.next()!!["tvs"]!!.jsonArray.isEmpty())
+            tvs.value = listOf(LinkedTv("Kitchen", PhoneAccessAddress("192.168.1.5", 8756)))
+            val update = events.next()!!
+            assertTrue(update["values"]!!.jsonObject.isEmpty())
+            val tv = update["tvs"]!!.jsonArray.single().jsonObject
+            assertEquals("Kitchen", tv["name"]!!.jsonPrimitive.content)
+            assertEquals("http://192.168.1.5:8756", tv["url"]!!.jsonPrimitive.content)
+            tvs.value = emptyList()
+            assertTrue(events.next()!!["tvs"]!!.jsonArray.isEmpty())
+        }
     }
 
     @Test

@@ -116,7 +116,7 @@ internal enum class Setting(
     REMOTE(DEVICE, "Remote buttons", "rebind remap shortcuts scenes", fallback = "Hold Home for quick settings"),
     HOME(DEVICE, "Hold Home for quick settings", "accessibility remote button double tap switcher"),
     BLUETOOTH(DEVICE, "Bluetooth devices", "nearby permission battery remote"),
-    PHONE(DEVICE, "Phone access", "pair web browser send to tv queue"),
+    PHONE(DEVICE, "Phone access", "pair web browser remote library computer send to tv queue"),
     TVS(DEVICE, "Paired TVs", "sync conflicts resume linked profiles"),
     ANDROID(DEVICE, "All settings", "android system"),
     UPDATES(SYSTEM, "Software Updates", "overwatch version check"),

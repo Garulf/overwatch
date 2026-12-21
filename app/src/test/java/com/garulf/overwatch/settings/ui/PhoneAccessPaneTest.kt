@@ -40,7 +40,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 private const val ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120"
-private const val HINT = "Open this address on your phone, or scan the code."
+private const val HINT = "Open this address on your phone or computer, or scan the code."
 private const val NO_ADDRESS = "Connect the TV to your home network to use Phone access."
 private const val NO_PORT = "Couldn't open a port for Phone access. Restart the TV and try again."
 private val RUNNING = PhoneAccessStatus.Running(PhoneAccessAddress("192.168.1.40", 8754))
