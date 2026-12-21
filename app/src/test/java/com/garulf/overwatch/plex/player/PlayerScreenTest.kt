@@ -135,7 +135,10 @@ class PlayerScreenTest {
                 OverwatchTheme { PlayerScreen(session, null, {}, {}, {}, {}) }
             }
             compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+            compose.onNodeWithText("0:10").assertExists()
+            compose.runOnIdle { assertEquals(0L, session.position) }
             compose.mainClock.advanceTimeBy(400)
+            compose.runOnIdle { assertEquals(10_000L, session.position) }
             compose.onNodeWithContentDescription("Bedtime").performClick()
             compose.onNodeWithText(SLEEP_SETUP_MESSAGE).assertExists()
             compose.onNodeWithText("Stop after this episode").assertIsFocused().performClick()
