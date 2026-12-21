@@ -157,18 +157,15 @@ private fun Videos(
                 label = { it.label },
                 onSelect = { userMoved = true; viewModel.setSection(it) },
                 onOpenMenu = openMenu,
+                contentFocus = when {
+                    state.needsSetup -> actionFocus
+                    state.subscriptions -> filterFocus
+                    else -> gridEntry.takeIf { hasTarget }
+                },
                 pillModifier = { option ->
                     Modifier
                         .testTag(sectionTag(option))
                         .then(if (option == state.section) Modifier.focusRequester(sectionFocus) else Modifier)
-                        .focusProperties {
-                            down = when {
-                                state.needsSetup -> actionFocus
-                                state.subscriptions -> filterFocus
-                                hasTarget -> gridEntry
-                                else -> FocusRequester.Cancel
-                            }
-                        }
                 },
             )
             if (state.needsSetup) {
@@ -190,14 +187,12 @@ private fun Videos(
                     onSelect = viewModel::setFilter,
                     onOpenMenu = openMenu,
                     count = { state.counts[it] ?: 0 },
+                    contentFocus = gridEntry.takeIf { hasTarget },
                     pillModifier = { option ->
                         Modifier
                             .testTag(pillTag(option))
                             .then(if (option == state.filter) Modifier.focusRequester(filterFocus) else Modifier)
-                            .focusProperties {
-                                up = sectionFocus
-                                down = if (hasTarget) gridEntry else FocusRequester.Cancel
-                            }
+                            .focusProperties { up = sectionFocus }
                     },
                 )
             }

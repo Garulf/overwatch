@@ -83,9 +83,8 @@ internal fun PlexClient(
             count = { if (it == ClientTab.LIBRARY) state.total ?: 0 else 0 },
             onSelect = { tab = it },
             onOpenMenu = onOpenMenu,
-            pillModifier = { option ->
-                if (tab == option) Modifier.focusRequester(tabs).focusProperties { down = entry } else Modifier
-            },
+            contentFocus = entry,
+            pillModifier = { if (it == tab) Modifier.focusRequester(tabs) else Modifier },
             modifier = Modifier.background(OverwatchColors.Deep).padding(bottom = 10.dp),
         )
         noteFor(state.status, !state.items.isNullOrEmpty())?.let { LibraryNote(it) }

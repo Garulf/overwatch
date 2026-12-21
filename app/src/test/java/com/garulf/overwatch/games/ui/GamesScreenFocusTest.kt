@@ -191,6 +191,8 @@ class GamesScreenFocusTest {
         press(Key.DirectionUp)
         compose.onNodeWithText(GameFilter.RECENT.label).assertIsFocused()
         assertEquals(GameFilter.RECENT, viewModel.state.value.filter)
+        press(Key.DirectionCenter)
+        compose.onNodeWithTag(gameTag("steam:440")).assertIsFocused()
     }
 
     @Test

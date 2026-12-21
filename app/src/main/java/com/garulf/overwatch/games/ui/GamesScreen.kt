@@ -192,11 +192,8 @@ private fun Games(
                 onSelect = viewModel::setFilter,
                 onOpenMenu = openMenu,
                 count = { state.counts[it] ?: 0 },
-                pillModifier = { option ->
-                    Modifier
-                        .then(if (option == state.filter) Modifier.focusRequester(pillFocus) else Modifier)
-                        .focusProperties { down = downFromHeader }
-                },
+                contentFocus = gridEntry.takeIf { hasTarget },
+                pillModifier = { if (it == state.filter) Modifier.focusRequester(pillFocus) else Modifier },
             ) {
                 if (nativeOnly) {
                     TabPill(

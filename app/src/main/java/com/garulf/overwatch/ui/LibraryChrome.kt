@@ -27,6 +27,8 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -38,6 +40,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.footer.FooterButton
+import com.garulf.overwatch.ui.footer.FooterHint
+import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 val LIBRARY_PILLS_TOP = 18.dp
@@ -70,7 +75,7 @@ fun Modifier.libraryBackground(): Modifier = drawWithCache {
 
 /**
  * The centred pill row at the top of a library page. Focusing a pill selects its tab; Left on the
- * first pill opens the side menu, when there is one. [end] sits at the right end of the row.
+ * first pill opens the side menu, when there is one. OK and Down enter [contentFocus].
  */
 @Composable
 fun <T> LibraryTabs(
@@ -79,6 +84,7 @@ fun <T> LibraryTabs(
     label: (T) -> String,
     onSelect: (T) -> Unit,
     onOpenMenu: (() -> Unit)?,
+    contentFocus: FocusRequester?,
     modifier: Modifier = Modifier,
     count: (T) -> Int = { 0 },
     pillModifier: (T) -> Modifier = { Modifier },
@@ -96,8 +102,13 @@ fun <T> LibraryTabs(
                         label = label(tab),
                         selected = tab == selected,
                         onFocused = { if (tab != selected) onSelect(tab) },
+                        onClick = {
+                            if (tab == selected) contentFocus?.requestFocusIfAttached() else onSelect(tab)
+                        },
                         count = count(tab),
                         modifier = pillModifier(tab)
+                            .focusProperties { down = contentFocus ?: FocusRequester.Cancel }
+                            .footerHints(if (contentFocus != null) FooterHint.ok("Browse") else FooterHint.hidden(FooterButton.Ok))
                             .then(if (index == 0) Modifier.onPreviewKeyEvent { consumeLeft(it, onOpenMenu) } else Modifier),
                     )
                 }

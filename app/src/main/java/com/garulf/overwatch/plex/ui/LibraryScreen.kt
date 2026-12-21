@@ -22,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -148,20 +147,22 @@ private fun Library(
     var lastFocusedId by remember { mutableStateOf<String?>(null) }
     val restoreFocus = remember { FocusRequester() }
     val pillFocus = remember { FocusRequester() }
-    val overlayOpenNow by rememberUpdatedState(overlayOpen)
+    val gridEntry = remember { FocusRequester() }
     var screenHasFocus by remember { mutableStateOf(false) }
     val ids = remember(items, state.continueItems) {
-        LibraryIds(items.mapTo(HashSet()) { posterId(it) }, state.continueItems.map { continueId(it) })
+        LibraryIds(items.mapTo(LinkedHashSet()) { posterId(it) }, state.continueItems.map { continueId(it) })
     }
     val target = remember(ids) { ids.target(restorePoint.id) }
     val hasTarget = target != null
     val openMenu = { restorePoint.id = lastFocusedId; onOpenMenu() }
 
-    LaunchedEffect(hasTarget) {
-        if (!hasTarget) return@LaunchedEffect
+    val loading = state.items == null && state.status == PlexStatus.Loading
+    LaunchedEffect(target, loading, overlayOpen) {
+        if (overlayOpen || (loading && !hasTarget)) return@LaunchedEffect
+        val focus = if (hasTarget) restoreFocus else pillFocus
         repeat(FOCUS_ATTEMPTS) {
             withFrameNanos {}
-            if (overlayOpenNow || screenHasFocus || restoreFocus.requestFocusIfAttached()) return@LaunchedEffect
+            if (screenHasFocus || focus.requestFocusIfAttached()) return@LaunchedEffect
         }
     }
 
@@ -181,6 +182,7 @@ private fun Library(
                 onSelect = onSort,
                 onOpenMenu = openMenu,
                 count = { if (it.ordinal == 0) state.total ?: 0 else 0 },
+                contentFocus = gridEntry.takeIf { hasTarget },
                 pillModifier = { if (it == state.sort) Modifier.focusRequester(pillFocus) else Modifier },
             )
             noteFor(state.status, hasCache = items.isNotEmpty())?.let { LibraryNote(it) }
@@ -192,6 +194,7 @@ private fun Library(
             ) { library, active ->
                 LibraryGrid(
                     library = library,
+                    modifier = if (active) Modifier.focusRequester(gridEntry) else Modifier,
                     target = target.takeIf { active },
                     restoreFocus = restoreFocus,
                     pillFocus = pillFocus,
@@ -219,6 +222,7 @@ private fun continueId(item: PlexItem) = "c:${item.ratingKey}"
 @Composable
 private fun LibraryGrid(
     library: SortedLibrary,
+    modifier: Modifier,
     target: String?,
     restoreFocus: FocusRequester,
     pillFocus: FocusRequester,
@@ -246,14 +250,17 @@ private fun LibraryGrid(
         contentPadding = PaddingValues(start = LIBRARY_EDGE, end = LIBRARY_EDGE, top = LIBRARY_GRID_TOP, bottom = LIBRARY_GRID_BOTTOM),
         horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
         verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().focusRestorer().focusGroup(),
     ) {
         if (hasContinue) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "continue") {
                 Column(verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
                     SectionLabel("Continue watching")
                     LazyRow(
-                        modifier = Modifier.offset(x = -OUTLINE_ROOM).onFocusChanged { continueFocused = it.hasFocus },
+                        modifier = Modifier.offset(x = -OUTLINE_ROOM)
+                            .onFocusChanged { continueFocused = it.hasFocus }
+                            .focusRestorer()
+                            .focusGroup(),
                         horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
                         contentPadding = PaddingValues(horizontal = OUTLINE_ROOM, vertical = OUTLINE_ROOM),
                     ) {

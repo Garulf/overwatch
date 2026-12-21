@@ -162,9 +162,11 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                     onSelect = { chosenTab = it },
                     onOpenMenu = null,
                     count = { tabs[it] ?: 0 },
+                    contentFocus = resultsFocus,
                     pillModifier = {
                         Modifier
                             .testTag(searchTabTag(it))
+                            .focusProperties { up = fieldFocus }
                             .then(if (it == tab) Modifier.focusRequester(pillFocus) else Modifier)
                     },
                 )

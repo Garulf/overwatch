@@ -1,6 +1,7 @@
 package com.garulf.overwatch.profile.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,7 +27,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -105,11 +108,12 @@ internal fun GuestScreen(
     val scope = rememberCoroutineScope()
     val messages = remember { TransientMessage(scope) }
     val message by messages.text.collectAsStateWithLifecycle()
-    val first = remember { FocusRequester() }
+    val gridEntry = remember { FocusRequester() }
+    val tabFocus = remember { FocusRequester() }
     var tab by remember { mutableStateOf(GuestTab.APPS) }
     LaunchedEffect(Unit) {
         withFrameNanos {}
-        first.requestFocusIfAttached()
+        tabFocus.requestFocusIfAttached()
     }
     ProvideFooterHost {
         FooterScreenHints(listOf(FooterHint.back(endLabel))) {
@@ -130,21 +134,22 @@ internal fun GuestScreen(
                         if (extend != null) TabPill("+15 min", selected = false, onClick = extend)
                         TabPill(endLabel, selected = false, onClick = onEnd)
                     }
+                    val apps = if (tab == GuestTab.RECENT && launchable != null) guest.recent(launchable) else launchable
                     LibraryTabs(
                         tabs = GuestTab.entries,
                         selected = tab,
                         label = { it.label },
                         onSelect = { tab = it },
                         onOpenMenu = null,
-                        pillModifier = { if (it == GuestTab.APPS) Modifier.focusRequester(first) else Modifier },
+                        contentFocus = gridEntry.takeUnless { apps.isNullOrEmpty() },
+                        pillModifier = { if (it == tab) Modifier.focusRequester(tabFocus) else Modifier },
                     )
                     when {
-                        launchable == null -> LibraryNote("Loading apps…")
-                        launchable.isEmpty() -> LibraryNote("No apps available.")
-                        else -> {
-                            val apps = if (tab == GuestTab.RECENT) guest.recent(launchable) else launchable
-                            if (apps.isEmpty()) LibraryNote(if (child == null) "Apps you open as Guest appear here." else "Your recent apps appear here.")
-                            else GuestGrid(apps, images) { if (!guest.launch(it)) messages.show(APP_NOT_INSTALLED_MESSAGE) }
+                        apps == null -> LibraryNote("Loading apps…")
+                        launchable.isNullOrEmpty() -> LibraryNote("No apps available.")
+                        apps.isEmpty() -> LibraryNote(if (child == null) "Apps you open as Guest appear here." else "Your recent apps appear here.")
+                        else -> GuestGrid(apps, images, tabFocus, gridEntry) {
+                            if (!guest.launch(it)) messages.show(APP_NOT_INSTALLED_MESSAGE)
                         }
                     }
                 }
@@ -156,7 +161,13 @@ internal fun GuestScreen(
 }
 
 @Composable
-private fun GuestGrid(apps: List<LaunchableApp>, images: ImageLoader, onLaunch: (LaunchableApp) -> Unit) {
+private fun GuestGrid(
+    apps: List<LaunchableApp>,
+    images: ImageLoader,
+    tabFocus: FocusRequester,
+    gridEntry: FocusRequester,
+    onLaunch: (LaunchableApp) -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val grid = remember(maxWidth) { gridMetrics(maxWidth - LIBRARY_EDGE * 2, LIBRARY_CAPSULE_WIDTH) }
         LazyVerticalGrid(
@@ -166,12 +177,13 @@ private fun GuestGrid(apps: List<LaunchableApp>, images: ImageLoader, onLaunch: 
             ),
             horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
             verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().focusRequester(gridEntry).focusRestorer().focusGroup(),
         ) {
-            items(apps, key = { it.packageName }) { app ->
+            itemsIndexed(apps, key = { _, app -> app.packageName }) { index, app ->
                 AppTile(
                     app, images, onClick = { onLaunch(app) }, allowOptions = false,
-                    modifier = Modifier.footerHints(FooterHint.ok("Launch")),
+                    modifier = Modifier.footerHints(FooterHint.ok("Launch"))
+                        .then(if (index < grid.columns) Modifier.focusProperties { up = tabFocus } else Modifier),
                 )
             }
         }
