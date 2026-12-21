@@ -51,14 +51,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
-import com.garulf.overwatch.plex.PlexItem
+import coil3.ImageLoader
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -72,6 +69,7 @@ internal fun PlayerScreen(
     next: () -> Unit,
     external: () -> Unit,
     exit: () -> Unit,
+    imageLoader: ImageLoader? = null,
 ) {
     BackHandler(onBack = exit)
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
@@ -79,10 +77,9 @@ internal fun PlayerScreen(
             error != null -> PlayerError(error, reload, external, exit)
             session == null -> Text("Opening video…", color = Color.White)
             session.failed -> PlayerError("Couldn't play this video.", session::retry, external, exit)
-            session.ended -> session.autoNext?.let { UpNext(it, next, exit) }
             else -> key(session) {
-                VideoSurface(session)
-                Controls(session, next, exit)
+                if (!session.ended) VideoSurface(session)
+                Controls(session, next, exit, imageLoader)
             }
         }
     }
@@ -109,12 +106,22 @@ private fun VideoSurface(session: PlayerSession) {
 }
 
 @Composable
-private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit) {
+private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit, imageLoader: ImageLoader?) {
     var visible by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<PlayerMenu?>(null) }
     var interaction by remember { mutableIntStateOf(0) }
     var lastMenu by remember { mutableStateOf<PlayerMenu?>(null) }
-    val marker = session.media.markers.activeSkip(session.position)
+    val finalCredits = session.inFinalCredits
+    val countdown = remember(finalCredits || session.ended) { UpNextCountdown() }
+    val marker = session.media.markers.activeSkip(session.position).takeUnless { session.ended }
+    val upcoming = session.autoNext?.takeIf {
+        session.ended || (finalCredits && session.playing && !visible && menu == null)
+    }
+    val skipPrompt = marker.takeUnless { finalCredits && session.stopAfterEpisode && !countdown.active }
+    val watchCredits = {
+        countdown.cancel()
+        session.toggleStopAfterEpisode()
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     val automatic = remember(session) {
         val preferences = context.playbackPreferences()
@@ -138,11 +145,13 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit)
     LaunchedEffect(session.playing) {
         if (!session.playing) visible = true
     }
-    LaunchedEffect(visible, panel, marker) {
-        if (panel == null) focus.requestFocusIfAttached()
+    LaunchedEffect(visible, panel, marker, upcoming) {
+        if (panel == null && upcoming == null) focus.requestFocusIfAttached()
     }
     BackHandler {
         when {
+            session.ended -> exit()
+            upcoming != null -> watchCredits()
             panel != null -> menu = null
             visible -> {
                 visible = false
@@ -156,13 +165,17 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit)
         Modifier.fillMaxSize().onPreviewKeyEvent { event ->
             val key = event.nativeKeyEvent
             if (key.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+            if (session.ended) return@onPreviewKeyEvent false
             interaction++
             if (visible || panel != null) return@onPreviewKeyEvent false
             when (key.keyCode) {
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> session.seekByKey(key)
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (upcoming != null) return@onPreviewKeyEvent false
+                    session.seekByKey(key)
+                }
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> Unit
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                    if (marker != null) return@onPreviewKeyEvent false
+                    if (skipPrompt != null || upcoming != null) return@onPreviewKeyEvent false
                     toggle()
                 }
                 else -> return@onPreviewKeyEvent false
@@ -172,6 +185,17 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit)
         },
     ) {
         when {
+            upcoming != null -> UpNext(
+                item = upcoming,
+                next = next,
+                exit = exit,
+                watchCredits = if (session.ended) null else watchCredits,
+                buffering = !session.ended && session.buffering,
+                imageLoader = imageLoader,
+                countdown = countdown,
+                modifier = Modifier.align(if (session.ended) Alignment.Center else Alignment.BottomEnd),
+            )
+            session.ended -> Unit
             panel != null -> OptionsPanel(session, panel) { menu = null }
             visible -> Transport(
                 session, focus, lastMenu, toggle,
@@ -181,9 +205,9 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit)
                 next = next,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
-            marker != null -> SkipButton(
+            skipPrompt != null -> SkipButton(
                 skipLabel, Modifier.align(Alignment.BottomEnd).padding(36.dp).focusRequester(focus),
-            ) { session.seek(marker.endMs) }
+            ) { session.seek(skipPrompt.endMs) }
             else -> Box(Modifier.fillMaxSize().focusRequester(focus).focusable())
         }
         session.message?.let {
@@ -359,35 +383,6 @@ private fun PlayerError(message: String, retry: () -> Unit, external: () -> Unit
             PlayerIconButton(PlayerIcons.Restart, "Try again", Modifier.focusRequester(focus), retry)
             PlayerIconButton(PlayerIcons.OpenExternal, "Open in Plex app", onClick = external)
             PlayerIconButton(PlayerIcons.Back, "Back", onClick = exit)
-        }
-    }
-}
-
-@Composable
-internal fun UpNext(item: PlexItem, next: () -> Unit, exit: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    var remaining by remember { mutableIntStateOf(10) }
-    var countdown by remember { mutableStateOf(true) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(countdown, lifecycle) {
-        if (!countdown) return@LaunchedEffect
-        focus.requestFocusIfAttached()
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (remaining > 0) {
-                delay(1000)
-                remaining--
-            }
-            countdown = false
-            next()
-        }
-    }
-    Column(Modifier.fillMaxWidth().padding(56.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(if (countdown) "Playing next in $remaining" else "Up next", fontSize = 16.sp, color = LocalAccent.current)
-        Text(item.videoTitle, fontSize = 28.sp, color = Color.White, fontWeight = FontWeight.Bold)
-        item.summary?.let { Text(it, color = OverwatchColors.Soft, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
-        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap * 2)) {
-            PlayerIconButton(PlayerIcons.Play, "Play now", Modifier.focusRequester(focus), next)
-            PlayerIconButton(PlayerIcons.Back, "Back to show", Modifier.onFocusChanged { if (it.isFocused) countdown = false }, exit)
         }
     }
 }

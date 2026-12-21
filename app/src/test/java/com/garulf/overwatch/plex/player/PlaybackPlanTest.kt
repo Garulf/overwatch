@@ -8,6 +8,8 @@ import com.garulf.overwatch.plex.ui.episodeItem
 import com.garulf.overwatch.plex.ui.seasonItem
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -20,6 +22,21 @@ class PlaybackPlanTest {
         assertNull(skips.target(intro.copy(type = "credits"), true))
         assertEquals(5000L, skips.target(intro, true))
         assertNull(skips.target(intro, true))
+    }
+
+    @Test
+    fun onlyTheFinalCreditsReachingTheEndCanStartAutoplay() {
+        val early = PlexMarker("credits", 60_000, 70_000)
+        val final = PlexMarker("credits", 80_000, 89_800)
+        val markers = listOf(early, final)
+        assertFalse(listOf(early).inFinalCredits(61_000, 90_000))
+        assertFalse(markers.inFinalCredits(65_000, 90_000))
+        assertFalse(markers.inFinalCredits(79_999, 90_000))
+        assertTrue(markers.inFinalCredits(80_000, 90_000))
+        assertTrue(markers.inFinalCredits(89_999, 90_000))
+        assertFalse(markers.inFinalCredits(90_000, 90_000))
+        assertFalse(markers.inFinalCredits(80_000, 0))
+        assertFalse(emptyList<PlexMarker>().inFinalCredits(89_999, 90_000))
     }
 
     private fun version(vararg durations: Long?) = PlexVersion(

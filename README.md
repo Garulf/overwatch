@@ -103,7 +103,9 @@ A show's page lists its seasons under the play button. Select a season to see it
 
 - Press OK to pause or play. Use Left or Right on the timeline to seek ten seconds at a time. Hold to move faster.
 - Press Up or Down to show the controls. Move down from the timeline to change audio, subtitles, quality or speed. Chapters, alternate versions and skip prompts appear when available.
-- Press Back to close a menu, hide the controls or leave the player. At the end of an episode, move to **Back to show** to cancel the ten-second countdown.
+- Press Back to close a menu, hide the controls or leave the player.
+
+When Plex marks the final credits, **Up next** appears over the video. Otherwise it appears when the episode ends. Press OK to play the next episode immediately, or wait ten seconds. Press Right to cancel the countdown. Select **Watch credits** or press Back during the credits to finish this episode without starting another. After playback ends, select **Back to show** to leave the player.
 
 Overwatch tries the original file first. If the TV can't decode a track, the player asks your Plex server to convert it. Conversion requires a server that supports transcoding. You can also choose a lower bitrate under **Quality**.
 
