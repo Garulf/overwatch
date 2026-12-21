@@ -1,6 +1,10 @@
 package com.garulf.overwatch.status
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,9 +33,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +61,7 @@ import com.garulf.overwatch.home.clockEndPadding
 import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.home.rememberMinuteTick
 import com.garulf.overwatch.profile.Profile
+import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.weather.WeatherState
 import com.garulf.overwatch.home.UpdateGlyph
 
@@ -64,6 +73,7 @@ data class SystemReadings(
     val profile: Profile? = null,
     val updatePending: Boolean = false,
     val track: String? = null,
+    val syncing: Boolean = false,
 )
 
 @Composable
@@ -92,6 +102,7 @@ internal fun StatusStrip(
                 val shown = Modifier.fade(item in system)
                 when (item) {
                     SystemItem.MUSIC -> readings.track?.let { TrackLabel(it, shown) }
+                    SystemItem.SYNC -> SyncSpinner(shown, visible = item in system)
                     SystemItem.SEARCH -> TopBarSlot(shown) { SearchGlyph(focused = false) }
                     SystemItem.REMOTE -> TopBarSlot(shown) { readings.remote?.let { RemoteIndicator(it, focused = false) } }
                     SystemItem.UPDATE -> TopBarSlot(shown) { UpdateGlyph(focused = false) }
@@ -112,6 +123,7 @@ internal fun StatusStrip(
 private fun StatusSettings.canShow(item: SystemItem, readings: SystemReadings): Boolean = when {
     visibility[item] == Visibility.NEVER -> false
     item == SystemItem.MUSIC -> readings.track != null
+    item == SystemItem.SYNC -> readings.syncing
     item == SystemItem.WEATHER -> readings.weather?.forecast != null
     item == SystemItem.REMOTE -> readings.remote != null
     item == SystemItem.PROFILE -> readings.profile != null
@@ -136,9 +148,27 @@ internal fun RowScope.HomeIndicators() {
     val items by runtime.indicators.collectAsState()
     val settings by runtime.settings.collectAsState()
     val music by runtime.music.collectAsState()
+    val syncing by runtime.syncing.collectAsState()
     IndicatorRow(settings, items, items.mapTo(mutableSetOf()) { it.id }, Modifier.weight(1f))
     if (settings.visibility[SystemItem.MUSIC] != Visibility.NEVER) {
         music.track?.let { TrackLabel(it) }
+    }
+    if (syncing && settings.visibility[SystemItem.SYNC] != Visibility.NEVER) SyncSpinner()
+}
+
+@Composable
+private fun SyncSpinner(modifier: Modifier = Modifier, visible: Boolean = true) {
+    val angle = if (!visible || LocalLowEffects.current) null else rememberInfiniteTransition(label = "sync").animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        label = "sync rotation",
+    )
+    TopBarSlot(modifier) {
+        Canvas(Modifier.size(13.dp).progressSemantics().semantics { contentDescription = "Syncing changes" }) {
+            val stroke = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round)
+            drawArc(Color.White, angle?.value ?: -90f, 270f, false, style = stroke)
+        }
     }
 }
 

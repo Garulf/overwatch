@@ -16,7 +16,7 @@ class StatusPolicyTest {
         val music = MusicStatus(localPlaying = true, track = "Signal")
         fun show(scene: Scene, status: MusicStatus = music) =
             policy.evaluate(settings, scene.withMusic(status), listOf(door), 0)
-        assertEquals(VisibleItems.everything(listOf(door)), show(Scene(playing = true)))
+        assertEquals(VisibleItems.everything(listOf(door)), show(Scene(playing = true, syncing = true)))
         assertTrue(show(movie.copy(otherMedia = true)).empty)
         assertTrue(show(movie.copy(game = true)).empty)
         assertTrue(show(movie.copy(blocked = true)).empty)
@@ -67,7 +67,7 @@ class StatusPolicyTest {
             overrides = mapOf("door" to IndicatorOptions(showChanges = false), "alarm" to IndicatorOptions(hideOnMedia = false)),
         )
         val normal = policy.evaluate(config, Scene(), listOf(door, alarm), 0)
-        assertEquals(SystemItem.entries.toSet() - SystemItem.WEATHER - SystemItem.MUSIC, normal.system)
+        assertEquals(SystemItem.entries.toSet() - SystemItem.WEATHER - SystemItem.MUSIC - SystemItem.SYNC, normal.system)
         for (scene in listOf(movie, Scene(game = true))) {
             assertEquals(VisibleItems(setOf("alarm")), policy.evaluate(config, scene, listOf(open, alarm), 50))
         }
@@ -93,7 +93,7 @@ class StatusPolicyTest {
         val saved = listOf(SystemItem.CLOCK, SystemItem.WEATHER, SystemItem.NETWORK, SystemItem.NOTIFICATIONS)
         assertEquals(
             listOf(
-                SystemItem.MUSIC, SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.CLOCK, SystemItem.PROFILE,
+                SystemItem.MUSIC, SystemItem.SYNC, SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.CLOCK, SystemItem.PROFILE,
                 SystemItem.WEATHER, SystemItem.NETWORK, SystemItem.NOTIFICATIONS,
             ),
             settings.copy(systemOrder = saved).systemItems,
@@ -103,7 +103,7 @@ class StatusPolicyTest {
     @Test fun defaultOrderMatchesTheTopBar() {
         assertEquals(
             listOf(
-                SystemItem.MUSIC, SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.NOTIFICATIONS, SystemItem.NETWORK,
+                SystemItem.MUSIC, SystemItem.SYNC, SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.NOTIFICATIONS, SystemItem.NETWORK,
                 SystemItem.WEATHER, SystemItem.CLOCK, SystemItem.PROFILE,
             ),
             settings.systemItems,
@@ -117,11 +117,20 @@ class StatusPolicyTest {
         )
         assertEquals(
             listOf(
-                SystemItem.MUSIC, SystemItem.CLOCK, SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.NOTIFICATIONS,
+                SystemItem.MUSIC, SystemItem.SYNC, SystemItem.CLOCK, SystemItem.SEARCH, SystemItem.REMOTE, SystemItem.UPDATE, SystemItem.NOTIFICATIONS,
                 SystemItem.NETWORK, SystemItem.WEATHER, SystemItem.PROFILE,
             ),
             withNewItems(saved),
         )
+    }
+
+    @Test fun syncRequiresActivityEvenWhenAlwaysShown() {
+        val always = settings.copy(visibility = mapOf(SystemItem.SYNC to Visibility.ALWAYS))
+        val active = movie.copy(syncing = true)
+        assertTrue(policy.evaluate(always, movie, emptyList(), 0).empty)
+        assertTrue(policy.evaluate(settings, active, emptyList(), 1).empty)
+        assertEquals(setOf(SystemItem.SYNC), policy.evaluate(always, active, emptyList(), 2).system)
+        assertTrue(policy.evaluate(always, active.copy(blocked = true), emptyList(), 3).empty)
     }
 
     @Test fun updateItemFollowsTheOtherSystemItems() {
