@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import com.garulf.overwatch.plex.displayItem
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,8 +42,6 @@ import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.art.rememberArtGlow
 import com.garulf.overwatch.ui.capsuleFocus
 import com.garulf.overwatch.ui.theme.OverwatchColors
-import com.garulf.overwatch.watchlater.LocalWatchLater
-import com.garulf.overwatch.watchlater.watchClick
 
 const val POSTER_ASPECT = 1.5f
 private val PlexYellow = Color(0xFFFFCD5E)
@@ -60,7 +59,7 @@ fun PosterCard(
     showMissingTitle: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val art = posterPath(item)?.let { PlexArt(it, PlexArtSizes.POSTER) }
+    val art = posterPath(item.displayItem())?.let { PlexArt(it, PlexArtSizes.POSTER) }
     var missing by remember(art) { mutableStateOf(art == null) }
     val glow = rememberArtGlow(art, imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     Box(
@@ -74,7 +73,7 @@ fun PosterCard(
             }
             .clip(RectangleShape)
             .background(OverwatchColors.Card)
-            .watchClick(LocalWatchLater.current?.action(item), onClick),
+            .mediaClick(item, onClick),
     ) {
         if (showMissingTitle && missing) {
             Text(

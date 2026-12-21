@@ -7,7 +7,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import com.garulf.overwatch.home.band.LocalLayout
+import com.garulf.overwatch.ui.LocalLowEffects
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -82,40 +85,59 @@ fun SideMenu(
     onNight: ((MenuItem) -> Unit)? = null,
     movieNight: Boolean = false,
     active: Boolean = true,
+    preview: @Composable (MenuItem) -> Unit = {},
 ) {
     val initialFocus = remember { FocusRequester() }
-    LaunchedEffect(active, current) { if (active) initialFocus.requestFocusIfAttached() }
-
-    Column(
-        modifier = modifier
-            .padding(top = MENU_TOP_INSET, bottom = FOOTER_HEIGHT)
-            .width(SIDE_MENU_WIDTH)
-            .fillMaxHeight()
-            .background(OverwatchColors.Deep)
-            .clipToBounds()
-            .drawWithContent {
-                drawContent()
-                drawShadowAboveFooter()
+    val layout = LocalLayout.current
+    val items = layout.visible
+    val initial = current.takeIf { it in items } ?: MenuItem.HOME
+    var highlighted by remember { mutableStateOf(initial) }
+    var settled by remember { mutableStateOf<MenuItem?>(null) }
+    val show = active && layout.previews && !LocalLowEffects.current
+    LaunchedEffect(active, initial) { if (active) initialFocus.requestFocusIfAttached() }
+    LaunchedEffect(highlighted, show) {
+        settled = null
+        if (show) {
+            kotlinx.coroutines.delay(420)
+            settled = highlighted
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            modifier = modifier
+                .padding(top = MENU_TOP_INSET, bottom = FOOTER_HEIGHT)
+                .width(SIDE_MENU_WIDTH)
+                .fillMaxHeight()
+                .background(OverwatchColors.Deep)
+                .clipToBounds()
+                .drawWithContent {
+                    drawContent()
+                    drawShadowAboveFooter()
+                }
+                .onPreviewKeyEvent { event ->
+                    val isRight = event.key == Key.DirectionRight
+                    if (isRight && event.type == KeyEventType.KeyDown) onClose()
+                    isRight
+                },
+            verticalArrangement = Arrangement.Center,
+        ) {
+            items.forEach { item ->
+                MenuRow(
+                    item = item,
+                    current = item == current,
+                    badged = settingsBadge && item == MenuItem.SETTINGS,
+                    modifier = Modifier
+                        .focusProperties { canFocus = active }
+                        .onFocusChanged { if (it.isFocused) highlighted = item }
+                        .then(if (item == initial) Modifier.focusRequester(initialFocus) else Modifier)
+                        .then(if (item == items.first()) Modifier.focusProperties { up = FocusRequester.Cancel } else Modifier)
+                        .then(if (item == items.last()) Modifier.focusProperties { down = FocusRequester.Cancel } else Modifier),
+                    action = Modifier.menuAction(item, movieNight, onChoose, onNight),
+                )
             }
-            .onPreviewKeyEvent { event ->
-                val isRight = event.key == Key.DirectionRight
-                if (isRight && event.type == KeyEventType.KeyDown) onClose()
-                isRight
-            },
-        verticalArrangement = Arrangement.Center,
-    ) {
-        MenuItem.entries.forEach { item ->
-            MenuRow(
-                item = item,
-                current = item == current,
-                badged = settingsBadge && item == MenuItem.SETTINGS,
-                modifier = Modifier
-                    .focusProperties { canFocus = active }
-                    .then(if (item == current) Modifier.focusRequester(initialFocus) else Modifier)
-                    .then(if (item == MenuItem.entries.first()) Modifier.focusProperties { up = FocusRequester.Cancel } else Modifier)
-                    .then(if (item == MenuItem.entries.last()) Modifier.focusProperties { down = FocusRequester.Cancel } else Modifier),
-                action = Modifier.menuAction(item, movieNight, onChoose, onNight),
-            )
+        }
+        if (show) settled?.let { item ->
+            Box(Modifier.padding(start = 24.dp)) { preview(item) }
         }
     }
 }

@@ -22,6 +22,7 @@ internal class WatchLaterActions(
     private val state: WatchLaterState,
     private val set: (String, String?) -> Unit,
 ) {
+    val libraryId get() = state.libraryId
     fun action(item: PlexItem) = action(item.watchKey(state.libraryId), item.title)
     fun action(video: YouTubeVideo) = action(video.watchKey(), video.title)
 

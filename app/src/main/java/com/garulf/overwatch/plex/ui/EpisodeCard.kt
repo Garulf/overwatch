@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import com.garulf.overwatch.plex.displayItem
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,13 +72,13 @@ fun EpisodeCard(
             .width(CARD_WIDTH)
             .scale(if (focused) FOCUSED_SCALE else 1f)
             .onFocusChanged { focused = it.isFocused }
-            .clickable(interactionSource = null, indication = null, onClick = onClick),
+            .mediaClick(episode, onClick),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Box(Modifier.size(CARD_WIDTH, ART_HEIGHT).focusOutline(focused)) {
             Box(Modifier.fillMaxSize().clip(RectangleShape).background(OverwatchColors.Card)) {
                 AsyncImage(
-                    model = episodePath(episode)?.let { PlexArt(it, PlexArtSizes.EPISODE) },
+                    model = episodePath(episode.displayItem())?.let { PlexArt(it, PlexArtSizes.EPISODE) },
                     contentDescription = null,
                     imageLoader = imageLoader,
                     contentScale = ContentScale.Crop,

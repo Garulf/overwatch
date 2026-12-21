@@ -13,7 +13,7 @@ import com.garulf.overwatch.youtube.YouTubeVideo
 import java.time.Instant
 import java.time.ZoneId
 
-data class BandRow(val kind: BandRowKind, val cards: List<BandCard>)
+data class BandRow(val kind: BandRowKind, val cards: List<BandCard>, val heading: String = kind.heading)
 
 sealed interface BandArt {
     data class Plex(val path: String?) : BandArt
@@ -22,6 +22,8 @@ sealed interface BandArt {
 }
 
 sealed interface BandTarget {
+    data class App(val app: com.garulf.overwatch.apps.LaunchableApp) : BandTarget
+    data class Channel(val id: String) : BandTarget
     data class Open(val page: Page) : BandTarget
     data class Play(val video: YouTubeVideo, val recommendation: Boolean = false) : BandTarget
 }
@@ -38,6 +40,8 @@ data class BandCard(
     val subtitle: String,
     val summary: String?,
     val saved: SavedItem? = null,
+    val shortcut: String? = null,
+    val media: PlexItem? = null,
 )
 
 /** Apps loads its own tiles. All other rows need at least one card to appear. */
@@ -94,7 +98,7 @@ private fun capPerGroup(sorted: List<Dated>): List<Dated> {
 private fun PlexItem.showGroup(): String? =
     if (kind == PlexKind.EPISODE) "show:${grandparentRatingKey ?: grandparentTitle ?: ratingKey}" else null
 
-private fun newPlexCard(item: PlexItem, dateLabel: String): BandCard {
+internal fun newPlexCard(item: PlexItem, dateLabel: String): BandCard {
     val episode = item.kind == PlexKind.EPISODE
     return BandCard(
         key = "plex:${item.ratingKey}",
@@ -105,6 +109,7 @@ private fun newPlexCard(item: PlexItem, dateLabel: String): BandCard {
         target = BandTarget.Open(pageFor(item)),
         subtitle = if (episode) item.grandparentTitle.orEmpty() else movieSubtitle(item),
         summary = item.summary,
+        media = item,
     )
 }
 
@@ -170,6 +175,7 @@ private fun unwatchedCard(item: PlexItem, dateLabel: String) = BandCard(
     target = BandTarget.Open(Page.Details(item.ratingKey)),
     subtitle = movieSubtitle(item),
     summary = item.summary,
+    media = item,
 )
 
 private fun gameCard(game: GameEntry, appId: Int, lastPlayedAt: Long, now: Long, zone: ZoneId) = BandCard(
@@ -194,6 +200,7 @@ fun homeBand(
     recommended: List<BandCard>,
     watchLater: List<BandCard> = emptyList(),
     settings: HomeRows = HomeRows(),
+    extra: Map<BandRowKind, List<BandCard>> = emptyMap(),
 ): HomeBand =
     HomeBand(settings.order.mapNotNull { kind ->
         if (kind in settings.hidden) return@mapNotNull null
@@ -202,6 +209,7 @@ fun homeBand(
             BandRowKind.RECOMMENDED -> recommended
             BandRowKind.WATCH_LATER -> watchLater
             BandRowKind.APPS -> return@mapNotNull BandRow(kind, emptyList())
+            else -> extra[kind].orEmpty()
         }
-        if (cards.isEmpty()) null else BandRow(kind, cards)
+        if (cards.isEmpty()) null else BandRow(kind, cards, settings.heading(kind))
     })

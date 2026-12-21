@@ -73,6 +73,7 @@ fun ShellScreen(
     settingsBadge: Boolean = false,
     nightDialog: (@Composable (item: MenuItem, onDismiss: () -> Unit) -> Unit)? = null,
     tileOptions: @Composable () -> Unit = {},
+    menuPreview: @Composable (MenuItem) -> Unit = {},
     noticeToast: @Composable BoxScope.(screenToastShowing: Boolean) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -179,6 +180,7 @@ fun ShellScreen(
                         SideMenu(
                             current = state.section.toMenuItem(),
                             active = menuOpen,
+                            preview = menuPreview,
                             onChoose = { viewModel.dispatch(ShellEvent.Choose(it)) },
                             onClose = { viewModel.dispatch(ShellEvent.Back) },
                             settingsBadge = settingsBadge,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.Composable
+import com.garulf.overwatch.plex.displayItem
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,8 +40,6 @@ import com.garulf.overwatch.plex.play.episodeNumbers
 import com.garulf.overwatch.plex.play.formatTimeLeft
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.ui.theme.OverwatchColors
-import com.garulf.overwatch.watchlater.LocalWatchLater
-import com.garulf.overwatch.watchlater.watchClick
 
 private val CARD_WIDTH = 190.dp
 private val CARD_HEIGHT = 107.dp
@@ -63,7 +62,7 @@ fun ContinueCard(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val art = widePath(item)?.let { PlexArt(it, PlexArtSizes.WIDE) }
+    val art = widePath(item.displayItem())?.let { PlexArt(it, PlexArtSizes.WIDE) }
     val glow = rememberArtGlow(art, imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     Column(
         modifier
@@ -73,7 +72,7 @@ fun ContinueCard(
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .watchClick(LocalWatchLater.current?.action(item), onClick),
+            .mediaClick(item, onClick),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(

@@ -324,10 +324,40 @@ class MainActivity : ComponentActivity() {
             val gridEnabled by container.gridEnabled.collectAsStateWithLifecycle(false)
             CompositionLocalProvider(LocalAccent provides person.accent.color) {
                 key(profile.value) {
+                    val rows by remember(profile) { container.homeRows.observe(profile) }
+                        .collectAsStateWithLifecycle(initialValue = null)
+                    val layout = rows?.layout
+                    var started by androidx.compose.runtime.saveable.rememberSaveable(profile.value) { mutableStateOf(false) }
+                    LaunchedEffect(layout != null, pickerOpen) {
+                        if (!started && !pickerOpen && layout != null) {
+                            started = true
+                            if (layout.landing != MenuItem.HOME && viewModel.state.value == com.garulf.overwatch.shell.ShellState()) {
+                                viewModel.dispatch(ShellEvent.Choose(layout.landing))
+                            }
+                        }
+                    }
+                    val permissions = settingsAccess(profile, profiles, locks)
+                    val editor = if (layout != null && permissions.canChange(com.garulf.overwatch.settings.SettingsArea.HOME_ROWS)) {
+                        com.garulf.overwatch.home.band.HomeEditor(layout) { change ->
+                            lifecycleScope.launch {
+                                if (container.profileSession.personal.value != profile) return@launch
+                                try {
+                                    container.homeRows.update(profile, change)
+                                    settingsMessage.replace("Home rows updated.")
+                                } catch (_: java.io.IOException) {
+                                    settingsMessage.replace("Couldn't save Home rows.")
+                                }
+                            }
+                        }
+                    } else null
+                    val mediaMenu = remember(profile) { com.garulf.overwatch.plex.ui.MediaMenu() }
                     val watchLater = remember(profile) { container.watchLater(profile) }
                     val artwork by remember(profile) { container.artworkStore.observe(profile) }
                         .collectAsStateWithLifecycle(emptyMap())
                     CompositionLocalProvider(
+                        com.garulf.overwatch.home.band.LocalLayout provides (layout ?: com.garulf.overwatch.home.band.PersonalLayout(hideSpoilers = true)),
+                        com.garulf.overwatch.plex.ui.LocalMediaMenu provides mediaMenu,
+                        com.garulf.overwatch.home.band.LocalHomeEditor provides editor,
                         LocalTileOptions provides tileOptions,
                         LocalWatchLater provides rememberWatchLaterActions(watchLater, settingsMessage::replace),
                         LocalArtwork provides artwork,
@@ -341,7 +371,7 @@ class MainActivity : ComponentActivity() {
                                 profileStores.release(profile)
                             }
                         }
-                        ProfileContent(profile, person, settingsAccess(profile, profiles, locks), pickerOpen)
+                        ProfileContent(profile, person, permissions, pickerOpen)
                     }
                 }
                 if (mainUser) UpdatePrompt(pickerOpen)
@@ -446,6 +476,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onProfileChanged() {
+        container.tonight.clear()
         switcherProfile = null
         viewModel.dispatch(ShellEvent.ProfileSwitched)
         pageStores.retain(emptyList())
@@ -508,6 +539,9 @@ class MainActivity : ComponentActivity() {
         Box(Modifier.fillMaxSize()) {
             ShellScreen(
                 viewModel = shell,
+                menuPreview = { section ->
+                    com.garulf.overwatch.shell.MenuPreview(section, viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage)))
+                },
                 home = { overlayOpen ->
                     HomeScreen(
                         viewModel = viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage)),
@@ -621,6 +655,7 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 tileOptions = {
+                    if (!pickerOpen) com.garulf.overwatch.plex.ui.MediaMenuHost(container, profile, openPage, settingsMessage::replace)
                     TileOptionsHost(container, profile, onSettings = { openSettingsCategory(SettingsCategory.INTEGRATIONS) })
                 },
             )

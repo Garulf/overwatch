@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import com.garulf.overwatch.plex.displayItem
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -121,8 +122,8 @@ internal fun UpNext(
                     Text("Playing in ${countdown.seconds}s", color = OverwatchColors.Soft, fontSize = 14.sp)
                 }
             }
-            EpisodePreview(item, imageLoader)
-            if (ended) item.summary?.takeIf(String::isNotBlank)?.let {
+            EpisodePreview(item.displayItem(), imageLoader)
+            if (ended) item.displayItem().summary?.takeIf(String::isNotBlank)?.let {
                 Text(it, color = OverwatchColors.Soft, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -131,7 +132,7 @@ internal fun UpNext(
                     next()
                 }
                 NextAction(
-                    if (ended) "Back to show" else "Watch credits",
+                    if (!ended) "Watch credits" else if (item.kind == com.garulf.overwatch.plex.PlexKind.EPISODE) "Back to show" else "Back to library",
                     PlayerIcons.Back,
                     Modifier.weight(1f).onFocusChanged { if (it.isFocused) countdown.cancel() },
                 ) {

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
+import com.garulf.overwatch.plex.displayItem
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -109,6 +110,16 @@ internal fun ClientGrid(
     val saved = rememberSaveable(saver = RestorePoint.Saver) { RestorePoint(null) }
     var pending by remember { mutableStateOf(saved.id) }
     val restore = remember { FocusRequester() }
+    var focusedKey by remember { mutableStateOf<String?>(null) }
+    var focusedIndex by remember { mutableStateOf(0) }
+    LaunchedEffect(items) {
+        val previous = focusedKey ?: return@LaunchedEffect
+        if (items.none { it.ratingKey == previous }) {
+            focusedKey = null
+            pending = items.getOrNull(focusedIndex.coerceAtMost(items.lastIndex))?.ratingKey
+            if (pending == null) tabFocus.requestFocusIfAttached()
+        }
+    }
     val index = remember(items, pending) { if (pending == null) -1 else items.indexOfFirst { it.ratingKey == pending } }
     LaunchedEffect(pending, index, overlayOpen) {
         if (overlayOpen || index < 0) return@LaunchedEffect
@@ -167,6 +178,12 @@ internal fun ClientGrid(
                     }
                 }
                 val tile = jump.tile(cellIndex)
+                    .onFocusChanged {
+                        if (it.isFocused) {
+                            focusedKey = key
+                            focusedIndex = cellIndex
+                        }
+                    }
                     .then(if (pending == key) Modifier.focusRequester(restore) else Modifier)
                     .focusProperties {
                         canFocus = !overlayOpen
@@ -213,14 +230,14 @@ private fun EpisodeTile(
     modifier: Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val art = (episodePath(item) ?: item.grandparentArt)?.let { PlexArt(it, PlexArtSizes.EPISODE) }
+    val art = (episodePath(item.displayItem()) ?: item.grandparentArt)?.let { PlexArt(it, PlexArtSizes.EPISODE) }
     val glow = rememberArtGlow(art, imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     Column(
         modifier
             .footerHints(FooterHint.ok("Open"))
             .testTag(episodeTag(item.ratingKey))
             .onFocusChanged { focused = it.isFocused }
-            .clickable(interactionSource = null, indication = null, onClick = onOpen),
+            .mediaClick(item, onOpen),
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).capsuleFocus(focused, glow).background(OverwatchColors.Card)) {

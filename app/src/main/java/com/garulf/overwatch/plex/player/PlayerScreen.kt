@@ -111,6 +111,17 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
     var menu by remember { mutableStateOf<PlayerMenu?>(null) }
     var interaction by remember { mutableIntStateOf(0) }
     var lastMenu by remember { mutableStateOf<PlayerMenu?>(null) }
+    var preview by remember { mutableStateOf<SeekPreview?>(null) }
+    fun step(key: KeyEvent) {
+        preview = (preview ?: SeekPreview(session.position)).step(key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+    }
+    LaunchedEffect(preview, session.ended) {
+        val pending = preview ?: return@LaunchedEffect
+        if (session.ended) return@LaunchedEffect
+        delay(350)
+        if (pending.steps != 0) session.seek(pending.target(session.duration))
+        preview = null
+    }
     val finalCredits = session.inFinalCredits
     val countdown = remember(finalCredits || session.ended) { UpNextCountdown() }
     val marker = session.media.markers.activeSkip(session.position).takeUnless { session.ended }
@@ -150,6 +161,7 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
     }
     BackHandler {
         when {
+            preview != null -> preview = null
             session.ended -> exit()
             upcoming != null -> watchCredits()
             panel != null -> menu = null
@@ -171,7 +183,7 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
             when (key.keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     if (upcoming != null) return@onPreviewKeyEvent false
-                    session.seekByKey(key)
+                    step(key)
                 }
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> Unit
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
@@ -198,7 +210,7 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
             session.ended -> Unit
             panel != null -> OptionsPanel(session, panel) { menu = null }
             visible -> Transport(
-                session, focus, lastMenu, toggle,
+                session, focus, lastMenu, toggle, preview, ::step,
                 open = { lastMenu = it; menu = it },
                 skipLabel = skipLabel.takeIf { marker != null },
                 skip = { marker?.let { session.seek(it.endMs) } },
@@ -216,17 +228,14 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
     }
 }
 
-private fun PlayerSession.seekByKey(key: KeyEvent) {
-    val step = if (key.repeatCount > 5) 60_000L else 10_000L
-    seek(if (key.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) position - step else position + step)
-}
-
 @Composable
 private fun Transport(
     session: PlayerSession,
     focus: FocusRequester,
     lastMenu: PlayerMenu?,
     toggle: () -> Unit,
+    preview: SeekPreview?,
+    step: (KeyEvent) -> Unit,
     open: (PlayerMenu) -> Unit,
     skipLabel: String?,
     skip: () -> Unit,
@@ -246,7 +255,8 @@ private fun Transport(
                 BedtimeStatus(session)
                 val quality = if (session.quality == Quality.ORIGINAL) "Direct Play" else session.quality.label
                 val info = if (session.buffering) "Buffering…" else quality
-                Text(info + "   ·   " + session.version.label, color = OverwatchColors.Soft, fontSize = 13.sp, maxLines = 1)
+                val end = com.garulf.overwatch.plex.play.finishTime(session.duration, preview?.target(session.duration) ?: session.position, session.speed)
+                Text(listOfNotNull(info, session.version.label, end?.let { "Ends at $it" }).joinToString("   ·   "), color = OverwatchColors.Soft, fontSize = 13.sp, maxLines = 1)
                 Text(
                     session.media.item.videoTitle, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -254,7 +264,7 @@ private fun Transport(
             }
             if (skipLabel != null) SkipButton(skipLabel, onClick = skip)
         }
-        SeekBar(session, if (target == null) Modifier.focusRequester(focus) else Modifier, toggle)
+        SeekBar(session, preview, step, if (target == null) Modifier.focusRequester(focus) else Modifier, toggle)
         Row(Modifier.fillMaxWidth()) {
             Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
                 val playing = session.playing
@@ -282,15 +292,16 @@ private fun BedtimeStatus(session: PlayerSession) {
     if (minutes == null && !session.stopAfterEpisode) return
     val status = listOfNotNull(
         minutes?.let { "Sleep in $it min" },
-        "Stopping after this episode".takeIf { session.stopAfterEpisode },
+        (if (session.media.item.kind == com.garulf.overwatch.plex.PlexKind.MOVIE) "Stopping after this movie" else "Stopping after this episode").takeIf { session.stopAfterEpisode },
     )
     Text(status.joinToString("   ·   "), color = LocalAccent.current, fontSize = 13.sp, fontWeight = FontWeight.Medium)
 }
 
 @Composable
-private fun SeekBar(session: PlayerSession, modifier: Modifier, toggle: () -> Unit) {
+private fun SeekBar(session: PlayerSession, preview: SeekPreview?, step: (KeyEvent) -> Unit, modifier: Modifier, toggle: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val progress = if (session.duration > 0) (session.position.toFloat() / session.duration).coerceIn(0f, 1f) else 0f
+    val position = preview?.target(session.duration) ?: session.position
+    val progress = if (session.duration > 0) (position.toFloat() / session.duration).coerceIn(0f, 1f) else 0f
     val accent = LocalAccent.current
     Row(
         modifier.fillMaxWidth().height(48.dp)
@@ -300,7 +311,7 @@ private fun SeekBar(session: PlayerSession, modifier: Modifier, toggle: () -> Un
                 if (key.keyCode != KeyEvent.KEYCODE_DPAD_LEFT && key.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) {
                     return@onPreviewKeyEvent false
                 }
-                if (key.action == KeyEvent.ACTION_DOWN) session.seekByKey(key)
+                if (key.action == KeyEvent.ACTION_DOWN) step(key)
                 true
             }
             .semantics { contentDescription = "Seek, left or right. OK to play or pause." }
@@ -308,7 +319,7 @@ private fun SeekBar(session: PlayerSession, modifier: Modifier, toggle: () -> Un
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(playbackTime(session.position), color = Color.White, fontSize = 14.sp)
+        Text(playbackTime(position), color = if (preview == null) Color.White else accent, fontSize = 14.sp)
         Canvas(Modifier.weight(1f).height(18.dp)) {
             val end = Offset(size.width, center.y)
             val handle = Offset(size.width * progress, center.y)

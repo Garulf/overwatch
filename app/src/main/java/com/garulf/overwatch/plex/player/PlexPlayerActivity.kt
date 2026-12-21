@@ -110,10 +110,15 @@ class PlexPlayerActivity : ComponentActivity() {
             }
         }
         setContent {
+            val rows by androidx.compose.runtime.remember(profile) { app.homeRows.observe(profile) }
+                .collectAsStateWithLifecycle(initialValue = null)
             val profiles by app.settingsStore.profiles.collectAsStateWithLifecycle(initialValue = emptyList())
             val accent = profiles.firstOrNull { it.id == profile }?.accent?.color ?: OverwatchColors.Accent
             OverwatchTheme {
-                CompositionLocalProvider(LocalAccent provides accent) {
+                CompositionLocalProvider(
+                    LocalAccent provides accent,
+                    com.garulf.overwatch.home.band.LocalLayout provides (rows?.layout ?: com.garulf.overwatch.home.band.PersonalLayout(hideSpoilers = true)),
+                ) {
                     PlayerScreen(session, error, { load() }, ::next, ::openExternal, ::exitPlayer, app.imageLoader)
                 }
             }
@@ -160,7 +165,11 @@ class PlexPlayerActivity : ComponentActivity() {
                     it.start(fromStart, startAt)
                 }
             }
-            if (station == null && media.item.kind == PlexKind.EPISODE) current.next = library.nextEpisode(media.item, viewer)
+            if (station == null) {
+                app.tonight.remove(viewer, media.item.ratingKey)
+                current.next = app.tonight.items(viewer).firstOrNull()
+                    ?: if (media.item.kind == PlexKind.EPISODE) library.nextEpisode(media.item, viewer) else null
+            }
         }
     }
 

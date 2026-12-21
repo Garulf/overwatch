@@ -11,7 +11,7 @@ import com.garulf.overwatch.ui.split.actionGroups
 internal const val CHANGE_ARTWORK = "Change SteamGridDB Artwork"
 
 internal enum class TileAction {
-    PLAY, STOP, ARTWORK, FAVORITE, MANAGE, PIN, LEFT, RIGHT, HIDE, REMOVE_RECENT, WAKE, MOONLIGHT, PROPERTIES,
+    SHORTCUT, PLAY, STOP, ARTWORK, FAVORITE, MANAGE, PIN, LEFT, RIGHT, HIDE, REMOVE_RECENT, WAKE, MOONLIGHT, PROPERTIES,
 }
 
 internal data class TileMenu(
@@ -24,6 +24,7 @@ internal fun tileMenu(
     lists: GameLists,
     pinned: List<String>,
     game: GameButtonModel? = null,
+    shortcut: String? = null,
 ): TileMenu {
     val primary = when {
         item.app != null -> ModalRow(TileAction.PLAY, if (item.isGame) "Play" else "Launch", style = MenuActionStyle.PLAY)
@@ -54,6 +55,7 @@ internal fun tileMenu(
             add(ModalRow(TileAction.FAVORITE, if (item.key in lists.favorites) "Remove from Favorites" else "Add to Favorites"))
         }
         item.app?.let { add(ModalRow(TileAction.PIN, if (it.packageName in pinned) "Unpin" else "Pin to Home")) }
+        if (shortcut != null) add(ModalRow(TileAction.SHORTCUT, shortcut))
         if (item.removeRecent != null) add(ModalRow(TileAction.REMOVE_RECENT, "Remove from Recent"))
         add(ModalRow(TileAction.MANAGE, "Manage", style = MenuActionStyle.SUBMENU))
     }

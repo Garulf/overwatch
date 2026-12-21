@@ -290,7 +290,7 @@ internal class PlayerSession(
     }
 
     fun toggleStopAfterEpisode() {
-        if (media.item.kind == PlexKind.EPISODE && !ended && !closed) stopAfterEpisode = !stopAfterEpisode
+        if ((media.item.kind == PlexKind.EPISODE || next != null) && !ended && !closed) stopAfterEpisode = !stopAfterEpisode
     }
 
     fun select(value: StreamChoice) {

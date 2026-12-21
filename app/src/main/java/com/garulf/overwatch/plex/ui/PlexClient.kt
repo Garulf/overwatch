@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.watchlater.libraryId
 import com.garulf.overwatch.plex.PlexBrowser
 import com.garulf.overwatch.plex.PlexCollection
 import com.garulf.overwatch.plex.PlexDiscovery
@@ -107,6 +108,7 @@ internal fun PlexClient(
                         else ClientLibrary(
                             state.items, discovery?.sections.orEmpty(), imageLoader, tabs,
                             overlayOpen, onOpenMenu, onOpenPage, destination,
+                            movieLibrary = viewer.libraryId().takeIf { browser.kind == com.garulf.overwatch.plex.PlexKind.MOVIE },
                         )
                     }
                     ClientTab.COLLECTIONS -> Collections(

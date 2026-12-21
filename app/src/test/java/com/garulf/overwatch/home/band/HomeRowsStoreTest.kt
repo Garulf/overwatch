@@ -47,6 +47,19 @@ class HomeRowsStoreTest {
     }
 
     @Test
+    fun optionalRowsAndSidebarSurviveReopening() = runBlocking {
+        val layout = PersonalLayout(start = "GAMES", hideSpoilers = true, shortcuts = mapOf("app:tv" to "TV"),
+            movies = MovieView("server", null, "ALL", "TITLE", 60, "Picks"))
+        val custom = HomeRows(layout = layout).add(BandRowKind.SAVED_VIEW).add(BandRowKind.SHORTCUTS)
+        val store = HomeRowsStore(data)
+        store.update(kid) { custom }
+        assertEquals(custom, HomeRowsStore(data).observe(kid).first())
+        assertEquals(HomeRows(), store.observe(OWNER_PROFILE).first())
+        store.forget(kid)
+        assertEquals(HomeRows(), store.observe(kid).first())
+    }
+
+    @Test
     fun previousDefaultPlacesWatchLaterBeforeAppsAndCustomOrdersKeepTheirPositions() = runBlocking {
         val key = stringPreferencesKey("home_rows:kid")
         val store = HomeRowsStore(data)

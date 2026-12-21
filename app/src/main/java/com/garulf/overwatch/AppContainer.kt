@@ -1024,6 +1024,7 @@ class AppContainer(val context: Context) {
     }
 
     internal val playbackSync = PlaybackSync(applicationScope)
+    internal val tonight = com.garulf.overwatch.plex.player.TonightQueue()
     internal val builtInPlayer = BuiltInPlayer()
     internal var playbackHost: MainActivity? = null
 
@@ -1348,6 +1349,13 @@ class AppContainer(val context: Context) {
         val saved = watchLater(profile)
         HomeViewModel(
             watchLater = saved.cards,
+            movies = plexRepository.library(PlexKind.MOVIE, profile),
+            shows = plexRepository.library(PlexKind.SHOW, profile),
+            libraryAccess = saved.state.map { com.garulf.overwatch.home.band.LibraryAccess(it.libraryId, it.youtube) },
+            openChannel = { id ->
+                profileSession.personal.value == profile &&
+                    AndroidVideoStarter(context::startActivity).start("https://www.youtube.com/channel/$id") != com.garulf.overwatch.youtube.play.VideoStart.NONE
+            },
             canOpenSaved = saved::canOpen,
             apps = appRepository.apps,
             launchStats = database.launchDao().observe(profile.value),

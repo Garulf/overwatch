@@ -261,7 +261,7 @@ private fun BandRowView(
             .fillMaxWidth()
             .onFocusChanged { if (it.hasFocus) currentOnFocused() },
     ) {
-        RowHeading(row.kind)
+        RowHeading(row.heading)
         Spacer(Modifier.height(HEADING_GAP))
         LazyRow(
             state = rememberLazyListState(),
@@ -311,13 +311,13 @@ private fun BandRowView(
 }
 
 @Composable
-private fun RowHeading(kind: BandRowKind) {
+private fun RowHeading(heading: String) {
     Row(
         modifier = Modifier.padding(start = ROW_START).height(HEADING_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.5.dp),
     ) {
-        Text(kind.heading, style = ROW_HEADING_STYLE)
+        Text(heading, style = ROW_HEADING_STYLE)
     }
 }
 

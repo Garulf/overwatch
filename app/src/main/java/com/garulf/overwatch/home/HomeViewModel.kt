@@ -21,6 +21,11 @@ import com.garulf.overwatch.home.band.homeBand
 import com.garulf.overwatch.home.band.recommendedCards
 import com.garulf.overwatch.home.band.whatsNewCards
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.forDisplay
+import com.garulf.overwatch.home.band.BandRowKind
+import com.garulf.overwatch.home.band.LibraryAccess
+import com.garulf.overwatch.home.band.shortcutCards
+import com.garulf.overwatch.home.band.extraCards
 import com.garulf.overwatch.plex.ui.pageFor
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shelf.GameShelfEntry
@@ -152,6 +157,10 @@ class HomeViewModel(
     private val resumePlex: suspend (PlexItem) -> Boolean = { false },
     watchLater: Flow<List<BandCard>> = flowOf(emptyList()),
     private val canOpenSaved: suspend (SavedItem) -> Boolean = { false },
+    movies: Flow<List<PlexItem>?> = flowOf(null),
+    shows: Flow<List<PlexItem>?> = flowOf(null),
+    libraryAccess: Flow<LibraryAccess> = flowOf(LibraryAccess()),
+    private val openChannel: (String) -> Boolean = { false },
     val appDiscoveryIssue: StateFlow<AppDiscoveryIssue?> = MutableStateFlow(null),
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
@@ -216,7 +225,9 @@ class HomeViewModel(
             apps,
             launchStats,
             appPrefs,
-            continueWatching,
+            combine(continueWatching, homeRows.map { it.layout.hideSpoilers }.distinctUntilChanged()) { items, hide ->
+                if (hide) items.map { it.forDisplay(true) } else items
+            },
             combine(sharedGames, shelfVideos, ::Pair),
         ) { appList, stats, prefs, continueItems, (gameList, videoList) ->
             ShelfInputs(appList, stats, prefs, continueItems, gameList, videoList)
@@ -247,7 +258,7 @@ class HomeViewModel(
             source(RowSource.NEW_PLEX, recent.catch { emit(emptyList()) }),
             source(RowSource.NEW_YOUTUBE, sharedVideos.map { it.orEmpty() }),
             bandTick,
-        ) { recentItems, videoList, _ -> whatsNewCards(recentItems, videoList, now(), zone()) }
+        ) { recentItems, videoList, _ -> whatsNewCards(recentItems.map { it.forDisplay(rows.layout.hideSpoilers) }, videoList, now(), zone()) }
         val recommended = combine(
             source(RowSource.MOVIES, unwatched.catch { emit(emptyList()) }),
             source(RowSource.GAMES, sharedGames.map { it.orEmpty() }),
@@ -262,7 +273,28 @@ class HomeViewModel(
             plex -> watchLater.map { cards -> cards.filter { it.target is BandTarget.Open } }
             else -> flowOf(emptyList())
         }
-        combine(whatsNew, recommended, saved) { news, picks, titles -> homeBand(news, picks, titles, rows) }
+        val extras = rows.order.filter { it !in rows.hidden && it !in BandRowKind.standard }
+        val pins = rows.layout.shortcuts.takeIf { BandRowKind.SHORTCUTS in extras }.orEmpty()
+        val extraRows: Flow<Map<BandRowKind, List<BandCard>>> = if (extras.isEmpty()) flowOf(emptyMap()) else {
+            val library = combine(
+                if (BandRowKind.SAVED_VIEW in extras || BandRowKind.RELEASES in extras) movies else flowOf(null),
+                if (pins.keys.any { it.startsWith("show/") }) shows else flowOf(null),
+                if (BandRowKind.FINISH in extras) continueWatching else flowOf(emptyList()),
+            ) { films, series, watching -> Triple(films.orEmpty(), series.orEmpty(), watching) }
+            val visibleApps = combine(apps, appPrefs) { list, prefs ->
+                buildRecentShelf(list.orEmpty(), emptyList(), prefs, Int.MAX_VALUE).map { it.app }
+            }
+            combine(libraryAccess, library, visibleApps, sharedGames, bandTick) { access, media, installed, available, _ ->
+                val (films, series, watching) = media
+                val gamesNow = available.orEmpty()
+                val shortcuts = shortcutCards(pins, installed, gamesNow, series, access)
+                val at = now()
+                rows.extraCards(access, films, watching, gamesNow, shortcuts, at, Instant.ofEpochMilli(at).atZone(zone()).year)
+            }
+        }
+        combine(whatsNew, recommended, saved, extraRows) { news, picks, titles, extra ->
+            homeBand(news, picks, titles, rows, extra)
+        }
     }.flowOn(computeDispatcher)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS, replayExpirationMillis = 0), LOADING_BAND)
 
@@ -305,6 +337,8 @@ class HomeViewModel(
 
     fun open(target: BandTarget, onStarted: () -> Unit = {}) {
         when (target) {
+            is BandTarget.App -> openApp(target.app, onStarted)
+            is BandTarget.Channel -> if (!openChannel(target.id)) message.show(YOUTUBE_OPEN_FAILED_MESSAGE) else onStarted()
             is BandTarget.Open -> openPage(target.page)
             is BandTarget.Play -> play(target.video, onStarted, recommendation = target.recommendation)
         }

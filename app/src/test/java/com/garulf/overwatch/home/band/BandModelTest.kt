@@ -303,7 +303,7 @@ class BandModelTest {
             if (kinds.isEmpty()) listOf(emptyList())
             else kinds.flatMap { first -> orders(kinds - first).map { rest -> listOf(first) + rest } }
 
-        val kinds = BandRowKind.entries
+        val kinds = BandRowKind.standard
         for (order in orders(kinds)) {
             for (mask in 0 until (1 shl kinds.size)) {
                 val hidden = kinds.filter { mask and (1 shl it.ordinal) != 0 }.toSet()
