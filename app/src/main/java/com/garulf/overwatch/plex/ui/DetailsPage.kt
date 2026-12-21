@@ -167,8 +167,11 @@ private fun Bar(
 ) {
     val item = state.item ?: return
     PlayBar(ui, state.model?.how, viewModel::play, modals, playFocus) {
-        InfoItem("LAST WATCHED", formatStatDate(item.lastViewedAt, now(), ZoneId.systemDefault()))
-        if (item.viewOffsetMs > 0) {
+        val offset = if (state.model?.default == PlayOption.FROM_START) 0L else item.viewOffsetMs
+        val end = com.garulf.overwatch.plex.play.finishTime(item.durationMs, offset)
+        if (end != null) InfoItem("ENDS AT", end)
+        else InfoItem("LAST WATCHED", formatStatDate(item.lastViewedAt, now(), ZoneId.systemDefault()))
+        if (offset > 0) {
             InfoItem("TIME LEFT", formatStatTimeLeft(item))
         } else {
             InfoItem("DURATION", formatStatDuration(item.durationMs))
