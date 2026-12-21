@@ -4,7 +4,7 @@
 
 const S = {
   state: null,
-  settings: false,
+  view: "library",
   tvs: [],
   entries: new Map(),
   nodes: new Map(),
@@ -411,7 +411,8 @@ function applyState(state) {
   if (S.state && S.state.active !== state.active) clearRemote();
 
   const first = S.state === null;
-  if (first) S.settings = openedFromHash().length > 0;
+  if (first) S.view = openedFromHash().length || location.hash === "#settings" ? "settings" :
+    location.hash === "#remote" ? "remote" : "library";
   const previous = S.signature;
   S.state = state;
   if (first || S.open.size === 0) S.open = loadOpenSet(state);
@@ -1716,6 +1717,176 @@ function renderPhones() {
   );
 }
 
+/* ---------- library ---------- */
+
+const libraries = {
+  APP: "Apps", MOVIE: "Movies", SHOW: "TV shows", GAME: "Games", VIDEO: "YouTube",
+};
+let libraryPage;
+let loadingArt = 0;
+const artQueue = [];
+const visibleArt = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    visibleArt.unobserve(entry.target);
+    artQueue.push(entry.target);
+  }
+  loadCovers();
+});
+
+async function loadCovers() {
+  while (artQueue.length && loadingArt < 2) {
+    const cover = artQueue.shift();
+    if (!cover.isConnected || !S.state || S.offline) continue;
+    loadingArt++;
+    const person = S.state.active;
+    const response = await quietly(() => call("/api/remote", "POST", { action: "art", person, key: cover.dataset.key }));
+    loadingArt--;
+    if (response?.ok && cover.isConnected && person === S.state?.active) {
+      cover.append(h("img", { alt: "", src: "data:image/jpeg;base64," + response.data.jpeg }));
+    }
+  }
+}
+
+function resetLibrary() {
+  libraryPage = null;
+  visibleArt.disconnect();
+  artQueue.length = 0;
+  $("collections").replaceChildren();
+  $("crumbs").replaceChildren();
+  $("filter").value = "";
+  $("details").close();
+  $("details").replaceChildren();
+}
+
+function bindLibrary() {
+  for (const [shelf, name] of Object.entries({ "": "All", ...libraries })) {
+    $("shelves").append(h("button", { "data-shelf": shelf, onclick: () => browse(shelf) }, name));
+  }
+  $("filter-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    browse(libraryPage?.shelf, libraryPage?.parents);
+  });
+  $("filter").addEventListener("search", () => {
+    if (!$("filter").value && libraryPage?.text) browse(libraryPage.shelf, libraryPage.parents);
+  });
+}
+
+function browse(shelf = "", parents = []) {
+  const page = { shelf, parents, person: S.state.active, text: $("filter").value.trim() };
+  libraryPage = page;
+  visibleArt.disconnect();
+  artQueue.length = 0;
+  $("collections").replaceChildren();
+  $("crumbs").replaceChildren(...parents.map((parent, index) =>
+    h("button", { onclick: () => browse(parent.kind, parents.slice(0, index)) }, "‹ " + parent.title)));
+  for (const button of $("shelves").children) {
+    button.setAttribute("aria-pressed", String(button.dataset.shelf === (parents.length ? "SHOW" : shelf)));
+  }
+  const shelves = shelf ? [shelf] : Object.keys(libraries);
+  const jobs = shelves.map((kind) => {
+    const group = h("section", { class: "collection" }, h("p", {}, "Loading " + (libraries[kind] || "titles") + "..."));
+    $("collections").append(group);
+    return () => loadShelf(page, group, kind);
+  });
+  async function nextShelf() {
+    while (jobs.length && libraryPage === page) await jobs.shift()();
+  }
+  nextShelf();
+  nextShelf();
+  window.scrollTo(0, 0);
+}
+
+async function loadShelf(page, group, kind, offset = 0) {
+  const { parents, person, text, shelf } = page;
+  const path = { show: parents[0]?.key, season: parents[1]?.key };
+  const response = await quietly(() => call("/api/remote", "POST", {
+    action: "browse", person, shelf: kind, ...path, text, offset, limit: shelf ? 36 : 10,
+  }));
+  if (page !== libraryPage) return;
+  const name = libraries[kind] || (kind === "SEASON" ? "Seasons" : "Episodes");
+  if (!response?.ok) {
+    group.replaceChildren(h("p", {}, "Couldn’t load " + name + ". Open Overwatch and select a profile."),
+      h("button", { class: "btn", onclick: () => loadShelf(page, group, kind) }, "Retry"));
+    return;
+  }
+  const { items, total } = response.data;
+  const portraits = ["MOVIE", "SHOW", "GAME", "SEASON"].includes(kind);
+  const heading = h("div", { class: "collection-head" }, h("h2", {}, name, h("span", {}, total)));
+  if (!shelf && total) heading.append(h("button", { onclick: () => browse(kind) }, "View all ›"));
+  for (const old of group.querySelectorAll(".cover")) visibleArt.unobserve(old);
+  const grid = h("div", { class: "tiles" + (portraits ? " portraits" : "") + (shelf ? "" : " strip") });
+  group.replaceChildren(heading, grid);
+  if (!total) {
+    group.append(h("p", {}, text ? "No matches." : "No titles available for this profile."));
+    return;
+  }
+  for (const item of items) {
+    const cover = h("span", { class: "cover", "data-key": item.key }, item.title.slice(0, 1));
+    const open = () => {
+      if (kind === "SHOW" || kind === "SEASON") {
+        $("filter").value = "";
+        browse(kind === "SHOW" ? "SEASON" : "EPISODE", [...parents, item]);
+      } else showTitle({ ...item, ...path }, cover);
+    };
+    grid.append(h("button", { class: "tile", onclick: open, title: item.title },
+      cover, h("strong", {}, item.title), item.subtitle && h("small", {}, item.subtitle)));
+    visibleArt.observe(cover);
+  }
+  if (!shelf) return;
+  function jump(to) {
+    loadShelf(page, group, kind, to);
+    window.scrollTo(0, 0);
+  }
+  if (offset || offset + items.length < total) {
+    group.append(h("div", { class: "collection-head" },
+      h("button", { disabled: !offset, onclick: () => jump(offset - 36) }, "‹ Previous"),
+      h("span", {}, (offset + 1) + "–" + (offset + items.length) + " of " + total),
+      h("button", { disabled: offset + items.length >= total, onclick: () => jump(offset + 36) }, "Next ›")));
+  }
+}
+
+function showTitle(item, cover) {
+  const dialog = $("details");
+  const note = h("p", { role: "status" });
+  const label = item.kind === "APP" ? "Open" : item.resume ? "Resume" : "Play";
+  const play = h("button", { class: "btn primary", onclick: async () => {
+    play.disabled = true;
+    if (await playTitle(item, note) && dialog.contains(play)) dialog.close();
+    play.disabled = false;
+  } }, label + " on " + tvName());
+  const queue = h("button", { class: "btn", onclick: () => {
+    if (!videoQueue.some((queued) => queued.key === item.key)) videoQueue.push(item);
+    renderQueue();
+    dialog.close();
+    toast("Added to Up next in Remote");
+  } }, "Add to queue");
+  dialog.replaceChildren(...[
+    cover.querySelector("img")?.cloneNode(), h("h2", { id: "detail-title" }, item.title),
+    item.subtitle && h("p", { class: "muted" }, item.subtitle),
+    item.description && h("p", { class: "description" }, item.description),
+    play, ["MOVIE", "VIDEO", "EPISODE"].includes(item.kind) && queue,
+    h("button", { class: "btn", onclick: () => dialog.close() }, "Close"), note,
+  ].filter(Boolean));
+  dialog.showModal();
+}
+
+async function playTitle(item, note) {
+  const person = S.state.active;
+  note.textContent = "Sending to " + tvName() + "...";
+  const reply = await quietly(() => call("/api/remote", "POST", {
+    action: "play", person, shelf: item.kind, key: item.key, show: item.show, season: item.season,
+  }));
+  if (person !== S.state?.active) return false;
+  const started = !!reply?.data?.sent;
+  note.classList.toggle("error", !started);
+  note.textContent = started ? "Sent to " + tvName() : !reply?.ok
+    ? "Open Overwatch on the TV, close any dialogs and try again."
+    : item.kind === "GAME" ? "Check the gaming PC and streaming settings." : "This TV couldn’t start that title.";
+  if (started) toast(note.textContent);
+  return started;
+}
+
 /* ---------- remote ---------- */
 
 function renderTargets(tvs) {
@@ -1733,25 +1904,26 @@ function renderTargets(tvs) {
 
 function renderView() {
   const { active, people, ownerHasPin } = S.state;
-  $("show-remote").setAttribute("aria-pressed", String(!S.settings));
-  $("show-settings").setAttribute("aria-pressed", String(S.settings));
+  for (const view of ["library", "remote", "settings"]) {
+    $("show-" + view).setAttribute("aria-pressed", String(S.view === view));
+  }
   $("watching").textContent = people.find((p) => p.id === active)?.name || "";
-  $("watching").hidden = S.settings;
-  $("lock-button").hidden = !S.settings || !ownerHasPin;
-  $("editing").hidden = !S.settings;
-  $("categories").hidden = !S.settings;
-  $("remote").hidden = S.settings;
+  $("watching").hidden = S.view === "settings";
+  $("lock-button").hidden = S.view !== "settings" || !ownerHasPin;
+  $("editing").hidden = S.view !== "settings";
+  $("categories").hidden = S.view !== "settings";
+  $("remote").hidden = S.view !== "remote";
+  $("library").hidden = S.view !== "library";
+  if (S.view === "library" && !libraryPage) browse();
 }
 
-function switchView(settings) {
+function switchView(view) {
   pressGeneration++;
-  S.settings = settings;
+  S.view = view;
   renderView();
   window.scrollTo(0, 0);
-  if (!settings) {
-    $("show-remote").blur();
-    quietly(refetchState);
-  }
+  if (view === "remote") $("show-remote").blur();
+  quietly(refetchState);
 }
 
 const shortcuts = new Map([
@@ -1763,14 +1935,14 @@ let pendingPress = Promise.resolve();
 let pressGeneration = 0;
 
 function pressButton(button) {
-  if (!S.state || S.settings || S.offline || !$("sheet").hidden) return;
+  if (!S.state || S.view !== "remote" || S.offline || !$("sheet").hidden) return;
   const person = S.state.active;
   const generation = pressGeneration;
   const expires = performance.now() + 750;
   button.classList.add("pressed");
   setTimeout(() => button.classList.remove("pressed"), 130);
   pendingPress = pendingPress.then(async () => {
-    if (generation !== pressGeneration || !S.state || S.settings || S.offline || document.hidden ||
+    if (generation !== pressGeneration || !S.state || S.view !== "remote" || S.offline || document.hidden ||
         performance.now() > expires || !$("sheet").hidden) return;
     const response = await quietly(() => call("/api/remote", "POST", { action: "press", key: button.dataset.key, person }));
     if (generation !== pressGeneration || !response) return;
@@ -1785,7 +1957,7 @@ function pressButton(button) {
 }
 
 function remoteShortcut(event) {
-  if (!S.state || S.settings || !$("sheet").hidden || event.defaultPrevented || event.isComposing ||
+  if (!S.state || S.view !== "remote" || !$("sheet").hidden || event.defaultPrevented || event.isComposing ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
       event.target.closest("input, textarea, select, [contenteditable], #send-form, #send-results, #send-queue")) return;
   const key = shortcuts.get(event.key);
@@ -1800,6 +1972,7 @@ const videoQueue = [];
 
 function clearRemote() {
   pressGeneration++;
+  resetLibrary();
   videoQueue.length = 0;
   $("send-results").replaceChildren();
   $("send-queue").replaceChildren();
@@ -1823,7 +1996,8 @@ async function sendToTv(action, text, key) {
     if (!results.length) $("send-note").textContent = "No matching titles.";
     $("send-results").replaceChildren(...results.map((item) =>
       h("div", { class: "send-row" },
-        h("button", { class: "btn", onclick: () => sendToTv("open", text, item.key) }, item.title + " · " + item.kind),
+        h("button", { class: "btn", onclick: () => item.kind === "SHOW"
+          ? sendToTv("open", text, item.key) : playTitle(item, $("send-note")) }, item.title + " · " + item.kind),
         ["VIDEO", "MOVIE", "EPISODE"].includes(item.kind) && h("button", { class: "btn", onclick: () => {
           if (!videoQueue.some((queued) => queued.key === item.key)) videoQueue.push({ ...item, text });
           renderQueue();
@@ -1845,7 +2019,7 @@ function renderQueue() {
     };
     return h("div", { class: "send-row" },
       h("button", { class: "btn primary", onclick: async () => {
-        if (await sendToTv("open", item.text, item.key)) remove();
+        if (await playTitle(item, $("send-note"))) remove();
       } }, item.title),
       h("button", { class: "btn", onclick: remove }, "Remove"),
     );
@@ -1858,10 +2032,11 @@ function bindRemote() {
     event.target.selectedIndex = 0;
     if (!url || !S.tvs.some((tv) => tv.url === url)) return;
     clearRemote();
-    location.assign(url);
+    location.assign(url + "#" + S.view);
   });
-  $("show-settings").addEventListener("click", () => switchView(true));
-  $("show-remote").addEventListener("click", () => switchView(false));
+  for (const view of ["library", "remote", "settings"]) {
+    $("show-" + view).addEventListener("click", () => switchView(view));
+  }
   for (const button of $("controls").querySelectorAll("[data-key]")) {
     button.addEventListener("click", (event) => {
       if (event.detail) button.blur();
@@ -1884,6 +2059,7 @@ async function start() {
 }
 
 async function boot() {
+  bindLibrary();
   bindRemote();
   $("pair-form").addEventListener("submit", (event) => {
     event.preventDefault();

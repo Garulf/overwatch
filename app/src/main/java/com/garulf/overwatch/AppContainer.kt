@@ -1326,7 +1326,7 @@ class AppContainer(val context: Context) {
         settingsStore.profiles.map { list -> list.firstOrNull { it.id == profile }?.name.orEmpty() }.distinctUntilChanged()
 
     /** The paired host's uniqueId, else the awake host's: the folder cached host art lives under. */
-    private val cachedArtHostId: Flow<String?>
+    internal val cachedArtHostId: Flow<String?>
         get() = combine(pairingStore.pairing, gameHost.state) { pairing, state ->
             pairing?.hostUniqueId ?: (state as? HostState.Awake)?.info?.uniqueId
         }.distinctUntilChanged()

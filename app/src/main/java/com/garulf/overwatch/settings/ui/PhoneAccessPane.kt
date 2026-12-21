@@ -82,7 +82,7 @@ internal fun PhoneAccessRow() {
     }
     SettingRow(
         title = "Phone access",
-        subtitle = "Change this TV's settings from a phone on your home network",
+        subtitle = "Browse, play and control this TV from a phone or computer",
         value = when (enabled) {
             true -> "On"
             false -> "Off"
@@ -151,7 +151,7 @@ internal fun PhoneAccessPane(
 
     ToggleRow(
         title = "Phone access",
-        subtitle = "Lets paired phones change settings on this TV",
+        subtitle = "Lets paired browsers open apps, play titles and change settings",
         on = enabled == true,
         onToggle = { on -> change { pairings.setEnabled(on) } },
     )
@@ -206,7 +206,7 @@ private fun PairingCode(address: PhoneAccessAddress, offer: PairingOffer?, now: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            DialogText("Open this address on your phone, or scan the code.")
+            DialogText("Open this address on your phone or computer, or scan the code.")
             Text(address.url, color = OverwatchColors.Text, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
             if (offer != null) {
                 Text(offer.code, color = LocalAccent.current, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)

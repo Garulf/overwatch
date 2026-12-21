@@ -21,10 +21,21 @@ internal class PhoneRemote(
     private val search: suspend (String) -> List<SearchResult>,
     private val open: (SearchResult) -> Unit,
     private val press: (RemoteAction) -> Boolean = { false },
+    private val library: PhoneLibrary? = null,
+    private val canBrowse: () -> Boolean = active,
 ) {
     suspend fun handle(body: JsonObject): JsonObject? {
-        if (!active() || body.text("person") != profile.value) return null
+        if (body.text("person") != profile.value) return null
         val action = body.text("action")
+        if (action == "browse" || action == "art") {
+            if (!canBrowse()) return null
+            return library?.handle(body, canBrowse)
+        }
+        if (!active()) return null
+        if (action == "play") {
+            if (blocked()) return null
+            return library?.handle(body) { active() && !blocked() }
+        }
         if (action == "press") {
             if (blocked()) return null
             val key = body.text("key") ?: return null

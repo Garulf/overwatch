@@ -55,6 +55,7 @@ import com.garulf.overwatch.update.InstallOutcome
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.web.PhoneRemote
+import com.garulf.overwatch.web.phoneLibrary
 import com.garulf.overwatch.search.SearchResult
 import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.watchlater.LocalWatchLater
@@ -501,14 +502,17 @@ class MainActivity : ComponentActivity() {
             DisposableEffect(profile, search) {
                 val phone = container.phoneAccess
                 lateinit var remote: PhoneRemote
+                fun canBrowse() = phone.remote === remote && container.profileSession.personal.value == profile &&
+                    container.profileSession.confirmed.value == profile && pickerViewModel.state.value == PickerState.Hidden &&
+                    userSwitch.state.value == null
+                fun active() = canBrowse() && phone.appInFront && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                fun blocked() = modalTracker.anyOpen || switcherProfile != null
                 remote = PhoneRemote(
                     profile,
-                    active = {
-                        phone.remote === remote && phone.appInFront && container.profileSession.personal.value == profile &&
-                            pickerViewModel.state.value == PickerState.Hidden && userSwitch.state.value == null &&
-                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                    },
-                    blocked = { modalTracker.anyOpen || switcherProfile != null },
+                    active = ::active,
+                    blocked = ::blocked,
+                    canBrowse = ::canBrowse,
+                    library = container.phoneLibrary(profile) { active() && !blocked() && hasWindowFocus() },
                     field = { phone.textField },
                     press = ::pressPhoneButton,
                     search = search::phoneSearch,
