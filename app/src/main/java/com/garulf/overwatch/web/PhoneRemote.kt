@@ -23,6 +23,7 @@ internal class PhoneRemote(
     private val press: (RemoteAction) -> Boolean = { false },
     private val library: PhoneLibrary? = null,
     private val canBrowse: () -> Boolean = active,
+    private val playerPress: (RemoteAction) -> Boolean = { false },
 ) {
     suspend fun handle(body: JsonObject): JsonObject? {
         if (body.text("person") != profile.value) return null
@@ -31,17 +32,18 @@ internal class PhoneRemote(
             if (!canBrowse()) return null
             return library?.handle(body, canBrowse)
         }
+        if (action == "press") {
+            if (!canBrowse() || blocked()) return null
+            val key = body.text("key") ?: return null
+            val button = phoneButtons.firstOrNull { it.name == key } ?: return null
+            val accepted = if (active()) press(button) else playerPress(button)
+            if (!accepted) return null
+            return buildJsonObject { put("sent", true) }
+        }
         if (!active()) return null
         if (action == "play") {
             if (blocked()) return null
             return library?.handle(body) { active() && !blocked() }
-        }
-        if (action == "press") {
-            if (blocked()) return null
-            val key = body.text("key") ?: return null
-            val button = phoneButtons.firstOrNull { it.name == key } ?: return null
-            if (!press(button)) return null
-            return buildJsonObject { put("sent", true) }
         }
         val text = body.text("text")?.takeIf { it.length <= 256 && it.none(Char::isISOControl) } ?: return null
         if (action == "type") {

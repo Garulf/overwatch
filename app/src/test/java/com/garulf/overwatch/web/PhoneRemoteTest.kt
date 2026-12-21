@@ -35,6 +35,24 @@ class PhoneRemoteTest {
         assertEquals(phoneButtons.toList(), presses)
     }
 
+    @Test fun routesPlaybackButtonsOnlyToTheCurrentViewerWhileTheLauncherIsPaused() = runTest {
+        var current = true
+        val player = mutableListOf<RemoteAction>()
+        val remote = PhoneRemote(
+            OWNER_PROFILE, { false }, { false }, { null }, { emptyList() }, {},
+            press = { error("Launcher paused") }, canBrowse = { current }, playerPress = player::add,
+        )
+        val press = buildJsonObject {
+            put("person", OWNER_PROFILE.value)
+            put("action", "press")
+            put("key", "PLAY_PAUSE")
+        }
+        assertNotNull(remote.handle(press))
+        current = false
+        assertNull(remote.handle(press))
+        assertEquals(listOf(RemoteAction.PLAY_PAUSE), player)
+    }
+
     @Test fun reportsWhenTheActivityCannotAcceptInput() = runTest {
         val remote = PhoneRemote(OWNER_PROFILE, { true }, { false }, { null }, { emptyList() }, {}, { false })
         assertNull(remote.handle(buildJsonObject {

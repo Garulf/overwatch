@@ -515,6 +515,7 @@ class MainActivity : ComponentActivity() {
                     library = container.phoneLibrary(profile) { active() && !blocked() && hasWindowFocus() },
                     field = { phone.textField },
                     press = ::pressPhoneButton,
+                    playerPress = { phone.playerPress?.invoke(profile, it) == true },
                     search = search::phoneSearch,
                     open = { result ->
                         when (result) {

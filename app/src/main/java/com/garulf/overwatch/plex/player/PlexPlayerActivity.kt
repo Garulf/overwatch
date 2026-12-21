@@ -22,6 +22,8 @@ import com.garulf.overwatch.plex.PlexViewer
 import com.garulf.overwatch.plex.play.HandoffResult
 import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.remote.RemoteAction
+import com.garulf.overwatch.remote.sendAudioCommand
 import com.garulf.overwatch.shelf.startedWithoutError
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -208,7 +210,36 @@ class PlexPlayerActivity : ComponentActivity() {
         finish()
     }
 
+    private val phonePress: (ProfileId, RemoteAction) -> Boolean = ::pressButton
+
+    override fun onResume() {
+        super.onResume()
+        app.phoneAccess.playerPress = phonePress
+    }
+
+    private fun pressButton(profile: ProfileId, action: RemoteAction): Boolean {
+        if (!hasWindowFocus() || isFinishing || !::viewer.isInitialized || viewer.profile != profile ||
+            app.mediaViewer.value != profile || session == null
+        ) return false
+        val code = when (action) {
+            RemoteAction.BACK -> {
+                onBackPressedDispatcher.onBackPressed()
+                return true
+            }
+            RemoteAction.VOLUME_DOWN, RemoteAction.VOLUME_UP, RemoteAction.MUTE -> return sendAudioCommand(action)
+            RemoteAction.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            RemoteAction.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
+            RemoteAction.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            else -> action.keyCode ?: return false
+        }
+        val down = KeyEvent(KeyEvent.ACTION_DOWN, code)
+        dispatchKeyEvent(down)
+        dispatchKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP))
+        return true
+    }
+
     override fun onPause() {
+        if (app.phoneAccess.playerPress === phonePress) app.phoneAccess.playerPress = null
         if (isFinishing) releasePlayer() else session?.player?.pause()
         super.onPause()
     }
