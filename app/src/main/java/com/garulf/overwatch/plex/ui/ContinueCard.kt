@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.Composable
+import com.garulf.overwatch.plex.displayItem
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,7 +64,7 @@ fun ContinueCard(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val art = widePath(item)?.let { PlexArt(it, PlexArtSizes.WIDE) }
+    val art = widePath(item.displayItem())?.let { PlexArt(it, PlexArtSizes.WIDE) }
     val glow = rememberArtGlow(art, imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     Column(
         modifier

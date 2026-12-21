@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
+import com.garulf.overwatch.plex.displayItem
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -213,7 +214,7 @@ private fun EpisodeTile(
     modifier: Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val art = (episodePath(item) ?: item.grandparentArt)?.let { PlexArt(it, PlexArtSizes.EPISODE) }
+    val art = (episodePath(item.displayItem()) ?: item.grandparentArt)?.let { PlexArt(it, PlexArtSizes.EPISODE) }
     val glow = rememberArtGlow(art, imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     Column(
         modifier

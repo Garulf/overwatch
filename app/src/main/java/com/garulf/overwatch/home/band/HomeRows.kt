@@ -22,6 +22,7 @@ data class HomeRows(
     val order: List<BandRowKind> = BandRowKind.entries,
     val hidden: Set<BandRowKind> = emptySet(),
     val disabled: Set<RowSource> = emptySet(),
+    val layout: PersonalLayout = PersonalLayout(),
 ) {
     fun includes(source: RowSource): Boolean = source.row !in hidden && source !in disabled
 

@@ -38,6 +38,7 @@ import com.garulf.overwatch.plex.play.episodeNumbers
 import com.garulf.overwatch.plex.play.formatStatDuration
 import com.garulf.overwatch.plex.play.formatStatTimeLeft
 import com.garulf.overwatch.plex.widePath
+import com.garulf.overwatch.plex.displayItem
 import com.garulf.overwatch.ui.FlatCrossfade
 import com.garulf.overwatch.ui.LIBRARY_EDGE
 import com.garulf.overwatch.ui.LocalLowEffects
@@ -56,11 +57,12 @@ private val BottomShade = Brush.verticalGradient(
 
 @Composable
 internal fun PlexSpotlight(item: PlexItem, imageLoader: ImageLoader, modifier: Modifier = Modifier) {
+    val display = item.displayItem()
     val height = (launcherScreenSize().height * 0.36f).coerceAtMost(225.dp)
     BoxWithConstraints(modifier.fillMaxWidth().height(height).background(Deep)) {
         val compact = maxHeight < 165.dp || maxWidth < 760.dp
         SpotlightArt(
-            widePath(item), imageLoader,
+            widePath(display), imageLoader,
             Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.66f).fillMaxHeight(),
         )
         val heading = remember(item) { item.spotlightHeading() }
@@ -87,9 +89,9 @@ internal fun PlexSpotlight(item: PlexItem, imageLoader: ImageLoader, modifier: M
                     fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (!item.summary.isNullOrBlank()) {
+            if (!display.summary.isNullOrBlank()) {
                 Text(
-                    item.summary, color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 16.sp,
+                    display.summary, color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 16.sp,
                     maxLines = if (compact) 2 else 3, overflow = TextOverflow.Ellipsis,
                 )
             }

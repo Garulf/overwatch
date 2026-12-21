@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import com.garulf.overwatch.plex.displayItem
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -320,7 +321,7 @@ private fun ResultArt(result: SearchResult, hostId: String, imageLoader: ImageLo
         is SearchResult.App -> BannerArt(result.app, OverwatchColors.Pill, imageLoader, TILE_ART_STYLE, Modifier.fillMaxSize())
         is SearchResult.Video -> VideoThumb(result.video.videoId, ThumbKind.CARD, result.video.title, imageLoader, Modifier.fillMaxSize())
         is SearchResult.Media -> {
-            val item = result.item
+            val item = result.item.displayItem()
             val path = if (item.kind == PlexKind.EPISODE) episodePath(item) ?: widePath(item) else widePath(item)
             ArtOrName(path?.let { PlexArt(it, PlexArtSizes.WIDE) }, item.title, imageLoader)
         }

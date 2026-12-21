@@ -324,10 +324,23 @@ class MainActivity : ComponentActivity() {
             val gridEnabled by container.gridEnabled.collectAsStateWithLifecycle(false)
             CompositionLocalProvider(LocalAccent provides person.accent.color) {
                 key(profile.value) {
+                    val rows by remember(profile) { container.homeRows.observe(profile) }
+                        .collectAsStateWithLifecycle(initialValue = null)
+                    val layout = rows?.layout
+                    var started by androidx.compose.runtime.saveable.rememberSaveable(profile.value) { mutableStateOf(false) }
+                    LaunchedEffect(layout != null, pickerOpen) {
+                        if (!started && !pickerOpen && layout != null) {
+                            started = true
+                            if (layout.landing != MenuItem.HOME && viewModel.state.value == com.garulf.overwatch.shell.ShellState()) {
+                                viewModel.dispatch(ShellEvent.Choose(layout.landing))
+                            }
+                        }
+                    }
                     val watchLater = remember(profile) { container.watchLater(profile) }
                     val artwork by remember(profile) { container.artworkStore.observe(profile) }
                         .collectAsStateWithLifecycle(emptyMap())
                     CompositionLocalProvider(
+                        com.garulf.overwatch.home.band.LocalLayout provides (layout ?: com.garulf.overwatch.home.band.PersonalLayout(hideSpoilers = true)),
                         LocalTileOptions provides tileOptions,
                         LocalWatchLater provides rememberWatchLaterActions(watchLater, settingsMessage::replace),
                         LocalArtwork provides artwork,
@@ -508,6 +521,9 @@ class MainActivity : ComponentActivity() {
         Box(Modifier.fillMaxSize()) {
             ShellScreen(
                 viewModel = shell,
+                menuPreview = { section ->
+                    com.garulf.overwatch.shell.MenuPreview(section, viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage)))
+                },
                 home = { overlayOpen ->
                     HomeScreen(
                         viewModel = viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage)),

@@ -20,6 +20,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
+import com.garulf.overwatch.home.band.PersonalLayout
+import com.garulf.overwatch.home.band.canStart
+import com.garulf.overwatch.home.band.required
+import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.HomeRows
 import com.garulf.overwatch.home.band.RowSource
@@ -62,10 +66,57 @@ internal fun HomeRowsPane(
         }
     }
     HiddenAppsList(hiddenApps, imageLoader, onUnhide, requesters.getValue(rows.order.last()))
+    PersonalSettings(rows.layout) { change -> actions.update { it.copy(layout = change(it.layout)) } }
     editing?.let { row ->
         HomeRowDialog(row, rows, actions) {
             editing = null
             refocus = row
+        }
+    }
+}
+
+@Composable
+private fun PersonalSettings(layout: PersonalLayout, update: ((PersonalLayout) -> PersonalLayout) -> Unit) {
+    var editing by remember { mutableStateOf<MenuItem?>(null) }
+    SectionHeader("Browsing")
+    ToggleRow("Hide episode spoilers", "Use series artwork and hide plots until watched.", on = layout.hideSpoilers) { on ->
+        update { it.copy(hideSpoilers = on) }
+    }
+    ToggleRow("Sidebar previews", "Show recent titles when you pause on a section.", on = layout.previews) { on ->
+        update { it.copy(previews = on) }
+    }
+    SectionHeader("Sidebar and startup")
+    layout.ordered.forEach { item ->
+        key(item) {
+            SettingRow(item.label, value = when {
+                item !in layout.visible -> "Hidden"
+                layout.landing == item -> "Start here"
+                else -> "Shown"
+            }) { editing = item }
+        }
+    }
+    editing?.let { item ->
+        val first = remember { FocusRequester() }
+        val close = { editing = null }
+        SettingsDialogFrame(item.label, close, listOf(FooterHint.back("Done"))) {
+            LaunchedEffect(Unit) { first.requestFocusIfAttached() }
+            Column(Modifier.focusRequester(first)) {
+                if (!item.required) ToggleRow("Show in sidebar", on = item in layout.visible) { show ->
+                    update { it.copy(hidden = if (show) it.hidden - item.name else it.hidden + item.name) }
+                }
+                if (item.canStart && item in layout.visible) SettingRow("Start here after profile selection") {
+                    update { it.copy(start = item.name) }
+                    close()
+                }
+                for (delta in listOf(-1, 1)) {
+                    val neighbor = layout.ordered.getOrNull(layout.ordered.indexOf(item) + delta) ?: continue
+                    SettingRow(if (delta < 0) "Move above" else "Move below", value = neighbor.label) {
+                        update { it.move(item, delta) }
+                        close()
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth()) { DialogButton("Done", close) }
         }
     }
 }

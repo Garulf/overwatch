@@ -34,6 +34,7 @@ import com.garulf.overwatch.plex.play.PlayAction
 import com.garulf.overwatch.plex.play.formatStatDuration
 import com.garulf.overwatch.plex.play.formatStatTimeLeft
 import com.garulf.overwatch.plex.widePath
+import com.garulf.overwatch.plex.displayItem
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import java.time.Instant
 import java.time.ZoneId
@@ -66,7 +67,9 @@ fun DetailsPage(
             closedPicker = false
         }
     }
-    val item = state.item
+    var revealed by remember(state.item?.ratingKey) { mutableStateOf(false) }
+    val item = if (revealed) state.item else state.item?.displayItem()
+    val hidden = item !== state.item
     val show = item?.parentShowPage()
     val ui = remember(state.model, show) {
         state.model?.toSplitUi()?.let { button ->
@@ -94,7 +97,9 @@ fun DetailsPage(
                     modifier = heroModifier,
                 )
                 Bar(state, ui, viewModel, playFocus, modals, now)
-                SummaryAndDetails(item.summary, state.rich?.tagline, rows)
+                if (hidden) {
+                    com.garulf.overwatch.ui.PillButton("Reveal episode details", { revealed = true })
+                } else SummaryAndDetails(item.summary, state.rich?.tagline, rows)
             }
         }
         if (state.notFound || (item == null && state.message != null)) {

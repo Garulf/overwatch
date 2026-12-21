@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import com.garulf.overwatch.plex.displayItem
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -121,7 +122,7 @@ internal fun UpNext(
                     Text("Playing in ${countdown.seconds}s", color = OverwatchColors.Soft, fontSize = 14.sp)
                 }
             }
-            EpisodePreview(item, imageLoader)
+            EpisodePreview(item.displayItem(), imageLoader)
             if (ended) item.summary?.takeIf(String::isNotBlank)?.let {
                 Text(it, color = OverwatchColors.Soft, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }

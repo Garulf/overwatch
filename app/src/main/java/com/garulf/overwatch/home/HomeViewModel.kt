@@ -21,6 +21,7 @@ import com.garulf.overwatch.home.band.homeBand
 import com.garulf.overwatch.home.band.recommendedCards
 import com.garulf.overwatch.home.band.whatsNewCards
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.forDisplay
 import com.garulf.overwatch.plex.ui.pageFor
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shelf.GameShelfEntry
@@ -216,7 +217,9 @@ class HomeViewModel(
             apps,
             launchStats,
             appPrefs,
-            continueWatching,
+            combine(continueWatching, homeRows.map { it.layout.hideSpoilers }.distinctUntilChanged()) { items, hide ->
+                if (hide) items.map { it.forDisplay(true) } else items
+            },
             combine(sharedGames, shelfVideos, ::Pair),
         ) { appList, stats, prefs, continueItems, (gameList, videoList) ->
             ShelfInputs(appList, stats, prefs, continueItems, gameList, videoList)
@@ -247,7 +250,7 @@ class HomeViewModel(
             source(RowSource.NEW_PLEX, recent.catch { emit(emptyList()) }),
             source(RowSource.NEW_YOUTUBE, sharedVideos.map { it.orEmpty() }),
             bandTick,
-        ) { recentItems, videoList, _ -> whatsNewCards(recentItems, videoList, now(), zone()) }
+        ) { recentItems, videoList, _ -> whatsNewCards(recentItems.map { it.forDisplay(rows.layout.hideSpoilers) }, videoList, now(), zone()) }
         val recommended = combine(
             source(RowSource.MOVIES, unwatched.catch { emit(emptyList()) }),
             source(RowSource.GAMES, sharedGames.map { it.orEmpty() }),
