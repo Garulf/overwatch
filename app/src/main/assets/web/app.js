@@ -4,6 +4,7 @@
 
 const S = {
   state: null,
+  settings: false,
   entries: new Map(),
   nodes: new Map(),
   dependents: new Map(),
@@ -372,7 +373,7 @@ function renderHeader(state) {
   );
   select.value = state.editingFor;
   const lock = $("lock-button");
-  lock.hidden = !state.ownerHasPin;
+  renderView();
   lock.className = "lock" + (state.unlocked ? " open" : "");
   lock.replaceChildren(lockIcon(state.unlocked), state.unlocked ? "Unlocked" : "Locked");
   lock.setAttribute("aria-label", state.unlocked ? "Unlocked. Tap to lock." : "Locked. Tap to unlock.");
@@ -398,8 +399,9 @@ function signature(state) {
 
 function applyState(state) {
   if (S.state && S.state.active !== state.active) clearRemote();
-  $("remote").hidden = state.active !== state.editingFor;
+
   const first = S.state === null;
+  if (first) S.settings = openedFromHash().length > 0;
   const previous = S.signature;
   S.state = state;
   if (first || S.open.size === 0) S.open = loadOpenSet(state);
@@ -1704,11 +1706,77 @@ function renderPhones() {
   );
 }
 
-/* ---------- start ---------- */
+/* ---------- remote ---------- */
+
+function renderView() {
+  const { active, people, ownerHasPin } = S.state;
+  $("show-remote").setAttribute("aria-pressed", String(!S.settings));
+  $("show-settings").setAttribute("aria-pressed", String(S.settings));
+  $("watching").textContent = people.find((p) => p.id === active)?.name || "";
+  $("watching").hidden = S.settings;
+  $("lock-button").hidden = !S.settings || !ownerHasPin;
+  $("editing").hidden = !S.settings;
+  $("categories").hidden = !S.settings;
+  $("remote").hidden = S.settings;
+}
+
+function switchView(settings) {
+  pressGeneration++;
+  S.settings = settings;
+  renderView();
+  window.scrollTo(0, 0);
+  if (!settings) {
+    $("show-remote").blur();
+    quietly(refetchState);
+  }
+}
+
+const shortcuts = new Map([
+  ["ArrowLeft", "LEFT"], ["ArrowRight", "RIGHT"], ["ArrowUp", "UP"], ["ArrowDown", "DOWN"],
+  ["Enter", "OK"], ["Escape", "BACK"], [" ", "PLAY_PAUSE"],
+]);
+
+let pendingPress = Promise.resolve();
+let pressGeneration = 0;
+
+function pressButton(button) {
+  if (!S.state || S.settings || S.offline || !$("sheet").hidden) return;
+  const person = S.state.active;
+  const generation = pressGeneration;
+  const expires = performance.now() + 750;
+  button.classList.add("pressed");
+  setTimeout(() => button.classList.remove("pressed"), 130);
+  pendingPress = pendingPress.then(async () => {
+    if (generation !== pressGeneration || !S.state || S.settings || S.offline || document.hidden ||
+        performance.now() > expires || !$("sheet").hidden) return;
+    const response = await quietly(() => call("/api/remote", "POST", { action: "press", key: button.dataset.key, person }));
+    if (generation !== pressGeneration || !response) return;
+    const note = $("remote-note");
+    note.classList.toggle("error", !response.ok);
+    note.textContent = response.ok ? "Keep Overwatch open on the TV." : "Open Overwatch and close any dialogs on the TV.";
+    if (!response.ok) {
+      pressGeneration++;
+      await quietly(refetchState);
+    }
+  });
+}
+
+function remoteShortcut(event) {
+  if (!S.state || S.settings || !$("sheet").hidden || event.defaultPrevented || event.isComposing ||
+      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      event.target.closest("input, textarea, select, [contenteditable], #send-form, #send-results, #send-queue")) return;
+  const key = shortcuts.get(event.key);
+  if (!key || (event.target.closest("button") && ["Enter", " "].includes(event.key))) return;
+  event.preventDefault();
+  if (!event.repeat || event.key.startsWith("Arrow")) {
+    pressButton($("controls").querySelector('[data-key="' + key + '"]'));
+  }
+}
 
 const videoQueue = [];
 
 function clearRemote() {
+  pressGeneration++;
   videoQueue.length = 0;
   $("send-results").replaceChildren();
   $("send-queue").replaceChildren();
@@ -1761,12 +1829,24 @@ function renderQueue() {
   }));
 }
 
-async function start() {
+function bindRemote() {
+  $("show-settings").addEventListener("click", () => switchView(true));
+  $("show-remote").addEventListener("click", () => switchView(false));
+  for (const button of $("controls").querySelectorAll("[data-key]")) {
+    button.addEventListener("click", (event) => {
+      if (event.detail) button.blur();
+      pressButton(button);
+    });
+  }
+  document.addEventListener("keydown", remoteShortcut);
   $("send-form").addEventListener("submit", (event) => {
     event.preventDefault();
     sendToTv("search", $("send-text").value);
   });
   $("send-type").addEventListener("click", () => sendToTv("type", $("send-text").value));
+}
+
+async function start() {
   const state = await quietly(loadState);
   if (!state) return;
   connectEvents();
@@ -1774,6 +1854,7 @@ async function start() {
 }
 
 async function boot() {
+  bindRemote();
   $("pair-form").addEventListener("submit", (event) => {
     event.preventDefault();
     submitPairing();

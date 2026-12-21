@@ -31,6 +31,12 @@ class WebPageTest {
     ).map { it.type }
 
     @Test
+    fun remoteRendersEachAllowedButtonOnce() {
+        val keys = Regex("""data-key="([A-Z_]+)"""").findAll(text("index.html")).map { it.groupValues[1] }.toList()
+        assertEquals(phoneButtons.map { it.name }.sorted(), keys.sorted())
+    }
+
+    @Test
     fun everyKindHasARenderer() {
         val script = text("app.js")
         kinds.forEach { kind ->

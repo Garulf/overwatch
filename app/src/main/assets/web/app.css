@@ -104,7 +104,7 @@ button { cursor: pointer; }
 .offline:not([hidden]) + #pairing + #app .top { top: 41px; }
 
 .top-inner {
-  max-width: 640px;
+  max-width: 960px;
   margin: 0 auto;
   padding: 10px var(--gutter);
   display: grid;
@@ -405,8 +405,83 @@ label.toggle-line { cursor: pointer; }
 .row-text { min-width: 6em; }
 select.row-select { flex: 0 0 64%; width: 64%; }
 
-.remote { max-width: 48rem; margin: 1rem auto; padding: 0 1rem; }
-.remote summary { cursor: pointer; padding: .8rem 0; font-weight: 600; }
-#send-form, .send-row { display: flex; gap: .5rem; margin: .5rem 0; flex-wrap: wrap; }
-#send-text, .send-row button:first-child { flex: 1 1 10rem; min-width: 0; text-align: left; overflow-wrap: anywhere; }
-#send-queue:not(:empty) { padding-bottom: .75rem; border-bottom: 1px solid #445161; }
+.brand { font-size: 11px; font-weight: 700; letter-spacing: .16em; color: #69c5ff; text-transform: uppercase; }
+#watching { font-size: 14px; color: #b9c9dc; }
+.views, #send-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.views { background: #080e15; padding: 4px; border-radius: var(--radius); }
+.views button { background: transparent; border: 0; border-radius: 8px; min-height: var(--tap); font-weight: 600; }
+.views [aria-pressed="true"] { background: #244566; color: #a5ddff; }
+.remote {
+  max-width: 480px;
+  margin: auto;
+  padding: 16px var(--gutter) 48px;
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+.remote > div { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 16px; }
+.remote h2 { font-size: 19px; margin-bottom: 12px; }
+.remote .control-card { background: linear-gradient(150deg, #23364a, #121b25 80%); }
+.control-card button {
+  background: #2b3b4e;
+  border: 1px solid #ffffff0d;
+  border-radius: 12px;
+  min-height: 48px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.control-card svg { width: 24px; height: 24px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; fill: none; }
+.shortcuts, .media { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.shortcuts button { min-height: 60px; font-size: 13px; }
+.media { grid-template-columns: repeat(3, 1fr); }
+.dpad {
+  width: min(100%, clamp(210px, 34vh, 304px));
+  aspect-ratio: 1;
+  margin: 16px auto;
+  display: grid;
+  grid-template: ". up ." 1fr "left ok right" 1fr ". down ." 1fr / 1fr 1fr 1fr;
+  border-radius: 50%;
+  background: #2b3b4e;
+  box-shadow: 0 6px 14px #0004, inset 0 1px 2px #ffffff24;
+}
+.dpad button { background: none; border: none; border-radius: 50%; }
+.dpad svg { width: 32px; height: 32px; }
+[data-key="UP"] { grid-area: up; }
+[data-key="DOWN"] { grid-area: down; }
+[data-key="LEFT"] { grid-area: left; }
+[data-key="RIGHT"] { grid-area: right; }
+.dpad [data-key="OK"] {
+  grid-area: ok;
+  background: linear-gradient(135deg, #55cbff, var(--accent));
+  box-shadow: 0 0 0 6px #152332;
+  font-weight: 750;
+  font-size: 20px;
+  color: var(--on-accent);
+}
+@media (hover: hover) {
+  .control-card button:hover, .views button:hover { background-color: #385678; }
+}
+.control-card button:active, .control-card button.pressed { background: #90dbff; color: var(--on-accent); }
+#remote-note { text-align: center; margin-top: 12px; color: #afbed1; }
+#remote-note.error { color: var(--danger); }
+#send-text { grid-column: 1 / -1; min-width: 0; }
+#send-form { margin-bottom: 10px; }
+#send-note:not(:empty) { margin-top: 8px; color: var(--text); }
+.send-row, .key-guide p { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.send-row button:first-child { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+#send-queue:not(:empty) { padding: .75rem 0; border-bottom: 1px solid #445161; }
+.key-guide { display: none; }
+.key-guide kbd { padding: 4px 9px; background: var(--panel-raised); border-radius: 6px; font-size: 14px; }
+@media (min-width: 760px) {
+  .remote { max-width: 960px; grid-template-columns: minmax(340px, 4fr) minmax(0, 5fr); grid-template-rows: auto 1fr; }
+  .control-card { grid-row: span 2; }
+  .key-guide { display: block; }
+  .top-inner { grid-template-columns: 1fr 300px; align-items: center; gap: 24px; }
+  .editing { grid-column: 1 / -1; }
+}
+@media (max-height: 540px) { .top { position: static; } }

@@ -2,6 +2,9 @@ package com.garulf.overwatch
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.PowerManager
+import android.os.SystemClock
+import android.view.InputDevice
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -28,6 +31,7 @@ import com.garulf.overwatch.remote.RemoteAction
 import com.garulf.overwatch.remote.RemoteKey
 import com.garulf.overwatch.remote.runDeviceAction
 import com.garulf.overwatch.remote.shellEvent
+import com.garulf.overwatch.remote.sendAudioCommand
 import com.garulf.overwatch.quick.QuickAccessHost
 import com.garulf.overwatch.quick.QuickAccessRoutes
 import com.garulf.overwatch.settings.SettingsAccess
@@ -506,6 +510,7 @@ class MainActivity : ComponentActivity() {
                     },
                     blocked = { modalTracker.anyOpen || switcherProfile != null },
                     field = { phone.textField },
+                    press = ::pressPhoneButton,
                     search = search::phoneSearch,
                     open = { result ->
                         when (result) {
@@ -817,6 +822,24 @@ class MainActivity : ComponentActivity() {
                 container.notificationCenter.notices.value.firstOrNull { it.key == request.key }?.let { openNotice(profile, it) }
             }
         }
+    }
+
+    private fun pressPhoneButton(action: RemoteAction): Boolean {
+        if (!hasWindowFocus() || getSystemService(PowerManager::class.java)?.isInteractive != true) return false
+        if (action == RemoteAction.BACK) {
+            onBackPressedDispatcher.onBackPressed()
+            return true
+        }
+        action.shellEvent()?.let {
+            viewModel.dispatch(it)
+            return true
+        }
+        val code = action.keyCode ?: return sendAudioCommand(action)
+        val now = SystemClock.uptimeMillis()
+        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, 0, -1, 0, 0, InputDevice.SOURCE_DPAD)
+        super.dispatchKeyEvent(down)
+        super.dispatchKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP))
+        return true
     }
 
     private fun runRemoteAction(binding: Binding) {

@@ -1,9 +1,17 @@
 package com.garulf.overwatch.web
 
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.remote.RemoteAction
 import com.garulf.overwatch.search.*
 import com.garulf.overwatch.web.registry.text
 import kotlinx.serialization.json.*
+
+internal val phoneButtons = setOf(
+    RemoteAction.UP, RemoteAction.DOWN, RemoteAction.LEFT, RemoteAction.RIGHT, RemoteAction.OK,
+    RemoteAction.BACK, RemoteAction.HOME, RemoteAction.MENU, RemoteAction.QUICK,
+    RemoteAction.PLAY_PAUSE, RemoteAction.PREVIOUS, RemoteAction.NEXT,
+    RemoteAction.VOLUME_DOWN, RemoteAction.MUTE, RemoteAction.VOLUME_UP,
+)
 
 internal class PhoneRemote(
     private val profile: ProfileId,
@@ -12,11 +20,19 @@ internal class PhoneRemote(
     private val field: () -> ((String) -> Unit)?,
     private val search: suspend (String) -> List<SearchResult>,
     private val open: (SearchResult) -> Unit,
+    private val press: (RemoteAction) -> Boolean = { false },
 ) {
     suspend fun handle(body: JsonObject): JsonObject? {
         if (!active() || body.text("person") != profile.value) return null
-        val text = body.text("text")?.takeIf { it.length <= 256 && it.none(Char::isISOControl) } ?: return null
         val action = body.text("action")
+        if (action == "press") {
+            if (blocked()) return null
+            val key = body.text("key") ?: return null
+            val button = phoneButtons.firstOrNull { it.name == key } ?: return null
+            if (!press(button)) return null
+            return buildJsonObject { put("sent", true) }
+        }
+        val text = body.text("text")?.takeIf { it.length <= 256 && it.none(Char::isISOControl) } ?: return null
         if (action == "type") {
             val input = field() ?: return null
             input(text)
