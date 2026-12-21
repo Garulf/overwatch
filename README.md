@@ -71,6 +71,15 @@ Time counts while the profile is active and the TV is awake. It resets at local 
 
 These controls stay on this TV and apply to shared Android sign-ins. Apps keep their accounts and can open other content. Use the controls in each app for content restrictions. The launcher cannot block physical app shortcut buttons or enforce limits if Android stops its process.
 
+## Personalize Home
+
+Open **Settings > Home rows** for the current profile. Pick a sidebar section to move it, hide it or start there after choosing the profile. Home, Settings and Power stay available. Pressing Home still takes you to Home. Pause on a section to see up to three recent titles. Turn previews off here or use Low effects.
+
+- **Shortcuts** puts apps, games, Plex shows and YouTube channels together. Hold OK on an app, game, show poster or YouTube video and choose **Add to Shortcuts**. Channel shortcuts need a video with a known channel ID. Hold OK on a shortcut to remove it.
+- **Weeknight movies** shows unwatched movies under 90 minutes. To choose your own filters with the built-in Plex client, open **Movies > Library**, choose a library, watch status, sort order and runtime, then select **Save to Home**. Each profile has one saved movie row. A new selection replaces it. Movies without a known length stay out of time-limited lists.
+- **Finish Watching** shows Plex titles with less than 30 minutes left. **Recent Releases** uses this year and last year. **Rediscover** brings back Steam games last played at least 180 days ago. Empty rows disappear until a title qualifies.
+- **Hide episode spoilers** hides unwatched episode stills and plots. Select **Reveal episode details** to see them on the current page.
+
 ## App and game options
 
 Hold **OK** on an app or game tile to open **Options**. Press **Right** or **OK** on **Manage** to see more actions. **Left** or **Back** returns to the main menu.
@@ -101,9 +110,13 @@ Open a movie or show and select **Play** or **Resume**. The arrow beside the but
 
 A show's page lists its seasons under the play button. Select a season to see its episodes, then an episode for its details. **Play** on a show or season page starts the next episode to watch. Select **Shuffle** beside it to play the show's episodes in random order, one after another, with specials left out. Shuffle keeps going until you press Back. When playback goes to the Plex app, Shuffle plays one random episode instead.
 
-- Press OK to pause or play. Use Left or Right on the timeline to seek ten seconds at a time. Hold to move faster.
+- Press OK to pause or play. Tap Left or Right on the timeline to preview a jump of 10 seconds, 30 seconds or two minutes. Tap the opposite direction to adjust, or press Back to cancel. The player seeks when you stop tapping.
 - Press Up or Down to show the controls. Move down from the timeline to change audio, subtitles, quality or speed. Chapters, alternate versions and skip prompts appear when available.
 - Press Back to close a menu, hide the controls or leave the player.
+
+Hold OK on a movie or episode to play, resume or change its watched status. The detail page shows when playback would finish if the runtime is known. The built-in player adjusts that time for playback speed.
+
+With the built-in player, choose **Play next** to put a title first or **Add to queue** to put it last. The queue shows the total remaining time when available. Select a title to move or remove it, then choose **Play queue**. The queue takes priority over automatic next episodes. Switching profiles or restarting Overwatch clears it. Channels and shuffle keep their own order.
 
 When Plex marks the final credits, **Up next** appears over the video. Otherwise it appears when the episode ends. Press OK to play the next episode immediately, or wait ten seconds. Press Right to cancel the countdown. Select **Watch credits** or press Back during the credits to finish this episode without starting another. After playback ends, select **Back to show** to leave the player.
 
