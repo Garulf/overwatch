@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +53,7 @@ import com.garulf.overwatch.home.APPS_ROW_HEIGHT
 import com.garulf.overwatch.home.AppsPlaceholder
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.RecomposeProbe
+import com.garulf.overwatch.ui.consumeLeft
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.flow.StateFlow
@@ -184,6 +186,7 @@ fun LowerBand(
     upFocus: FocusRequester,
     onOpen: (BandCard) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenMenu: (() -> Unit)? = null,
     isActive: () -> Boolean = { false },
     appsRow: @Composable (isActive: () -> Boolean, onFocused: () -> Unit) -> Unit = { _, _ -> },
 ) {
@@ -219,7 +222,7 @@ fun LowerBand(
                 if (row.kind == BandRowKind.APPS) {
                     appsRow(ownsLostFocus, onFocused)
                 } else {
-                    BandRowView(row, imageLoader, focus, onOpen, onFocused, ownsLostFocus)
+                    BandRowView(row, imageLoader, focus, onOpen, onOpenMenu, onFocused, ownsLostFocus)
                 }
             }
         }
@@ -232,6 +235,7 @@ private fun BandRowView(
     imageLoader: ImageLoader,
     focus: BandFocus,
     onOpen: (BandCard) -> Unit,
+    onOpenMenu: (() -> Unit)?,
     onFocused: () -> Unit,
     ownsLostFocus: () -> Boolean,
 ) {
@@ -284,6 +288,7 @@ private fun BandRowView(
                         onClick = { onOpen(card) },
                         modifier = Modifier
                             .focusRequester(requester)
+                            .onPreviewKeyEvent { index == 0 && consumeLeft(it, onOpenMenu) }
                             .focusProperties {
                                 up = focus.above(row.kind)
                                 down = focus.belowOf(row.kind)

@@ -20,7 +20,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -222,6 +222,7 @@ private fun TabRail(
             RailTab(
                 tab = entry,
                 selected = entry == selected,
+                onEnter = { bodyRequester.requestFocusIfAttached() },
                 onFocused = {
                     if (entry != selected) sounds.play(UiSound.CHANGE_TABS)
                     onSelect(entry)
@@ -238,7 +239,7 @@ private fun TabRail(
 }
 
 @Composable
-private fun RailTab(tab: QuickTab, selected: Boolean, onFocused: () -> Unit, modifier: Modifier) {
+private fun RailTab(tab: QuickTab, selected: Boolean, onFocused: () -> Unit, onEnter: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val iconScale by animateFloatAsState(
         targetValue = if (focused) TAB_ICON_SCALE else 1f,
@@ -259,7 +260,7 @@ private fun RailTab(tab: QuickTab, selected: Boolean, onFocused: () -> Unit, mod
                 idle = if (selected) Color.White.copy(alpha = 0.2f) else Color.Transparent,
             )
             .semantics { contentDescription = tab.title() }
-            .focusable(),
+            .clickable(interactionSource = null, indication = null, onClick = onEnter),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -325,14 +326,19 @@ private fun TabBody(
     AnimatedContent(
         targetState = tab,
         transitionSpec = { if (skipMotion) EnterTransition.None togetherWith ExitTransition.None else tabSwitch() },
-        modifier = modifier
+        modifier = Modifier
             .width(QUICK_PANEL_WIDTH - RailWidth)
             .fillMaxHeight()
-            .padding(top = 10.5.dp)
-            .focusGroup(),
+            .padding(top = 10.5.dp),
         label = "quickTab",
     ) { shown ->
-        Column(Modifier.fillMaxSize()) {
+        val active = shown == tab
+        Column(
+            Modifier.fillMaxSize()
+                .then(if (active) modifier else Modifier)
+                .focusProperties { onEnter = { if (!active) cancelFocusChange() } }
+                .focusGroup(),
+        ) {
             Text(
                 shown.title(),
                 color = Color.White,

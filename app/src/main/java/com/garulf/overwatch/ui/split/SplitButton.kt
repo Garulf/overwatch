@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.pageMenuEdge
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.footer.FooterButton
@@ -122,6 +123,7 @@ private fun MainSegment(ui: SplitButtonUi<*, *>, focusRequester: FocusRequester,
             .widthIn(min = SPLIT_MAIN_MIN_WIDTH)
             .fillMaxHeight()
             .focusRequester(focusRequester)
+            .pageMenuEdge()
             .then(hints)
             .onFocusChanged { focused = it.isFocused }
             .background(mainSegmentFill(ui.tone, ui.enabled, focused), shape)

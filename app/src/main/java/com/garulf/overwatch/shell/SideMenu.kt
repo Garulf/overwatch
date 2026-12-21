@@ -81,9 +81,10 @@ fun SideMenu(
     settingsBadge: Boolean = false,
     onNight: ((MenuItem) -> Unit)? = null,
     movieNight: Boolean = false,
+    active: Boolean = true,
 ) {
     val initialFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { initialFocus.requestFocusIfAttached() }
+    LaunchedEffect(active, current) { if (active) initialFocus.requestFocusIfAttached() }
 
     Column(
         modifier = modifier
@@ -109,6 +110,7 @@ fun SideMenu(
                 current = item == current,
                 badged = settingsBadge && item == MenuItem.SETTINGS,
                 modifier = Modifier
+                    .focusProperties { canFocus = active }
                     .then(if (item == current) Modifier.focusRequester(initialFocus) else Modifier)
                     .then(if (item == MenuItem.entries.first()) Modifier.focusProperties { up = FocusRequester.Cancel } else Modifier)
                     .then(if (item == MenuItem.entries.last()) Modifier.focusProperties { down = FocusRequester.Cancel } else Modifier),

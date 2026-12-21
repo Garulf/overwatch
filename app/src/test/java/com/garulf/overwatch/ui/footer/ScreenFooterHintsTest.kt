@@ -41,7 +41,7 @@ class ScreenFooterHintsTest {
             shown(homeFooterHints(onTopBar = false, inBand = false)),
         )
         assertEquals(
-            listOf(FooterButton.Search to "Search", FooterButton.Ok to "Select"),
+            listOf(FooterButton.Search to "Search", FooterButton.Ok to "Select", FooterButton.Back to "Back"),
             shown(homeFooterHints(onTopBar = true, inBand = false)),
         )
     }

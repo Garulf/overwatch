@@ -112,7 +112,7 @@ internal fun PlexClient(
                     ClientTab.COLLECTIONS -> Collections(
                         browser, viewer, tabs, imageLoader, overlayOpen, onOpenMenu, onOpenPage, destination,
                     )
-                    ClientTab.CHANNELS -> Channels(browser, viewer, state.items.orEmpty(), tabs)
+                    ClientTab.CHANNELS -> Channels(browser, viewer, state.items.orEmpty(), tabs, onOpenMenu)
                     ClientTab.HISTORY -> History(browser, tabs, imageLoader, overlayOpen, onOpenMenu, onOpenPage, destination)
                 }
             }

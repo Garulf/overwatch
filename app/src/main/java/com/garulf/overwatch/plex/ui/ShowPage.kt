@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.plex.PlexRichDetail
+import com.garulf.overwatch.ui.pageMenuEdge
 import com.garulf.overwatch.ui.PAGE_EDGE
 import com.garulf.overwatch.ui.PageBlock
 import com.garulf.overwatch.ui.PageBody
@@ -259,6 +260,7 @@ private fun Seasons(
                 onClick = { onOpen(season) },
                 modifier = (if (season.ratingKey == restoreKey) Modifier.focusRequester(restoreFocus) else Modifier)
                     .then(if (index == currentIndex) Modifier.focusRequester(currentFocus) else Modifier)
+                    .pageMenuEdge(index == 0)
                     .then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier),
             )
         }

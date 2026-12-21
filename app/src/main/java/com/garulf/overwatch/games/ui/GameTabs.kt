@@ -39,6 +39,7 @@ import coil3.ImageLoader
 import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamGame
+import com.garulf.overwatch.ui.pageMenuEdge
 import com.garulf.overwatch.ui.DetailsColumn
 import com.garulf.overwatch.ui.InfoItem
 import com.garulf.overwatch.ui.LIBRARY_CAPSULE_WIDTH
@@ -195,6 +196,7 @@ private fun GameTabStrip(
                     onFocused = { select(tab) },
                     modifier = Modifier
                         .testTag("game-tab-${tab.name}")
+                        .pageMenuEdge(tab == tabs.first())
                         .then(if (tab == selected) Modifier.focusRequester(tabFocus) else Modifier)
                         .focusProperties {
                             up = playFocus

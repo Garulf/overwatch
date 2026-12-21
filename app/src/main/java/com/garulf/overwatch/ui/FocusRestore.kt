@@ -1,10 +1,17 @@
 package com.garulf.overwatch.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 
 /** The id of the item to focus again when a screen comes back from a page or the side menu. */
@@ -22,4 +29,14 @@ fun consumeLeft(event: KeyEvent, onLeft: (() -> Unit)?): Boolean {
     if (onLeft == null || event.key != Key.DirectionLeft) return false
     if (event.type == KeyEventType.KeyDown) onLeft()
     return true
+}
+
+internal val LocalPageMenu = staticCompositionLocalOf<((FocusRequester) -> Unit)?> { null }
+
+@Composable
+internal fun Modifier.pageMenuEdge(first: Boolean = true): Modifier {
+    if (!first) return this
+    val open = LocalPageMenu.current ?: return this
+    val opener = remember { FocusRequester() }
+    return focusRequester(opener).onPreviewKeyEvent { event -> consumeLeft(event) { open(opener) } }
 }

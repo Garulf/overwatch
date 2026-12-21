@@ -535,6 +535,16 @@ class SettingsBigPictureTest {
     }
 
     @Test
+    fun backFromASettingReturnsToItsCategory() {
+        render(SettingsCategory.INTEGRATIONS, inShell = true)
+        val category = compose.onNode(hasText("Integrations") and hasClickAction())
+        category.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onNodeWithText("Location").assertIsFocused()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        category.assertIsFocused().assertIsSelected()
+    }
+
+    @Test
     fun categoryHeadingAndProfileLineAreShown() {
         render(SettingsCategory.DEVICE)
         compose.onNode(hasText("Device") and isHeading).assertExists()

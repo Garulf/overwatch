@@ -327,6 +327,7 @@ internal fun <T> SectionRow(section: PageRow<T>, restore: PageRestore, upTarget:
             val itemKey = section.itemKey(item)
             val tileModifier = Modifier
                 .testTag(pageTileTag(section.key, itemKey))
+                .pageMenuEdge(index == 0)
                 .then(if (index == restoreIndex) Modifier.focusRequester(restore.focus) else Modifier)
                 .then(if (itemKey == lastKey) Modifier.focusRequester(lastFocus) else Modifier)
                 .onFocusChanged { if (it.isFocused) lastKey = itemKey }
