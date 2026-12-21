@@ -189,6 +189,9 @@ internal class PeerLan(
         }
     }
 
+    fun address(id: String, connection: Any): InetAddress? =
+        links[id]?.takeIf { it.generation === connection }?.socket?.inetAddress
+
     fun connection(id: String): Any? = links[id]?.generation
 
     fun send(id: String, payload: String, pairingId: String? = null): Boolean {

@@ -405,6 +405,8 @@ label.toggle-line { cursor: pointer; }
 .row-text { min-width: 6em; }
 select.row-select { flex: 0 0 64%; width: 64%; }
 
+.identity { min-width: 0; }
+#tv-target { font-size: 17px; font-weight: 600; background-color: var(--panel); }
 .brand { font-size: 11px; font-weight: 700; letter-spacing: .16em; color: #69c5ff; text-transform: uppercase; }
 #watching { font-size: 14px; color: #b9c9dc; }
 .views, #send-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

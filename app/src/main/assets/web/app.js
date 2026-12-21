@@ -5,6 +5,7 @@
 const S = {
   state: null,
   settings: false,
+  tvs: [],
   entries: new Map(),
   nodes: new Map(),
   dependents: new Map(),
@@ -93,6 +94,7 @@ function tvName() {
 
 function setOffline(on) {
   S.offline = on;
+  if (on) renderTargets([]);
   const banner = $("offline");
   banner.hidden = !on;
   banner.textContent = on ? "Lost connection to " + tvName() + ". Retrying..." : "";
@@ -242,6 +244,13 @@ function connectEvents() {
     } catch (_) {
       return;
     }
+    if (source !== S.events || !S.state) return;
+    renderTargets(data.tvs || []);
+    if (data.active && data.active !== S.state.active) {
+      clearRemote();
+      quietly(refetchState);
+      return;
+    }
     applyValues(data.values || {});
   });
   source.onopen = () => {
@@ -274,6 +283,7 @@ function applyValues(values) {
 
 function showPairing(message) {
   clearRemote();
+  renderTargets([]);
   closeEvents();
   $("app").hidden = true;
   $("pairing").hidden = false;
@@ -1708,6 +1718,19 @@ function renderPhones() {
 
 /* ---------- remote ---------- */
 
+function renderTargets(tvs) {
+  if (JSON.stringify(tvs) === JSON.stringify(S.tvs)) return;
+  S.tvs = tvs;
+  const select = $("tv-target");
+  select.replaceChildren(
+    h("option", { value: "" }, tvName()),
+    ...tvs.map(({ name, url }) => h("option", { value: url || "", disabled: !url },
+      name + (url ? " · " + new URL(url).hostname : " · Unavailable"))),
+  );
+  select.hidden = !tvs.length;
+  $("tv-name").hidden = !!tvs.length;
+}
+
 function renderView() {
   const { active, people, ownerHasPin } = S.state;
   $("show-remote").setAttribute("aria-pressed", String(!S.settings));
@@ -1830,6 +1853,13 @@ function renderQueue() {
 }
 
 function bindRemote() {
+  $("tv-target").addEventListener("change", (event) => {
+    const url = event.target.value;
+    event.target.selectedIndex = 0;
+    if (!url || !S.tvs.some((tv) => tv.url === url)) return;
+    clearRemote();
+    location.assign(url);
+  });
   $("show-settings").addEventListener("click", () => switchView(true));
   $("show-remote").addEventListener("click", () => switchView(false));
   for (const button of $("controls").querySelectorAll("[data-key]")) {

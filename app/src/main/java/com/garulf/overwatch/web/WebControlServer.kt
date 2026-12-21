@@ -117,7 +117,7 @@ internal class WebControlServer(
     private val server = LocalHttpServer(::route, requestDeadlineMs = requestDeadlineMs)
     private val handlerBudgetMs = (requestDeadlineMs - REPLY_MARGIN_MS).coerceAtLeast(requestDeadlineMs / 2)
     private val previews = ConcurrentHashMap<String, DecodeResult.Ok>()
-    private val streams = LiveStreams(registry, pairings, scope)
+    private val streams = LiveStreams(registry, pairings, scope, context)
     fun start(preferredPort: Int = DEFAULT_PORT, attempts: Int = PORT_ATTEMPTS): Int = bind(preferredPort, attempts)
 
     fun stop() {

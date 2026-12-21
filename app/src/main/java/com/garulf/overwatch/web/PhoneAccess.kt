@@ -97,6 +97,9 @@ internal class PhoneAccess(private val container: AppContainer) {
     private val webContext by lazy {
         WebContext(
             tvName = container.deviceName,
+            linkedTvs = combine(
+                container.pairedTvs.state, container.pairedTvs.lan.state, container.settingsStore.tvSyncEnabled, ::linkedTvs,
+            ).distinctUntilChanged(),
             remote = { body ->
                 kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
                     remote?.handle(body)

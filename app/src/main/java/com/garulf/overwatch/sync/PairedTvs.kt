@@ -16,6 +16,9 @@ import com.garulf.overwatch.sync.lan.LanMessage
 import com.garulf.overwatch.sync.lan.LanPeer
 import com.garulf.overwatch.sync.lan.PeerLan
 import com.garulf.overwatch.sync.media.MediaHandoff
+import com.garulf.overwatch.web.PhoneAccessAddress
+import com.garulf.overwatch.web.PhoneAccessStatus
+import com.garulf.overwatch.web.phoneAddress
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +57,7 @@ internal data class PairingUi(
     val pending: Map<String, SyncChoice> = emptyMap(),
     val remoteReview: Set<String> = emptySet(),
     val live: Set<String> = emptySet(),
+    val phoneAddresses: Map<String, PhoneAccessAddress> = emptyMap(),
     val message: String? = null,
 ) {
     private fun reviewing(peer: String, choice: SyncChoice) =
@@ -75,6 +79,8 @@ internal data class PairingUi(
         ) throw ExpiredSync()
     }
 }
+
+private data class LastPulse(val time: Long, val person: String?, val port: String)
 
 private data class MediaState(
     val viewer: String?,
@@ -103,7 +109,7 @@ internal class PairedTvs(private val app: AppContainer) {
     private val pendingAt = mutableMapOf<String, Long>()
     private val memory = SyncMemory()
     private val remoteLinks = mutableMapOf<String, String>()
-    private val lastPulse = mutableMapOf<String, Pair<Long, String?>>()
+    private val lastPulse = mutableMapOf<String, LastPulse>()
     private val nextSync = mutableMapOf<String, Long>()
     private val busy = mutableSetOf<String>()
     private val proposed = mutableMapOf<String, Pair<Plan, Long>>()
@@ -293,6 +299,7 @@ internal class PairedTvs(private val app: AppContainer) {
             it.copy(
                 reviews = it.reviews - peer, pending = it.pending - peer,
                 remoteReview = it.remoteReview - peer, live = it.live - peer,
+                phoneAddresses = it.phoneAddresses - peer,
             )
         }
     }
@@ -430,11 +437,16 @@ internal class PairedTvs(private val app: AppContainer) {
     private fun pulse(peer: LanPeer, active: String?, now: Long, force: Boolean = false) {
         val link = state.value.links[peer.id]?.takeIf { it.pairing == peer.pairingId } ?: return
         val person = active?.takeIf { !link.initial && it in link.plan.links && link.conflicts.isEmpty() }
+        val running = app.phoneAccess.status.value as? PhoneAccessStatus.Running
+        val port = running?.address?.port?.takeIf { readyLocal() != null }?.toString().orEmpty()
         val previous = lastPulse[peer.id]
-        if (!force && previous != null && previous.second == person && now - previous.first < HEARTBEAT_MS) return
-        val packet = Packet(Kind.PULSE, link.plan.id, person, playback = link.plan.playback, reviewing = link.conflicts.isNotEmpty())
+        if (!force && previous != null && previous.person == person && previous.port == port && now - previous.time < HEARTBEAT_MS) return
+        val packet = Packet(
+            Kind.PULSE, link.plan.id, person, payload = port,
+            playback = link.plan.playback, reviewing = link.conflicts.isNotEmpty(),
+        )
         if (send(peer.id, packet)) {
-            lastPulse[peer.id] = now to person
+            lastPulse[peer.id] = LastPulse(now, person, port)
         }
     }
 
@@ -446,7 +458,10 @@ internal class PairedTvs(private val app: AppContainer) {
         if (memory.switch(syncOn.value)) resumeSync(peers)
         val live = presence.filterValues { syncOn.value && now - it.time in 0 until PRESENCE_TTL_MS }.keys
         if (live != state.value.live) localState.update { ui ->
-            ui.copy(live = live, pending = ui.pending.filterKeys { it in live }, remoteReview = ui.remoteReview.intersect(live))
+            ui.copy(
+                live = live, pending = ui.pending.filterKeys { it in live }, remoteReview = ui.remoteReview.intersect(live),
+                phoneAddresses = ui.phoneAddresses.filterKeys { it in live },
+            )
         }
         val active = if (state.value.links.isEmpty()) null else currentViewer()
         if ((managing || syncOn.value || state.value.links.isNotEmpty()) && now >= directoryAt) {
@@ -756,8 +771,13 @@ internal class PairedTvs(private val app: AppContainer) {
                     memory.reread(id)
                     send(id, Packet(Kind.RETRY, link.plan.id))
                 }
+                val address = phoneAddress(lan.address(id, connection), message.payload)
                 localState.update {
-                    it.copy(live = it.live + id, remoteReview = if (message.reviewing) it.remoteReview + id else it.remoteReview - id)
+                    it.copy(
+                        live = it.live + id,
+                        remoteReview = if (message.reviewing) it.remoteReview + id else it.remoteReview - id,
+                        phoneAddresses = if (address == null) it.phoneAddresses - id else it.phoneAddresses + (id to address),
+                    )
                 }
                 presence[id] = Presence(linkedViewer(link, message), now, message.playback)
                 if (remoteLinks.put(id, message.link) == null) pulse(peer, currentViewer(), now, force = true)

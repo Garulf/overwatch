@@ -10,6 +10,8 @@ import com.garulf.overwatch.web.registry.EntryContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
+data class LinkedTv(val name: String, val address: PhoneAccessAddress?)
+
 class WebContext(
     val tvName: () -> String,
     val activeProfile: Flow<ProfileId>,
@@ -20,5 +22,6 @@ class WebContext(
     val previewBackup: suspend (client: String, text: String) -> DecodeResult,
     val importBackup: suspend (client: String, request: RestoreRequest) -> ImportResult,
     val locks: Flow<SettingsLocks> = flowOf(SettingsLocks()),
+    val linkedTvs: Flow<List<LinkedTv>> = flowOf(emptyList()),
     val remote: suspend (kotlinx.serialization.json.JsonObject) -> kotlinx.serialization.json.JsonObject? = { null },
 )

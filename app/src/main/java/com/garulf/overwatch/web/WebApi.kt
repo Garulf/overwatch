@@ -105,8 +105,20 @@ private fun JsonObjectBuilder.putKindFields(kind: Kind) {
     }
 }
 
-internal fun eventJson(revision: Long, values: Map<String, JsonElement>): String = buildJsonObject {
+internal fun eventJson(
+    revision: Long,
+    values: Map<String, JsonElement>,
+    tvs: List<LinkedTv>,
+    active: ProfileId,
+): String = buildJsonObject {
     put("revision", revision)
+    put("active", active.value)
+    putJsonArray("tvs") {
+        for (tv in tvs) add(buildJsonObject {
+            put("name", tv.name)
+            put("url", tv.address?.url)
+        })
+    }
     put("values", JsonObject(values))
 }.toString()
 

@@ -2,6 +2,8 @@ package com.garulf.overwatch.web
 
 import java.io.IOException
 
+internal val phonePorts = 8754..8759
+
 data class PhoneAccessAddress(val ip: String, val port: Int) {
     val url: String get() = "http://$ip:$port"
 }
@@ -34,8 +36,8 @@ internal interface PortServer {
 internal class PhoneAccessBinder(
     private val newServer: () -> PortServer,
     private val publish: (PhoneAccessStatus) -> Unit,
-    private val firstPort: Int = FIRST_PORT,
-    private val lastPort: Int = LAST_PORT,
+    private val firstPort: Int = phonePorts.first,
+    private val lastPort: Int = phonePorts.last,
 ) {
     private var server: PortServer? = null
     private var boundIp: String? = null
@@ -76,10 +78,5 @@ internal class PhoneAccessBinder(
         start()
     } catch (e: IOException) {
         null
-    }
-
-    private companion object {
-        const val FIRST_PORT = 8754
-        const val LAST_PORT = 8759
     }
 }

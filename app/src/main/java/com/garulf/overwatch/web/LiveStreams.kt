@@ -8,6 +8,7 @@ import com.garulf.overwatch.web.registry.SettingsRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -19,6 +20,7 @@ internal class LiveStreams(
     private val registry: SettingsRegistry,
     private val pairings: PhonePairings,
     private val scope: CoroutineScope,
+    private val context: WebContext,
 ) {
     fun open(sink: EventSink, ctx: EntryContext, phoneId: String) {
         val job = scope.launch(Dispatchers.IO) {
@@ -42,9 +44,9 @@ internal class LiveStreams(
     private suspend fun sendChanges(sink: EventSink, ctx: EntryContext) {
         var sent: Map<String, JsonElement>? = null
         try {
-            registry.snapshot { ctx }.collect { snapshot ->
+            combine(registry.snapshot { ctx }, context.linkedTvs, context.activeProfile, ::Triple).collect { (snapshot, tvs, active) ->
                 val changed = changedValues(sent, snapshot.values)
-                if (sent == null || changed.isNotEmpty()) sink.send(STATE_EVENT, eventJson(snapshot.revision, changed))
+                sink.send(STATE_EVENT, eventJson(snapshot.revision, changed, tvs, active))
                 sent = snapshot.values
             }
         } catch (e: CancellationException) {
