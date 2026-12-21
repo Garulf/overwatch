@@ -315,13 +315,17 @@ Anyone else who opens a locked group sees **Ask the owner to unlock**. The owner
 
 ## Phone access
 
-Change Overwatch's settings from a phone on the same home network. Open **Settings > Device > Phone access** on the TV, then scan the code with the phone or type the address shown and enter the 6-digit code. A code lasts five minutes. Once paired, the phone can open the same address at any time.
+Browse and control Overwatch from a phone or computer on your home network. On the TV, open **Settings > Device > Phone access**. Scan the QR code or open the address in a browser and enter the six-digit code within five minutes. Bookmark the address to return.
 
-The page uses plain HTTP and answers only devices on the home network, so values typed on the phone, such as keys and PINs, cross the Wi-Fi unencrypted. Sections that need the owner PIN on the TV ask for it on the phone too. Screens that open Android settings work only while Overwatch is on screen. Forget one phone or all of them from the same row. Turning **Phone access** off stops the page until it is turned back on. A notification shows the address while the page is running.
+- **Library** opens first. Browse apps, movies, TV shows, games and YouTube for the active profile. Choose **View all** or search by title. Open a show to pick a season and episode. Choose a title, check the TV name on the button, then open, play or resume it. Keep Overwatch in front on the TV when starting playback. PC streaming needs an available gaming PC.
+- **Remote** has a D-pad, Home, Back, Menu, Quick Access, playback and volume buttons. On a computer, use the arrow keys, Enter, Escape and Space. The remote controls Overwatch and the built-in Plex player. Use the physical remote in other apps or for prompts on the TV.
+- **Settings** lets you edit a profile's settings. Locked sections ask for the owner PIN. Actions that open Android settings need Overwatch in front.
 
-Open **Send to TV** on a paired phone while Overwatch is in front and the same profile is selected. Search for apps, games, Plex titles and YouTube videos. Tap a result to open it. **+ Queue** keeps videos, movies and episodes in a list on this phone page. Tap each title when ready. Changing the active profile or reloading the page clears the queue.
+To switch TVs, [pair the TVs](#pair-two-tvs), leave sync on and enable **Phone access** on each one. Choose the TV name at the top of the page. Each TV opens its own library and asks you to pair the browser the first time. If a TV is unavailable, check that it's awake, online, updated and showing a profile. Open **Phone access** on that TV to show a pairing code.
 
-Select an ordinary text field in Overwatch settings and use **Type on TV** to fill it. Save on the TV. Password and PIN fields do not accept this input.
+Choose **Add to queue** on a movie, episode or video to save it under **Remote > Up next**. Select each title when ready. Switching TVs, changing the active profile or reloading the page clears the queue. **Send to TV** also searches across libraries. To enter text, select an ordinary text field in Overwatch settings, use **Type on TV** and save on the TV. Password and PIN fields reject this input.
+
+Phone access uses plain HTTP. Titles, artwork and values such as keys and PINs cross your network unencrypted. Use it only on a trusted home network. The notification on the TV shows the address while the page is running. Forget paired browsers or turn off **Phone access** from the same settings row.
 
 ## Pair two TVs
 
