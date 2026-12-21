@@ -49,6 +49,12 @@ internal fun List<PlexMarker>.activeSkip(positionMs: Long) = firstOrNull {
     it.type in listOf("intro", "credits") && positionMs in it.startMs until it.endMs
 }
 
+internal fun List<PlexMarker>.inFinalCredits(positionMs: Long, durationMs: Long): Boolean {
+    val credits = lastOrNull { it.type == SKIP_CREDITS } ?: return false
+    // Plex and the player can round the end of the file differently. Leave room for post-credit scenes.
+    return positionMs in credits.startMs until durationMs && kotlin.math.abs(credits.endMs - durationMs) <= 1_000L
+}
+
 internal fun playbackTime(ms: Long): String {
     val seconds = ms.coerceAtLeast(0) / 1000
     val minutes = seconds / 60

@@ -2,6 +2,7 @@ package com.garulf.overwatch.plex.player
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -20,6 +21,7 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.garulf.overwatch.plex.ItemDto
+import com.garulf.overwatch.plex.MarkerDto
 import com.garulf.overwatch.plex.MediaDto
 import com.garulf.overwatch.plex.PartDto
 import com.garulf.overwatch.plex.PlexHeaders
@@ -62,12 +64,13 @@ class PlayerScreenTest {
         admin: Boolean = true,
         http: OkHttpClient = OkHttpClient(),
         playbackSync: PlaybackSync? = null,
+        markers: List<MarkerDto> = emptyList(),
         exit: () -> Unit = {},
     ): PlayerSession {
         val base = "https://plex.example.org/".toHttpUrl()
         val api = PlexServerClient(http, base.toString(), "viewer", { PlexHeaders("id", "1", "14", "TV") })
         val version = MediaDto(parts = listOf(PartDto(2, "/library/parts/2/file.mp4")))
-        val dto = ItemDto("7", kind, "Video", duration = 90000, media = listOf(version))
+        val dto = ItemDto("7", kind, "Video", duration = 90000, media = listOf(version), markers = markers)
         val media = checkNotNull(dto.toPlayback(api, base, http, "session"))
         return compose.runOnIdle {
             val scope = compose.activity.lifecycleScope
@@ -150,16 +153,19 @@ class PlayerScreenTest {
         }
     }
 
-    @androidx.annotation.OptIn(UnstableApi::class)
-    @Test
-    fun stoppingAfterAnEpisodeReportsCompletionAndNeverStartsTheNextCountdown() {
-        val stopped = AtomicReference<HttpUrl>()
-        val http = OkHttpClient.Builder().addInterceptor { chain ->
+    private fun recordingTimeline(stopped: AtomicReference<HttpUrl>) =
+        OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             if (request.url.queryParameter("state") == "stopped") stopped.set(request.url)
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
                 .code(200).message("OK").body("".toResponseBody()).build()
         }.build()
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    @Test
+    fun stoppingAfterAnEpisodeReportsCompletionAndNeverStartsTheNextCountdown() {
+        val stopped = AtomicReference<HttpUrl>()
+        val http = recordingTimeline(stopped)
         var exits = 0
         var next = 0
         val sync = PlaybackSync(compose.activity.lifecycleScope + Dispatchers.IO)
@@ -189,6 +195,87 @@ class PlayerScreenTest {
         } finally {
             compose.runOnIdle { session.close() }
         }
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    @Test
+    fun advancingThroughFinalCreditsReportsTheEndToPlex() {
+        val stopped = AtomicReference<HttpUrl>()
+        val http = recordingTimeline(stopped)
+        val sync = PlaybackSync(compose.activity.lifecycleScope + Dispatchers.IO)
+        val session = session(
+            "episode", http = http, playbackSync = sync, markers = listOf(MarkerDto("credits", 70_000, 90_000)),
+        )
+        compose.runOnIdle {
+            session.seek(71_000)
+            session.onEvents(object : ForwardingPlayer(session.player) {
+                override fun getPlaybackState() = Player.STATE_READY
+            }, Player.Events(FlagSet.Builder().add(Player.EVENT_PLAYBACK_STATE_CHANGED).build()))
+            session.close(advancing = true)
+        }
+        runBlocking { withTimeout(5_000) { sync.awaitStop() } }
+        assertEquals("90000", checkNotNull(stopped.get()).queryParameter("time"))
+    }
+
+    @Test
+    fun watchCreditsKeepsPlayingAndDisablesAutoplay() {
+        val session = session("episode", markers = listOf(MarkerDto("credits", 70_000, 90_000)))
+        try {
+            compose.runOnIdle {
+                session.next = episodeItem("8", 1, 2).copy(title = "The Crossing")
+                session.seek(71_000)
+            }
+            compose.setContent {
+                OverwatchTheme { PlayerScreen(session, null, {}, { error("Advanced") }, {}, { error("Exited") }) }
+            }
+            compose.onNodeWithText("The Crossing").assertExists()
+            compose.onNodeWithContentDescription("Play now").assertIsFocused()
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+            compose.onNodeWithContentDescription("Watch credits").assertIsFocused()
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+            compose.onNodeWithText("Up next").assertDoesNotExist()
+            compose.onNodeWithText("Skip credits").assertDoesNotExist()
+            compose.runOnIdle {
+                assertNull(session.autoNext)
+                assertEquals(71_000L, session.position)
+            }
+        } finally {
+            compose.runOnIdle { session.close() }
+        }
+    }
+
+    @Test
+    fun countdownContinuesAcrossTheEndOfTheVideoAndAdvancesOnce() {
+        var next = 0
+        val ended = mutableStateOf(false)
+        compose.setContent {
+            OverwatchTheme {
+                UpNext(
+                    episodeItem("8", 1, 2), { next++ }, {},
+                    watchCredits = if (ended.value) null else { -> Unit },
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Watch credits").assertExists()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.runOnIdle { ended.value = true }
+        compose.onNodeWithContentDescription("Back to show").assertExists()
+        assertEquals(0, next)
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.runOnIdle { assertEquals(1, next) }
+        compose.mainClock.advanceTimeBy(11_000)
+        compose.runOnIdle { assertEquals(1, next) }
+    }
+
+    @Test
+    fun playNowCancelsThePendingCountdown() {
+        var next = 0
+        compose.setContent {
+            OverwatchTheme { UpNext(episodeItem("8", 1, 2), { next++ }, {}, watchCredits = {}) }
+        }
+        compose.onNodeWithContentDescription("Play now").performClick()
+        compose.mainClock.advanceTimeBy(11_000)
+        compose.runOnIdle { assertEquals(1, next) }
     }
 
     @Test

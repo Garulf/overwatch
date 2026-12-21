@@ -97,6 +97,7 @@ internal class PlayerSession(
     var next by mutableStateOf<PlexItem?>(null)
     var stopAfterEpisode by mutableStateOf(false)
         private set
+    val inFinalCredits get() = media.markers.inFinalCredits(position, duration)
     val autoNext get() = next?.takeUnless { stopAfterEpisode }
     var speed by mutableStateOf(1f)
         private set
@@ -320,7 +321,7 @@ internal class PlayerSession(
         lastState = ""
     }
 
-    fun close() {
+    fun close(advancing: Boolean = false) {
         if (closed) return
         closed = true
         watchTimer?.sample(profile, sessionId, false)
@@ -328,6 +329,7 @@ internal class PlayerSession(
         selecting?.cancel()
         ticking?.cancel()
         if (ready) readPosition()
+        if (advancing && inFinalCredits) position = duration
         stopReporting()
         session.release()
         player.release()

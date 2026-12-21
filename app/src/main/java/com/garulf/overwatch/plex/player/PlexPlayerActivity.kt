@@ -114,16 +114,16 @@ class PlexPlayerActivity : ComponentActivity() {
             val accent = profiles.firstOrNull { it.id == profile }?.accent?.color ?: OverwatchColors.Accent
             OverwatchTheme {
                 CompositionLocalProvider(LocalAccent provides accent) {
-                    PlayerScreen(session, error, ::load, ::next, ::openExternal, ::exitPlayer)
+                    PlayerScreen(session, error, { load() }, ::next, ::openExternal, ::exitPlayer, app.imageLoader)
                 }
             }
         }
     }
 
-    private fun load() {
+    private fun load(advancing: Boolean = false) {
         if (stopped) return
         loading?.cancel()
-        session?.close()
+        session?.close(advancing)
         session = null
         error = null
         loading = lifecycleScope.launch {
@@ -175,7 +175,7 @@ class PlexPlayerActivity : ComponentActivity() {
         key = item.ratingKey
         fromStart = false
         startAt = null
-        load()
+        load(advancing = true)
     }
 
     private fun openExternal() {
