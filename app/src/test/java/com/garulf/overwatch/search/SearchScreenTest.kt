@@ -209,6 +209,22 @@ class SearchScreenTest {
     }
 
     @Test
+    fun downReturnsToTheSameResultUntilTheTabChanges() {
+        render("plex")
+        val movieResult = compose.onNodeWithTag(searchResultTag(SearchResult.Media(movie)))
+        movieResult.requestFocus()
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(searchTabTag(SearchTab.ALL)).assertIsFocused()
+        press(Key.DirectionDown)
+        movieResult.assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS)).requestFocus()
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(searchResultTag(SearchResult.Video(video))).assertIsFocused()
+    }
+
+    @Test
     fun okEntersTheSelectedResultsAndUpReturnsThroughTheTabToTheField() {
         render("plex")
         val videos = compose.onNodeWithTag(searchTabTag(SearchTab.VIDEOS))

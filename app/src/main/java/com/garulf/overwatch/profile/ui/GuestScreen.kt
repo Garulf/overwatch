@@ -27,7 +27,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +49,7 @@ import com.garulf.overwatch.ui.LIBRARY_EDGE
 import com.garulf.overwatch.ui.LIBRARY_GRID_BOTTOM
 import com.garulf.overwatch.ui.LIBRARY_GRID_TOP
 import com.garulf.overwatch.ui.LibraryNote
+import com.garulf.overwatch.ui.LibraryGridFocus
 import com.garulf.overwatch.ui.LibraryTabs
 import com.garulf.overwatch.ui.TabPill
 import com.garulf.overwatch.ui.TransientMessage
@@ -108,9 +108,9 @@ internal fun GuestScreen(
     val scope = rememberCoroutineScope()
     val messages = remember { TransientMessage(scope) }
     val message by messages.text.collectAsStateWithLifecycle()
-    val gridEntry = remember { FocusRequester() }
     val tabFocus = remember { FocusRequester() }
     var tab by remember { mutableStateOf(GuestTab.APPS) }
+    val gridFocus = remember(tab) { LibraryGridFocus() }
     LaunchedEffect(Unit) {
         withFrameNanos {}
         tabFocus.requestFocusIfAttached()
@@ -141,14 +141,14 @@ internal fun GuestScreen(
                         label = { it.label },
                         onSelect = { tab = it },
                         onOpenMenu = null,
-                        contentFocus = gridEntry.takeUnless { apps.isNullOrEmpty() },
+                        contentFocus = gridFocus.entry.takeUnless { apps.isNullOrEmpty() },
                         pillModifier = { if (it == tab) Modifier.focusRequester(tabFocus) else Modifier },
                     )
                     when {
                         apps == null -> LibraryNote("Loading apps…")
                         launchable.isNullOrEmpty() -> LibraryNote("No apps available.")
                         apps.isEmpty() -> LibraryNote(if (child == null) "Apps you open as Guest appear here." else "Your recent apps appear here.")
-                        else -> GuestGrid(apps, images, tabFocus, gridEntry) {
+                        else -> GuestGrid(apps, images, tabFocus, gridFocus) {
                             if (!guest.launch(it)) messages.show(APP_NOT_INSTALLED_MESSAGE)
                         }
                     }
@@ -165,7 +165,7 @@ private fun GuestGrid(
     apps: List<LaunchableApp>,
     images: ImageLoader,
     tabFocus: FocusRequester,
-    gridEntry: FocusRequester,
+    gridFocus: LibraryGridFocus,
     onLaunch: (LaunchableApp) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -177,13 +177,13 @@ private fun GuestGrid(
             ),
             horizontalArrangement = Arrangement.spacedBy(grid.horizontalGap),
             verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
-            modifier = Modifier.fillMaxSize().focusRequester(gridEntry).focusRestorer().focusGroup(),
+            modifier = Modifier.fillMaxSize().focusRequester(gridFocus.group).focusRestorer().focusGroup(),
         ) {
             itemsIndexed(apps, key = { _, app -> app.packageName }) { index, app ->
                 AppTile(
                     app, images, onClick = { onLaunch(app) }, allowOptions = false,
                     modifier = Modifier.footerHints(FooterHint.ok("Launch"))
-                        .then(if (index < grid.columns) Modifier.focusProperties { up = tabFocus } else Modifier),
+                        .then(if (index < grid.columns) gridFocus.firstRow(tabFocus) else Modifier),
                 )
             }
         }

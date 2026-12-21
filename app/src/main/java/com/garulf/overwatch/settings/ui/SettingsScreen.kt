@@ -366,6 +366,7 @@ private fun CategoryColumn(
             .focusProperties { onEnter = { selectedItem.requestFocusIfAttached() } }
             .focusGroup(),
     ) {
+        LaunchedEffect(selectedItem) { selectedItem.requestFocusIfAttached() }
         val itemHeight = if (maxHeight >= 480.dp) 31.dp else 27.dp
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SettingsCategory.entries.forEach { category ->

@@ -29,7 +29,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -54,6 +53,7 @@ import com.garulf.overwatch.ui.LIBRARY_GRID_TOP
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.ui.LibrarySetup
 import com.garulf.overwatch.ui.LibraryNote
+import com.garulf.overwatch.ui.LibraryGridFocus
 import com.garulf.overwatch.ui.LibraryTabs
 import com.garulf.overwatch.ui.SectionLabel
 import com.garulf.overwatch.ui.TabContent
@@ -147,7 +147,7 @@ private fun Library(
     var lastFocusedId by remember { mutableStateOf<String?>(null) }
     val restoreFocus = remember { FocusRequester() }
     val pillFocus = remember { FocusRequester() }
-    val gridEntry = remember { FocusRequester() }
+    val gridFocus = remember(state.sort) { LibraryGridFocus() }
     var screenHasFocus by remember { mutableStateOf(false) }
     val ids = remember(items, state.continueItems) {
         LibraryIds(items.mapTo(LinkedHashSet()) { posterId(it) }, state.continueItems.map { continueId(it) })
@@ -182,7 +182,7 @@ private fun Library(
                 onSelect = onSort,
                 onOpenMenu = openMenu,
                 count = { if (it.ordinal == 0) state.total ?: 0 else 0 },
-                contentFocus = gridEntry.takeIf { hasTarget },
+                contentFocus = gridFocus.entry.takeIf { hasTarget },
                 pillModifier = { if (it == state.sort) Modifier.focusRequester(pillFocus) else Modifier },
             )
             noteFor(state.status, hasCache = items.isNotEmpty())?.let { LibraryNote(it) }
@@ -194,7 +194,8 @@ private fun Library(
             ) { library, active ->
                 LibraryGrid(
                     library = library,
-                    modifier = if (active) Modifier.focusRequester(gridEntry) else Modifier,
+                    gridFocus = gridFocus,
+                    modifier = if (active) Modifier.focusRequester(gridFocus.group) else Modifier,
                     target = target.takeIf { active },
                     restoreFocus = restoreFocus,
                     pillFocus = pillFocus,
@@ -222,6 +223,7 @@ private fun continueId(item: PlexItem) = "c:${item.ratingKey}"
 @Composable
 private fun LibraryGrid(
     library: SortedLibrary,
+    gridFocus: LibraryGridFocus,
     modifier: Modifier,
     target: String?,
     restoreFocus: FocusRequester,
@@ -272,7 +274,7 @@ private fun LibraryGrid(
                                 onClick = { onOpenPage(id, Page.Details(item.ratingKey)) },
                                 onFocused = { onFocused(id) },
                                 modifier = attach(id)
-                                    .focusProperties { up = pillFocus }
+                                    .then(gridFocus.firstRow(pillFocus))
                                     .onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { index == 0 }) },
                             )
                         }
@@ -290,7 +292,7 @@ private fun LibraryGrid(
                 onClick = { onOpenPage(id, pageFor(item)) },
                 onFocused = { onFocused(id) },
                 modifier = jump.tile(index).then(attach(id))
-                    .then(if (!hasContinue && index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
+                    .then(if (!hasContinue && index < grid.columns) gridFocus.firstRow(pillFocus) else Modifier)
                     .onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { isFirstColumn(index, grid.columns) }) },
             )
         }

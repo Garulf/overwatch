@@ -1,12 +1,18 @@
 package com.garulf.overwatch.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -29,6 +35,24 @@ fun consumeLeft(event: KeyEvent, onLeft: (() -> Unit)?): Boolean {
     if (onLeft == null || event.key != Key.DirectionLeft) return false
     if (event.type == KeyEventType.KeyDown) onLeft()
     return true
+}
+
+/** A lazy grid can restore its inner focus group without restoring the tile inside it. */
+internal class LibraryGridFocus {
+    val group = FocusRequester()
+    var entry by mutableStateOf(group)
+        private set
+
+    @Composable
+    fun firstRow(tab: FocusRequester): Modifier {
+        val tile = remember { FocusRequester() }
+        DisposableEffect(this, tile) {
+            onDispose { if (entry === tile) entry = group }
+        }
+        return Modifier.focusRequester(tile)
+            .onFocusChanged { if (it.isFocused) entry = tile }
+            .focusProperties { up = tab }
+    }
 }
 
 internal val LocalPageMenu = staticCompositionLocalOf<((FocusRequester) -> Unit)?> { null }

@@ -110,6 +110,10 @@ class YouTubeScreenFocusTest {
         compose.onNodeWithTag(pillTag(VideoFilter.ALL)).assertIsFocused()
         press(Key.DirectionCenter)
         compose.onNodeWithTag(videoTag("v0000000001")).assertIsFocused()
+        press(Key.DirectionRight)
+        press(Key.DirectionUp)
+        press(Key.DirectionCenter)
+        compose.onNodeWithTag(videoTag("v0000000002")).assertIsFocused()
         assertEquals(emptyList<String>(), started)
     }
 

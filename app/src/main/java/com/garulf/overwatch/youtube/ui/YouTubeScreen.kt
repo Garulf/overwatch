@@ -48,6 +48,7 @@ import com.garulf.overwatch.ui.LIBRARY_GRID_TOP
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.ui.LibrarySetup
 import com.garulf.overwatch.ui.LibraryNote
+import com.garulf.overwatch.ui.LibraryGridFocus
 import com.garulf.overwatch.ui.LibraryTabs
 import com.garulf.overwatch.ui.TabContent
 import com.garulf.overwatch.ui.gridMetrics
@@ -106,7 +107,7 @@ private fun Videos(
     val actionFocus = remember { FocusRequester() }
     val pillFocus = if (state.subscriptions) filterFocus else sectionFocus
     val emptyFocus = if (state.needsSetup) actionFocus else pillFocus
-    val gridEntry = remember { FocusRequester() }
+    val gridFocus = remember(state.section, state.filter) { LibraryGridFocus() }
     val gridState = key(state.section, state.filter) { rememberLazyGridState() }
     var screenHasFocus by remember { mutableStateOf(false) }
     var userMoved by remember { mutableStateOf(false) }
@@ -138,7 +139,7 @@ private fun Videos(
             }
             if (landed) return@LaunchedEffect
         }
-        if (!gridEntry.requestFocusIfAttached()) emptyFocus.requestFocusIfAttached()
+        if (!gridFocus.entry.requestFocusIfAttached()) emptyFocus.requestFocusIfAttached()
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().libraryBackground()) {
@@ -160,7 +161,7 @@ private fun Videos(
                 contentFocus = when {
                     state.needsSetup -> actionFocus
                     state.subscriptions -> filterFocus
-                    else -> gridEntry.takeIf { hasTarget }
+                    else -> gridFocus.entry.takeIf { hasTarget }
                 },
                 pillModifier = { option ->
                     Modifier
@@ -187,7 +188,7 @@ private fun Videos(
                     onSelect = viewModel::setFilter,
                     onOpenMenu = openMenu,
                     count = { state.counts[it] ?: 0 },
-                    contentFocus = gridEntry.takeIf { hasTarget },
+                    contentFocus = gridFocus.entry.takeIf { hasTarget },
                     pillModifier = { option ->
                         Modifier
                             .testTag(pillTag(option))
@@ -212,7 +213,7 @@ private fun Videos(
                     verticalArrangement = Arrangement.spacedBy(grid.verticalGap),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (active) Modifier.focusRequester(gridEntry) else Modifier)
+                        .then(if (active) Modifier.focusRequester(gridFocus.group) else Modifier)
                         .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
                         .focusGroup(),
                 ) {
@@ -230,7 +231,7 @@ private fun Videos(
                             onFocused = { lastFocusedKey = key },
                             modifier = Modifier
                                 .then(if (active && key == target) Modifier.focusRequester(restoreFocus) else Modifier)
-                                .then(if (index < grid.columns) Modifier.focusProperties { up = pillFocus } else Modifier)
+                                .then(if (index < grid.columns) gridFocus.firstRow(pillFocus) else Modifier)
                                 .onPreviewKeyEvent { consumeLeft(it, openMenu.takeIf { isFirstColumn(index, grid.columns) }) },
                         )
                     }

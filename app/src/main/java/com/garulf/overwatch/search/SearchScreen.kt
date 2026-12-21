@@ -83,6 +83,7 @@ import com.garulf.overwatch.shell.icon
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
 import com.garulf.overwatch.ui.LibraryPrompt
+import com.garulf.overwatch.ui.LibraryGridFocus
 import com.garulf.overwatch.ui.LibraryTabs
 import com.garulf.overwatch.ui.SearchTile
 import com.garulf.overwatch.ui.TabContent
@@ -129,13 +130,13 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
     val message by viewModel.message.collectAsStateWithLifecycle()
     val hostId by viewModel.hostId.collectAsStateWithLifecycle()
     val fieldFocus = remember { FocusRequester() }
-    val resultsFocus = remember { FocusRequester() }
     val pillFocus = remember { FocusRequester() }
     val tileFocus = remember { FocusRequester() }
     var restore by remember(viewModel) { mutableStateOf(viewModel.returnTo) }
     var chosenTab by remember(viewModel) { mutableStateOf(restore?.tab ?: SearchTab.ALL) }
     val tabs = remember(results) { visibleTabs(results) }
     val tab = shownTab(chosenTab, tabs)
+    val gridFocus = remember(tab) { LibraryGridFocus() }
 
     LaunchedEffect(viewModel) {
         if (restore == null || results.isEmpty()) {
@@ -150,8 +151,8 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
             SearchField(
                 query = query,
                 onQueryChange = viewModel::setQuery,
-                onSubmit = { resultsFocus.requestFocusIfAttached() },
-                onDown = { pillFocus.requestFocusIfAttached() || resultsFocus.requestFocusIfAttached() },
+                onSubmit = { gridFocus.entry.requestFocusIfAttached() },
+                onDown = { pillFocus.requestFocusIfAttached() || gridFocus.entry.requestFocusIfAttached() },
                 modifier = Modifier.focusRequester(fieldFocus),
             )
             if (tabs.isNotEmpty()) {
@@ -162,7 +163,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                     onSelect = { chosenTab = it },
                     onOpenMenu = null,
                     count = { tabs[it] ?: 0 },
-                    contentFocus = resultsFocus,
+                    contentFocus = gridFocus.entry,
                     pillModifier = {
                         Modifier
                             .testTag(searchTabTag(it))
@@ -196,7 +197,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                         } else if (!tileFocus.requestFocusIfAttached()) {
                             grid.scrollToItem(index)
                             withFrameNanos {}
-                            if (!tileFocus.requestFocusIfAttached()) resultsFocus.requestFocusIfAttached()
+                            if (!tileFocus.requestFocusIfAttached()) gridFocus.entry.requestFocusIfAttached()
                         }
                         restore = null
                     }
@@ -209,7 +210,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                     verticalArrangement = Arrangement.spacedBy(GRID_GAP),
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (active) Modifier.focusRequester(resultsFocus) else Modifier)
+                        .then(if (active) Modifier.focusRequester(gridFocus.group) else Modifier)
                         .focusRestorer()
                         .focusGroup(),
                 ) {
@@ -220,7 +221,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
                             imageLoader = imageLoader,
                             modifier = Modifier
                                 .then(if (position?.key == result.key) Modifier.focusRequester(tileFocus) else Modifier)
-                                .then(if (index < SEARCH_COLUMNS) Modifier.focusProperties { up = pillFocus } else Modifier),
+                                .then(if (index < SEARCH_COLUMNS) gridFocus.firstRow(pillFocus) else Modifier),
                             onClick = {
                                 if (result is SearchResult.Media || result is SearchResult.Game) {
                                     viewModel.returnTo = SearchPosition(
