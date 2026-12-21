@@ -42,8 +42,6 @@ import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.art.rememberArtGlow
 import com.garulf.overwatch.ui.capsuleFocus
 import com.garulf.overwatch.ui.theme.OverwatchColors
-import com.garulf.overwatch.watchlater.LocalWatchLater
-import com.garulf.overwatch.watchlater.watchClick
 
 const val POSTER_ASPECT = 1.5f
 private val PlexYellow = Color(0xFFFFCD5E)
@@ -75,7 +73,7 @@ fun PosterCard(
             }
             .clip(RectangleShape)
             .background(OverwatchColors.Card)
-            .watchClick(LocalWatchLater.current?.action(item), onClick),
+            .mediaClick(item, onClick),
     ) {
         if (showMissingTitle && missing) {
             Text(

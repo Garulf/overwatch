@@ -60,8 +60,9 @@ private fun PlayerSession.options(menu: PlayerMenu): List<Option> = when (menu) 
     PlayerMenu.SPEED -> listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).map {
         Option(if (it == 1f) "Normal" else "$it×", it == speed) { changeSpeed(it) }
     }
-    PlayerMenu.BEDTIME -> if (media.item.kind == PlexKind.EPISODE) {
-        listOf(Option("Stop after this episode", stopAfterEpisode, ::toggleStopAfterEpisode))
+    PlayerMenu.BEDTIME -> if (media.item.kind == PlexKind.EPISODE || next != null) {
+        val stopLabel = if (media.item.kind == PlexKind.EPISODE) "Stop after this episode" else "Stop after this movie"
+        listOf(Option(stopLabel, stopAfterEpisode, ::toggleStopAfterEpisode))
     } else emptyList()
 }
 

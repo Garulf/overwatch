@@ -165,7 +165,11 @@ class PlexPlayerActivity : ComponentActivity() {
                     it.start(fromStart, startAt)
                 }
             }
-            if (station == null && media.item.kind == PlexKind.EPISODE) current.next = library.nextEpisode(media.item, viewer)
+            if (station == null) {
+                app.tonight.remove(viewer, media.item.ratingKey)
+                current.next = app.tonight.items(viewer).firstOrNull()
+                    ?: if (media.item.kind == PlexKind.EPISODE) library.nextEpisode(media.item, viewer) else null
+            }
         }
     }
 

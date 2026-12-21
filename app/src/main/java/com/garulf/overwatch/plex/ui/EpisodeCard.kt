@@ -72,7 +72,7 @@ fun EpisodeCard(
             .width(CARD_WIDTH)
             .scale(if (focused) FOCUSED_SCALE else 1f)
             .onFocusChanged { focused = it.isFocused }
-            .clickable(interactionSource = null, indication = null, onClick = onClick),
+            .mediaClick(episode, onClick),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Box(Modifier.size(CARD_WIDTH, ART_HEIGHT).focusOutline(focused)) {

@@ -292,7 +292,7 @@ private fun BedtimeStatus(session: PlayerSession) {
     if (minutes == null && !session.stopAfterEpisode) return
     val status = listOfNotNull(
         minutes?.let { "Sleep in $it min" },
-        "Stopping after this episode".takeIf { session.stopAfterEpisode },
+        (if (session.media.item.kind == com.garulf.overwatch.plex.PlexKind.MOVIE) "Stopping after this movie" else "Stopping after this episode").takeIf { session.stopAfterEpisode },
     )
     Text(status.joinToString("   ·   "), color = LocalAccent.current, fontSize = 13.sp, fontWeight = FontWeight.Medium)
 }

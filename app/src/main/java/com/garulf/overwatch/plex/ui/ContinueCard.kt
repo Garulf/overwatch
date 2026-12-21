@@ -40,8 +40,6 @@ import com.garulf.overwatch.plex.play.episodeNumbers
 import com.garulf.overwatch.plex.play.formatTimeLeft
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.ui.theme.OverwatchColors
-import com.garulf.overwatch.watchlater.LocalWatchLater
-import com.garulf.overwatch.watchlater.watchClick
 
 private val CARD_WIDTH = 190.dp
 private val CARD_HEIGHT = 107.dp
@@ -74,7 +72,7 @@ fun ContinueCard(
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .watchClick(LocalWatchLater.current?.action(item), onClick),
+            .mediaClick(item, onClick),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(

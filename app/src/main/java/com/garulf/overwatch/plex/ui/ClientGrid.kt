@@ -221,7 +221,7 @@ private fun EpisodeTile(
             .footerHints(FooterHint.ok("Open"))
             .testTag(episodeTag(item.ratingKey))
             .onFocusChanged { focused = it.isFocused }
-            .clickable(interactionSource = null, indication = null, onClick = onOpen),
+            .mediaClick(item, onOpen),
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).capsuleFocus(focused, glow).background(OverwatchColors.Card)) {

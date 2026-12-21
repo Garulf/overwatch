@@ -1024,6 +1024,7 @@ class AppContainer(val context: Context) {
     }
 
     internal val playbackSync = PlaybackSync(applicationScope)
+    internal val tonight = com.garulf.overwatch.plex.player.TonightQueue()
     internal val builtInPlayer = BuiltInPlayer()
     internal var playbackHost: MainActivity? = null
 

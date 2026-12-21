@@ -336,11 +336,13 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    val mediaMenu = remember(profile) { com.garulf.overwatch.plex.ui.MediaMenu() }
                     val watchLater = remember(profile) { container.watchLater(profile) }
                     val artwork by remember(profile) { container.artworkStore.observe(profile) }
                         .collectAsStateWithLifecycle(emptyMap())
                     CompositionLocalProvider(
                         com.garulf.overwatch.home.band.LocalLayout provides (layout ?: com.garulf.overwatch.home.band.PersonalLayout(hideSpoilers = true)),
+                        com.garulf.overwatch.plex.ui.LocalMediaMenu provides mediaMenu,
                         LocalTileOptions provides tileOptions,
                         LocalWatchLater provides rememberWatchLaterActions(watchLater, settingsMessage::replace),
                         LocalArtwork provides artwork,
@@ -459,6 +461,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onProfileChanged() {
+        container.tonight.clear()
         switcherProfile = null
         viewModel.dispatch(ShellEvent.ProfileSwitched)
         pageStores.retain(emptyList())
@@ -637,6 +640,7 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 tileOptions = {
+                    if (!pickerOpen) com.garulf.overwatch.plex.ui.MediaMenuHost(container, profile, openPage, settingsMessage::replace)
                     TileOptionsHost(container, profile, onSettings = { openSettingsCategory(SettingsCategory.INTEGRATIONS) })
                 },
             )
