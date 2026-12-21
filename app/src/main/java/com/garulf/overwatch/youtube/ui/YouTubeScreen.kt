@@ -214,7 +214,7 @@ private fun Videos(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (active) Modifier.focusRequester(gridFocus.group) else Modifier)
-                        .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
+                        .focusRestorer()
                         .focusGroup(),
                 ) {
                     itemsIndexed(tab.cards, key = { _, card -> card.video.itemKey }, contentType = { _, _ -> "video" }) { index, card ->

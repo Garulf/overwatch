@@ -183,6 +183,20 @@ class GamesScreenFocusTest {
     }
 
     @Test
+    fun returningFromAllGamesKeepsTheSecondColumn() {
+        render()
+        val second = compose.onNodeWithTag(gameTag("steam:440"))
+        compose.onNodeWithTag(gameTag("steam:620")).requestFocus()
+        press(Key.DirectionRight)
+        second.assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithText(GameFilter.ALL.label).assertIsFocused()
+        press(Key.DirectionDown)
+        second.assertIsFocused()
+        assertEquals(emptyList<Page>(), opened)
+    }
+
+    @Test
     fun upFromTheFirstRowReturnsToTheSelectedPill() {
         render()
         compose.onNodeWithText(GameFilter.RECENT.label).requestFocus()

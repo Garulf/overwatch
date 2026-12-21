@@ -240,7 +240,7 @@ private fun Games(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (active) Modifier.focusRequester(gridFocus.group) else Modifier)
-                        .focusRestorer { if (hasTarget) restoreFocus else FocusRequester.Default }
+                        .focusRestorer()
                         .focusGroup(),
                 ) {
                     itemsIndexed(tab.games, key = { _, game -> game.key }) { index, game ->
