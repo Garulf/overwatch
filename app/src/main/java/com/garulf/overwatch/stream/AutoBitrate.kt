@@ -14,6 +14,7 @@ private const val CLEAN_MS = 15_000L
 private const val CLIMB_TRIAL_MS = 10_000L
 private const val FIRST_BLOCK_MS = 60_000L
 private const val LONGEST_BLOCK_MS = 300_000L
+private const val MIN_FRAME_SHARE = 3
 private const val UNSIGNED_INT = 0xFFFFFFFFL
 
 data class BitrateRange(val floorKbps: Int, val startKbps: Int, val ceilingKbps: Int)
@@ -39,7 +40,7 @@ data class ReceiveStats(
 }
 
 /** Decides the bitrate of a running stream: down at once when frames are lost, up slowly while none are. */
-class AutoBitrate(val range: BitrateRange) {
+class AutoBitrate(val range: BitrateRange, private val fps: Int) {
     private class Sample(val atMs: Long, val stats: ReceiveStats)
 
     var currentKbps = range.startKbps
@@ -103,11 +104,21 @@ class AutoBitrate(val range: BitrateRange) {
         cleanSince = sample
         val period = sample.stats - since.stats
         val tooManyRepairs = period.packetsRepaired * 100 >= period.packets * REPAIR_PERCENT
-        val provesLittle = period.bytes * 8 / cleanMs < currentKbps / 2
-        if (tooManyRepairs || provesLittle) return null
+        if (tooManyRepairs || provesLittle(period, cleanMs)) return null
         val next = currentKbps * CLIMB_PERCENT / 100
         if (next >= blockedKbps && sample.atMs < blockedUntilMs) return null
         return changeTo(next)?.also { climbedAtMs = sample.atMs }
+    }
+
+    /**
+     * True when the stream used too little of its bitrate to show what the network can take. Each frame may only use
+     * its own share, so a game that runs at half the stream's frame rate is expected to send half as much.
+     */
+    private fun provesLittle(period: ReceiveStats, periodMs: Long): Boolean {
+        val fullFrames = fps * periodMs / 1000
+        if (period.frames * MIN_FRAME_SHARE < fullFrames) return true
+        val expectedKbps = currentKbps * minOf(period.frames, fullFrames) / fullFrames
+        return period.bytes * 8 / periodMs < expectedKbps / 2
     }
 
     private fun changeTo(kbps: Int): Int? {

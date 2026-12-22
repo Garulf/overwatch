@@ -89,18 +89,30 @@ class AutoBitrateControllerTest {
     }
 
     @Test
-    fun aFailedClimbIsNotRetriedForAMinuteThenTwo() {
-        val stream = FakeStream(limitKbps = 21_500).settled()
+    fun aGameAtHalfTheFrameRateStillClimbs() {
+        val stream = FakeStream().settled()
+        repeat(15) { stream.second(frames = 30, usage = 0.4) }
+        assertEquals(22_000, stream.bitrate.currentKbps)
+    }
+
+    @Test
+    fun aFewLargeFramesHoldTheBitrate() {
+        val stream = FakeStream().settled()
+        repeat(60) { assertNull(stream.second(frames = 5, usage = 0.07)) }
+    }
+
+    @Test
+    fun aClimbThatKeepsFailingIsRetriedLessAndLess() {
+        val stream = FakeStream(limitKbps = 21_800).settled()
         val climbs = mutableListOf<Long>()
         repeat(600) {
             val before = stream.bitrate.currentKbps
             val after = stream.second() ?: before
-            if (after > 21_500 && before <= 21_500) climbs += stream.nowMs
+            if (after > 21_800 && before <= 21_800) climbs += stream.nowMs
         }
         val waits = climbs.zipWithNext { a, b -> b - a }
-        assertTrue("climbs at $climbs", waits.size >= 2)
-        assertTrue("first wait ${waits[0]}", waits[0] >= 60_000)
-        assertTrue("second wait ${waits[1]}", waits[1] >= 120_000)
+        assertTrue("climbs at $climbs", waits.size >= 3)
+        assertTrue("waits $waits", waits[0] >= 60_000 && waits[1] >= 120_000 && waits[2] >= 240_000)
     }
 
     @Test
@@ -112,7 +124,7 @@ class AutoBitrateControllerTest {
 
     /** A 1440p60 stream that loses frames when told to, or whenever its bitrate is above [limitKbps]. */
     private class FakeStream(private val limitKbps: Int = Int.MAX_VALUE, firstCount: Long = 0) {
-        val bitrate = AutoBitrate(autoBitrateRange(2560, 1440, 60))
+        val bitrate = AutoBitrate(autoBitrateRange(2560, 1440, 60), fps = 60)
         var nowMs = 5_000L
             private set
         private var stats = ReceiveStats(firstCount, firstCount, firstCount, firstCount, firstCount)
@@ -125,12 +137,12 @@ class AutoBitrateControllerTest {
 
         fun seconds(count: Int): Int? = (1..count).mapNotNull { second() }.lastOrNull()
 
-        fun second(lost: Long = 0, repaired: Long = 0, usage: Double = 0.8): Int? {
+        fun second(lost: Long = 0, repaired: Long = 0, frames: Long = 60, usage: Double = 0.8): Int? {
             nowMs += 1_000
             val framesLost = if (bitrate.currentKbps > limitKbps) 10 else lost
             val bytes = (bitrate.currentKbps * usage * 1000 / 8).toLong()
             stats = ReceiveStats(
-                wrap(stats.frames + 60), wrap(stats.framesLost + framesLost), wrap(stats.packets + 2_400),
+                wrap(stats.frames + frames), wrap(stats.framesLost + framesLost), wrap(stats.packets + 2_400),
                 wrap(stats.packetsRepaired + repaired), wrap(stats.bytes + bytes),
             )
             return bitrate.sample(stats, nowMs)

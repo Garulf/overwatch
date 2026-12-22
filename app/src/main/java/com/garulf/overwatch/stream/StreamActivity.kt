@@ -334,7 +334,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
         val decoder = renderer ?: return
         pending = null
         connecting = true
-        autoBitrate = start.plan.autoBitrate?.let(::AutoBitrate)
+        autoBitrate = start.plan.autoBitrate?.let { AutoBitrate(it, start.plan.fps) }
         wifiLocks.acquire()
         holder.surface.setFrameRate(start.plan.fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ALWAYS)
         decoder.setRenderTarget(holder)
