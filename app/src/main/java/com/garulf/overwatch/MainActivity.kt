@@ -86,6 +86,7 @@ import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.SettingsHooks
+import com.garulf.overwatch.settings.ui.LocalMainPlexPlayer
 import com.garulf.overwatch.settings.ui.LocalMainUserLock
 import com.garulf.overwatch.settings.ui.LocalPairedTvs
 import com.garulf.overwatch.settings.ui.LocalPhoneAccess
@@ -246,6 +247,7 @@ class MainActivity : ComponentActivity() {
                 .collectAsStateWithLifecycle(DisplaySettings())
             val secondaryCopy = remember { container.managedUsers.secondary }
             val mainSettings by container.pairedTvs.mainSettings.collectAsStateWithLifecycle()
+            val mainPlexPlayer by container.pairedTvs.mainPlexPlayer.collectAsStateWithLifecycle()
             LauncherDisplay(display) {
                 OverwatchTheme {
                     CompositionLocalProvider(
@@ -256,6 +258,7 @@ class MainActivity : ComponentActivity() {
                         LocalRemoteControls provides container.remoteControls,
                         LocalPairedTvs provides container,
                         LocalMainUserLock provides (secondaryCopy && mainSettings),
+                        LocalMainPlexPlayer provides (secondaryCopy && mainPlexPlayer),
                         LocalModalTracker provides modalTracker,
                     ) {
                         Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) {

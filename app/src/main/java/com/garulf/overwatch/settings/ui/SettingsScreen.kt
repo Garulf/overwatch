@@ -493,11 +493,16 @@ private fun CategoryPane(
 }
 
 internal val LocalMainUserLock = staticCompositionLocalOf { false }
+internal val LocalMainPlexPlayer = staticCompositionLocalOf { false }
 internal const val SET_ON_MAIN_USER = "Set on the main user"
 
 @Composable
-internal fun MainUserRow(title: String, content: @Composable () -> Unit) {
-    if (LocalMainUserLock.current) InfoRow(title, SET_ON_MAIN_USER) else content()
+internal fun MainUserRow(
+    title: String,
+    locked: Boolean = LocalMainUserLock.current,
+    content: @Composable () -> Unit,
+) {
+    if (locked) InfoRow(title, SET_ON_MAIN_USER) else content()
 }
 
 internal const val RECENT_PORTRAITS_TITLE = "Portrait art on Recent"
