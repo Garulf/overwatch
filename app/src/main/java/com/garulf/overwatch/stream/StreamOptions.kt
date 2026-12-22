@@ -52,6 +52,7 @@ data class StreamOptions(
     val audio: StreamAudio = StreamAudio.STEREO,
     val pacing: StreamPacing = StreamPacing.LOWEST_LATENCY,
     val showStats: Boolean = false,
+    val rumble: Boolean = true,
 )
 
 val BITRATE_CHOICES_KBPS = listOf(5_000, 10_000, 20_000, 30_000, 40_000, 60_000, 80_000, 100_000, 150_000)

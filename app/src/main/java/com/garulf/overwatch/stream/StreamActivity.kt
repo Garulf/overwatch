@@ -56,6 +56,7 @@ private const val APP_ID = "appId"
 private const val APP_TITLE = "appTitle"
 private const val MENU_HOLD_MS = 1000L
 private const val RUMBLE_MS = 60_000L
+private const val RUMBLE_INTERVAL_MS = 100L
 private const val GRACEFUL = 0
 private const val RI_KEY_BYTES = 16
 private val H264_ONLY = DecoderSupport(avc = true, hevc = false, hevcMain10 = false, av1 = false, av1Main10 = false)
@@ -84,6 +85,8 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
     private lateinit var surfaceView: SurfaceView
     private lateinit var input: StreamInput
     private val keyboard = KeyboardTranslator()
+    private val rumbleThrottle = RumbleThrottle(RUMBLE_INTERVAL_MS)
+    private var rumbleOn = true
     private var renderer: MediaCodecDecoderRenderer? = null
     private var pending: PendingStart? = null
     private var surface: SurfaceHolder? = null
@@ -214,6 +217,8 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
         }
         val options = app.settingsStore.settings.first().streaming.options
         showStats = options.showStats
+        rumbleOn = options.rumble
+        input.rumble = options.rumble
         val display = displayInfo()
         val prefs = rendererPrefs(options)
         val size = planStream(options, display, H264_ONLY, server)
@@ -452,11 +457,28 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
     override fun displayTransientMessage(message: String) = Unit
 
     override fun rumble(controllerNumber: Short, lowFreqMotor: Short, highFreqMotor: Short) {
-        val deviceId = input.deviceForSlot(controllerNumber.toInt()) ?: return
+        val slot = controllerNumber.toInt()
+        val level = RumbleLevel.of(lowFreqMotor, highFreqMotor)
+        main.post { requestRumble(slot, level) }
+    }
+
+    private fun requestRumble(slot: Int, level: RumbleLevel) {
+        if (!rumbleOn) return
+        when (val step = rumbleThrottle.request(slot, level, SystemClock.uptimeMillis())) {
+            is RumbleStep.Apply -> vibrate(slot, step.level)
+            is RumbleStep.Wait -> main.postDelayed({ releaseRumble(slot) }, step.delayMs)
+            RumbleStep.Ignore -> Unit
+        }
+    }
+
+    private fun releaseRumble(slot: Int) {
+        rumbleThrottle.release(slot, SystemClock.uptimeMillis())?.let { vibrate(slot, it) }
+    }
+
+    private fun vibrate(slot: Int, level: RumbleLevel) {
+        val deviceId = input.deviceForSlot(slot) ?: return
         val vibrators = InputDevice.getDevice(deviceId)?.vibratorManager ?: return
-        val low = lowFreqMotor.toInt() and 0xFFFF
-        val high = highFreqMotor.toInt() and 0xFFFF
-        if (low == 0 && high == 0) {
+        if (level.off) {
             vibrators.cancel()
             return
         }
@@ -464,16 +486,16 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
         if (ids.isEmpty()) return
         val combined = if (ids.size >= 2) {
             CombinedVibration.startParallel().apply {
-                if (low > 0) addVibrator(ids[0], oneShot(low))
-                if (high > 0) addVibrator(ids[1], oneShot(high))
+                if (level.low > 0) addVibrator(ids[0], oneShot(level.low))
+                if (level.high > 0) addVibrator(ids[1], oneShot(level.high))
             }.combine()
         } else {
-            CombinedVibration.createParallel(oneShot(maxOf(low, high)))
+            CombinedVibration.createParallel(oneShot(maxOf(level.low, level.high)))
         }
         vibrators.vibrate(combined)
     }
 
-    private fun oneShot(strength: Int) = VibrationEffect.createOneShot(RUMBLE_MS, (strength shr 8).coerceIn(1, 255))
+    private fun oneShot(amplitude: Int) = VibrationEffect.createOneShot(RUMBLE_MS, amplitude)
 
     override fun rumbleTriggers(controllerNumber: Short, leftTrigger: Short, rightTrigger: Short) = Unit
 

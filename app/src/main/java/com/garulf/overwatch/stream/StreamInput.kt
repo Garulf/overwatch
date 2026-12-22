@@ -102,6 +102,8 @@ class StreamInput(
     private var backDown = false
     private var mouseButtons = 0
 
+    var rumble = true
+
     fun slotOf(deviceId: Int): Int? = slots[deviceId]
 
     fun deviceForSlot(slot: Int): Int? = slots.entries.firstOrNull { it.value == slot }?.key
@@ -204,15 +206,17 @@ class StreamInput(
         slots[device.id]?.let { return it }
         slots.remove(REMOTE_DEVICE)?.let { remoteSlot ->
             slots[device.id] = remoteSlot
-            sink.controllerArrived(remoteSlot, mask, device.vendorId, device.productId, SUPPORTED_BUTTONS, device.vibratorManager.vibratorIds.isNotEmpty())
+            sink.controllerArrived(remoteSlot, mask, device.vendorId, device.productId, SUPPORTED_BUTTONS, canRumble(device))
             return remoteSlot
         }
         val free = (0 until MAX_CONTROLLERS).firstOrNull { it !in slots.values } ?: return null
         slots[device.id] = free
         mask = mask or (1 shl free)
-        sink.controllerArrived(free, mask, device.vendorId, device.productId, SUPPORTED_BUTTONS, device.vibratorManager.vibratorIds.isNotEmpty())
+        sink.controllerArrived(free, mask, device.vendorId, device.productId, SUPPORTED_BUTTONS, canRumble(device))
         return free
     }
+
+    private fun canRumble(device: InputDevice) = rumble && device.vibratorManager.vibratorIds.isNotEmpty()
 
     private fun mouse(event: MotionEvent): Boolean {
         when (event.actionMasked) {

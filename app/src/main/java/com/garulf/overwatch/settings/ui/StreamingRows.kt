@@ -20,6 +20,8 @@ import com.garulf.overwatch.stream.bitrateLabel
 internal const val STREAM_CLIENT_LABEL = "Stream games with"
 private const val STREAM_CLIENT_DESCRIPTION =
     "Overwatch streams PC games itself. Moonlight app hands each game to Moonlight, which must be installed and paired."
+private const val RUMBLE_DESCRIPTION =
+    "A bug in Android 14 can restart the TV while a controller rumbles. Turn this off if streams keep crashing."
 private val BITRATES: List<Int?> = listOf(null) + BITRATE_CHOICES_KBPS
 
 @Composable
@@ -70,5 +72,8 @@ private fun StreamingRows(streaming: StreamingSettings, actions: MoonlightAction
     }
     ValueRow("Audio", StreamAudio.entries, options.audio, { it.label }, { pick -> change { it.copy(audio = pick) } })
     ValueRow("Frame pacing", StreamPacing.entries, options.pacing, { it.label }, { pick -> change { it.copy(pacing = pick) } })
+    ToggleRow(title = "Controller rumble", subtitle = RUMBLE_DESCRIPTION, on = options.rumble) { on ->
+        change { it.copy(rumble = on) }
+    }
     ToggleRow(title = "Show stream stats", on = options.showStats) { on -> change { it.copy(showStats = on) } }
 }
