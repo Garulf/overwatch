@@ -1,4 +1,5 @@
 #include <Limelight.h>
+#include <Limelight-internal.h>
 
 #include <jni.h>
 #include <android/log.h>
@@ -212,6 +213,20 @@ Java_com_limelight_nvstream_jni_MoonBridge_getEstimatedRttInfo(JNIEnv *env, jcla
     }
 
     return ((uint64_t)rtt << 32U) | variance;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_getVideoPacketStats(JNIEnv *env, jclass clazz) {
+    RTP_VIDEO_STATS stats;
+
+    LiGetRTPVideoStats(&stats);
+
+    return (jlong)(((uint64_t)stats.packetCountDroppedLocally << 32U) | stats.packetCountFecRecovered);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_isReferenceFrameInvalidationEnabled(JNIEnv *env, jclass clazz) {
+    return isReferenceFrameInvalidationEnabled();
 }
 
 JNIEXPORT jstring JNICALL

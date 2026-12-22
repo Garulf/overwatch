@@ -66,7 +66,10 @@ private const val MENU_HOLD_MS = 1000L
 private const val RUMBLE_MS = 60_000L
 private const val RUMBLE_INTERVAL_MS = 100L
 private const val GRACEFUL = 0
+private const val MEASURING = "Measuring"
 private const val RI_KEY_BYTES = 16
+private const val UNBUFFERED_SOURCES = InputDevice.SOURCE_CLASS_BUTTON or InputDevice.SOURCE_CLASS_JOYSTICK or
+    InputDevice.SOURCE_CLASS_POINTER or InputDevice.SOURCE_CLASS_TRACKBALL
 private val H264_ONLY = DecoderSupport(avc = true, hevc = false, hevcMain10 = false, av1 = false, av1Main10 = false)
 
 fun Context.streamIntent(launch: LaunchIntent.OverwatchStream): Intent =
@@ -86,7 +89,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
     private var phase by mutableStateOf<StreamPhase>(StreamPhase.Connecting("Getting ready"))
     private var menuOpen by mutableStateOf(false)
     private var showStats by mutableStateOf(false)
-    private var statsText by mutableStateOf("")
+    private var statsText by mutableStateOf(MEASURING)
     private var poorConnection by mutableStateOf(false)
     private var art by mutableStateOf<ImageBitmap?>(null)
     private var backdrops by mutableStateOf<List<Any>>(emptyList())
@@ -100,6 +103,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
     private var rumbleOn = true
     private val wifiLocks by lazy { StreamWifiLocks(getSystemService(WifiManager::class.java)) }
     private var renderer: MediaCodecDecoderRenderer? = null
+    private var preferences: PreferenceConfiguration? = null
     private var pending: PendingStart? = null
     private var surface: SurfaceHolder? = null
     private var answer: CompletableDeferred<Boolean>? = null
@@ -242,7 +246,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
         rumbleOn = options.rumble
         input.rumble = options.rumble
         val display = displayInfo()
-        val prefs = rendererPrefs(options)
+        val prefs = rendererPrefs(options).also { preferences = it }
         val size = planStream(options, display, H264_ONLY, server)
         prefs.width = size.width
         prefs.height = size.height
@@ -287,7 +291,8 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
             StreamPacing.BALANCED -> PreferenceConfiguration.FRAME_PACING_BALANCED
             StreamPacing.SMOOTHEST -> PreferenceConfiguration.FRAME_PACING_MAX_SMOOTHNESS
         }
-        enablePerfOverlay = true
+        enablePerfOverlay = options.showStats
+        forceRefFrameInvalidation = options.quickRecovery
     }
 
     private fun displayInfo(): DisplayInfo {
@@ -407,11 +412,28 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
     private fun onMenuChoice(choice: StreamMenuChoice?) {
         menuOpen = false
         when (choice) {
-            StreamMenuChoice.STATS -> showStats = !showStats
+            StreamMenuChoice.STATS -> toggleStats()
             StreamMenuChoice.DISCONNECT -> leave()
             StreamMenuChoice.QUIT -> quitGame()
             StreamMenuChoice.RESUME, null -> Unit
         }
+        if (connected) receiveInputAtOnce()
+    }
+
+    private fun toggleStats() {
+        showStats = !showStats
+        statsText = MEASURING
+        preferences?.enablePerfOverlay = showStats
+    }
+
+    /**
+     * Android holds back stick and mouse movement until the next screen refresh unless the focused view objects.
+     * Parents copy the request from the focused view, so it is repeated after focus moves.
+     */
+    private fun receiveInputAtOnce() {
+        surfaceView.requestFocus()
+        surfaceView.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_NONE)
+        surfaceView.requestUnbufferedDispatch(UNBUFFERED_SOURCES)
     }
 
     private fun capturingInput() = phase == StreamPhase.Streaming && !menuOpen
@@ -466,7 +488,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
         connected = true
         connectMs = SystemClock.elapsedRealtime() - startedAt
         phase = StreamPhase.Streaming
-        surfaceView.requestFocus()
+        receiveInputAtOnce()
         surfaceView.requestPointerCapture()
     }
 
@@ -543,7 +565,9 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
             append("Connected in ").append("%.1f".format(connectMs / 1000f)).append(" s")
             if (rtt >= 0) append(" · round trip ").append(rtt).append(" ms")
         }
-        ui { statsText = text.trimEnd() + "\n" + extra }
+        val recovery = lossRecoveryText(NativeStream.quickRecovery())
+        val packets = packetStatsText(NativeStream.droppedLocally(), NativeStream.repairedPackets())
+        ui { statsText = listOf(text.trimEnd(), packets, recovery, extra).joinToString("\n") }
     }
 }
 
@@ -556,6 +580,11 @@ private fun launchError(e: Exception): String = when (e) {
     is java.io.IOException -> "Couldn't reach your PC. Check that it's on and on the same network."
     else -> "Something went wrong starting the stream."
 }
+
+internal fun packetStatsText(droppedLocally: Long, repaired: Long): String =
+    "Packets lost inside the TV: $droppedLocally · repaired: $repaired"
+
+internal fun lossRecoveryText(quick: Boolean): String = if (quick) "Loss recovery: quick" else "Loss recovery: full picture"
 
 private fun stageText(stage: String): String = "Connecting: ${stage.lowercase()}"
 

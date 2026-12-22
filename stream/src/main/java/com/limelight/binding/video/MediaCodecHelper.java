@@ -589,6 +589,13 @@ public class MediaCodecHelper {
                     setNewOption = true;
                 }
             }
+            else if (tryNumber < 4) {
+                // Other vendors don't document their options, so ask the decoder which ones it has
+                for (String option : VendorLowLatency.optionsOf(decoderInfo.getName())) {
+                    videoFormat.setInteger(option, 1);
+                    setNewOption = true;
+                }
+            }
         }
 
         return setNewOption;

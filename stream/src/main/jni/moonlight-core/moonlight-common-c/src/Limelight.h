@@ -951,6 +951,7 @@ typedef struct _RTP_VIDEO_STATS {
     uint32_t packetCountInvalid;       // corrupted packets, etc
     uint32_t packetCountFecInvalid;    // invalid FEC packet
     uint32_t byteCountReceived;        // total bytes received (video and FEC, with RTP headers); wraps around
+    uint32_t packetCountDroppedLocally; // packets that arrived but were lost because this device was too slow
 } RTP_VIDEO_STATS, *PRTP_VIDEO_STATS;
 
 void LiGetRTPVideoStats(PRTP_VIDEO_STATS stats);

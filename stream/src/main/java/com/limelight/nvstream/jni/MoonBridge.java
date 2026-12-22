@@ -462,6 +462,13 @@ public class MoonBridge {
     // The RTT is in the top 32 bits, and the RTT variance is in the bottom 32 bits
     public static native long getEstimatedRttInfo();
 
+    // Packets this device dropped because it was too slow are in the top 32 bits, and packets repaired with FEC
+    // are in the bottom 32 bits
+    public static native long getVideoPacketStats();
+
+    // True once connected if both the host and the decoder support it
+    public static native boolean isReferenceFrameInvalidationEnabled();
+
     public static native String getLaunchUrlQueryParameters();
 
     public static native byte guessControllerType(int vendorId, int productId);

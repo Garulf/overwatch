@@ -221,8 +221,8 @@ class StreamInput(
     private fun mouse(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE, MotionEvent.ACTION_HOVER_MOVE -> {
-                val dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X).roundToInt()
-                val dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y).roundToInt()
+                val dx = event.movement(MotionEvent.AXIS_RELATIVE_X)
+                val dy = event.movement(MotionEvent.AXIS_RELATIVE_Y)
                 if (dx != 0 || dy != 0) sink.mouseMove(dx, dy)
             }
             MotionEvent.ACTION_SCROLL -> {
@@ -277,6 +277,10 @@ private fun PadState.withAxes(event: MotionEvent): PadState {
         hatButtons = hat,
     )
 }
+
+/** Adds up every sample in the event, because each one only holds the movement since the sample before it. */
+internal fun MotionEvent.movement(axis: Int): Int =
+    ((0 until historySize).sumOf { getHistoricalAxisValue(axis, it).toDouble() } + getAxisValue(axis)).roundToInt()
 
 private fun stick(value: Float): Int = if (abs(value) < DEADZONE) 0 else (value.coerceIn(-1f, 1f) * STICK_MAX).roundToInt()
 

@@ -77,6 +77,44 @@ void setThreadNameWin32(const char* name) {
 }
 #endif
 
+#ifdef __ANDROID__
+#include <sys/resource.h>
+
+// The values of android.os.Process.THREAD_PRIORITY_*
+#define NICE_URGENT_DISPLAY (-8)
+#define NICE_VIDEO (-10)
+#define NICE_AUDIO (-16)
+#define NICE_URGENT_AUDIO (-19)
+
+static const struct {
+    const char* name;
+    int nice;
+} threadPriorities[] = {
+    // Packets are lost if this one waits for the CPU, and it never runs for long
+    { "VideoRecv", NICE_AUDIO },
+    { "VideoAssembly", NICE_VIDEO },
+    { "VideoDec", NICE_VIDEO },
+    { "AudioRecv", NICE_AUDIO },
+    { "AudioDec", NICE_URGENT_AUDIO },
+    { "InputSend", NICE_URGENT_DISPLAY },
+    { "ControlRecv", NICE_URGENT_DISPLAY },
+    { "ReqIdrFrame", NICE_URGENT_DISPLAY },
+    { "InvRefFrames", NICE_URGENT_DISPLAY },
+};
+
+static void raiseThreadPriority(const char* name) {
+    for (size_t i = 0; i < sizeof(threadPriorities) / sizeof(*threadPriorities); i++) {
+        if (strcmp(threadPriorities[i].name, name) == 0) {
+            // On Linux this applies to the calling thread only
+            if (setpriority(PRIO_PROCESS, 0, threadPriorities[i].nice) < 0) {
+                Limelog("Failed to raise the priority of %s: %d\n", name, errno);
+            }
+            return;
+        }
+    }
+}
+#endif
+
 #if defined(LC_WINDOWS)
 DWORD WINAPI ThreadProc(LPVOID lpParameter) {
     struct thread_context* ctx = (struct thread_context*)lpParameter;
@@ -97,6 +135,10 @@ void* ThreadProc(void* context) {
     pthread_setname_np(pthread_self(), ctx->name);
 #elif defined(LC_DARWIN)
     pthread_setname_np(ctx->name);
+#endif
+
+#ifdef __ANDROID__
+    raiseThreadPriority(ctx->name);
 #endif
 
     ctx->entry(ctx->context);
