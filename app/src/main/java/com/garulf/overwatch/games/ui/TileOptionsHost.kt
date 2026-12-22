@@ -102,6 +102,7 @@ private fun TileActions(item: TileItem, container: AppContainer, profile: Profil
 
     when {
         error != null -> ChoiceModal<TileAction>(error.orEmpty(), emptyList(), {}, options::close)
+        state?.waking == true && remote != null -> WakeDialog(state.hostName, onCancel = remote::cancelWake)
         busy != null -> Waiting(busy.orEmpty())
         properties -> TileProperties(item, state, remote, container, profile, options::close)
         state?.confirmingStop == true && remote != null -> ExitGameDialog(

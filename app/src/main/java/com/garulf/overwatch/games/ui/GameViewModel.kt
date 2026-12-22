@@ -43,6 +43,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -205,7 +206,7 @@ class GameViewModel(
             val entry = (core.lookup as? Lookup.Found)?.entry
             GameUiState(
                 entry = entry,
-                model = entry?.let { gameButtonModel(it, core.context, stored, waking, stopping = stop == StopStep.STOPPING) },
+                model = entry?.let { gameButtonModel(it, core.context, stored, stopping = stop == StopStep.STOPPING) },
                 host = core.context.host,
                 hostName = core.context.hostName,
                 hostId = core.hostId,
@@ -254,8 +255,8 @@ class GameViewModel(
 
     fun runAction(action: GameAction) {
         when (action) {
-            GameAction.WAKE_PC -> runGuarded(isWaking = true) { if (!launcher.wakeOnly()) showWakeFailed() }
-            GameAction.OPEN_MOONLIGHT -> runGuarded(isWaking = false) { if (!launcher.openMoonlight()) message.show(MOONLIGHT_MISSING) }
+            GameAction.WAKE_PC -> runGuarded { wakePc() }
+            GameAction.OPEN_MOONLIGHT -> runGuarded { if (!launcher.openMoonlight()) message.show(MOONLIGHT_MISSING) }
             GameAction.PROPERTIES -> showProperties.value = true
             GameAction.STREAM_VIA_MOONLIGHT_APP -> state.value.entry?.let { startLaunch(it, GameOption.MOONLIGHT, StreamClient.MOONLIGHT_APP) }
         }
@@ -274,7 +275,7 @@ class GameViewModel(
         if (!stopStep.compareAndSet(StopStep.CONFIRMING, StopStep.IDLE)) return
         val title = state.value.entry?.title ?: return
         val failed = stopFailedMessage(title)
-        runGuarded(isWaking = false, failure = failed) {
+        runGuarded(failure = failed) {
             stopStep.value = StopStep.STOPPING
             try {
                 if (!host.stopGame()) message.show(failed)
@@ -290,6 +291,7 @@ class GameViewModel(
     }
 
     fun cancelWake() {
+        if (!waking.value) return
         job?.cancel()
         waking.value = false
     }
@@ -350,15 +352,18 @@ class GameViewModel(
     }
 
     private fun startLaunch(entry: GameEntry, option: GameOption, client: StreamClient? = null) {
-        val state = host.state.value
-        val needsWake = option == GameOption.MOONLIGHT && state !is HostState.Awake && state != HostState.Checking
-        runGuarded(isWaking = needsWake) { show(launcher.launch(entry, option, profile, client)) }
+        runGuarded { show(launcher.launch(entry, option, profile, client, onWaking = { waking.value = true })) }
     }
 
-    private fun runGuarded(isWaking: Boolean, failure: String = LAUNCH_FAILED_MESSAGE, block: suspend () -> Unit) {
+    private suspend fun wakePc() {
+        if (!launcher.wakeOnly()) return showWakeFailed()
+        waking.value = true
+        if (host.state.first { it != HostState.Waking } == HostState.Asleep) showWakeFailed()
+    }
+
+    private fun runGuarded(failure: String = LAUNCH_FAILED_MESSAGE, block: suspend () -> Unit) {
         if (job?.isActive == true) return
         job = viewModelScope.launch {
-            waking.value = isWaking
             try {
                 block()
             } catch (e: CancellationException) {

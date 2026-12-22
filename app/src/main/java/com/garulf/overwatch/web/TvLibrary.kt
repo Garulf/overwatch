@@ -71,7 +71,7 @@ private suspend fun AppContainer.streamGame(entry: GameEntry, profile: ProfileId
         steamLinkInstalled = packageCheck.installed(STEAM_LINK_PACKAGE),
         streamInOverwatch = client == StreamClient.OVERWATCH,
     )
-    val ui = gameButtonModel(entry, context, stored, waking = false).ui
+    val ui = gameButtonModel(entry, context, stored).ui
     val option = ui.default?.takeIf { ui.enabled } ?: return false
     if (option == GameOption.MOONLIGHT && host !is HostState.Awake) return false
     return ready() && gameLauncher.launch(entry, option, profile, client) == GameLaunch.Started

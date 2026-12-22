@@ -31,9 +31,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.lifecycleScope
 import com.garulf.overwatch.OverwatchApp
+import com.garulf.overwatch.games.play.LaunchIntent
 import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.gamestream.ServerInfo
 import com.garulf.overwatch.gamestream.displayName
+import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.limelight.binding.audio.AndroidAudioRenderer
 import com.limelight.binding.input.KeyboardTranslator
@@ -46,15 +48,20 @@ import com.limelight.preferences.PreferenceConfiguration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.security.SecureRandom
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val APP_ID = "appId"
 private const val APP_TITLE = "appTitle"
+private const val GAME_KEY = "gameKey"
+private const val PROFILE = "profile"
+private const val ENTRY_TIMEOUT_MS = 5000L
 private const val MENU_HOLD_MS = 1000L
 private const val RUMBLE_MS = 60_000L
 private const val RUMBLE_INTERVAL_MS = 100L
@@ -62,10 +69,12 @@ private const val GRACEFUL = 0
 private const val RI_KEY_BYTES = 16
 private val H264_ONLY = DecoderSupport(avc = true, hevc = false, hevcMain10 = false, av1 = false, av1Main10 = false)
 
-fun Context.streamIntent(appId: String, appTitle: String): Intent =
+fun Context.streamIntent(launch: LaunchIntent.OverwatchStream): Intent =
     Intent(this, StreamActivity::class.java)
-        .putExtra(APP_ID, appId)
-        .putExtra(APP_TITLE, appTitle)
+        .putExtra(APP_ID, launch.appId)
+        .putExtra(APP_TITLE, launch.appName)
+        .putExtra(GAME_KEY, launch.gameKey)
+        .putExtra(PROFILE, launch.profile.value)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 /** Streams one game from the paired PC, full screen, with Overwatch's own screens around it. */
@@ -80,6 +89,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
     private var statsText by mutableStateOf("")
     private var poorConnection by mutableStateOf(false)
     private var art by mutableStateOf<ImageBitmap?>(null)
+    private var backdrops by mutableStateOf<List<Any>>(emptyList())
 
     private lateinit var appId: String
     private lateinit var appTitle: String
@@ -136,6 +146,8 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
                         phase = phase,
                         title = appTitle,
                         art = art,
+                        backdrops = backdrops,
+                        imageLoader = app.imageLoader,
                         menuOpen = menuOpen,
                         stats = if (showStats) statsText else null,
                         poorConnection = poorConnection,
@@ -156,6 +168,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
         window.decorView.windowInsetsController?.hide(WindowInsets.Type.systemBars())
         getSystemService(InputManager::class.java).registerInputDeviceListener(keyboard, main)
         loadArt()
+        loadBackdrops()
         prepare()
     }
 
@@ -175,6 +188,13 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
         val hostId = app.gameHost.config.value?.uniqueId ?: return@launch
         val bytes = runCatching { app.gameHost.appArt(hostId, appId) }.getOrNull() ?: return@launch
         art = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+    }
+
+    private fun loadBackdrops() = lifecycleScope.launch {
+        val key = intent.getStringExtra(GAME_KEY) ?: return@launch
+        val profile = ProfileId(intent.getStringExtra(PROFILE) ?: return@launch)
+        val entry = withTimeoutOrNull(ENTRY_TIMEOUT_MS) { app.gameLibrary.game(key, profile).filterNotNull().first() } ?: return@launch
+        backdrops = streamBackdrops(entry, app.artworkStore.observe(profile).first()[key])
     }
 
     private fun prepare() = lifecycleScope.launch {
@@ -197,7 +217,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
         var state = host.check()
         if (state !is HostState.Awake) {
             if (!host.canWake.value) return failNull("$pcName is asleep or offline.")
-            phase = StreamPhase.Connecting("Waking $pcName")
+            phase = StreamPhase.Waking(pcName)
             if (!host.wakeAndWait()) return failNull("$pcName didn't wake up.")
             state = host.state.value
         }

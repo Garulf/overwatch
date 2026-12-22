@@ -59,13 +59,12 @@ fun GamePage(
         if (pickerOpen) {
             viewModel.closeProperties()
             viewModel.dismissStop()
+            viewModel.cancelWake()
         }
     }
 
     // Registered before the modal's own handler, so an open modal takes Back first.
-    BackHandler(enabled = state.showProperties || state.waking) {
-        if (state.showProperties) viewModel.closeProperties() else viewModel.cancelWake()
-    }
+    BackHandler(enabled = state.showProperties, onBack = viewModel::closeProperties)
     LifecycleResumeEffect(viewModel) {
         viewModel.onResume()
         onPauseOrDispose { viewModel.onPause() }
@@ -94,6 +93,7 @@ fun GamePage(
             PropertiesPanel(rows, onClose = viewModel::closeProperties, modifier = Modifier.zIndex(2f), steamArt = steamArt)
         }
         if (state.confirmingStop && !pickerOpen) ExitGameDialog(onConfirm = viewModel::confirmStop, onCancel = viewModel::dismissStop)
+        if (state.waking && !pickerOpen) WakeDialog(state.hostName, onCancel = viewModel::cancelWake)
         GamePageModals(state.model?.ui, entry, modals, onPick = viewModel::pick, onAction = viewModel::runAction)
     }
 }

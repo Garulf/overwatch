@@ -9,6 +9,7 @@ import com.garulf.overwatch.gamestream.HostState
 import com.garulf.overwatch.gamestream.ServerInfo
 import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.shelf.LaunchRecorder
+import com.garulf.overwatch.stream.StreamClient
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -263,6 +264,24 @@ class GameLauncherTest {
         launcher.launch(perGame, GameOption.MOONLIGHT, OWNER_PROFILE)
         assertTrue(launcher.consumeStarted())
         assertFalse(launcher.consumeStarted())
+    }
+
+    @Test
+    fun onWakingRunsOnlyWhenThePcHasToWake() = runTest {
+        var wakes = 0
+        suspend fun play(host: FakeHost) =
+            launcher(host, RecordingStarter()).launch(perGame, GameOption.MOONLIGHT, OWNER_PROFILE, onWaking = { wakes++ })
+        play(FakeHost(awake()))
+        assertEquals(0, wakes)
+        play(FakeHost(HostState.Checking, checksTo = HostState.Asleep))
+        assertEquals(1, wakes)
+    }
+
+    @Test
+    fun overwatchStreamCarriesTheGameAndProfileForItsArt() = runTest {
+        val starter = RecordingStarter()
+        launcher(FakeHost(awake()), starter).launch(perGame, GameOption.MOONLIGHT, OWNER_PROFILE, StreamClient.OVERWATCH)
+        assertEquals(listOf<LaunchIntent>(LaunchIntent.OverwatchStream("7", "Portal 2", "steam:620", OWNER_PROFILE)), starter.started)
     }
 
     @Test

@@ -15,6 +15,7 @@ enum class SteamArtKind(val file: String, val decode: ArtSize?) {
     HEADER("header.jpg", ArtSize(774, 362)),
     HERO("library_hero.jpg", ArtSize(1280, 413)),
     TILE_HERO("library_hero.jpg", ArtSize(920, 430)),
+    BACKDROP("library_hero_2x.jpg", ArtSize(2560, 827)),
     CAPSULE_WIDE("capsule_616x353.jpg", ArtSize(616, 353)),
     LOGO("logo.png", ArtSize(600, 240)),
 }
@@ -27,6 +28,7 @@ private fun SteamAssets.urlFor(kind: SteamArtKind): String? = when (kind) {
     SteamArtKind.CAPSULE -> capsule
     SteamArtKind.HEADER -> header
     SteamArtKind.HERO, SteamArtKind.TILE_HERO -> hero
+    SteamArtKind.BACKDROP -> hero?.replace("/${SteamArtKind.HERO.file}", "/${SteamArtKind.BACKDROP.file}")
     SteamArtKind.CAPSULE_WIDE -> null
     SteamArtKind.LOGO -> logo
 }
@@ -36,7 +38,9 @@ private fun fixedUrl(cdnBase: String, appId: Int, kind: SteamArtKind) = "${cdnBa
 fun steamArtCandidates(art: SteamArt, assets: SteamAssets?, cdnBase: String = STEAM_CDN_BASE): List<String> {
     val ownKinds = listOf(art.kind) + if (art.kind == SteamArtKind.HERO) listOf(SteamArtKind.HEADER) else emptyList()
     val hashed = assets?.urlFor(art.kind)
-    return (listOfNotNull(hashed) + ownKinds.map { fixedUrl(cdnBase, art.appId, it) }).distinct()
+    val own = listOfNotNull(hashed) + ownKinds.map { fixedUrl(cdnBase, art.appId, it) }
+    val smaller = if (art.kind == SteamArtKind.BACKDROP) steamArtCandidates(art.copy(kind = SteamArtKind.TILE_HERO), assets, cdnBase) else emptyList()
+    return (own + smaller).distinct()
 }
 
 class SteamArtKeyer : Keyer<SteamArt> {

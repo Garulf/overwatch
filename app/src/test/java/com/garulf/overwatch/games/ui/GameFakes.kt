@@ -75,7 +75,11 @@ internal class FakeHost(
     override val state: StateFlow<HostState> get() = hostState
     override val apps: Flow<List<HostApp>?> get() = appList
     override val canWake: StateFlow<Boolean> = MutableStateFlow(canWakeNow)
-    override suspend fun check(): HostState = hostState.value
+    var checksTo: HostState? = null
+    override suspend fun check(): HostState {
+        checksTo?.let { hostState.value = it }
+        return hostState.value
+    }
     override suspend fun refreshApps(maxAgeMs: Long) { appRefreshes++ }
     override suspend fun wakeAndWait(timeoutMs: Long, pollMs: Long): Boolean {
         wakeCalls++

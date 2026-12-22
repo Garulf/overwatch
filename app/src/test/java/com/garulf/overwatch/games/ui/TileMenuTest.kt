@@ -23,7 +23,7 @@ class TileMenuTest {
 
     private fun menu(host: HostState, lists: GameLists = GameLists(), moonlight: Boolean = true): TileMenu {
         val context = GameContext("PC", true, host, canWake = true, moonlightInstalled = moonlight, steamLinkInstalled = false)
-        return tileMenu(TileItem(entry), lists, emptyList(), gameButtonModel(entry, context, stored = null, waking = false))
+        return tileMenu(TileItem(entry), lists, emptyList(), gameButtonModel(entry, context, stored = null))
     }
 
     @Test
