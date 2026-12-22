@@ -80,7 +80,7 @@ class ManagedBridgeTest {
     }
 
     @Test fun theMainPlexPlayerChoiceSurvivesTrimmingAnOversizedReply() {
-        val view = connected.copy(held = "h".repeat(150_000), house = "x".repeat(150_000), plexPlayer = true)
+        val view = connected.copy(held = "h".repeat(200_000), house = "x".repeat(200_000), plexPlayer = true)
         val (sent, text) = view.fitted()
         assertNull(sent.held)
         assertNull(sent.house)
