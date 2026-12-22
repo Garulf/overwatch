@@ -63,10 +63,17 @@ private val FACTOR_STEPS = intArrayOf(1, 2, 5, 10, 20, 40)
 private const val BASE_FPS = 30f
 private const val LINEAR_FPS_LIMIT = 60
 private const val AUTO_BITRATE_CAP_KBPS = 25_000
+private const val AUTO_BITRATE_CEILING_KBPS = 40_000
 
 /** Half of Moonlight's default, capped, because the TV sticks' Wi-Fi drops packets at Moonlight's own numbers. */
 fun autoBitrateKbps(width: Int, height: Int, fps: Int): Int =
     (moonlightBitrateKbps(width, height, fps) / 2).coerceAtMost(AUTO_BITRATE_CAP_KBPS)
+
+/** How far the Automatic bitrate may move while streaming, on hosts that can change it. */
+fun autoBitrateRange(width: Int, height: Int, fps: Int): BitrateRange = bitrateRange(
+    startKbps = autoBitrateKbps(width, height, fps),
+    ceilingKbps = moonlightBitrateKbps(width, height, fps).coerceAtMost(AUTO_BITRATE_CEILING_KBPS),
+)
 
 /** Moonlight's default bitrate table: interpolated by pixel count, scaled by frame rate. */
 private fun moonlightBitrateKbps(width: Int, height: Int, fps: Int): Int {

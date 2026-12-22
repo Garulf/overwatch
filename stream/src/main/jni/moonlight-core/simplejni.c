@@ -224,6 +224,36 @@ Java_com_limelight_nvstream_jni_MoonBridge_getVideoPacketStats(JNIEnv *env, jcla
     return (jlong)(((uint64_t)stats.packetCountDroppedLocally << 32U) | stats.packetCountFecRecovered);
 }
 
+JNIEXPORT jlongArray JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_getVideoReceiveCounts(JNIEnv *env, jclass clazz) {
+    RTP_VIDEO_STATS stats;
+    uint32_t finished, lost;
+
+    LiGetRTPVideoStats(&stats);
+    LiGetVideoFrameCounts(&finished, &lost);
+
+    jlong counts[] = {
+            finished, lost,
+            (uint32_t)(stats.packetCountVideo + stats.packetCountFec), stats.packetCountFecRecovered, stats.byteCountReceived,
+    };
+    jsize length = sizeof(counts) / sizeof(counts[0]);
+    jlongArray result = (*env)->NewLongArray(env, length);
+    if (result != NULL) {
+        (*env)->SetLongArrayRegion(env, result, 0, length, counts);
+    }
+    return result;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_isLiveBitrateActive(JNIEnv *env, jclass clazz) {
+    return LiIsLiveBitrateActive();
+}
+
+JNIEXPORT jint JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_setVideoBitrate(JNIEnv *env, jclass clazz, jint bitrateKbps) {
+    return LiSetVideoBitrate(bitrateKbps);
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_isReferenceFrameInvalidationEnabled(JNIEnv *env, jclass clazz) {
     return isReferenceFrameInvalidationEnabled();

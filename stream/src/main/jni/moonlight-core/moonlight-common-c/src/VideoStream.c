@@ -46,6 +46,7 @@ static bool videoIsEncrypted(void) {
 void initializeVideoStream(void) {
     initializeVideoDepacketizer(StreamConfig.packetSize);
     RtpvInitializeQueue(&rtpQueue);
+    resetVideoFrameCounts();
     decryptionCtx = PltCreateCryptoContext(0);
     atomic_store_explicit(&receivedDataFromPeer, false, memory_order_relaxed);
     firstDataTimeMs = 0;

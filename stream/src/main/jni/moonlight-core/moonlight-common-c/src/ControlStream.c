@@ -143,6 +143,7 @@ static PPLT_CRYPTO_CONTEXT decryptionCtx;
 #define PTYPE_SET_MOTION_EVENT      0x5501 // Sunshine protocol extension
 #define PTYPE_SET_RGB_LED           0x5502 // Sunshine protocol extension
 #define PTYPE_DS_ADAPTIVE_TRIGGERS  0x5503 // Sunshine protocol extension
+#define PTYPE_SET_VIDEO_BITRATE     0x5A01 // Overwatch protocol extension
 
 #define PAYLOAD_REQUEST_IDR_FRAME     "\x00\x00"
 #define PAYLOAD_LEN_REQUEST_IDR_FRAME 2
@@ -1485,6 +1486,24 @@ int stopControlStream(void) {
     return 0;
 }
 
+int LiSetVideoBitrate(int bitrateKbps) {
+    if (!LiIsLiveBitrateActive()) {
+        return LI_ERR_UNSUPPORTED;
+    }
+
+    uint32_t payload = LE32((uint32_t)(bitrateKbps < StreamConfig.maxBitrate ? bitrateKbps : StreamConfig.maxBitrate));
+    if (!sendMessageEnet(PTYPE_SET_VIDEO_BITRATE,
+                         sizeof(payload),
+                         &payload,
+                         CTRL_CHANNEL_GENERIC,
+                         ENET_PACKET_FLAG_RELIABLE,
+                         false)) {
+        return -1;
+    }
+
+    return 0;
+}
+
 // Called by the input stream to send a packet
 int sendInputPacketOnControlStream(unsigned char* data, unsigned int length, uint8_t channelId, uint32_t flags, bool moreData) {
     // Send the input data (no reply expected)
@@ -1688,6 +1707,11 @@ int startControlStream(void) {
         enet_host_destroy(client);
         client = NULL;
         return err;
+    }
+
+    // START B puts the host at the bitrate from the SDP, which is the highest one for these streams
+    if (LiIsLiveBitrateActive() && LiSetVideoBitrate(StreamConfig.bitrate) != 0) {
+        Limelog("Setting the initial bitrate failed: %d\n", (int)LastSocketError());
     }
 
     err = PltCreateThread("LossStats", lossStatsThreadFunc, NULL, &lossStatsThread);

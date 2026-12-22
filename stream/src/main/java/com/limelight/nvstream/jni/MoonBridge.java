@@ -395,7 +395,7 @@ public class MoonBridge {
     public static native int startConnection(String address, String appVersion, String gfeVersion,
                                               String rtspSessionUrl, int serverCodecModeSupport,
                                               int width, int height, int fps,
-                                              int bitrate, int packetSize, int streamingRemotely,
+                                              int bitrate, int maxBitrate, int packetSize, int streamingRemotely,
                                               int audioConfiguration, int supportedVideoFormats,
                                               int clientRefreshRateX100,
                                               byte[] riAesKey, byte[] riAesIv,
@@ -465,6 +465,16 @@ public class MoonBridge {
     // Packets this device dropped because it was too slow are in the top 32 bits, and packets repaired with FEC
     // are in the bottom 32 bits
     public static native long getVideoPacketStats();
+
+    // Frames finished, frames lost, packets sent, packets repaired with FEC and bytes received since the
+    // connection started. Each is an unsigned 32 bit counter that wraps around.
+    public static native long[] getVideoReceiveCounts();
+
+    // True once connected if the host can change the bitrate of this stream
+    public static native boolean isLiveBitrateActive();
+
+    // Returns 0 on success
+    public static native int setVideoBitrate(int bitrateKbps);
 
     // True once connected if both the host and the decoder support it
     public static native boolean isReferenceFrameInvalidationEnabled();

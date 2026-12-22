@@ -31,8 +31,20 @@ class AutoBitrateTest {
         assertEquals(25_000, plannedBitrate(null))
     }
 
-    private fun plannedBitrate(picked: Int?) =
-        planStream(StreamOptions(bitrateKbps = picked), TV, H264_DECODER, SERVER).bitrateKbps
+    @Test
+    fun theOverlayShowsTheCurrentBitrateAndItsLimit() {
+        assertEquals("Bitrate: 14 Mbps, automatic up to 40", autoBitrateText(14_000, 40_000))
+    }
+
+    @Test
+    fun onlyAutomaticMayChangeWhileStreaming() {
+        assertEquals(40_000, plan(null).maxBitrateKbps)
+        assertEquals(0, plan(20_000).maxBitrateKbps)
+    }
+
+    private fun plannedBitrate(picked: Int?) = plan(picked).bitrateKbps
+
+    private fun plan(picked: Int?) = planStream(StreamOptions(bitrateKbps = picked), TV, H264_DECODER, SERVER)
 }
 
 private val TV = DisplayInfo(3840, 2160, 60f, hdr10 = false)

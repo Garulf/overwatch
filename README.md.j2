@@ -150,6 +150,8 @@ With **Overwatch** chosen, **Play** on a PC game opens the stream straight away.
 
 **Game streaming** also sets resolution, frame rate, bitrate, video codec, HDR, surround audio, frame pacing, loss recovery and the stats overlay. **Automatic** codec and **Match TV** resolution pick what both the TV and the PC support. **Automatic** bitrate asks for half of what Moonlight does, up to 25 Mbps: 10 at 1080p60, 20 at 1440p60 and 25 at 4K60. The onn sticks lost frames over Wi-Fi at Moonlight's numbers. If your TV has a faster connection, pick a higher bitrate yourself.
 
+If your PC runs Moonshine with the live bitrate patch, **Automatic** keeps adjusting while you play. It drops within a few seconds when frames are lost and climbs back slowly while none are, up to 20 Mbps at 1080p60 and 40 at 1440p60 and 4K60. The stats overlay shows the current bitrate. A bitrate you pick yourself never changes.
+
 While a stream runs, Overwatch asks Android to keep Wi-Fi out of power saving and asks the TV for its low-latency picture mode, often called game mode.
 
 **Show stats** in the stream menu lists **Frames lost on the network** and **Packets lost inside the TV**. The second one counts packets that arrived while the TV was too busy to read them, and it should stay at 0.

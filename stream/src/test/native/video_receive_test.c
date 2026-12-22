@@ -34,6 +34,7 @@ static int damagedFrames;
 static atomic_int idrRequests;
 static atomic_int terminations;
 static uint64_t slowestReceiveToSubmitUs;
+static int loseEvery;
 
 SOCKET __real_bindUdpSocket(int family, struct sockaddr_storage* local, SOCKADDR_LEN length, int bufferSize, int qos);
 
@@ -141,6 +142,7 @@ static void sendFrames(void) {
     uint64_t start = PltGetMicroseconds();
     for (int frame = 1; frame <= FRAME_COUNT; frame++) {
         for (int index = 0; index < PACKETS_PER_FRAME; index++) {
+            if (loseEvery && frame % loseEvery == 0 && index == 50) continue;
             int size = buildPacket(wire, frame, index);
             sendto(sender, wire, size, 0, (struct sockaddr*)&target, sizeof(target));
             if (index % 10 == 9) usleep(300);
@@ -170,6 +172,23 @@ static int streamThroughStalls(bool encrypted) {
     return check(stats.packetCountDroppedLocally == 0, "no packet is lost while the decoder stalls") +
            check(decodedFrames == FRAME_COUNT && damagedFrames == 0, "every frame reaches the decoder intact") +
            check(idrRequests == 0 && terminations == 0, "no recovery is needed");
+}
+
+static int countsLostFramesOnce(void) {
+    loseEvery = 40;
+    decodedFrames = 0;
+    EncryptionFeaturesEnabled = 0;
+    initializeVideoStream();
+    if (startVideoStream(NULL, 0) != 0) return 1;
+    sendFrames();
+    PltSleepMs(400);
+    uint32_t finished, lost;
+    LiGetVideoFrameCounts(&finished, &lost);
+    stopVideoStream();
+    destroyVideoStream();
+    loseEvery = 0;
+    printf("lossy: %u frames finished, %u lost, %d decoded\n", finished, lost, decodedFrames);
+    return check(finished == FRAME_COUNT - 1 && lost == 2, "only frames the network lost are counted, not the ones skipped after them");
 }
 
 static int drainSocket(SOCKET s, uint32_t* drops) {
@@ -234,5 +253,6 @@ int main(void) {
     failures += countsPacketsLostInTheSocket();
     failures += streamThroughStalls(false);
     failures += streamThroughStalls(true);
+    failures += countsLostFramesOnce();
     return failures ? 1 : 0;
 }

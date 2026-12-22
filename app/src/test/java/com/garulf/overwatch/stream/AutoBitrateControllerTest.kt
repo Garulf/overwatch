@@ -1,0 +1,141 @@
+package com.garulf.overwatch.stream
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private const val COUNTER_SIZE = 1L shl 32
+
+class AutoBitrateControllerTest {
+    @Test
+    fun rangesFollowTheStreamMode() {
+        assertEquals(BitrateRange(3_000, 10_000, 20_000), autoBitrateRange(1920, 1080, 60))
+        assertEquals(BitrateRange(5_000, 20_000, 40_000), autoBitrateRange(2560, 1440, 60))
+        assertEquals(BitrateRange(6_250, 25_000, 40_000), autoBitrateRange(3840, 2160, 60))
+    }
+
+    @Test
+    fun theFloorIsNeverAboveTheStart() {
+        assertEquals(BitrateRange(2_000, 2_000, 4_000), bitrateRange(2_000, 4_000))
+    }
+
+    @Test
+    fun oneLostFrameChangesNothing() {
+        val stream = FakeStream().settled()
+        assertNull(stream.second(lost = 1))
+        assertNull(stream.seconds(5))
+    }
+
+    @Test
+    fun aLossBurstLowersTheBitrateOnceThenWaits() {
+        val stream = FakeStream().settled()
+        stream.second()
+        assertEquals(14_000, stream.second(lost = 10))
+        assertNull(stream.second(lost = 10))
+        assertNull(stream.second(lost = 10))
+        assertNull(stream.seconds(5))
+        assertEquals(14_000, stream.bitrate.currentKbps)
+    }
+
+    @Test
+    fun lastingLossStopsAtTheFloor() {
+        val stream = FakeStream().settled()
+        repeat(60) { stream.second(lost = 10) }
+        assertEquals(5_000, stream.bitrate.currentKbps)
+    }
+
+    @Test
+    fun lossRightAfterConnectingIsIgnored() {
+        val stream = FakeStream()
+        stream.second(lost = 30)
+        stream.second(lost = 30)
+        assertNull(stream.seconds(5))
+    }
+
+    @Test
+    fun fifteenCleanSecondsRaiseTheBitrateByATenth() {
+        val stream = FakeStream().settled()
+        assertNull(stream.seconds(14))
+        assertEquals(22_000, stream.second())
+    }
+
+    @Test
+    fun aLostFrameRestartsTheCleanPeriod() {
+        val stream = FakeStream().settled()
+        stream.seconds(14)
+        assertNull(stream.second(lost = 1))
+        assertNull(stream.seconds(14))
+        assertEquals(22_000, stream.second())
+    }
+
+    @Test
+    fun cleanStreamingStopsAtTheCeiling() {
+        val stream = FakeStream().settled()
+        stream.seconds(600)
+        assertEquals(40_000, stream.bitrate.currentKbps)
+    }
+
+    @Test
+    fun repairedPacketsHoldTheBitrate() {
+        val stream = FakeStream().settled()
+        repeat(60) { assertNull(stream.second(repaired = 60)) }
+    }
+
+    @Test
+    fun aStillPictureHoldsTheBitrate() {
+        val stream = FakeStream().settled()
+        repeat(60) { assertNull(stream.second(usage = 0.2)) }
+    }
+
+    @Test
+    fun aFailedClimbIsNotRetriedForAMinuteThenTwo() {
+        val stream = FakeStream(limitKbps = 21_500).settled()
+        val climbs = mutableListOf<Long>()
+        repeat(600) {
+            val before = stream.bitrate.currentKbps
+            val after = stream.second() ?: before
+            if (after > 21_500 && before <= 21_500) climbs += stream.nowMs
+        }
+        val waits = climbs.zipWithNext { a, b -> b - a }
+        assertTrue("climbs at $climbs", waits.size >= 2)
+        assertTrue("first wait ${waits[0]}", waits[0] >= 60_000)
+        assertTrue("second wait ${waits[1]}", waits[1] >= 120_000)
+    }
+
+    @Test
+    fun countersMayWrapAround() {
+        val stream = FakeStream(firstCount = COUNTER_SIZE - 200).settled()
+        assertNull(stream.seconds(14))
+        assertEquals(22_000, stream.second())
+    }
+
+    /** A 1440p60 stream that loses frames when told to, or whenever its bitrate is above [limitKbps]. */
+    private class FakeStream(private val limitKbps: Int = Int.MAX_VALUE, firstCount: Long = 0) {
+        val bitrate = AutoBitrate(autoBitrateRange(2560, 1440, 60))
+        var nowMs = 5_000L
+            private set
+        private var stats = ReceiveStats(firstCount, firstCount, firstCount, firstCount, firstCount)
+
+        init {
+            bitrate.sample(stats, nowMs)
+        }
+
+        fun settled() = apply { repeat(2) { second() } }
+
+        fun seconds(count: Int): Int? = (1..count).mapNotNull { second() }.lastOrNull()
+
+        fun second(lost: Long = 0, repaired: Long = 0, usage: Double = 0.8): Int? {
+            nowMs += 1_000
+            val framesLost = if (bitrate.currentKbps > limitKbps) 10 else lost
+            val bytes = (bitrate.currentKbps * usage * 1000 / 8).toLong()
+            stats = ReceiveStats(
+                wrap(stats.frames + 60), wrap(stats.framesLost + framesLost), wrap(stats.packets + 2_400),
+                wrap(stats.packetsRepaired + repaired), wrap(stats.bytes + bytes),
+            )
+            return bitrate.sample(stats, nowMs)
+        }
+
+        private fun wrap(count: Long) = count % COUNTER_SIZE
+    }
+}
