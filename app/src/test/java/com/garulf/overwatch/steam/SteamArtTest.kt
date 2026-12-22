@@ -79,6 +79,24 @@ class SteamArtTest {
     }
 
     @Test
+    fun backdropPrefersTheDoubleSizeHeroThenTheHero() {
+        assertEquals(
+            listOf("$fixed/620/library_hero_2x.jpg", "$fixed/620/library_hero.jpg"),
+            steamArtCandidates(SteamArt(620, SteamArtKind.BACKDROP), null),
+        )
+        val hashed = assets.copy(hero = "${STEAM_CDN_BASE}steam/apps/3768760/h/library_hero.jpg?t=17")
+        assertEquals(
+            listOf(
+                "${STEAM_CDN_BASE}steam/apps/3768760/h/library_hero_2x.jpg?t=17",
+                "$fixed/3768760/library_hero_2x.jpg",
+                "${STEAM_CDN_BASE}steam/apps/3768760/h/library_hero.jpg?t=17",
+                "$fixed/3768760/library_hero.jpg",
+            ),
+            steamArtCandidates(SteamArt(3768760, SteamArtKind.BACKDROP), hashed),
+        )
+    }
+
+    @Test
     fun logoFixedPath() {
         assertEquals(
             listOf("$fixed/620/logo.png"),
@@ -109,6 +127,7 @@ class SteamArtTest {
         assertEquals(ArtSize(600, 240), SteamArtKind.LOGO.decode)
         assertEquals(ArtSize(920, 430), SteamArtKind.TILE_HERO.decode)
         assertEquals(ArtSize(616, 353), SteamArtKind.CAPSULE_WIDE.decode)
+        assertEquals(ArtSize(2560, 827), SteamArtKind.BACKDROP.decode)
     }
 
     @Test

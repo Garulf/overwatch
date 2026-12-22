@@ -12,19 +12,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import coil3.ImageLoader
+import coil3.compose.AsyncImage
+import com.garulf.overwatch.games.ui.WakeDialog
 import com.garulf.overwatch.ui.modal.ChoiceModal
 import com.garulf.overwatch.ui.modal.MenuActionStyle
 import com.garulf.overwatch.ui.modal.ModalRow
@@ -33,6 +42,8 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 
 sealed interface StreamPhase {
     data class Connecting(val text: String) : StreamPhase
+
+    data class Waking(val pcName: String) : StreamPhase
 
     data class AskQuit(val runningTitle: String) : StreamPhase
 
@@ -47,11 +58,22 @@ private enum class Answer { YES, NO }
 
 private enum class FailChoice { RETRY, BACK }
 
+internal const val STREAM_BACKDROP_TAG = "stream-backdrop"
+
+private val BackdropShade = Brush.verticalGradient(
+    0f to Color.Black.copy(alpha = 0.3f),
+    0.45f to Color.Black.copy(alpha = 0.45f),
+    0.72f to Color.Black.copy(alpha = 0.8f),
+    1f to Color.Black.copy(alpha = 0.9f),
+)
+
 @Composable
 fun StreamScreen(
     phase: StreamPhase,
     title: String,
     art: ImageBitmap?,
+    backdrops: List<Any>,
+    imageLoader: ImageLoader,
     menuOpen: Boolean,
     stats: String?,
     poorConnection: Boolean,
@@ -61,38 +83,55 @@ fun StreamScreen(
     onLeave: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
-        when (phase) {
-            is StreamPhase.Connecting -> Backdrop(art) { Starting(title, art, phase.text, onLeave) }
-            is StreamPhase.AskQuit -> Backdrop(art) {
-                ChoiceModal(
-                    title = "Quit ${phase.runningTitle} and start $title?",
-                    groups = listOf(
-                        listOf(
-                            ModalRow(Answer.YES, "Quit and start", style = MenuActionStyle.PLAY),
-                            ModalRow(Answer.NO, "Keep playing ${phase.runningTitle}"),
-                        ),
-                    ),
-                    onChoose = { onAnswer(it == Answer.YES) },
-                    onDismiss = { onAnswer(false) },
-                )
-            }
-            is StreamPhase.Failed -> Backdrop(art) {
-                ChoiceModal(
-                    title = phase.message,
-                    groups = listOf(listOf(ModalRow(FailChoice.RETRY, "Try again"), ModalRow(FailChoice.BACK, "Back"))),
-                    onChoose = { if (it == FailChoice.RETRY) onRetry() else onLeave() },
-                    onDismiss = onLeave,
-                )
-            }
-            StreamPhase.Streaming -> Streaming(menuOpen, stats, poorConnection, onMenu)
+        if (phase == StreamPhase.Streaming) {
+            Streaming(menuOpen, stats, poorConnection, onMenu)
+        } else {
+            Backdrop(art, backdrops, imageLoader)
+            BeforeStream(phase, title, art, onAnswer, onRetry, onLeave)
         }
     }
 }
 
 @Composable
-private fun Backdrop(art: ImageBitmap?, content: @Composable () -> Unit) {
+private fun BeforeStream(
+    phase: StreamPhase,
+    title: String,
+    art: ImageBitmap?,
+    onAnswer: (Boolean) -> Unit,
+    onRetry: () -> Unit,
+    onLeave: () -> Unit,
+) {
+    when (phase) {
+        is StreamPhase.Connecting -> Starting(title, art, phase.text, onLeave)
+        is StreamPhase.Waking -> WakeDialog(phase.pcName, onCancel = onLeave)
+        is StreamPhase.AskQuit -> ChoiceModal(
+            title = "Quit ${phase.runningTitle} and start $title?",
+            groups = listOf(
+                listOf(
+                    ModalRow(Answer.YES, "Quit and start", style = MenuActionStyle.PLAY),
+                    ModalRow(Answer.NO, "Keep playing ${phase.runningTitle}"),
+                ),
+            ),
+            onChoose = { onAnswer(it == Answer.YES) },
+            onDismiss = { onAnswer(false) },
+        )
+        is StreamPhase.Failed -> ChoiceModal(
+            title = phase.message,
+            groups = listOf(listOf(ModalRow(FailChoice.RETRY, "Try again"), ModalRow(FailChoice.BACK, "Back"))),
+            onChoose = { if (it == FailChoice.RETRY) onRetry() else onLeave() },
+            onDismiss = onLeave,
+        )
+        StreamPhase.Streaming -> Unit
+    }
+}
+
+/** The first of [backdrops] that loads, sharp and full screen. Until then, or without one, the box art blurred. */
+@Composable
+private fun Backdrop(art: ImageBitmap?, backdrops: List<Any>, imageLoader: ImageLoader) {
+    var candidates by remember(backdrops) { mutableStateOf(backdrops) }
+    var loaded by remember(backdrops) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) {
-        if (art != null) {
+        if (art != null && !loaded) {
             Image(
                 art,
                 contentDescription = null,
@@ -100,7 +139,18 @@ private fun Backdrop(art: ImageBitmap?, content: @Composable () -> Unit) {
                 modifier = Modifier.fillMaxSize().blur(40.dp).alpha(0.35f),
             )
         }
-        content()
+        candidates.firstOrNull()?.let { picture ->
+            AsyncImage(
+                model = picture,
+                contentDescription = null,
+                imageLoader = imageLoader,
+                contentScale = ContentScale.Crop,
+                onSuccess = { loaded = true },
+                onError = { candidates = candidates.drop(1) },
+                modifier = Modifier.fillMaxSize().testTag(STREAM_BACKDROP_TAG),
+            )
+        }
+        if (loaded) Box(Modifier.fillMaxSize().background(BackdropShade))
     }
 }
 

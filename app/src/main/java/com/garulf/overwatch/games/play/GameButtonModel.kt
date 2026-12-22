@@ -30,7 +30,6 @@ fun gameButtonModel(
     entry: GameEntry,
     ctx: GameContext,
     stored: GameOption?,
-    waking: Boolean,
     stopping: Boolean = false,
 ): GameButtonModel {
     val picks = picks(entry, ctx)
@@ -38,8 +37,6 @@ fun gameButtonModel(
     val default = if (running) GameOption.MOONLIGHT else picks.firstOrNull { it == stored } ?: picks.firstOrNull()
     val rows = rows(picks, ctx)
     return when {
-        waking || ctx.host is HostState.Waking ->
-            model("Waking ${ctx.hostName}...", SplitTone.NEUTRAL, default, rows, how = "", enabled = false)
         stopping -> model("Stopping...", SplitTone.NEUTRAL, default, rows, moonlightHow(entry, ctx), enabled = false)
         running -> model("Resume", SplitTone.RESUME, default, rows, moonlightHow(entry, ctx), stoppable = true)
         default == GameOption.MOONLIGHT -> moonlightModel(entry, ctx, rows)
@@ -67,7 +64,8 @@ private fun rows(picks: List<GameOption>, ctx: GameContext): List<SplitRow<GameO
 }
 
 private fun moonlightModel(entry: GameEntry, ctx: GameContext, rows: List<SplitRow<GameOption, GameAction>>): GameButtonModel {
-    val label = if (ctx.host == HostState.Asleep && ctx.canWake) "Wake & Play" else "Play"
+    val sleeping = ctx.host == HostState.Asleep || ctx.host == HostState.Waking
+    val label = if (sleeping && ctx.canWake) "Wake & Play" else "Play"
     return model(label, SplitTone.PLAY, GameOption.MOONLIGHT, rows, moonlightHow(entry, ctx))
 }
 

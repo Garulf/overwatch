@@ -44,7 +44,7 @@ private fun GameButtonModel.actions() = ui.rows.filterIsInstance<SplitRow.Action
 class GameButtonModelTest {
     @Test
     fun awakePerGameReadsPlay() {
-        val model = gameButtonModel(perGame(), ctx(), null, false)
+        val model = gameButtonModel(perGame(), ctx(), null)
         assertEquals("Play", model.ui.label)
         assertEquals(SplitTone.PLAY, model.ui.tone)
         assertEquals(GameOption.MOONLIGHT, model.ui.default)
@@ -54,54 +54,54 @@ class GameButtonModelTest {
 
     @Test
     fun asleepWithMacReadsWakeAndPlay() {
-        val model = gameButtonModel(perGame(), ctx(host = HostState.Asleep, canWake = true), null, false)
+        val model = gameButtonModel(perGame(), ctx(host = HostState.Asleep, canWake = true), null)
         assertEquals("Wake & Play", model.ui.label)
         assertEquals(SplitTone.PLAY, model.ui.tone)
     }
 
     @Test
     fun checkingHostReadsPlayNotWakeAndPlay() {
-        assertEquals("Play", gameButtonModel(perGame(), ctx(host = HostState.Checking, canWake = true), null, false).ui.label)
+        assertEquals("Play", gameButtonModel(perGame(), ctx(host = HostState.Checking, canWake = true), null).ui.label)
     }
 
     @Test
     fun noPicksMeansNoDivider() {
-        val rows = gameButtonModel(perGame(), ctx(moonlight = false), null, false).ui.rows
+        val rows = gameButtonModel(perGame(), ctx(moonlight = false), null).ui.rows
         assertFalse(SplitRow.Divider in rows)
     }
 
     @Test
     fun asleepWithoutMacReadsPlay() {
-        assertEquals("Play", gameButtonModel(perGame(), ctx(host = HostState.Asleep, canWake = false), null, false).ui.label)
+        assertEquals("Play", gameButtonModel(perGame(), ctx(host = HostState.Asleep, canWake = false), null).ui.label)
     }
 
     @Test
     fun runningGameReadsResumeBlue() {
-        val model = gameButtonModel(perGame(), ctx(host = awake(currentGame = "7")), null, false)
+        val model = gameButtonModel(perGame(), ctx(host = awake(currentGame = "7")), null)
         assertEquals("Resume", model.ui.label)
         assertEquals(SplitTone.RESUME, model.ui.tone)
     }
 
     @Test
     fun otherRunningGameStillReadsPlay() {
-        assertEquals("Play", gameButtonModel(perGame(), ctx(host = awake(currentGame = "9")), null, false).ui.label)
+        assertEquals("Play", gameButtonModel(perGame(), ctx(host = awake(currentGame = "9")), null).ui.label)
     }
 
     @Test
     fun bigPictureRunningStillReadsPlay() {
-        val model = gameButtonModel(bigPicture(), ctx(host = awake(currentGame = "1")), null, false)
+        val model = gameButtonModel(bigPicture(), ctx(host = awake(currentGame = "1")), null)
         assertEquals("Play", model.ui.label)
         assertEquals(SplitTone.PLAY, model.ui.tone)
     }
 
     @Test
     fun bigPictureHowLine() {
-        assertEquals("Steam Big Picture on testhost via Moonlight", gameButtonModel(bigPicture(), ctx(), null, false).how)
+        assertEquals("Steam Big Picture on testhost via Moonlight", gameButtonModel(bigPicture(), ctx(), null).how)
     }
 
     @Test
     fun noTargetNoSteamLinkCantStream() {
-        val model = gameButtonModel(noTarget(), ctx(), null, false)
+        val model = gameButtonModel(noTarget(), ctx(), null)
         assertEquals("Can't stream", model.ui.label)
         assertEquals(SplitTone.NEUTRAL, model.ui.tone)
         assertFalse(model.ui.enabled)
@@ -112,19 +112,19 @@ class GameButtonModelTest {
     @Test
     fun unpairedAwakeHostAsksToPair() {
         val unpaired = HostState.Awake(awake().info, paired = false)
-        val model = gameButtonModel(noTarget(), ctx(host = unpaired), null, false)
+        val model = gameButtonModel(noTarget(), ctx(host = unpaired), null)
         assertEquals("Pair with testhost in Settings to stream it.", model.how)
     }
 
     @Test
     fun noHostConfiguredHow() {
-        val model = gameButtonModel(noTarget(), ctx(host = HostState.NotSetUp, configured = false), null, false)
+        val model = gameButtonModel(noTarget(), ctx(host = HostState.NotSetUp, configured = false), null)
         assertEquals("Set up your gaming PC in Settings to stream it.", model.how)
     }
 
     @Test
     fun moonlightMissingDisablesStream() {
-        val model = gameButtonModel(perGame(), ctx(moonlight = false), null, false)
+        val model = gameButtonModel(perGame(), ctx(moonlight = false), null)
         assertEquals("Can't stream", model.ui.label)
         assertFalse(model.ui.enabled)
         assertEquals("Install Moonlight on this TV to stream it.", model.how)
@@ -134,17 +134,17 @@ class GameButtonModelTest {
 
     @Test
     fun steamLinkRowOnlyWhenInstalled() {
-        assertEquals(listOf(GameOption.MOONLIGHT), gameButtonModel(perGame(), ctx(steamLink = false), null, false).picks())
+        assertEquals(listOf(GameOption.MOONLIGHT), gameButtonModel(perGame(), ctx(steamLink = false), null).picks())
         assertEquals(
             listOf(GameOption.MOONLIGHT, GameOption.STEAM_LINK),
-            gameButtonModel(perGame(), ctx(steamLink = true), null, false).picks(),
+            gameButtonModel(perGame(), ctx(steamLink = true), null).picks(),
         )
-        assertEquals(emptyList<GameOption>(), gameButtonModel(perGame(steam = null), ctx(steamLink = true), null, false).picks().filter { it == GameOption.STEAM_LINK })
+        assertEquals(emptyList<GameOption>(), gameButtonModel(perGame(steam = null), ctx(steamLink = true), null).picks().filter { it == GameOption.STEAM_LINK })
     }
 
     @Test
     fun storedSteamLinkReadsStream() {
-        val model = gameButtonModel(perGame(), ctx(steamLink = true), GameOption.STEAM_LINK, false)
+        val model = gameButtonModel(perGame(), ctx(steamLink = true), GameOption.STEAM_LINK)
         assertEquals("Stream", model.ui.label)
         assertEquals(SplitTone.PLAY, model.ui.tone)
         assertEquals(GameOption.STEAM_LINK, model.ui.default)
@@ -153,22 +153,22 @@ class GameButtonModelTest {
 
     @Test
     fun storedOptionNotOfferedFallsBack() {
-        val model = gameButtonModel(perGame(), ctx(steamLink = false), GameOption.STEAM_LINK, false)
+        val model = gameButtonModel(perGame(), ctx(steamLink = false), GameOption.STEAM_LINK)
         assertEquals(GameOption.MOONLIGHT, model.ui.default)
         assertEquals("Play", model.ui.label)
     }
 
     @Test
     fun wakeRowHiddenWhenAwake() {
-        assertFalse(GameAction.WAKE_PC in gameButtonModel(perGame(), ctx(), null, false).actions())
-        val asleep = gameButtonModel(perGame(), ctx(host = HostState.Asleep), null, false)
+        assertFalse(GameAction.WAKE_PC in gameButtonModel(perGame(), ctx(), null).actions())
+        val asleep = gameButtonModel(perGame(), ctx(host = HostState.Asleep), null)
         assertEquals(listOf(GameAction.WAKE_PC, GameAction.OPEN_MOONLIGHT, GameAction.PROPERTIES), asleep.actions())
-        assertFalse(GameAction.WAKE_PC in gameButtonModel(perGame(), ctx(host = HostState.Asleep, canWake = false), null, false).actions())
+        assertFalse(GameAction.WAKE_PC in gameButtonModel(perGame(), ctx(host = HostState.Asleep, canWake = false), null).actions())
     }
 
     @Test
     fun rowLabelsAndDividerOrder() {
-        val rows = gameButtonModel(perGame(), ctx(host = HostState.Asleep, steamLink = true), null, false).ui.rows
+        val rows = gameButtonModel(perGame(), ctx(host = HostState.Asleep, steamLink = true), null).ui.rows
         assertEquals(
             listOf(
                 SplitRow.Pick(GameOption.MOONLIGHT, "Stream via Moonlight"),
@@ -185,39 +185,37 @@ class GameButtonModelTest {
 
     @Test
     fun propertiesAloneWhenNoOtherActions() {
-        val rows = gameButtonModel(perGame(), ctx(moonlight = false, steamLink = true), null, false).ui.rows
+        val rows = gameButtonModel(perGame(), ctx(moonlight = false, steamLink = true), null).ui.rows
         assertEquals(listOf<SplitRow<GameOption, GameAction>>(SplitRow.Divider, SplitRow.Action(GameAction.PROPERTIES, "Properties...")), rows.takeLast(2))
         assertFalse(rows.zipWithNext().any { (a, b) -> a == SplitRow.Divider && b == SplitRow.Divider })
     }
 
     @Test
-    fun wakingIsDisabledNeutral() {
-        val model = gameButtonModel(perGame(), ctx(host = HostState.Asleep), null, waking = true)
-        assertEquals("Waking testhost...", model.ui.label)
-        assertEquals(SplitTone.NEUTRAL, model.ui.tone)
-        assertFalse(model.ui.enabled)
-        assertEquals("", model.how)
+    fun wakingHostKeepsTheSleepingButton() {
+        val asleep = gameButtonModel(perGame(), ctx(host = HostState.Asleep, canWake = true), null)
+        assertEquals("Wake & Play", asleep.ui.label)
+        assertEquals(asleep, gameButtonModel(perGame(), ctx(host = HostState.Waking, canWake = true), null))
     }
 
     @Test
     fun runningGameCanBeStopped() {
-        assertTrue(gameButtonModel(perGame(), ctx(host = awake(currentGame = "7")), null, false).ui.stoppable)
+        assertTrue(gameButtonModel(perGame(), ctx(host = awake(currentGame = "7")), null).ui.stoppable)
     }
 
     @Test
     fun idleOrOtherGameCannotBeStopped() {
-        assertFalse(gameButtonModel(perGame(), ctx(), null, false).ui.stoppable)
-        assertFalse(gameButtonModel(perGame(), ctx(host = awake(currentGame = "9")), null, false).ui.stoppable)
+        assertFalse(gameButtonModel(perGame(), ctx(), null).ui.stoppable)
+        assertFalse(gameButtonModel(perGame(), ctx(host = awake(currentGame = "9")), null).ui.stoppable)
     }
 
     @Test
     fun bigPictureSessionIsNotThisGameSoItCannotBeStoppedHere() {
-        assertFalse(gameButtonModel(bigPicture(), ctx(host = awake(currentGame = "1")), null, false).ui.stoppable)
+        assertFalse(gameButtonModel(bigPicture(), ctx(host = awake(currentGame = "1")), null).ui.stoppable)
     }
 
     @Test
     fun stoppingReadsStoppingAndWaits() {
-        val model = gameButtonModel(perGame(), ctx(host = awake(currentGame = "7")), null, waking = false, stopping = true)
+        val model = gameButtonModel(perGame(), ctx(host = awake(currentGame = "7")), null, stopping = true)
         assertEquals("Stopping...", model.ui.label)
         assertEquals(SplitTone.NEUTRAL, model.ui.tone)
         assertFalse(model.ui.enabled)
@@ -227,7 +225,7 @@ class GameButtonModelTest {
 
     @Test
     fun runningGameResumesThroughMoonlightOverASteamLinkDefault() {
-        val model = gameButtonModel(perGame(), ctx(host = awake(currentGame = "7"), steamLink = true), GameOption.STEAM_LINK, false)
+        val model = gameButtonModel(perGame(), ctx(host = awake(currentGame = "7"), steamLink = true), GameOption.STEAM_LINK)
         assertEquals("Resume", model.ui.label)
         assertEquals(GameOption.MOONLIGHT, model.ui.default)
         assertTrue(model.ui.stoppable)

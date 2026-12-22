@@ -172,18 +172,33 @@ class GameViewModelTest {
     }
 
     @Test
-    fun wakeShowsWakingLabelThenStarts() = runTest {
+    fun wakeKeepsTheButtonLabelThenStarts() = runTest {
         val host = FakeHost(HostState.Asleep).apply { wakeGate = CompletableDeferred() }
         val viewModel = viewModel(host)
         assertEquals("Wake & Play", viewModel.await { it.model != null }.model?.ui?.label)
         viewModel.play()
         val waking = viewModel.await { it.waking }
-        assertEquals("Waking testhost...", waking.model?.ui?.label)
+        assertEquals("Wake & Play", waking.model?.ui?.label)
         assertTrue(starter.started.isEmpty())
         host.wakeGate?.complete(Unit)
         viewModel.await { !it.waking }
         assertEquals(1, starter.started.size)
         assertEquals(1, host.wakeCalls)
+    }
+
+    @Test
+    fun aHostFoundAsleepAtLaunchStillCountsAsWaking() = runTest {
+        val host = FakeHost(HostState.Checking).apply {
+            checksTo = HostState.Asleep
+            wakeGate = CompletableDeferred()
+        }
+        val viewModel = viewModel(host)
+        viewModel.await { it.model != null }
+        viewModel.play()
+        viewModel.await { it.waking }
+        host.wakeGate?.complete(Unit)
+        viewModel.await { !it.waking }
+        assertEquals(1, starter.started.size)
     }
 
     @Test
@@ -218,12 +233,16 @@ class GameViewModelTest {
     }
 
     @Test
-    fun pickWhileHostIsWakingOnItsOwnDoesNotLaunch() = runTest {
-        val host = FakeHost(HostState.Waking)
+    fun playWhileHostIsWakingOnItsOwnWaitsForIt() = runTest {
+        val host = FakeHost(HostState.Waking).apply { wakeGate = CompletableDeferred() }
         val viewModel = viewModel(host)
-        assertEquals("Waking testhost...", viewModel.await { it.model != null }.model?.ui?.label)
-        viewModel.pick(GameOption.STEAM_LINK)
+        assertEquals("Wake & Play", viewModel.await { it.model != null }.model?.ui?.label)
+        viewModel.play()
+        viewModel.await { it.waking }
         assertTrue(starter.started.isEmpty())
+        host.wakeGate?.complete(Unit)
+        viewModel.await { !it.waking }
+        assertEquals(1, starter.started.size)
     }
 
     @Test
@@ -286,9 +305,36 @@ class GameViewModelTest {
         viewModel.await { it.model != null }
         viewModel.runAction(GameAction.WAKE_PC)
         assertEquals(1, host.wakeOnlyCalls)
+        viewModel.await { it.waking }
+        host.hostState.value = awake
+        val after = viewModel.await { !it.waking && it.model?.ui?.label == "Play" }
+        assertNull(after.message)
         assertTrue(starter.started.isEmpty())
-        val after = viewModel.await { !it.waking }
-        assertEquals("Waking testhost...", after.model?.ui?.label)
+    }
+
+    @Test
+    fun wakePcThatNeverComesOnlineSaysSo() = runTest {
+        val host = FakeHost(HostState.Asleep)
+        val viewModel = viewModel(host)
+        viewModel.await { it.model != null }
+        viewModel.runAction(GameAction.WAKE_PC)
+        viewModel.await { it.waking }
+        host.hostState.value = HostState.Asleep
+        val state = viewModel.await { it.message != null && !it.waking }
+        assertEquals(wakeFailedMessage("testhost"), state.message)
+    }
+
+    @Test
+    fun cancellingWakePcStopsWaitingWithoutAMessage() = runTest {
+        val host = FakeHost(HostState.Asleep)
+        val viewModel = viewModel(host)
+        viewModel.await { it.model != null }
+        viewModel.runAction(GameAction.WAKE_PC)
+        viewModel.await { it.waking }
+        viewModel.cancelWake()
+        host.hostState.value = HostState.Asleep
+        assertNull(viewModel.await { !it.waking }.message)
+        assertTrue(posted.isEmpty())
     }
 
     @Test

@@ -26,7 +26,6 @@ import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.GameLibrary
-import com.garulf.overwatch.games.play.GameAction
 import com.garulf.overwatch.games.play.GameLauncher
 import com.garulf.overwatch.games.play.MOONLIGHT_PACKAGE
 import com.garulf.overwatch.games.play.PackageCheck
@@ -63,6 +62,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -132,22 +132,18 @@ class GamePageBackTest {
     }
 
     @Test
-    fun backClosesPropertiesThenCancelsWakeThenPops() {
+    fun wakingShowsAModalThatCancelCloses() {
         val host = FakeHost(HostState.Asleep)
         render(host)
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).requestFocus()
         startWaking(host)
-        compose.runOnUiThread { viewModel.runAction(GameAction.PROPERTIES) }
+        compose.onNodeWithText("Waking testhost").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").assertIsFocused().performClick()
         compose.waitForIdle()
-        assertTrue(viewModel.state.value.showProperties)
-        back()
-        assertFalse(viewModel.state.value.showProperties)
-        assertTrue(viewModel.state.value.waking)
-        assertEquals(0, pops)
-        back()
         assertFalse(viewModel.state.value.waking)
+        compose.onNodeWithText("Waking testhost").assertDoesNotExist()
+        compose.onNodeWithTag(SPLIT_MAIN_TAG).assertIsFocused()
         assertEquals(0, pops)
-        back()
-        assertEquals(1, pops)
     }
 
     @Test
@@ -155,8 +151,10 @@ class GamePageBackTest {
         val host = FakeHost(HostState.Asleep)
         render(host)
         startWaking(host)
-        back()
+        compose.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
+        compose.waitForIdle()
         assertFalse(viewModel.state.value.waking)
+        compose.onNodeWithText("Waking testhost").assertDoesNotExist()
         assertEquals(0, pops)
         back()
         assertEquals(1, pops)
@@ -188,20 +186,6 @@ class GamePageBackTest {
         compose.waitForIdle()
         compose.onNodeWithText("Properties...").performClick()
         compose.waitForIdle()
-    }
-
-    @Test
-    fun backClosesModalNotWake() {
-        val host = FakeHost(HostState.Asleep)
-        render(host)
-        startWaking(host)
-        compose.onNodeWithTag(SPLIT_GEAR_TAG).performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertExists()
-        back()
-        compose.onNodeWithTag(CHOICE_MODAL_TAG, useUnmergedTree = true).assertDoesNotExist()
-        assertTrue(viewModel.state.value.waking)
-        assertEquals(0, pops)
     }
 
     @Test
