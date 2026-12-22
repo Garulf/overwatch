@@ -22,6 +22,8 @@ private const val STREAM_CLIENT_DESCRIPTION =
     "Overwatch streams PC games itself. Moonlight app hands each game to Moonlight, which must be installed and paired."
 private const val RUMBLE_DESCRIPTION =
     "A bug in Android 14 can restart the TV while a controller rumbles. Turn this off if streams keep crashing."
+private const val QUICK_RECOVERY_DESCRIPTION =
+    "Repairs the picture after lost frames without a full refresh. Turn this off if the picture lags or breaks up."
 private val BITRATES: List<Int?> = listOf(null) + BITRATE_CHOICES_KBPS
 
 @Composable
@@ -72,6 +74,9 @@ private fun StreamingRows(streaming: StreamingSettings, actions: MoonlightAction
     }
     ValueRow("Audio", StreamAudio.entries, options.audio, { it.label }, { pick -> change { it.copy(audio = pick) } })
     ValueRow("Frame pacing", StreamPacing.entries, options.pacing, { it.label }, { pick -> change { it.copy(pacing = pick) } })
+    ToggleRow(title = "Quick loss recovery", subtitle = QUICK_RECOVERY_DESCRIPTION, on = options.quickRecovery) { on ->
+        change { it.copy(quickRecovery = on) }
+    }
     ToggleRow(title = "Controller rumble", subtitle = RUMBLE_DESCRIPTION, on = options.rumble) { on ->
         change { it.copy(rumble = on) }
     }

@@ -55,6 +55,14 @@ object NativeStream {
     }
 
     fun estimatedRttMs(): Int = (MoonBridge.getEstimatedRttInfo() shr 32).toInt()
+
+    /** Packets that reached the TV but were lost because it read them too slowly. */
+    fun droppedLocally(): Long = MoonBridge.getVideoPacketStats() ushr 32
+
+    fun repairedPackets(): Long = MoonBridge.getVideoPacketStats() and 0xFFFFFFFFL
+
+    /** True when the PC repairs the picture after a loss instead of sending a full one. */
+    fun quickRecovery(): Boolean = MoonBridge.isReferenceFrameInvalidationEnabled()
 }
 
 class NativeSink(private val keyboard: KeyboardTranslator) : StreamSink {
