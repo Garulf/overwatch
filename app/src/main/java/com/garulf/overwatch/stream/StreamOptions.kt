@@ -61,9 +61,14 @@ private val PIXEL_STEPS = intArrayOf(640 * 360, 854 * 480, 1280 * 720, 1920 * 10
 private val FACTOR_STEPS = intArrayOf(1, 2, 5, 10, 20, 40)
 private const val BASE_FPS = 30f
 private const val LINEAR_FPS_LIMIT = 60
+private const val AUTO_BITRATE_CAP_KBPS = 25_000
+
+/** Half of Moonlight's default, capped, because the TV sticks' Wi-Fi drops packets at Moonlight's own numbers. */
+fun autoBitrateKbps(width: Int, height: Int, fps: Int): Int =
+    (moonlightBitrateKbps(width, height, fps) / 2).coerceAtMost(AUTO_BITRATE_CAP_KBPS)
 
 /** Moonlight's default bitrate table: interpolated by pixel count, scaled by frame rate. */
-fun autoBitrateKbps(width: Int, height: Int, fps: Int): Int {
+private fun moonlightBitrateKbps(width: Int, height: Int, fps: Int): Int {
     val fpsFactor = (if (fps <= LINEAR_FPS_LIMIT) fps.toFloat() else sqrt(fps / 60f) * 60f) / BASE_FPS
     return (resolutionFactor(width * height) * fpsFactor).roundToInt() * 1000
 }
