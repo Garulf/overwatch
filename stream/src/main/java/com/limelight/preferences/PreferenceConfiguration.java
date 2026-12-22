@@ -19,6 +19,7 @@ public class PreferenceConfiguration {
     public int bitrate;
     public FormatOption videoFormat = FormatOption.AUTO;
     public int framePacing = FRAME_PACING_MIN_LATENCY;
-    public boolean enablePerfOverlay;
+    public volatile boolean enablePerfOverlay;
+    public boolean forceRefFrameInvalidation;
     public boolean fullRange;
 }
