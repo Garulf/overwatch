@@ -99,6 +99,8 @@ internal class PairedTvs(private val app: AppContainer) {
     val rooms = localRooms.asStateFlow()
     private val localMainSettings = MutableStateFlow(false)
     val mainSettings: StateFlow<Boolean> = localMainSettings.asStateFlow()
+    private val localMainPlexPlayer = MutableStateFlow(false)
+    val mainPlexPlayer: StateFlow<Boolean> = localMainPlexPlayer.asStateFlow()
     private val localState = MutableStateFlow(PairingUi())
     val state = localState.asStateFlow()
     val lan = PeerLan(context, app.deviceName, scope)
@@ -116,7 +118,9 @@ internal class PairedTvs(private val app: AppContainer) {
     // Starts off so nothing goes out before the stored switch loads.
     private val syncOn = app.settingsStore.tvSyncEnabled.stateIn(app.appScope, SharingStarted.Eagerly, false)
     private val bridge = ManagedBridge()
-    private val secondary: ManagedEndpoint by lazy { ManagedEndpoint(app, scope, data, media, localRooms, localMainSettings) }
+    private val secondary: ManagedEndpoint by lazy {
+        ManagedEndpoint(app, scope, data, media, localRooms, localMainSettings, localMainPlexPlayer)
+    }
     private val heldReplies = ConcurrentHashMap<String, String>()
     @Volatile private var houseCache: String? = null
     private var houseAt = 0L
@@ -132,10 +136,10 @@ internal class PairedTvs(private val app: AppContainer) {
     }
 
     private val builtInPlex = app.settingsStore.settings.map { it.builtInPlexPlayer }
-        .stateIn(app.appScope, SharingStarted.Eagerly, false)
+        .stateIn<Boolean?>(app.appScope, SharingStarted.Eagerly, null)
 
     val media: MediaHandoff = MediaHandoff(
-        context, app.appScope, ::canControl, app.builtInPlayer, { builtInPlex.value },
+        context, app.appScope, ::canControl, app.builtInPlayer, { builtInPlex.value == true },
     ) { peer, payload ->
         scope.launch {
             if (app.managedUsers.secondary) secondary.send(peer, payload)
@@ -865,6 +869,7 @@ internal class PairedTvs(private val app: AppContainer) {
         val (sent, reply) = result.copy(
             enabled = enabled, authorized = authorized, buttons = buttons,
             held = held, house = houseCache.takeIf { enabled }, mainSettings = enabled,
+            plexPlayer = builtInPlex.value,
         ).fitted()
         if (held != null && sent.held == null) heldReplies.putIfAbsent(caller.value, held)
         return reply

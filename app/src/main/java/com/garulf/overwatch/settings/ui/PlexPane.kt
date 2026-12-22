@@ -123,7 +123,7 @@ internal fun PlexIntegration(actions: PlexActions, builtInPlayer: Boolean = fals
         },
     )
     if (panelOpen) SignInPanel(state, actions, onCancel = closePanel)
-    MainUserRow(PLEX_PLAYER_LABEL) {
+    MainUserRow(PLEX_PLAYER_LABEL, locked = LocalMainPlexPlayer.current) {
         ToggleRow(
             title = PLEX_PLAYER_LABEL,
             subtitle = PLEX_PLAYER_DESCRIPTION,

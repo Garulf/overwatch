@@ -76,6 +76,16 @@ class ManagedBridgeTest {
         assertNull(view.held)
         assertNull(view.house)
         assertFalse(view.mainSettings)
+        assertNull(view.plexPlayer)
+    }
+
+    @Test fun theMainPlexPlayerChoiceSurvivesTrimmingAnOversizedReply() {
+        val view = connected.copy(held = "h".repeat(200_000), house = "x".repeat(200_000), plexPlayer = true)
+        val (sent, text) = view.fitted()
+        assertNull(sent.held)
+        assertNull(sent.house)
+        assertEquals(true, sent.plexPlayer)
+        assertTrue(text.length <= BINDER_LIMIT)
     }
 
     @Test fun aReplanKeepsBookmarksAndOnlyANewPairingForgetsThem() {

@@ -92,7 +92,7 @@ Search for a title, then choose an image for the portrait **Cover** or wide **He
 
 ## Plex playback
 
-Connect your Plex server in **Settings > Integrations > Plex**. By default, Overwatch shows the poster grid and opens the Plex app for playback. Turn on **Settings > Integrations > Use built-in Plex client** to browse and watch in Overwatch. The choice applies to this TV and is included in backups.
+Connect your Plex server in **Settings > Integrations > Plex**. By default, Overwatch shows the poster grid and opens the Plex app for playback. Turn on **Settings > Integrations > Use built-in Plex client** to browse and watch in Overwatch. The choice applies to this TV and is included in backups. People with their own Android user follow the main user's choice and see it as **Set on the main user**.
 
 With the built-in client on, **Movies** and **TV Shows** each have five tabs. Press Left or Right across the tabs, then Down to browse.
 

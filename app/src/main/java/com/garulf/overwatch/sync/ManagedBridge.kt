@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -50,6 +51,7 @@ internal data class ManagedView(
     val held: String? = null,
     val house: String? = null,
     val mainSettings: Boolean = false,
+    val plexPlayer: Boolean? = null,
 ) {
     fun accepts(message: Routed): Boolean =
         message.raw.length <= BINDER_LIMIT && message.peer in peers &&
@@ -195,6 +197,7 @@ internal class ManagedEndpoint(
     private val media: MediaHandoff,
     private val rooms: MutableStateFlow<Map<ProfileId, List<String>>>,
     private val mainSettings: MutableStateFlow<Boolean>,
+    private val mainPlexPlayer: MutableStateFlow<Boolean>,
 ) {
     private val client = ManagedPickerClient(app.context)
     private val power = requireNotNull(app.context.getSystemService(PowerManager::class.java))
@@ -279,6 +282,7 @@ internal class ManagedEndpoint(
         val result = Json.decodeFromString<ManagedView>(reply)
         if (!foreground()) return clear()
         mainSettings.value = result.mainSettings
+        followMainPlexPlayer(result.plexPlayer)
         if (ready && app.profileSession.managedReady.value && result.buttons != null) {
             app.remoteControls.receiveManaged(result.buttons, edit)
         } else {
@@ -323,6 +327,14 @@ internal class ManagedEndpoint(
         nextHold = now + HEARTBEAT_MS
         return data.exportPage(MAIN_USER, setOf(local), false, personalOnly = true, retryOffset = retryHold)
             .takeIf { it.payload.length <= BINDER_LIMIT }
+    }
+
+    // Unlike the other house settings, this follows the main user even when no other TV is paired.
+    private suspend fun followMainPlexPlayer(choice: Boolean?) {
+        mainPlexPlayer.value = choice != null
+        if (choice != null && app.settingsStore.settings.first().builtInPlexPlayer != choice) {
+            app.settingsStore.setBuiltInPlexPlayer(choice)
+        }
     }
 
     private fun receiveFromMain(result: ManagedView) {
