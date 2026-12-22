@@ -344,6 +344,9 @@ static int reconstructFrame(PRTP_VIDEO_QUEUE queue) {
                 queue->currentFrameNumber);
 #endif
 
+        atomic_fetch_add_explicit(&queue->stats.packetCountFecRecovered,
+                                  queue->bufferDataPackets - queue->receivedDataPackets, memory_order_relaxed);
+
         // Report the final FEC status if we needed to perform a recovery
         reportFinalFrameFecStatus(queue);
     }
@@ -702,7 +705,7 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
         // being able to reconstruct a full frame from it.
         connectionSawFrame(queue->currentFrameNumber);
 
-        queue->bufferFirstRecvTimeUs = PltGetMicroseconds();
+        queue->bufferFirstRecvTimeUs = packetEntry->receiveTimeUs;
         queue->bufferLowestSequenceNumber = U16(packet->sequenceNumber - fecIndex);
         queue->nextContiguousSequenceNumber = queue->bufferLowestSequenceNumber;
         queue->receivedDataPackets = 0;

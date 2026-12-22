@@ -1,4 +1,5 @@
 #include "Limelight-internal.h"
+#include "VideoReceiver.h"
 
 #define FIRST_FRAME_TIMEOUT_SEC 10
 
@@ -10,11 +11,16 @@ static PPLT_CRYPTO_CONTEXT decryptionCtx;
 
 static PLT_THREAD udpPingThread;
 static PLT_THREAD receiveThread;
+static PLT_THREAD assemblyThread;
 static PLT_THREAD decoderThread;
+
+static PACKET_QUEUE packetQueue;
+static atomic_uint packetsDroppedBySocket;
+static atomic_uint packetsDroppedByQueue;
 
 static atomic_bool receivedDataFromPeer; // Read by stopVideoStream()
 static uint64_t firstDataTimeMs;
-static bool receivedFullFrame;
+static atomic_bool receivedFullFrame; // Written by the assembly thread, read by the receive thread
 
 // We can't request an IDR frame until the depacketizer knows
 // that a packet was lost. This timeout bounds the time that
@@ -22,13 +28,19 @@ static bool receivedFullFrame;
 #define RTP_QUEUE_DELAY 10
 
 // This is the desired number of video packets that can be
-// stored in the socket's receive buffer. 2048 is chosen
+// stored in the socket's receive buffer. Android caps that
+// buffer far below this, so the packet queue has the same
+// number of slots. 2048 is chosen
 // because it should be large enough for all reasonable
 // frame sizes (probably 2 or 3 frames) without using too
 // much kernel memory with larger packet sizes. It also
 // can smooth over transient pauses in network traffic
 // and subsequent packet/frame bursts that follow.
 #define RTP_RECV_PACKETS_BUFFERED 2048
+
+static bool videoIsEncrypted(void) {
+    return (EncryptionFeaturesEnabled & SS_ENC_VIDEO) != 0;
+}
 
 // Initialize the video stream
 void initializeVideoStream(void) {
@@ -37,7 +49,9 @@ void initializeVideoStream(void) {
     decryptionCtx = PltCreateCryptoContext(0);
     atomic_store_explicit(&receivedDataFromPeer, false, memory_order_relaxed);
     firstDataTimeMs = 0;
-    receivedFullFrame = false;
+    atomic_store_explicit(&receivedFullFrame, false, memory_order_relaxed);
+    atomic_store_explicit(&packetsDroppedBySocket, 0, memory_order_relaxed);
+    atomic_store_explicit(&packetsDroppedByQueue, 0, memory_order_relaxed);
 }
 
 // Clean up the video stream
@@ -77,176 +91,176 @@ static void VideoPingThreadProc(void* context) {
     }
 }
 
-// Receive thread proc
-static void VideoReceiveThreadProc(void* context) {
-    int err;
-    int bufferSize, receiveSize, decryptedSize, minSize;
-    char* buffer;
-    char* encryptedBuffer;
-    int queueStatus;
-    bool useSelect;
-    int waitingForVideoMs;
-    bool encrypted;
+static int maxDecryptedPacketSize(void) {
+    return StreamConfig.packetSize + MAX_RTP_HEADER_SIZE;
+}
 
-    encrypted = !!(EncryptionFeaturesEnabled & SS_ENC_VIDEO);
-    decryptedSize = StreamConfig.packetSize + MAX_RTP_HEADER_SIZE;
-    minSize = sizeof(RTP_PACKET) + ((EncryptionFeaturesEnabled & SS_ENC_VIDEO) ? sizeof(ENC_VIDEO_HEADER) : 0);
-    receiveSize = decryptedSize + ((EncryptionFeaturesEnabled & SS_ENC_VIDEO) ? sizeof(ENC_VIDEO_HEADER) : 0);
-    bufferSize = decryptedSize + sizeof(RTPV_QUEUE_ENTRY);
-    buffer = NULL;
+static int maxReceivedPacketSize(void) {
+    return maxDecryptedPacketSize() + (videoIsEncrypted() ? (int)sizeof(ENC_VIDEO_HEADER) : 0);
+}
 
-    if (setNonFatalRecvTimeoutMs(rtpSocket, UDP_RECV_POLL_TIMEOUT_MS) < 0) {
-        // SO_RCVTIMEO failed, so use select() to wait
-        useSelect = true;
-    }
-    else {
-        // SO_RCVTIMEO timeout set for recv()
-        useSelect = false;
-    }
+// The RTP queue keeps its entry behind the packet, so unencrypted packets are never copied.
+static int packetBufferSize(void) {
+    return maxReceivedPacketSize() + sizeof(RTPV_QUEUE_ENTRY);
+}
 
-    // Allocate a staging buffer to use for each received packet
-    if (encrypted) {
-        encryptedBuffer = (char*)malloc(receiveSize);
-        if (encryptedBuffer == NULL) {
-            Limelog("Video Receive: malloc() failed\n");
-            ListenerCallbacks.connectionTerminated(-1);
-            return;
-        }
-    }
-    else {
-        encryptedBuffer = NULL;
-    }
-
-    waitingForVideoMs = 0;
-    while (!PltIsThreadInterrupted(&receiveThread)) {
-        PRTP_PACKET packet;
-
-        if (buffer == NULL) {
-            buffer = (char*)malloc(bufferSize);
-            if (buffer == NULL) {
-                Limelog("Video Receive: malloc() failed\n");
-                ListenerCallbacks.connectionTerminated(-1);
-                break;
+static bool allocateMissingBuffers(PRECEIVED_PACKET packets, int count) {
+    for (int i = 0; i < count; i++) {
+        if (packets[i].buffer == NULL) {
+            packets[i].buffer = malloc(packetBufferSize());
+            if (packets[i].buffer == NULL) {
+                return false;
             }
         }
+    }
+    return true;
+}
 
-        err = recvUdpSocket(rtpSocket,
-                            encrypted ? encryptedBuffer : buffer,
-                            receiveSize,
-                            useSelect,
-                            NULL,
-                            NULL);
-        if (err < 0) {
-            Limelog("Video Receive: recvUdpSocket() failed: %d\n", (int)LastSocketError());
+static bool videoNeverArrived(int waitedMs) {
+    return !atomic_load_explicit(&receivedDataFromPeer, memory_order_relaxed) && waitedMs >= FIRST_FRAME_TIMEOUT_SEC * 1000;
+}
+
+static bool firstFrameIsOverdue(void) {
+#ifdef LC_FUZZING
+    return false;
+#else
+    return !atomic_load_explicit(&receivedFullFrame, memory_order_relaxed) &&
+           PltGetMillis() - firstDataTimeMs >= FIRST_FRAME_TIMEOUT_SEC * 1000;
+#endif
+}
+
+static void countReceivedPackets(const RECEIVED_PACKET* packets, int received, int accepted, uint32_t socketDrops) {
+    unsigned int bytes = 0;
+    for (int i = 0; i < received; i++) {
+        bytes += packets[i].length;
+    }
+    atomic_fetch_add_explicit(&rtpQueue.stats.byteCountReceived, bytes, memory_order_relaxed);
+    atomic_fetch_add_explicit(&packetsDroppedByQueue, received - accepted, memory_order_relaxed);
+    atomic_store_explicit(&packetsDroppedBySocket, socketDrops, memory_order_relaxed);
+}
+
+// Only moves packets out of the kernel's small socket buffer. Anything slower belongs in
+// VideoAssemblyThreadProc(), because packets that arrive while this thread is busy can be lost.
+static void VideoReceiveThreadProc(void* context) {
+    RECEIVED_PACKET batch[PACKET_BATCH_SIZE] = { 0 };
+    uint32_t socketDrops = 0;
+    int waitedMs = 0;
+
+    while (!PltIsThreadInterrupted(&receiveThread)) {
+        if (!allocateMissingBuffers(batch, PACKET_BATCH_SIZE)) {
+            Limelog("Video Receive: malloc() failed\n");
+            ListenerCallbacks.connectionTerminated(-1);
+            break;
+        }
+
+        int received = receivePacketBatch(rtpSocket, batch, PACKET_BATCH_SIZE, maxReceivedPacketSize(), &socketDrops);
+        if (received < 0) {
+            Limelog("Video Receive: recvmmsg() failed: %d\n", (int)LastSocketError());
             ListenerCallbacks.connectionTerminated(LastSocketFail());
             break;
         }
-        else if  (err == 0) {
-            if (!atomic_load_explicit(&receivedDataFromPeer, memory_order_relaxed)) {
-                // If we wait many seconds without ever receiving a video packet,
-                // assume something is broken and terminate the connection.
-                waitingForVideoMs += UDP_RECV_POLL_TIMEOUT_MS;
-                if (waitingForVideoMs >= FIRST_FRAME_TIMEOUT_SEC * 1000) {
-                    Limelog("Terminating connection due to lack of video traffic\n");
-                    ListenerCallbacks.connectionTerminated(ML_ERROR_NO_VIDEO_TRAFFIC);
-                    break;
-                }
-            }
-
-            // Receive timed out; try again
-            continue;
-        }
-
-        atomic_fetch_add_explicit(&rtpQueue.stats.byteCountReceived, err, memory_order_relaxed);
-
-        if (!atomic_exchange_explicit(&receivedDataFromPeer, true, memory_order_relaxed)) {
-            Limelog("Received first video packet after %d ms\n", waitingForVideoMs);
-
-            firstDataTimeMs = PltGetMillis();
-        }
-
-#ifndef LC_FUZZING
-        if (!receivedFullFrame) {
-            if (PltGetMillis() - firstDataTimeMs >= FIRST_FRAME_TIMEOUT_SEC * 1000) {
-                Limelog("Terminating connection due to lack of a successful video frame\n");
-                ListenerCallbacks.connectionTerminated(ML_ERROR_NO_VIDEO_FRAME);
+        if (received == 0) {
+            waitedMs += UDP_RECV_POLL_TIMEOUT_MS;
+            if (videoNeverArrived(waitedMs)) {
+                Limelog("Terminating connection due to lack of video traffic\n");
+                ListenerCallbacks.connectionTerminated(ML_ERROR_NO_VIDEO_TRAFFIC);
                 break;
             }
-        }
-#endif
-
-        if (err < minSize) {
-            // Runt packet
             continue;
         }
 
-        // Decrypt the packet into the buffer if encryption is enabled
-        if (encrypted) {
-            PENC_VIDEO_HEADER encHeader = (PENC_VIDEO_HEADER)encryptedBuffer;
-
-            // If this frame is below our current frame number, discard it before decryption
-            // to save CPU cycles decrypting FEC shards for a frame we already reassembled.
-            //
-            // Since this is happening _before_ decryption, this packet is not trusted yet.
-            // It's imperative that we do not mutate any state based on this packet until
-            // after it has been decrypted successfully!
-            //
-            // It's possible for an attacker to inject a fake packet that has any value of
-            // header fields they want, however this provides them no benefit because we will
-            // simply drop said packet here (if it's below the current frame number) or it
-            // will pass this check and be dropped during decryption (if contents is tampered)
-            // or after decryption in the RTP queue (if it's a replay of a previous authentic
-            // packet from the host).
-            //
-            // In short, an attacker spoofing this value via MITM or sending malicious values
-            // impersonating the host from off-link doesn't gain them anything. If they have
-            // a true MITM, they can DoS our connection by just dropping all our traffic, so
-            // tampering with packets to fail this check doesn't accomplish anything they
-            // couldn't already do. If they're not on-link, we just throw their malicious
-            // traffic away (as mentioned in the paragraph above) and continue accepting
-            // legitmate video traffic.
-            if (encHeader->frameNumber && LE32(encHeader->frameNumber) < RtpvGetCurrentFrameNumber(&rtpQueue)) {
-                continue;
-            }
-
-            // Replay detection is handled by the check above and in the RtpFecQueue
-            if (!PltDecryptMessage(decryptionCtx, ALGORITHM_AES_GCM, CIPHER_FLAG_NO_REPLAY_CHECK, 0, 0,
-                                   (unsigned char*)StreamConfig.remoteInputAesKey, sizeof(StreamConfig.remoteInputAesKey),
-                                   encHeader->iv, sizeof(encHeader->iv),
-                                   encHeader->tag, sizeof(encHeader->tag),
-                                   ((unsigned char*)(encHeader + 1)), err - sizeof(ENC_VIDEO_HEADER), // The ciphertext is after the header
-                                   (unsigned char*)buffer, &err)) {
-                Limelog("Failed to decrypt video packet!\n");
-                continue;
-            }
+        if (!atomic_exchange_explicit(&receivedDataFromPeer, true, memory_order_relaxed)) {
+            Limelog("Received first video packet after %d ms\n", waitedMs);
+            firstDataTimeMs = PltGetMillis();
+        }
+        if (firstFrameIsOverdue()) {
+            Limelog("Terminating connection due to lack of a successful video frame\n");
+            ListenerCallbacks.connectionTerminated(ML_ERROR_NO_VIDEO_FRAME);
+            break;
         }
 
-        // Convert fields to host byte-order
-        packet = (PRTP_PACKET)&buffer[0];
-        packet->sequenceNumber = BE16(packet->sequenceNumber);
-        packet->timestamp = BE32(packet->timestamp);
-        packet->ssrc = BE32(packet->ssrc);
-
-        queueStatus = RtpvAddPacket(&rtpQueue, packet, err, (PRTPV_QUEUE_ENTRY)&buffer[decryptedSize]);
-
-        if (queueStatus == RTPF_RET_QUEUED) {
-            // The queue owns the buffer
-            buffer = NULL;
+        int accepted = pushReceivedPackets(&packetQueue, batch, received);
+        countReceivedPackets(batch, received, accepted, socketDrops);
+        for (int i = 0; i < accepted; i++) {
+            batch[i].buffer = NULL;
         }
     }
 
-    if (buffer != NULL) {
-        free(buffer);
+    for (int i = 0; i < PACKET_BATCH_SIZE; i++) {
+        free(batch[i].buffer);
+    }
+}
+
+// Replaces the packet's buffer with a decrypted one. Returns false if the packet should be dropped.
+static bool decryptPacket(PRECEIVED_PACKET received) {
+    PENC_VIDEO_HEADER encHeader = (PENC_VIDEO_HEADER)received->buffer;
+
+    // Discard packets of finished frames before decryption to save CPU time on FEC shards we no longer need.
+    //
+    // The packet is not trusted yet, so this must not change any state. A spoofed frame number gains an
+    // attacker nothing: the packet is dropped here, by the decryption, or as a replay by the RTP queue.
+    if (encHeader->frameNumber && LE32(encHeader->frameNumber) < RtpvGetCurrentFrameNumber(&rtpQueue)) {
+        return false;
     }
 
-    if (encryptedBuffer != NULL) {
-        free(encryptedBuffer);
+    char* decrypted = malloc(packetBufferSize());
+    if (decrypted == NULL) {
+        Limelog("Video Assembly: malloc() failed\n");
+        return false;
+    }
+
+    // Replay detection is handled by the check above and in the RTP queue
+    if (!PltDecryptMessage(decryptionCtx, ALGORITHM_AES_GCM, CIPHER_FLAG_NO_REPLAY_CHECK, 0, 0,
+                           (unsigned char*)StreamConfig.remoteInputAesKey, sizeof(StreamConfig.remoteInputAesKey),
+                           encHeader->iv, sizeof(encHeader->iv),
+                           encHeader->tag, sizeof(encHeader->tag),
+                           (unsigned char*)(encHeader + 1), received->length - sizeof(ENC_VIDEO_HEADER),
+                           (unsigned char*)decrypted, &received->length)) {
+        Limelog("Failed to decrypt video packet!\n");
+        free(decrypted);
+        return false;
+    }
+
+    free(received->buffer);
+    received->buffer = decrypted;
+    return true;
+}
+
+// Returns true if the RTP queue took ownership of the packet's buffer.
+static bool assemblePacket(PRECEIVED_PACKET received) {
+    int minSize = sizeof(RTP_PACKET) + (videoIsEncrypted() ? sizeof(ENC_VIDEO_HEADER) : 0);
+    if (received->length < minSize || (videoIsEncrypted() && !decryptPacket(received))) {
+        return false;
+    }
+
+    // Convert fields to host byte-order
+    PRTP_PACKET packet = (PRTP_PACKET)received->buffer;
+    packet->sequenceNumber = BE16(packet->sequenceNumber);
+    packet->timestamp = BE32(packet->timestamp);
+    packet->ssrc = BE32(packet->ssrc);
+
+    PRTPV_QUEUE_ENTRY entry = (PRTPV_QUEUE_ENTRY)&received->buffer[maxDecryptedPacketSize()];
+    entry->receiveTimeUs = received->receiveTimeUs;
+    return RtpvAddPacket(&rtpQueue, packet, received->length, entry) == RTPF_RET_QUEUED;
+}
+
+// Decrypts packets, repairs and reassembles frames and, for direct submit decoders, waits on the decoder.
+static void VideoAssemblyThreadProc(void* context) {
+    RECEIVED_PACKET batch[PACKET_BATCH_SIZE];
+    int count;
+
+    while ((count = popReceivedPackets(&packetQueue, batch, PACKET_BATCH_SIZE)) > 0) {
+        for (int i = 0; i < count; i++) {
+            if (!assemblePacket(&batch[i])) {
+                free(batch[i].buffer);
+            }
+        }
     }
 }
 
 void notifyKeyFrameReceived(void) {
     // Remember that we got a full frame successfully
-    receivedFullFrame = true;
+    atomic_store_explicit(&receivedFullFrame, true, memory_order_relaxed);
 }
 
 // Decoder thread proc
@@ -263,6 +277,53 @@ static void VideoDecoderThreadProc(void* context) {
     }
 }
 
+static bool usesDecoderThread(void) {
+    return (VideoCallbacks.capabilities & (CAPABILITY_DIRECT_SUBMIT | CAPABILITY_PULL_RENDERER)) == 0;
+}
+
+static int startReceivePipeline(void) {
+    int err = initializePacketQueue(&packetQueue, RTP_RECV_PACKETS_BUFFERED);
+    if (err != 0) {
+        return err;
+    }
+
+    err = PltCreateThread("VideoAssembly", VideoAssemblyThreadProc, NULL, &assemblyThread);
+    if (err != 0) {
+        destroyPacketQueue(&packetQueue);
+        return err;
+    }
+
+    err = PltCreateThread("VideoRecv", VideoReceiveThreadProc, NULL, &receiveThread);
+    if (err != 0) {
+        shutdownPacketQueue(&packetQueue);
+        PltJoinThread(&assemblyThread);
+        destroyPacketQueue(&packetQueue);
+    }
+    return err;
+}
+
+static void stopReceivePipeline(void) {
+    PltInterruptThread(&receiveThread);
+    shutdownPacketQueue(&packetQueue);
+    PltJoinThread(&receiveThread);
+    PltJoinThread(&assemblyThread);
+    destroyPacketQueue(&packetQueue);
+}
+
+static void stopDecoderThread(void) {
+    if (usesDecoderThread()) {
+        PltInterruptThread(&decoderThread);
+        PltJoinThread(&decoderThread);
+    }
+}
+
+static void closeRtpSocket(void) {
+    if (rtpSocket != INVALID_SOCKET) {
+        closeSocket(rtpSocket);
+        rtpSocket = INVALID_SOCKET;
+    }
+}
+
 // Terminate the video stream
 void stopVideoStream(void) {
     if (!atomic_load_explicit(&receivedDataFromPeer, memory_order_relaxed)) {
@@ -275,23 +336,60 @@ void stopVideoStream(void) {
     stopVideoDepacketizer();
 
     PltInterruptThread(&udpPingThread);
-    PltInterruptThread(&receiveThread);
-    if ((VideoCallbacks.capabilities & (CAPABILITY_DIRECT_SUBMIT | CAPABILITY_PULL_RENDERER)) == 0) {
-        PltInterruptThread(&decoderThread);
-    }
-
+    stopReceivePipeline();
+    stopDecoderThread();
     PltJoinThread(&udpPingThread);
-    PltJoinThread(&receiveThread);
-    if ((VideoCallbacks.capabilities & (CAPABILITY_DIRECT_SUBMIT | CAPABILITY_PULL_RENDERER)) == 0) {
-        PltJoinThread(&decoderThread);
-    }
 
-    if (rtpSocket != INVALID_SOCKET) {
-        closeSocket(rtpSocket);
-        rtpSocket = INVALID_SOCKET;
-    }
-
+    closeRtpSocket();
     VideoCallbacks.cleanup();
+}
+
+static int openRtpSocket(void) {
+    rtpSocket = bindUdpSocket(RemoteAddr.ss_family, &LocalAddr, AddrLen,
+                              RTP_RECV_PACKETS_BUFFERED * maxReceivedPacketSize(),
+                              SOCK_QOS_TYPE_VIDEO);
+    if (rtpSocket == INVALID_SOCKET) {
+        return LastSocketFail();
+    }
+
+    // Without a timeout the receive thread would never notice that it should stop
+    if (setNonFatalRecvTimeoutMs(rtpSocket, UDP_RECV_POLL_TIMEOUT_MS) < 0) {
+        int err = LastSocketFail();
+        closeRtpSocket();
+        return err;
+    }
+
+    enableSocketDropCounter(rtpSocket);
+    return 0;
+}
+
+// On failure the renderer is stopped first, because it may be what the other threads are waiting on
+static int startVideoThreads(void) {
+    int err = startReceivePipeline();
+    if (err != 0) {
+        VideoCallbacks.stop();
+        return err;
+    }
+
+    if (usesDecoderThread()) {
+        err = PltCreateThread("VideoDec", VideoDecoderThreadProc, NULL, &decoderThread);
+        if (err != 0) {
+            VideoCallbacks.stop();
+            stopReceivePipeline();
+            return err;
+        }
+    }
+
+    // Start pinging before reading the first frame so GFE knows where
+    // to send UDP data
+    err = PltCreateThread("VideoPing", VideoPingThreadProc, NULL, &udpPingThread);
+    if (err != 0) {
+        VideoCallbacks.stop();
+        stopVideoDepacketizer();
+        stopReceivePipeline();
+        stopDecoderThread();
+    }
+    return err;
 }
 
 // Start the video stream
@@ -307,58 +405,25 @@ int startVideoStream(void* rendererContext, int drFlags) {
         return err;
     }
 
-    rtpSocket = bindUdpSocket(RemoteAddr.ss_family, &LocalAddr, AddrLen,
-                              RTP_RECV_PACKETS_BUFFERED * (StreamConfig.packetSize + MAX_RTP_HEADER_SIZE),
-                              SOCK_QOS_TYPE_VIDEO);
-    if (rtpSocket == INVALID_SOCKET) {
+    err = openRtpSocket();
+    if (err != 0) {
         VideoCallbacks.cleanup();
-        return LastSocketError();
+        return err;
     }
 
     VideoCallbacks.start();
 
-    err = PltCreateThread("VideoRecv", VideoReceiveThreadProc, NULL, &receiveThread);
+    err = startVideoThreads();
     if (err != 0) {
-        VideoCallbacks.stop();
-        closeSocket(rtpSocket);
+        closeRtpSocket();
         VideoCallbacks.cleanup();
-        return err;
     }
-
-    if ((VideoCallbacks.capabilities & (CAPABILITY_DIRECT_SUBMIT | CAPABILITY_PULL_RENDERER)) == 0) {
-        err = PltCreateThread("VideoDec", VideoDecoderThreadProc, NULL, &decoderThread);
-        if (err != 0) {
-            VideoCallbacks.stop();
-            PltInterruptThread(&receiveThread);
-            PltJoinThread(&receiveThread);
-            closeSocket(rtpSocket);
-            VideoCallbacks.cleanup();
-            return err;
-        }
-    }
-
-    // Start pinging before reading the first frame so GFE knows where
-    // to send UDP data
-    err = PltCreateThread("VideoPing", VideoPingThreadProc, NULL, &udpPingThread);
-    if (err != 0) {
-        VideoCallbacks.stop();
-        stopVideoDepacketizer();
-        PltInterruptThread(&receiveThread);
-        if ((VideoCallbacks.capabilities & (CAPABILITY_DIRECT_SUBMIT | CAPABILITY_PULL_RENDERER)) == 0) {
-            PltInterruptThread(&decoderThread);
-        }
-        PltJoinThread(&receiveThread);
-        if ((VideoCallbacks.capabilities & (CAPABILITY_DIRECT_SUBMIT | CAPABILITY_PULL_RENDERER)) == 0) {
-            PltJoinThread(&decoderThread);
-        }
-        closeSocket(rtpSocket);
-        VideoCallbacks.cleanup();
-        return err;
-    }
-
-    return 0;
+    return err;
 }
 
 void LiGetRTPVideoStats(PRTP_VIDEO_STATS stats) {
     RtpvGetStats(&rtpQueue, stats);
+    stats->packetCountDroppedLocally =
+        atomic_load_explicit(&packetsDroppedBySocket, memory_order_relaxed) +
+        atomic_load_explicit(&packetsDroppedByQueue, memory_order_relaxed);
 }
