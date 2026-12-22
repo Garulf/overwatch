@@ -10,7 +10,8 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -224,7 +225,7 @@ class GamesScreenFocusTest {
         press(Key.DirectionCenter)
         assertEquals(listOf<Page>(Page.AndroidGame("local.portal")), opened)
         assertEquals(0, host.wakeCalls)
-        compose.onNodeWithText("Moonlight").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Moonlight").assertDoesNotExist()
     }
 
     @Test
@@ -234,9 +235,9 @@ class GamesScreenFocusTest {
         compose.onNodeWithTag(gameTag(local.key)).requestFocus()
         compose.onNodeWithTag(gameTag("steam:620")).assertExists()
         compose.onNodeWithTag(gameTag("steam:440")).assertExists()
-        compose.onAllNodesWithText("Moonlight").assertCountEquals(3)
+        compose.onAllNodesWithContentDescription("Moonlight").assertCountEquals(3)
         compose.onNodeWithTag(gameTag("steam:440")).requestFocus()
-        compose.onAllNodesWithText("Moonlight").assertCountEquals(3)
+        compose.onAllNodesWithContentDescription("Moonlight").assertCountEquals(3)
     }
 
     @Test

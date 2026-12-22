@@ -450,4 +450,4 @@ The `release` environment holds the original TV keystore in the `TV_SIGNING_KEYS
 
 ## License
 
-Overwatch is licensed under the [GNU General Public License v3.0](LICENSE). The `:stream` module includes code from [moonlight-android](https://github.com/moonlight-stream/moonlight-android) and [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c), which are also GPLv3, plus [ENet](https://github.com/cgutman/enet) (MIT) and [nanors](https://github.com/sleepybishop/nanors) (MIT). Copied files keep their upstream headers.
+Overwatch is licensed under the [GNU General Public License v3.0](LICENSE). The `:stream` module includes code from [moonlight-android](https://github.com/moonlight-stream/moonlight-android) and [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c), which are also GPLv3, plus [ENet](https://github.com/cgutman/enet) (MIT) and [nanors](https://github.com/sleepybishop/nanors) (MIT). Copied files keep their upstream headers. The Moonlight badge uses the logo from [moonlight-qt](https://github.com/moonlight-stream/moonlight-qt) (GPLv3).
