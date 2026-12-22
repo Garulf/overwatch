@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.hardware.input.InputManager
+import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.os.CombinedVibration
 import android.os.Handler
@@ -87,6 +88,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
     private val keyboard = KeyboardTranslator()
     private val rumbleThrottle = RumbleThrottle(RUMBLE_INTERVAL_MS)
     private var rumbleOn = true
+    private val wifiLocks by lazy { StreamWifiLocks(getSystemService(WifiManager::class.java)) }
     private var renderer: MediaCodecDecoderRenderer? = null
     private var pending: PendingStart? = null
     private var surface: SurfaceHolder? = null
@@ -302,6 +304,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
         val decoder = renderer ?: return
         pending = null
         connecting = true
+        wifiLocks.acquire()
         holder.surface.setFrameRate(start.plan.fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ALWAYS)
         decoder.setRenderTarget(holder)
         val audio = AndroidAudioRenderer(this, false)
@@ -312,11 +315,18 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
                 decoder.preferredColorSpace, decoder.preferredColorRange, decoder.capabilities,
                 decoder, audio, this,
             )
-            if (result != 0) main.post { connecting = false }
+            if (result != 0) main.post { startFailed(decoder) }
         }, "stream-start").start()
     }
 
+    private fun startFailed(decoder: MediaCodecDecoderRenderer) {
+        if (renderer !== decoder) return
+        connecting = false
+        wifiLocks.release()
+    }
+
     private fun stopConnection() {
+        wifiLocks.release()
         if (!connecting && !connected) return
         connecting = false
         connected = false
