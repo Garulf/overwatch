@@ -4,32 +4,22 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
-import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.split.ShineSweep
 import com.garulf.overwatch.ui.split.drawShine
-import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamMenuEasing
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -43,9 +33,6 @@ private const val GLOW_FADE_MS = 400
 private const val SHINE_SWEEP_MS = 1_000
 private const val UNFOCUSED_DIM = 0.1f
 private val ENTRANCE_WIDTH = 9.dp
-val CAPSULE_BADGE_INSET = 3.dp
-private val BADGE_HEIGHT = 15.75.dp
-private val BadgeShape = RoundedCornerShape(7.5.dp)
 private val ShineHighlight = Color.White.copy(alpha = 0.3f)
 private val CssEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 private val CssEaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
@@ -186,15 +173,4 @@ fun Modifier.capsuleDecor(state: CapsuleFocusState, focused: Boolean, glow: Stat
 fun Modifier.capsuleFocus(focused: Boolean, glow: State<Color>? = null, look: CapsuleLook = LibraryCapsule): Modifier {
     val state = rememberCapsuleFocus(focused, look)
     return zIndex(if (focused) 1f else 0f).capsuleScale(state).capsuleDecor(state, focused, glow)
-}
-
-/** A secondary capsule badge ("PC", "PLEX"): shown on the focused capsule, bottom right. */
-@Composable
-fun CapsuleBadge(text: String, color: Color, modifier: Modifier = Modifier) {
-    Box(
-        modifier.height(BADGE_HEIGHT).background(OverwatchColors.Deep, BadgeShape).padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = text, color = color, fontSize = 7.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.375.sp, maxLines = 1)
-    }
 }

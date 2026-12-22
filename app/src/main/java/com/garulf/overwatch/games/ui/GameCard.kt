@@ -5,14 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -27,10 +25,10 @@ import com.garulf.overwatch.games.LibraryGame
 import com.garulf.overwatch.games.NativeGame
 import com.garulf.overwatch.home.PortraitAppArt
 import com.garulf.overwatch.games.StreamTarget
-import com.garulf.overwatch.ui.CapsuleBadge
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.art.rememberArtGlow
-import com.garulf.overwatch.ui.CAPSULE_BADGE_INSET
+import com.garulf.overwatch.ui.Source
+import com.garulf.overwatch.ui.SourceBadge
 import com.garulf.overwatch.ui.capsuleFocus
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
@@ -80,7 +78,5 @@ fun GameCard(
 
 @Composable
 internal fun BoxScope.MoonlightBadge(game: GameEntry) {
-    if (game.target is StreamTarget.PerGame) {
-        CapsuleBadge("Moonlight", OverwatchColors.AccentLight, Modifier.align(Alignment.BottomEnd).padding(CAPSULE_BADGE_INSET))
-    }
+    if (game.target is StreamTarget.PerGame) SourceBadge(Source.MOONLIGHT)
 }

@@ -36,15 +36,14 @@ import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.posterPath
 import com.garulf.overwatch.ui.ProgressBar
-import com.garulf.overwatch.ui.CAPSULE_BADGE_INSET
-import com.garulf.overwatch.ui.CapsuleBadge
+import com.garulf.overwatch.ui.Source
+import com.garulf.overwatch.ui.SourceBadge
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.art.rememberArtGlow
 import com.garulf.overwatch.ui.capsuleFocus
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 const val POSTER_ASPECT = 1.5f
-private val PlexYellow = Color(0xFFFFCD5E)
 
 fun posterTag(ratingKey: String) = "poster-$ratingKey"
 
@@ -93,7 +92,7 @@ fun PosterCard(
         }
         if (isWatched(item)) WatchedCheck(Modifier.align(Alignment.TopStart).padding(4.dp))
         ProgressBar(progressOf(item), Modifier.align(Alignment.BottomStart))
-        if (focused) CapsuleBadge("PLEX", PlexYellow, Modifier.align(Alignment.BottomEnd).padding(CAPSULE_BADGE_INSET))
+        if (focused) SourceBadge(Source.PLEX)
     }
 }
 
