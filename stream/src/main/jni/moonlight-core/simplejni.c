@@ -244,6 +244,28 @@ Java_com_limelight_nvstream_jni_MoonBridge_getVideoReceiveCounts(JNIEnv *env, jc
     return result;
 }
 
+JNIEXPORT jlongArray JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_getVideoQueueStats(JNIEnv *env, jclass clazz) {
+    RTP_VIDEO_STATS stats;
+    uint32_t p95Us, p99Us;
+
+    LiGetRTPVideoStats(&stats);
+    LiGetVideoQueueAge(&p95Us, &p99Us);
+
+    jlong values[] = { stats.packetCountDroppedBySocket, stats.packetCountDroppedByQueue, p95Us, p99Us };
+    jsize length = sizeof(values) / sizeof(values[0]);
+    jlongArray result = (*env)->NewLongArray(env, length);
+    if (result != NULL) {
+        (*env)->SetLongArrayRegion(env, result, 0, length, values);
+    }
+    return result;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_getStreamTimeUs(JNIEnv *env, jclass clazz) {
+    return (jlong)LiGetMicroseconds();
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_isLiveBitrateActive(JNIEnv *env, jclass clazz) {
     return LiIsLiveBitrateActive();

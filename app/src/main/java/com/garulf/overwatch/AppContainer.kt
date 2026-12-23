@@ -958,6 +958,7 @@ class AppContainer(val context: Context) {
             clock = System::currentTimeMillis,
             scope = applicationScope,
             io = Dispatchers.IO,
+            openPlayerCount = openPlayers.count,
             onPollChange = ::postHostChange,
         )
     }

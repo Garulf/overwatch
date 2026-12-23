@@ -47,7 +47,7 @@ sealed interface StreamPhase {
 
     data class AskQuit(val runningTitle: String) : StreamPhase
 
-    data class Failed(val message: String) : StreamPhase
+    data class Failed(val message: String, val offerCompatibility: Boolean = false) : StreamPhase
 
     data object Streaming : StreamPhase
 }
@@ -56,7 +56,7 @@ enum class StreamMenuChoice { RESUME, STATS, DISCONNECT, QUIT }
 
 private enum class Answer { YES, NO }
 
-private enum class FailChoice { RETRY, BACK }
+private enum class FailChoice { RETRY, COMPATIBILITY, BACK }
 
 internal const val STREAM_BACKDROP_TAG = "stream-backdrop"
 
@@ -78,7 +78,7 @@ fun StreamScreen(
     stats: String?,
     poorConnection: Boolean,
     onAnswer: (Boolean) -> Unit,
-    onRetry: () -> Unit,
+    onRetry: (Boolean) -> Unit,
     onMenu: (StreamMenuChoice?) -> Unit,
     onLeave: () -> Unit,
 ) {
@@ -98,7 +98,7 @@ private fun BeforeStream(
     title: String,
     art: ImageBitmap?,
     onAnswer: (Boolean) -> Unit,
-    onRetry: () -> Unit,
+    onRetry: (Boolean) -> Unit,
     onLeave: () -> Unit,
 ) {
     when (phase) {
@@ -117,8 +117,14 @@ private fun BeforeStream(
         )
         is StreamPhase.Failed -> ChoiceModal(
             title = phase.message,
-            groups = listOf(listOf(ModalRow(FailChoice.RETRY, "Try again"), ModalRow(FailChoice.BACK, "Back"))),
-            onChoose = { if (it == FailChoice.RETRY) onRetry() else onLeave() },
+            groups = listOf(buildList<ModalRow<FailChoice>> {
+                if (phase.offerCompatibility) {
+                    add(ModalRow(FailChoice.COMPATIBILITY, "Resume in compatibility mode", tag = "H.264 SDR for this session"))
+                }
+                add(ModalRow(FailChoice.RETRY, "Try again"))
+                add(ModalRow(FailChoice.BACK, "Back"))
+            }),
+            onChoose = { if (it == FailChoice.BACK) onLeave() else onRetry(it == FailChoice.COMPATIBILITY) },
             onDismiss = onLeave,
         )
         StreamPhase.Streaming -> Unit

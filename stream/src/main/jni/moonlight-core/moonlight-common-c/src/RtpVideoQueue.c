@@ -1,4 +1,5 @@
 #include "Limelight-internal.h"
+#include "VideoReceiver.h"
 
 #include <rs.h>
 
@@ -28,7 +29,7 @@ static void purgeListEntries(PRTPV_QUEUE_LIST list) {
     while (list->head != NULL) {
         PRTPV_QUEUE_ENTRY entry = list->head;
         list->head = entry->next;
-        free(entry->packet);
+        releasePacketBuffer(entry->packet);
     }
 
     list->tail = NULL;
@@ -107,7 +108,7 @@ static void reportFinalFrameFecStatus(PRTP_VIDEO_QUEUE queue) {
     connectionSendFrameFecStatus(&fecStatus);
 }
 
-// newEntry is contained within the packet buffer so we free the whole entry by freeing entry->packet
+// newEntry is contained within the packet buffer so we release the whole entry by releasing entry->packet
 static bool queuePacket(PRTP_VIDEO_QUEUE queue, PRTPV_QUEUE_ENTRY newEntry, PRTP_PACKET packet, int length, bool isParity, bool isFecRecovery) {
     PRTPV_QUEUE_ENTRY* pendingEntry = &queue->pendingEntries[U16(packet->sequenceNumber - queue->bufferLowestSequenceNumber)];
     bool outOfSequence;
@@ -179,7 +180,7 @@ static bool queuePacket(PRTP_VIDEO_QUEUE queue, PRTPV_QUEUE_ENTRY newEntry, PRTP
     Limelog("FEC recovery returned corrupt packet %d" \
             " (frame %d)", rtpPacket->sequenceNumber, \
             queue->currentFrameNumber);               \
-    free(packets[i]);                                 \
+    releasePacketBuffer(packets[i]);                  \
     continue
 
 // Returns 0 if the frame is completely constructed
@@ -243,28 +244,26 @@ static int reconstructFrame(PRTP_VIDEO_QUEUE queue) {
         return 0;
     }
 
-    reed_solomon* rs = NULL;
-    unsigned char** packets = calloc(totalPackets, sizeof(unsigned char*));
-    unsigned char* marks = calloc(totalPackets, sizeof(unsigned char));
-    if (packets == NULL || marks == NULL) {
-        ret = -2;
-        goto cleanup;
+    // RtpvAddPacket() rejects larger blocks with parity, and blocks without parity never get here
+    LC_ASSERT(totalPackets <= RS8_DATA_SHARDS_MAX);
+    if (totalPackets > RS8_DATA_SHARDS_MAX) {
+        return -2;
     }
 
-    rs = reed_solomon_new(queue->bufferDataPackets, queue->bufferParityPackets);
+    unsigned char* packets[RS8_DATA_SHARDS_MAX] = { 0 };
+    unsigned char marks[RS8_DATA_SHARDS_MAX];
+    reed_solomon* rs = reed_solomon_new(queue->bufferDataPackets, queue->bufferParityPackets);
 
     // This could happen in an OOM condition, but it could also mean the FEC data
     // that we fed to reed_solomon_new() is bogus, so we'll assert to get a better look.
     LC_ASSERT(rs != NULL);
     if (rs == NULL) {
-        ret = -3;
-        goto cleanup;
+        return -3;
     }
 
     memset(marks, 1, sizeof(char) * (totalPackets));
 
     int receiveSize = StreamConfig.packetSize + MAX_RTP_HEADER_SIZE;
-    int packetBufferSize = receiveSize + sizeof(RTPV_QUEUE_ENTRY);
 
     // Every shard in an FEC block is the same size on the wire, except for the
     // final data packet of the frame which may be shorter. The host is allowed
@@ -316,7 +315,7 @@ static int reconstructFrame(PRTP_VIDEO_QUEUE queue) {
     unsigned int i;
     for (i = 0; i < queue->bufferDataPackets; i++) {
         if (marks[i]) {
-            packets[i] = malloc(packetBufferSize);
+            packets[i] = (unsigned char*)allocatePacketBuffer();
             if (packets[i] == NULL) {
                 ret = -4;
                 goto cleanup_packets;
@@ -413,7 +412,7 @@ cleanup_packets:
 
                     // This drop was fake, so we don't want to actually submit it to the depacketizer.
                     // It will get confused because it's already seen this packet before.
-                    free(packets[i]);
+                    releasePacketBuffer(packets[i]);
                     continue;
                 }
 #endif
@@ -443,20 +442,13 @@ cleanup_packets:
 
                 LC_ASSERT(isBefore16(rtpPacket->sequenceNumber, queue->bufferFirstParitySequenceNumber));
                 queuePacket(queue, queueEntry, rtpPacket, recoveredPacketLength, false, true);
-            } else if (packets[i] != NULL) {
-                free(packets[i]);
+            } else {
+                releasePacketBuffer(packets[i]);
             }
         }
     }
 
-cleanup:
     reed_solomon_release(rs);
-
-    if (packets != NULL)
-        free(packets);
-
-    if (marks != NULL)
-        free(marks);
 
     return ret;
 }

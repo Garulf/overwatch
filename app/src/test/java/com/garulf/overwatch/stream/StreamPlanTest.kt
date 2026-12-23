@@ -13,6 +13,27 @@ private const val HOST_ALL = HOST_H264 or HOST_HEVC or HOST_HEVC_10 or HOST_AV1 
 
 class StreamPlanTest {
     @Test
+    fun compatibilityRetryLimitsOnlyThisSession() {
+        val saved = StreamOptions(
+            codec = StreamCodec.AV1, hdr = true, resolution = StreamResolution.UHD, frameRate = StreamFrameRate.MATCH_TV,
+            quickRecovery = true, pacing = StreamPacing.BALANCED, audio = StreamAudio.SURROUND_51,
+        )
+        val options = saved.compatibilityMode(HDR_TV)
+        val plan = planStream(options, HDR_TV, FULL_DECODER, SERVER)
+        assertFormats(FORMAT_H264, hdr = false, plan)
+        assertEquals(1920, plan.width)
+        assertEquals(60, plan.fps)
+        assertEquals(StreamAudio.SURROUND_51, plan.audio)
+        assertEquals(false, options.quickRecovery)
+        assertEquals(StreamPacing.LOWEST_LATENCY, options.pacing)
+        assertEquals(StreamResolution.UHD, saved.resolution)
+        val small = saved.copy(resolution = StreamResolution.HD, frameRate = StreamFrameRate.FPS_30)
+        val limited = small.compatibilityMode(HDR_TV)
+        assertEquals(StreamResolution.HD, limited.resolution)
+        assertEquals(StreamFrameRate.FPS_30, limited.frameRate)
+    }
+
+    @Test
     fun hdrOffersThe10BitFormatsBothSidesSupport() {
         assertFormats(FORMAT_H264 or FORMAT_HEVC_MAIN10 or FORMAT_AV1_MAIN10, hdr = true, plan())
         assertFormats(FORMAT_H264 or FORMAT_HEVC_MAIN10, hdr = true, plan(codec = StreamCodec.HEVC))

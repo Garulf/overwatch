@@ -26,6 +26,7 @@ public class AndroidAudioRenderer implements AudioRenderer {
     private int channelConfig;
     private int sampleRate;
     private int bytesPerFrame;
+    private int samplesPerFrame;
     private int audioSessionId = AudioManager.AUDIO_SESSION_ID_GENERATE;
 
     private int skippedPackets;
@@ -103,6 +104,7 @@ public class AndroidAudioRenderer implements AudioRenderer {
         LimeLog.info("Audio channel config: "+String.format("0x%X", channelConfig));
 
         this.sampleRate = sampleRate;
+        this.samplesPerFrame = samplesPerFrame;
         this.bytesPerFrame = audioConfiguration.channelCount * samplesPerFrame * 2;
 
         if (!output.open()) {
@@ -123,7 +125,7 @@ public class AndroidAudioRenderer implements AudioRenderer {
             // A replacement track has to stay in the session that the audio effects are attached to
             audioSessionId = track.getAudioSessionId();
         }
-        return new PlatformTrack(track);
+        return new PlatformTrack(track, samplesPerFrame);
     }
 
     private AudioTrack createPlayingTrack() {
@@ -192,11 +194,17 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
             AudioTrack track = null;
             try {
-                track = createAudioTrack(bufferSize, lowLatency);
+                // Leave Android's larger buffers alone if it won't use the requested low-latency size.
+                track = createAudioTrack(lowLatency ? bufferSize + bytesPerFrame : bufferSize, lowLatency);
+                int requestedFrames = bufferSize / bytesPerFrame * samplesPerFrame;
+                if (lowLatency && track.getPerformanceMode() == AudioTrack.PERFORMANCE_MODE_LOW_LATENCY &&
+                        track.getBufferSizeInFrames() == requestedFrames + samplesPerFrame) {
+                    track.setBufferSizeInFrames(requestedFrames);
+                }
                 track.play();
 
                 // Successfully created working AudioTrack. We're done here.
-                LimeLog.info("Audio track configuration: "+bufferSize+" "+lowLatency);
+                LimeLog.info("Audio track: " + track.getBufferSizeInFrames() + " frames, mode " + track.getPerformanceMode());
                 return track;
             } catch (Exception e) {
                 // Try to release the AudioTrack if we got far enough
@@ -267,16 +275,32 @@ public class AndroidAudioRenderer implements AudioRenderer {
         output.close();
     }
 
+    public String stats() {
+        return output.stats();
+    }
+
     private static class PlatformTrack implements RecoveringTrack.Track {
         private final AudioTrack track;
+        private final int samplesPerPacket;
 
-        PlatformTrack(AudioTrack track) {
+        PlatformTrack(AudioTrack track, int samplesPerPacket) {
             this.track = track;
+            this.samplesPerPacket = samplesPerPacket;
         }
 
         @Override
         public int write(short[] samples) {
             return track.write(samples, 0, samples.length);
+        }
+
+        @Override
+        public int underruns() {
+            return track.getUnderrunCount();
+        }
+
+        @Override
+        public void addPacketOfBuffering() {
+            track.setBufferSizeInFrames(track.getBufferSizeInFrames() + samplesPerPacket);
         }
 
         @Override

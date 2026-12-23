@@ -972,9 +972,15 @@ typedef struct _RTP_VIDEO_STATS {
     uint32_t packetCountFecInvalid;    // invalid FEC packet
     uint32_t byteCountReceived;        // total bytes received (video and FEC, with RTP headers); wraps around
     uint32_t packetCountDroppedLocally; // packets that arrived but were lost because this device was too slow
+    uint32_t packetCountDroppedBySocket; // the part of those that overflowed the socket's receive buffer
+    uint32_t packetCountDroppedByQueue; // the part of those that overflowed the packet queue
 } RTP_VIDEO_STATS, *PRTP_VIDEO_STATS;
 
 void LiGetRTPVideoStats(PRTP_VIDEO_STATS stats);
+
+// Gets the 95th and 99th percentile of the time that the latest 4096 video packets waited between being read
+// from the socket and being assembled into frames, in microseconds. Both are 0 before the first packet.
+void LiGetVideoQueueAge(uint32_t* p95Us, uint32_t* p99Us);
 
 // Port index flags for use with LiGetPortFromPortFlagIndex() and LiGetProtocolFromPortFlagIndex()
 #define ML_PORT_INDEX_TCP_47984 0

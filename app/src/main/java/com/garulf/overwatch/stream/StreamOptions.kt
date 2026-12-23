@@ -56,6 +56,19 @@ data class StreamOptions(
     val quickRecovery: Boolean = false,
 )
 
+internal fun StreamOptions.compatibilityMode(tv: DisplayInfo): StreamOptions {
+    val small = resolution == StreamResolution.HD || tv.height < 1080
+    val slow = frameRate == StreamFrameRate.FPS_30 || tv.refreshRate < 50f
+    return copy(
+        resolution = if (small) StreamResolution.HD else StreamResolution.FHD,
+        frameRate = if (slow) StreamFrameRate.FPS_30 else StreamFrameRate.FPS_60,
+        codec = StreamCodec.H264,
+        hdr = false,
+        quickRecovery = false,
+        pacing = StreamPacing.LOWEST_LATENCY,
+    )
+}
+
 val BITRATE_CHOICES_KBPS = listOf(5_000, 10_000, 20_000, 30_000, 40_000, 60_000, 80_000, 100_000, 150_000)
 
 private val PIXEL_STEPS = intArrayOf(640 * 360, 854 * 480, 1280 * 720, 1920 * 1080, 2560 * 1440, 3840 * 2160)

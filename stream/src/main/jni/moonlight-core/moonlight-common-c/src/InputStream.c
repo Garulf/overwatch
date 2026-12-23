@@ -74,6 +74,16 @@ typedef struct _PACKET_HOLDER {
 
 static PLT_MUTEX batchedInputMutex;
 static PPACKET_HOLDER currentQueuedControllerPacket[MAX_GAMEPADS];
+
+// The latest state of each controller that didn't fit in packetQueue. The input thread
+// queues it once there is space. While an entry is set, currentQueuedControllerPacket
+// points to the same holder. Protected by batchedInputMutex.
+static PPACKET_HOLDER overflowedControllerPacket[MAX_GAMEPADS];
+static uint16_t latestActiveGamepadMask;
+
+// Lets the input thread skip batchedInputMutex when nothing overflowed
+static atomic_bool controllerStateOverflowed;
+
 static PPACKET_HOLDER currentQueuedRelativeMousePacket;
 static PPACKET_HOLDER currentQueuedAbsoluteMousePacket;
 static struct {
@@ -100,6 +110,9 @@ int initializeInputStream(void) {
     absCurrentPosX = absCurrentPosY = 0.5f;
 
     memset(currentQueuedControllerPacket, 0, sizeof(currentQueuedControllerPacket));
+    memset(overflowedControllerPacket, 0, sizeof(overflowedControllerPacket));
+    latestActiveGamepadMask = 0;
+    atomic_store_explicit(&controllerStateOverflowed, false, memory_order_release);
     currentQueuedRelativeMousePacket = NULL;
     currentQueuedAbsoluteMousePacket = NULL;
     memset(currentGamepadSensorState, 0, sizeof(currentGamepadSensorState));
@@ -132,6 +145,11 @@ void destroyInputStream(void) {
         free(entry->data);
 
         entry = nextEntry;
+    }
+
+    for (int i = 0; i < MAX_GAMEPADS; i++) {
+        free(overflowedControllerPacket[i]);
+        overflowedControllerPacket[i] = NULL;
     }
 
     memset(currentQueuedControllerPacket, 0, sizeof(currentQueuedControllerPacket));
@@ -246,6 +264,85 @@ static uint32_t getUtf8CodePointLength(const char* utf8Text, uint32_t offset) {
     return codePointLength;
 }
 
+// Keeps a controller packet that didn't fit in packetQueue until the input thread can queue it
+static void keepOverflowedControllerPacket(uint8_t controllerNumber, PPACKET_HOLDER holder) {
+    bool superseded;
+
+    PltLockMutex(&batchedInputMutex);
+    superseded = currentQueuedControllerPacket[controllerNumber] != holder;
+    if (!superseded) {
+        LC_ASSERT(overflowedControllerPacket[controllerNumber] == NULL);
+        overflowedControllerPacket[controllerNumber] = holder;
+        atomic_store_explicit(&controllerStateOverflowed, true, memory_order_release);
+    }
+    PltUnlockMutex(&batchedInputMutex);
+
+    if (superseded) {
+        freePacketHolder(holder);
+        return;
+    }
+
+    // The input thread may have emptied the queue since it rejected this packet
+    LbqSignalQueueUserWake(&packetQueue);
+}
+
+// Moves overflowed controller packets to the end of packetQueue, behind any older state.
+// Those that still don't fit wait for the input thread to remove another packet.
+static void queueOverflowedControllerPackets(void) {
+    bool overflowed = false;
+
+    if (!atomic_load_explicit(&controllerStateOverflowed, memory_order_acquire)) {
+        return;
+    }
+
+    PltLockMutex(&batchedInputMutex);
+    for (int i = 0; i < MAX_GAMEPADS; i++) {
+        PPACKET_HOLDER holder = overflowedControllerPacket[i];
+        if (holder == NULL) {
+            continue;
+        }
+
+        // Another controller may have come or gone while this packet waited
+        holder->packet.multiController.activeGamepadMask = LE16(latestActiveGamepadMask);
+
+        if (LbqOfferQueueItem(&packetQueue, holder, &holder->entry) == LBQ_SUCCESS) {
+            overflowedControllerPacket[i] = NULL;
+        }
+        else {
+            overflowed = true;
+        }
+    }
+    atomic_store_explicit(&controllerStateOverflowed, overflowed, memory_order_release);
+    PltUnlockMutex(&batchedInputMutex);
+}
+
+// A draining queue rejects new packets, so send what overflowed directly once it is empty
+static void sendOverflowedControllerPackets(void) {
+    for (int i = 0; i < MAX_GAMEPADS; i++) {
+        PPACKET_HOLDER holder;
+        bool sent;
+
+        PltLockMutex(&batchedInputMutex);
+        holder = overflowedControllerPacket[i];
+        if (holder != NULL) {
+            overflowedControllerPacket[i] = NULL;
+            currentQueuedControllerPacket[i] = NULL;
+            holder->packet.multiController.activeGamepadMask = LE16(latestActiveGamepadMask);
+        }
+        PltUnlockMutex(&batchedInputMutex);
+
+        if (holder == NULL) {
+            continue;
+        }
+
+        sent = sendInputPacket(holder, false);
+        freePacketHolder(holder);
+        if (!sent) {
+            return;
+        }
+    }
+}
+
 // Input thread proc
 static void inputSendThreadProc(void* context) {
     SOCK_RET err;
@@ -255,9 +352,17 @@ static void inputSendThreadProc(void* context) {
 
     while (!PltIsThreadInterrupted(&inputSendThread)) {
         err = LbqWaitForQueueElement(&packetQueue, (void**)&holder);
-        if (err != LBQ_SUCCESS) {
+        if (err == LBQ_USER_WAKE) {
+            queueOverflowedControllerPackets();
+            continue;
+        }
+        else if (err != LBQ_SUCCESS) {
+            sendOverflowedControllerPackets();
             return;
         }
+
+        // Removing that packet made space in the queue
+        queueOverflowedControllerPackets();
 
         // If it's a multi-controller packet, latch it by clearing currentQueuedControllerPacket.
         // This will prevent another thread from batching additional data into it while we're
@@ -1062,9 +1167,19 @@ static int sendControllerEventInternal(uint8_t controllerNumber, uint16_t active
     holder->packet.multiController.rightStickX = LE16(rightStickX);
     holder->packet.multiController.rightStickY = LE16(rightStickY);
 
+    latestActiveGamepadMask = activeGamepadMask;
+
     if (enqueueHolder) {
         // Make this new packet holder the current enqueued packet
         currentQueuedControllerPacket[controllerNumber] = holder;
+
+        // If older state is still waiting for space in the queue, take its place.
+        // Queuing this packet separately could let the older state arrive last.
+        if (overflowedControllerPacket[controllerNumber] != NULL) {
+            freePacketHolder(overflowedControllerPacket[controllerNumber]);
+            overflowedControllerPacket[controllerNumber] = holder;
+            enqueueHolder = false;
+        }
     }
 
     // We can unlock the batched input mutex before enqueuing the new holder because
@@ -1081,10 +1196,13 @@ static int sendControllerEventInternal(uint8_t controllerNumber, uint16_t active
     if (enqueueHolder) {
         // Enqueue the new packet holder
         err = LbqOfferQueueItem(&packetQueue, holder, &holder->entry);
-        if (err != LBQ_SUCCESS) {
-            LC_ASSERT(err == LBQ_BOUND_EXCEEDED);
+        if (err == LBQ_BOUND_EXCEEDED) {
             Limelog("Input queue reached maximum size limit\n");
-
+            keepOverflowedControllerPacket(controllerNumber, holder);
+            err = 0;
+        }
+        else if (err != LBQ_SUCCESS) {
+            // The input stream is stopping
             PltLockMutex(&batchedInputMutex);
             if (currentQueuedControllerPacket[controllerNumber] == holder) {
                 currentQueuedControllerPacket[controllerNumber] = NULL;
@@ -1095,7 +1213,7 @@ static int sendControllerEventInternal(uint8_t controllerNumber, uint16_t active
         }
     }
     else {
-        // The packet holder we updated was already enqueued
+        // The packet holder we updated was already enqueued or is waiting for space
         err = 0;
     }
 

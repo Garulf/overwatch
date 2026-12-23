@@ -15,15 +15,29 @@ public final class RecoveringTrack {
         /** Returns what {@link AudioTrack#write(short[], int, int)} does. */
         int write(short[] samples);
 
+        int underruns();
+
+        void addPacketOfBuffering();
+
         void close();
     }
 
     private static final long REOPEN_INTERVAL_MS = 1000;
+    private static final long SAMPLE_INTERVAL_MS = 500;
+    private static final int MAX_FAILED_WRITES = 3;
 
     private final Supplier<Track> opener;
     private volatile Track track;
     private boolean recovering;
     private long nextReopenMs = Long.MIN_VALUE;
+    private long nextSampleMs;
+    private int failedWrites;
+    private int lastUnderruns;
+    private boolean starved;
+    private boolean adjusted;
+    private volatile int underruns;
+    private volatile int shortWrites;
+    private volatile int errors;
 
     /** The opener returns null when no track can be opened. */
     public RecoveringTrack(Supplier<Track> opener) {
@@ -38,9 +52,43 @@ public final class RecoveringTrack {
 
     public void write(short[] samples, long nowMs) {
         Track current = track;
-        if (current == null || current.write(samples) == AudioTrack.ERROR_DEAD_OBJECT) {
+        if (current == null) {
             reopen(nowMs);
+            return;
         }
+
+        int written = current.write(samples);
+        if (written < 0) errors++;
+        else if (written < samples.length) shortWrites++;
+
+        if (written <= 0) {
+            if (written == AudioTrack.ERROR_DEAD_OBJECT || ++failedWrites >= MAX_FAILED_WRITES) {
+                reopen(nowMs);
+            }
+            return;
+        }
+        failedWrites = 0;
+        if (nowMs >= nextSampleMs) {
+            checkBuffer(current, nowMs);
+        }
+    }
+
+    private synchronized void checkBuffer(Track current, long nowMs) {
+        if (!recovering || track != current) return;
+        nextSampleMs = nowMs + SAMPLE_INTERVAL_MS;
+        int count = current.underruns();
+        int delta = Math.max(0, count - lastUnderruns);
+        underruns += delta;
+        lastUnderruns = count;
+        if (!adjusted && starved && delta > 0) {
+            adjusted = true;
+            current.addPacketOfBuffering();
+        }
+        starved = delta > 0;
+    }
+
+    public String stats() {
+        return "Audio underruns: " + underruns + " · short writes: " + shortWrites + " · errors: " + errors;
     }
 
     private synchronized void reopen(long nowMs) {
@@ -48,9 +96,13 @@ public final class RecoveringTrack {
             return;
         }
 
-        LimeLog.warning("Audio track died, opening another");
+        LimeLog.warning("Audio track stopped accepting audio, opening another");
         nextReopenMs = nowMs + REOPEN_INTERVAL_MS;
         closeTrack();
+        failedWrites = 0;
+        lastUnderruns = 0;
+        adjusted = starved = false;
+        nextSampleMs = nowMs + SAMPLE_INTERVAL_MS;
         track = opener.get();
     }
 

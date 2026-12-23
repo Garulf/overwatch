@@ -17,6 +17,10 @@ class VideoStats {
     int totalHostProcessingLatency;
     int framesWithHostProcessingLatency;
     long measurementStartTimestamp;
+    int framesDiscarded;
+    final LatencyHistogram inputWaits = new LatencyHistogram();
+    final LatencyHistogram decodeTimes = new LatencyHistogram();
+    final LatencyHistogram displayWaits = new LatencyHistogram();
 
     void add(VideoStats other) {
         this.decoderTimeMs += other.decoderTimeMs;
@@ -27,6 +31,10 @@ class VideoStats {
         this.totalFramesRendered += other.totalFramesRendered;
         this.frameLossEvents += other.frameLossEvents;
         this.framesLost += other.framesLost;
+        this.framesDiscarded += other.framesDiscarded;
+        this.inputWaits.add(other.inputWaits);
+        this.decodeTimes.add(other.decodeTimes);
+        this.displayWaits.add(other.displayWaits);
 
         if (this.minHostProcessingLatency == 0) {
             this.minHostProcessingLatency = other.minHostProcessingLatency;
@@ -53,6 +61,11 @@ class VideoStats {
         this.totalFramesRendered = other.totalFramesRendered;
         this.frameLossEvents = other.frameLossEvents;
         this.framesLost = other.framesLost;
+        this.framesDiscarded = other.framesDiscarded;
+        clearTimings();
+        this.inputWaits.add(other.inputWaits);
+        this.decodeTimes.add(other.decodeTimes);
+        this.displayWaits.add(other.displayWaits);
         this.minHostProcessingLatency = other.minHostProcessingLatency;
         this.maxHostProcessingLatency = other.maxHostProcessingLatency;
         this.totalHostProcessingLatency = other.totalHostProcessingLatency;
@@ -69,11 +82,28 @@ class VideoStats {
         this.totalFramesRendered = 0;
         this.frameLossEvents = 0;
         this.framesLost = 0;
+        this.framesDiscarded = 0;
+        clearTimings();
         this.minHostProcessingLatency = 0;
         this.maxHostProcessingLatency = 0;
         this.totalHostProcessingLatency = 0;
         this.framesWithHostProcessingLatency = 0;
         this.measurementStartTimestamp = 0;
+    }
+
+    private void clearTimings() {
+        inputWaits.clear();
+        decodeTimes.clear();
+        displayWaits.clear();
+    }
+
+    String timings(String separator) {
+        String text = "Decode " + decodeTimes.summary() + separator +
+                "Wait for decoder " + inputWaits.summary() + separator;
+        if (!displayWaits.isEmpty()) {
+            text += "Wait for display " + displayWaits.summary() + separator;
+        }
+        return text + "Decoded frames discarded: " + framesDiscarded;
     }
 
     void addDecodeTime(long ms) {

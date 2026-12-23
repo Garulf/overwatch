@@ -146,16 +146,21 @@ With **Overwatch** chosen, **Play** on a PC game opens the stream straight away.
 
 - Hold **Back** on the remote, or hold **Select** and **Start** on a controller, for about a second to open the stream menu: **Resume**, **Show stats**, **Disconnect** (the game keeps running on the PC) and **Quit game**.
 - A short press of **Back** reaches the game as the B button. OK is A and the D-pad is the D-pad. Game controllers, keyboards and mice work as they do on the PC.
-- If the connection drops, Overwatch tries for up to 45 seconds to pick up the same game. It never starts the game again or wakes the PC by itself. If the stream drops more than three times in five minutes, it stops and asks.
+- If the connection drops, Overwatch tries for up to 45 seconds to get the picture back from the same game on the same PC. It never starts the game again or wakes the PC by itself. If the stream drops more than three times in five minutes, it stops and asks.
+- If the TV's decoder fails twice in five minutes, choose **Resume in compatibility mode**. This uses H.264 without HDR at up to 1080p60 for the rest of the session. Your saved settings stay the same.
 - Press **Home** to leave the stream. The game keeps running and the game page offers **Resume**.
 
 **Game streaming** also sets resolution, frame rate, bitrate, video codec, HDR, surround audio, frame pacing, loss recovery and the stats overlay. **Automatic** codec and **Match TV** resolution pick what both the TV and the PC support. **Automatic** bitrate asks for half of what Moonlight does, up to 25 Mbps: 10 at 1080p60, 20 at 1440p60 and 25 at 4K60. The onn sticks lost frames over Wi-Fi at Moonlight's numbers. If your TV has a faster connection, pick a higher bitrate yourself.
 
-If your PC runs Moonshine with the live bitrate patch, **Automatic** keeps adjusting while you play. It drops within a few seconds when frames are lost and climbs back slowly while none are, up to 20 Mbps at 1080p60 and 40 at 1440p60 and 4K60. The stats overlay shows the current bitrate. A bitrate you pick yourself never changes.
+If your PC runs Moonshine with the live bitrate patch, **Automatic** adjusts while you play, up to 20 Mbps at 1080p60 and 40 at 1440p60 and 4K60. It holds off on increases when packets keep needing repair and response times get worse. If an increase costs a few frames, it tries the previous bitrate first. Heavy or continuing loss makes it drop further. A bitrate you pick yourself never changes.
 
-While a stream runs, Overwatch asks Android to keep Wi-Fi out of power saving and asks the TV for its low-latency picture mode, often called game mode.
+While a stream runs, Overwatch pauses PC game cover downloads, asks Android to keep Wi-Fi out of power saving and asks the TV for its low-latency picture mode, often called game mode.
 
-**Show stats** in the stream menu lists **Frames lost on the network** and **Packets lost inside the TV**. The second one counts packets that arrived while the TV was too busy to read them, and it should stay at 0.
+Open **Show stats** in the stream menu to investigate stutters.
+
+- **TV packet drops** shows where the TV fell behind. **Socket** counts packets lost before Overwatch could read them. **Queue** counts packets that Overwatch read but had no room to hold while assembling frames. Both should stay at zero.
+- **Packet wait**, **Wait for decoder** and **Decode** show where delays build up. **p99** means 99% of recent samples took that long or less. At 60 fps a new frame is due about every 17 ms.
+- **Audio underruns** counts times the TV ran out of audio to play. When this keeps happening, Overwatch tries to buffer one more packet of sound.
 
 If the picture freezes for a moment when Wi-Fi drops frames, try **Quick loss recovery** in **Game streaming**. The PC then sends a small repair frame instead of a full picture. It works with HEVC and AV1 when the PC supports it. Some TV decoders add delay in this mode, so compare **Decode time** in the stats with it on and off.
 
