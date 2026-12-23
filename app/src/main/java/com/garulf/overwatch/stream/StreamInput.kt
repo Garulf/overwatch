@@ -200,7 +200,7 @@ class StreamInput(
         }
     }
 
-    /** Called when a hold opened the menu, so the release does not also press B. */
+    /** Called when the stream stops taking input while Back is held, so the release does not also press B. */
     fun cancelHeldBack() {
         backDown = false
     }
@@ -334,6 +334,10 @@ private fun InputEvent.isFromMouse() =
 /** Android sends a mouse's side buttons a second time, as keys. */
 private fun KeyEvent.repeatsMouseButton() =
     isFromMouse() && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_FORWARD)
+
+/** Includes a controller's own Back, which is its Select button. */
+internal fun KeyEvent.isControllerButton(): Boolean =
+    device?.isGamepad() == true && (keyCode in GAMEPAD_BUTTONS || KeyEvent.isGamepadButton(keyCode))
 
 private fun InputDevice.isGamepad(): Boolean =
     supportsSource(InputDevice.SOURCE_GAMEPAD) || supportsSource(InputDevice.SOURCE_JOYSTICK)

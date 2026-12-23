@@ -6,6 +6,8 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -93,17 +95,51 @@ class StreamControllersTest {
         assertEquals(Sent(slot = 0, mask = 1, buttons = BACK_FLAG), sent.last())
     }
 
-    private fun press(pad: InputDevice, keyCode: Int) {
-        val event = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, keyCode, 0, 0, pad.id, 0)
-        shadowOf(event).setDevice(pad)
-        input.onKey(event)
+    @Test
+    fun aControllersButtonsAreToldApartFromItsOtherKeys() {
+        val pad = pad(id = 11)
+        listOf(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BACK).forEach {
+            assertTrue(keyDown(pad, it).isControllerButton())
+        }
+        listOf(KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_VOLUME_UP).forEach {
+            assertFalse(keyDown(pad, it).isControllerButton())
+        }
     }
 
-    private fun pad(id: Int): InputDevice {
+    @Test
+    fun backOnARemoteIsNotAControllerButton() {
+        val remote = device(id = 21, InputDevice.SOURCE_KEYBOARD or InputDevice.SOURCE_DPAD)
+        assertFalse(keyDown(remote, KeyEvent.KEYCODE_BACK).isControllerButton())
+    }
+
+    @Test
+    fun backThatWasCancelledIsNotPressedOnRelease() {
+        val remote = device(id = 21, InputDevice.SOURCE_KEYBOARD or InputDevice.SOURCE_DPAD)
+        press(remote, KeyEvent.KEYCODE_BACK)
+        input.cancelHeldBack()
+        input.onKey(key(remote, KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_UP))
+        assertEquals(emptyList<Sent>(), sent)
+    }
+
+    private fun press(device: InputDevice, keyCode: Int) {
+        input.onKey(keyDown(device, keyCode))
+    }
+
+    private fun keyDown(device: InputDevice, keyCode: Int) = key(device, keyCode, KeyEvent.ACTION_DOWN)
+
+    private fun key(device: InputDevice, keyCode: Int, action: Int): KeyEvent {
+        val event = KeyEvent(0, 0, action, keyCode, 0, 0, device.id, 0)
+        shadowOf(event).setDevice(device)
+        return event
+    }
+
+    private fun pad(id: Int) = device(id, InputDevice.SOURCE_GAMEPAD)
+
+    private fun device(id: Int, sources: Int): InputDevice {
         val inputs = ApplicationProvider.getApplicationContext<Context>().getSystemService(InputManager::class.java)
-        val pad = InputDeviceBuilder.newBuilder().setId(id).setVendorId(VENDOR).setSources(InputDevice.SOURCE_GAMEPAD).build()
-        shadowOf(inputs).addInputDevice(pad)
-        return pad
+        val device = InputDeviceBuilder.newBuilder().setId(id).setVendorId(VENDOR).setSources(sources).build()
+        shadowOf(inputs).addInputDevice(device)
+        return device
     }
 
     private companion object {
