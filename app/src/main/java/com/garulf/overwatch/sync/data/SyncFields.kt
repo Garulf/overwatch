@@ -1,6 +1,7 @@
 package com.garulf.overwatch.sync.data
 
 import com.garulf.overwatch.data.AppPref
+import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.data.PlayDefaultEntity
 import com.garulf.overwatch.games.ArtworkSlot
 import com.garulf.overwatch.games.play.GameOption
@@ -50,6 +51,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 internal const val WATCH_LATER = "watchLater/"
+internal const val LAUNCH = "launch/"
+internal const val MAX_SYNCED_LAUNCHES = 200
+private const val LATEST_TIME = 253402300799999L
 internal const val SHARED = ""
 internal const val NAME = "name"
 internal const val AVATAR = "avatar"
@@ -90,11 +94,12 @@ internal val PER_TV_UPDATE_PREFS: Set<String> = setOf("channel")
 
 private val packageId = Regex("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)*")
 private val hostAppId = Regex("[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?::[0-9]+)?")
+private val videoId = Regex("[A-Za-z0-9_-]{11}")
 private val enumName = Regex("[A-Z][A-Z0-9_]{0,63}")
 private val lenient = Json { ignoreUnknownKeys = true }
 
 private val personalKeys = setOf(STEAM_ID, CHANNELS, ORDER, PLEX_USER, YOUTUBE)
-internal fun isLibraryKey(key: String) = key.startsWith(ARTWORK) || key.startsWith(WATCH_LATER)
+internal fun isLibraryKey(key: String) = key.startsWith(ARTWORK) || key.startsWith(WATCH_LATER) || key.startsWith(LAUNCH)
 internal fun isDynamicKey(key: String) = key.startsWith(APP) || key.startsWith(DEFAULT) || isLibraryKey(key)
 internal fun isPersonalKey(key: String): Boolean = key in personalKeys || isDynamicKey(key)
 
@@ -120,6 +125,7 @@ internal class Projection(
     val remotes: RemoteBindings?,
     val watchLater: Map<String, Map<String, SavedTitle>>,
     val updates: UpdatePrefs? = null,
+    val launches: Map<String, List<LaunchStat>> = emptyMap(),
 ) {
     fun groups(
         ids: Set<String>,
@@ -150,6 +156,10 @@ internal class Projection(
                 for ((slot, url) in artwork[id].orEmpty()) put(ARTWORK + slot.key, url)
                 for ((key, title) in watchLater[id].orEmpty()) {
                     put(WATCH_LATER + key, Json.encodeToString(title))
+                }
+                for (launch in launches[id].orEmpty()) {
+                    val key = launchField(launch.itemKey, settings.plexServer?.machineId) ?: continue
+                    put(key, launch.lastLaunchedAt.toString())
                 }
                 for (row in defaults) {
                     if (row.profileId != id) continue
@@ -225,6 +235,23 @@ internal fun defaultField(item: String, machine: String?): String? = when {
     else -> null
 }
 
+internal fun launchField(item: String, machine: String?): String? =
+    if (item.startsWith("plex:")) machine?.let { "$LAUNCH$it/$item" } else LAUNCH + item
+
+/** Without a value the key is invalid: a TV that lost its launch times must not clear them on the others. */
+private fun validLaunch(key: String, value: String?, machine: String?): Boolean {
+    val item = key.substringAfterLast("/")
+    if (launchField(item, machine) != key) return false
+    val at = value?.toLongOrNull() ?: return false
+    if (at !in 1..LATEST_TIME || at.toString() != value) return false
+    val id = item.substringAfter(':', "")
+    return when (item.substringBefore(':')) {
+        "plex" -> id.length in 1..19 && id.all { it in '0'..'9' }
+        "youtube" -> videoId.matches(id)
+        else -> validArtworkItem(item)
+    }
+}
+
 private fun validArtworkItem(item: String): Boolean {
     if (item.length !in 1..512) return false
     val id = item.substringAfter(':', "")
@@ -247,6 +274,7 @@ internal fun validDynamic(key: String, value: String?, machine: String?): Boolea
             false
         }
     }
+    if (key.startsWith(LAUNCH)) return validLaunch(key, value, machine)
     if (key.startsWith(ARTWORK)) {
         val slot = ArtworkSlot.parse(key.removePrefix(ARTWORK)) ?: return false
         return validArtworkItem(slot.item) && (value == null || validArtworkUrl(value))

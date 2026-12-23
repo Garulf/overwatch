@@ -9,6 +9,8 @@ import com.garulf.overwatch.backup.dataStore
 import com.garulf.overwatch.backup.secretStore
 import com.garulf.overwatch.backup.settingsStore
 import com.garulf.overwatch.data.AppPref
+import com.garulf.overwatch.data.FakeLaunchDao
+import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.data.PlayDefaultEntity
 import com.garulf.overwatch.games.ArtworkSlot
 import com.garulf.overwatch.games.ArtworkStore
@@ -103,6 +105,7 @@ class SyncDataTest {
         val library = dataStore(folder.root, "$name-library")
         val artwork = ArtworkStore(library)
         val watchLater = WatchLaterStore(library)
+        val launches = FakeLaunchDao()
         val updates = UpdateStore(dataStore(folder.root, "$name-updates"))
         var remotes = RemoteBindings()
         var journal: String? = null
@@ -118,7 +121,7 @@ class SyncDataTest {
         }
 
         fun newSync(google: GoogleAuthApi? = FakeGoogle) = SyncData(
-            settings, secrets, apps, defaults, artwork, watchLater, { journal }, { journal = it }, FakePlex, google,
+            settings, secrets, apps, defaults, artwork, watchLater, launches, { journal }, { journal = it }, FakePlex, google,
             remotes = this, updates = updates, held = held,
         )
 
@@ -530,6 +533,119 @@ class SyncDataTest {
         val packet = SyncPacket(SCHEMA, mapOf(owner to mapOf(WATCH_LATER + key to fake)), emptySet(), false)
         b.receive(a, Json.encodeToString(packet), SyncPreference.REMOTE)
         assertEquals(mapOf(key to SavedTitle("Original", 1)), b.watchLater.observe(OWNER_SEED.id).first())
+    }
+
+    @Test
+    fun lastOpenedTimesFollowLinkedPeopleWhileCountsStayOnEachTv() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "A") }
+        a.launches.recordLaunch(owner, "app:org.example.private", 5)
+        a.launches.recordLaunch(baby.value, "app:org.example.films", 10)
+        a.launches.recordLaunch(baby.value, "steam:440", 20)
+        b.launches.recordLaunch(other.value, "steam:440", 30)
+        b.launches.recordLaunch(other.value, "youtube:aBCdEf01234", 40)
+        val toA = mapOf(baby.value to other.value)
+        val toB = mapOf(other.value to baby.value)
+        val sent = a.sync.export(b.name, toA.keys, false)
+        assertFalse(sent.contains("private"))
+        b.sync.receive(a.name, sent, toB, false)
+        a.sync.receive(b.name, b.sync.export(a.name, toB.keys, false), toA, false)
+        assertEquals(
+            setOf(
+                LaunchStat(other.value, "app:org.example.films", 10, 0),
+                LaunchStat(other.value, "steam:440", 30, 1),
+                LaunchStat(other.value, "youtube:aBCdEf01234", 40, 1),
+            ),
+            b.launches.rows.value.toSet(),
+        )
+        assertEquals(
+            setOf(
+                LaunchStat(baby.value, "app:org.example.films", 10, 1),
+                LaunchStat(baby.value, "steam:440", 30, 1),
+                LaunchStat(baby.value, "youtube:aBCdEf01234", 40, 0),
+            ),
+            a.launches.rows.value.filter { it.profileId == baby.value }.toSet(),
+        )
+
+        b.launches.recordLaunch(other.value, "app:org.example.films", 50)
+        a.sync.receive(b.name, b.sync.export(a.name, toB.keys, false), toA, false)
+        assertEquals(LaunchStat(baby.value, "app:org.example.films", 50, 1), a.launches.latest(baby.value))
+        b.sync.receive(a.name, sent, toB, false)
+        assertEquals(LaunchStat(other.value, "app:org.example.films", 50, 1), b.launches.latest(other.value))
+    }
+
+    @Test
+    fun latestLaunchWinsTheFirstSyncAndExchangesSettle() = test { a, b ->
+        a.launches.recordLaunch(owner, "app:org.example.app", 10)
+        b.launches.recordLaunch(owner, "app:org.example.app", 20)
+        pair(a, b)
+        assertEquals(20L, a.launches.latest(owner)?.lastLaunchedAt)
+        assertEquals(20L, b.launches.latest(owner)?.lastLaunchedAt)
+        assertTrue(b.receive(a, a.send(b)).isEmpty())
+        val settled = a.send(b)
+        assertTrue(a.receive(b, b.send(a)).isEmpty())
+        assertEquals(settled, a.send(b))
+    }
+
+    @Test
+    fun losingLaunchTimesRestoresThemInsteadOfClearingTheOtherTv() = test { a, b ->
+        a.launches.recordLaunch(owner, "app:org.example.app", 10)
+        pair(a, b)
+        a.launches.deleteProfile(owner)
+        assertTrue(b.receive(a, a.send(b)).isEmpty())
+        assertEquals(10L, b.launches.latest(owner)?.lastLaunchedAt)
+        assertTrue(a.receive(b, b.send(a)).isEmpty())
+        assertEquals(LaunchStat(owner, "app:org.example.app", 10, 0), a.launches.latest(owner))
+    }
+
+    @Test
+    fun onlyTheNewestLaunchesSyncAndTheJournalForgetsTheRest() = test { a, b ->
+        val key = LAUNCH + "steam:1"
+        fun Tv.recorded() = Json.decodeFromString<Journal>(requireNotNull(journal)).records.getValue(owner).keys
+        for (game in 1..MAX_SYNCED_LAUNCHES) a.launches.recordLaunch(owner, "steam:$game", game.toLong())
+        a.send(b)
+        assertTrue(key in a.recorded())
+        a.launches.recordLaunch(owner, "steam:9999", 9999)
+        val sent = Json.decodeFromString<SyncPacket>(a.send(b)).groups.getValue(owner).keys.filter { it.startsWith(LAUNCH) }
+        assertEquals(MAX_SYNCED_LAUNCHES, sent.size)
+        assertFalse(key in sent)
+        assertFalse(key in a.recorded())
+    }
+
+    @Test
+    fun separateAndroidUsersShareLaunchesThroughTheHeldCopy() = test { a, b ->
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
+        suspend fun hold() = b.sync.holdPersonal(
+            baby.value, a.sync.export(MAIN_USER, setOf(owner), false, personalOnly = true),
+        )
+        a.launches.recordLaunch(owner, "app:org.example.app", 10)
+        hold()
+        assertTrue(b.launches.rows.value.isEmpty())
+        assertTrue(b.sync.export("third", setOf(baby.value), false, setOf(baby.value)).contains(LAUNCH + "app:org.example.app"))
+
+        val third = Tv("third")
+        third.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "A") }
+        third.launches.recordLaunch(other.value, "app:org.example.app", 30)
+        val links = mapOf(baby.value to other.value)
+        b.sync.receive("third", third.sync.export(b.name, setOf(other.value), false), links, false, managedIds = links.keys)
+        a.sync.receive(MAIN_USER, hold(), mapOf(owner to owner), false, personalOnly = true)
+        assertEquals(LaunchStat(owner, "app:org.example.app", 30, 1), a.launches.latest(owner))
+    }
+
+    @Test
+    fun launchFieldsAreScopedToThePlexServerAndValidated() {
+        val plex = requireNotNull(launchField("plex:23", "server"))
+        assertNull(launchField("plex:23", null))
+        assertTrue(validDynamic(plex, "10", "server"))
+        assertFalse(validDynamic(plex, "10", "another"))
+        assertFalse(validDynamic(LAUNCH + "plex:23", "10", "server"))
+        assertTrue(validDynamic(LAUNCH + "hostapp:some-game", "10", null))
+        for (value in listOf(null, "", "0", "-1", "+1", "01", "soon", "253402300800000")) {
+            assertFalse(validDynamic(LAUNCH + "app:org.example.app", value, null))
+        }
+        for (item in listOf("app:../bad", "steam:0", "youtube:short", "other:1", "steam:owned:1")) {
+            assertFalse(validDynamic(LAUNCH + item, "10", null))
+        }
     }
 
     @Test

@@ -19,6 +19,22 @@ class FakeLaunchDao(initial: List<LaunchStat> = emptyList()) : LaunchDao {
         rows.value = rows.value + LaunchStat(profileId, itemKey, at, 1)
     }
 
+    override suspend fun insertUncounted(profileId: String, itemKey: String, at: Long) {
+        if (rows.value.any { it.profileId == profileId && it.itemKey == itemKey }) return
+        rows.value = rows.value + LaunchStat(profileId, itemKey, at, 0)
+    }
+
+    override suspend fun moveForward(profileId: String, itemKey: String, at: Long) {
+        rows.value = rows.value.map {
+            if (it.profileId == profileId && it.itemKey == itemKey && it.lastLaunchedAt < at) it.copy(lastLaunchedAt = at) else it
+        }
+    }
+
+    override suspend fun newest(profileId: String, limit: Int): List<LaunchStat> =
+        rows.value.filter { it.profileId == profileId }
+            .sortedWith(compareByDescending<LaunchStat> { it.lastLaunchedAt }.thenBy { it.itemKey })
+            .take(limit)
+
     override suspend fun clearPlexStatsAll() {
         rows.value = rows.value.filterNot { it.itemKey.startsWith("plex:") }
     }

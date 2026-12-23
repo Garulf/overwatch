@@ -232,10 +232,10 @@ private fun GameActivity(entry: GameEntry, state: GameUiState, now: Instant) {
         }
         state.lastLaunch?.let { launch ->
             Column(Modifier.weight(1f)) {
-                SectionHeader("On this TV")
+                SectionHeader("Launches")
                 Row(Modifier.padding(start = PAGE_EDGE, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
                     InfoItem("Last launch", formatStatDate(launch.lastLaunchedAt, now, zone))
-                    InfoItem("Launches", launch.launchCount.toString())
+                    InfoItem("On this TV", launch.launchCount.toString())
                 }
             }
         }
