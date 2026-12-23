@@ -87,16 +87,17 @@ class StreamControllersTest {
         assertEquals(listOf(Sent(0, 3, 0), Sent(1, 3, 0)), sent)
     }
 
-    private fun press(deviceId: Int, keyCode: Int) {
-        input.onKey(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, keyCode, 0, 0, deviceId, 0))
+    private fun press(pad: InputDevice, keyCode: Int) {
+        val event = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, keyCode, 0, 0, pad.id, 0)
+        shadowOf(event).setDevice(pad)
+        input.onKey(event)
     }
 
-    private fun pad(id: Int): Int {
+    private fun pad(id: Int): InputDevice {
         val inputs = ApplicationProvider.getApplicationContext<Context>().getSystemService(InputManager::class.java)
-        shadowOf(inputs).addInputDevice(
-            InputDeviceBuilder.newBuilder().setId(id).setVendorId(VENDOR).setSources(InputDevice.SOURCE_GAMEPAD).build(),
-        )
-        return id
+        val pad = InputDeviceBuilder.newBuilder().setId(id).setVendorId(VENDOR).setSources(InputDevice.SOURCE_GAMEPAD).build()
+        shadowOf(inputs).addInputDevice(pad)
+        return pad
     }
 
     private companion object {
