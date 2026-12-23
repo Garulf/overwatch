@@ -59,8 +59,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.security.SecureRandom
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private const val APP_ID = "appId"
 private const val APP_TITLE = "appTitle"
@@ -140,6 +138,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         val plan: StreamPlan,
         val riKey: ByteArray,
         val riKeyId: Int,
+        val refreshRate: Float,
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -292,7 +291,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         val lastBitrate = if (reconnects.active) autoBitrate?.currentKbps else null
         val plan = planStream(options, display, support, server).continuingAt(lastBitrate)
         prefs.bitrate = plan.bitrateKbps
-        matchDisplayMode(plan.fps)
+        val refreshRate = matchDisplayMode(plan.fps)
         renderer = decoder
         val riKey = ByteArray(RI_KEY_BYTES).also(random::nextBytes)
         val riKeyId = random.nextInt()
@@ -301,7 +300,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         val query = launchQuery(plan, appId, riKey, riKeyId, gamepadMask(), NativeStream.coreLaunchParameters())
         val launched = app.gameStreamApi.launch(config, pairing, verb, query)
         if (!launched.started) return failNull("$pcName didn't start $appTitle.")
-        return PendingStart(config.address, server, launched.sessionUrl, plan, riKey, riKeyId)
+        return PendingStart(config.address, server, launched.sessionUrl, plan, riKey, riKeyId, refreshRate)
     }
 
     private fun newRenderer(prefs: PreferenceConfiguration, hdr: Boolean): MediaCodecDecoderRenderer {
@@ -334,18 +333,18 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         return DisplayInfo(mode.physicalWidth, mode.physicalHeight, mode.refreshRate, hdr10)
     }
 
-    /** Picks a mode at the current resolution whose refresh rate is a whole multiple of the stream's frame rate. */
-    private fun matchDisplayMode(fps: Int) {
-        val display = display ?: return
+    /** Switches to a refresh rate that suits the stream, at the current resolution. Returns the rate the TV will use. */
+    private fun matchDisplayMode(fps: Int): Float {
+        val display = display ?: return fps.toFloat()
         val current = display.mode
-        val best = display.supportedModes
+        val sameSize = display.supportedModes
             .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
-            .filter { mode -> abs(mode.refreshRate / fps - (mode.refreshRate / fps).roundToInt()) < 0.02f }
-            .minByOrNull { it.refreshRate }
-            ?: return
-        if (best.modeId != current.modeId) {
-            window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+            .map { RefreshMode(it.modeId, it.refreshRate) }
+        val picked = pickMode(RefreshMode(current.modeId, current.refreshRate), sameSize, fps)
+        if (picked.id != current.modeId) {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = picked.id }
         }
+        return picked.refreshRate
     }
 
     private fun gamepadMask(): Int {
@@ -363,7 +362,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         val opened = Link(decoder).also { link = it }
         autoBitrate = start.plan.autoBitrate?.let { AutoBitrate(it, start.plan.fps) }
         wifiLocks.acquire()
-        holder.surface.setFrameRate(start.plan.fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ALWAYS)
+        holder.surface.setFrameRate(start.refreshRate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ALWAYS)
         decoder.setRenderTarget(holder)
         val audio = AndroidAudioRenderer(this, false)
         if (!reconnects.active) phase = StreamPhase.Connecting("Connecting")
