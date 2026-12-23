@@ -279,16 +279,9 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         prefs.width = size.width
         prefs.height = size.height
         prefs.fps = size.fps
-        MediaCodecHelper.initialize(this, "")
-        val decoder = newRenderer(prefs, options.hdr && display.hdr10)
-        if (!decoder.isAvcSupported) return failNull("This TV has no hardware video decoder Overwatch can use.")
-        val support = DecoderSupport(
-            avc = true,
-            hevc = decoder.isHevcSupported,
-            hevcMain10 = decoder.isHevcMain10Hdr10Supported,
-            av1 = decoder.isAv1Supported,
-            av1Main10 = decoder.isAv1Main10Supported,
-        )
+        val (decoder, support) = withContext(Dispatchers.Default) { probeDecoder(prefs, options.hdr && display.hdr10) }
+        if (leaving) return null
+        if (support == null) return failNull("This TV has no hardware video decoder Overwatch can use.")
         val lastBitrate = if (reconnects.active) autoBitrate?.currentKbps else null
         val plan = planStream(options, display, support, server).continuingAt(lastBitrate)
         prefs.bitrate = plan.bitrateKbps
@@ -302,6 +295,21 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         val launched = app.gameStreamApi.launch(config, pairing, verb, query)
         if (!launched.started) return failNull("$pcName didn't start $appTitle.")
         return PendingStart(config.address, server, launched.sessionUrl, plan, riKey, riKeyId, refreshRate)
+    }
+
+    /** Asks Android about its decoders, which takes too long for the main thread. Support is null when there is none to use. */
+    private fun probeDecoder(prefs: PreferenceConfiguration, hdr: Boolean): Pair<MediaCodecDecoderRenderer, DecoderSupport?> {
+        MediaCodecHelper.initialize(this, "")
+        val decoder = newRenderer(prefs, hdr)
+        if (!decoder.isAvcSupported) return decoder to null
+        val support = DecoderSupport(
+            avc = true,
+            hevc = decoder.isHevcSupported,
+            hevcMain10 = decoder.isHevcMain10Hdr10Supported,
+            av1 = decoder.isAv1Supported,
+            av1Main10 = decoder.isAv1Main10Supported,
+        )
+        return decoder to support
     }
 
     private fun newRenderer(prefs: PreferenceConfiguration, hdr: Boolean): MediaCodecDecoderRenderer {

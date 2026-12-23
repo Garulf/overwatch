@@ -48,6 +48,8 @@ public class MediaCodecHelper {
     public static final boolean SHOULD_BYPASS_SOFTWARE_BLOCK =
             Build.HARDWARE.equals("ranchu") || Build.HARDWARE.equals("cheets") || Build.BRAND.equals("Android-x86");
 
+    private static final DecoderAnswers knownVendorLowLatencySupport = new DecoderAnswers();
+
     private static boolean isLowEndSnapdragon = false;
     private static boolean isAdreno620 = false;
     private static boolean initialized = false;
@@ -304,7 +306,7 @@ public class MediaCodecHelper {
         return getAdrenoRendererModelNumber(glRenderer) >= 400;
     }
 
-    public static void initialize(Context context, String glRenderer) {
+    public static synchronized void initialize(Context context, String glRenderer) {
         if (initialized) {
             return;
         }
@@ -449,6 +451,11 @@ public class MediaCodecHelper {
     }
 
     private static boolean decoderSupportsKnownVendorLowLatencyOption(String decoderName) {
+        return knownVendorLowLatencySupport.ask(decoderName, MediaCodecHelper::probeKnownVendorLowLatencyOption);
+    }
+
+    // Returns null if the decoder couldn't be asked
+    private static Boolean probeKnownVendorLowLatencyOption(String decoderName) {
         // It's only possible to probe vendor parameters on Android 12 and above.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             MediaCodec testCodec = null;
@@ -468,6 +475,7 @@ public class MediaCodecHelper {
             } catch (Exception e) {
                 // Tolerate buggy codecs
                 e.printStackTrace();
+                return null;
             } finally {
                 if (testCodec != null) {
                     testCodec.release();
