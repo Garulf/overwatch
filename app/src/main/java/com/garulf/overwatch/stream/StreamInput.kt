@@ -160,6 +160,24 @@ class StreamInput(
         return true
     }
 
+    /** Unplugs a controller that went away, so it gets its old number back when it returns. */
+    fun deviceRemoved(deviceId: Int) {
+        val slot = slots.remove(deviceId) ?: return
+        mask = mask and (1 shl slot).inv()
+        val before = pads[slot]
+        pads[slot] = PadState()
+        if (before.holdsMenuCombo()) onMenuHold(false)
+        sink.controller(slot, mask, PadState())
+    }
+
+    /** Tells a new connection which controllers there are and what they hold. */
+    fun announceControllers() {
+        for ((deviceId, slot) in slots) {
+            announce(slot, InputDevice.getDevice(deviceId))
+            sink.controller(slot, mask, pads[slot])
+        }
+    }
+
     /** Called when a hold opened the menu, so the release does not also press B. */
     fun cancelHeldBack() {
         backDown = false
@@ -186,16 +204,14 @@ class StreamInput(
         val before = pads[slot]
         val after = change(before)
         pads[slot] = after
-        val comboWas = before.allButtons and MENU_COMBO == MENU_COMBO
-        val comboNow = after.allButtons and MENU_COMBO == MENU_COMBO
-        if (comboWas != comboNow) onMenuHold(comboNow)
+        if (before.holdsMenuCombo() != after.holdsMenuCombo()) onMenuHold(after.holdsMenuCombo())
         if (after != before) sink.controller(slot, mask, after)
     }
 
     private fun firstSlot(): Int? {
         if (slots.isEmpty()) {
             mask = mask or 1
-            sink.controllerArrived(0, mask, 0, 0, SUPPORTED_BUTTONS, rumble = false)
+            announce(0, null)
             slots[REMOTE_DEVICE] = 0
         }
         return slots.values.minOrNull()
@@ -206,15 +222,20 @@ class StreamInput(
         slots[device.id]?.let { return it }
         slots.remove(REMOTE_DEVICE)?.let { remoteSlot ->
             slots[device.id] = remoteSlot
-            sink.controllerArrived(remoteSlot, mask, device.vendorId, device.productId, SUPPORTED_BUTTONS, canRumble(device))
+            announce(remoteSlot, device)
             return remoteSlot
         }
         val free = (0 until MAX_CONTROLLERS).firstOrNull { it !in slots.values } ?: return null
         slots[device.id] = free
         mask = mask or (1 shl free)
-        sink.controllerArrived(free, mask, device.vendorId, device.productId, SUPPORTED_BUTTONS, canRumble(device))
+        announce(free, device)
         return free
     }
+
+    /** The remote has no controller details to send, so it goes without a [device]. */
+    private fun announce(slot: Int, device: InputDevice?) = sink.controllerArrived(
+        slot, mask, device?.vendorId ?: 0, device?.productId ?: 0, SUPPORTED_BUTTONS, rumble = device != null && canRumble(device),
+    )
 
     private fun canRumble(device: InputDevice) = rumble && device.vibratorManager.vibratorIds.isNotEmpty()
 
@@ -255,6 +276,8 @@ class StreamInput(
         const val REMOTE_DEVICE = Int.MIN_VALUE
     }
 }
+
+private fun PadState.holdsMenuCombo() = allButtons and MENU_COMBO == MENU_COMBO
 
 private fun PadState.withAxes(event: MotionEvent): PadState {
     val device = event.device ?: return this

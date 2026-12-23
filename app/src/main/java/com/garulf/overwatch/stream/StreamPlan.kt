@@ -45,6 +45,13 @@ data class StreamPlan(
     val remoteMode get() = STREAM_CFG_AUTO
     val surroundAudioInfo get() = audioChannelMask(audio) shl 16 or audio.channels
     val audioConfiguration get() = (audioChannelMask(audio) shl 16) or (audio.channels shl 8) or 0xCA
+
+    /** Starts an Automatic bitrate at [kbps], the one in use before the stream dropped. */
+    fun continuingAt(kbps: Int?): StreamPlan {
+        val range = autoBitrate
+        if (kbps == null || range == null) return this
+        return copy(bitrateKbps = kbps, autoBitrate = range.copy(startKbps = kbps))
+    }
 }
 
 fun audioChannelMask(audio: StreamAudio): Int = when (audio) {
