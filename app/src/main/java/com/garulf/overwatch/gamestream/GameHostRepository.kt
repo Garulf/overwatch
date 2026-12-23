@@ -40,6 +40,7 @@ private const val TAG = "GameHostRepository"
 private const val STATUS_UNAUTHORIZED = 401
 private const val WAKE_TIMEOUT_MS = 120_000L
 private const val WAKE_POLL_MS = 3_000L
+private const val WAKE_RESEND_MS = 15_000L
 private val SAFE_NAME = Regex("^[0-9A-Za-z_-]{1,64}$")
 
 internal enum class PairedWake { AWAKE, WAKING, SENT, NEEDS_PAIRING, NO_MAC, FAILED }
@@ -341,7 +342,7 @@ class GameHostRepository(
         val awake = try {
             watchUntilAwake(host, timeoutMs, pollMs)
         } catch (e: CancellationException) {
-            mutableState.value = before
+            mutableState.update { if (it == HostState.Waking) stateWithoutThisWake(before) else it }
             throw e
         }
         if (awake == null) {
@@ -353,6 +354,11 @@ class GameHostRepository(
         return true
     }
 
+    private fun stateWithoutThisWake(before: HostState): HostState {
+        val stillWatched = synchronized(pollers) { wakeWatch?.isActive == true }
+        return if (before == HostState.Waking && !stillWatched) HostState.Asleep else before
+    }
+
     private suspend fun refreshListNowArtLater() {
         logFailures("Could not refresh the host apps after waking") {
             val listed = refreshList(0) ?: return@logFailures
@@ -362,13 +368,29 @@ class GameHostRepository(
 
     private suspend fun watchUntilAwake(host: GameHostConfig, timeoutMs: Long, pollMs: Long): HostState.Awake? =
         withTimeoutOrNull(timeoutMs) {
-            var result = probe(host)
-            while (result !is HostState.Awake) {
-                delay(pollMs)
-                result = probe(host)
+            val resending = scope.launch { keepSendingWake(host) }
+            try {
+                pollUntilAwake(host, pollMs)
+            } finally {
+                resending.cancel()
             }
-            result
         }
+
+    private suspend fun pollUntilAwake(host: GameHostConfig, pollMs: Long): HostState.Awake {
+        while (true) {
+            val result = probe(host)
+            if (result is HostState.Awake) return result
+            delay(pollMs)
+        }
+    }
+
+    /** A PC that is still going to sleep, or a Wi-Fi drop, can miss a whole burst. */
+    private suspend fun keepSendingWake(host: GameHostConfig) {
+        while (true) {
+            delay(WAKE_RESEND_MS)
+            logFailures("Could not send the wake packets again") { sendWake(host) }
+        }
+    }
 
     private suspend fun sendWake(host: GameHostConfig?): Boolean {
         val mac = host?.mac ?: return false
