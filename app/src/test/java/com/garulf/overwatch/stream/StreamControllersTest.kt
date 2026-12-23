@@ -87,6 +87,12 @@ class StreamControllersTest {
         assertEquals(listOf(Sent(0, 3, 0), Sent(1, 3, 0)), sent)
     }
 
+    @Test
+    fun backOnAControllerIsItsSelectButton() {
+        press(pad(id = 11), KeyEvent.KEYCODE_BACK)
+        assertEquals(Sent(slot = 0, mask = 1, buttons = BACK_FLAG), sent.last())
+    }
+
     private fun press(pad: InputDevice, keyCode: Int) {
         val event = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, keyCode, 0, 0, pad.id, 0)
         shadowOf(event).setDevice(pad)
