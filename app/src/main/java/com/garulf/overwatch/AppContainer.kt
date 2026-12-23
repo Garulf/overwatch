@@ -534,20 +534,32 @@ class AppContainer(val context: Context) {
         updateStore.prefs.stateIn(applicationScope, SharingStarted.Eagerly, UpdatePrefs())
     }
 
-    val openPlayers = OpenPlayers {
-        if (isSystemUser(context)) applicationScope.launch { updates.recheckGate() }
-    }
+    @Volatile
+    var plexRefreshPostponed = false
+
+    val openPlayers = OpenPlayers(
+        onFirstOpened = {
+            if (isSystemUser(context)) applicationScope.launch { updates.pauseBackgroundDownload() }
+        },
+        onAllClosed = {
+            if (isSystemUser(context)) applicationScope.launch { updates.recheckGate() }
+            if (plexRefreshPostponed) PlexRefreshWorker.refreshNow(context)
+        },
+    )
+
+    private val power by lazy { requireNotNull(context.getSystemService(PowerManager::class.java)) }
+    private val users by lazy { requireNotNull(context.getSystemService(UserManager::class.java)) }
+
+    fun tvState() = TvState(power.isInteractive, users.isUserForeground, statusRuntime.homeVisible.value, openPlayers.any)
 
     val updates: UpdateRepository by lazy {
-        val power = requireNotNull(context.getSystemService(PowerManager::class.java))
-        val users = requireNotNull(context.getSystemService(UserManager::class.java))
         val updateCache = File(context.cacheDir, "update")
         UpdateRepository(
             feed = ReleaseFeed(httpClient, FeedCache(File(updateCache, "feed"))),
             downloader = UpdateDownloader(httpClient, File(updateCache, "builds"), PackageSignerCheck(context)),
             sessions = PackageInstallerSessions(context),
             store = updateStore,
-            tv = { TvState(power.isInteractive, users.isUserForeground, statusRuntime.homeVisible.value, openPlayers.any) },
+            tv = ::tvState,
             notices = notificationCenter,
             clock = System::currentTimeMillis,
             installedCode = BuildConfig.VERSION_CODE,

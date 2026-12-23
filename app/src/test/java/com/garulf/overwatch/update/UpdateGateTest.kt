@@ -1,6 +1,8 @@
 package com.garulf.overwatch.update
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateGateTest {
@@ -50,5 +52,17 @@ class UpdateGateTest {
     @Test
     fun screenOffInstallsEvenWithAPlayerOpen() {
         assertEquals(GateDecision.INSTALL, decide(TvState(false, true, overwatchVisible = false, playerOpen = true)))
+    }
+
+    @Test
+    fun aStreamIsPossibleOnlyWhileTheScreenIsOn() {
+        val player = TvState(screenOn = true, systemUserForeground = true, overwatchVisible = false, playerOpen = true)
+        val otherUser = state(true, false, false)
+
+        assertTrue(player.mayBeStreaming)
+        assertTrue(otherUser.mayBeStreaming)
+        assertFalse(player.copy(screenOn = false).mayBeStreaming)
+        assertFalse(otherUser.copy(screenOn = false).mayBeStreaming)
+        assertFalse(state(true, true, true).mayBeStreaming)
     }
 }

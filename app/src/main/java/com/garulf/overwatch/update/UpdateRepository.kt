@@ -66,6 +66,12 @@ class UpdateRepository(
     private var build: VerifiedBuild? = null
 
     @Volatile
+    private var backgroundDownload: Release? = null
+
+    @Volatile
+    private var downloadPostponed = false
+
+    @Volatile
     private var installingSince = 0L
     private var restartScreen: Closeable? = null
 
@@ -81,13 +87,26 @@ class UpdateRepository(
     }
 
     suspend fun recheckGate() {
-        startPipeline(replaceRunning = false) { gateWaitingBuild() }?.join()
+        startPipeline(replaceRunning = false) {
+            when {
+                build != null -> gateWaitingBuild()
+                downloadPostponed && !tv().mayBeStreaming -> runCheck(manual = false)
+            }
+        }?.join()
     }
 
     suspend fun retryWaitingBuild() {
         startPipeline(replaceRunning = false) {
-            if (build == null) runCheck(manual = false) else gateWaitingBuild()
+            if (build == null) retryDownload() else gateWaitingBuild()
         }?.join()
+    }
+
+    suspend fun pauseBackgroundDownload() {
+        pipelineLock.withLock {
+            val release = backgroundDownload ?: return
+            pipeline?.cancelAndJoin()
+            postponeDownload(release)
+        }
     }
 
     fun apply(onTv: Boolean) {
@@ -226,8 +245,10 @@ class UpdateRepository(
         val result = feed.latest(prefs.channel)
         if (result is FeedResult.Failed) {
             _state.value = if (before.pending) before else UpdateState.UpToDate(store.lastChecked())
+            if (downloadPostponed) retryGateLater()
             return
         }
+        downloadPostponed = false
         store.setLastChecked(clock())
         val newer = (result as? FeedResult.Found)?.release?.takeIf { it.version.code > installedCode }
         if (newer == null) upToDate() else offer(newer, prefs, manual, before)
@@ -245,21 +266,45 @@ class UpdateRepository(
             waiting != null -> gate(waiting)
             rejection != null -> _state.value = UpdateState.Failed(rejection.error, release)
             prefs.autoInstall && installAccess() ->
-                if (!manual && tv().playerOpen) {
-                    downloadAfterPlayerCloses(release)
+                if (manual) {
+                    obtain(release, personInitiated = false)?.let { gate(it) }
                 } else {
-                    obtain(release, personInitiated = false)?.let { gate(it, notifyIfWaiting = !manual) }
+                    obtainInBackground(release)?.let { gate(it, notifyIfWaiting = true) }
                 }
             else -> showAvailable(release, notify = !manual)
         }
     }
 
     /** A download takes the Wi-Fi a stream needs. */
-    private fun downloadAfterPlayerCloses(release: Release) {
+    private suspend fun obtainInBackground(release: Release): VerifiedBuild? {
+        val tvState = tv()
+        val downloaded = build?.code == release.version.code
+        if (!downloaded && tvState.mayBeStreaming) {
+            postponeDownload(release)
+            if (!tvState.systemUserForeground) notifyAvailableOnce(release)
+            return null
+        }
+        backgroundDownload = release
+        return try {
+            obtain(release, personInitiated = false).also {
+                if (_state.value is UpdateState.Available) postponeDownload(release)
+            }
+        } finally {
+            backgroundDownload = null
+        }
+    }
+
+    private fun postponeDownload(release: Release) {
         build = null
         _askToRestart.value = null
         _state.value = UpdateState.Available(release)
+        downloadPostponed = true
         retryGateLater()
+    }
+
+    private suspend fun retryDownload() {
+        downloadPostponed = true
+        if (tv().mayBeStreaming) retryGateLater() else runCheck(manual = false)
     }
 
     private suspend fun applyRelease(release: Release, onTv: Boolean) {
@@ -286,6 +331,7 @@ class UpdateRepository(
                 if (store.rejection()?.code == release.version.code) store.setRejection(null)
                 VerifiedBuild(release, result.apk, result.dm).also {
                     build = it
+                    downloadPostponed = false
                     _state.value = UpdateState.Ready(release)
                 }
             }
