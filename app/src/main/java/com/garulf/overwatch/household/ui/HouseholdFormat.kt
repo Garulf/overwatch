@@ -60,8 +60,8 @@ fun householdRow(card: HouseholdCard, owner: Boolean, now: Instant, zone: ZoneId
         is HouseholdActivity.LastHere -> {
             val launch = activity.launch
             base.copy(
-                status = "LAST ON THIS TV \u00b7 ${relativeTime(Instant.ofEpochMilli(launch.at), now, zone)}",
-                line = launch.title?.let { "${profile.name} opened $it" } ?: "${profile.name} used this TV",
+                status = "LAST SEEN \u00b7 ${relativeTime(Instant.ofEpochMilli(launch.at), now, zone)}",
+                line = launch.title?.let { "${profile.name} opened $it" } ?: "${profile.name} used Overwatch",
             )
         }
     }

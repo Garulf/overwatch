@@ -94,7 +94,7 @@ class HouseholdFormatTest {
     fun lastHere() {
         val at = now.minusSeconds(2 * 3600).toEpochMilli()
         val row = row(HouseholdActivity.LastHere(LastLaunch("Test Game", at)))
-        assertEquals("LAST ON THIS TV \u00b7 2 HRS AGO", row.status)
+        assertEquals("LAST SEEN \u00b7 2 HRS AGO", row.status)
         assertEquals(HouseholdPresence.OFFLINE, row.presence)
         assertEquals("Test Kid opened Test Game", row.line)
         assertNull(row.art)
@@ -103,8 +103,8 @@ class HouseholdFormatTest {
     @Test
     fun lastHereUnknownTitle() {
         val row = row(HouseholdActivity.LastHere(LastLaunch(null, now.minusSeconds(120).toEpochMilli())))
-        assertEquals("Test Kid used this TV", row.line)
-        assertEquals("LAST ON THIS TV \u00b7 2 MIN AGO", row.status)
+        assertEquals("Test Kid used Overwatch", row.line)
+        assertEquals("LAST SEEN \u00b7 2 MIN AGO", row.status)
     }
 
     @Test

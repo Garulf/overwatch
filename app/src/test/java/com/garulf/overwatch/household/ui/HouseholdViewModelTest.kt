@@ -98,7 +98,7 @@ class HouseholdViewModelTest {
         assertEquals(listOf("household:owner", "household:p00000001"), rows.map { it.key })
         assertEquals(listOf("YOU", null), rows.map { it.tag })
         assertEquals("NOTHING YET", rows[0].status)
-        assertEquals("LAST ON THIS TV \u00b7 2 HRS AGO", rows[1].status)
+        assertEquals("LAST SEEN \u00b7 2 HRS AGO", rows[1].status)
         assertEquals("Test Kid opened Test Game", rows[1].line)
     }
 
