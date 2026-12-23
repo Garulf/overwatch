@@ -550,6 +550,18 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         main.post(block)
     }
 
+    /** Runs on the main thread, as [stopConnection] does, so it never reaches a stopped connection. */
+    private fun followTheNetwork() {
+        if (!NativeStream.canChangeBitrate()) autoBitrate = null
+        val bitrate = autoBitrate ?: return
+        bitrateJob = lifecycleScope.launch {
+            while (true) {
+                bitrate.sample(NativeStream.receiveStats(), SystemClock.elapsedRealtime())?.let(NativeStream::setBitrate)
+                delay(BITRATE_CHECK_MS)
+            }
+        }
+    }
+
     private fun requestRumble(slot: Int, level: RumbleLevel) {
         if (!rumbleOn) return
         when (val step = rumbleThrottle.request(slot, level, SystemClock.uptimeMillis())) {
