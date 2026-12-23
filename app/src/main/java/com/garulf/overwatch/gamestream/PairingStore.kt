@@ -54,6 +54,10 @@ class PairingStore(
 
     @Volatile
     private var cachedIdentity: ClientIdentity? = null
+    private val uniqueIdLock = Mutex()
+
+    @Volatile
+    private var cachedUniqueId: String? = null
     private val random = SecureRandom()
 
     val pairing: Flow<Pairing?> = dataStore.data
@@ -110,7 +114,11 @@ class PairingStore(
         }
     }
 
-    suspend fun uniqueId(): String {
+    suspend fun uniqueId(): String = cachedUniqueId ?: uniqueIdLock.withLock {
+        cachedUniqueId ?: storedUniqueId().also { cachedUniqueId = it }
+    }
+
+    private suspend fun storedUniqueId(): String {
         var id = ""
         dataStore.edit { prefs ->
             id = prefs[PairingKeys.UNIQUE_ID] ?: newUniqueId().also { prefs[PairingKeys.UNIQUE_ID] = it }
