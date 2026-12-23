@@ -139,13 +139,19 @@ static int repairsLostPackets(void) {
     return check(repaired, "lost packets are rebuilt and submitted in order");
 }
 
+static int swapWithNeighbour(int index, int packets) {
+    int neighbour = index ^ 1;
+    return neighbour < packets ? neighbour : index;
+}
+
 static int ordersPackets(int packets, uint16_t firstSequence, const char* what) {
     startStream(firstSequence);
     buildBlock(packets, 0);
     int rejectedDuplicates = 0;
     for (int index = packets - 1; index >= 0; index--) {
-        receive(index ^ 1);
-        if (index > 0) rejectedDuplicates += receive(index ^ 1) == RTPF_RET_REJECTED;
+        int swapped = swapWithNeighbour(index, packets);
+        receive(swapped);
+        if (index > 0) rejectedDuplicates += receive(swapped) == RTPF_RET_REJECTED;
     }
     return check(frameArrived() && rejectedDuplicates == packets - 1, what);
 }
@@ -185,7 +191,7 @@ static int allocatesOnlyWhatItRebuilds(void) {
 int main(void) {
     int failures = repairsLostPackets() +
                    ordersPackets(200, 300, "reordered packets are submitted in order and duplicates rejected") +
-                   ordersPackets(MAX_PACKETS - 1, 65000, "the largest frame without parity survives reordering and sequence wrap") +
+                   ordersPackets(MAX_PACKETS, 65000, "the largest frame without parity survives reordering and sequence wrap") +
                    repairsEveryBlockOfAFrame() +
                    keepsGoingAfterALostFrame() +
                    allocatesOnlyWhatItRebuilds();
