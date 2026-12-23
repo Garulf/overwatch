@@ -118,14 +118,14 @@ class UpdateRepositoryTest {
     }
 
     @Test
-    fun autoWaitsQuietlyWhileAPlayerIsOpen() = runTest {
+    fun aDownloadedBuildWaitsQuietlyWhileAPlayerIsOpen() = runTest {
         restartScreen = { error("A player is open") }
         awake(overwatchVisible = true)
         feed.found = stable
         val hold = CompletableDeferred<Unit>().also { downloader.hold = it }
         val repo = repository()
 
-        launch { repo.check(manual = false) }
+        launch { repo.check(manual = true) }
         advanceUntilIdle()
         openPlayer()
         hold.complete(Unit)
@@ -184,6 +184,134 @@ class UpdateRepositoryTest {
     }
 
     @Test
+    fun aPostponedDownloadStartsWhenThePlayerCloses() = runTest {
+        openPlayer()
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+
+        repo.recheckGate()
+        assertEquals(1, feed.channels.size)
+        assertTrue(downloader.downloads.isEmpty())
+
+        awake(overwatchVisible = true)
+        repo.recheckGate()
+
+        assertEquals(listOf(stable.version), downloader.downloads)
+        assertEquals(stable, repo.askToRestart.value)
+    }
+
+    @Test
+    fun aPostponedDownloadInstallsWhenTheTvGoesToSleep() = runTest {
+        openPlayer()
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+
+        tvState = tvState.copy(screenOn = false)
+        repo.recheckGate()
+
+        assertEquals(listOf(Commit(stable.version, personInitiated = false)), sessions.commits)
+    }
+
+    @Test
+    fun aPostponedDownloadKeepsRetryingWhileGitHubIsUnreachable() = runTest {
+        openPlayer()
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+        awake()
+        feed.failure = UpdateError.NETWORK
+
+        repo.retryWaitingBuild()
+        assertEquals(UpdateState.Available(stable), repo.state.value)
+        assertEquals(2, gateRetries)
+
+        val freshProcess = repository()
+        freshProcess.retryWaitingBuild()
+        assertEquals(3, gateRetries)
+
+        feed.failure = null
+        freshProcess.retryWaitingBuild()
+        assertEquals(3, gateRetries)
+        assertEquals(listOf(Commit(stable.version, personInitiated = false)), sessions.commits)
+    }
+
+    @Test
+    fun aFailedBackgroundDownloadIsRetried() = runTest {
+        awake()
+        feed.found = stable
+        downloader.result = DownloadResult.Failed(UpdateError.NETWORK, retryable = true)
+        val repo = repository()
+
+        repo.check(manual = false)
+        assertEquals(1, gateRetries)
+
+        downloader.result = null
+        repo.retryWaitingBuild()
+
+        assertEquals(1, gateRetries)
+        assertEquals(listOf(Commit(stable.version, personInitiated = false)), sessions.commits)
+    }
+
+    @Test
+    fun openingAPlayerStopsABackgroundDownload() = runTest {
+        awake(overwatchVisible = true)
+        feed.found = stable
+        downloader.hold = CompletableDeferred()
+        val repo = repository()
+        launch { repo.check(manual = false) }
+        advanceUntilIdle()
+
+        openPlayer()
+        repo.pauseBackgroundDownload()
+
+        assertTrue(downloader.cancelled)
+        assertEquals(UpdateState.Available(stable), repo.state.value)
+        assertEquals(1, gateRetries)
+
+        downloader.hold = null
+        awake(overwatchVisible = true)
+        repo.recheckGate()
+
+        assertEquals(stable, repo.askToRestart.value)
+    }
+
+    @Test
+    fun openingAPlayerKeepsADownloadSomeoneAskedFor() = runTest {
+        awake(overwatchVisible = true)
+        feed.found = stable
+        val hold = CompletableDeferred<Unit>().also { downloader.hold = it }
+        val repo = repository()
+        launch { repo.check(manual = true) }
+        advanceUntilIdle()
+
+        openPlayer()
+        repo.pauseBackgroundDownload()
+        hold.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(downloader.cancelled)
+        assertEquals(UpdateState.Ready(stable), repo.state.value)
+    }
+
+    @Test
+    fun aCheckDuringAStreamKeepsTheDownloadedBuild() = runTest {
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+        repo.onInstallResult(InstallOutcome.NeedsUser(Intent(), sessionId = 7), personInitiated = false)
+        advanceUntilIdle()
+        assertEquals(UpdateState.Available(stable), repo.state.value)
+
+        openPlayer()
+        repo.check(manual = false)
+
+        assertEquals(UpdateState.Ready(stable), repo.state.value)
+        assertEquals(1, downloader.downloads.size)
+    }
+
+    @Test
     fun anUpdateSomeoneAsksForDownloadsWhileAPlayerIsOpen() = runTest {
         openPlayer()
         feed.found = stable
@@ -226,12 +354,31 @@ class UpdateRepositoryTest {
     }
 
     @Test
-    fun secondaryUserWaitsForSleep() = runTest {
+    fun anotherAndroidUserPostponesTheDownloadUntilSleep() = runTest {
         awake(systemUser = false)
         feed.found = stable
         val repo = repository()
 
         repo.check(manual = false)
+        repo.check(manual = false)
+
+        assertEquals(UpdateState.Available(stable), repo.state.value)
+        assertTrue(downloader.downloads.isEmpty())
+        assertEquals("Update Available", posted.single().title)
+
+        tvState = tvState.copy(screenOn = false)
+        repo.recheckGate()
+
+        assertEquals(listOf(Commit(stable.version, personInitiated = false)), sessions.commits)
+    }
+
+    @Test
+    fun aDownloadedBuildWaitsForSleepWhileAnotherAndroidUserIsActive() = runTest {
+        awake(systemUser = false)
+        feed.found = stable
+        val repo = repository()
+
+        repo.check(manual = true)
 
         assertEquals(UpdateState.Ready(stable), repo.state.value)
         assertNull(repo.askToRestart.value)
@@ -240,7 +387,6 @@ class UpdateRepositoryTest {
 
         repo.check(manual = false)
         assertEquals(1, downloader.downloads.size)
-        assertEquals("Update Available", posted.single().title)
 
         tvState = tvState.copy(screenOn = false)
         repo.recheckGate()
@@ -558,7 +704,7 @@ class UpdateRepositoryTest {
         awake(systemUser = false)
         feed.found = stable
         val repo = repository()
-        repo.check(manual = false)
+        repo.check(manual = true)
         assertEquals(UpdateState.Ready(stable), repo.state.value)
 
         installAccess = false
@@ -847,7 +993,7 @@ class UpdateRepositoryTest {
         awake(systemUser = false)
         feed.found = stable
         val repo = repository()
-        repo.check(manual = false)
+        repo.check(manual = true)
         tvState = tvState.copy(screenOn = false)
         onTvRead = {
             onTvRead = {}
@@ -867,7 +1013,7 @@ class UpdateRepositoryTest {
         store.setChannel(UpdateChannel.BETA)
         feed.byChannel = mapOf(UpdateChannel.BETA to beta)
         val repo = repository()
-        repo.check(manual = false)
+        repo.check(manual = true)
         assertEquals(UpdateState.Ready(beta), repo.state.value)
 
         repo.setChannel(UpdateChannel.STABLE)
@@ -968,7 +1114,7 @@ class UpdateRepositoryTest {
         awake(systemUser = false)
         feed.found = stable
         val repo = repository()
-        repo.check(manual = false)
+        repo.check(manual = true)
         val requests = feed.channels.size
 
         repo.setChannel(UpdateChannel.STABLE)

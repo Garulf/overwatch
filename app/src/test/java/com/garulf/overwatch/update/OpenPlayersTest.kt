@@ -10,7 +10,8 @@ import org.junit.Test
 
 class OpenPlayersTest {
     private var closedCalls = 0
-    private val players = OpenPlayers { closedCalls++ }
+    private var openedCalls = 0
+    private val players = OpenPlayers(onFirstOpened = { openedCalls++ }, onAllClosed = { closedCalls++ })
 
     private fun player(): LifecycleRegistry {
         val owner = object : LifecycleOwner {
@@ -28,6 +29,7 @@ class OpenPlayersTest {
 
         plex.currentState = Lifecycle.State.RESUMED
         assertTrue(players.any)
+        assertEquals(1, openedCalls)
 
         plex.currentState = Lifecycle.State.DESTROYED
         assertFalse(players.any)
@@ -40,6 +42,7 @@ class OpenPlayersTest {
         val stream = player()
         plex.currentState = Lifecycle.State.STARTED
         stream.currentState = Lifecycle.State.STARTED
+        assertEquals(1, openedCalls)
 
         plex.currentState = Lifecycle.State.CREATED
         assertTrue(players.any)
