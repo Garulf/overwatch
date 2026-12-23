@@ -178,7 +178,10 @@ internal fun MoonlightIntegration(actions: MoonlightActions) {
         },
     )
     if (!expanded) return
-    ControllerDashboard()
+    val openSetting = LocalOpenSetting.current
+    SettingRow("Controllers", "Pair, test and check batteries in Device settings") {
+        openSetting(Setting.CONTROLLERS, Setting.MOONLIGHT.title)
+    }
 
     SettingRow(
         title = "Gaming PC",

@@ -59,6 +59,7 @@ class SettingsSearchTest {
         assertEquals(Setting.REMOTE, findSettings("remote scenes").single())
         assertEquals(Setting.DOORBELL, findSettings("doorbell camera").single())
         assertEquals(Setting.CONTROLLERS, findSettings("gamepad test").single())
+        assertEquals(Setting.CONTROLLERS, findSettings("pair controller").single())
         assertEquals(Setting.STORAGE, findSettings("cache").single())
         assertEquals(Setting.PLAYER, findSettings("hallmark holiday").single())
         assertTrue(findSettings("  ").isEmpty())

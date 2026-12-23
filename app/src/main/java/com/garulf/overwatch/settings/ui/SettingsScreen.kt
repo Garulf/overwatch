@@ -255,7 +255,7 @@ fun SettingsScreen(
                         },
                     )
                 }
-                CompositionLocalProvider(LocalSettingFocus provides focus) {
+                CompositionLocalProvider(LocalSettingFocus provides focus, LocalOpenSetting provides ::open) {
                     val unlocked = paneUnlocked(shown)
                     val deviceUnlocked = paneUnlocked(SettingsCategory.DEVICE)
                     val wholePaneLocked = shown.area != null && shown != SettingsCategory.SYSTEM
@@ -641,6 +641,7 @@ private fun DevicePane(actions: SettingsActions, canChooseScenes: Boolean) {
             else "In Android Accessibility, turn on ${stringResource(R.string.home_key_service_label)} under Services.",
         value = if (connected) "Active" else "Inactive",
     ) { launch(SettingsIntents.accessibility()) }
+    ControllerDashboard(launch)
     RemoteBatteryRow(launch)
     SectionHeader("Connections and settings")
     PhoneAccessRow()

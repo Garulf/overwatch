@@ -43,12 +43,17 @@ internal fun inputKind(name: String, sources: Int, keyboardType: Int): Accessory
     else -> AccessoryKind.OTHER
 }
 
+// Android has no public names for these two Bluetooth device classes.
+private const val PERIPHERAL_JOYSTICK = 0x0504
+private const val PERIPHERAL_GAMEPAD = 0x0508
+
 internal fun accessoryKind(deviceClass: Int?, name: String, audio: Boolean): AccessoryKind = when (deviceClass) {
     Device.AUDIO_VIDEO_LOUDSPEAKER, Device.AUDIO_VIDEO_HIFI_AUDIO, Device.AUDIO_VIDEO_PORTABLE_AUDIO -> AccessoryKind.SPEAKER
     Device.AUDIO_VIDEO_HEADPHONES, Device.AUDIO_VIDEO_HANDSFREE, Device.AUDIO_VIDEO_WEARABLE_HEADSET -> AccessoryKind.HEADPHONES
     Device.PERIPHERAL_KEYBOARD, Device.PERIPHERAL_KEYBOARD_POINTING ->
         if (name.contains("remote", ignoreCase = true)) AccessoryKind.REMOTE else AccessoryKind.KEYBOARD
     Device.PERIPHERAL_POINTING -> AccessoryKind.MOUSE
+    PERIPHERAL_JOYSTICK, PERIPHERAL_GAMEPAD -> AccessoryKind.CONTROLLER
     else -> when {
         audio -> AccessoryKind.HEADPHONES
         name.contains("remote", ignoreCase = true) -> AccessoryKind.REMOTE

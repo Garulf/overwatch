@@ -1,5 +1,6 @@
 package com.garulf.overwatch.settings.ui
 
+import android.content.Intent
 import android.view.InputDevice
 import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
@@ -23,6 +24,7 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.home.AccessoryKind
 import com.garulf.overwatch.home.inputKind
 import com.garulf.overwatch.home.nativeBatteryPercent
+import com.garulf.overwatch.quick.SettingsIntents
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -44,15 +46,20 @@ private fun connectedPads() = assignPlayers(InputDevice.getDeviceIds().asList().
 })
 
 @Composable
-internal fun ControllerDashboard() {
+internal fun ControllerDashboard(launch: (Intent) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    SettingRow("Controllers", "Player order, battery and input test") { open = true }
+    SettingRow("Controllers", "Pair a controller, player order, battery and input test") { open = true }
     if (!open) return
     val pads by produceState(emptyList<Pad>()) {
         while (true) {
             value = connectedPads()
             delay(1500)
         }
+    }
+    var pairing by remember { mutableStateOf(false) }
+    if (pairing) {
+        PairControllerDialog(launch) { pairing = false }
+        return
     }
     var testing by remember { mutableStateOf<Int?>(null) }
     val current = pads.firstOrNull { it.id == testing }
@@ -68,7 +75,7 @@ internal fun ControllerDashboard() {
             first.requestFocusIfAttached()
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (pads.isEmpty()) InfoRow("No controllers connected. Pair one in Android settings.")
+            if (pads.isEmpty()) InfoRow("No controllers connected")
             pads.forEachIndexed { index, pad ->
                 val battery = pad.battery?.let { "Battery $it%" } ?: "Battery unavailable"
                 SettingRow(
@@ -76,7 +83,12 @@ internal fun ControllerDashboard() {
                     modifier = if (index == 0) Modifier.focusRequester(first) else Modifier,
                 ) { testing = pad.id }
             }
-            SettingRow("Done", modifier = if (pads.isEmpty()) Modifier.focusRequester(first) else Modifier) { open = false }
+            SettingRow(
+                "Pair a controller",
+                modifier = if (pads.isEmpty()) Modifier.focusRequester(first) else Modifier,
+            ) { pairing = true }
+            SettingRow("Forget a controller", "Opens Android settings") { launch(SettingsIntents.accessories()) }
+            SettingRow("Done") { open = false }
         }
     }
 }

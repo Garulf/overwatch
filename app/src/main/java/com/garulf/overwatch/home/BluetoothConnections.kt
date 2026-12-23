@@ -12,7 +12,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 
-private fun <T> bluetoothOrNull(block: () -> T): T? = try {
+internal fun <T> bluetoothOrNull(block: () -> T): T? = try {
     block()
 } catch (_: RuntimeException) {
     // Android can turn Bluetooth off or revoke Nearby devices while the panel is open.

@@ -75,6 +75,7 @@ class ConnectedAccessoryTest {
         assertEquals(AccessoryKind.HEADPHONES, accessoryKind(null, "Earbuds", true))
         assertEquals(AccessoryKind.MOUSE, accessoryKind(Device.PERIPHERAL_POINTING, "Mouse", false))
         assertEquals(AccessoryKind.OTHER, accessoryKind(null, "Unknown", false))
+        assertEquals(AccessoryKind.CONTROLLER, accessoryKind(0x0508, "8BitDo SN30 Pro", false))
         assertEquals(AccessoryKind.KEYBOARD, inputKind("Keys", InputDevice.SOURCE_KEYBOARD, InputDevice.KEYBOARD_TYPE_ALPHABETIC))
         assertEquals(AccessoryKind.CONTROLLER, inputKind("Pad", InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_DPAD, 0))
     }

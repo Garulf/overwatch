@@ -2,6 +2,7 @@ package com.garulf.overwatch.settings.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -51,6 +52,8 @@ internal class SettingsNavigation(initial: SettingsCategory) {
         history = history.dropLast(1)
     }
 }
+
+internal val LocalOpenSetting = compositionLocalOf<(Setting, String) -> Unit> { { _, _ -> } }
 
 internal val LocalSettingFocus = staticCompositionLocalOf<SettingFocus?> { null }
 

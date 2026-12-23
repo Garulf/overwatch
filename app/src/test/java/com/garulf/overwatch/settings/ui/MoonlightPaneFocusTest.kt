@@ -3,10 +3,12 @@ package com.garulf.overwatch.settings.ui
 import android.app.Application
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -31,6 +33,7 @@ class MoonlightPaneFocusTest {
     private val paired = MutableStateFlow(false)
     private val pairing = MutableStateFlow<PairingState>(PairingState.Idle)
     private var cancels = 0
+    private var opened: Pair<Setting, String>? = null
 
     private val owner = object : LifecycleOwner {
         val registry = LifecycleRegistry.createUnsafe(this)
@@ -55,11 +58,22 @@ class MoonlightPaneFocusTest {
         compose.runOnUiThread { owner.registry.currentState = Lifecycle.State.RESUMED }
         compose.setContent {
             OverwatchTheme {
-                CompositionLocalProvider(LocalLifecycleOwner provides owner) { MoonlightIntegration(actions) }
+                CompositionLocalProvider(
+                    LocalLifecycleOwner provides owner,
+                    LocalOpenSetting provides { setting, from -> opened = setting to from },
+                ) { MoonlightIntegration(actions) }
             }
         }
         compose.onNodeWithText("Moonlight").performClick()
         compose.waitForIdle()
+    }
+
+    @Test
+    fun controllersOpensDeviceSettingsAndComesBackToMoonlight() {
+        render()
+        compose.onNodeWithText("Controllers").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(Setting.CONTROLLERS to "Moonlight", opened)
+        assertEquals(SettingsCategory.DEVICE, Setting.CONTROLLERS.category)
     }
 
     @Test

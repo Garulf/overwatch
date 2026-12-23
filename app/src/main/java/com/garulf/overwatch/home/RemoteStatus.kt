@@ -84,7 +84,7 @@ internal class AccessoryMonitor(context: Context, scope: CoroutineScope) {
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 }
 
-private fun InputDevice.isPhysical() = isEnabled && isExternal && !isVirtual
+internal fun InputDevice.isPhysical() = isEnabled && isExternal && !isVirtual
 
 private fun InputDevice.isPhysicalRemote() = isPhysical() && isTvRemote(name, sources, keyboardType)
 
