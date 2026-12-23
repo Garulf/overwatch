@@ -97,17 +97,18 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
     private val main = Handler(Looper.getMainLooper())
     private val random = SecureRandom()
 
-    private var phase by mutableStateOf<StreamPhase>(StreamPhase.Connecting("Getting ready"))
-    private var menuOpen by mutableStateOf(false)
-    private var showStats by mutableStateOf(false)
+    private var phase by ReportedState<StreamPhase>(StreamPhase.Connecting("Getting ready"), ::updateOverlay)
+    private var menuOpen by ReportedState(false, ::updateOverlay)
+    private var showStats by ReportedState(false, ::updateOverlay)
+    private var poorConnection by ReportedState(false, ::updateOverlay)
     private var statsText by mutableStateOf(MEASURING)
-    private var poorConnection by mutableStateOf(false)
     private var art by mutableStateOf<ImageBitmap?>(null)
     private var backdrops by mutableStateOf<List<Any>>(emptyList())
 
     private lateinit var appId: String
     private lateinit var appTitle: String
     private lateinit var surfaceView: SurfaceView
+    private lateinit var overlay: ComposeView
     private lateinit var input: StreamInput
     private val keyboard = KeyboardTranslator()
     private val rumbleThrottle = RumbleThrottle(RUMBLE_INTERVAL_MS)
@@ -158,7 +159,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
             holder.addCallback(this@StreamActivity)
             setOnCapturedPointerListener { _, event -> input.onMotion(event) }
         }
-        val overlay = ComposeView(this).apply {
+        overlay = ComposeView(this).apply {
             setContent {
                 OverwatchTheme {
                     StreamScreen(
@@ -505,6 +506,8 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         surfaceView.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_NONE)
         surfaceView.requestUnbufferedDispatch(UNBUFFERED_SOURCES)
     }
+
+    private fun updateOverlay(): Unit = overlay.showOverlay(overlayNeeded(phase, menuOpen, showStats, poorConnection))
 
     private fun capturingInput() = phase == StreamPhase.Streaming && !menuOpen
 
