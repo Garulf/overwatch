@@ -194,13 +194,17 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
             AudioTrack track = null;
             try {
-                // Reserve one packet for repeated underruns, but start at the usual latency.
-                track = createAudioTrack(bufferSize + bytesPerFrame, lowLatency);
-                track.setBufferSizeInFrames(bufferSize / bytesPerFrame * samplesPerFrame);
+                // Leave Android's larger buffers alone if it won't use the requested low-latency size.
+                track = createAudioTrack(lowLatency ? bufferSize + bytesPerFrame : bufferSize, lowLatency);
+                int requestedFrames = bufferSize / bytesPerFrame * samplesPerFrame;
+                if (lowLatency && track.getPerformanceMode() == AudioTrack.PERFORMANCE_MODE_LOW_LATENCY &&
+                        track.getBufferSizeInFrames() == requestedFrames + samplesPerFrame) {
+                    track.setBufferSizeInFrames(requestedFrames);
+                }
                 track.play();
 
                 // Successfully created working AudioTrack. We're done here.
-                LimeLog.info("Audio track configuration: "+bufferSize+" "+lowLatency);
+                LimeLog.info("Audio track: " + track.getBufferSizeInFrames() + " frames, mode " + track.getPerformanceMode());
                 return track;
             } catch (Exception e) {
                 // Try to release the AudioTrack if we got far enough
