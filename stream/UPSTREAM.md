@@ -15,7 +15,7 @@ Carry these over when updating from upstream.
 - `src/VideoReceiver.c`, `src/VideoReceiver.h`: ours. Batched socket reads, the packet queue and the socket drop counter.
 - `src/VideoFrameCounts.c`: ours. Counts finished and lost frames for `LiGetVideoFrameCounts`. `RtpVideoQueue.c` and `VideoDepacketizer.c` report to it.
 - `src/VideoStream.c`: `VideoRecv` only empties the socket. `VideoAssembly` decrypts, runs FEC and submits frames. It reports an incomplete frame after 20 ms without packets and logs packets that were queued for more than 250 ms.
-- `src/RtpVideoQueue.c`, `src/RtpVideoQueue.h`: takes the receive time from the packet, counts repaired packets, and has `RtpvHasIncompleteFrame` and `RtpvReportStalledFrame`.
+- `src/RtpVideoQueue.c`, `src/RtpVideoQueue.h`: takes the receive time from the packet, counts repaired packets, and has `RtpvHasIncompleteFrame` and `RtpvReportStalledFrame`. `pendingEntries` finds a packet of the current block by its sequence number, where upstream walks a list. Missing parity gets no buffer.
 - `src/VideoDepacketizer.c`: `notifyFrameStalled`. Without reference frame invalidation, the first loss in a second requests an IDR frame at once. Later ones wait for a whole frame, as upstream always does. A lost frame causes one request.
 - `src/Platform.c`, `src/PlatformThreads.h`: thread priorities on Android, and `PltTimedWaitForConditionVariable` with condition variables on the monotonic clock.
 - `src/SdpGenerator.c`, `src/RtspConnection.c`, `src/ControlStream.c`, `src/Connection.c`: `LiSetVideoBitrate` and `LiIsLiveBitrateActive`, for hosts that send `x-ow-video.liveBitrate`. These hosts get no frame FEC status messages.
@@ -32,4 +32,4 @@ Carry these over when updating from upstream.
 - `VideoStats.java`: decode time is averaged over the frames that were timed.
 - `MediaCodecDecoderRenderer.java`: forced reference frame invalidation and thread priorities. Uses the two stats changes above. A decoder that fails or hangs is reported to `CrashListener` instead of throwing.
 
-`src/test/native/run.sh` streams to the receive path over loopback on a Linux computer. `src/test/native/run_sdp.sh` checks the stream request. CI runs both.
+`src/test/native/run.sh` streams to the receive path over loopback on a Linux computer. `src/test/native/run_repair.sh` checks what happens to lost, late and repeated packets, and `src/test/native/run_sdp.sh` checks the stream request. CI runs all three.
