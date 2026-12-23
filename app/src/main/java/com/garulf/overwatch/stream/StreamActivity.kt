@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -264,19 +263,19 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         if (!reconnects.active) showStats = options.showStats
         rumble.enabled = options.rumble
         input.rumble = options.rumble
-        val display = displayInfo()
+        val tv = display.streamInfo()
         val prefs = rendererPrefs(options).also { preferences = it }
-        val size = planStream(options, display, H264_ONLY, server)
+        val size = planStream(options, tv, H264_ONLY, server)
         prefs.width = size.width
         prefs.height = size.height
         prefs.fps = size.fps
-        val (decoder, support) = withContext(Dispatchers.Default) { probeDecoder(prefs, options.hdr && display.hdr10) }
+        val (decoder, support) = withContext(Dispatchers.Default) { probeDecoder(prefs, options.hdr && tv.hdr10) }
         if (leaving) return null
         if (support == null) return failNull("This TV has no hardware video decoder Overwatch can use.")
         val lastBitrate = if (reconnects.active) autoBitrate?.currentKbps else null
-        val plan = planStream(options, display, support, server).continuingAt(lastBitrate)
+        val plan = planStream(options, tv, support, server).continuingAt(lastBitrate)
         prefs.bitrate = plan.bitrateKbps
-        val refreshRate = matchDisplayMode(plan.fps)
+        val refreshRate = window.matchRefreshRate(display, plan.fps)
         renderer = decoder
         val riKey = ByteArray(RI_KEY_BYTES).also(random::nextBytes)
         val riKeyId = random.nextInt()
@@ -324,27 +323,6 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         }
         enablePerfOverlay = showStats
         forceRefFrameInvalidation = options.quickRecovery
-    }
-
-    private fun displayInfo(): DisplayInfo {
-        val display = display ?: return DisplayInfo(1920, 1080, 60f, false)
-        val mode = display.mode
-        val hdr10 = display.hdrCapabilities?.supportedHdrTypes?.contains(Display.HdrCapabilities.HDR_TYPE_HDR10) == true
-        return DisplayInfo(mode.physicalWidth, mode.physicalHeight, mode.refreshRate, hdr10)
-    }
-
-    /** Switches to a refresh rate that suits the stream, at the current resolution. Returns the rate the TV will use. */
-    private fun matchDisplayMode(fps: Int): Float {
-        val display = display ?: return fps.toFloat()
-        val current = display.mode
-        val sameSize = display.supportedModes
-            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
-            .map { RefreshMode(it.modeId, it.refreshRate) }
-        val picked = pickMode(RefreshMode(current.modeId, current.refreshRate), sameSize, fps)
-        if (picked.id != current.modeId) {
-            window.attributes = window.attributes.apply { preferredDisplayModeId = picked.id }
-        }
-        return picked.refreshRate
     }
 
     private fun gamepadMask(): Int {
