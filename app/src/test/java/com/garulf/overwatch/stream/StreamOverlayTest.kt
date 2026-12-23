@@ -33,7 +33,7 @@ class StreamOverlayTest {
     private var menuOpen by mutableStateOf(false)
     private var stats by mutableStateOf<String?>(null)
     private lateinit var surface: SurfaceView
-    private lateinit var overlay: ComposeView
+    private lateinit var overlayView: ComposeView
 
     @Test
     fun onlyTheVideoShowsWhileNothingElseIsNeeded() {
@@ -71,7 +71,7 @@ class StreamOverlayTest {
 
         compose.runOnUiThread {
             menuOpen = false
-            overlay.showOverlay(false)
+            overlayView.showOverlay(false)
         }
         compose.runOnIdle { assertTrue(surface.isFocused) }
     }
@@ -81,14 +81,14 @@ class StreamOverlayTest {
         showHiddenOverlay()
         compose.runOnUiThread { stats = "Decoder: test" }
         compose.waitForIdle()
-        compose.runOnUiThread { overlay.showOverlay(true) }
+        compose.runOnUiThread { overlayView.showOverlay(true) }
         compose.onNodeWithText("Decoder: test").assertExists()
     }
 
     private fun openMenu() {
         compose.runOnUiThread {
             menuOpen = true
-            overlay.showOverlay(true)
+            overlayView.showOverlay(true)
         }
         compose.waitForIdle()
     }
@@ -97,14 +97,14 @@ class StreamOverlayTest {
         compose.runOnUiThread {
             leaveTouchMode()
             surface = streamSurfaceView(compose.activity)
-            overlay = ComposeView(compose.activity).apply { setContent { Screen() } }
+            overlayView = ComposeView(compose.activity).apply { setContent { Screen() } }
             compose.activity.setContentView(
                 FrameLayout(compose.activity).apply {
                     addView(surface)
-                    addView(overlay)
+                    addView(overlayView)
                 },
             )
-            overlay.showOverlay(false)
+            overlayView.showOverlay(false)
             surface.requestFocus()
         }
         compose.waitForIdle()

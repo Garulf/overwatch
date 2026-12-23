@@ -95,7 +95,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
     private lateinit var appId: String
     private lateinit var appTitle: String
     private lateinit var surfaceView: SurfaceView
-    private lateinit var overlay: ComposeView
+    private lateinit var overlayView: ComposeView
     private lateinit var input: StreamInput
     private val keyboard = KeyboardTranslator()
     private val rumble = ControllerRumble(
@@ -138,7 +138,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
             holder.addCallback(this@StreamActivity)
             setOnCapturedPointerListener { _, event -> input.onMotion(event) }
         }
-        overlay = ComposeView(this).apply {
+        overlayView = ComposeView(this).apply {
             setContent {
                 OverwatchTheme {
                     StreamScreen(
@@ -161,7 +161,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         setContentView(
             FrameLayout(this).apply {
                 addView(surfaceView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                addView(overlayView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             },
         )
         window.decorView.windowInsetsController?.hide(WindowInsets.Type.systemBars())
@@ -468,7 +468,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         surfaceView.requestUnbufferedDispatch(UNBUFFERED_SOURCES)
     }
 
-    private fun updateOverlay(): Unit = overlay.showOverlay(overlayNeeded(phase, menuOpen, showStats, poorConnection))
+    private fun updateOverlay(): Unit = overlayView.showOverlay(overlayNeeded(phase, menuOpen, showStats, poorConnection))
 
     private fun capturingInput() = phase == StreamPhase.Streaming && !menuOpen
 
