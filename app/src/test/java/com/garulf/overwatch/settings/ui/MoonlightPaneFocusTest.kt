@@ -3,10 +3,12 @@ package com.garulf.overwatch.settings.ui
 import android.app.Application
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -69,7 +71,7 @@ class MoonlightPaneFocusTest {
     @Test
     fun controllersOpensDeviceSettingsAndComesBackToMoonlight() {
         render()
-        compose.onNodeWithText("Controllers").performClick()
+        compose.onNodeWithText("Controllers").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(Setting.CONTROLLERS to "Moonlight", opened)
         assertEquals(SettingsCategory.DEVICE, Setting.CONTROLLERS.category)
     }
