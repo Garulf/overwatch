@@ -110,6 +110,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private VideoStats lastWindowVideoStats;
     private VideoStats globalVideoStats;
 
+    // Null while stats are off. Only the input thread touches it, or decoder recovery with every thread halted.
+    private ShownFrames shownFrames;
+
     private long lastTimestampUs;
     private int lastFrameNumber;
     private long baseTimestampUs;
@@ -517,6 +520,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 format.removeKey(MediaFormat.KEY_HDR_STATIC_INFO);
             }
         }
+
+        // The listener may not survive a new or reset decoder, so the next stats window sets it again
+        countShownFrames(false);
 
         LimeLog.info("Configuring with format: "+format);
 
@@ -1087,7 +1093,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                             // Add delta time to the totals (excluding probable outliers)
                             long delta = SystemClock.uptimeMillis() - (presentationTimeUs / 1000);
                             if (delta >= 0 && delta < 1000) {
-                                activeWindowVideoStats.decoderTimeMs += delta;
+                                activeWindowVideoStats.addDecodeTime(delta);
                                 if (!USE_FRAME_RENDER_TIME) {
                                     activeWindowVideoStats.totalTimeMs += delta;
                                 }
@@ -1286,6 +1292,23 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         }
     }
 
+    private void countShownFrames(boolean enabled) {
+        if (enabled == (shownFrames != null)) {
+            return;
+        }
+
+        ShownFrames counter = enabled ? new ShownFrames() : null;
+        shownFrames = null;
+        try {
+            videoDecoder.setOnFrameRenderedListener(
+                    enabled ? (codec, presentationTimeUs, renderTimeNanos) -> counter.frameShown() : null, null);
+            shownFrames = counter;
+        } catch (IllegalStateException e) {
+            // Whatever broke the decoder is reported when it is next used
+            LimeLog.warning("Can't count shown frames: " + e);
+        }
+    }
+
     private boolean queueNextInputBuffer(long timestampUs, int codecFlags) {
         boolean codecRecovered;
 
@@ -1378,6 +1401,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
         // Flip stats windows roughly every second
         if (SystemClock.uptimeMillis() >= activeWindowVideoStats.measurementStartTimestamp + 1000) {
+            if (shownFrames != null) {
+                activeWindowVideoStats.totalFramesRendered = shownFrames.takeOr(activeWindowVideoStats.totalFramesRendered);
+            }
+            countShownFrames(prefs.enablePerfOverlay);
+
             if (prefs.enablePerfOverlay) {
                 VideoStats lastTwo = new VideoStats();
                 lastTwo.add(lastWindowVideoStats);
@@ -1395,7 +1423,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     decoder = "(unknown)";
                 }
 
-                float decodeTimeMs = (float)lastTwo.decoderTimeMs / lastTwo.totalFramesReceived;
+                float decodeTimeMs = lastTwo.averageDecodeTimeMs();
                 long rttInfo = MoonBridge.getEstimatedRttInfo();
                 StringBuilder sb = new StringBuilder();
                 sb.append(context.getString(R.string.perf_overlay_streamdetails, initialWidth + "x" + initialHeight, fps.totalFps)).append('\n');
@@ -1768,10 +1796,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     }
 
     public int getAverageDecoderLatency() {
-        if (globalVideoStats.totalFramesReceived == 0) {
-            return 0;
-        }
-        return (int)(globalVideoStats.decoderTimeMs / globalVideoStats.totalFramesReceived);
+        return (int)globalVideoStats.averageDecodeTimeMs();
     }
 
     static class DecoderHungException extends RuntimeException {

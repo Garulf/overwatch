@@ -5,6 +5,7 @@ import android.os.SystemClock;
 class VideoStats {
 
     long decoderTimeMs;
+    int framesTimed;
     long totalTimeMs;
     int totalFrames;
     int totalFramesReceived;
@@ -19,6 +20,7 @@ class VideoStats {
 
     void add(VideoStats other) {
         this.decoderTimeMs += other.decoderTimeMs;
+        this.framesTimed += other.framesTimed;
         this.totalTimeMs += other.totalTimeMs;
         this.totalFrames += other.totalFrames;
         this.totalFramesReceived += other.totalFramesReceived;
@@ -44,6 +46,7 @@ class VideoStats {
 
     void copy(VideoStats other) {
         this.decoderTimeMs = other.decoderTimeMs;
+        this.framesTimed = other.framesTimed;
         this.totalTimeMs = other.totalTimeMs;
         this.totalFrames = other.totalFrames;
         this.totalFramesReceived = other.totalFramesReceived;
@@ -59,6 +62,7 @@ class VideoStats {
 
     void clear() {
         this.decoderTimeMs = 0;
+        this.framesTimed = 0;
         this.totalTimeMs = 0;
         this.totalFrames = 0;
         this.totalFramesReceived = 0;
@@ -70,6 +74,15 @@ class VideoStats {
         this.totalHostProcessingLatency = 0;
         this.framesWithHostProcessingLatency = 0;
         this.measurementStartTimestamp = 0;
+    }
+
+    void addDecodeTime(long ms) {
+        decoderTimeMs += ms;
+        framesTimed++;
+    }
+
+    float averageDecodeTimeMs() {
+        return framesTimed == 0 ? 0 : (float) decoderTimeMs / framesTimed;
     }
 
     VideoStatsFps getFps() {
