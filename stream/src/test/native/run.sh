@@ -21,6 +21,6 @@ sources=("${sources[@]/%/.c}")
   -I"$common/src" -I"$common/enet/include" -I"$common/nanors" -I"$common/nanors/deps/obl" \
   "$here/video_receive_test.c" "${sources[@]}" \
   "$common/nanors/rs.c" "$common/nanors/deps/obl/oblas_common.c" "$common/nanors/deps/obl/oblas_lite.c" \
-  -Wl,--wrap=bindUdpSocket,--wrap=receivePacketBatch -lpthread -o "$out/video_receive_test"
+  -Wl,--wrap=bindUdpSocket,--wrap=receivePacketBatch,--wrap=malloc,--wrap=PltGetMillis -lpthread -o "$out/video_receive_test"
 
 "$out/video_receive_test"

@@ -1,4 +1,5 @@
 #include "Limelight-internal.h"
+#include "VideoReceiver.h"
 
 // Uncomment to test 3 byte Annex B start sequences with GFE
 //#define FORCE_3_BYTE_START_SEQUENCES
@@ -75,6 +76,16 @@ typedef struct _LENTRY_INTERNAL {
     void* allocPtr;
 } LENTRY_INTERNAL, *PLENTRY_INTERNAL;
 
+// Copied fragments are their own allocation. Other entries sit inside the packet buffer they describe.
+static void freeFragment(PLENTRY_INTERNAL entry) {
+    if (entry->allocPtr == entry) {
+        free(entry);
+    }
+    else {
+        releasePacketBuffer(entry->allocPtr);
+    }
+}
+
 #define H264_NAL_TYPE(x) ((x) & 0x1F)
 #define HEVC_NAL_TYPE(x) (((x) & 0x7E) >> 1)
 
@@ -133,7 +144,7 @@ static void cleanupFrameState(void) {
     while (nalChainHead != NULL) {
         lastEntry = (PLENTRY_INTERNAL)nalChainHead;
         nalChainHead = lastEntry->entry.next;
-        free(lastEntry->allocPtr);
+        freeFragment(lastEntry);
     }
 
     nalChainTail = NULL;
@@ -354,7 +365,7 @@ void LiCompleteVideoFrame(VIDEO_FRAME_HANDLE handle, int drStatus) {
     while (qdu->decodeUnit.bufferList != NULL) {
         lastEntry = (PLENTRY_INTERNAL)qdu->decodeUnit.bufferList;
         qdu->decodeUnit.bufferList = lastEntry->entry.next;
-        free(lastEntry->allocPtr);
+        freeFragment(lastEntry);
     }
 
     // We will have stack-allocated entries iff we have a direct-submit decoder
@@ -1350,7 +1361,7 @@ void queueRtpPacket(PRTPV_QUEUE_ENTRY queueEntryPtr) {
 
     if (existingEntry != NULL) {
         // processRtpPayload didn't want this packet, so just free it
-        free(existingEntry->allocPtr);
+        freeFragment(existingEntry);
     }
 }
 

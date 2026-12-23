@@ -17,9 +17,10 @@ static PLT_THREAD decoderThread;
 static PACKET_QUEUE packetQueue;
 static atomic_uint packetsDroppedBySocket;
 static atomic_uint packetsDroppedByQueue;
+static PACKET_AGES packetAges; // Recorded by the assembly thread
 
 static atomic_bool receivedDataFromPeer; // Read by stopVideoStream()
-static uint64_t firstDataTimeMs;
+static uint64_t firstDataTimeMs; // Only used by the receive thread while streaming
 static atomic_bool receivedFullFrame; // Written by the assembly thread, read by the receive thread
 
 // We can't request an IDR frame until the depacketizer knows
@@ -53,8 +54,18 @@ static bool videoIsEncrypted(void) {
     return (EncryptionFeaturesEnabled & SS_ENC_VIDEO) != 0;
 }
 
+static int maxDecryptedPacketSize(void) {
+    return StreamConfig.packetSize + MAX_RTP_HEADER_SIZE;
+}
+
+static int maxReceivedPacketSize(void) {
+    return maxDecryptedPacketSize() + (videoIsEncrypted() ? (int)sizeof(ENC_VIDEO_HEADER) : 0);
+}
+
 // Initialize the video stream
 void initializeVideoStream(void) {
+    // The RTP queue keeps its entry behind the packet, so unencrypted packets are never copied
+    initializePacketBuffers(maxReceivedPacketSize() + sizeof(RTPV_QUEUE_ENTRY));
     initializeVideoDepacketizer(StreamConfig.packetSize);
     RtpvInitializeQueue(&rtpQueue);
     resetVideoFrameCounts();
@@ -64,6 +75,7 @@ void initializeVideoStream(void) {
     atomic_store_explicit(&receivedFullFrame, false, memory_order_relaxed);
     atomic_store_explicit(&packetsDroppedBySocket, 0, memory_order_relaxed);
     atomic_store_explicit(&packetsDroppedByQueue, 0, memory_order_relaxed);
+    resetPacketAges(&packetAges);
     lastOldPacketLogTimeUs = 0;
 }
 
@@ -72,6 +84,7 @@ void destroyVideoStream(void) {
     PltDestroyCryptoContext(decryptionCtx);
     destroyVideoDepacketizer();
     RtpvCleanupQueue(&rtpQueue);
+    destroyPacketBuffers();
 }
 
 // UDP Ping proc
@@ -104,31 +117,6 @@ static void VideoPingThreadProc(void* context) {
     }
 }
 
-static int maxDecryptedPacketSize(void) {
-    return StreamConfig.packetSize + MAX_RTP_HEADER_SIZE;
-}
-
-static int maxReceivedPacketSize(void) {
-    return maxDecryptedPacketSize() + (videoIsEncrypted() ? (int)sizeof(ENC_VIDEO_HEADER) : 0);
-}
-
-// The RTP queue keeps its entry behind the packet, so unencrypted packets are never copied.
-static int packetBufferSize(void) {
-    return maxReceivedPacketSize() + sizeof(RTPV_QUEUE_ENTRY);
-}
-
-static bool allocateMissingBuffers(PRECEIVED_PACKET packets, int count) {
-    for (int i = 0; i < count; i++) {
-        if (packets[i].buffer == NULL) {
-            packets[i].buffer = malloc(packetBufferSize());
-            if (packets[i].buffer == NULL) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
 static bool videoNeverArrived(int waitedMs) {
     return !atomic_load_explicit(&receivedDataFromPeer, memory_order_relaxed) && waitedMs >= FIRST_FRAME_TIMEOUT_SEC * 1000;
 }
@@ -137,7 +125,8 @@ static bool firstFrameIsOverdue(void) {
 #ifdef LC_FUZZING
     return false;
 #else
-    return !atomic_load_explicit(&receivedFullFrame, memory_order_relaxed) &&
+    return atomic_load_explicit(&receivedDataFromPeer, memory_order_relaxed) &&
+           !atomic_load_explicit(&receivedFullFrame, memory_order_relaxed) &&
            PltGetMillis() - firstDataTimeMs >= FIRST_FRAME_TIMEOUT_SEC * 1000;
 #endif
 }
@@ -160,7 +149,7 @@ static void VideoReceiveThreadProc(void* context) {
     int waitedMs = 0;
 
     while (!PltIsThreadInterrupted(&receiveThread)) {
-        if (!allocateMissingBuffers(batch, PACKET_BATCH_SIZE)) {
+        if (!allocateMissingPacketBuffers(batch, PACKET_BATCH_SIZE)) {
             Limelog("Video Receive: malloc() failed\n");
             ListenerCallbacks.connectionTerminated(-1);
             break;
@@ -179,10 +168,8 @@ static void VideoReceiveThreadProc(void* context) {
                 ListenerCallbacks.connectionTerminated(ML_ERROR_NO_VIDEO_TRAFFIC);
                 break;
             }
-            continue;
         }
-
-        if (!atomic_exchange_explicit(&receivedDataFromPeer, true, memory_order_relaxed)) {
+        else if (!atomic_exchange_explicit(&receivedDataFromPeer, true, memory_order_relaxed)) {
             Limelog("Received first video packet after %d ms\n", waitedMs);
             firstDataTimeMs = PltGetMillis();
         }
@@ -190,6 +177,9 @@ static void VideoReceiveThreadProc(void* context) {
             Limelog("Terminating connection due to lack of a successful video frame\n");
             ListenerCallbacks.connectionTerminated(ML_ERROR_NO_VIDEO_FRAME);
             break;
+        }
+        if (received == 0) {
+            continue;
         }
 
         int accepted = pushReceivedPackets(&packetQueue, batch, received);
@@ -200,7 +190,7 @@ static void VideoReceiveThreadProc(void* context) {
     }
 
     for (int i = 0; i < PACKET_BATCH_SIZE; i++) {
-        free(batch[i].buffer);
+        releasePacketBuffer(batch[i].buffer);
     }
 }
 
@@ -216,7 +206,7 @@ static bool decryptPacket(PRECEIVED_PACKET received) {
         return false;
     }
 
-    char* decrypted = malloc(packetBufferSize());
+    char* decrypted = allocatePacketBuffer();
     if (decrypted == NULL) {
         Limelog("Video Assembly: malloc() failed\n");
         return false;
@@ -230,11 +220,11 @@ static bool decryptPacket(PRECEIVED_PACKET received) {
                            (unsigned char*)(encHeader + 1), received->length - sizeof(ENC_VIDEO_HEADER),
                            (unsigned char*)decrypted, &received->length)) {
         Limelog("Failed to decrypt video packet!\n");
-        free(decrypted);
+        releasePacketBuffer(decrypted);
         return false;
     }
 
-    free(received->buffer);
+    releasePacketBuffer(received->buffer);
     received->buffer = decrypted;
     return true;
 }
@@ -257,12 +247,29 @@ static bool assemblePacket(PRECEIVED_PACKET received) {
     return RtpvAddPacket(&rtpQueue, packet, received->length, entry) == RTPF_RET_QUEUED;
 }
 
-static void logOldPacket(const RECEIVED_PACKET* oldest) {
-    uint64_t now = PltGetMicroseconds();
+static void logOldPacket(const RECEIVED_PACKET* oldest, uint64_t now) {
     if (now - oldest->receiveTimeUs > OLD_PACKET_US &&
         (lastOldPacketLogTimeUs == 0 || now - lastOldPacketLogTimeUs >= OLD_PACKET_LOG_INTERVAL_US)) {
         Limelog("Video packets were queued for %d ms before they were processed\n", (int)((now - oldest->receiveTimeUs) / 1000));
         lastOldPacketLogTimeUs = now;
+    }
+}
+
+// Only a finished frame can take long enough to matter to the rest of the batch, because it may wait on the
+// decoder. Reading the clock for every packet would cost more than it adds.
+static void assemblePackets(PRECEIVED_PACKET packets, int count) {
+    uint64_t now = PltGetMicroseconds();
+    logOldPacket(&packets[0], now);
+
+    for (int i = 0; i < count; i++) {
+        uint32_t frameNumber = RtpvGetCurrentFrameNumber(&rtpQueue);
+        recordPacketAge(&packetAges, now - packets[i].receiveTimeUs);
+        if (!assemblePacket(&packets[i])) {
+            releasePacketBuffer(packets[i].buffer);
+        }
+        if (RtpvGetCurrentFrameNumber(&rtpQueue) != frameNumber) {
+            now = PltGetMicroseconds();
+        }
     }
 }
 
@@ -284,12 +291,7 @@ static void VideoAssemblyThreadProc(void* context) {
             continue;
         }
 
-        logOldPacket(&batch[0]);
-        for (int i = 0; i < count; i++) {
-            if (!assemblePacket(&batch[i])) {
-                free(batch[i].buffer);
-            }
-        }
+        assemblePackets(batch, count);
         waitMs = RtpvHasIncompleteFrame(&rtpQueue) ? STALLED_FRAME_MS : WAIT_FOREVER;
     }
 }
@@ -459,7 +461,11 @@ int startVideoStream(void* rendererContext, int drFlags) {
 
 void LiGetRTPVideoStats(PRTP_VIDEO_STATS stats) {
     RtpvGetStats(&rtpQueue, stats);
-    stats->packetCountDroppedLocally =
-        atomic_load_explicit(&packetsDroppedBySocket, memory_order_relaxed) +
-        atomic_load_explicit(&packetsDroppedByQueue, memory_order_relaxed);
+    stats->packetCountDroppedBySocket = atomic_load_explicit(&packetsDroppedBySocket, memory_order_relaxed);
+    stats->packetCountDroppedByQueue = atomic_load_explicit(&packetsDroppedByQueue, memory_order_relaxed);
+    stats->packetCountDroppedLocally = stats->packetCountDroppedBySocket + stats->packetCountDroppedByQueue;
+}
+
+void LiGetVideoQueueAge(uint32_t* p95Us, uint32_t* p99Us) {
+    getPacketAgePercentiles(&packetAges, p95Us, p99Us);
 }

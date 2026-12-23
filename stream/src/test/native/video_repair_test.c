@@ -1,4 +1,5 @@
 #include "Limelight-internal.h"
+#include "VideoReceiver.h"
 
 #include <rs.h>
 #include <stdio.h>
@@ -31,14 +32,29 @@ static int damaged;
 static int outOfOrder;
 static uint16_t lastSequence;
 static int packetBuffersAllocated;
+static int otherAllocations;
 static uint32_t missingBeforeRepair;
 
 void* __real_malloc(size_t size);
 
 void* __wrap_malloc(size_t size) {
-    if (size == BUFFER_SIZE) packetBuffersAllocated++;
+    otherAllocations++;
     return __real_malloc(size);
 }
+
+void* __real_calloc(size_t count, size_t size);
+
+void* __wrap_calloc(size_t count, size_t size) {
+    otherAllocations++;
+    return __real_calloc(count, size);
+}
+
+char* allocatePacketBuffer(void) {
+    packetBuffersAllocated++;
+    return __real_malloc(BUFFER_SIZE);
+}
+
+void releasePacketBuffer(void* buffer) { free(buffer); }
 
 bool isReferenceFrameInvalidationEnabled(void) { return false; }
 void notifyFrameLost(unsigned int frame, bool speculative) { (void)frame; (void)speculative; }
@@ -60,7 +76,7 @@ void queueRtpPacket(PRTPV_QUEUE_ENTRY entry) {
     outOfOrder += submitted > 0 && !isBefore16(lastSequence, entry->packet->sequenceNumber);
     lastSequence = entry->packet->sequenceNumber;
     submitted++;
-    free(entry->packet);
+    releasePacketBuffer(entry->packet);
 }
 
 static void writeHeaders(int index) {
@@ -110,7 +126,7 @@ static void startStream(uint16_t firstSequence) {
     RtpvCleanupQueue(&queue);
     RtpvInitializeQueue(&queue);
     queue.nextContiguousSequenceNumber = firstSequence;
-    submitted = damaged = outOfOrder = packetBuffersAllocated = 0;
+    submitted = damaged = outOfOrder = packetBuffersAllocated = otherAllocations = 0;
     block.frame = 1;
     block.block = block.lastBlock = 0;
     block.firstSequence = firstSequence;
@@ -178,8 +194,9 @@ static int allocatesOnlyWhatItRebuilds(void) {
     startStream(1);
     buildBlock(100, 20);
     for (int index = 0; index < block.packetCount; index++) if (index != 50) receive(index);
-    printf("%d buffers for 1 lost packet\n", packetBuffersAllocated);
-    return check(frameArrived() && packetBuffersAllocated == 1, "parity that never arrived gets no buffer");
+    printf("%d buffers and %d other allocations for 1 lost packet\n", packetBuffersAllocated, otherAllocations);
+    return check(frameArrived() && packetBuffersAllocated == 1, "parity that never arrived gets no buffer") +
+           check(otherAllocations == 0, "a repair does not allocate its scratch arrays");
 }
 
 int main(void) {

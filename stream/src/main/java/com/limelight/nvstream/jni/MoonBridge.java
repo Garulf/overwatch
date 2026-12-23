@@ -470,6 +470,14 @@ public class MoonBridge {
     // connection started. Each is an unsigned 32 bit counter that wraps around.
     public static native long[] getVideoReceiveCounts();
 
+    // Packets this device lost to a full socket buffer and to a full packet queue since the connection started,
+    // as unsigned 32 bit counters that wrap around, then the 95th and 99th percentile in microseconds of the time
+    // that the latest 4096 packets spent in the packet queue. Sorts those times, so call it about once a second.
+    public static native long[] getVideoQueueStats();
+
+    // Same clock as the receive and enqueue timestamps passed to submitDecodeUnit().
+    public static native long getStreamTimeUs();
+
     // True once connected if the host can change the bitrate of this stream
     public static native boolean isLiveBitrateActive();
 

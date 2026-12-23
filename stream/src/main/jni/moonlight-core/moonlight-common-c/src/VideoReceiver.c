@@ -2,6 +2,124 @@
 #include "Limelight-internal.h"
 #include "VideoReceiver.h"
 
+typedef struct _IDLE_BUFFER {
+    struct _IDLE_BUFFER* next;
+} IDLE_BUFFER, *PIDLE_BUFFER;
+
+static PLT_MUTEX idleBuffersLock;
+static PIDLE_BUFFER idleBuffers;
+static int idleBufferCount;
+static int packetBufferSize;
+
+void initializePacketBuffers(int bufferSize) {
+    PltCreateMutex(&idleBuffersLock);
+    idleBuffers = NULL;
+    idleBufferCount = 0;
+    packetBufferSize = bufferSize;
+}
+
+void destroyPacketBuffers(void) {
+    while (idleBuffers != NULL) {
+        PIDLE_BUFFER buffer = idleBuffers;
+        idleBuffers = buffer->next;
+        free(buffer);
+    }
+    idleBufferCount = 0;
+    PltDeleteMutex(&idleBuffersLock);
+}
+
+// Called with idleBuffersLock held
+static char* takeIdleBuffer(void) {
+    PIDLE_BUFFER buffer = idleBuffers;
+    if (buffer != NULL) {
+        idleBuffers = buffer->next;
+        idleBufferCount--;
+    }
+    return (char*)buffer;
+}
+
+bool allocateMissingPacketBuffers(PRECEIVED_PACKET packets, int count) {
+    PltLockMutex(&idleBuffersLock);
+    for (int i = 0; i < count; i++) {
+        if (packets[i].buffer == NULL) {
+            packets[i].buffer = takeIdleBuffer();
+        }
+    }
+    PltUnlockMutex(&idleBuffersLock);
+
+    for (int i = 0; i < count; i++) {
+        if (packets[i].buffer == NULL) {
+            packets[i].buffer = malloc(packetBufferSize);
+            if (packets[i].buffer == NULL) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+char* allocatePacketBuffer(void) {
+    RECEIVED_PACKET packet = { 0 };
+    allocateMissingPacketBuffers(&packet, 1);
+    return packet.buffer;
+}
+
+void releasePacketBuffer(void* buffer) {
+    if (buffer == NULL) {
+        return;
+    }
+
+    PltLockMutex(&idleBuffersLock);
+    bool keep = idleBufferCount < MAX_IDLE_PACKET_BUFFERS;
+    if (keep) {
+        PIDLE_BUFFER idle = buffer;
+        idle->next = idleBuffers;
+        idleBuffers = idle;
+        idleBufferCount++;
+    }
+    PltUnlockMutex(&idleBuffersLock);
+
+    if (!keep) {
+        free(buffer);
+    }
+}
+
+void resetPacketAges(PPACKET_AGES ages) {
+    atomic_store_explicit(&ages->recorded, 0, memory_order_relaxed);
+}
+
+void recordPacketAge(PPACKET_AGES ages, uint64_t ageUs) {
+    unsigned int recorded = atomic_load_explicit(&ages->recorded, memory_order_relaxed);
+    atomic_store_explicit(&ages->samplesUs[recorded % PACKET_AGE_SAMPLES],
+                          ageUs < UINT32_MAX ? (uint32_t)ageUs : UINT32_MAX, memory_order_relaxed);
+    atomic_store_explicit(&ages->recorded, recorded + 1, memory_order_release);
+}
+
+static int compareAges(const void* left, const void* right) {
+    uint32_t a = *(const uint32_t*)left;
+    uint32_t b = *(const uint32_t*)right;
+    return (a > b) - (a < b);
+}
+
+static uint32_t percentile(const uint32_t* sorted, unsigned int count, unsigned int percent) {
+    return count == 0 ? 0 : sorted[(count * percent + 99) / 100 - 1];
+}
+
+void getPacketAgePercentiles(PPACKET_AGES ages, uint32_t* p95Us, uint32_t* p99Us) {
+    uint32_t sorted[PACKET_AGE_SAMPLES];
+    unsigned int count = atomic_load_explicit(&ages->recorded, memory_order_acquire);
+    if (count > PACKET_AGE_SAMPLES) {
+        count = PACKET_AGE_SAMPLES;
+    }
+
+    for (unsigned int i = 0; i < count; i++) {
+        sorted[i] = atomic_load_explicit(&ages->samplesUs[i], memory_order_relaxed);
+    }
+    qsort(sorted, count, sizeof(*sorted), compareAges);
+    *p95Us = percentile(sorted, count, 95);
+    *p99Us = percentile(sorted, count, 99);
+}
+
 int initializePacketQueue(PPACKET_QUEUE queue, int capacity) {
     memset(queue, 0, sizeof(*queue));
     queue->slots = calloc(capacity, sizeof(*queue->slots));
@@ -26,7 +144,7 @@ int initializePacketQueue(PPACKET_QUEUE queue, int capacity) {
 
 void destroyPacketQueue(PPACKET_QUEUE queue) {
     for (int i = 0; i < queue->count; i++) {
-        free(queue->slots[(queue->head + i) % queue->capacity].buffer);
+        releasePacketBuffer(queue->slots[(queue->head + i) % queue->capacity].buffer);
     }
     free(queue->slots);
     PltDeleteConditionVariable(&queue->available);
