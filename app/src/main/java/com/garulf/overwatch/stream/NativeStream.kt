@@ -14,16 +14,23 @@ private const val PRESS: Byte = 0x07
 private const val RELEASE: Byte = 0x08
 private const val CAPABILITIES = (0x01 or 0x02).toShort()
 
-/** The one place that talks to moonlight-common-c. Its calls are not thread-safe, so starts and stops are serialized. */
+/** The one place that talks to moonlight-common-c. */
 object NativeStream {
-    private val lock = Any()
+    private val gate = ConnectionGate(
+        interruptNative = { MoonBridge.interruptConnection() },
+        stopNative = {
+            MoonBridge.stopConnection()
+            MoonBridge.cleanupBridge()
+        },
+    )
 
     fun coreLaunchParameters(): String = MoonBridge.getLaunchUrlQueryParameters()
 
     fun stageName(stage: Int): String = MoonBridge.getStageName(stage)
 
-    /** Blocks until the connection is up or has failed. Returns 0 on success. */
+    /** Blocks until the connection is up or has failed. Returns 0 on success, or null if [ticket] was dropped before. */
     fun start(
+        ticket: ConnectionTicket,
         address: String,
         server: ServerInfo,
         sessionUrl: String?,
@@ -36,7 +43,7 @@ object NativeStream {
         video: VideoDecoderRenderer,
         audio: AudioRenderer,
         listener: NvConnectionListener,
-    ): Int = synchronized(lock) {
+    ): Int? = gate.start(ticket) {
         MoonBridge.setupBridge(video, audio, listener)
         MoonBridge.startConnection(
             address, server.appVersion, server.gfeVersion, sessionUrl, server.codecModeSupport.toInt(),
@@ -47,12 +54,8 @@ object NativeStream {
         )
     }
 
-    fun interrupt() = MoonBridge.interruptConnection()
-
-    fun stop() = synchronized(lock) {
-        MoonBridge.stopConnection()
-        MoonBridge.cleanupBridge()
-    }
+    /** Blocks until the connection is gone. */
+    fun stop(ticket: ConnectionTicket) = gate.stop(ticket)
 
     fun estimatedRttMs(): Int = (MoonBridge.getEstimatedRttInfo() shr 32).toInt()
 

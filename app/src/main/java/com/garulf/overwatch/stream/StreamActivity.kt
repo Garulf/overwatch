@@ -356,6 +356,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
     }
 
     private fun startWhenReady() {
+        if (leaving) return
         val start = pending ?: return
         val holder = surface ?: return
         val decoder = renderer ?: return
@@ -369,11 +370,11 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         if (!reconnects.active) phase = StreamPhase.Connecting("Connecting")
         Thread({
             val result = NativeStream.start(
-                start.address, start.server, start.sessionUrl, start.plan, start.riKey, start.riKeyId,
+                opened.ticket, start.address, start.server, start.sessionUrl, start.plan, start.riKey, start.riKeyId,
                 decoder.preferredColorSpace, decoder.preferredColorRange, decoder.capabilities,
                 decoder, audio, opened,
             )
-            if (result != 0) opened.startFailed()
+            if (result != null && result != 0) opened.startFailed()
         }, "stream-start").start()
     }
 
@@ -382,15 +383,13 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         wifiLocks.release()
         val stopped = link ?: return
         link = null
+        stopped.ticket.drop()
         connected = false
         poorConnection = false
         stopped.decoder.prepareForStop()
         input.releaseAll()
         stopRumble()
-        stopping = Thread({
-            NativeStream.interrupt()
-            NativeStream.stop()
-        }, "stream-stop").apply { start() }
+        stopping = Thread({ NativeStream.stop(stopped.ticket) }, "stream-stop").apply { start() }
     }
 
     private suspend fun fullyStopped(): Boolean = withContext(Dispatchers.IO) {
@@ -600,6 +599,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
 
     /** One connection to the PC. What it reports after it was dropped is ignored. */
     private inner class Link(val decoder: MediaCodecDecoderRenderer) : NvConnectionListener {
+        val ticket = ConnectionTicket()
         private val pickingUp = reconnects.active
 
         private fun ui(block: () -> Unit) {
