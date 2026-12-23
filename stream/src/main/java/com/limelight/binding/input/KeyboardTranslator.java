@@ -59,24 +59,27 @@ public class KeyboardTranslator implements InputManager.InputDeviceListener {
 
     private static class KeyboardMapping {
         private final InputDevice device;
-        private final int[] deviceKeyCodeToQwertyKeyCode;
+        private int[] deviceKeyCodeToQwertyKeyCode;
+
+        public KeyboardMapping(InputDevice device) {
+            this.device = device;
+        }
 
         @TargetApi(33)
-        public KeyboardMapping(InputDevice device) {
+        private int[] readDeviceLayout() {
             int maxKeyCode = KeyEvent.getMaxKeyCode();
-
-            this.device = device;
-            this.deviceKeyCodeToQwertyKeyCode = new int[maxKeyCode + 1];
+            int[] qwertyKeyCodes = new int[maxKeyCode + 1];
 
             // Any unmatched keycodes are treated as unknown
-            Arrays.fill(deviceKeyCodeToQwertyKeyCode, KeyEvent.KEYCODE_UNKNOWN);
+            Arrays.fill(qwertyKeyCodes, KeyEvent.KEYCODE_UNKNOWN);
 
             for (int i = 0; i <= maxKeyCode; i++) {
                 int deviceKeyCode = device.getKeyCodeForKeyLocation(i);
                 if (deviceKeyCode != KeyEvent.KEYCODE_UNKNOWN) {
-                    deviceKeyCodeToQwertyKeyCode[deviceKeyCode] = i;
+                    qwertyKeyCodes[deviceKeyCode] = i;
                 }
             }
+            return qwertyKeyCodes;
         }
 
         @TargetApi(33)
@@ -89,6 +92,11 @@ public class KeyboardTranslator implements InputManager.InputDeviceListener {
                 return KeyEvent.KEYCODE_UNKNOWN;
             }
 
+            // Reading the layout takes hundreds of calls to the system, so wait until a key needs it
+            if (deviceKeyCodeToQwertyKeyCode == null) {
+                deviceKeyCodeToQwertyKeyCode = readDeviceLayout();
+            }
+
             return deviceKeyCodeToQwertyKeyCode[deviceKeyCode];
         }
     }
@@ -98,11 +106,20 @@ public class KeyboardTranslator implements InputManager.InputDeviceListener {
     public KeyboardTranslator() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             for (int deviceId : InputDevice.getDeviceIds()) {
-                InputDevice device = InputDevice.getDevice(deviceId);
-                if (device != null && device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
-                    keyboardMappings.set(deviceId, new KeyboardMapping(device));
-                }
+                addMapping(deviceId);
             }
+        }
+    }
+
+    private void addMapping(int deviceId) {
+        // Negative IDs are virtual keyboards, which are never normalized
+        if (deviceId < 0) {
+            return;
+        }
+
+        InputDevice device = InputDevice.getDevice(deviceId);
+        if (device != null && device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
+            keyboardMappings.set(deviceId, new KeyboardMapping(device));
         }
     }
 
@@ -375,10 +392,7 @@ public class KeyboardTranslator implements InputManager.InputDeviceListener {
     @Override
     public void onInputDeviceAdded(int index) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            InputDevice device = InputDevice.getDevice(index);
-            if (device != null && device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
-                keyboardMappings.put(index, new KeyboardMapping(device));
-            }
+            addMapping(index);
         }
     }
 
@@ -392,10 +406,7 @@ public class KeyboardTranslator implements InputManager.InputDeviceListener {
         keyboardMappings.remove(index);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            InputDevice device = InputDevice.getDevice(index);
-            if (device != null && device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
-                keyboardMappings.set(index, new KeyboardMapping(device));
-            }
+            addMapping(index);
         }
     }
 }
