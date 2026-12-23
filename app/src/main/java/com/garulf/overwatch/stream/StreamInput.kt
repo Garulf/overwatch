@@ -117,8 +117,6 @@ class StreamInput(
 
     var rumble = true
 
-    fun slotOf(deviceId: Int): Int? = slots[deviceId]
-
     fun deviceForSlot(slot: Int): Int? = slots.entries.firstOrNull { it.value == slot }?.key
 
     fun onKey(event: KeyEvent): Boolean {

@@ -68,7 +68,7 @@ private const val BITRATE_CHECK_MS = 1000L
 private const val RECONNECT_DELAY_MS = 1000L
 private const val UNBUFFERED_SOURCES = InputDevice.SOURCE_CLASS_BUTTON or InputDevice.SOURCE_CLASS_JOYSTICK or
     InputDevice.SOURCE_CLASS_POINTER or InputDevice.SOURCE_CLASS_TRACKBALL
-private val H264_ONLY = DecoderSupport(avc = true, hevc = false, hevcMain10 = false, av1 = false, av1Main10 = false)
+private val H264_ONLY = DecoderSupport(hevc = false, hevcMain10 = false, av1 = false, av1Main10 = false)
 
 fun Context.streamIntent(launch: LaunchIntent.OverwatchStream): Intent =
     Intent(this, StreamActivity::class.java)
@@ -292,7 +292,6 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         val decoder = newRenderer(prefs, hdr)
         if (!decoder.isAvcSupported) return decoder to null
         val support = DecoderSupport(
-            avc = true,
             hevc = decoder.isHevcSupported,
             hevcMain10 = decoder.isHevcMain10Hdr10Supported,
             av1 = decoder.isAv1Supported,

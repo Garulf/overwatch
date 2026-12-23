@@ -26,8 +26,6 @@ object NativeStream {
 
     fun coreLaunchParameters(): String = MoonBridge.getLaunchUrlQueryParameters()
 
-    fun stageName(stage: Int): String = MoonBridge.getStageName(stage)
-
     /** Blocks until the connection is up or has failed. Returns 0 on success, or null if [ticket] was dropped before. */
     fun start(
         ticket: ConnectionTicket,
