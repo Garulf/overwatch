@@ -411,7 +411,7 @@ class AppContainer(val context: Context) {
     internal val syncData: SyncData by lazy {
         SyncData(
             settingsStore, secretStore, database.appPrefDao(), playDefaults, artworkStore, watchLaterStore,
-            ProtectedFile(context, "sync-revisions"), plexTv, googleAuth, youtubeData, remoteControls,
+            database.launchDao(), ProtectedFile(context, "sync-revisions"), plexTv, googleAuth, youtubeData, remoteControls,
             updates = updateStore, held = HeldPeople(ProtectedFile(context, "held")),
         )
     }

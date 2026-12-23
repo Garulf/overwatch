@@ -351,7 +351,7 @@ Update Overwatch on both TVs and connect them to the same home network. Both nee
 
 Everyone syncs. The owner syncs with the owner, other people match by name, and anyone missing on one TV is added there. People added, renamed or changed later follow without another approval. A TV holds six people at most, and the paired TV's row lists anyone who doesn't fit.
 
-Shared settings, linked profile changes, Watch Later and custom artwork sync between TVs. Screen size, Low effects, Home row layout, Recent preferences, local activity totals, Quick Access pins and scene shortcuts stay on each TV. So do the update channel, Home Assistant, Music Assistant, phone access and game-streaming pairing. Deleting a person removes them from the paired TVs too, and the confirmation names those TVs first.
+Shared settings, linked profile changes, Watch Later, custom artwork and the last-opened times behind Recent sync between TVs. An app or game appears in Recent only on TVs that have it, and YouTube watch history stays on the TV that recorded it. Screen size, Low effects, Home row layout, Recent preferences, items removed from Recent, launch counts, local activity totals, Quick Access pins and scene shortcuts stay on each TV. So do the update channel, Home Assistant, Music Assistant, phone access and game-streaming pairing. Deleting a person removes them from the paired TVs too, and the confirmation names those TVs first.
 
 **Resume** works across TVs for the Plex app, YouTube TV and the built-in Plex player. The Plex app and YouTube TV need notification access in each Android user. A person with their own Android user syncs even when they use only one TV at a time.
 

@@ -120,6 +120,7 @@ internal fun reconcile(
     remote: Field,
     setup: SyncPreference = SyncPreference.MERGE,
 ): Field? {
+    if (key.startsWith(LAUNCH)) return latestLaunch(local, remote)
     if (local.version.includes(remote.version)) return local
     if (remote.version.includes(local.version)) {
         return remote.takeUnless { weakensLock(key, local.value, remote.value) }
@@ -163,6 +164,12 @@ internal fun reconcile(
 private fun concurrentSave(local: String?, remote: String?): String? {
     if (local == null || remote == null) return null
     return maxOf(local, remote, compareBy<String> { Json.decodeFromString<SavedTitle>(it).savedAt }.thenBy { it })
+}
+
+private fun latestLaunch(local: Field, remote: Field): Field {
+    val latest = maxOf(local, remote, launchOrder)
+    val other = if (latest === local) remote else local
+    return latest.copy(version = latest.version.join(other.version))
 }
 
 internal class Reconciliation(
@@ -225,3 +232,4 @@ private val defaults: Map<String, String> = mapOf(
 )
 
 private val precedence = compareBy<Field>({ it.version.seen.getValue(it.version.writer) }, { it.version.writer })
+private val launchOrder = compareBy<Field> { it.value?.toLongOrNull() ?: 0L }.then(precedence)

@@ -1,6 +1,7 @@
 package com.garulf.overwatch.sync.data
 
 import com.garulf.overwatch.backup.AppPrefStore
+import com.garulf.overwatch.data.LaunchDao
 import com.garulf.overwatch.games.ArtworkStore
 import com.garulf.overwatch.plex.PlexTvApi
 import com.garulf.overwatch.plex.play.PlayDefaultStore
@@ -50,6 +51,7 @@ internal class SyncData(
     private val defaults: PlayDefaultStore,
     private val artwork: ArtworkStore,
     private val watchLater: WatchLaterStore,
+    private val launches: LaunchDao,
     private val read: () -> String?,
     private val write: (String) -> Unit,
     private val plex: PlexTvApi? = null,
@@ -66,6 +68,7 @@ internal class SyncData(
         defaults: PlayDefaultStore,
         artwork: ArtworkStore,
         watchLater: WatchLaterStore,
+        launches: LaunchDao,
         file: ProtectedFile,
         plex: PlexTvApi? = null,
         google: GoogleAuthApi? = null,
@@ -73,7 +76,7 @@ internal class SyncData(
         remotes: RemoteBindingStore? = null,
         updates: UpdateStore? = null,
         held: HeldPeople? = null,
-    ) : this(settings, secrets, appPrefs, defaults, artwork, watchLater, file::read, file::write, plex, google, youtube, remotes, updates, held)
+    ) : this(settings, secrets, appPrefs, defaults, artwork, watchLater, launches, file::read, file::write, plex, google, youtube, remotes, updates, held)
 
     private val serial = Mutex()
     private val exports = LibraryPages()
@@ -187,6 +190,8 @@ internal class SyncData(
             remotes?.snapshot(),
             watchLater.snapshot(stored.profiles.map { it.id }.filter { it.value in personalIds }),
             updates?.prefs?.first(),
+            stored.profiles.map { it.id.value }.filter { it in personalIds }
+                .associateWith { launches.newest(it, MAX_SYNCED_LAUNCHES) },
         )
     }
 
@@ -302,6 +307,7 @@ internal class SyncData(
         machine: String?,
     ): MutableMap<String, Field> {
         val fields = mutableMapOf<String, Field>()
+        records[group]?.keys?.removeAll { it.startsWith(LAUNCH) && it !in values }
         val keys = values.keys + records[group].orEmpty().keys.filter { ORDER in values && validDynamic(it, null, machine) }
         for (key in keys) {
             val value = values[key]
@@ -331,6 +337,11 @@ internal class SyncData(
             check(settings.settingsForSync().profiles.any { it.id.value == id })
             beforeCommit()
             watchLater.applySync(ProfileId(id), before.watchLater.getValue(id), changes)
+        }
+        for ((id, times) in patch.launches) {
+            check(settings.settingsForSync().profiles.any { it.id.value == id })
+            beforeCommit()
+            for ((item, at) in times) launches.recordLaunchElsewhere(id, item, at)
         }
         for ((id, prefs) in patch.apps) {
             val expected = before.apps.filter { it.profileId == id }

@@ -21,6 +21,25 @@ interface LaunchDao {
     @Query("INSERT INTO LaunchStat (profileId, itemKey, lastLaunchedAt, launchCount) VALUES (:profileId, :itemKey, :at, 1)")
     suspend fun insert(profileId: String, itemKey: String, at: Long)
 
+    /** Counts stay per TV, so a launch on another TV only moves the time forward. */
+    @Transaction
+    suspend fun recordLaunchElsewhere(profileId: String, itemKey: String, at: Long) {
+        insertUncounted(profileId, itemKey, at)
+        moveForward(profileId, itemKey, at)
+    }
+
+    @Query("INSERT OR IGNORE INTO LaunchStat (profileId, itemKey, lastLaunchedAt, launchCount) VALUES (:profileId, :itemKey, :at, 0)")
+    suspend fun insertUncounted(profileId: String, itemKey: String, at: Long)
+
+    @Query(
+        "UPDATE LaunchStat SET lastLaunchedAt = :at " +
+            "WHERE profileId = :profileId AND itemKey = :itemKey AND lastLaunchedAt < :at",
+    )
+    suspend fun moveForward(profileId: String, itemKey: String, at: Long)
+
+    @Query("SELECT * FROM LaunchStat WHERE profileId = :profileId ORDER BY lastLaunchedAt DESC, itemKey LIMIT :limit")
+    suspend fun newest(profileId: String, limit: Int): List<LaunchStat>
+
     @Query("DELETE FROM LaunchStat WHERE itemKey LIKE 'plex:%'")
     suspend fun clearPlexStatsAll()
 

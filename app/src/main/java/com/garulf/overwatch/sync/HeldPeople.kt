@@ -1,6 +1,8 @@
 package com.garulf.overwatch.sync
 
 import com.garulf.overwatch.sync.data.Field
+import com.garulf.overwatch.sync.data.LAUNCH
+import com.garulf.overwatch.sync.data.MAX_SYNCED_LAUNCHES
 import com.garulf.overwatch.sync.data.Reconciliation
 import com.garulf.overwatch.sync.data.grantId
 import com.garulf.overwatch.sync.data.isGrant
@@ -47,7 +49,15 @@ internal class HeldPeople(private val read: () -> String?, private val write: (S
             } else reconciliation.merge(key, current?.field, field)
             held[key] = HeldField(merged, source(key, current, merged, from))
         }
-        store(all + (person to held))
+        store(all + (person to held.withoutOldLaunches()))
+    }
+
+    private fun Map<String, HeldField>.withoutOldLaunches(): Map<String, HeldField> {
+        val launches = filterKeys { it.startsWith(LAUNCH) }
+        val oldestFirst = compareBy<Map.Entry<String, HeldField>> { it.value.field.value?.toLongOrNull() ?: 0L }
+            .thenByDescending { it.key }
+        val excess = (launches.size - MAX_SYNCED_LAUNCHES).coerceAtLeast(0)
+        return this - launches.entries.sortedWith(oldestFirst).take(excess).map { it.key }.toSet()
     }
 
     private fun source(key: String, current: HeldField?, merged: Field, from: String?): String? = when {

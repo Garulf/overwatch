@@ -48,6 +48,7 @@ internal class SyncApply(
     var updates: UpdatePrefs? = local.updates
         private set
     val watchLater = mutableMapOf<String, MutableMap<String, SavedTitle?>>()
+    val launches = mutableMapOf<String, MutableMap<String, Long>>()
     val apps = mutableMapOf<String, List<AppPref>>()
     val defaults = mutableMapOf<String, List<PlayDefaultEntity>>()
     val artwork = mutableMapOf<String, MutableMap<ArtworkSlot, String?>>()
@@ -130,6 +131,8 @@ internal class SyncApply(
                     val changes = watchLater.getOrPut(group) { mutableMapOf() }
                     changes[key.removePrefix(WATCH_LATER)] = value?.let { Json.decodeFromString<SavedTitle>(it) }
                 }
+                key.startsWith(LAUNCH) ->
+                    launches.getOrPut(group) { mutableMapOf() }[key.substringAfterLast("/")] = requireNotNull(value).toLong()
                 key.startsWith(ARTWORK) -> {
                     val slot = requireNotNull(ArtworkSlot.parse(key.removePrefix(ARTWORK)))
                     artwork.getOrPut(group) { mutableMapOf() }[slot] = value
