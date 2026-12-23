@@ -94,6 +94,29 @@ class StreamKeysAndMouseTest {
         assertEquals(listOf(Button(4, true), Button(4, false)), buttons)
     }
 
+    @Test
+    fun everyMouseButtonHasItsOwnNumber() {
+        listOf(
+            MotionEvent.BUTTON_PRIMARY, MotionEvent.BUTTON_TERTIARY, MotionEvent.BUTTON_SECONDARY,
+            MotionEvent.BUTTON_BACK, MotionEvent.BUTTON_FORWARD,
+        ).forEach(::mouseButtons)
+        val expected = listOf(
+            Button(1, true), Button(1, false), Button(2, true), Button(2, false), Button(3, true),
+            Button(3, false), Button(4, true), Button(4, false), Button(5, true),
+        )
+        assertEquals(expected, buttons)
+    }
+
+    @Test
+    fun mouseButtonsAreSentOnlyWhenTheyChange() {
+        val both = MotionEvent.BUTTON_PRIMARY or MotionEvent.BUTTON_SECONDARY
+        repeat(3) { mouseButtons(both) }
+        assertEquals(listOf(Button(1, true), Button(3, true)), buttons)
+        buttons.clear()
+        repeat(2) { input.releaseAll() }
+        assertEquals(listOf(Button(1, false), Button(3, false)), buttons)
+    }
+
     private fun keyboardKey(keyCode: Int, action: Int) = key(keyboard, keyCode, action, InputDevice.SOURCE_KEYBOARD)
 
     private fun key(device: InputDevice, keyCode: Int, action: Int, source: Int): Boolean {

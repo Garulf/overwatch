@@ -62,6 +62,15 @@ private val REMOTE_BUTTONS = mapOf(
     KeyEvent.KEYCODE_NUMPAD_ENTER to A_FLAG,
 )
 
+/** In GameStream's order, which counts from 1. */
+private val MOUSE_BUTTONS = intArrayOf(
+    MotionEvent.BUTTON_PRIMARY,
+    MotionEvent.BUTTON_TERTIARY,
+    MotionEvent.BUTTON_SECONDARY,
+    MotionEvent.BUTTON_BACK,
+    MotionEvent.BUTTON_FORWARD,
+)
+
 /** Where translated input goes; the real one forwards to the native stream. */
 interface StreamSink {
     fun controllerArrived(slot: Int, mask: Int, vendorId: Int, productId: Int, buttons: Int, rumble: Boolean)
@@ -142,8 +151,7 @@ class StreamInput(
 
     fun releaseAll() {
         for (slot in pads.indices) if (pads[slot] != PadState()) update(slot) { PadState() }
-        for (button in 1..5) if (mouseButtons and (1 shl button) != 0) sink.mouseButton(button, false)
-        mouseButtons = 0
+        mouseButtonsChanged(0)
         releaseKeys { true }
     }
 
@@ -272,19 +280,11 @@ class StreamInput(
     }
 
     private fun mouseButtonsChanged(state: Int) {
-        val pressed = buildMap {
-            put(1, state and MotionEvent.BUTTON_PRIMARY != 0)
-            put(2, state and MotionEvent.BUTTON_TERTIARY != 0)
-            put(3, state and MotionEvent.BUTTON_SECONDARY != 0)
-            put(4, state and MotionEvent.BUTTON_BACK != 0)
-            put(5, state and MotionEvent.BUTTON_FORWARD != 0)
-        }
-        for ((button, down) in pressed) {
-            val was = mouseButtons and (1 shl button) != 0
-            if (was != down) {
-                mouseButtons = if (down) mouseButtons or (1 shl button) else mouseButtons and (1 shl button).inv()
-                sink.mouseButton(button, down)
-            }
+        val changed = state xor mouseButtons
+        if (changed == 0) return
+        mouseButtons = state
+        MOUSE_BUTTONS.forEachIndexed { index, button ->
+            if (changed and button != 0) sink.mouseButton(index + 1, state and button != 0)
         }
     }
 
