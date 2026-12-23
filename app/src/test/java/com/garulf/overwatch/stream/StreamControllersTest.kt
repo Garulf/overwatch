@@ -30,7 +30,7 @@ class StreamControllersTest {
             sent += Sent(slot, mask, state.allButtons)
         }
 
-        override fun key(keyCode: Int, deviceId: Int, down: Boolean, modifiers: Int) = Unit
+        override fun key(keyCode: Int, deviceId: Int, down: Boolean, modifiers: Int) = true
 
         override fun mouseMove(dx: Int, dy: Int) = Unit
 

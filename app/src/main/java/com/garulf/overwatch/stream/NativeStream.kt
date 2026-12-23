@@ -93,11 +93,12 @@ class NativeSink(private val keyboard: KeyboardTranslator) : StreamSink {
         )
     }
 
-    override fun key(keyCode: Int, deviceId: Int, down: Boolean, modifiers: Int) {
+    override fun key(keyCode: Int, deviceId: Int, down: Boolean, modifiers: Int): Boolean {
         val translated = keyboard.translate(keyCode, deviceId)
-        if (translated == 0.toShort()) return
+        if (translated == 0.toShort()) return false
         val flags = if (keyboard.hasNormalizedMapping(keyCode, deviceId)) 0 else MoonBridge.SS_KBE_FLAG_NON_NORMALIZED.toInt()
         MoonBridge.sendKeyboardInput(translated, if (down) KEY_DOWN else KEY_UP, modifiers.toByte(), flags.toByte())
+        return true
     }
 
     override fun mouseMove(dx: Int, dy: Int) = MoonBridge.sendMouseMove(dx.toShort(), dy.toShort())

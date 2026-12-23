@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,8 +19,11 @@ import org.robolectric.shadows.InputDeviceBuilder
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class StreamKeysAndMouseTest {
+    private data class Key(val code: Int, val down: Boolean)
+
     private data class Button(val number: Int, val down: Boolean)
 
+    private val keys = mutableListOf<Key>()
     private val buttons = mutableListOf<Button>()
     private val padStates = mutableListOf<PadState>()
     private val sink = object : StreamSink {
@@ -29,7 +33,11 @@ class StreamKeysAndMouseTest {
             padStates += state
         }
 
-        override fun key(keyCode: Int, deviceId: Int, down: Boolean, modifiers: Int) = Unit
+        override fun key(keyCode: Int, deviceId: Int, down: Boolean, modifiers: Int): Boolean {
+            if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) return false
+            keys += Key(keyCode, down)
+            return true
+        }
 
         override fun mouseMove(dx: Int, dy: Int) = Unit
 
@@ -40,7 +48,17 @@ class StreamKeysAndMouseTest {
         override fun scroll(amount: Int) = Unit
     }
     private val input = StreamInput(sink) {}
+    private val keyboard = device(id = 31) {
+        setSources(InputDevice.SOURCE_KEYBOARD).setKeyboardType(InputDevice.KEYBOARD_TYPE_ALPHABETIC)
+    }
     private val mouse = device(id = 21) { setSources(InputDevice.SOURCE_MOUSE) }
+
+    @Test
+    fun keysThePcDoesNotKnowAreLeftToTheTv() {
+        assertFalse(keyboardKey(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.ACTION_DOWN))
+        assertTrue(keyboardKey(KeyEvent.KEYCODE_W, KeyEvent.ACTION_DOWN))
+        assertEquals(listOf(Key(KeyEvent.KEYCODE_W, true)), keys)
+    }
 
     @Test
     fun theSideButtonsOfAMouseArePressedOnce() {
@@ -55,6 +73,8 @@ class StreamKeysAndMouseTest {
         mouseButtons(0)
         assertEquals(listOf(Button(4, true), Button(4, false)), buttons)
     }
+
+    private fun keyboardKey(keyCode: Int, action: Int) = key(keyboard, keyCode, action, InputDevice.SOURCE_KEYBOARD)
 
     private fun key(device: InputDevice, keyCode: Int, action: Int, source: Int): Boolean {
         val event = KeyEvent(0, 0, action, keyCode, 0, 0, device.id, 0, 0, source)

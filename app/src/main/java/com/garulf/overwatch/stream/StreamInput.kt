@@ -68,7 +68,8 @@ interface StreamSink {
 
     fun controller(slot: Int, mask: Int, state: PadState)
 
-    fun key(keyCode: Int, deviceId: Int, down: Boolean, modifiers: Int)
+    /** Returns false for a key the PC has no match for. */
+    fun key(keyCode: Int, deviceId: Int, down: Boolean, modifiers: Int): Boolean
 
     fun mouseMove(dx: Int, dy: Int)
 
@@ -122,8 +123,7 @@ class StreamInput(
         }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) return remoteBack(device, event, down)
         if (device != null && device.isFullKeyboard()) {
-            sink.key(event.keyCode, event.deviceId, down, modifiers(event))
-            return true
+            return sink.key(event.keyCode, event.deviceId, down, modifiers(event))
         }
         REMOTE_BUTTONS[event.keyCode]?.let { flag -> return press(device, flag, down) }
         return false
