@@ -155,10 +155,9 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         startedAt = SystemClock.elapsedRealtime()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         input = StreamInput(NativeSink(keyboard), ::menuHold)
-        surfaceView = SurfaceView(this).apply {
+        surfaceView = streamSurfaceView(this).apply {
             holder.addCallback(this@StreamActivity)
             setOnCapturedPointerListener { _, event -> input.onMotion(event) }
-            isFocusable = true
         }
         val overlay = ComposeView(this).apply {
             setContent {
