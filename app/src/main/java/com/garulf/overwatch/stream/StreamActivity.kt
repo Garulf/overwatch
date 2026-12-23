@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.garulf.overwatch.OverwatchApp
 import com.garulf.overwatch.games.play.LaunchIntent
@@ -136,7 +137,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         input = StreamInput(NativeSink(keyboard), ::menuHold)
         surfaceView = streamSurfaceView(this).apply {
             holder.addCallback(this@StreamActivity)
-            setOnCapturedPointerListener { _, event -> input.onMotion(event) }
+            setOnCapturedPointerListener { _, event -> capturingInput() && input.onMotion(event) }
         }
         overlayView = ComposeView(this).apply {
             setContent {
@@ -204,6 +205,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
 
     private fun prepare() = lifecycleScope.launch {
         try {
+            if (!connections.fullyStopped()) return@launch fail(STILL_STOPPING)
             pending = getReady() ?: return@launch
             startWhenReady()
         } catch (e: CancellationException) {
@@ -272,9 +274,10 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         if (leaving) return null
         if (support == null) return failNull("This TV has no hardware video decoder Overwatch can use.")
         val lastBitrate = if (reconnects.active) autoBitrate?.currentKbps else null
-        val plan = planStream(options, tv, support, server).continuingAt(lastBitrate)
-        prefs.bitrate = plan.bitrateKbps
-        val refreshRate = window.matchRefreshRate(display, plan.fps)
+        val planned = planStream(options, tv, support, server).continuingAt(lastBitrate)
+        prefs.bitrate = planned.bitrateKbps
+        val refreshRate = window.matchRefreshRate(display, planned.fps)
+        val plan = planned.shownAt(refreshRate)
         renderer = decoder
         val riKey = ByteArray(RI_KEY_BYTES).also(random::nextBytes)
         val riKeyId = random.nextInt()
@@ -347,11 +350,14 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
     }
 
     private fun stopConnection() {
+        main.removeCallbacks(openMenu)
         bitrateJob?.cancel()
         wifiLocks.release()
         val stopped = link ?: return
         link = null
         stopped.ticket.drop()
+        surfaceView.releasePointerCapture()
+        if (connected) ignoreHeldBack()
         connected = false
         poorConnection = false
         stopped.decoder.prepareForStop()
@@ -367,7 +373,6 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
             fail(message)
             return
         }
-        main.removeCallbacks(openMenu)
         menuOpen = false
         renderer = null
         phase = StreamPhase.Connecting("Stream interrupted, reconnecting")
@@ -435,10 +440,16 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
     }
 
     private fun openMenu() {
+        ignoreHeldBack()
+        input.releaseAll()
+        surfaceView.releasePointerCapture()
+        menuOpen = true
+    }
+
+    /** Back was pressed for the stream, so letting go of it must not act on the screen that replaced it. */
+    private fun ignoreHeldBack() {
         swallowBackUp = backHeld
         input.cancelHeldBack()
-        input.releaseAll()
-        menuOpen = true
     }
 
     private fun onMenuChoice(choice: StreamMenuChoice?) {
@@ -449,7 +460,10 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
             StreamMenuChoice.QUIT -> quitGame()
             StreamMenuChoice.RESUME, null -> Unit
         }
-        if (connected) receiveInputAtOnce()
+        if (connected) {
+            receiveInputAtOnce()
+            surfaceView.requestPointerCapture()
+        }
     }
 
     private fun toggleStats() {
@@ -479,6 +493,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
             return true
         }
         if (capturingInput() && input.onKey(event)) return true
+        if (reconnects.active && event.isControllerButton()) return true
         return super.dispatchKeyEvent(event)
     }
 
@@ -489,7 +504,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && connected) surfaceView.requestPointerCapture()
+        if (hasFocus && connected && !menuOpen) surfaceView.requestPointerCapture()
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) = Unit
@@ -503,8 +518,11 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         surface = null
-        stopConnection()
+        if (link != null && staysOpen()) lost("The TV stopped showing the stream.") else stopConnection()
     }
+
+    /** Leaving takes the surface away before [onStop] is called, but the lifecycle has already moved on by then. */
+    private fun staysOpen() = !leaving && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     private fun ui(block: () -> Unit) {
         main.post(block)
@@ -516,7 +534,8 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         val bitrate = autoBitrate ?: return
         bitrateJob = lifecycleScope.launch {
             while (true) {
-                bitrate.sample(NativeStream.receiveStats(), SystemClock.elapsedRealtime())?.let(NativeStream::setBitrate)
+                val changed = bitrate.sample(NativeStream.receiveStats(), SystemClock.elapsedRealtime())
+                if (changed != null && !NativeStream.setBitrate(changed)) bitrate.notSent()
                 delay(BITRATE_CHECK_MS)
             }
         }

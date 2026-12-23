@@ -9,7 +9,8 @@ const val FORMAT_HEVC_MAIN10 = 0x0200
 const val FORMAT_AV1_MAIN8 = 0x1000
 const val FORMAT_AV1_MAIN10 = 0x2000
 
-private const val HOST_HDR_MODES = 0x20200L
+private const val HOST_HEVC_MAIN10 = 0x200L
+private const val HOST_AV1_MAIN10 = 0x20000L
 private const val MAX_WIDTH = 3840
 private const val MAX_HEIGHT = 2160
 private const val PACKET_SIZE = 1392
@@ -52,7 +53,12 @@ data class StreamPlan(
         if (kbps == null || range == null) return this
         return copy(bitrateKbps = kbps, autoBitrate = range.copy(startKbps = kbps))
     }
+
+    /** Tells the PC the rate the TV really shows the stream at, which may differ from the one it had while planning. */
+    fun shownAt(refreshRate: Float): StreamPlan = copy(refreshRateX100 = timesHundred(refreshRate))
 }
+
+private fun timesHundred(refreshRate: Float): Int = (refreshRate * 100).roundToInt()
 
 fun audioChannelMask(audio: StreamAudio): Int = when (audio) {
     StreamAudio.STEREO -> 0x3
@@ -60,10 +66,9 @@ fun audioChannelMask(audio: StreamAudio): Int = when (audio) {
     StreamAudio.SURROUND_71 -> 0x63F
 }
 
-/** True when the TV, its decoder and the host can all stream HDR10. */
+/** True when the TV, its decoder and the host can all stream HDR10 with a codec the options allow. */
 fun canStreamHdr(options: StreamOptions, display: DisplayInfo, decoder: DecoderSupport, server: ServerInfo): Boolean =
-    options.hdr && display.hdr10 && (decoder.hevcMain10 || decoder.av1Main10) &&
-        (server.codecModeSupport and HOST_HDR_MODES) != 0L
+    options.hdr && display.hdr10 && hdrFormats(options.codec, decoder, server) != 0
 
 fun planStream(options: StreamOptions, display: DisplayInfo, decoder: DecoderSupport, server: ServerInfo): StreamPlan {
     val (width, height) = when (options.resolution) {
@@ -82,25 +87,36 @@ fun planStream(options: StreamOptions, display: DisplayInfo, decoder: DecoderSup
         fps = fps,
         bitrateKbps = options.bitrateKbps ?: autoBitrateKbps(width, height, fps),
         autoBitrate = autoBitrate,
-        videoFormats = videoFormats(options.codec, decoder, hdr),
+        videoFormats = videoFormats(options.codec, decoder, server, hdr),
         audio = options.audio,
         hdr = hdr,
-        refreshRateX100 = (display.refreshRate * 100).roundToInt(),
+        refreshRateX100 = timesHundred(display.refreshRate),
     )
 }
 
-fun videoFormats(codec: StreamCodec, decoder: DecoderSupport, hdr: Boolean): Int {
+/** With HDR only the 10-bit formats join H.264, or an 8-bit one of another codec could be picked over them. */
+fun videoFormats(codec: StreamCodec, decoder: DecoderSupport, server: ServerInfo, hdr: Boolean): Int {
+    if (hdr) return FORMAT_H264 or hdrFormats(codec, decoder, server)
     var formats = FORMAT_H264
-    if (decoder.hevc && codec in setOf(StreamCodec.AUTO, StreamCodec.HEVC)) {
-        formats = formats or FORMAT_HEVC
-        if (hdr && decoder.hevcMain10) formats = formats or FORMAT_HEVC_MAIN10
+    if (decoder.hevc && codec.allows(StreamCodec.HEVC)) formats = formats or FORMAT_HEVC
+    if (decoder.av1 && codec.allows(StreamCodec.AV1)) formats = formats or FORMAT_AV1_MAIN8
+    return formats
+}
+
+private fun hdrFormats(codec: StreamCodec, decoder: DecoderSupport, server: ServerInfo): Int {
+    var formats = 0
+    if (decoder.hevcMain10 && codec.allows(StreamCodec.HEVC) && server.offers(HOST_HEVC_MAIN10)) {
+        formats = formats or FORMAT_HEVC_MAIN10
     }
-    if (decoder.av1 && codec in setOf(StreamCodec.AUTO, StreamCodec.AV1)) {
-        formats = formats or FORMAT_AV1_MAIN8
-        if (hdr && decoder.av1Main10) formats = formats or FORMAT_AV1_MAIN10
+    if (decoder.av1Main10 && codec.allows(StreamCodec.AV1) && server.offers(HOST_AV1_MAIN10)) {
+        formats = formats or FORMAT_AV1_MAIN10
     }
     return formats
 }
+
+private fun StreamCodec.allows(codec: StreamCodec) = this == StreamCodec.AUTO || this == codec
+
+private fun ServerInfo.offers(codecMode: Long) = (codecModeSupport and codecMode) != 0L
 
 /** Query parameters for `/launch` and `/resume`, as Moonlight sends them. */
 fun launchQuery(

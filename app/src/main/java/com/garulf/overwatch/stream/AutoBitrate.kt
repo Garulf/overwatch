@@ -43,19 +43,25 @@ data class ReceiveStats(
 class AutoBitrate(val range: BitrateRange, private val fps: Int) {
     private class Sample(val atMs: Long, val stats: ReceiveStats)
 
-    var currentKbps = range.startKbps
-        private set
+    private data class Rate(
+        val kbps: Int,
+        val climbedAtMs: Long? = null,
+        val blockedKbps: Int = Int.MAX_VALUE,
+        val blockedUntilMs: Long = 0,
+        val blockMs: Long = FIRST_BLOCK_MS,
+    )
+
+    private var rate = Rate(range.startKbps)
+    private var rateBeforeSample = rate
+    val currentKbps get() = rate.kbps
 
     private val recent = ArrayDeque<Sample>()
     private var settledAtMs = 0L
     private var cleanSince: Sample? = null
-    private var climbedAtMs: Long? = null
-    private var blockedKbps = Int.MAX_VALUE
-    private var blockedUntilMs = 0L
-    private var blockMs = FIRST_BLOCK_MS
 
     /** Takes the totals about once a second. Returns the new bitrate when it should change. */
     fun sample(stats: ReceiveStats, nowMs: Long): Int? {
+        rateBeforeSample = rate
         val sample = Sample(nowMs, stats)
         val previous = recent.lastOrNull()
         if (previous == null) settledAtMs = nowMs + SETTLE_MS
@@ -71,6 +77,11 @@ class AutoBitrate(val range: BitrateRange, private val fps: Int) {
         return change
     }
 
+    /** Takes back the change [sample] just returned, because the PC never got it. */
+    fun notSent() {
+        rate = rateBeforeSample
+    }
+
     private fun startOver(sample: Sample) {
         recent.clear()
         recent.addLast(sample)
@@ -84,17 +95,19 @@ class AutoBitrate(val range: BitrateRange, private val fps: Int) {
     }
 
     private fun lowered(nowMs: Long): Int? {
-        val climbed = climbedAtMs
+        val climbed = rate.climbedAtMs
         if (climbed != null && nowMs - climbed <= CLIMB_TRIAL_MS) block(nowMs)
-        climbedAtMs = null
+        rate = rate.copy(climbedAtMs = null)
         settledAtMs = nowMs + SETTLE_MS
         return changeTo(currentKbps * DROP_PERCENT / 100)
     }
 
     private fun block(nowMs: Long) {
-        blockedKbps = currentKbps
-        blockedUntilMs = nowMs + blockMs
-        blockMs = (blockMs * 2).coerceAtMost(LONGEST_BLOCK_MS)
+        rate = rate.copy(
+            blockedKbps = currentKbps,
+            blockedUntilMs = nowMs + rate.blockMs,
+            blockMs = (rate.blockMs * 2).coerceAtMost(LONGEST_BLOCK_MS),
+        )
     }
 
     private fun climbed(sample: Sample): Int? {
@@ -106,8 +119,8 @@ class AutoBitrate(val range: BitrateRange, private val fps: Int) {
         val tooManyRepairs = period.packetsRepaired * 100 >= period.packets * REPAIR_PERCENT
         if (tooManyRepairs || provesLittle(period, cleanMs)) return null
         val next = currentKbps * CLIMB_PERCENT / 100
-        if (next >= blockedKbps && sample.atMs < blockedUntilMs) return null
-        return changeTo(next)?.also { climbedAtMs = sample.atMs }
+        if (next >= rate.blockedKbps && sample.atMs < rate.blockedUntilMs) return null
+        return changeTo(next)?.also { rate = rate.copy(climbedAtMs = sample.atMs) }
     }
 
     /**
@@ -124,7 +137,7 @@ class AutoBitrate(val range: BitrateRange, private val fps: Int) {
     private fun changeTo(kbps: Int): Int? {
         val allowed = kbps.coerceIn(range.floorKbps, range.ceilingKbps)
         if (allowed == currentKbps) return null
-        currentKbps = allowed
+        rate = rate.copy(kbps = allowed)
         return allowed
     }
 }

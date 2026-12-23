@@ -78,6 +78,35 @@ class ConnectionGateTest {
         assertEquals(listOf("interrupt", "gave up", "stop"), calls)
     }
 
+    @Test
+    fun `an interrupt the native code forgot is repeated`() {
+        val ticket = ConnectionTicket()
+        val connecting = CountDownLatch(1)
+        val starter = thread {
+            gate.start(ticket) {
+                connecting.countDown()
+                interrupted.await(TIMEOUT_S, TimeUnit.SECONDS)
+                gate.interruptIfDropped(ticket)
+                calls += "gave up"
+                -1
+            }
+        }
+        assertTrue(connecting.await(TIMEOUT_S, TimeUnit.SECONDS))
+        gate.stop(ticket)
+        starter.join()
+        assertEquals(listOf("interrupt", "interrupt", "gave up", "stop"), calls)
+    }
+
+    @Test
+    fun `a connection that is still wanted isn't interrupted`() {
+        val ticket = ConnectionTicket()
+        gate.start(ticket) {
+            gate.interruptIfDropped(ticket)
+            0
+        }
+        assertEquals(emptyList<String>(), calls)
+    }
+
     private fun start(ticket: ConnectionTicket, name: String) = gate.start(ticket) {
         calls += "start $name"
         0

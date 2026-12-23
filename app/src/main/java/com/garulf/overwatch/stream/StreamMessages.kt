@@ -11,6 +11,7 @@ private const val PROTECTED_CONTENT = -103
 private const val FRAME_CONVERSION = -104
 
 internal const val NO_PC = "Set up your gaming PC in Settings > Integrations > Moonlight."
+internal const val STILL_STOPPING = "The last stream is still closing. Try again in a moment."
 
 internal fun pairHowText(pcName: String) = "Pair this TV with $pcName in Settings > Integrations > Moonlight."
 
