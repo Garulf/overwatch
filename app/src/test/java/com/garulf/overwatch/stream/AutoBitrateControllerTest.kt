@@ -122,9 +122,54 @@ class AutoBitrateControllerTest {
         assertEquals(22_000, stream.second())
     }
 
+    @Test
+    fun aDropThatWasNotSentIsTriedAgain() {
+        val stream = FakeStream().settled()
+        stream.second()
+        assertEquals(14_000, stream.second(lost = 10))
+        stream.bitrate.notSent()
+        assertEquals(20_000, stream.bitrate.currentKbps)
+        repeat(3) { assertNull(stream.second(lost = 10)) }
+        assertEquals(14_000, stream.second(lost = 10))
+    }
+
+    @Test
+    fun aDropThatWasNotSentBlocksNoClimb() {
+        val stream = FakeStream().settled()
+        assertEquals(22_000, stream.seconds(15))
+        stream.second()
+        assertEquals(15_400, stream.second(lost = 10))
+        stream.bitrate.notSent()
+        assertEquals(24_200, stream.seconds(17))
+    }
+
+    @Test
+    fun aClimbThatWasNotSentIsNotBlamedForLoss() {
+        val stream = FakeStream(range = BitrateRange(19_000, 20_000, 40_000)).settled()
+        assertEquals(22_000, stream.seconds(15))
+        stream.bitrate.notSent()
+        assertEquals(20_000, stream.bitrate.currentKbps)
+        stream.second()
+        assertEquals(19_000, stream.second(lost = 10))
+        assertEquals(20_900, stream.seconds(17))
+    }
+
+    @Test
+    fun onlyTheLatestChangeIsTakenBack() {
+        val stream = FakeStream().settled()
+        assertEquals(22_000, stream.seconds(15))
+        stream.second()
+        stream.bitrate.notSent()
+        assertEquals(22_000, stream.bitrate.currentKbps)
+    }
+
     /** A 1440p60 stream that loses frames when told to, or whenever its bitrate is above [limitKbps]. */
-    private class FakeStream(private val limitKbps: Int = Int.MAX_VALUE, firstCount: Long = 0) {
-        val bitrate = AutoBitrate(autoBitrateRange(2560, 1440, 60), fps = 60)
+    private class FakeStream(
+        private val limitKbps: Int = Int.MAX_VALUE,
+        firstCount: Long = 0,
+        range: BitrateRange = autoBitrateRange(2560, 1440, 60),
+    ) {
+        val bitrate = AutoBitrate(range, fps = 60)
         var nowMs = 5_000L
             private set
         private var stats = ReceiveStats(firstCount, firstCount, firstCount, firstCount, firstCount)

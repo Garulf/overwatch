@@ -42,7 +42,7 @@ object NativeStream {
         audio: AudioRenderer,
         listener: NvConnectionListener,
     ): Int? = gate.start(ticket) {
-        MoonBridge.setupBridge(video, audio, listener)
+        MoonBridge.setupBridge(video, audio, interruptible(ticket, listener))
         MoonBridge.startConnection(
             address, server.appVersion, server.gfeVersion, sessionUrl, server.codecModeSupport.toInt(),
             plan.width, plan.height, plan.fps, plan.bitrateKbps, plan.maxBitrateKbps, plan.packetSize, plan.remoteMode,
@@ -51,6 +51,14 @@ object NativeStream {
             videoCapabilities, colorSpace, colorRange,
         )
     }
+
+    private fun interruptible(ticket: ConnectionTicket, listener: NvConnectionListener) =
+        object : NvConnectionListener by listener {
+            override fun stageStarting(stage: String) {
+                gate.interruptIfDropped(ticket)
+                listener.stageStarting(stage)
+            }
+        }
 
     /** Blocks until the connection is gone. */
     fun stop(ticket: ConnectionTicket) = gate.stop(ticket)
@@ -65,10 +73,8 @@ object NativeStream {
     /** True once connected if the PC can change this stream's bitrate. */
     fun canChangeBitrate(): Boolean = MoonBridge.isLiveBitrateActive()
 
-    /** Only call this between a successful start and [stop]. */
-    fun setBitrate(kbps: Int) {
-        MoonBridge.setVideoBitrate(kbps)
-    }
+    /** Only call this between a successful start and [stop]. Returns false if it couldn't be sent to the PC. */
+    fun setBitrate(kbps: Int): Boolean = MoonBridge.setVideoBitrate(kbps) == 0
 
     fun receiveStats(): ReceiveStats {
         val (frames, lost, packets, repaired, bytes) = MoonBridge.getVideoReceiveCounts()

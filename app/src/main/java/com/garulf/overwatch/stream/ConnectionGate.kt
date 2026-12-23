@@ -28,6 +28,14 @@ class ConnectionGate(private val interruptNative: () -> Unit, private val stopNa
         connect()
     }
 
+    /**
+     * Call this while [ticket] is being connected. The native code forgets an interrupt that arrives before it has
+     * begun, so one that [stop] sent too early is repeated here.
+     */
+    fun interruptIfDropped(ticket: ConnectionTicket) {
+        if (ticket.dropped) interruptNative()
+    }
+
     /** Blocks until the connection is gone. Cuts it short if it is still being set up. */
     fun stop(ticket: ConnectionTicket) {
         ticket.drop()
