@@ -4,6 +4,7 @@ import com.garulf.overwatch.backup.dataStore
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CoroutineStart
@@ -15,6 +16,7 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.After
@@ -108,6 +110,32 @@ class GameStreamClientTest {
         val request = server.takeRequest()
         assertEquals("/cancel", request.requestUrl!!.encodedPath)
         assertNotNull(request.handshake)
+    }
+
+    private suspend fun startApp(verb: String, response: MockResponse): LaunchAnswer {
+        val serverCert = HeldCertificate.Builder().commonName("testhost").build()
+        startTls(serverCert)
+        server.enqueue(response)
+        val client = GameStreamClient({ http }, pairingStore, resumeReadSeconds = 1)
+        val pairing = Pairing("11111111-2222-3333-4444-555555555555", serverCert.certificatePem())
+        return client.launch(host(), pairing, verb, emptyList())
+    }
+
+    @Test
+    fun resumeGivesUpOnASilentHost() = runBlocking {
+        try {
+            withTimeout(10_000) { startApp("resume", MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)) }
+            fail("expected SocketTimeoutException")
+        } catch (_: SocketTimeoutException) {
+        }
+    }
+
+    @Test
+    fun launchWaitsLongerThanResume() = runBlocking {
+        val answer = MockResponse()
+            .setHeadersDelay(1_500, TimeUnit.MILLISECONDS)
+            .setBody("""<root status_code="200"><gamesession>1</gamesession></root>""")
+        assertTrue(startApp("launch", answer).started)
     }
 
     @Test
