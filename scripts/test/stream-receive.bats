@@ -3,6 +3,7 @@
 @test "the stream receives every packet while the decoder stalls" {
   run "$BATS_TEST_DIRNAME/../../stream/src/test/native/run.sh"
   echo "$output"
+  sed -n '/ns per packet with reuse/s/^/# /p' <<<"$output" >&3
   [ "$status" -eq 0 ]
 }
 
