@@ -72,6 +72,10 @@ void PltDeleteConditionVariable(PLT_COND* cond);
 void PltSignalConditionVariable(PLT_COND* cond);
 void PltBroadcastConditionVariable(PLT_COND* cond);
 void PltWaitForConditionVariable(PLT_COND* cond, PLT_MUTEX* mutex);
+#if defined(LC_POSIX) && !defined(__WIIU__) && !defined(__3DS__)
+// Returns false if the timeout passed
+bool PltTimedWaitForConditionVariable(PLT_COND* cond, PLT_MUTEX* mutex, uint32_t timeoutMs);
+#endif
 
 void PltSleepMs(uint32_t ms);
 void PltSleepMsInterruptible(PLT_THREAD* thread, uint32_t ms);
