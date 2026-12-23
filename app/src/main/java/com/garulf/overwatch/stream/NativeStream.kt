@@ -63,12 +63,12 @@ object NativeStream {
     /** Blocks until the connection is gone. */
     fun stop(ticket: ConnectionTicket) = gate.stop(ticket)
 
-    fun estimatedRttMs(): Int = (MoonBridge.getEstimatedRttInfo() shr 32).toInt()
-
-    /** Packets that reached the TV but were lost because it read them too slowly. */
-    fun droppedLocally(): Long = MoonBridge.getVideoPacketStats() ushr 32
-
-    fun repairedPackets(): Long = MoonBridge.getVideoPacketStats() and 0xFFFFFFFFL
+    fun networkStats(ticket: ConnectionTicket): String? = gate.whileConnected(ticket) {
+        val (socket, queue, p95, p99) = MoonBridge.getVideoQueueStats()
+        val repaired = MoonBridge.getVideoPacketStats() and 0xFFFFFFFFL
+        packetStatsText(socket, queue, repaired, p95, p99) + "\n" +
+            lossRecoveryText(MoonBridge.isReferenceFrameInvalidationEnabled())
+    }
 
     /** True once connected if the PC can change this stream's bitrate. */
     fun canChangeBitrate(): Boolean = MoonBridge.isLiveBitrateActive()
@@ -90,9 +90,6 @@ object NativeStream {
         val (frames, lost, packets, repaired, bytes) = MoonBridge.getVideoReceiveCounts()
         return ReceiveStats(frames, lost, packets, repaired, bytes)
     }
-
-    /** True when the PC repairs the picture after a loss instead of sending a full one. */
-    fun quickRecovery(): Boolean = MoonBridge.isReferenceFrameInvalidationEnabled()
 }
 
 class NativeSink(private val keyboard: KeyboardTranslator) : StreamSink {

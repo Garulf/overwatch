@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import com.garulf.overwatch.ui.theme.OverwatchTheme
@@ -34,6 +35,17 @@ class StreamOverlayTest {
     private var stats by mutableStateOf<String?>(null)
     private lateinit var surface: SurfaceView
     private lateinit var overlayView: ComposeView
+
+    @Test
+    fun compatibilityRetryIsOfferedOnlyAfterDecoderFailures() {
+        var failure by mutableStateOf(StreamPhase.Failed("Stream ended"))
+        var retry: Boolean? = null
+        compose.setContent { Screen(failure) { retry = it } }
+        compose.onNodeWithText("Resume in compatibility mode").assertDoesNotExist()
+        compose.runOnUiThread { failure = StreamPhase.Failed("Decoder failed", offerCompatibility = true) }
+        compose.onNodeWithText("Resume in compatibility mode").performClick()
+        compose.runOnIdle { assertEquals(true, retry) }
+    }
 
     @Test
     fun onlyTheVideoShowsWhileNothingElseIsNeeded() {
@@ -117,9 +129,9 @@ class StreamOverlayTest {
     }
 
     @Composable
-    private fun Screen() = OverwatchTheme {
+    private fun Screen(phase: StreamPhase = StreamPhase.Streaming, retry: (Boolean) -> Unit = {}) = OverwatchTheme {
         StreamScreen(
-            phase = StreamPhase.Streaming,
+            phase = phase,
             title = "Hades",
             art = null,
             backdrops = emptyList(),
@@ -128,7 +140,7 @@ class StreamOverlayTest {
             stats = stats,
             poorConnection = false,
             onAnswer = {},
-            onRetry = {},
+            onRetry = retry,
             onMenu = {},
             onLeave = {},
         )

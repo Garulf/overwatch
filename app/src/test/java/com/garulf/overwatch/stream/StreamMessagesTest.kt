@@ -7,6 +7,15 @@ import java.io.IOException
 
 class StreamMessagesTest {
     @Test
+    fun separatesSocketAndQueueDropsAndShowsPacketWaitInMilliseconds() {
+        val waits = "%.2f / %.2f ms".format(1.25, 18.5)
+        assertEquals(
+            "TV packet drops: socket 2 · queue 3 · repaired 7\nPacket wait p95/p99: $waits",
+            packetStatsText(2, 3, 7, 1250, 18500),
+        )
+    }
+
+    @Test
     fun `says why the PC ended the stream`() {
         val noVideo = "No video arrived from your PC. A firewall may be blocking the stream."
         assertEquals(noVideo, terminationText(-100, wasConnected = true))

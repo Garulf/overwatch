@@ -28,8 +28,9 @@ internal fun worthReconnecting(errorCode: Int, wasStreaming: Boolean, pickingUp:
     else -> wasStreaming || pickingUp
 }
 
-internal fun packetStatsText(droppedLocally: Long, repaired: Long): String =
-    "Packets lost inside the TV: $droppedLocally · repaired: $repaired"
+internal fun packetStatsText(socket: Long, queue: Long, repaired: Long, p95Us: Long, p99Us: Long): String =
+    "TV packet drops: socket $socket · queue $queue · repaired $repaired\n" +
+        "Packet wait p95/p99: %.2f / %.2f ms".format(p95Us / 1000.0, p99Us / 1000.0)
 
 internal fun autoBitrateText(currentKbps: Int, ceilingKbps: Int): String =
     "Bitrate: ${bitrateLabel(currentKbps)}, automatic up to ${ceilingKbps / 1000}"
