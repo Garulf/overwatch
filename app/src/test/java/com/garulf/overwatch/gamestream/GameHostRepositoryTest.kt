@@ -33,6 +33,7 @@ class GameHostRepositoryTest {
     private val mac = "00:11:22:33:44:55"
     private val base = GameHostConfig(address = "192.168.1.20")
     private val pairing = Pairing(hostId, "pem")
+    private val players = MutableStateFlow(0)
     private val tmp = kotlin.io.path.createTempDirectory("hostart").toFile()
     private val artDir = File(tmp, "host_art")
 
@@ -135,6 +136,7 @@ class GameHostRepositoryTest {
             clock = { testScheduler.currentTime },
             scope = backgroundScope,
             io = io,
+            openPlayerCount = players,
             onPollChange = onPollChange,
         )
         runCurrent()
@@ -407,6 +409,47 @@ class GameHostRepositoryTest {
         s.repo.refreshApps()
         assertEquals("art-1", File(artDir, "$hostId/1.png").readText())
         assertEquals("art-2", File(artDir, "$hostId/2.png").readText())
+    }
+
+    @Test
+    fun playbackDefersOnlyTheRemainingCovers() = runTest {
+        val s = setup(paired = true)
+        s.api.apps = listOf(HostApp("1", "Desktop", false), HostApp("2", "Steam", false))
+        s.api.art = { id ->
+            if (id == "1") players.value = 1
+            "art-$id".toByteArray()
+        }
+        s.repo.refreshApps()
+        runCurrent()
+        assertEquals(listOf("Desktop", "Steam"), s.repo.apps.first()?.map { it.title })
+        assertEquals(listOf("1"), s.api.assetCalls)
+        players.value = 0
+        runCurrent()
+        assertEquals(listOf("1", "2"), s.api.assetCalls)
+        assertEquals("art-2", s.repo.appArt(hostId, "2")?.decodeToString())
+    }
+
+    @Test
+    fun deferredCoversRespectNewListsAndForgottenHosts() = runTest {
+        val s = setup(paired = true)
+        players.value = 1
+        s.api.apps = listOf(HostApp("1", "Desktop", false))
+        s.repo.refreshApps(0)
+        s.api.apps = listOf(HostApp("2", "Steam", false))
+        s.repo.refreshApps(0)
+        runCurrent()
+        assertTrue(s.api.assetCalls.isEmpty())
+        players.value = 0
+        runCurrent()
+        assertEquals(listOf("2"), s.api.assetCalls)
+        players.value = 1
+        s.api.apps = listOf(HostApp("3", "Doom", false))
+        s.repo.refreshApps(0)
+        s.repo.forgetApps()
+        players.value = 0
+        runCurrent()
+        assertEquals(listOf("2"), s.api.assetCalls)
+        assertFalse(File(artDir, hostId).exists())
     }
 
     @Test

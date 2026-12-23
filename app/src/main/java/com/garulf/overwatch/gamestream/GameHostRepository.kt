@@ -91,6 +91,7 @@ class GameHostRepository(
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
     private val pollMs: Long = 10_000,
+    private val openPlayerCount: StateFlow<Int> = MutableStateFlow(0),
     private val onPollChange: (previous: HostState, current: HostState) -> Unit = { _, _ -> },
 ) : GameHost {
     override val config: StateFlow<GameHostConfig?> = config.stateIn(scope, SharingStarted.Eagerly, null)
@@ -110,7 +111,7 @@ class GameHostRepository(
 
     private val refreshLock = Mutex()
     private val artLock = Mutex()
-    private var artGeneration = 0
+    @Volatile private var artGeneration = 0
     private val pollers = mutableSetOf<Any>()
     private var pollJob: Job? = null
     private var wakeWatch: Job? = null
@@ -225,7 +226,7 @@ class GameHostRepository(
             }
             dao.replace(paired.hostUniqueId, rows, clock())
             val unchanged = listed.filter { previous[it.appId] == it.title }.mapTo(HashSet()) { it.appId }
-            ListedApps(host, paired, listed, unchanged, artGeneration)
+            ListedApps(host, paired, listed, unchanged, ++artGeneration)
         }
     }
 
@@ -237,7 +238,27 @@ class GameHostRepository(
             dir.listFiles()?.filter { it.name.removeSuffix(".png") !in wanted }?.forEach { it.delete() }
             dir.list()?.toSet().orEmpty()
         }
-        wanted.filterNot { it in listed.unchanged && "$it.png" in present }.forEach { appId ->
+        val missing = wanted.filterNot { it in listed.unchanged && "$it.png" in present }
+        downloadArt(listed, dir, missing)
+    }
+
+    private suspend fun downloadArt(listed: ListedApps, dir: File, missing: List<String>) {
+        for ((index, appId) in missing.withIndex()) {
+            if (listed.generation != artGeneration) return
+            if (openPlayerCount.value > 0) {
+                // Leave the lock free for forgetting this PC or refreshing its list while playing.
+                scope.launch {
+                    openPlayerCount.first { it == 0 }
+                    logFailures("Could not resume downloading host art") {
+                        artLock.withLock {
+                            if (pairing.first() == listed.pairing && source.first()?.address == listed.host.address) {
+                                downloadArt(listed, dir, missing.drop(index))
+                            }
+                        }
+                    }
+                }
+                return
+            }
             try {
                 storeArt(dir, "$appId.png", api.appAsset(listed.host, listed.pairing, appId))
             } catch (e: IOException) {
