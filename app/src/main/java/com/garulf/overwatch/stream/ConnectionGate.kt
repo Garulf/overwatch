@@ -36,6 +36,14 @@ class ConnectionGate(private val interruptNative: () -> Unit, private val stopNa
         if (ticket.dropped) interruptNative()
     }
 
+    /**
+     * Runs [call] while the connection of [ticket] is up, holding off its stop until [call] returns. Returns null
+     * without running it if that connection has been dropped or replaced. Blocks, so keep it off the main thread.
+     */
+    fun <T : Any> whileConnected(ticket: ConnectionTicket, call: () -> T): T? = synchronized(nativeCalls) {
+        if (ticket.dropped || owner !== ticket) null else call()
+    }
+
     /** Blocks until the connection is gone. Cuts it short if it is still being set up. */
     fun stop(ticket: ConnectionTicket) {
         ticket.drop()

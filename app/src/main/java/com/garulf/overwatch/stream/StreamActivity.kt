@@ -65,7 +65,6 @@ private const val ENTRY_TIMEOUT_MS = 5000L
 private const val MENU_HOLD_MS = 1000L
 private const val MEASURING = "Measuring"
 private const val RI_KEY_BYTES = 16
-private const val BITRATE_CHECK_MS = 1000L
 private const val RECONNECT_DELAY_MS = 1000L
 private const val UNBUFFERED_SOURCES = InputDevice.SOURCE_CLASS_BUTTON or InputDevice.SOURCE_CLASS_JOYSTICK or
     InputDevice.SOURCE_CLASS_POINTER or InputDevice.SOURCE_CLASS_TRACKBALL
@@ -528,17 +527,18 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         main.post(block)
     }
 
-    /** Runs on the main thread, as [stopConnection] does, so it never reaches a stopped connection. */
+    /** Samples and sends on a background thread. The ticket keeps both away from a stopped or later connection. */
     private fun followTheNetwork() {
+        val ticket = link?.ticket ?: return
         if (!NativeStream.canChangeBitrate()) autoBitrate = null
         val bitrate = autoBitrate ?: return
-        bitrateJob = lifecycleScope.launch {
-            while (true) {
-                val changed = bitrate.sample(NativeStream.receiveStats(), SystemClock.elapsedRealtime())
-                if (changed != null && !NativeStream.setBitrate(changed)) bitrate.notSent()
-                delay(BITRATE_CHECK_MS)
-            }
-        }
+        val follower = BitrateFollower(
+            bitrate,
+            measure = { NativeStream.networkSample(ticket) },
+            send = { kbps -> NativeStream.setBitrate(ticket, kbps) },
+            nowMs = SystemClock::elapsedRealtime,
+        )
+        bitrateJob = lifecycleScope.launch(Dispatchers.IO) { follower.run() }
     }
 
     /** One connection to the PC. What it reports after it was dropped is ignored. */

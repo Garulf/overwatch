@@ -73,10 +73,20 @@ object NativeStream {
     /** True once connected if the PC can change this stream's bitrate. */
     fun canChangeBitrate(): Boolean = MoonBridge.isLiveBitrateActive()
 
-    /** Only call this between a successful start and [stop]. Returns false if it couldn't be sent to the PC. */
-    fun setBitrate(kbps: Int): Boolean = MoonBridge.setVideoBitrate(kbps) == 0
+    /** Blocks while the connection is congested. Returns false if [ticket] is gone or the PC couldn't be told. */
+    fun setBitrate(ticket: ConnectionTicket, kbps: Int): Boolean =
+        gate.whileConnected(ticket) { MoonBridge.setVideoBitrate(kbps) == 0 } ?: false
 
-    fun receiveStats(): ReceiveStats {
+    /** Returns null once the connection of [ticket] is gone. */
+    fun networkSample(ticket: ConnectionTicket): NetworkSample? =
+        gate.whileConnected(ticket) { NetworkSample(receiveStats(), roundTrip()) }
+
+    private fun roundTrip(): RoundTrip? {
+        val info = MoonBridge.getEstimatedRttInfo()
+        return if (info < 0) null else RoundTrip(ms = (info shr 32).toInt(), variationMs = info.toInt())
+    }
+
+    private fun receiveStats(): ReceiveStats {
         val (frames, lost, packets, repaired, bytes) = MoonBridge.getVideoReceiveCounts()
         return ReceiveStats(frames, lost, packets, repaired, bytes)
     }
