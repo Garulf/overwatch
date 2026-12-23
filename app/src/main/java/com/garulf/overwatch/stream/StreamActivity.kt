@@ -6,11 +6,9 @@ import android.graphics.BitmapFactory
 import android.hardware.input.InputManager
 import android.net.wifi.WifiManager
 import android.os.Bundle
-import android.os.CombinedVibration
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.os.VibrationEffect
 import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -65,8 +63,6 @@ private const val GAME_KEY = "gameKey"
 private const val PROFILE = "profile"
 private const val ENTRY_TIMEOUT_MS = 5000L
 private const val MENU_HOLD_MS = 1000L
-private const val RUMBLE_MS = 60_000L
-private const val RUMBLE_INTERVAL_MS = 100L
 private const val MEASURING = "Measuring"
 private const val RI_KEY_BYTES = 16
 private const val BITRATE_CHECK_MS = 1000L
@@ -104,8 +100,10 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
     private lateinit var overlay: ComposeView
     private lateinit var input: StreamInput
     private val keyboard = KeyboardTranslator()
-    private val rumbleThrottle = RumbleThrottle(RUMBLE_INTERVAL_MS)
-    private var rumbleOn = true
+    private val rumble = ControllerRumble(
+        vibrate = { slot, level -> input.deviceForSlot(slot)?.let(InputDevice::getDevice)?.vibrate(level) },
+        after = { delayMs, block -> main.postDelayed(block, delayMs) },
+    )
     private val wifiLocks by lazy { StreamWifiLocks(getSystemService(WifiManager::class.java)) }
     private var renderer: MediaCodecDecoderRenderer? = null
     private var preferences: PreferenceConfiguration? = null
@@ -264,7 +262,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         val pcName = config.displayName()
         val options = app.settingsStore.settings.first().streaming.options
         if (!reconnects.active) showStats = options.showStats
-        rumbleOn = options.rumble
+        rumble.enabled = options.rumble
         input.rumble = options.rumble
         val display = displayInfo()
         val prefs = rendererPrefs(options).also { preferences = it }
@@ -389,7 +387,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         poorConnection = false
         stopped.decoder.prepareForStop()
         input.releaseAll()
-        stopRumble()
+        rumble.stop()
         stopping = Thread({ NativeStream.stop(stopped.ticket) }, "stream-stop").apply { start() }
     }
 
@@ -561,43 +559,6 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         }
     }
 
-    private fun requestRumble(slot: Int, level: RumbleLevel) {
-        if (!rumbleOn) return
-        when (val step = rumbleThrottle.request(slot, level, SystemClock.uptimeMillis())) {
-            is RumbleStep.Apply -> vibrate(slot, step.level)
-            is RumbleStep.Wait -> main.postDelayed({ releaseRumble(slot) }, step.delayMs)
-            RumbleStep.Ignore -> Unit
-        }
-    }
-
-    private fun releaseRumble(slot: Int) {
-        rumbleThrottle.release(slot, SystemClock.uptimeMillis())?.let { vibrate(slot, it) }
-    }
-
-    private fun vibrate(slot: Int, level: RumbleLevel) {
-        val deviceId = input.deviceForSlot(slot) ?: return
-        val vibrators = InputDevice.getDevice(deviceId)?.vibratorManager ?: return
-        if (level.off) {
-            vibrators.cancel()
-            return
-        }
-        val ids = vibrators.vibratorIds
-        if (ids.isEmpty()) return
-        val combined = if (ids.size >= 2) {
-            CombinedVibration.startParallel().apply {
-                if (level.low > 0) addVibrator(ids[0], oneShot(level.low))
-                if (level.high > 0) addVibrator(ids[1], oneShot(level.high))
-            }.combine()
-        } else {
-            CombinedVibration.createParallel(oneShot(maxOf(level.low, level.high)))
-        }
-        vibrators.vibrate(combined)
-    }
-
-    private fun oneShot(amplitude: Int) = VibrationEffect.createOneShot(RUMBLE_MS, amplitude)
-
-    private fun stopRumble() = rumbleThrottle.stopAll().forEach { vibrate(it, RumbleLevel.OFF) }
-
     /** One connection to the PC. What it reports after it was dropped is ignored. */
     private inner class Link(val decoder: MediaCodecDecoderRenderer) : NvConnectionListener {
         val ticket = ConnectionTicket()
@@ -649,7 +610,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         override fun displayTransientMessage(message: String) = Unit
 
         override fun rumble(controllerNumber: Short, lowFreqMotor: Short, highFreqMotor: Short) =
-            ui { requestRumble(controllerNumber.toInt(), RumbleLevel.of(lowFreqMotor, highFreqMotor)) }
+            ui { rumble.request(controllerNumber.toInt(), RumbleLevel.of(lowFreqMotor, highFreqMotor)) }
 
         override fun rumbleTriggers(controllerNumber: Short, leftTrigger: Short, rightTrigger: Short) = Unit
 
