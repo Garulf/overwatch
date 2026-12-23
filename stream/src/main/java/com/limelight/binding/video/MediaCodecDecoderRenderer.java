@@ -750,8 +750,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     } catch (IllegalArgumentException e) {
                         e.printStackTrace();
 
-                        // Our Surface is probably invalid, so just stop
-                        stopping = true;
+                        // Our Surface is probably invalid, so give up
+                        giveUp(new RendererException(this, e));
                         codecRecoveryType.set(CR_RECOVERY_TYPE_NONE);
                     } catch (IllegalStateException e) {
                         e.printStackTrace();
@@ -773,8 +773,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     } catch (IllegalArgumentException e) {
                         e.printStackTrace();
 
-                        // Our Surface is probably invalid, so just stop
-                        stopping = true;
+                        // Our Surface is probably invalid, so give up
+                        giveUp(new RendererException(this, e));
                         codecRecoveryType.set(CR_RECOVERY_TYPE_NONE);
                     } catch (IllegalStateException e) {
                         e.printStackTrace();
@@ -795,12 +795,6 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                         if (err != 0) {
                             throw new IllegalStateException("Decoder reset failed: " + err);
                         }
-                        codecRecoveryType.set(CR_RECOVERY_TYPE_NONE);
-                    } catch (IllegalArgumentException e) {
-                        e.printStackTrace();
-
-                        // Our Surface is probably invalid, so just stop
-                        stopping = true;
                         codecRecoveryType.set(CR_RECOVERY_TYPE_NONE);
                     } catch (RuntimeException e) {
                         giveUp(new RendererException(this, e));
