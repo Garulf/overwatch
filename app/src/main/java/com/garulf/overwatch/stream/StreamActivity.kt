@@ -66,7 +66,6 @@ private const val MEASURING = "Measuring"
 private const val RI_KEY_BYTES = 16
 private const val BITRATE_CHECK_MS = 1000L
 private const val RECONNECT_DELAY_MS = 1000L
-private const val STOP_TIMEOUT_MS = 10_000L
 private const val UNBUFFERED_SOURCES = InputDevice.SOURCE_CLASS_BUTTON or InputDevice.SOURCE_CLASS_JOYSTICK or
     InputDevice.SOURCE_CLASS_POINTER or InputDevice.SOURCE_CLASS_TRACKBALL
 private val H264_ONLY = DecoderSupport(avc = true, hevc = false, hevcMain10 = false, av1 = false, av1Main10 = false)
@@ -106,7 +105,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
     private val wifiLocks by lazy { StreamWifiLocks(getSystemService(WifiManager::class.java)) }
     private var renderer: MediaCodecDecoderRenderer? = null
     private var preferences: PreferenceConfiguration? = null
-    private var pending: PendingStart? = null
+    private var pending: ReadyStream? = null
     private var surface: SurfaceHolder? = null
     private var answer: CompletableDeferred<Boolean>? = null
     private var autoBitrate: AutoBitrate? = null
@@ -114,23 +113,13 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
     private val reconnects = Reconnects()
     private var link: Link? = null
     private var connected = false
-    private var stopping: Thread? = null
+    private val connections = StreamConnections(NativeStream::stop)
     private var leaving = false
     private var swallowBackUp = false
     private var backHeld = false
     private var startedAt = 0L
     private var connectMs = 0L
     private val openMenu = Runnable { openMenu() }
-
-    private class PendingStart(
-        val address: String,
-        val server: ServerInfo,
-        val sessionUrl: String?,
-        val plan: StreamPlan,
-        val riKey: ByteArray,
-        val riKeyId: Int,
-        val refreshRate: Float,
-    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -224,7 +213,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         }
     }
 
-    private suspend fun getReady(): PendingStart? {
+    private suspend fun getReady(): ReadyStream? {
         val host = app.gameHost
         val config = host.config.value ?: return failNull(NO_PC)
         val pairing = app.pairingStore.pairing.first() ?: return failNull(pairHowText(config.displayName()))
@@ -257,7 +246,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
     }
 
     /** Asks the PC to start the game, or to hand over the stream when the game is already running. */
-    private suspend fun openGame(config: GameHostConfig, pairing: Pairing, server: ServerInfo): PendingStart? {
+    private suspend fun openGame(config: GameHostConfig, pairing: Pairing, server: ServerInfo): ReadyStream? {
         val pcName = config.displayName()
         val options = app.settingsStore.settings.first().streaming.options
         if (!reconnects.active) showStats = options.showStats
@@ -284,7 +273,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         val query = launchQuery(plan, appId, riKey, riKeyId, gamepadMask(), NativeStream.coreLaunchParameters())
         val launched = app.gameStreamApi.launch(config, pairing, verb, query)
         if (!launched.started) return failNull("$pcName didn't start $appTitle.")
-        return PendingStart(config.address, server, launched.sessionUrl, plan, riKey, riKeyId, refreshRate)
+        return ReadyStream(config.address, server, launched.sessionUrl, plan, riKey, riKeyId, refreshRate)
     }
 
     /** Asks Android about its decoders, which takes too long for the main thread. Support is null when there is none to use. */
@@ -345,14 +334,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         decoder.setRenderTarget(holder)
         val audio = AndroidAudioRenderer(this, false)
         if (!reconnects.active) phase = StreamPhase.Connecting("Connecting")
-        Thread({
-            val result = NativeStream.start(
-                opened.ticket, start.address, start.server, start.sessionUrl, start.plan, start.riKey, start.riKeyId,
-                decoder.preferredColorSpace, decoder.preferredColorRange, decoder.capabilities,
-                decoder, audio, opened,
-            )
-            if (result != null && result != 0) opened.startFailed()
-        }, "stream-start").start()
+        connections.start({ start.connect(opened.ticket, decoder, audio, opened) }, opened::startFailed)
     }
 
     private fun stopConnection() {
@@ -366,12 +348,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         stopped.decoder.prepareForStop()
         input.releaseAll()
         rumble.stop()
-        stopping = Thread({ NativeStream.stop(stopped.ticket) }, "stream-stop").apply { start() }
-    }
-
-    private suspend fun fullyStopped(): Boolean = withContext(Dispatchers.IO) {
-        stopping?.join(STOP_TIMEOUT_MS)
-        stopping?.isAlive != true
+        connections.stop(stopped.ticket)
     }
 
     /** The stream dropped while the game should still be running, so pick it up again if that isn't hopeless. */
@@ -398,7 +375,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
     }
 
     private suspend fun pickUp(message: String) {
-        if (!fullyStopped()) return fail(message)
+        if (!connections.fullyStopped()) return fail(message)
         val config = app.gameHost.config.value ?: return fail(NO_PC)
         val pairing = app.pairingStore.pairing.first() ?: return fail(pairHowText(config.displayName()))
         val host = app.gameHost.check() as? HostState.Awake
@@ -432,7 +409,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         finish()
     }
 
-    private fun failNull(message: String): PendingStart? {
+    private fun failNull(message: String): ReadyStream? {
         fail(message)
         return null
     }
