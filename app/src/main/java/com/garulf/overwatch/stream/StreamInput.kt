@@ -1,6 +1,7 @@
 package com.garulf.overwatch.stream
 
 import android.view.InputDevice
+import android.view.InputEvent
 import android.view.KeyEvent
 import android.view.MotionEvent
 import kotlin.math.abs
@@ -114,6 +115,7 @@ class StreamInput(
         val down = event.action == KeyEvent.ACTION_DOWN
         if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
         if (event.keyCode == KeyEvent.KEYCODE_HOME) return false
+        if (event.repeatsMouseButton()) return true
         if (device != null && device.isGamepad()) {
             GAMEPAD_BUTTONS[event.keyCode]?.let { flag -> return press(device, flag, down) }
             return triggerKey(device, event.keyCode, down)
@@ -134,10 +136,7 @@ class StreamInput(
             update(slot) { it.withAxes(event) }
             return true
         }
-        if (event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE) || event.isFromSource(InputDevice.SOURCE_MOUSE)) {
-            return mouse(event)
-        }
-        return false
+        return event.isFromMouse() && mouse(event)
     }
 
     fun releaseAll() {
@@ -312,6 +311,13 @@ private fun trigger(value: Float, previous: Int, device: InputDevice, vararg axe
     if (device.hasAxis(*axes)) (value.coerceIn(0f, 1f) * TRIGGER_MAX).roundToInt() else previous
 
 private fun InputDevice.hasAxis(vararg axes: Int): Boolean = axes.any { getMotionRange(it) != null }
+
+private fun InputEvent.isFromMouse() =
+    isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE) || isFromSource(InputDevice.SOURCE_MOUSE)
+
+/** Android sends a mouse's side buttons a second time, as keys. */
+private fun KeyEvent.repeatsMouseButton() =
+    isFromMouse() && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_FORWARD)
 
 private fun InputDevice.isGamepad(): Boolean =
     supportsSource(InputDevice.SOURCE_GAMEPAD) || supportsSource(InputDevice.SOURCE_JOYSTICK)
