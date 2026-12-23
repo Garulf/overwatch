@@ -19,7 +19,7 @@ class PlexRefreshWorker(context: Context, params: WorkerParameters) : CoroutineW
         val container = (applicationContext as OverwatchApp).container
         val repository = container.plexRepository
         val profiles = container.settingsStore.profiles.first().map { it.id }
-        val retry = refreshPlexProfiles(repository, profiles, container.profileSession.current())
+        val retry = refreshPlexProfiles(repository, profiles, container.profileSession.current()) { container.openPlayers.any }
         return if (retry) Result.retry() else Result.success()
     }
 
@@ -37,12 +37,20 @@ class PlexRefreshWorker(context: Context, params: WorkerParameters) : CoroutineW
     }
 }
 
-internal suspend fun refreshPlexProfiles(library: PlexLibrary, profiles: List<ProfileId>, active: ProfileId): Boolean {
+/** Stops while a player is open, because a stream needs the Wi-Fi and processor. Home refreshes when it closes. */
+internal suspend fun refreshPlexProfiles(
+    library: PlexLibrary,
+    profiles: List<ProfileId>,
+    active: ProfileId,
+    playerOpen: () -> Boolean,
+): Boolean {
     for (profile in profiles) {
+        if (playerOpen()) return false
         if (library.status(profile).first() == PlexStatus.NotLinked) continue
         library.refreshContinue(profile, 0)
         if (library.status.value is PlexStatus.Unreachable) return true
     }
+    if (playerOpen()) return false
     library.refreshLibraries(active)
     return library.status.value is PlexStatus.Unreachable
 }
