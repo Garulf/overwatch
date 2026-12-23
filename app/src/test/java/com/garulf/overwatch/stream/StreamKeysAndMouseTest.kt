@@ -61,6 +61,26 @@ class StreamKeysAndMouseTest {
     }
 
     @Test
+    fun openingTheMenuReleasesHeldKeys() {
+        keyboardKey(KeyEvent.KEYCODE_W, KeyEvent.ACTION_DOWN)
+        keyboardKey(KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.ACTION_DOWN)
+        keyboardKey(KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.ACTION_UP)
+        keys.clear()
+        repeat(2) { input.releaseAll() }
+        assertEquals(listOf(Key(KeyEvent.KEYCODE_W, false)), keys)
+    }
+
+    @Test
+    fun aKeyboardThatGoesAwayReleasesItsKeys() {
+        keyboardKey(KeyEvent.KEYCODE_W, KeyEvent.ACTION_DOWN)
+        keys.clear()
+        input.deviceRemoved(mouse.id)
+        assertEquals(emptyList<Key>(), keys)
+        input.deviceRemoved(keyboard.id)
+        assertEquals(listOf(Key(KeyEvent.KEYCODE_W, false)), keys)
+    }
+
+    @Test
     fun theSideButtonsOfAMouseArePressedOnce() {
         listOf(InputDevice.SOURCE_MOUSE, InputDevice.SOURCE_MOUSE_RELATIVE).forEach { source ->
             listOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_FORWARD).forEach { keyCode ->

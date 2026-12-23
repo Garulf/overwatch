@@ -188,8 +188,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         )
         window.decorView.windowInsetsController?.hide(WindowInsets.Type.systemBars())
         getSystemService(InputManager::class.java).run {
-            registerInputDeviceListener(keyboard, main)
-            registerInputDeviceListener(controllerListener, main)
+            registerInputDeviceListener(inputDevices, main)
         }
         loadArt()
         loadBackdrops()
@@ -206,8 +205,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         main.removeCallbacksAndMessages(null)
         if (::input.isInitialized) {
             getSystemService(InputManager::class.java).run {
-                unregisterInputDeviceListener(keyboard)
-                unregisterInputDeviceListener(controllerListener)
+                unregisterInputDeviceListener(inputDevices)
             }
         }
         stopConnection()
@@ -660,12 +658,16 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         override fun setControllerLED(controllerNumber: Short, r: Byte, g: Byte, b: Byte) = Unit
     }
 
-    private val controllerListener = object : InputManager.InputDeviceListener {
-        override fun onInputDeviceAdded(deviceId: Int) = Unit
+    private val inputDevices = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = keyboard.onInputDeviceAdded(deviceId)
 
-        override fun onInputDeviceChanged(deviceId: Int) = Unit
+        override fun onInputDeviceChanged(deviceId: Int) = keyboard.onInputDeviceChanged(deviceId)
 
-        override fun onInputDeviceRemoved(deviceId: Int) = input.deviceRemoved(deviceId)
+        /** The held keys go first, because releasing them takes the keyboard's layout. */
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            input.deviceRemoved(deviceId)
+            keyboard.onInputDeviceRemoved(deviceId)
+        }
     }
 
     override fun onPerfUpdate(text: String) {

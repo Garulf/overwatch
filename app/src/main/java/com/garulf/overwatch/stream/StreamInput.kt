@@ -102,6 +102,7 @@ class StreamInput(
     private val slots = mutableMapOf<Int, Int>()
     private val pads = Array(MAX_CONTROLLERS) { PadState() }
     private var mask = 0
+    private val heldKeys = mutableSetOf<HeldKey>()
     private var backDown = false
     private var mouseButtons = 0
 
@@ -123,7 +124,7 @@ class StreamInput(
         }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) return remoteBack(device, event, down)
         if (device != null && device.isFullKeyboard()) {
-            return sink.key(event.keyCode, event.deviceId, down, modifiers(event))
+            return keyboardKey(event, down)
         }
         REMOTE_BUTTONS[event.keyCode]?.let { flag -> return press(device, flag, down) }
         return false
@@ -143,6 +144,7 @@ class StreamInput(
         for (slot in pads.indices) if (pads[slot] != PadState()) update(slot) { PadState() }
         for (button in 1..5) if (mouseButtons and (1 shl button) != 0) sink.mouseButton(button, false)
         mouseButtons = 0
+        releaseKeys { true }
     }
 
     private fun remoteBack(device: InputDevice?, event: KeyEvent, down: Boolean): Boolean {
@@ -160,8 +162,22 @@ class StreamInput(
         return true
     }
 
-    /** Unplugs a controller that went away, so it gets its old number back when it returns. */
+    private fun keyboardKey(event: KeyEvent, down: Boolean): Boolean {
+        if (!sink.key(event.keyCode, event.deviceId, down, modifiers(event))) return false
+        val key = HeldKey(event.deviceId, event.keyCode)
+        if (down) heldKeys += key else heldKeys -= key
+        return true
+    }
+
+    private fun releaseKeys(which: (HeldKey) -> Boolean) {
+        val released = heldKeys.filter(which)
+        heldKeys -= released.toSet()
+        released.forEach { sink.key(it.keyCode, it.deviceId, down = false, modifiers = 0) }
+    }
+
+    /** Releases a keyboard's keys, and unplugs a controller so it gets its old number back when it returns. */
     fun deviceRemoved(deviceId: Int) {
+        releaseKeys { it.deviceId == deviceId }
         val slot = slots.remove(deviceId) ?: return
         mask = mask and (1 shl slot).inv()
         val before = pads[slot]
@@ -271,6 +287,8 @@ class StreamInput(
             }
         }
     }
+
+    private data class HeldKey(val deviceId: Int, val keyCode: Int)
 
     private companion object {
         const val REMOTE_DEVICE = Int.MIN_VALUE
