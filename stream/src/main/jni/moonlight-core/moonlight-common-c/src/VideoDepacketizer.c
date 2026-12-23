@@ -1152,6 +1152,7 @@ static void processRtpPayloadLocked(PNV_VIDEO_PACKET videoPacket, int length,
         // Move on to the next frame
         decodingFrame = false;
         nextFrameNumber = frameIndex + 1;
+        countVideoFrameArrived();
 
         // If this completed frame is itself an IDR frame, satisfy any concurrent
         // refresh request rather than discarding this IDR frame.

@@ -127,6 +127,10 @@ static int addAttributeString(PSDP_OPTION* head, char* name, const char* payload
 #define NVFF_AUDIO_ENCRYPTION 0x20
 #define NVFF_RI_ENCRYPTION    0x80
 
+bool LiIsLiveBitrateActive(void) {
+    return IS_SUNSHINE() && LiveBitrateSupported && StreamConfig.maxBitrate > StreamConfig.bitrate;
+}
+
 static PSDP_OPTION getAttributesList(void) {
     PSDP_OPTION optionHead;
     char payloadStr[92];
@@ -248,7 +252,10 @@ static PSDP_OPTION getAttributesList(void) {
 
     // Send the configured bitrate to Sunshine hosts, so they can adjust for dynamic FEC percentage
     if (IS_SUNSHINE()) {
-        snprintf(payloadStr, sizeof(payloadStr), "%u", StreamConfig.bitrate);
+        // The host's encoder can't go above the bitrate it was made with, so a stream whose bitrate
+        // can change asks for the highest one here. The control stream then sets the initial one.
+        snprintf(payloadStr, sizeof(payloadStr), "%u",
+                 LiIsLiveBitrateActive() ? StreamConfig.maxBitrate : StreamConfig.bitrate);
         err |= addAttributeString(&optionHead, "x-ml-video.configuredBitrateKbps", payloadStr);
     }
     

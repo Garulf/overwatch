@@ -33,11 +33,14 @@ data class StreamPlan(
     val height: Int,
     val fps: Int,
     val bitrateKbps: Int,
+    val autoBitrate: BitrateRange?,
     val videoFormats: Int,
     val audio: StreamAudio,
     val hdr: Boolean,
     val refreshRateX100: Int,
 ) {
+    /** 0 when the bitrate stays fixed. */
+    val maxBitrateKbps get() = autoBitrate?.ceilingKbps ?: 0
     val packetSize get() = PACKET_SIZE
     val remoteMode get() = STREAM_CFG_AUTO
     val surroundAudioInfo get() = audioChannelMask(audio) shl 16 or audio.channels
@@ -65,11 +68,13 @@ fun planStream(options: StreamOptions, display: DisplayInfo, decoder: DecoderSup
         else -> options.frameRate.fps
     }
     val hdr = canStreamHdr(options, display, decoder, server)
+    val autoBitrate = if (options.bitrateKbps == null) autoBitrateRange(width, height, fps) else null
     return StreamPlan(
         width = width,
         height = height,
         fps = fps,
         bitrateKbps = options.bitrateKbps ?: autoBitrateKbps(width, height, fps),
+        autoBitrate = autoBitrate,
         videoFormats = videoFormats(options.codec, decoder, hdr),
         audio = options.audio,
         hdr = hdr,

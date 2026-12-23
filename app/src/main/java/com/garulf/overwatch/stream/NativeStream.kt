@@ -40,7 +40,7 @@ object NativeStream {
         MoonBridge.setupBridge(video, audio, listener)
         MoonBridge.startConnection(
             address, server.appVersion, server.gfeVersion, sessionUrl, server.codecModeSupport.toInt(),
-            plan.width, plan.height, plan.fps, plan.bitrateKbps, plan.packetSize, plan.remoteMode,
+            plan.width, plan.height, plan.fps, plan.bitrateKbps, plan.maxBitrateKbps, plan.packetSize, plan.remoteMode,
             plan.audioConfiguration, plan.videoFormats, plan.refreshRateX100,
             riKey, ByteBuffer.allocate(16).putInt(riKeyId).array(),
             videoCapabilities, colorSpace, colorRange,
@@ -60,6 +60,19 @@ object NativeStream {
     fun droppedLocally(): Long = MoonBridge.getVideoPacketStats() ushr 32
 
     fun repairedPackets(): Long = MoonBridge.getVideoPacketStats() and 0xFFFFFFFFL
+
+    /** True once connected if the PC can change this stream's bitrate. */
+    fun canChangeBitrate(): Boolean = MoonBridge.isLiveBitrateActive()
+
+    /** Only call this between a successful start and [stop]. */
+    fun setBitrate(kbps: Int) {
+        MoonBridge.setVideoBitrate(kbps)
+    }
+
+    fun receiveStats(): ReceiveStats {
+        val (frames, lost, packets, repaired, bytes) = MoonBridge.getVideoReceiveCounts()
+        return ReceiveStats(frames, lost, packets, repaired, bytes)
+    }
 
     /** True when the PC repairs the picture after a loss instead of sending a full one. */
     fun quickRecovery(): Boolean = MoonBridge.isReferenceFrameInvalidationEnabled()

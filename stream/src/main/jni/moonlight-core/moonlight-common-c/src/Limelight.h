@@ -66,6 +66,10 @@ typedef struct _STREAM_CONFIGURATION {
     // about 20% lower when using the standard 20% FEC configuration.
     int bitrate;
 
+    // If above bitrate, the bitrate may change while streaming, up to this value,
+    // on hosts that support it. The stream starts at bitrate either way.
+    int maxBitrate;
+
     // Max video packet size in bytes (use 1024 if unsure). If STREAM_CFG_AUTO
     // determines the stream is remote (see below), it will cap this value at
     // 1024 to avoid MTU-related issues like packet loss and fragmentation.
@@ -617,6 +621,21 @@ const char* LiGetStageName(int stage);
 // protocol statistics. This function will fail if the ENet peer is not connected.
 // This function may only be called between LiStartConnection() and LiStopConnection().
 bool LiGetEstimatedRttInfo(uint32_t* estimatedRtt, uint32_t* estimatedRttVariance);
+
+// This function returns true if LiSetVideoBitrate() can change the bitrate of this stream: maxBitrate
+// was set and the host supports it. It is only meaningful once the connection has started.
+bool LiIsLiveBitrateActive(void);
+
+// This function changes the bitrate of the running stream, in Kbps, counted as STREAM_CONFIGURATION.bitrate
+// is. Values above maxBitrate are lowered to it. It returns 0 on success, or LI_ERR_UNSUPPORTED if
+// LiIsLiveBitrateActive() is false.
+// This function may only be called between LiStartConnection() and LiStopConnection().
+int LiSetVideoBitrate(int bitrateKbps);
+
+// This function counts the frames the host has finished sending since the connection started, and how
+// many of them the network lost. Frames that arrived intact but were skipped while waiting for an IDR
+// frame are not lost. Both wrap around.
+void LiGetVideoFrameCounts(uint32_t* finished, uint32_t* lost);
 
 // This function queues a relative mouse move event to be sent to the remote server.
 int LiSendMouseMoveEvent(short deltaX, short deltaY);

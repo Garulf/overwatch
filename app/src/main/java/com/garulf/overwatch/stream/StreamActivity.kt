@@ -48,6 +48,8 @@ import com.limelight.preferences.PreferenceConfiguration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -68,6 +70,7 @@ private const val RUMBLE_INTERVAL_MS = 100L
 private const val GRACEFUL = 0
 private const val MEASURING = "Measuring"
 private const val RI_KEY_BYTES = 16
+private const val BITRATE_CHECK_MS = 1000L
 private const val UNBUFFERED_SOURCES = InputDevice.SOURCE_CLASS_BUTTON or InputDevice.SOURCE_CLASS_JOYSTICK or
     InputDevice.SOURCE_CLASS_POINTER or InputDevice.SOURCE_CLASS_TRACKBALL
 private val H264_ONLY = DecoderSupport(avc = true, hevc = false, hevcMain10 = false, av1 = false, av1Main10 = false)
@@ -107,6 +110,8 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
     private var pending: PendingStart? = null
     private var surface: SurfaceHolder? = null
     private var answer: CompletableDeferred<Boolean>? = null
+    private var autoBitrate: AutoBitrate? = null
+    private var bitrateJob: Job? = null
     private var connecting = false
     private var connected = false
     private var leaving = false
@@ -329,6 +334,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
         val decoder = renderer ?: return
         pending = null
         connecting = true
+        autoBitrate = start.plan.autoBitrate?.let { AutoBitrate(it, start.plan.fps) }
         wifiLocks.acquire()
         holder.surface.setFrameRate(start.plan.fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ALWAYS)
         decoder.setRenderTarget(holder)
@@ -351,6 +357,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
     }
 
     private fun stopConnection() {
+        bitrateJob?.cancel()
         wifiLocks.release()
         if (!connecting && !connected) return
         connecting = false
@@ -490,6 +497,19 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
         phase = StreamPhase.Streaming
         receiveInputAtOnce()
         surfaceView.requestPointerCapture()
+        followTheNetwork()
+    }
+
+    /** Runs on the main thread, as [stopConnection] does, so it never reaches a stopped connection. */
+    private fun followTheNetwork() {
+        if (!NativeStream.canChangeBitrate()) autoBitrate = null
+        val bitrate = autoBitrate ?: return
+        bitrateJob = lifecycleScope.launch {
+            while (true) {
+                bitrate.sample(NativeStream.receiveStats(), SystemClock.elapsedRealtime())?.let(NativeStream::setBitrate)
+                delay(BITRATE_CHECK_MS)
+            }
+        }
     }
 
     override fun connectionTerminated(errorCode: Int) = ui {
@@ -567,7 +587,10 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, NvConnection
         }
         val recovery = lossRecoveryText(NativeStream.quickRecovery())
         val packets = packetStatsText(NativeStream.droppedLocally(), NativeStream.repairedPackets())
-        ui { statsText = listOf(text.trimEnd(), packets, recovery, extra).joinToString("\n") }
+        ui {
+            val bitrate = autoBitrate?.let { autoBitrateText(it.currentKbps, it.range.ceilingKbps) }
+            statsText = listOfNotNull(text.trimEnd(), bitrate, packets, recovery, extra).joinToString("\n")
+        }
     }
 }
 
@@ -583,6 +606,9 @@ private fun launchError(e: Exception): String = when (e) {
 
 internal fun packetStatsText(droppedLocally: Long, repaired: Long): String =
     "Packets lost inside the TV: $droppedLocally · repaired: $repaired"
+
+internal fun autoBitrateText(currentKbps: Int, ceilingKbps: Int): String =
+    "Bitrate: ${bitrateLabel(currentKbps)}, automatic up to ${ceilingKbps / 1000}"
 
 internal fun lossRecoveryText(quick: Boolean): String = if (quick) "Loss recovery: quick" else "Loss recovery: full picture"
 
