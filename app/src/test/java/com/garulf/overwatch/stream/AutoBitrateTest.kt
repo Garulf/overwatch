@@ -61,5 +61,5 @@ class AutoBitrateTest {
 }
 
 private val TV = DisplayInfo(3840, 2160, 60f, hdr10 = false)
-private val H264_DECODER = DecoderSupport(avc = true, hevc = false, hevcMain10 = false, av1 = false, av1Main10 = false)
+private val H264_DECODER = DecoderSupport(hevc = false, hevcMain10 = false, av1 = false, av1Main10 = false)
 private val SERVER = ServerInfo("testhost", "id", "7.1.431.-1", 47984, mac = null, paired = true, currentGame = null)

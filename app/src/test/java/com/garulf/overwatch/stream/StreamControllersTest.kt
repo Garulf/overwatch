@@ -30,7 +30,7 @@ class StreamControllersTest {
             sent += Sent(slot, mask, state.allButtons)
         }
 
-        override fun key(keyCode: Int, deviceId: Int, down: Boolean, modifiers: Int) = Unit
+        override fun key(keyCode: Int, deviceId: Int, down: Boolean, modifiers: Int) = true
 
         override fun mouseMove(dx: Int, dy: Int) = Unit
 
@@ -85,6 +85,12 @@ class StreamControllersTest {
         input.announceControllers()
         assertEquals(listOf(0 to VENDOR, 1 to VENDOR), arrived)
         assertEquals(listOf(Sent(0, 3, 0), Sent(1, 3, 0)), sent)
+    }
+
+    @Test
+    fun backOnAControllerIsItsSelectButton() {
+        press(pad(id = 11), KeyEvent.KEYCODE_BACK)
+        assertEquals(Sent(slot = 0, mask = 1, buttons = BACK_FLAG), sent.last())
     }
 
     private fun press(pad: InputDevice, keyCode: Int) {

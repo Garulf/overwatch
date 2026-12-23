@@ -1,6 +1,7 @@
 package com.garulf.overwatch.stream
 
 import android.view.InputDevice
+import android.view.InputEvent
 import android.view.KeyEvent
 import android.view.MotionEvent
 import kotlin.math.abs
@@ -43,6 +44,7 @@ private val GAMEPAD_BUTTONS = mapOf(
     KeyEvent.KEYCODE_BUTTON_START to PLAY_FLAG,
     KeyEvent.KEYCODE_MENU to PLAY_FLAG,
     KeyEvent.KEYCODE_BUTTON_SELECT to BACK_FLAG,
+    KeyEvent.KEYCODE_BACK to BACK_FLAG,
     KeyEvent.KEYCODE_BUTTON_MODE to SPECIAL_FLAG,
     KeyEvent.KEYCODE_DPAD_UP to UP_FLAG,
     KeyEvent.KEYCODE_DPAD_DOWN to DOWN_FLAG,
@@ -60,13 +62,23 @@ private val REMOTE_BUTTONS = mapOf(
     KeyEvent.KEYCODE_NUMPAD_ENTER to A_FLAG,
 )
 
+/** In GameStream's order, which counts from 1. */
+private val MOUSE_BUTTONS = intArrayOf(
+    MotionEvent.BUTTON_PRIMARY,
+    MotionEvent.BUTTON_TERTIARY,
+    MotionEvent.BUTTON_SECONDARY,
+    MotionEvent.BUTTON_BACK,
+    MotionEvent.BUTTON_FORWARD,
+)
+
 /** Where translated input goes; the real one forwards to the native stream. */
 interface StreamSink {
     fun controllerArrived(slot: Int, mask: Int, vendorId: Int, productId: Int, buttons: Int, rumble: Boolean)
 
     fun controller(slot: Int, mask: Int, state: PadState)
 
-    fun key(keyCode: Int, deviceId: Int, down: Boolean, modifiers: Int)
+    /** Returns false for a key the PC has no match for. */
+    fun key(keyCode: Int, deviceId: Int, down: Boolean, modifiers: Int): Boolean
 
     fun mouseMove(dx: Int, dy: Int)
 
@@ -99,12 +111,11 @@ class StreamInput(
     private val slots = mutableMapOf<Int, Int>()
     private val pads = Array(MAX_CONTROLLERS) { PadState() }
     private var mask = 0
+    private val heldKeys = mutableSetOf<HeldKey>()
     private var backDown = false
     private var mouseButtons = 0
 
     var rumble = true
-
-    fun slotOf(deviceId: Int): Int? = slots[deviceId]
 
     fun deviceForSlot(slot: Int): Int? = slots.entries.firstOrNull { it.value == slot }?.key
 
@@ -113,14 +124,14 @@ class StreamInput(
         val down = event.action == KeyEvent.ACTION_DOWN
         if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
         if (event.keyCode == KeyEvent.KEYCODE_HOME) return false
+        if (event.repeatsMouseButton()) return true
         if (device != null && device.isGamepad()) {
             GAMEPAD_BUTTONS[event.keyCode]?.let { flag -> return press(device, flag, down) }
             return triggerKey(device, event.keyCode, down)
         }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) return remoteBack(device, event, down)
         if (device != null && device.isFullKeyboard()) {
-            sink.key(event.keyCode, event.deviceId, down, modifiers(event))
-            return true
+            return keyboardKey(event, down)
         }
         REMOTE_BUTTONS[event.keyCode]?.let { flag -> return press(device, flag, down) }
         return false
@@ -133,16 +144,13 @@ class StreamInput(
             update(slot) { it.withAxes(event) }
             return true
         }
-        if (event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE) || event.isFromSource(InputDevice.SOURCE_MOUSE)) {
-            return mouse(event)
-        }
-        return false
+        return event.isFromMouse() && mouse(event)
     }
 
     fun releaseAll() {
         for (slot in pads.indices) if (pads[slot] != PadState()) update(slot) { PadState() }
-        for (button in 1..5) if (mouseButtons and (1 shl button) != 0) sink.mouseButton(button, false)
-        mouseButtons = 0
+        mouseButtonsChanged(0)
+        releaseKeys { true }
     }
 
     private fun remoteBack(device: InputDevice?, event: KeyEvent, down: Boolean): Boolean {
@@ -160,8 +168,22 @@ class StreamInput(
         return true
     }
 
-    /** Unplugs a controller that went away, so it gets its old number back when it returns. */
+    private fun keyboardKey(event: KeyEvent, down: Boolean): Boolean {
+        if (!sink.key(event.keyCode, event.deviceId, down, modifiers(event))) return false
+        val key = HeldKey(event.deviceId, event.keyCode)
+        if (down) heldKeys += key else heldKeys -= key
+        return true
+    }
+
+    private fun releaseKeys(which: (HeldKey) -> Boolean) {
+        val released = heldKeys.filter(which)
+        heldKeys -= released.toSet()
+        released.forEach { sink.key(it.keyCode, it.deviceId, down = false, modifiers = 0) }
+    }
+
+    /** Releases a keyboard's keys, and unplugs a controller so it gets its old number back when it returns. */
     fun deviceRemoved(deviceId: Int) {
+        releaseKeys { it.deviceId == deviceId }
         val slot = slots.remove(deviceId) ?: return
         mask = mask and (1 shl slot).inv()
         val before = pads[slot]
@@ -256,21 +278,15 @@ class StreamInput(
     }
 
     private fun mouseButtonsChanged(state: Int) {
-        val pressed = buildMap {
-            put(1, state and MotionEvent.BUTTON_PRIMARY != 0)
-            put(2, state and MotionEvent.BUTTON_TERTIARY != 0)
-            put(3, state and MotionEvent.BUTTON_SECONDARY != 0)
-            put(4, state and MotionEvent.BUTTON_BACK != 0)
-            put(5, state and MotionEvent.BUTTON_FORWARD != 0)
-        }
-        for ((button, down) in pressed) {
-            val was = mouseButtons and (1 shl button) != 0
-            if (was != down) {
-                mouseButtons = if (down) mouseButtons or (1 shl button) else mouseButtons and (1 shl button).inv()
-                sink.mouseButton(button, down)
-            }
+        val changed = state xor mouseButtons
+        if (changed == 0) return
+        mouseButtons = state
+        MOUSE_BUTTONS.forEachIndexed { index, button ->
+            if (changed and button != 0) sink.mouseButton(index + 1, state and button != 0)
         }
     }
+
+    private data class HeldKey(val deviceId: Int, val keyCode: Int)
 
     private companion object {
         const val REMOTE_DEVICE = Int.MIN_VALUE
@@ -311,6 +327,13 @@ private fun trigger(value: Float, previous: Int, device: InputDevice, vararg axe
     if (device.hasAxis(*axes)) (value.coerceIn(0f, 1f) * TRIGGER_MAX).roundToInt() else previous
 
 private fun InputDevice.hasAxis(vararg axes: Int): Boolean = axes.any { getMotionRange(it) != null }
+
+private fun InputEvent.isFromMouse() =
+    isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE) || isFromSource(InputDevice.SOURCE_MOUSE)
+
+/** Android sends a mouse's side buttons a second time, as keys. */
+private fun KeyEvent.repeatsMouseButton() =
+    isFromMouse() && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_FORWARD)
 
 private fun InputDevice.isGamepad(): Boolean =
     supportsSource(InputDevice.SOURCE_GAMEPAD) || supportsSource(InputDevice.SOURCE_JOYSTICK)

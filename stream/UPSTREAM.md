@@ -19,6 +19,10 @@ Carry these over when updating from upstream.
 - `src/Platform.c`: thread priorities on Android.
 - `simplejni.c`, `MoonBridge.java`: `getVideoPacketStats` and `isReferenceFrameInvalidationEnabled`.
 - `VendorLowLatency.java`: ours. `MediaCodecHelper` uses it for decoders without a known low latency option.
-- `MediaCodecDecoderRenderer.java`: forced reference frame invalidation and thread priorities. A decoder that fails or hangs is reported to `CrashListener` instead of throwing.
+- `DecoderAnswers.java`: ours. `MediaCodecHelper` uses it to probe a decoder's vendor options once per process.
+- `MediaCodecHelper.java`: `initialize` is synchronized, because decoders are probed off the main thread.
+- `ShownFrames.java`: ours. Counts the frames `MediaCodec` says were displayed, while stats are on.
+- `VideoStats.java`: decode time is averaged over the frames that were timed.
+- `MediaCodecDecoderRenderer.java`: forced reference frame invalidation and thread priorities. Uses the two stats changes above. A decoder that fails or hangs is reported to `CrashListener` instead of throwing.
 
 `src/test/native/run.sh` streams to the receive path over loopback on a Linux computer. CI runs it.

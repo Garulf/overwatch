@@ -1,0 +1,36 @@
+package com.garulf.overwatch.stream
+
+import com.garulf.overwatch.gamestream.GameStreamStatusException
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.io.IOException
+
+class StreamMessagesTest {
+    @Test
+    fun `says why the PC ended the stream`() {
+        val noVideo = "No video arrived from your PC. A firewall may be blocking the stream."
+        assertEquals(noVideo, terminationText(-100, wasConnected = true))
+        assertEquals(noVideo, terminationText(-101, wasConnected = false))
+        assertEquals("Your PC ended the stream unexpectedly.", terminationText(-102, wasConnected = true))
+        assertEquals("Your PC stopped the stream because protected content is on screen.", terminationText(-103, wasConnected = true))
+    }
+
+    @Test
+    fun `tells a lost connection from one that never came up`() {
+        assertEquals("The connection to your PC was lost (error 110).", terminationText(110, wasConnected = true))
+        assertEquals("Couldn't connect to your PC (error 110).", terminationText(110, wasConnected = false))
+    }
+
+    @Test
+    fun `says why a game did not start`() {
+        assertEquals("Your PC refused to start the game (status 503).", launchError(GameStreamStatusException(503)))
+        assertEquals("Couldn't reach your PC. Check that it's on and on the same network.", launchError(IOException("timeout")))
+        assertEquals("Something went wrong starting the stream.", launchError(IllegalStateException()))
+    }
+
+    @Test
+    fun `names the step and the PC`() {
+        assertEquals("Connecting: rtsp handshake", stageText("RTSP handshake"))
+        assertEquals("Pair this TV with testhost in Settings > Integrations > Moonlight.", pairHowText("testhost"))
+    }
+}

@@ -1,0 +1,136 @@
+package com.garulf.overwatch.stream
+
+import android.app.Application
+import android.view.SurfaceView
+import android.view.View
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.core.app.ApplicationProvider
+import coil3.ImageLoader
+import com.garulf.overwatch.ui.theme.OverwatchTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class StreamOverlayTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private var menuOpen by mutableStateOf(false)
+    private var stats by mutableStateOf<String?>(null)
+    private lateinit var surface: SurfaceView
+    private lateinit var overlayView: ComposeView
+
+    @Test
+    fun onlyTheVideoShowsWhileNothingElseIsNeeded() {
+        assertFalse(overlayNeeded(StreamPhase.Streaming, menuOpen = false, showStats = false, poorConnection = false))
+        assertTrue(overlayNeeded(StreamPhase.Streaming, menuOpen = true, showStats = false, poorConnection = false))
+        assertTrue(overlayNeeded(StreamPhase.Streaming, menuOpen = false, showStats = true, poorConnection = false))
+        assertTrue(overlayNeeded(StreamPhase.Streaming, menuOpen = false, showStats = false, poorConnection = true))
+        listOf(StreamPhase.Connecting("Connecting"), StreamPhase.Waking("testhost"), StreamPhase.Failed("Lost")).forEach {
+            assertTrue(overlayNeeded(it, menuOpen = false, showStats = false, poorConnection = false))
+        }
+    }
+
+    @Test
+    fun stateReportsAChangeAfterMakingIt() {
+        val counter = object {
+            val seen = mutableListOf<Int>()
+            var count: Int by ReportedState(0) { report() }
+
+            private fun report() {
+                seen += count
+            }
+        }
+        counter.count = 5
+        assertEquals(listOf(5), counter.seen)
+    }
+
+    @Test
+    fun theMenuTakesFocusFromTheVideoAndGivesItBack() {
+        showHiddenOverlay()
+        compose.runOnIdle { assertTrue(surface.isFocused) }
+
+        openMenu()
+        compose.onNodeWithText("Resume").assertIsFocused()
+        compose.runOnIdle { assertFalse(surface.isFocused) }
+
+        compose.runOnUiThread {
+            menuOpen = false
+            overlayView.showOverlay(false)
+        }
+        compose.runOnIdle { assertTrue(surface.isFocused) }
+    }
+
+    @Test
+    fun whatChangedWhileHiddenShowsOnReturn() {
+        showHiddenOverlay()
+        compose.runOnUiThread { stats = "Decoder: test" }
+        compose.waitForIdle()
+        compose.runOnUiThread { overlayView.showOverlay(true) }
+        compose.onNodeWithText("Decoder: test").assertExists()
+    }
+
+    private fun openMenu() {
+        compose.runOnUiThread {
+            menuOpen = true
+            overlayView.showOverlay(true)
+        }
+        compose.waitForIdle()
+    }
+
+    private fun showHiddenOverlay() {
+        compose.runOnUiThread {
+            leaveTouchMode()
+            surface = streamSurfaceView(compose.activity)
+            overlayView = ComposeView(compose.activity).apply { setContent { Screen() } }
+            compose.activity.setContentView(
+                FrameLayout(compose.activity).apply {
+                    addView(surface)
+                    addView(overlayView)
+                },
+            )
+            overlayView.showOverlay(false)
+            surface.requestFocus()
+        }
+        compose.waitForIdle()
+    }
+
+    private fun leaveTouchMode() {
+        val decor = compose.activity.window.decorView
+        val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
+        attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
+    }
+
+    @Composable
+    private fun Screen() = OverwatchTheme {
+        StreamScreen(
+            phase = StreamPhase.Streaming,
+            title = "Hades",
+            art = null,
+            backdrops = emptyList(),
+            imageLoader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build(),
+            menuOpen = menuOpen,
+            stats = stats,
+            poorConnection = false,
+            onAnswer = {},
+            onRetry = {},
+            onMenu = {},
+            onLeave = {},
+        )
+    }
+}

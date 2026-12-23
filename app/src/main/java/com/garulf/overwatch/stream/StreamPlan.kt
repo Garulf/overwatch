@@ -20,8 +20,8 @@ private const val HDR_QUERY =
 
 data class DisplayInfo(val width: Int, val height: Int, val refreshRate: Float, val hdr10: Boolean)
 
+/** What a decoder can do besides H.264, which every stream can fall back to. */
 data class DecoderSupport(
-    val avc: Boolean,
     val hevc: Boolean,
     val hevcMain10: Boolean,
     val av1: Boolean,
