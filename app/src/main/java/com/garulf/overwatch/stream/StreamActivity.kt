@@ -57,7 +57,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.IOException
 import java.security.SecureRandom
 
 private const val APP_ID = "appId"
@@ -68,12 +67,6 @@ private const val ENTRY_TIMEOUT_MS = 5000L
 private const val MENU_HOLD_MS = 1000L
 private const val RUMBLE_MS = 60_000L
 private const val RUMBLE_INTERVAL_MS = 100L
-private const val GRACEFUL = 0
-private const val NO_VIDEO_TRAFFIC = -100
-private const val NO_VIDEO_FRAME = -101
-private const val ENDED_EARLY = -102
-private const val PROTECTED_CONTENT = -103
-private const val FRAME_CONVERSION = -104
 private const val MEASURING = "Measuring"
 private const val RI_KEY_BYTES = 16
 private const val BITRATE_CHECK_MS = 1000L
@@ -692,38 +685,4 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
             statsText = listOfNotNull(text.trimEnd(), bitrate, packets, recovery, extra).joinToString("\n")
         }
     }
-}
-
-private const val NO_PC = "Set up your gaming PC in Settings > Integrations > Moonlight."
-
-private fun pairHowText(pcName: String) = "Pair this TV with $pcName in Settings > Integrations > Moonlight."
-
-private fun launchError(e: Exception): String = when (e) {
-    is com.garulf.overwatch.gamestream.GameStreamStatusException -> "Your PC refused to start the game (status ${e.code})."
-    is IOException -> "Couldn't reach your PC. Check that it's on and on the same network."
-    else -> "Something went wrong starting the stream."
-}
-
-/** False when the PC ended the stream on purpose or would only fail the same way again. */
-internal fun worthReconnecting(errorCode: Int, wasStreaming: Boolean, pickingUp: Boolean): Boolean = when (errorCode) {
-    NO_VIDEO_TRAFFIC, NO_VIDEO_FRAME -> pickingUp
-    ENDED_EARLY, PROTECTED_CONTENT, FRAME_CONVERSION -> false
-    else -> wasStreaming || pickingUp
-}
-
-internal fun packetStatsText(droppedLocally: Long, repaired: Long): String =
-    "Packets lost inside the TV: $droppedLocally · repaired: $repaired"
-
-internal fun autoBitrateText(currentKbps: Int, ceilingKbps: Int): String =
-    "Bitrate: ${bitrateLabel(currentKbps)}, automatic up to ${ceilingKbps / 1000}"
-
-internal fun lossRecoveryText(quick: Boolean): String = if (quick) "Loss recovery: quick" else "Loss recovery: full picture"
-
-private fun stageText(stage: String): String = "Connecting: ${stage.lowercase()}"
-
-private fun terminationText(errorCode: Int, wasConnected: Boolean): String = when (errorCode) {
-    NO_VIDEO_TRAFFIC, NO_VIDEO_FRAME -> "No video arrived from your PC. A firewall may be blocking the stream."
-    ENDED_EARLY -> "Your PC ended the stream unexpectedly."
-    PROTECTED_CONTENT -> "Your PC stopped the stream because protected content is on screen."
-    else -> if (wasConnected) "The connection to your PC was lost (error $errorCode)." else "Couldn't connect to your PC (error $errorCode)."
 }
