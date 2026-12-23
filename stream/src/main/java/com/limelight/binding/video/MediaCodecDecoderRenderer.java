@@ -104,6 +104,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private RendererException initialException;
     private long initialExceptionTimestamp;
     private static final int EXCEPTION_REPORT_DELAY_MS = 3000;
+    private static final int DECODER_HUNG_MS = 5000;
 
     private VideoStats activeWindowVideoStats;
     private VideoStats lastWindowVideoStats;
@@ -795,13 +796,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                         // Our Surface is probably invalid, so just stop
                         stopping = true;
                         codecRecoveryType.set(CR_RECOVERY_TYPE_NONE);
-                    } catch (IllegalStateException e) {
-                        // If we failed to recover after all of these attempts, just crash
-                        if (!reportedCrash) {
-                            reportedCrash = true;
-                            crashListener.notifyCrash(e);
-                        }
-                        throw new RendererException(this, e);
+                    } catch (RuntimeException e) {
+                        giveUp(new RendererException(this, e));
+                        codecRecoveryType.set(CR_RECOVERY_TYPE_NONE);
                     }
                 }
 
@@ -831,6 +828,17 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         }
 
         return true;
+    }
+
+    // Ends decoding for good and leaves it to the listener to start over. Throwing here would
+    // take down the whole launcher, because these threads have nothing to catch it.
+    private void giveUp(RendererException e) {
+        LimeLog.severe("Decoder failed: " + e);
+        stopping = true;
+        if (!reportedCrash) {
+            reportedCrash = true;
+            crashListener.notifyCrash(e);
+        }
     }
 
     // Returns true if the exception is transient
@@ -923,17 +931,13 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             // decoders to to throw IllegalStateExceptions even before 'stopping' is set.
             // To workaround this while allowing real exceptions to propagate, we will eat the
             // first exception. If we are still receiving exceptions 3 seconds later, we will
-            // throw the original exception again.
+            // report the original exception.
             //
             if (initialException != null) {
                 // This isn't the first time we've had an exception processing video
                 if (SystemClock.uptimeMillis() - initialExceptionTimestamp >= EXCEPTION_REPORT_DELAY_MS) {
-                    // It's been over 3 seconds and we're still getting exceptions. Throw the original now.
-                    if (!reportedCrash) {
-                        reportedCrash = true;
-                        crashListener.notifyCrash(initialException);
-                    }
-                    throw initialException;
+                    // It's been over 3 seconds and we're still getting exceptions. Report the original now.
+                    giveUp(initialException);
                 }
             }
             else {
@@ -1125,8 +1129,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         startTime = SystemClock.uptimeMillis();
 
         try {
-            // If we don't have an input buffer index yet, fetch one now
-            while (nextInputBufferIndex < 0 && !stopping) {
+            // If we don't have an input buffer index yet, fetch one now. A pending recovery
+            // can't start until this thread gets to doCodecRecoveryIfRequired() below.
+            while (nextInputBufferIndex < 0 && !stopping &&
+                    codecRecoveryType.get() == CR_RECOVERY_TYPE_NONE &&
+                    SystemClock.uptimeMillis() - startTime < DECODER_HUNG_MS) {
                 nextInputBufferIndex = videoDecoder.dequeueInputBuffer(10000);
             }
 
@@ -1162,15 +1169,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         }
 
         if (nextInputBuffer == null) {
-            // We've been hung for 5 seconds and no other exception was reported,
-            // so generate a decoder hung exception
-            if (deltaMs >= 5000 && initialException == null) {
-                DecoderHungException decoderHungException = new DecoderHungException(deltaMs);
-                if (!reportedCrash) {
-                    reportedCrash = true;
-                    crashListener.notifyCrash(decoderHungException);
-                }
-                throw new RendererException(this, decoderHungException);
+            if (deltaMs >= DECODER_HUNG_MS && !stopping) {
+                giveUp(new RendererException(this, new DecoderHungException(deltaMs)));
             }
 
             return false;
@@ -1250,7 +1250,10 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     @Override
     public void cleanup() {
-        videoDecoder.release();
+        // There is none left if recreating it failed
+        if (videoDecoder != null) {
+            videoDecoder.release();
+        }
     }
 
     @Override
@@ -1691,11 +1694,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         if (decodeUnitLength > nextInputBuffer.limit() - nextInputBuffer.position()) {
             IllegalArgumentException exception = new IllegalArgumentException(
                     "Decode unit length "+decodeUnitLength+" too large for input buffer "+nextInputBuffer.limit());
-            if (!reportedCrash) {
-                reportedCrash = true;
-                crashListener.notifyCrash(exception);
-            }
-            throw new RendererException(this, exception);
+            giveUp(new RendererException(this, exception));
+            return MoonBridge.DR_OK;
         }
 
         // Copy data from our buffer list into the input buffer

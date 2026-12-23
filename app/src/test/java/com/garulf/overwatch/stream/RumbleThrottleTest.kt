@@ -70,6 +70,17 @@ class RumbleThrottleTest {
     }
 
     @Test
+    fun stoppingNamesTheControllersThatStillVibrate() {
+        throttle.request(0, strong, nowMs = 1_000)
+        throttle.request(1, weak, nowMs = 1_000)
+        throttle.request(1, RumbleLevel.OFF, nowMs = 2_000)
+        throttle.request(0, weak, nowMs = 1_010)
+        assertEquals(listOf(0), throttle.stopAll())
+        assertNull(throttle.release(0, nowMs = 1_100))
+        assertEquals(RumbleStep.Apply(strong), throttle.request(0, strong, nowMs = 1_101))
+    }
+
+    @Test
     fun levelsUseTheAmplitudeTheVibratorReceives() {
         assertEquals(RumbleLevel(0, 255), RumbleLevel.of(0, 0xFFFF.toShort()))
         assertEquals(RumbleLevel(1, 128), RumbleLevel.of(0x00FF, 0x8000.toShort()))

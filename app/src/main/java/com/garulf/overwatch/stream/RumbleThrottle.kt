@@ -58,6 +58,13 @@ class RumbleThrottle(private val minIntervalMs: Long) {
         return level
     }
 
+    /** Forgets every motor. Returns the slots that still vibrate, which have to be turned off now. */
+    fun stopAll(): List<Int> {
+        val vibrating = motors.filterValues { !it.applied.off }.keys.toList()
+        motors.clear()
+        return vibrating
+    }
+
     private fun Motor.settle(level: RumbleLevel, nowMs: Long) {
         applied = level
         appliedAt = nowMs

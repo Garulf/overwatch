@@ -136,6 +136,7 @@ With **Overwatch** chosen, **Play** on a PC game opens the stream straight away.
 
 - Hold **Back** on the remote, or hold **Select** and **Start** on a controller, for about a second to open the stream menu: **Resume**, **Show stats**, **Disconnect** (the game keeps running on the PC) and **Quit game**.
 - A short press of **Back** reaches the game as the B button. OK is A and the D-pad is the D-pad. Game controllers, keyboards and mice work as they do on the PC.
+- If the connection drops, Overwatch tries for up to 45 seconds to pick up the same game. It never starts the game again or wakes the PC by itself. If the stream drops more than three times in five minutes, it stops and asks.
 - Press **Home** to leave the stream. The game keeps running and the game page offers **Resume**.
 
 **Game streaming** also sets resolution, frame rate, bitrate, video codec, HDR, surround audio, frame pacing, loss recovery and the stats overlay. **Automatic** codec and **Match TV** resolution pick what both the TV and the PC support. **Automatic** bitrate asks for half of what Moonlight does, up to 25 Mbps: 10 at 1080p60, 20 at 1440p60 and 25 at 4K60. The onn sticks lost frames over Wi-Fi at Moonlight's numbers. If your TV has a faster connection, pick a higher bitrate yourself.

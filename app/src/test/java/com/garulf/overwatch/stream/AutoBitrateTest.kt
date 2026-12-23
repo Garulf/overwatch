@@ -42,6 +42,19 @@ class AutoBitrateTest {
         assertEquals(0, plan(20_000).maxBitrateKbps)
     }
 
+    @Test
+    fun aReconnectKeepsTheBitrateTheNetworkCouldTake() {
+        val continued = plan(null).continuingAt(12_000)
+        assertEquals(12_000, continued.bitrateKbps)
+        assertEquals(BitrateRange(floorKbps = 6_250, startKbps = 12_000, ceilingKbps = 40_000), continued.autoBitrate)
+    }
+
+    @Test
+    fun aReconnectLeavesAPickedBitrateAlone() {
+        assertEquals(plan(20_000), plan(20_000).continuingAt(12_000))
+        assertEquals(plan(null), plan(null).continuingAt(null))
+    }
+
     private fun plannedBitrate(picked: Int?) = plan(picked).bitrateKbps
 
     private fun plan(picked: Int?) = planStream(StreamOptions(bitrateKbps = picked), TV, H264_DECODER, SERVER)
