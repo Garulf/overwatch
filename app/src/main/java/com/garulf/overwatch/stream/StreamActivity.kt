@@ -213,11 +213,21 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         }
     }
 
+    private class PairedPc(val config: GameHostConfig, val pairing: Pairing) {
+        val name = config.displayName()
+    }
+
+    /** Tells the viewer what to set up and returns null when there is no PC to stream from. */
+    private suspend fun pairedPc(): PairedPc? {
+        val config = app.gameHost.config.value ?: return failNull(NO_PC)
+        val pairing = app.pairingStore.pairing.first() ?: return failNull(pairHowText(config.displayName()))
+        return PairedPc(config, pairing)
+    }
+
     private suspend fun getReady(): ReadyStream? {
         val host = app.gameHost
-        val config = host.config.value ?: return failNull(NO_PC)
-        val pairing = app.pairingStore.pairing.first() ?: return failNull(pairHowText(config.displayName()))
-        val pcName = config.displayName()
+        val pc = pairedPc() ?: return null
+        val pcName = pc.name
         phase = StreamPhase.Connecting("Checking $pcName")
         var state = host.check()
         if (state !is HostState.Awake) {
@@ -242,12 +252,12 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
             if (!host.stopGame()) return failNull("$pcName didn't quit $runningTitle.")
             server = (host.state.value as? HostState.Awake)?.info ?: server
         }
-        return openGame(config, pairing, server)
+        return openGame(pc, server)
     }
 
     /** Asks the PC to start the game, or to hand over the stream when the game is already running. */
-    private suspend fun openGame(config: GameHostConfig, pairing: Pairing, server: ServerInfo): ReadyStream? {
-        val pcName = config.displayName()
+    private suspend fun openGame(pc: PairedPc, server: ServerInfo): ReadyStream? {
+        val pcName = pc.name
         val options = app.settingsStore.settings.first().streaming.options
         if (!reconnects.active) showStats = options.showStats
         rumble.enabled = options.rumble
@@ -271,9 +281,9 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         val verb = if (server.currentGame == appId) "resume" else "launch"
         if (!reconnects.active) phase = StreamPhase.Connecting(if (verb == "resume") "Returning to $appTitle" else "Starting $appTitle on $pcName")
         val query = launchQuery(plan, appId, riKey, riKeyId, gamepadMask(), NativeStream.coreLaunchParameters())
-        val launched = app.gameStreamApi.launch(config, pairing, verb, query)
+        val launched = app.gameStreamApi.launch(pc.config, pc.pairing, verb, query)
         if (!launched.started) return failNull("$pcName didn't start $appTitle.")
-        return ReadyStream(config.address, server, launched.sessionUrl, plan, riKey, riKeyId, refreshRate)
+        return ReadyStream(pc.config.address, server, launched.sessionUrl, plan, riKey, riKeyId, refreshRate)
     }
 
     /** Asks Android about its decoders, which takes too long for the main thread. Support is null when there is none to use. */
@@ -376,13 +386,12 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
 
     private suspend fun pickUp(message: String) {
         if (!connections.fullyStopped()) return fail(message)
-        val config = app.gameHost.config.value ?: return fail(NO_PC)
-        val pairing = app.pairingStore.pairing.first() ?: return fail(pairHowText(config.displayName()))
+        val pc = pairedPc() ?: return
         val host = app.gameHost.check() as? HostState.Awake
         if (host == null || !host.paired) return lost(message)
-        if (host.info.currentGame != appId) return fail("$appTitle is no longer running on ${config.displayName()}.")
+        if (host.info.currentGame != appId) return fail("$appTitle is no longer running on ${pc.name}.")
         startedAt = SystemClock.elapsedRealtime()
-        pending = openGame(config, pairing, host.info)
+        pending = openGame(pc, host.info)
         startWhenReady()
     }
 
@@ -409,7 +418,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback, PerfOverlayL
         finish()
     }
 
-    private fun failNull(message: String): ReadyStream? {
+    private fun failNull(message: String): Nothing? {
         fail(message)
         return null
     }
