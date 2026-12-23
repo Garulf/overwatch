@@ -75,6 +75,10 @@ class UpdateRepositoryTest {
         tvState = TvState(screenOn = true, systemUserForeground = systemUser, overwatchVisible = overwatchVisible)
     }
 
+    private fun openPlayer() {
+        tvState = TvState(screenOn = true, systemUserForeground = true, overwatchVisible = false, playerOpen = true)
+    }
+
     @Test
     fun autoInstallsWhenAsleep() = runTest {
         restartScreen = { error("Background updates must not launch the restart screen") }
@@ -116,11 +120,16 @@ class UpdateRepositoryTest {
     @Test
     fun autoWaitsQuietlyWhileAPlayerIsOpen() = runTest {
         restartScreen = { error("A player is open") }
-        tvState = TvState(screenOn = true, systemUserForeground = true, overwatchVisible = false, playerOpen = true)
+        awake(overwatchVisible = true)
         feed.found = stable
+        val hold = CompletableDeferred<Unit>().also { downloader.hold = it }
         val repo = repository()
 
-        repo.check(manual = false)
+        launch { repo.check(manual = false) }
+        advanceUntilIdle()
+        openPlayer()
+        hold.complete(Unit)
+        advanceUntilIdle()
 
         assertTrue(sessions.commits.isEmpty())
         assertEquals(UpdateState.Ready(stable), repo.state.value)
@@ -133,6 +142,56 @@ class UpdateRepositoryTest {
 
         assertTrue(sessions.commits.isEmpty())
         assertEquals(stable, repo.askToRestart.value)
+    }
+
+    @Test
+    fun automaticDownloadWaitsUntilThePlayerCloses() = runTest {
+        openPlayer()
+        feed.found = stable
+        val repo = repository()
+
+        repo.check(manual = false)
+
+        assertTrue(downloader.downloads.isEmpty())
+        assertEquals(UpdateState.Available(stable), repo.state.value)
+        assertTrue(posted.isEmpty())
+        assertEquals(1, gateRetries)
+
+        awake(overwatchVisible = true)
+        repo.retryWaitingBuild()
+
+        assertEquals(listOf(stable.version), downloader.downloads)
+        assertEquals(stable, repo.askToRestart.value)
+    }
+
+    @Test
+    fun aNewerReleaseReplacesTheWaitingBuildAfterThePlayerCloses() = runTest {
+        awake(overwatchVisible = true)
+        feed.found = stable
+        val repo = repository()
+        repo.check(manual = false)
+        openPlayer()
+        feed.found = beta
+        repo.check(manual = false)
+        assertEquals(listOf(stable.version), downloader.downloads)
+        assertNull(repo.askToRestart.value)
+
+        awake(overwatchVisible = true)
+        repo.retryWaitingBuild()
+
+        assertEquals(listOf(stable.version, beta.version), downloader.downloads)
+        assertEquals(beta, repo.askToRestart.value)
+    }
+
+    @Test
+    fun anUpdateSomeoneAsksForDownloadsWhileAPlayerIsOpen() = runTest {
+        openPlayer()
+        feed.found = stable
+        val repo = repository()
+
+        repo.check(manual = true)
+
+        assertEquals(listOf(stable.version), downloader.downloads)
     }
 
     @Test

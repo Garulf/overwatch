@@ -244,11 +244,22 @@ class UpdateRepository(
         when {
             waiting != null -> gate(waiting)
             rejection != null -> _state.value = UpdateState.Failed(rejection.error, release)
-            prefs.autoInstall && installAccess() -> obtain(release, personInitiated = false)?.let {
-                gate(it, notifyIfWaiting = !manual)
-            }
+            prefs.autoInstall && installAccess() ->
+                if (!manual && tv().playerOpen) {
+                    downloadAfterPlayerCloses(release)
+                } else {
+                    obtain(release, personInitiated = false)?.let { gate(it, notifyIfWaiting = !manual) }
+                }
             else -> showAvailable(release, notify = !manual)
         }
+    }
+
+    /** A download takes the Wi-Fi a stream needs. */
+    private fun downloadAfterPlayerCloses(release: Release) {
+        build = null
+        _askToRestart.value = null
+        _state.value = UpdateState.Available(release)
+        retryGateLater()
     }
 
     private suspend fun applyRelease(release: Release, onTv: Boolean) {
