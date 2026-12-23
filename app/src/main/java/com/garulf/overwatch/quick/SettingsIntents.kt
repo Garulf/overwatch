@@ -18,6 +18,7 @@ object SettingsIntents {
     fun accessibility() = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
     fun screensaver() = Intent(Settings.ACTION_DREAM_SETTINGS)
     fun accessories() = Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+    fun pairAccessory() = Intent("com.google.android.intent.action.CONNECT_INPUT")
 }
 
 fun <T> startFirstAvailable(candidates: List<T>, start: (T) -> Unit): Boolean =
