@@ -10,13 +10,22 @@ import org.junit.Test
 class RecoveringTrackTest {
     private class FakeTrack : RecoveringTrack.Track {
         var dead = false
+        var result: Int? = null
+        var starvationCount = 0
+        var increases = 0
         var writes = 0
         var closes = 0
 
         override fun write(samples: ShortArray): Int {
             if (dead) return AudioTrack.ERROR_DEAD_OBJECT
             writes++
-            return samples.size
+            return result ?: samples.size
+        }
+
+        override fun underruns() = starvationCount
+
+        override fun addPacketOfBuffering() {
+            increases++
         }
 
         override fun close() {
@@ -31,6 +40,54 @@ class RecoveringTrackTest {
     private val output = RecoveringTrack {
         attempts++
         if (canOpen) FakeTrack().also { opened += it } else null
+    }
+
+    @Test
+    fun repeatedUnderrunsAddAtMostOnePacketPerTrack() {
+        output.open()
+        val track = opened.single()
+        output.write(samples, 0)
+        track.starvationCount = 4
+        output.write(samples, 500)
+        output.write(samples, 1000)
+        track.starvationCount++
+        output.write(samples, 1500)
+        assertEquals(0, track.increases)
+        repeat(4) {
+            track.starvationCount++
+            output.write(samples, 2000L + 500 * it)
+        }
+        assertEquals(1, track.increases)
+        assertTrue(output.stats().contains("underruns: 9"))
+        track.dead = true
+        output.write(samples, 4000)
+        val replacement = opened.last()
+        replacement.starvationCount++
+        output.write(samples, 4500)
+        assertEquals(0, replacement.increases)
+        replacement.starvationCount++
+        output.write(samples, 5000)
+        assertEquals(1, replacement.increases)
+    }
+
+    @Test
+    fun countsShortWritesAndReplacesATrackThatStopsMakingProgress() {
+        output.open()
+        val track = opened.single()
+        track.result = 12
+        output.write(samples, 0)
+        track.result = AudioTrack.ERROR_INVALID_OPERATION
+        output.write(samples, 5)
+        track.result = null
+        output.write(samples, 10)
+        track.result = AudioTrack.ERROR_INVALID_OPERATION
+        output.write(samples, 15)
+        output.write(samples, 20)
+        assertEquals(1, attempts)
+        output.write(samples, 25)
+        assertEquals(2, attempts)
+        assertTrue(output.stats().contains("short writes: 1"))
+        assertTrue(output.stats().contains("errors: 4"))
     }
 
     @Test
