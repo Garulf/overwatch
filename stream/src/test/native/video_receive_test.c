@@ -1,6 +1,7 @@
 #include "Limelight-internal.h"
 #include "VideoReceiver.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 
 #define PACKET_SIZE 1392
@@ -11,7 +12,14 @@
 #define PACKETS_PER_FRAME 100
 #define FRAME_INTERVAL_US 16667
 #define STALL_EVERY 30
-#define STALL_MS 150
+#define STALL_FRAMES 9
+#define STALL_LIMIT_MS 3000
+#define MAX_FRAMES_AHEAD 14
+#define MAX_PACKETS_IN_FLIGHT 60
+#define SENDER_PATIENCE_MS 1000
+#define DECODER_PATIENCE_MS 5000
+#define PAUSE_US 15000
+#define MAX_ATTEMPTS 6
 #define ANDROID_RMEM_MAX 262144
 #define FRAME_BYTES (PACKETS_PER_FRAME * PAYLOAD_SIZE - FRAME_HEADER_SIZE)
 
@@ -29,12 +37,26 @@ SS_PING VideoPingPayload;
 uint32_t EncryptionFeaturesEnabled;
 
 static SOCKET receiveSocket;
-static int decodedFrames;
+static atomic_int decodedFrames;
 static int damagedFrames;
 static atomic_int idrRequests;
 static atomic_int terminations;
+static atomic_int invalidatedRanges;
+static bool invalidatesReferenceFrames;
 static uint64_t slowestReceiveToSubmitUs;
 static int loseEvery;
+static int stallEvery;
+static atomic_int sentFrames;
+static atomic_bool hostOwesIdrFrame;
+static atomic_uint_least64_t lastIdrRequestUs;
+static atomic_int oldPacketLogs;
+static int sender;
+static struct sockaddr_in target;
+static uint32_t sentBytes;
+static bool senderLostPatience;
+static int receivedPackets;
+static uint64_t lastReceiveUs;
+static atomic_int pausesInsideFrames;
 
 SOCKET __real_bindUdpSocket(int family, struct sockaddr_storage* local, SOCKADDR_LEN length, int bufferSize, int qos);
 
@@ -45,10 +67,33 @@ SOCKET __wrap_bindUdpSocket(int family, struct sockaddr_storage* local, SOCKADDR
     return receiveSocket;
 }
 
-bool isReferenceFrameInvalidationEnabled(void) { return false; }
+int __real_receivePacketBatch(SOCKET s, PRECEIVED_PACKET packets, int count, int bufferSize, uint32_t* socketDrops);
+
+// Counts the pauses that make the client think a frame has stalled. Those the test did not ask for mean that
+// this computer is too busy.
+int __wrap_receivePacketBatch(SOCKET s, PRECEIVED_PACKET packets, int count, int bufferSize, uint32_t* socketDrops) {
+    int received = __real_receivePacketBatch(s, packets, count, bufferSize, socketDrops);
+    if (received > 0) {
+        uint64_t now = PltGetMicroseconds();
+        if (receivedPackets % PACKETS_PER_FRAME != 0 && now - lastReceiveUs > PAUSE_US) pausesInsideFrames++;
+        receivedPackets += received;
+        lastReceiveUs = now;
+    }
+    return received;
+}
+
+bool isReferenceFrameInvalidationEnabled(void) { return invalidatesReferenceFrames; }
 bool LiGetCurrentHostDisplayHdrMode(void) { return false; }
-void LiRequestIdrFrame(void) { idrRequests++; }
-void connectionDetectedFrameLoss(uint32_t start, uint32_t end) { (void)start; (void)end; }
+void LiRequestIdrFrame(void) {
+    lastIdrRequestUs = PltGetMicroseconds();
+    hostOwesIdrFrame = true;
+    idrRequests++;
+}
+void connectionDetectedFrameLoss(uint32_t start, uint32_t end) {
+    (void)start; (void)end;
+    hostOwesIdrFrame = true;
+    invalidatedRanges++;
+}
 void connectionReceivedCompleteFrame(uint32_t frame, bool ltr) { (void)frame; (void)ltr; }
 void connectionSawFrame(uint32_t frame) { (void)frame; }
 void connectionSendFrameFecStatus(PSS_FRAME_FEC_STATUS status) { (void)status; }
@@ -74,7 +119,9 @@ static int check(bool passed, const char* what) {
     return passed ? 0 : 1;
 }
 
-static void discardLog(const char* format, ...) { (void)format; }
+static void countOldPacketLogs(const char* format, ...) {
+    if (strstr(format, "were queued for") != NULL) oldPacketLogs++;
+}
 static void terminated(int error) { (void)error; terminations++; }
 static int setupDecoder(int format, int width, int height, int fps, void* context, int flags) {
     (void)format; (void)width; (void)height; (void)fps; (void)context; (void)flags;
@@ -83,6 +130,26 @@ static int setupDecoder(int format, int width, int height, int fps, void* contex
 static void ignore(void) {}
 
 static char frameByte(int frame, int offset) { return (char)(frame * 31 + offset * 7 + (offset >> 8)); }
+
+static bool waitFor(bool (*condition)(int), int argument, int limitMs) {
+    uint64_t deadline = PltGetMicroseconds() + (uint64_t)limitMs * 1000;
+    while (!condition(argument)) {
+        if (PltGetMicroseconds() > deadline) return false;
+        usleep(200);
+    }
+    return true;
+}
+
+static bool hasSentFrame(int frame) { return sentFrames >= frame; }
+static bool hasDecoded(int frames) { return decodedFrames >= frames; }
+static bool hasInvalidated(int ranges) { return invalidatedRanges >= ranges; }
+static bool hasRequestedIdr(int requests) { return idrRequests >= requests; }
+
+// Lasts until the host is far ahead, so the client must receive that much meanwhile however busy the computer is
+static void stallDecoder(int frame) {
+    int sent = frame + STALL_FRAMES;
+    waitFor(hasSentFrame, sent < FRAME_COUNT ? sent : FRAME_COUNT, STALL_LIMIT_MS);
+}
 
 static int decodeSlowly(PDECODE_UNIT unit) {
     uint64_t waited = PltGetMicroseconds() - unit->receiveTimeUs;
@@ -94,11 +161,12 @@ static int decodeSlowly(PDECODE_UNIT unit) {
     }
     damagedFrames += damaged;
     decodedFrames++;
-    PltSleepMs(unit->frameNumber % STALL_EVERY == 0 ? STALL_MS : 5);
+    if (stallEvery && unit->frameNumber % stallEvery == 0) stallDecoder(unit->frameNumber);
+    PltSleepMs(5);
     return DR_OK;
 }
 
-static int buildPacket(char* wire, int frame, int index) {
+static int buildPacket(char* wire, int frame, int index, bool isIdrFrame) {
     bool encrypted = (EncryptionFeaturesEnabled & SS_ENC_VIDEO) != 0;
     char* plain = wire + (encrypted ? sizeof(ENC_VIDEO_HEADER) : 0);
     memset(wire, 0, WIRE_SIZE + sizeof(ENC_VIDEO_HEADER));
@@ -118,7 +186,7 @@ static int buildPacket(char* wire, int frame, int index) {
     int start = 0;
     if (index == 0) {
         payload[0] = 1;
-        payload[3] = frame == 1 ? 2 : 1;
+        payload[3] = isIdrFrame ? 2 : 1;
         payload[4] = (char)(PAYLOAD_SIZE & 0xFF);
         payload[5] = (char)(PAYLOAD_SIZE >> 8);
         start = FRAME_HEADER_SIZE;
@@ -132,63 +200,242 @@ static int buildPacket(char* wire, int frame, int index) {
     return WIRE_SIZE + (int)sizeof(ENC_VIDEO_HEADER);
 }
 
-static void sendFrames(void) {
-    struct sockaddr_in target;
-    socklen_t length = sizeof(target);
+static bool socketHasRoom(int unused) {
+    (void)unused;
+    RTP_VIDEO_STATS stats;
+    LiGetRTPVideoStats(&stats);
+    uint32_t lostBytes = stats.packetCountDroppedLocally * WIRE_SIZE;
+    return (int32_t)(sentBytes - stats.byteCountReceived - lostBytes) < MAX_PACKETS_IN_FLIGHT * WIRE_SIZE;
+}
+
+static bool clientKeepsUpWith(int frame) {
+    uint32_t finished, lost;
+    LiGetVideoFrameCounts(&finished, &lost);
+    return frame - (int)finished <= MAX_FRAMES_AHEAD;
+}
+
+// A busy computer may take a while to run the receive thread, so give it time before overflowing the socket.
+// A client that doesn't empty the socket at all still loses packets.
+static void waitForReceiver(int frame) {
+    int patienceMs = senderLostPatience ? 0 : SENDER_PATIENCE_MS;
+    senderLostPatience = !waitFor(socketHasRoom, 0, patienceMs) || !waitFor(clientKeepsUpWith, frame, patienceMs);
+}
+
+static void sendPacket(int frame, int index, bool isIdrFrame) {
     char wire[WIRE_SIZE + sizeof(ENC_VIDEO_HEADER)];
-    getsockname(receiveSocket, (struct sockaddr*)&target, &length);
-    target.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    int sender = socket(AF_INET, SOCK_DGRAM, 0);
+    int size = buildPacket(wire, frame, index, isIdrFrame);
+    sendto(sender, wire, size, 0, (struct sockaddr*)&target, sizeof(target));
+    sentBytes += size;
+}
+
+// Sends the packets of a frame in groups of 10 and leaves out the lost one, if any
+static void sendFrame(int frame, int lostIndex, int pauseUs) {
+    bool isIdrFrame = atomic_exchange(&hostOwesIdrFrame, false) || frame == 1;
+    for (int index = 0; index < PACKETS_PER_FRAME; index++) {
+        if (index % 10 == 0) waitForReceiver(frame);
+        if (index != lostIndex) sendPacket(frame, index, isIdrFrame);
+        if (index % 10 == 9) usleep(pauseUs);
+    }
+    sentFrames = frame;
+}
+
+#define NOTHING_LOST -1
+#define PACING_US 300
+
+static void sendFrames(void) {
     uint64_t start = PltGetMicroseconds();
     for (int frame = 1; frame <= FRAME_COUNT; frame++) {
-        for (int index = 0; index < PACKETS_PER_FRAME; index++) {
-            if (loseEvery && frame % loseEvery == 0 && index == 50) continue;
-            int size = buildPacket(wire, frame, index);
-            sendto(sender, wire, size, 0, (struct sockaddr*)&target, sizeof(target));
-            if (index % 10 == 9) usleep(300);
-        }
+        sendFrame(frame, loseEvery && frame % loseEvery == 0 ? 50 : NOTHING_LOST, PACING_US);
         uint64_t due = start + (uint64_t)frame * FRAME_INTERVAL_US;
         uint64_t now = PltGetMicroseconds();
         if (due > now) usleep((useconds_t)(due - now));
     }
+}
+
+static bool startStream(void) {
+    socklen_t length = sizeof(target);
+    decodedFrames = damagedFrames = idrRequests = invalidatedRanges = sentFrames = pausesInsideFrames = oldPacketLogs = 0;
+    slowestReceiveToSubmitUs = lastReceiveUs = 0;
+    receivedPackets = 0;
+    sentBytes = 0;
+    hostOwesIdrFrame = senderLostPatience = false;
+    initializeVideoStream();
+    if (startVideoStream(NULL, 0) != 0) return false;
+    getsockname(receiveSocket, (struct sockaddr*)&target, &length);
+    target.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    sender = socket(AF_INET, SOCK_DGRAM, 0);
+    return true;
+}
+
+static void stopStream(void) {
+    stopVideoStream();
+    destroyVideoStream();
     close(sender);
 }
 
 static int streamThroughStalls(bool encrypted) {
-    decodedFrames = damagedFrames = 0;
-    slowestReceiveToSubmitUs = 0;
     EncryptionFeaturesEnabled = encrypted ? SS_ENC_VIDEO : 0;
-    initializeVideoStream();
-    if (startVideoStream(NULL, 0) != 0) return 1;
+    stallEvery = STALL_EVERY;
+    if (!startStream()) return 1;
     sendFrames();
-    PltSleepMs(400);
+    waitFor(hasDecoded, FRAME_COUNT, DECODER_PATIENCE_MS);
     RTP_VIDEO_STATS stats;
     LiGetRTPVideoStats(&stats);
-    stopVideoStream();
-    destroyVideoStream();
-    printf("%s: %d of %d frames decoded, %d damaged, %d IDR requests, slowest receive to submit %llu ms\n",
-           encrypted ? "encrypted" : "plain", decodedFrames, FRAME_COUNT, damagedFrames, atomic_load(&idrRequests),
+    stopStream();
+    EncryptionFeaturesEnabled = 0;
+    stallEvery = 0;
+    printf("%s: %d of %d frames decoded, %d damaged, %u packets lost, %d IDR requests, %d pauses, slowest receive to submit %llu ms\n",
+           encrypted ? "encrypted" : "plain", atomic_load(&decodedFrames), FRAME_COUNT, damagedFrames,
+           stats.packetCountDroppedLocally, atomic_load(&idrRequests), atomic_load(&pausesInsideFrames),
            (unsigned long long)slowestReceiveToSubmitUs / 1000);
     return check(stats.packetCountDroppedLocally == 0, "no packet is lost while the decoder stalls") +
            check(decodedFrames == FRAME_COUNT && damagedFrames == 0, "every frame reaches the decoder intact") +
-           check(idrRequests == 0 && terminations == 0, "no recovery is needed");
+           check(idrRequests <= pausesInsideFrames && terminations == 0, "no recovery is needed");
 }
 
 static int countsLostFramesOnce(void) {
     loseEvery = 40;
-    decodedFrames = 0;
-    EncryptionFeaturesEnabled = 0;
-    initializeVideoStream();
-    if (startVideoStream(NULL, 0) != 0) return 1;
+    if (!startStream()) return 1;
     sendFrames();
     PltSleepMs(400);
     uint32_t finished, lost;
     LiGetVideoFrameCounts(&finished, &lost);
-    stopVideoStream();
-    destroyVideoStream();
+    stopStream();
     loseEvery = 0;
-    printf("lossy: %u frames finished, %u lost, %d decoded\n", finished, lost, decodedFrames);
-    return check(finished == FRAME_COUNT - 1 && lost == 2, "only frames the network lost are counted, not the ones skipped after them");
+    printf("lossy: %u frames finished, %u lost, %d decoded, %d IDR requests\n", finished, lost,
+           atomic_load(&decodedFrames), atomic_load(&idrRequests));
+    return check(finished == FRAME_COUNT - 1 && lost == 2, "only frames the network lost are counted, not the ones skipped after them") +
+           check(decodedFrames > FRAME_COUNT - 40, "the stream recovers from every loss");
+}
+
+#define FIRST_FRAMES 5
+#define ISOLATED_LOSS_MS 1000
+
+static bool startStreamAndDecodeFirstFrames(void) {
+    if (!startStream()) return false;
+    for (int frame = 1; frame <= FIRST_FRAMES; frame++) sendFrame(frame, NOTHING_LOST, PACING_US);
+    return waitFor(hasDecoded, FIRST_FRAMES, SENDER_PATIENCE_MS);
+}
+
+static double msSince(uint64_t startUs) { return (double)(int64_t)(lastIdrRequestUs - startUs) / 1000; }
+
+// Repeats a test that depends on timing until the computer was not too busy for it
+static int whenNotTooBusy(int (*test)(bool* tooBusy)) {
+    for (int attempt = 1;; attempt++) {
+        bool tooBusy = false;
+        int failures = test(&tooBusy);
+        if (failures == 0 || !tooBusy || attempt == MAX_ATTEMPTS) return failures;
+        printf("the computer was too busy, trying again\n");
+    }
+}
+
+static int requestsIdrFrameAtOnceAfterIsolatedLoss(bool* tooBusy) {
+    if (!startStreamAndDecodeFirstFrames()) return 1;
+    sendFrame(6, 50, PACING_US);
+    uint64_t firstLossUs = PltGetMicroseconds();
+    sendFrame(7, NOTHING_LOST, 5000);
+    bool askedDuringNextFrame = idrRequests == 1 && lastIdrRequestUs < PltGetMicroseconds() - 20000;
+    double isolatedMs = msSince(firstLossUs);
+    sendFrame(8, NOTHING_LOST, PACING_US);
+    bool recovered = waitFor(hasDecoded, FIRST_FRAMES + 1, SENDER_PATIENCE_MS);
+    int isolatedRequests = idrRequests;
+
+    sendFrame(9, 50, PACING_US);
+    uint64_t secondLossUs = PltGetMicroseconds();
+    sendFrame(10, NOTHING_LOST, 5000);
+    bool waited = waitFor(hasRequestedIdr, 2, SENDER_PATIENCE_MS) && msSince(secondLossUs) > 40;
+    double repeatedMs = msSince(secondLossUs);
+    *tooBusy = pausesInsideFrames > 0 || secondLossUs - firstLossUs > ISOLATED_LOSS_MS * 900;
+    sendFrame(11, NOTHING_LOST, PACING_US);
+    waitFor(hasDecoded, FIRST_FRAMES + 2, SENDER_PATIENCE_MS);
+    stopStream();
+    printf("loss to IDR request: %.1f ms for the first loss, %.1f ms for one soon after, %d requests, %d frames decoded\n",
+           isolatedMs, repeatedMs, atomic_load(&idrRequests), atomic_load(&decodedFrames));
+    return check(askedDuringNextFrame, "an isolated loss is reported while the next frame is still arriving") +
+           check(recovered && isolatedRequests == 1, "one isolated loss causes one request") +
+           check(waited && idrRequests == 2, "a loss soon after another waits for a whole frame, then causes one request") +
+           check(decodedFrames == FIRST_FRAMES + 2, "the picture recovers after each request");
+}
+
+static int requestsIdrFrameWhenLastFrameStalls(bool* tooBusy) {
+    if (!startStreamAndDecodeFirstFrames()) return 1;
+    sendFrame(6, 50, PACING_US);
+    uint64_t silenceUs = PltGetMicroseconds();
+    bool asked = waitFor(hasRequestedIdr, 1, SENDER_PATIENCE_MS);
+    double firstMs = msSince(silenceUs);
+    PltSleepMs(300);
+    int firstRequests = idrRequests;
+
+    sendPacket(6, 50, false);
+    bool lateFrameDecoded = waitFor(hasDecoded, FIRST_FRAMES + 1, SENDER_PATIENCE_MS);
+    sendFrame(7, NOTHING_LOST, PACING_US);
+    waitFor(hasDecoded, FIRST_FRAMES + 2, SENDER_PATIENCE_MS);
+    int requestsAfterLatePacket = idrRequests;
+
+    // The recovery frame is hit as well, before the network can be trusted again
+    sendFrame(8, 50, PACING_US);
+    silenceUs = PltGetMicroseconds();
+    bool askedAgain = waitFor(hasRequestedIdr, 2, SENDER_PATIENCE_MS);
+    double secondMs = msSince(silenceUs);
+    *tooBusy = pausesInsideFrames > 1;
+
+    // The host encoded the next frame before the request reached it
+    hostOwesIdrFrame = false;
+    sendFrame(9, NOTHING_LOST, PACING_US);
+    hostOwesIdrFrame = true;
+    sendFrame(10, NOTHING_LOST, PACING_US);
+    bool recovered = waitFor(hasDecoded, FIRST_FRAMES + 3, SENDER_PATIENCE_MS);
+    PltSleepMs(150);
+    stopStream();
+    printf("silence to IDR request: %.1f ms for the first loss, %.1f ms for one soon after, %d requests, %d frames decoded\n",
+           firstMs, secondMs, atomic_load(&idrRequests), atomic_load(&decodedFrames));
+    return check(asked && firstRequests == 1, "a damaged frame before silence causes one request") +
+           check(lateFrameDecoded && requestsAfterLatePacket == 1, "a late packet still completes the frame") +
+           check(askedAgain && idrRequests == 2, "a damaged frame soon after another also causes one request") +
+           check(recovered, "the picture recovers without waiting for another loss");
+}
+
+static int invalidatesReferenceFramesWhenLastFrameStalls(bool* tooBusy) {
+    invalidatesReferenceFrames = true;
+    if (!startStreamAndDecodeFirstFrames()) return 1;
+    sendFrame(6, PACKETS_PER_FRAME - 1, PACING_US);
+    bool asked = waitFor(hasInvalidated, 1, SENDER_PATIENCE_MS);
+    PltSleepMs(50);
+    sendFrame(7, NOTHING_LOST, PACING_US);
+    bool recovered = waitFor(hasDecoded, FIRST_FRAMES + 1, SENDER_PATIENCE_MS);
+    stopStream();
+    invalidatesReferenceFrames = false;
+    *tooBusy = pausesInsideFrames > 1;
+    printf("reference frame invalidation: %d ranges, %d IDR requests\n", atomic_load(&invalidatedRanges), atomic_load(&idrRequests));
+    return check(asked && recovered && invalidatedRanges == 1 && idrRequests == 0,
+                 "a damaged frame before silence is invalidated once when the host supports that");
+}
+
+static int doesNotRequestIdrFrameDuringShortGaps(bool* tooBusy) {
+    if (!startStreamAndDecodeFirstFrames()) return 1;
+    sendFrame(6, NOTHING_LOST, 5000);
+    bool decoded = waitFor(hasDecoded, FIRST_FRAMES + 1, SENDER_PATIENCE_MS);
+    PltSleepMs(100);
+    stopStream();
+    *tooBusy = pausesInsideFrames > 0;
+    printf("gaps of 5 ms: %d requests\n", atomic_load(&idrRequests));
+    return check(decoded && idrRequests == 0, "gaps of 5 ms inside a frame cause no request");
+}
+
+static int logsOldPacketsOnce(void) {
+    stallEvery = 6;
+    if (!startStreamAndDecodeFirstFrames()) return 1;
+    for (int frame = 6; frame < 6 + 2 * STALL_FRAMES; frame++) {
+        sendFrame(frame, NOTHING_LOST, PACING_US);
+        PltSleepMs(40);
+    }
+    sentFrames = FRAME_COUNT;
+    waitFor(hasDecoded, 5 + 2 * STALL_FRAMES, DECODER_PATIENCE_MS);
+    stopStream();
+    stallEvery = 0;
+    printf("long stalls: %d log lines, %d frames decoded\n", atomic_load(&oldPacketLogs), atomic_load(&decodedFrames));
+    return check(oldPacketLogs == 1, "video that waited for the decoder is logged once in a while") +
+           check(decodedFrames == 5 + 2 * STALL_FRAMES, "old video is not dropped");
 }
 
 static int drainSocket(SOCKET s, uint32_t* drops) {
@@ -221,26 +468,34 @@ static int countsPacketsLostInTheSocket(void) {
     return check(drops > 0 && received + (int)drops == 1001, "every packet the socket lost is counted");
 }
 
+static bool emptyQueueTimesOut(PPACKET_QUEUE queue, int timeoutMs) {
+    RECEIVED_PACKET packet;
+    uint64_t start = PltGetMicroseconds();
+    int popped = popReceivedPackets(queue, &packet, 1, timeoutMs);
+    return popped == 0 && PltGetMicroseconds() - start >= (uint64_t)timeoutMs * 1000 - 1000;
+}
+
 static int queueKeepsOrderAndRefusesOverflow(void) {
     PACKET_QUEUE queue;
     RECEIVED_PACKET in[6] = { 0 }, out[6];
     int failures = 0;
     initializePacketQueue(&queue, 4);
+    failures += check(emptyQueueTimesOut(&queue, 30), "waiting for a packet stops after the timeout");
     for (int i = 0; i < 6; i++) in[i] = (RECEIVED_PACKET){ .buffer = malloc(1), .length = i };
     failures += check(pushReceivedPackets(&queue, in, 3) == 3, "queue accepts packets it has room for");
-    failures += check(popReceivedPackets(&queue, out, 2) == 2 && out[0].length == 0 && out[1].length == 1, "queue returns the oldest packets");
+    failures += check(popReceivedPackets(&queue, out, 2, WAIT_FOREVER) == 2 && out[0].length == 0 && out[1].length == 1, "queue returns the oldest packets");
     failures += check(pushReceivedPackets(&queue, in + 3, 3) == 3, "queue wraps around");
     failures += check(pushReceivedPackets(&queue, in, 1) == 0, "full queue refuses packets");
-    failures += check(popReceivedPackets(&queue, out + 2, 1) == 1 && out[2].length == 2, "queue keeps order after wrapping");
+    failures += check(popReceivedPackets(&queue, out + 2, 1, WAIT_FOREVER) == 1 && out[2].length == 2, "queue keeps order after wrapping");
     shutdownPacketQueue(&queue);
-    failures += check(popReceivedPackets(&queue, out + 3, 3) == 0, "queue stops at once after shutdown");
+    failures += check(popReceivedPackets(&queue, out + 3, 3, WAIT_FOREVER) == -1, "queue stops at once after shutdown");
     for (int i = 0; i < 3; i++) free(out[i].buffer);
     destroyPacketQueue(&queue);
     return failures;
 }
 
 int main(void) {
-    LogMessageCb = discardLog;
+    LogMessageCb = countOldPacketLogs;
     RemoteAddr.ss_family = AF_INET;
     ((struct sockaddr_in*)&RemoteAddr)->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     StreamConfig.packetSize = PACKET_SIZE;
@@ -254,5 +509,10 @@ int main(void) {
     failures += streamThroughStalls(false);
     failures += streamThroughStalls(true);
     failures += countsLostFramesOnce();
+    failures += whenNotTooBusy(requestsIdrFrameAtOnceAfterIsolatedLoss);
+    failures += whenNotTooBusy(requestsIdrFrameWhenLastFrameStalls);
+    failures += whenNotTooBusy(invalidatesReferenceFramesWhenLastFrameStalls);
+    failures += whenNotTooBusy(doesNotRequestIdrFrameDuringShortGaps);
+    failures += logsOldPacketsOnce();
     return failures ? 1 : 0;
 }

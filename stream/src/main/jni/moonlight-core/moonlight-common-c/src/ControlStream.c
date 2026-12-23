@@ -285,8 +285,8 @@ void connectionReceivedCompleteFrame(uint32_t frameIndex, bool frameIsLTR) {
 }
 
 void connectionSendFrameFecStatus(PSS_FRAME_FEC_STATUS fecStatus) {
-    // This is a Sunshine protocol extension
-    if (!IS_SUNSHINE()) {
+    // This is a Sunshine protocol extension. Hosts with a live bitrate ignore it.
+    if (!IS_SUNSHINE() || LiveBitrateSupported) {
         return;
     }
 

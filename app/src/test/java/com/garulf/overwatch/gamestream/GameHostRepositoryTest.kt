@@ -508,6 +508,70 @@ class GameHostRepositoryTest {
     }
 
     @Test
+    fun wakingSendsTheWakePacketsAgainUntilThePcAnswers() = runTest {
+        val s = setup()
+        val result = async { s.repo.wakeAndWait() }
+        advanceTimeBy(15_000)
+        assertEquals(15, s.sends.count)
+        advanceTimeBy(1)
+        assertEquals(30, s.sends.count)
+        advanceTimeBy(15_000)
+        assertEquals(45, s.sends.count)
+        s.awake()
+        assertTrue(result.await())
+        advanceTimeBy(60_000)
+        assertEquals(45, s.sends.count)
+    }
+
+    @Test
+    fun wakeOnlySendsTheWakePacketsAgainUntilItGivesUp() = runTest {
+        val s = setup()
+        s.repo.wakeOnly()
+        advanceTimeBy(15_001)
+        assertEquals(30, s.sends.count)
+        advanceTimeBy(120_000)
+        val sent = s.sends.count
+        advanceTimeBy(60_000)
+        assertEquals(sent, s.sends.count)
+    }
+
+    @Test
+    fun cancellingAWakeStopsSendingPackets() = runTest {
+        val s = setup()
+        val result = async { s.repo.wakeAndWait() }
+        runCurrent()
+        result.cancel()
+        advanceTimeBy(60_000)
+        assertEquals(15, s.sends.count)
+    }
+
+    @Test
+    fun cancellingPlayAfterTheWakeWatchEndsShowsAsleep() = runTest {
+        val s = setup()
+        s.repo.wakeOnly()
+        advanceTimeBy(60_000)
+        val play = async { s.repo.wakeAndWait() }
+        advanceTimeBy(70_000)
+        play.cancel()
+        runCurrent()
+        assertEquals(HostState.Asleep, s.repo.state.value)
+    }
+
+    @Test
+    fun cancellingPlayDuringTheWakeWatchKeepsWaking() = runTest {
+        val s = setup()
+        s.repo.wakeOnly()
+        advanceTimeBy(60_000)
+        val play = async { s.repo.wakeAndWait() }
+        advanceTimeBy(30_000)
+        play.cancel()
+        runCurrent()
+        assertEquals(HostState.Waking, s.repo.state.value)
+        advanceTimeBy(30_001)
+        assertEquals(HostState.Asleep, s.repo.state.value)
+    }
+
+    @Test
     fun noMacCannotWake() = runTest {
         val s = setup(config = base)
         assertFalse(s.repo.canWake.value)

@@ -30,8 +30,11 @@ void shutdownPacketQueue(PPACKET_QUEUE queue);
 // Takes ownership of the buffers of the packets it accepts and returns how many that was.
 int pushReceivedPackets(PPACKET_QUEUE queue, const RECEIVED_PACKET* packets, int count);
 
-// Blocks for at least one packet and returns 0 once the queue is shut down. The caller owns the buffers.
-int popReceivedPackets(PPACKET_QUEUE queue, PRECEIVED_PACKET packets, int maxCount);
+#define WAIT_FOREVER -1
+
+// Waits for at least one packet. Returns the number of packets, 0 on timeout or -1 once the queue is shut
+// down. The caller owns the buffers.
+int popReceivedPackets(PPACKET_QUEUE queue, PRECEIVED_PACKET packets, int maxCount, int timeoutMs);
 
 void enableSocketDropCounter(SOCKET s);
 

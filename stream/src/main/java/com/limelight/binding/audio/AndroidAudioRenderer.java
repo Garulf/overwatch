@@ -15,17 +15,28 @@ import com.limelight.nvstream.jni.MoonBridge;
 
 public class AndroidAudioRenderer implements AudioRenderer {
 
+    private static final long SKIP_LOG_INTERVAL_MS = 10_000;
+
     private final Context context;
     private final boolean enableAudioFx;
 
-    private AudioTrack track;
+    private final AudioLagPolicy lagPolicy = new AudioLagPolicy();
+    private final RecoveringTrack output = new RecoveringTrack(this::openTrack);
+
+    private int channelConfig;
+    private int sampleRate;
+    private int bytesPerFrame;
+    private int audioSessionId = AudioManager.AUDIO_SESSION_ID_GENERATE;
+
+    private int skippedPackets;
+    private long nextSkipLogMs = Long.MIN_VALUE;
 
     public AndroidAudioRenderer(Context context, boolean enableAudioFx) {
         this.context = context;
         this.enableAudioFx = enableAudioFx;
     }
 
-    private AudioTrack createAudioTrack(int channelConfig, int sampleRate, int bufferSize, boolean lowLatency) {
+    private AudioTrack createAudioTrack(int bufferSize, boolean lowLatency) {
         AudioAttributes.Builder attributesBuilder = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME);
         AudioFormat format = new AudioFormat.Builder()
@@ -46,6 +57,7 @@ public class AndroidAudioRenderer implements AudioRenderer {
                     .setAudioFormat(format)
                     .setAudioAttributes(attributesBuilder.build())
                     .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setSessionId(audioSessionId)
                     .setBufferSizeInBytes(bufferSize);
 
             // Use PERFORMANCE_MODE_LOW_LATENCY on O and later
@@ -60,15 +72,12 @@ public class AndroidAudioRenderer implements AudioRenderer {
                     format,
                     bufferSize,
                     AudioTrack.MODE_STREAM,
-                    AudioManager.AUDIO_SESSION_ID_GENERATE);
+                    audioSessionId);
         }
     }
 
     @Override
     public int setup(MoonBridge.AudioConfiguration audioConfiguration, int sampleRate, int samplesPerFrame) {
-        int channelConfig;
-        int bytesPerFrame;
-
         switch (audioConfiguration.channelCount)
         {
             case 2:
@@ -93,8 +102,31 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
         LimeLog.info("Audio channel config: "+String.format("0x%X", channelConfig));
 
-        bytesPerFrame = audioConfiguration.channelCount * samplesPerFrame * 2;
+        this.sampleRate = sampleRate;
+        this.bytesPerFrame = audioConfiguration.channelCount * samplesPerFrame * 2;
 
+        if (!output.open()) {
+            // Couldn't create any audio track for playback
+            return -2;
+        }
+
+        return 0;
+    }
+
+    private RecoveringTrack.Track openTrack() {
+        AudioTrack track = createPlayingTrack();
+        if (track == null) {
+            return null;
+        }
+
+        if (enableAudioFx) {
+            // A replacement track has to stay in the session that the audio effects are attached to
+            audioSessionId = track.getAudioSessionId();
+        }
+        return new PlatformTrack(track);
+    }
+
+    private AudioTrack createPlayingTrack() {
         // We're not supposed to request less than the minimum
         // buffer size for our buffer, but it appears that we can
         // do this on many devices and it lowers audio latency.
@@ -158,45 +190,51 @@ public class AndroidAudioRenderer implements AudioRenderer {
                 continue;
             }
 
+            AudioTrack track = null;
             try {
-                track = createAudioTrack(channelConfig, sampleRate, bufferSize, lowLatency);
+                track = createAudioTrack(bufferSize, lowLatency);
                 track.play();
 
                 // Successfully created working AudioTrack. We're done here.
                 LimeLog.info("Audio track configuration: "+bufferSize+" "+lowLatency);
-                break;
+                return track;
             } catch (Exception e) {
                 // Try to release the AudioTrack if we got far enough
                 e.printStackTrace();
                 try {
                     if (track != null) {
                         track.release();
-                        track = null;
                     }
                 } catch (Exception ignored) {}
             }
         }
 
-        if (track == null) {
-            // Couldn't create any audio track for playback
-            return -2;
-        }
-
-        return 0;
+        return null;
     }
 
     @Override
     public void playDecodedAudio(short[] audioData) {
-        // Only queue up to 40 ms of pending audio data in addition to what AudioTrack is buffering for us.
-        if (MoonBridge.getPendingAudioDuration() < 40) {
-            // This will block until the write is completed. That can cause a backlog
-            // of pending audio data, so we do the above check to be able to bound
-            // latency at 40 ms in that situation.
-            track.write(audioData, 0, audioData.length);
+        int pendingMs = MoonBridge.getPendingAudioDuration();
+        long nowMs = System.nanoTime() / 1_000_000;
+
+        if (lagPolicy.shouldSkip(pendingMs, nowMs)) {
+            logSkip(pendingMs, nowMs);
+            return;
         }
-        else {
-            LimeLog.info("Too much pending audio data: " + MoonBridge.getPendingAudioDuration() +" ms");
+
+        // This will block until the write is completed. That can cause a backlog
+        // of pending audio data, which the lag policy keeps bounded.
+        output.write(audioData, nowMs);
+    }
+
+    private void logSkip(int pendingMs, long nowMs) {
+        skippedPackets++;
+        if (nowMs < nextSkipLogMs) {
+            return;
         }
+
+        LimeLog.info("Too much pending audio data: " + pendingMs + " ms, packets skipped so far: " + skippedPackets);
+        nextSkipLogMs = nowMs + SKIP_LOG_INTERVAL_MS;
     }
 
     @Override
@@ -204,7 +242,7 @@ public class AndroidAudioRenderer implements AudioRenderer {
         if (enableAudioFx) {
             // Open an audio effect control session to allow equalizers to apply audio effects
             Intent i = new Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION);
-            i.putExtra(AudioEffect.EXTRA_AUDIO_SESSION, track.getAudioSessionId());
+            i.putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSessionId);
             i.putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.getPackageName());
             i.putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_GAME);
             context.sendBroadcast(i);
@@ -213,10 +251,12 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
     @Override
     public void stop() {
+        output.stopRecovering();
+
         if (enableAudioFx) {
             // Close our audio effect control session when we're stopping
             Intent i = new Intent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION);
-            i.putExtra(AudioEffect.EXTRA_AUDIO_SESSION, track.getAudioSessionId());
+            i.putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSessionId);
             i.putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.getPackageName());
             context.sendBroadcast(i);
         }
@@ -224,10 +264,28 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
     @Override
     public void cleanup() {
-        // Immediately drop all pending data
-        track.pause();
-        track.flush();
+        output.close();
+    }
 
-        track.release();
+    private static class PlatformTrack implements RecoveringTrack.Track {
+        private final AudioTrack track;
+
+        PlatformTrack(AudioTrack track) {
+            this.track = track;
+        }
+
+        @Override
+        public int write(short[] samples) {
+            return track.write(samples, 0, samples.length);
+        }
+
+        @Override
+        public void close() {
+            // Immediately drop all pending data
+            track.pause();
+            track.flush();
+
+            track.release();
+        }
     }
 }

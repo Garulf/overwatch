@@ -1,5 +1,7 @@
 package com.garulf.overwatch.gamestream
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import com.garulf.overwatch.backup.BackupCodec
 import com.garulf.overwatch.backup.BackupService
 import com.garulf.overwatch.backup.FakeAppPrefStore
@@ -11,6 +13,10 @@ import com.garulf.overwatch.settings.SecretKeys
 import com.garulf.overwatch.settings.SettingsKeys
 import com.garulf.overwatch.steam.SteamApiKey
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -64,6 +70,35 @@ class PairingStoreTest {
         val id = store().uniqueId()
         assertTrue(id, Regex("[0-9A-F]{16}").matches(id))
         assertNotEquals("0123456789ABCDEF", id)
+        assertEquals(id, store().uniqueId())
+    }
+
+    private class CountingDataStore(private val real: DataStore<Preferences>) : DataStore<Preferences> by real {
+        val writes = AtomicInteger()
+
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            writes.incrementAndGet()
+            return real.updateData(transform)
+        }
+    }
+
+    @Test
+    fun uniqueIdIsReadOnceHoweverManyRequestsAskForIt() = runBlocking {
+        val counting = CountingDataStore(pairingData)
+        val store = PairingStore(counting, { sharedIdentity })
+        val ids = List(8) { async(Dispatchers.Default) { store.uniqueId() } }.awaitAll()
+        assertEquals(ids.first(), store.uniqueId())
+        assertEquals(1, ids.toSet().size)
+        assertEquals(1, counting.writes.get())
+    }
+
+    @Test
+    fun uniqueIdSurvivesPairingChanges() = runBlocking {
+        val store = store()
+        val id = store.uniqueId()
+        store.savePairing(Pairing("11111111-2222-3333-4444-555555555555", serverPem))
+        store.clearPairing()
+        assertEquals(id, store.uniqueId())
         assertEquals(id, store().uniqueId())
     }
 

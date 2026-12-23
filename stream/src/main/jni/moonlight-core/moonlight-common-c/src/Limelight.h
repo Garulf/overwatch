@@ -66,8 +66,9 @@ typedef struct _STREAM_CONFIGURATION {
     // about 20% lower when using the standard 20% FEC configuration.
     int bitrate;
 
-    // If above bitrate, the bitrate may change while streaming, up to this value,
-    // on hosts that support it. The stream starts at bitrate either way.
+    // If at least bitrate, the bitrate may change while streaming, up to this value,
+    // on hosts that support it. The stream starts at bitrate either way, and can start
+    // at this value. Use 0 for a bitrate that stays fixed.
     int maxBitrate;
 
     // Max video packet size in bytes (use 1024 if unsure). If STREAM_CFG_AUTO

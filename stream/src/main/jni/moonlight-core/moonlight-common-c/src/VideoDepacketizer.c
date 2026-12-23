@@ -56,6 +56,12 @@ static PLT_MUTEX stateLock;
 #define CONSECUTIVE_DROP_LIMIT 120
 static unsigned int consecutiveFrameDrops;
 
+// IDR frames are large, so after a second loss within this time the request
+// waits until a whole frame has made it through the network.
+#define ISOLATED_LOSS_INTERVAL_US 1000000
+static uint64_t lastLossTimeUs;
+static uint32_t recoveryRequestedForFrame; // The lost frame of the last request, or 0
+
 static LINKED_BLOCKING_QUEUE decodeUnitQueue;
 
 typedef struct _BUFFER_DESC {
@@ -108,6 +114,8 @@ void initializeVideoDepacketizer(int pktSize) {
     lastPacketPayloadLength = 0;
     dropStatePending = false;
     consecutiveFrameDrops = 0;
+    lastLossTimeUs = 0;
+    recoveryRequestedForFrame = 0;
     atomic_store_explicit(&idrFrameProcessed, false, memory_order_relaxed);
 #ifdef LC_FUZZING
     // Fuzzing can feed arbitrary out-of-order frame numbers, so always require
@@ -134,6 +142,24 @@ static void cleanupFrameState(void) {
     nalChainFragmentCount = 0;
 }
 
+static bool needsIdrFrameToRecover(void) {
+    return strictIdrFrameWait || !atomic_load_explicit(&idrFrameProcessed, memory_order_acquire) ||
+           waitingForIdrFrame || (nalChainHead && frameType == FRAME_TYPE_IDR);
+}
+
+static bool isIsolatedLoss(void) {
+    uint64_t now = PltGetMicroseconds();
+    bool isolated = lastLossTimeUs == 0 || now - lastLossTimeUs >= ISOLATED_LOSS_INTERVAL_US;
+    lastLossTimeUs = now;
+    return isolated;
+}
+
+static void requestIdrFrameForLoss(uint32_t frameNumber) {
+    Limelog("Requesting IDR frame for lost frame %u\n", frameNumber);
+    recoveryRequestedForFrame = frameNumber;
+    LiRequestIdrFrame();
+}
+
 // Cleanup frame state and set that we're waiting for an IDR Frame
 static void dropFrameState(void) {
     // This may only be called at frame boundaries
@@ -142,8 +168,7 @@ static void dropFrameState(void) {
     // We're dropping frame state now
     dropStatePending = false;
 
-    if (strictIdrFrameWait || !atomic_load_explicit(&idrFrameProcessed, memory_order_acquire) ||
-            waitingForIdrFrame || (nalChainHead && frameType == FRAME_TYPE_IDR)) {
+    if (needsIdrFrameToRecover()) {
         // We'll need an IDR frame now if we're in non-RFI mode, if we've never
         // received an IDR frame, if we explicitly need an IDR frame, or if we
         // just dropped a partially processed IDR frame.
@@ -915,8 +940,8 @@ static void processRtpPayloadLocked(PNV_VIDEO_PACKET videoPacket, int length,
 
             nextFrameNumber = frameIndex;
 
-            // Wait until next complete frame
-            waitingForNextSuccessfulFrame = true;
+            // Wait until next complete frame, unless recovery was already requested
+            waitingForNextSuccessfulFrame = frameIndex - 1 != recoveryRequestedForFrame;
             dropFrameState();
         }
         else {
@@ -1239,8 +1264,14 @@ void notifyFrameLost(unsigned int frameNumber, bool speculative) {
     // Drop state and determine if we need an IDR frame or if RFI is okay
     dropFrameState();
 
+    bool alreadyRequested = frameNumber == recoveryRequestedForFrame;
+    if (waitingForIdrFrame) {
+        if (!alreadyRequested && isIsolatedLoss()) {
+            requestIdrFrameForLoss(frameNumber);
+        }
+    }
     // If dropFrameState() determined that RFI was usable, issue it now
-    if (!waitingForIdrFrame) {
+    else {
         LC_ASSERT(waitingForRefInvalFrame);
 
         if (speculative) {
@@ -1254,10 +1285,37 @@ void notifyFrameLost(unsigned int frameNumber, bool speculative) {
         nextFrameNumber = frameNumber + 1;
 
         // Notify the host that we lost this one
-        connectionDetectedFrameLoss(startFrameNumber, frameNumber);
+        if (!alreadyRequested) {
+            connectionDetectedFrameLoss(startFrameNumber, frameNumber);
+        }
     }
 
     PltUnlockMutex(&stateLock);
+}
+
+// Called when packets stopped arriving in the middle of a frame. The host sends nothing while the picture
+// is still, so there may be no next frame to reveal the loss. The frame can still be completed by late
+// packets, so this only asks the host for recovery. Returns false if the network lost frames recently
+// and isn't quiet yet, in which case the request has to wait.
+bool notifyFrameStalled(unsigned int frameNumber, bool networkIsQuiet) {
+    bool requested = true;
+
+    PltLockMutex(&stateLock);
+    if (frameNumber != recoveryRequestedForFrame) {
+        if (!needsIdrFrameToRecover()) {
+            recoveryRequestedForFrame = frameNumber;
+            connectionDetectedFrameLoss(startFrameNumber, frameNumber);
+        }
+        else if (isIsolatedLoss() || networkIsQuiet) {
+            requestIdrFrameForLoss(frameNumber);
+        }
+        else {
+            requested = false;
+        }
+    }
+    PltUnlockMutex(&stateLock);
+
+    return requested;
 }
 
 // Add an RTP Packet to the queue

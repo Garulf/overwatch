@@ -41,6 +41,9 @@ LOCAL_PATH := $(MY_LOCAL_PATH)
 include $(CLEAR_VARS)
 LOCAL_MODULE    := moonlight-core
 
+# The NDK compiles 32-bit release code with -Oz unless it is in ARM mode, which gets -O2
+LOCAL_ARM_MODE  := arm
+
 LOCAL_SRC_FILES := moonlight-common-c/src/AudioStream.c \
                    moonlight-common-c/src/ByteBuffer.c \
                    moonlight-common-c/src/Connection.c \

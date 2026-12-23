@@ -128,7 +128,7 @@ static int addAttributeString(PSDP_OPTION* head, char* name, const char* payload
 #define NVFF_RI_ENCRYPTION    0x80
 
 bool LiIsLiveBitrateActive(void) {
-    return IS_SUNSHINE() && LiveBitrateSupported && StreamConfig.maxBitrate > StreamConfig.bitrate;
+    return IS_SUNSHINE() && LiveBitrateSupported && StreamConfig.maxBitrate >= StreamConfig.bitrate;
 }
 
 static PSDP_OPTION getAttributesList(void) {

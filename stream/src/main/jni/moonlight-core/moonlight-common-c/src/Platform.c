@@ -457,6 +457,10 @@ void PltWaitForEvent(PLT_EVENT* event) {
 #endif
 }
 
+#if HAVE_CLOCK_GETTIME && defined(CLOCK_MONOTONIC) && !defined(LC_DARWIN) && !defined(__vita__)
+#define COND_HAS_MONOTONIC_CLOCK
+#endif
+
 int PltCreateConditionVariable(PLT_COND* cond, PLT_MUTEX* mutex) {
 #if defined(LC_WINDOWS)
     InitializeConditionVariable(cond);
@@ -465,7 +469,13 @@ int PltCreateConditionVariable(PLT_COND* cond, PLT_MUTEX* mutex) {
 #elif defined(__3DS__)
     CondVar_Init(cond);
 #else
-    pthread_cond_init(cond, NULL);
+    pthread_condattr_t attributes;
+    pthread_condattr_init(&attributes);
+#ifdef COND_HAS_MONOTONIC_CLOCK
+    pthread_condattr_setclock(&attributes, CLOCK_MONOTONIC);
+#endif
+    pthread_cond_init(cond, &attributes);
+    pthread_condattr_destroy(&attributes);
 #endif
 #ifdef LC_DEBUG
     activeCondVars++;
@@ -522,6 +532,27 @@ void PltWaitForConditionVariable(PLT_COND* cond, PLT_MUTEX* mutex) {
     pthread_cond_wait(cond, mutex);
 #endif
 }
+
+#if defined(LC_POSIX) && !defined(__WIIU__) && !defined(__3DS__)
+bool PltTimedWaitForConditionVariable(PLT_COND* cond, PLT_MUTEX* mutex, uint32_t timeoutMs) {
+    struct timespec deadline;
+#ifdef COND_HAS_MONOTONIC_CLOCK
+    clock_gettime(CLOCK_MONOTONIC, &deadline);
+#else
+    struct timeval now;
+    gettimeofday(&now, NULL);
+    deadline.tv_sec = now.tv_sec;
+    deadline.tv_nsec = now.tv_usec * 1000;
+#endif
+    deadline.tv_sec += timeoutMs / 1000;
+    deadline.tv_nsec += (timeoutMs % 1000) * 1000000;
+    if (deadline.tv_nsec >= 1000000000) {
+        deadline.tv_sec++;
+        deadline.tv_nsec -= 1000000000;
+    }
+    return pthread_cond_timedwait(cond, mutex, &deadline) != ETIMEDOUT;
+}
+#endif
 
 //// Begin timing functions
 

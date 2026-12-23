@@ -69,5 +69,9 @@ void RtpvInitializeQueue(PRTP_VIDEO_QUEUE queue);
 void RtpvCleanupQueue(PRTP_VIDEO_QUEUE queue);
 int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_QUEUE_ENTRY packetEntry);
 uint32_t RtpvGetCurrentFrameNumber(PRTP_VIDEO_QUEUE queue);
+bool RtpvHasIncompleteFrame(PRTP_VIDEO_QUEUE queue);
+
+// Asks for recovery from the loss of the incomplete frame. Returns false if notifyFrameStalled() put that off.
+bool RtpvReportStalledFrame(PRTP_VIDEO_QUEUE queue, bool networkIsQuiet);
 void RtpvSubmitQueuedPackets(PRTP_VIDEO_QUEUE queue);
 void RtpvGetStats(PRTP_VIDEO_QUEUE queue, PRTP_VIDEO_STATS stats);

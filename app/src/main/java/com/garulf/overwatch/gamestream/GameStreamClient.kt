@@ -29,6 +29,7 @@ private const val LIST_READ_SECONDS = 5L
 private const val PIN_READ_SECONDS = 180L
 private const val CANCEL_READ_SECONDS = 15L
 private const val LAUNCH_READ_SECONDS = 120L
+private const val RESUME_READ_SECONDS = 15L
 private const val ASSET_TYPE_BOX_ART = "2"
 
 interface GameStreamApi {
@@ -61,6 +62,7 @@ class GameStreamClient(
     httpClient: () -> OkHttpClient,
     private val store: PairingStore,
     private val newUuid: () -> String = { UUID.randomUUID().toString() },
+    private val resumeReadSeconds: Long = RESUME_READ_SECONDS,
 ) : GameStreamApi {
     private val lazyHttp = lazy(httpClient)
     @Volatile
@@ -105,7 +107,8 @@ class GameStreamClient(
         query: List<Pair<String, String>>,
     ): LaunchAnswer {
         val request = request(host, pairing, verb, *query.toTypedArray())
-        return parseBody(clientFor(pairing, LAUNCH_READ_SECONDS), request) { parseLaunch(it, verb) }
+        val readSeconds = if (verb == "resume") resumeReadSeconds else LAUNCH_READ_SECONDS
+        return parseBody(clientFor(pairing, readSeconds), request) { parseLaunch(it, verb) }
     }
 
     private suspend fun request(

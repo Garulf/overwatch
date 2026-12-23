@@ -38,6 +38,17 @@ static atomic_bool receivedFullFrame; // Written by the assembly thread, read by
 // and subsequent packet/frame bursts that follow.
 #define RTP_RECV_PACKETS_BUFFERED 2048
 
+// A frame with packets missing counts as stalled when nothing arrives for this long. Packets of one frame
+// are normally sent within a few milliseconds.
+#define STALLED_FRAME_MS 20
+
+// After this long without packets, asking for an IDR frame can't add to congestion
+#define QUIET_NETWORK_MS 100
+
+#define OLD_PACKET_US 250000
+#define OLD_PACKET_LOG_INTERVAL_US 5000000
+static uint64_t lastOldPacketLogTimeUs; // Only used by the assembly thread while streaming
+
 static bool videoIsEncrypted(void) {
     return (EncryptionFeaturesEnabled & SS_ENC_VIDEO) != 0;
 }
@@ -53,6 +64,7 @@ void initializeVideoStream(void) {
     atomic_store_explicit(&receivedFullFrame, false, memory_order_relaxed);
     atomic_store_explicit(&packetsDroppedBySocket, 0, memory_order_relaxed);
     atomic_store_explicit(&packetsDroppedByQueue, 0, memory_order_relaxed);
+    lastOldPacketLogTimeUs = 0;
 }
 
 // Clean up the video stream
@@ -245,17 +257,40 @@ static bool assemblePacket(PRECEIVED_PACKET received) {
     return RtpvAddPacket(&rtpQueue, packet, received->length, entry) == RTPF_RET_QUEUED;
 }
 
+static void logOldPacket(const RECEIVED_PACKET* oldest) {
+    uint64_t now = PltGetMicroseconds();
+    if (now - oldest->receiveTimeUs > OLD_PACKET_US &&
+        (lastOldPacketLogTimeUs == 0 || now - lastOldPacketLogTimeUs >= OLD_PACKET_LOG_INTERVAL_US)) {
+        Limelog("Video packets were queued for %d ms before they were processed\n", (int)((now - oldest->receiveTimeUs) / 1000));
+        lastOldPacketLogTimeUs = now;
+    }
+}
+
+// Returns how long to wait for the next packet
+static int handleSilence(int waitedMs) {
+    bool networkIsQuiet = waitedMs == QUIET_NETWORK_MS;
+    return RtpvReportStalledFrame(&rtpQueue, networkIsQuiet) ? WAIT_FOREVER : QUIET_NETWORK_MS;
+}
+
 // Decrypts packets, repairs and reassembles frames and, for direct submit decoders, waits on the decoder.
 static void VideoAssemblyThreadProc(void* context) {
     RECEIVED_PACKET batch[PACKET_BATCH_SIZE];
+    int waitMs = WAIT_FOREVER;
     int count;
 
-    while ((count = popReceivedPackets(&packetQueue, batch, PACKET_BATCH_SIZE)) > 0) {
+    while ((count = popReceivedPackets(&packetQueue, batch, PACKET_BATCH_SIZE, waitMs)) >= 0) {
+        if (count == 0) {
+            waitMs = handleSilence(waitMs);
+            continue;
+        }
+
+        logOldPacket(&batch[0]);
         for (int i = 0; i < count; i++) {
             if (!assemblePacket(&batch[i])) {
                 free(batch[i].buffer);
             }
         }
+        waitMs = RtpvHasIncompleteFrame(&rtpQueue) ? STALLED_FRAME_MS : WAIT_FOREVER;
     }
 }
 

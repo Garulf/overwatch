@@ -56,12 +56,22 @@ int pushReceivedPackets(PPACKET_QUEUE queue, const RECEIVED_PACKET* packets, int
     return accepted;
 }
 
-int popReceivedPackets(PPACKET_QUEUE queue, PRECEIVED_PACKET packets, int maxCount) {
-    int count = 0;
+// Returns false if the timeout passed
+static bool waitForPacketOrShutdown(PPACKET_QUEUE queue, int timeoutMs) {
+    if (timeoutMs == WAIT_FOREVER) {
+        PltWaitForConditionVariable(&queue->available, &queue->mutex);
+        return true;
+    }
+    return PltTimedWaitForConditionVariable(&queue->available, &queue->mutex, timeoutMs);
+}
+
+int popReceivedPackets(PPACKET_QUEUE queue, PRECEIVED_PACKET packets, int maxCount, int timeoutMs) {
+    int count = -1;
+    bool timedOut = false;
 
     PltLockMutex(&queue->mutex);
-    while (queue->count == 0 && !queue->shutdown) {
-        PltWaitForConditionVariable(&queue->available, &queue->mutex);
+    while (queue->count == 0 && !queue->shutdown && !timedOut) {
+        timedOut = !waitForPacketOrShutdown(queue, timeoutMs);
     }
     if (!queue->shutdown) {
         count = queue->count < maxCount ? queue->count : maxCount;

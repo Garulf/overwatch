@@ -40,6 +40,14 @@ static int asksFor(bool hostSupport, int maxBitrate, int configured, const char*
     return passed ? 0 : 1;
 }
 
+static int canChangeBitrate(int maxBitrate, bool expected, const char* what) {
+    LiveBitrateSupported = true;
+    StreamConfig.maxBitrate = maxBitrate;
+    bool passed = LiIsLiveBitrateActive() == expected;
+    printf("%s: %s\n", passed ? "ok" : "FAILED", what);
+    return passed ? 0 : 1;
+}
+
 int main(void) {
     RemoteAddr.ss_family = AF_INET;
     StreamConfig = (STREAM_CONFIGURATION){
@@ -50,5 +58,9 @@ int main(void) {
     int failures = asksFor(true, 40000, 40000, "a stream that can change asks for its highest bitrate");
     failures += asksFor(false, 40000, 20000, "other hosts get the initial bitrate");
     failures += asksFor(true, 0, 20000, "a fixed bitrate stays fixed");
+    failures += asksFor(true, 20000, 20000, "a stream that starts at its highest bitrate asks for that");
+    failures += canChangeBitrate(40000, true, "a stream that starts below its highest bitrate can change it");
+    failures += canChangeBitrate(20000, true, "a stream that starts at its highest bitrate can change it");
+    failures += canChangeBitrate(0, false, "a fixed bitrate can't change");
     return failures ? 1 : 0;
 }

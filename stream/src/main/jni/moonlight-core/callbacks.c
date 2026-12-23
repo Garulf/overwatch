@@ -107,6 +107,42 @@ Java_com_limelight_nvstream_jni_MoonBridge_init(JNIEnv *env, jclass clazz) {
     BridgeClSetControllerLEDMethod = (*env)->GetStaticMethodID(env, clazz, "bridgeClSetControllerLED", "(SBBB)V");
 }
 
+#define INITIAL_FRAME_BUFFER_SIZE 32768
+
+// Returns NULL if out of memory. The threads that call this may never return to Java, which is when local
+// references are usually released.
+static jbyteArray newGlobalByteArray(JNIEnv* env, jsize length) {
+    jbyteArray local = (*env)->NewByteArray(env, length);
+    if (local == NULL) {
+        (*env)->ExceptionClear(env);
+        return NULL;
+    }
+
+    jbyteArray global = (*env)->NewGlobalRef(env, local);
+    (*env)->DeleteLocalRef(env, local);
+    return global;
+}
+
+static bool ensureFrameBufferFits(JNIEnv* env, int length) {
+    jsize capacity = (*env)->GetArrayLength(env, DecodedFrameBuffer);
+    if (length <= capacity) {
+        return true;
+    }
+
+    // The depacketizer limits frames to 32 MB, so this can't overflow
+    while (capacity < length) {
+        capacity *= 2;
+    }
+
+    jbyteArray larger = newGlobalByteArray(env, capacity);
+    if (larger == NULL) {
+        return false;
+    }
+    (*env)->DeleteGlobalRef(env, DecodedFrameBuffer);
+    DecodedFrameBuffer = larger;
+    return true;
+}
+
 int BridgeDrSetup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags) {
     JNIEnv* env = GetThreadEnv();
     int err;
@@ -120,8 +156,11 @@ int BridgeDrSetup(int videoFormat, int width, int height, int redrawRate, void* 
         return err;
     }
 
-    // Use a 32K frame buffer that will increase if needed
-    DecodedFrameBuffer = (*env)->NewGlobalRef(env, (*env)->NewByteArray(env, 32768));
+    DecodedFrameBuffer = newGlobalByteArray(env, INITIAL_FRAME_BUFFER_SIZE);
+    if (DecodedFrameBuffer == NULL) {
+        (*env)->CallStaticVoidMethod(env, GlobalBridgeClass, BridgeDrCleanupMethod);
+        return -1;
+    }
 
     return 0;
 }
@@ -150,10 +189,9 @@ int BridgeDrSubmitDecodeUnit(PDECODE_UNIT decodeUnit) {
     JNIEnv* env = GetThreadEnv();
     int ret;
 
-    // Increase the size of our frame data buffer if our frame won't fit
-    if ((*env)->GetArrayLength(env, DecodedFrameBuffer) < decodeUnit->fullLength) {
-        (*env)->DeleteGlobalRef(env, DecodedFrameBuffer);
-        DecodedFrameBuffer = (*env)->NewGlobalRef(env, (*env)->NewByteArray(env, decodeUnit->fullLength));
+    if (!ensureFrameBufferFits(env, decodeUnit->fullLength)) {
+        BridgeClLogMessage("No memory for a %d byte video frame\n", decodeUnit->fullLength);
+        return DR_NEED_IDR;
     }
 
     PLENTRY currentEntry;
@@ -348,10 +386,16 @@ void BridgeClSetHdrMode(bool enabled) {
     // Check if HDR metadata was provided
     if (enabled && LiGetHdrMetadata(&hdrMetadata)) {
         hdrMetadataByteArray = (*env)->NewByteArray(env, sizeof(SS_HDR_METADATA));
-        (*env)->SetByteArrayRegion(env, hdrMetadataByteArray, 0, sizeof(SS_HDR_METADATA), (jbyte*)&hdrMetadata);
+        if (hdrMetadataByteArray != NULL) {
+            (*env)->SetByteArrayRegion(env, hdrMetadataByteArray, 0, sizeof(SS_HDR_METADATA), (jbyte*)&hdrMetadata);
+        }
+        else {
+            (*env)->ExceptionClear(env);
+        }
     }
 
     (*env)->CallStaticVoidMethod(env, GlobalBridgeClass, BridgeClSetHdrModeMethod, enabled, hdrMetadataByteArray);
+    (*env)->DeleteLocalRef(env, hdrMetadataByteArray);
     if ((*env)->ExceptionCheck(env)) {
         // We will crash here
         (*JVM)->DetachCurrentThread(JVM);

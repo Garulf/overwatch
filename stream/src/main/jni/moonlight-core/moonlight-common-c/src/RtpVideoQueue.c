@@ -546,6 +546,14 @@ uint32_t RtpvGetCurrentFrameNumber(PRTP_VIDEO_QUEUE queue) {
     return queue->currentFrameNumber;
 }
 
+bool RtpvHasIncompleteFrame(PRTP_VIDEO_QUEUE queue) {
+    return queue->pendingFecBlockList.count > 0 || queue->completedFecBlockList.count > 0;
+}
+
+bool RtpvReportStalledFrame(PRTP_VIDEO_QUEUE queue, bool networkIsQuiet) {
+    return queue->reportedLostFrame || notifyFrameStalled(queue->currentFrameNumber, networkIsQuiet);
+}
+
 int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_QUEUE_ENTRY packetEntry) {
     if (isBefore16(packet->sequenceNumber, queue->nextContiguousSequenceNumber)) {
         // Reject packets behind our current buffer window
