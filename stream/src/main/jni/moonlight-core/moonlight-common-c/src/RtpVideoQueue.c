@@ -109,15 +109,14 @@ static void reportFinalFrameFecStatus(PRTP_VIDEO_QUEUE queue) {
 
 // newEntry is contained within the packet buffer so we free the whole entry by freeing entry->packet
 static bool queuePacket(PRTP_VIDEO_QUEUE queue, PRTPV_QUEUE_ENTRY newEntry, PRTP_PACKET packet, int length, bool isParity, bool isFecRecovery) {
-    PRTPV_QUEUE_ENTRY entry;
+    PRTPV_QUEUE_ENTRY* pendingEntry = &queue->pendingEntries[U16(packet->sequenceNumber - queue->bufferLowestSequenceNumber)];
     bool outOfSequence;
 
     LC_ASSERT(!(isFecRecovery && isParity));
     LC_ASSERT(!isBefore16(packet->sequenceNumber, queue->nextContiguousSequenceNumber));
 
-    // If the packet is in order, we can take the fast path and avoid having
-    // to loop through the whole list. If we get an out of order or missing
-    // packet, the fast path will stop working and we'll use the loop instead.
+    // If the packet is in order, we can take the fast path. If we get an out of
+    // order or missing packet, the fast path will stop working.
     //
     // NB: It's not enough to just check next contiguous sequence number because
     // it's possible that we hit the OOS path earlier which doesn't update the
@@ -128,20 +127,13 @@ static bool queuePacket(PRTP_VIDEO_QUEUE queue, PRTPV_QUEUE_ENTRY newEntry, PRTP
         outOfSequence = false;
     }
     else {
-        outOfSequence = false;
-
-        // Check for duplicates
-        entry = queue->pendingFecBlockList.head;
-        while (entry != NULL) {
-            if (packet->sequenceNumber == entry->packet->sequenceNumber) {
-                return false;
-            }
-            else if (isBefore16(packet->sequenceNumber, entry->packet->sequenceNumber)) {
-                outOfSequence = true;
-            }
-
-            entry = entry->next;
+        if (*pendingEntry != NULL) {
+            // This is a duplicate
+            return false;
         }
+
+        outOfSequence = queue->pendingFecBlockList.count > 0 &&
+                isBefore16(packet->sequenceNumber, queue->receivedHighestSequenceNumber);
 
         // If we make it here, we cannot use the fast queue path for this frame because
         // we're about to queue a non-duplicate packet out of order. This will not update
@@ -177,6 +169,7 @@ static bool queuePacket(PRTP_VIDEO_QUEUE queue, PRTPV_QUEUE_ENTRY newEntry, PRTP
     }
 
     insertEntryIntoList(&queue->pendingFecBlockList, newEntry);
+    *pendingEntry = newEntry;
 
     return true;
 }
@@ -321,7 +314,7 @@ static int reconstructFrame(PRTP_VIDEO_QUEUE queue) {
     }
 
     unsigned int i;
-    for (i = 0; i < totalPackets; i++) {
+    for (i = 0; i < queue->bufferDataPackets; i++) {
         if (marks[i]) {
             packets[i] = malloc(packetBufferSize);
             if (packets[i] == NULL) {
@@ -469,64 +462,26 @@ cleanup:
 }
 
 static void stageCompleteFecBlock(PRTP_VIDEO_QUEUE queue) {
-    unsigned int nextSeqNum = queue->bufferLowestSequenceNumber;
+    for (uint32_t i = 0; i < queue->bufferDataPackets; i++) {
+        PRTPV_QUEUE_ENTRY entry = queue->pendingEntries[i];
 
-    while (queue->pendingFecBlockList.count > 0) {
-        PRTPV_QUEUE_ENTRY entry = queue->pendingFecBlockList.head;
+        LC_ASSERT(entry != NULL);
+        LC_ASSERT(!entry->isParity);
+        removeEntryFromList(&queue->pendingFecBlockList, entry);
 
-        unsigned int lowestRtpSequenceNumber = entry->packet->sequenceNumber;
+        // To avoid having to sample the system time for each packet, we cheat
+        // and use the first packet's receive time for all packets. This ends up
+        // actually being better for the measurements that the depacketizer does,
+        // since it properly handles out of order packets.
+        LC_ASSERT(queue->bufferFirstRecvTimeUs != 0);
+        entry->receiveTimeUs = queue->bufferFirstRecvTimeUs;
 
-        do {
-            // We should never encounter a packet that's lower than our next seq num
-            LC_ASSERT(!isBefore16(entry->packet->sequenceNumber, nextSeqNum));
-
-            // Never return parity packets
-            if (entry->isParity) {
-                PRTPV_QUEUE_ENTRY parityEntry = entry;
-
-                // Skip this entry
-                entry = parityEntry->next;
-
-                // Remove this entry
-                removeEntryFromList(&queue->pendingFecBlockList, parityEntry);
-
-                // Free the entry and packet
-                free(parityEntry->packet);
-
-                continue;
-            }
-
-            // Check for the next packet in sequence. This will be O(1) for non-reordered packet streams.
-            if (entry->packet->sequenceNumber == nextSeqNum) {
-                removeEntryFromList(&queue->pendingFecBlockList, entry);
-
-                // To avoid having to sample the system time for each packet, we cheat
-                // and use the first packet's receive time for all packets. This ends up
-                // actually being better for the measurements that the depacketizer does,
-                // since it properly handles out of order packets.
-                LC_ASSERT(queue->bufferFirstRecvTimeUs != 0);
-                entry->receiveTimeUs = queue->bufferFirstRecvTimeUs;
-
-                // Move this packet to the completed FEC block list
-                insertEntryIntoList(&queue->completedFecBlockList, entry);
-                break;
-            }
-            else if (isBefore16(entry->packet->sequenceNumber, lowestRtpSequenceNumber)) {
-                lowestRtpSequenceNumber = entry->packet->sequenceNumber;
-            }
-
-            entry = entry->next;
-        } while (entry != NULL);
-
-        if (entry == NULL) {
-            // Start at the lowest we found last enumeration
-            nextSeqNum = lowestRtpSequenceNumber;
-        }
-        else {
-            // We found this packet so move on to the next one in sequence
-            nextSeqNum = U16(nextSeqNum + 1);
-        }
+        // Move this packet to the completed FEC block list
+        insertEntryIntoList(&queue->completedFecBlockList, entry);
     }
+
+    // Only parity packets are left
+    purgeListEntries(&queue->pendingFecBlockList);
 }
 
 static void submitCompletedFrame(PRTP_VIDEO_QUEUE queue) {
@@ -730,6 +685,8 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
         queue->bufferHighestSequenceNumber = U16(queue->bufferFirstParitySequenceNumber + queue->bufferParityPackets - 1);
         queue->multiFecCurrentBlockNumber = fecCurrentBlockNumber;
         queue->multiFecLastBlockNumber = (nvPacket->multiFecBlocks >> 6) & 0x3;
+        LC_ASSERT(bufferDataPackets + bufferParityPackets <= RTPV_MAX_BLOCK_PACKETS);
+        memset(queue->pendingEntries, 0, sizeof(*queue->pendingEntries) * (bufferDataPackets + bufferParityPackets));
 
         atomic_fetch_add_explicit(&queue->stats.packetCountVideo, queue->bufferDataPackets, memory_order_relaxed);
         atomic_fetch_add_explicit(&queue->stats.packetCountFec, queue->bufferParityPackets, memory_order_relaxed);

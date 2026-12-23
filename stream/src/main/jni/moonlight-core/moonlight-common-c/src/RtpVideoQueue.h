@@ -32,8 +32,12 @@ typedef struct _RTP_VIDEO_QUEUE_STATS {
     atomic_uint byteCountReceived;
 } RTP_VIDEO_QUEUE_STATS, *PRTP_VIDEO_QUEUE_STATS;
 
+// The packet count in the FEC info has 10 bits, and blocks with parity are limited to 255 packets
+#define RTPV_MAX_BLOCK_PACKETS 1024
+
 typedef struct _RTP_VIDEO_QUEUE {
     RTPV_QUEUE_LIST pendingFecBlockList;
+    PRTPV_QUEUE_ENTRY pendingEntries[RTPV_MAX_BLOCK_PACKETS]; // By distance from bufferLowestSequenceNumber
     RTPV_QUEUE_LIST completedFecBlockList;
 
     uint64_t bufferFirstRecvTimeUs;
