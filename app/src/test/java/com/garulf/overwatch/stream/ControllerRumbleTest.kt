@@ -38,6 +38,17 @@ class ControllerRumbleTest {
     }
 
     @Test
+    fun `stopping turns off a motor whose last change was still waiting`() {
+        rumble.request(0, strong)
+        nowMs = 200
+        rumble.inputArrived(200)
+        rumble.request(0, RumbleLevel.OFF)
+        assertEquals(listOf(0 to strong), felt)
+        rumble.stop()
+        assertEquals(listOf(0 to strong, 0 to RumbleLevel.OFF), felt)
+    }
+
+    @Test
     fun `nothing is felt when rumble is off`() {
         rumble.enabled = false
         rumble.request(0, strong)
