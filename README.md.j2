@@ -164,7 +164,7 @@ Open **Show stats** in the stream menu to investigate stutters.
 
 If the picture freezes for a moment when Wi-Fi drops frames, try **Quick loss recovery** in **Game streaming**. The PC then sends a small repair frame instead of a full picture. It works with HEVC and AV1 when the PC supports it. Some TV decoders add delay in this mode, so compare **Decode time** in the stats with it on and off.
 
-Android 14 has a bug that can restart the TV while a controller rumbles, and it affects the Moonlight app too. Overwatch limits how often it changes a controller's rumble and times each change to avoid the bug, which makes the restarts rarer. If a stream still crashes, turn off **Controller rumble** in **Game streaming**.
+Android 14 has a bug that can restart the TV while a controller rumbles, and it affects the Moonlight app too. Overwatch avoids it for Xbox controllers on Bluetooth by sending rumble straight to the controller, which needs the **Nearby devices** permission. For other controllers it limits how often rumble changes and times each change, which makes the restarts rarer. If a stream still crashes, turn off **Controller rumble** in **Game streaming**.
 
 ## Controllers
 

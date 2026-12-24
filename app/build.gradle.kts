@@ -151,6 +151,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.okhttp.tls)
     implementation(libs.bcprov)
+    implementation(libs.hiddenapibypass)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.datastore.preferences)
     implementation(libs.work.runtime.ktx)

@@ -54,4 +54,33 @@ class ControllerRumbleTest {
         rumble.request(0, strong)
         assertEquals(emptyList<Pair<Int, RumbleLevel>>(), felt)
     }
+
+    @Test
+    fun `a controller reached directly never goes through Android`() {
+        val sent = mutableListOf<Pair<Int, RumbleLevel>>()
+        val direct = rumbleWith { slot, level, _ -> sent.add(slot to level) }
+        direct.request(0, strong)
+        direct.stop()
+        assertEquals(listOf(0 to strong, 0 to RumbleLevel.OFF), sent)
+        assertEquals(emptyList<Pair<Int, RumbleLevel>>(), felt)
+    }
+
+    @Test
+    fun `a change that could not be sent directly goes through Android`() {
+        var failed = {}
+        rumbleWith { _, _, onFailed ->
+            failed = onFailed
+            true
+        }.request(0, strong)
+        assertEquals(emptyList<Pair<Int, RumbleLevel>>(), felt)
+        failed()
+        assertEquals(listOf(0 to strong), felt)
+    }
+
+    private fun rumbleWith(direct: (Int, RumbleLevel, () -> Unit) -> Boolean) = ControllerRumble(
+        vibrate = { slot, level -> felt += slot to level },
+        after = { delayMs, block -> waiting += delayMs to block },
+        now = { nowMs },
+        direct = direct,
+    )
 }
