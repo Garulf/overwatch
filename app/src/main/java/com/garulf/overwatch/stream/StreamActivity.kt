@@ -535,13 +535,17 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
             if (event.action == KeyEvent.ACTION_UP) swallowBackUp = false
             return true
         }
-        if (capturingInput() && input.onKey(event)) return true
+        val sentToPc = capturingInput() && input.onKey(event)
+        rumble.inputArrived(event.eventTime)
+        if (sentToPc) return true
         if (reconnects.active && event.isControllerButton()) return true
         return super.dispatchKeyEvent(event)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (capturingInput() && input.onMotion(event)) return true
+        val sentToPc = capturingInput() && input.onMotion(event)
+        rumble.inputArrived(event.eventTime)
+        if (sentToPc) return true
         return super.dispatchGenericMotionEvent(event)
     }
 
