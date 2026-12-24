@@ -100,7 +100,11 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
     private val rumble = ControllerRumble(
         vibrate = { slot, level -> input.deviceForSlot(slot)?.let(InputDevice::getDevice)?.vibrate(level) },
         after = { delayMs, block -> main.postDelayed(block, delayMs) },
+        direct = { slot, level, onFailed ->
+            input.deviceForSlot(slot)?.let { bluetoothRumble.send(it, level, onFailed) } ?: false
+        },
     )
+    private val bluetoothRumble by lazy { BluetoothRumble(applicationContext, main) }
     private val wifiLocks by lazy { StreamWifiLocks(getSystemService(WifiManager::class.java)) }
     private var renderer: MediaCodecDecoderRenderer? = null
     private var preferences: PreferenceConfiguration? = null
@@ -137,6 +141,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
         startedAt = SystemClock.elapsedRealtime()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         input = StreamInput(NativeSink(keyboard), ::menuHold)
+        bluetoothRumble.open()
         surfaceView = streamSurfaceView(this).apply {
             holder.addCallback(this@StreamActivity)
             setOnCapturedPointerListener { _, event -> capturingInput() && input.onMotion(event) }
@@ -190,6 +195,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
             }
         }
         stopConnection()
+        bluetoothRumble.close()
     }
 
     private fun loadArt() = lifecycleScope.launch {
