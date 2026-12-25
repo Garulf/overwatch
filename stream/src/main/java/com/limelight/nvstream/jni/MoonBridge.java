@@ -484,6 +484,12 @@ public class MoonBridge {
     // Returns 0 on success
     public static native int setVideoBitrate(int bitrateKbps);
 
+    // Tells the host how decoded frames met the display, as LiSendPhaseReport() describes. Returns 0 on success
+    public static native int sendPhaseReport(int frames, int periodNs, int leadNs, int spreadNs);
+
+    // Video packets without parity are in the top 32 bits, and parity packets are in the bottom 32 bits
+    public static native long getVideoParityStats();
+
     // True once connected if both the host and the decoder support it
     public static native boolean isReferenceFrameInvalidationEnabled();
 

@@ -633,6 +633,14 @@ bool LiIsLiveBitrateActive(void);
 // This function may only be called between LiStartConnection() and LiStopConnection().
 int LiSetVideoBitrate(int bitrateKbps);
 
+// This function tells the host how the latest frames met this device's display, so that it can time the next
+// ones to be ready just before the display takes them. The slack of a frame is the time from when it was
+// ready until then. leadNs is the 10th percentile, negative for frames that were just too late, and spreadNs
+// is how far the 90th percentile is above it. periodNs is the time between two refreshes.
+// It returns 0 on success, or LI_ERR_UNSUPPORTED if the host doesn't take these reports.
+// This function may only be called between LiStartConnection() and LiStopConnection().
+int LiSendPhaseReport(uint16_t frames, uint32_t periodNs, int32_t leadNs, uint32_t spreadNs);
+
 // This function counts the frames the host has finished sending since the connection started, and how
 // many of them the network lost. Frames that arrived intact but were skipped while waiting for an IDR
 // frame are not lost. Both wrap around.

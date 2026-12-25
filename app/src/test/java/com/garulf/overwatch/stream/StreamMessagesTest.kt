@@ -1,6 +1,7 @@
 package com.garulf.overwatch.stream
 
 import com.garulf.overwatch.gamestream.GameStreamStatusException
+import com.limelight.binding.video.FrameTiming
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.IOException
@@ -13,6 +14,14 @@ class StreamMessagesTest {
             "TV packet drops: socket 2 · queue 3 · repaired 7\nPacket wait p95/p99: $waits",
             packetStatsText(2, 3, 7, 1250, 18500),
         )
+    }
+
+    @Test
+    fun `shows how long frames wait for the TV`() {
+        val timing = FrameTiming.of(LongArray(10) { -it * 16_000_000L - 2_500_000 }, 0, 16_000_000, 1_000_000_000)
+        val text = "Wait for the TV: ${"%.1f".format(2.5)} ms, varies by ${"%.1f".format(0.0)} ms"
+        assertEquals(text, frameTimingText(timing, followed = false))
+        assertEquals("$text, PC follows the TV", frameTimingText(timing, followed = true))
     }
 
     @Test

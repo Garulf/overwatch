@@ -205,8 +205,63 @@ static int allocatesOnlyWhatItRebuilds(void) {
            check(otherAllocations == 0, "a repair does not allocate its scratch arrays");
 }
 
+static FEC_REPORT report;
+
+static void startCounting(void) {
+    startStream(10);
+    resetFecReports();
+    takeFecReport(1, &report);
+}
+
+static bool counted(uint32_t data, uint32_t parity, uint32_t missing, uint16_t unrecovered) {
+    return takeFecReport(1001, &report) && report.dataPackets == data && report.parityPackets == parity &&
+           report.missingPackets == missing && report.unrecoveredBlocks == unrecovered;
+}
+
+static int countsRepairedBlocks(void) {
+    startCounting();
+    buildBlock(50, 20);
+    for (int index = 0; index < block.packetCount; index++) if (index != 7 && index != 9) receive(index);
+    return check(counted(50, 2, 2, 0), "a repaired block counts what was lost and not the parity still on its way");
+}
+
+static int countsCleanBlocks(void) {
+    startCounting();
+    buildBlock(50, 20);
+    for (int index = 0; index < block.packetCount; index++) receive(index);
+    return check(counted(50, 0, 0, 0), "a block without losses counts no parity");
+}
+
+static int countsBlocksBeyondRepair(void) {
+    startCounting();
+    buildBlock(50, 20);
+    for (int index = 20; index < 50; index++) receive(index);
+    block.frame = 2;
+    block.firstSequence += block.packetCount;
+    buildBlock(30, 20);
+    for (int index = 0; index < 30; index++) receive(index);
+    return check(counted(80, 10, 30, 1), "a block beyond repair counts whole");
+}
+
+static int countsBlocksThatNeverArrived(void) {
+    startCounting();
+    block.lastBlock = 2;
+    buildBlock(60, 20);
+    for (int index = 0; index < 60; index++) receive(index);
+    block.frame = 2;
+    block.block = 1;
+    block.firstSequence += 3 * block.packetCount;
+    buildBlock(60, 20);
+    receive(0);
+    return check(counted(240, 36, 216, 3), "the blocks missing before and after a seen one count as lost");
+}
+
 int main(void) {
-    int failures = repairsLostPackets() +
+    int failures = countsRepairedBlocks() +
+                   countsCleanBlocks() +
+                   countsBlocksBeyondRepair() +
+                   countsBlocksThatNeverArrived() +
+                   repairsLostPackets() +
                    ordersPackets(200, 300, "reordered packets are submitted in order and duplicates rejected") +
                    ordersPackets(MAX_PACKETS, 65000, "the largest frame without parity survives reordering and sequence wrap") +
                    repairsEveryBlockOfAFrame() +

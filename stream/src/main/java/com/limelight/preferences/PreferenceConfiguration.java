@@ -22,4 +22,5 @@ public class PreferenceConfiguration {
     public volatile boolean enablePerfOverlay;
     public boolean forceRefFrameInvalidation;
     public boolean fullRange;
+    public boolean followDisplay;
 }

@@ -54,6 +54,8 @@ data class StreamOptions(
     val showStats: Boolean = false,
     val rumble: Boolean = true,
     val quickRecovery: Boolean = false,
+    val followTv: Boolean = true,
+    val adaptiveRepair: Boolean = false,
 )
 
 internal fun StreamOptions.compatibilityMode(tv: DisplayInfo): StreamOptions {
@@ -65,6 +67,8 @@ internal fun StreamOptions.compatibilityMode(tv: DisplayInfo): StreamOptions {
         codec = StreamCodec.H264,
         hdr = false,
         quickRecovery = false,
+        followTv = false,
+        adaptiveRepair = false,
         pacing = StreamPacing.LOWEST_LATENCY,
     )
 }

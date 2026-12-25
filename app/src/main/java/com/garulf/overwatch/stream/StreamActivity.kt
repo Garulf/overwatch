@@ -336,6 +336,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
         }
         enablePerfOverlay = showStats
         forceRefFrameInvalidation = options.quickRecovery
+        followDisplay = options.followTv
     }
 
     private fun gamepadMask(): Int {
@@ -597,6 +598,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
         val picture = FirstPicture()
         val audio = AndroidAudioRenderer(this@StreamActivity, false)
         private val pickingUp = reconnects.active
+        private val repairShare = RepairShare()
 
         private fun ui(block: () -> Unit) {
             main.post { if (link === this) block() }
@@ -649,8 +651,10 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
                 val network = withContext(Dispatchers.Default) { NativeStream.networkStats(ticket) } ?: return@launch
                 if (link !== this@Link || !showStats) return@launch
                 val bitrate = autoBitrate?.let { autoBitrateText(it.currentKbps, it.range.ceilingKbps) }
+                val timing = decoder.frameTiming?.let { frameTimingText(it, decoder.isDisplayFollowed) }
+                val repair = NativeStream.sentPackets(ticket)?.let(repairShare::percentSince)?.let(::repairShareText)
                 val startup = "First picture in " + "%.1f".format(connectMs / 1000f) + " s"
-                statsText = listOfNotNull(text.trimEnd(), bitrate, network, audio.stats(), startup).joinToString("\n")
+                statsText = listOfNotNull(text.trimEnd(), timing, bitrate, repair, network, audio.stats(), startup).joinToString("\n")
             }
         }
 

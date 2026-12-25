@@ -276,6 +276,18 @@ Java_com_limelight_nvstream_jni_MoonBridge_setVideoBitrate(JNIEnv *env, jclass c
     return LiSetVideoBitrate(bitrateKbps);
 }
 
+JNIEXPORT jint JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_sendPhaseReport(JNIEnv *env, jclass clazz, jint frames, jint periodNs, jint leadNs, jint spreadNs) {
+    return LiSendPhaseReport((uint16_t)frames, (uint32_t)periodNs, leadNs, (uint32_t)spreadNs);
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_getVideoParityStats(JNIEnv *env, jclass clazz) {
+    RTP_VIDEO_STATS stats;
+    LiGetRTPVideoStats(&stats);
+    return (jlong)(((uint64_t)stats.packetCountVideo << 32) | stats.packetCountFec);
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_isReferenceFrameInvalidationEnabled(JNIEnv *env, jclass clazz) {
     return isReferenceFrameInvalidationEnabled();

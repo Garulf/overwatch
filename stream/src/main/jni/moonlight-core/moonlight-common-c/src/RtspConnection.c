@@ -892,6 +892,7 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
         uint32_t liveBitrateVersion;
         LiveBitrateSupported = parseSdpAttributeToUInt(response.payload, "x-ow-video.liveBitrate", &liveBitrateVersion) &&
                                liveBitrateVersion == 1;
+        readHostMessages(response.payload);
 
         // Look for the Sunshine encryption flags in the SDP attributes
         if (!parseSdpAttributeToUInt(response.payload, "x-ss-general.encryptionSupported", &EncryptionFeaturesSupported)) {

@@ -1,8 +1,10 @@
 package com.garulf.overwatch.stream
 
 import com.garulf.overwatch.gamestream.GameStreamStatusException
+import com.limelight.binding.video.FrameTiming
 import java.io.IOException
 
+private const val NANOS_PER_MS = 1_000_000.0
 internal const val GRACEFUL = 0
 private const val NO_VIDEO_TRAFFIC = -100
 private const val NO_VIDEO_FRAME = -101
@@ -34,6 +36,14 @@ internal fun packetStatsText(socket: Long, queue: Long, repaired: Long, p95Us: L
 
 internal fun autoBitrateText(currentKbps: Int, ceilingKbps: Int): String =
     "Bitrate: ${bitrateLabel(currentKbps)}, automatic up to ${ceilingKbps / 1000}"
+
+internal fun frameTimingText(timing: FrameTiming, followed: Boolean): String {
+    val wait = "%.1f".format(timing.averageWaitNanos / NANOS_PER_MS)
+    val spread = "%.1f".format(timing.spreadNanos / NANOS_PER_MS)
+    return "Wait for the TV: $wait ms, varies by $spread ms" + if (followed) ", PC follows the TV" else ""
+}
+
+internal fun repairShareText(percent: Int): String = "Sent for repairs: $percent% on top of the video"
 
 internal fun lossRecoveryText(quick: Boolean): String = if (quick) "Loss recovery: quick" else "Loss recovery: full picture"
 

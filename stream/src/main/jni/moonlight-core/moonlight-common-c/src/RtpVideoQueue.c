@@ -108,6 +108,19 @@ static void reportFinalFrameFecStatus(PRTP_VIDEO_QUEUE queue) {
     connectionSendFrameFecStatus(&fecStatus);
 }
 
+// Parity that was still on its way when the block was complete is neither sent nor missing yet
+static void countCompletedBlock(PRTP_VIDEO_QUEUE queue) {
+    uint32_t sent = U16(queue->receivedHighestSequenceNumber - queue->bufferLowestSequenceNumber) + 1U;
+    uint32_t data = sent < queue->bufferDataPackets ? sent : queue->bufferDataPackets;
+    countFecBlocks(1, data, sent - data, queue->missingPackets, false);
+}
+
+static void countUnrecoveredBlock(PRTP_VIDEO_QUEUE queue) {
+    uint32_t received = queue->receivedDataPackets + queue->receivedParityPackets;
+    countFecBlocks(1, queue->bufferDataPackets, queue->bufferParityPackets,
+                   queue->bufferDataPackets + queue->bufferParityPackets - received, true);
+}
+
 // newEntry is contained within the packet buffer so we release the whole entry by releasing entry->packet
 static bool queuePacket(PRTP_VIDEO_QUEUE queue, PRTPV_QUEUE_ENTRY newEntry, PRTP_PACKET packet, int length, bool isParity, bool isFecRecovery) {
     PRTPV_QUEUE_ENTRY* pendingEntry = &queue->pendingEntries[U16(packet->sequenceNumber - queue->bufferLowestSequenceNumber)];
@@ -559,6 +572,7 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
         if (queue->pendingFecBlockList.count != 0) {
             // Report the final status of the FEC queue before dropping this frame
             reportFinalFrameFecStatus(queue);
+            countUnrecoveredBlock(queue);
 
             if (queue->multiFecLastBlockNumber != 0) {
                 Limelog("Unrecoverable frame %d (block %d of %d): %d+%d=%d received < %d needed\n",
@@ -599,12 +613,24 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
             }
         }
 
+        else if (queue->completedFecBlockList.count != 0 && queue->currentFrameNumber != nvPacket->frameIndex) {
+            // The rest of the previous frame never arrived. Its blocks were about as large as the last one.
+            countFecBlocks(queue->multiFecLastBlockNumber - queue->multiFecCurrentBlockNumber + 1,
+                           queue->bufferDataPackets, queue->bufferParityPackets,
+                           queue->bufferDataPackets + queue->bufferParityPackets, true);
+        }
+
         // We must either start on the current FEC block number for the current frame,
         // or block 0 of a new frame.
         uint8_t expectedFecBlockNumber = (queue->currentFrameNumber == nvPacket->frameIndex ? queue->multiFecCurrentBlockNumber : 0);
         if (fecCurrentBlockNumber != expectedFecBlockNumber) {
             // Report the final status of the FEC queue before dropping this frame
             reportFinalFrameFecStatus(queue);
+
+            if (fecCurrentBlockNumber > expectedFecBlockNumber) {
+                countFecBlocks(fecCurrentBlockNumber - expectedFecBlockNumber, bufferDataPackets, bufferParityPackets,
+                               bufferDataPackets + bufferParityPackets, true);
+            }
 
             Limelog("Unrecoverable frame %d: lost FEC blocks %d to %d\n",
                     nvPacket->frameIndex,
@@ -738,6 +764,8 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
         // Try to submit this frame. If we haven't received enough packets,
         // this will fail and we'll keep waiting.
         if (reconstructFrame(queue) == 0) {
+            countCompletedBlock(queue);
+
             // Stage the complete FEC block for use once reassembly is complete
             stageCompleteFecBlock(queue);
 

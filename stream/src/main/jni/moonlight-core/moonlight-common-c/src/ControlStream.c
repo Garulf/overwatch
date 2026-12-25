@@ -285,8 +285,9 @@ void connectionReceivedCompleteFrame(uint32_t frameIndex, bool frameIsLTR) {
 }
 
 void connectionSendFrameFecStatus(PSS_FRAME_FEC_STATUS fecStatus) {
-    // This is a Sunshine protocol extension. Hosts with a live bitrate ignore it.
-    if (!IS_SUNSHINE() || LiveBitrateSupported) {
+    // This is a Sunshine protocol extension. Of the hosts with a live bitrate, only those that take
+    // FEC reports read it. They spread out the packets of each frame while frames are being lost.
+    if (!IS_SUNSHINE() || (LiveBitrateSupported && !HostTakesFecReports)) {
         return;
     }
 
@@ -1269,6 +1270,14 @@ static void controlReceiveThreadFunc(void* context) {
     }
 }
 
+// Best effort. A connection that is gone is noticed by the periodic ping.
+static void sendFecReport(void) {
+    FEC_REPORT report;
+    if (HostTakesFecReports && takeFecReport(PltGetMillis(), &report)) {
+        sendMessageEnet(FEC_REPORT_PTYPE, sizeof(report), &report, CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_UNSEQUENCED, true);
+    }
+}
+
 static void lossStatsThreadFunc(void* context) {
     BYTE_BUFFER byteBuffer;
     char periodicPingPayload[8];
@@ -1302,6 +1311,8 @@ static void lossStatsThreadFunc(void* context) {
                 free(queuedFrameStatus);
             }
         }
+
+        sendFecReport();
 
         // Send the message (and don't expect a response)
         //
@@ -1502,6 +1513,16 @@ int LiSetVideoBitrate(int bitrateKbps) {
     }
 
     return 0;
+}
+
+int LiSendPhaseReport(uint16_t frames, uint32_t periodNs, int32_t leadNs, uint32_t spreadNs) {
+    if (!IS_SUNSHINE() || !HostTakesPhaseReports) {
+        return LI_ERR_UNSUPPORTED;
+    }
+
+    PHASE_REPORT report = makePhaseReport(frames, periodNs, leadNs, spreadNs);
+    return sendMessageEnet(PHASE_REPORT_PTYPE, sizeof(report), &report, CTRL_CHANNEL_GENERIC,
+                           ENET_PACKET_FLAG_UNSEQUENCED, false) ? 0 : -1;
 }
 
 // Called by the input stream to send a packet
