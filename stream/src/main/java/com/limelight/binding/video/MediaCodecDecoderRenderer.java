@@ -119,6 +119,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     private final PacedFrames pacedFrames = new PacedFrames();
     private final DecoderProgress decoderProgress = new DecoderProgress();
+    private final DisplayTiming displayTiming;
     private volatile Runnable onFirstFrame;
     private long lastRenderedFrameTimeNanos;
     private HandlerThread choreographerHandlerThread;
@@ -295,6 +296,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         this.consecutiveCrashCount = consecutiveCrashCount;
         this.glRenderer = glRenderer;
         this.perfListener = perfListener;
+        this.displayTiming = new DisplayTiming(activity, prefs);
 
         this.activeWindowVideoStats = new VideoStats();
         this.lastWindowVideoStats = new VideoStats();
@@ -447,6 +449,16 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     public void notifyVideoBackground() {
         foreground = false;
+    }
+
+    /** Null until enough frames were measured, and on Android versions that can't measure them. */
+    public FrameTiming getFrameTiming() {
+        return displayTiming.latest();
+    }
+
+    /** True once the PC takes the measurements, so it can time its frames to this display. */
+    public boolean isDisplayFollowed() {
+        return displayTiming.isFollowed();
     }
 
     public int getActiveVideoFormat() {
@@ -1110,6 +1122,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     }
 
     private void frameDecoded(long submittedUs) {
+        displayTiming.frameReady();
         numFramesOut++;
         decoderProgress.frameDecoded();
         long delta = (System.nanoTime() / 1000 - submittedUs) / 1000;
@@ -1198,12 +1211,15 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     public void start() {
         startRendererThread();
         startChoreographerThread();
+        displayTiming.start();
     }
 
     // !!! May be called even if setup()/start() fails !!!
     public void prepareForStop() {
         // Let the decoding code know to ignore codec exceptions now
         stopping = true;
+
+        displayTiming.requestStop();
 
         // Halt the rendering thread
         if (rendererThread != null) {
@@ -1252,6 +1268,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
         // Wait for the renderer thread to shut down
         try {
+            displayTiming.join();
             rendererThread.join();
         } catch (InterruptedException e) {
             e.printStackTrace();

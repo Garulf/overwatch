@@ -70,6 +70,11 @@ object NativeStream {
             lossRecoveryText(MoonBridge.isReferenceFrameInvalidationEnabled())
     }
 
+    fun sentPackets(ticket: ConnectionTicket): SentPackets? = gate.whileConnected(ticket) {
+        val counts = MoonBridge.getVideoParityStats()
+        SentPackets(video = (counts ushr 32).toInt(), repair = counts.toInt())
+    }
+
     /** True once connected if the PC can change this stream's bitrate. */
     fun canChangeBitrate(): Boolean = MoonBridge.isLiveBitrateActive()
 

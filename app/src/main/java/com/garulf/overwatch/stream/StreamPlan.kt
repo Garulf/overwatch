@@ -15,6 +15,7 @@ private const val MAX_WIDTH = 3840
 private const val MAX_HEIGHT = 2160
 private const val PACKET_SIZE = 1392
 private const val STREAM_CFG_AUTO = 2
+private const val ADAPTIVE_REPAIR_QUERY = "&rlFecPercentage=auto"
 private const val HDR_QUERY =
     "&hdrMode=1&clientHdrCapVersion=0&clientHdrCapSupportedFlagsInUint32=0" +
         "&clientHdrCapMetaDataId=NV_STATIC_METADATA_TYPE_1&clientHdrCapDisplayData=0x0x0x0x0x0x0x0x0x0x0"
@@ -39,6 +40,7 @@ data class StreamPlan(
     val audio: StreamAudio,
     val hdr: Boolean,
     val refreshRateX100: Int,
+    val adaptiveRepair: Boolean,
 ) {
     /** 0 when the bitrate stays fixed. */
     val maxBitrateKbps get() = autoBitrate?.ceilingKbps ?: 0
@@ -91,6 +93,7 @@ fun planStream(options: StreamOptions, display: DisplayInfo, decoder: DecoderSup
         audio = options.audio,
         hdr = hdr,
         refreshRateX100 = timesHundred(display.refreshRate),
+        adaptiveRepair = options.adaptiveRepair,
     )
 }
 
@@ -134,6 +137,7 @@ fun launchQuery(
         append("&rikey=").append(riKey.toHex())
         append("&rikeyid=").append(riKeyId)
         if (plan.hdr) append(HDR_QUERY)
+        if (plan.adaptiveRepair) append(ADAPTIVE_REPAIR_QUERY)
         append("&localAudioPlayMode=0")
         append("&surroundAudioInfo=").append(plan.surroundAudioInfo)
         append("&remoteControllersBitmap=").append(gamepadMask)

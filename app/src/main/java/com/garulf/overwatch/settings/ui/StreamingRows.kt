@@ -24,6 +24,10 @@ private const val RUMBLE_DESCRIPTION =
     "A bug in Android 14 can restart the TV while a controller rumbles. Turn this off if streams keep crashing."
 private const val QUICK_RECOVERY_DESCRIPTION =
     "Repairs the picture after lost frames without a full refresh. Turn this off if the picture lags or breaks up."
+private const val FOLLOW_TV_DESCRIPTION =
+    "Your PC finishes each frame just before the TV shows it. Needs Moonshine 0.23 or later and Android 13 or later."
+private const val ADAPTIVE_REPAIR_DESCRIPTION =
+    "Sharper picture at the same bitrate while Wi-Fi is clean. Turn this off if the picture freezes more often. Needs Moonshine 0.23 or later."
 private val BITRATES: List<Int?> = listOf(null) + BITRATE_CHOICES_KBPS
 
 @Composable
@@ -74,6 +78,12 @@ private fun StreamingRows(streaming: StreamingSettings, actions: MoonlightAction
     }
     ValueRow("Audio", StreamAudio.entries, options.audio, { it.label }, { pick -> change { it.copy(audio = pick) } })
     ValueRow("Frame pacing", StreamPacing.entries, options.pacing, { it.label }, { pick -> change { it.copy(pacing = pick) } })
+    ToggleRow(title = "Match frames to the TV", subtitle = FOLLOW_TV_DESCRIPTION, on = options.followTv) { on ->
+        change { it.copy(followTv = on) }
+    }
+    ToggleRow(title = "Adaptive error correction", subtitle = ADAPTIVE_REPAIR_DESCRIPTION, on = options.adaptiveRepair) { on ->
+        change { it.copy(adaptiveRepair = on) }
+    }
     ToggleRow(title = "Quick loss recovery", subtitle = QUICK_RECOVERY_DESCRIPTION, on = options.quickRecovery) { on ->
         change { it.copy(quickRecovery = on) }
     }

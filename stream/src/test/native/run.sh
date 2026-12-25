@@ -8,7 +8,7 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
 sources=(
-  VideoStream VideoDepacketizer VideoFormats RtpVideoQueue VideoFrameCounts
+  VideoStream VideoDepacketizer VideoFormats RtpVideoQueue VideoFrameCounts HostReports
   LinkedBlockingQueue ByteBuffer Platform PlatformSockets
 )
 [[ -f "$common/src/VideoReceiver.c" ]] && sources+=(VideoReceiver)

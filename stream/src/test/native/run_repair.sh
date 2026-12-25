@@ -10,7 +10,7 @@ trap 'rm -rf "$out"' EXIT
 "${CC:-cc}" -std=gnu11 -O2 -g -w ${SANITIZE:+-fsanitize="$SANITIZE"} \
   -DHAS_SOCKLEN_T=1 -DHAVE_CLOCK_GETTIME=1 \
   -I"$common/src" -I"$common/enet/include" -I"$common/nanors" -I"$common/nanors/deps/obl" \
-  "$here/video_repair_test.c" "$common/src/RtpVideoQueue.c" \
+  "$here/video_repair_test.c" "$common/src/RtpVideoQueue.c" "$common/src/HostReports.c" \
   "$common/nanors/rs.c" "$common/nanors/deps/obl/oblas_common.c" "$common/nanors/deps/obl/oblas_lite.c" \
   -Wl,--wrap=malloc,--wrap=calloc -lpthread -o "$out/video_repair_test"
 

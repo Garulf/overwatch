@@ -54,6 +54,33 @@ extern uint32_t ControlConnectData;
 
 extern uint32_t SunshineFeatureFlags;
 extern bool LiveBitrateSupported;
+extern bool HostTakesPhaseReports;
+extern bool HostTakesFecReports;
+
+// Control messages from the client to hosts that list them, all little endian
+#define PHASE_REPORT_PTYPE 0x5530
+#define FEC_REPORT_PTYPE 0x5539
+
+typedef struct _PHASE_REPORT {
+    uint8_t version;
+    uint8_t reserved;
+    uint16_t frames;
+    uint32_t periodNs;
+    int32_t leadNs;
+    uint32_t spreadNs;
+} PHASE_REPORT, *PPHASE_REPORT;
+
+typedef struct _FEC_REPORT {
+    uint8_t version;
+    uint8_t flags;
+    uint16_t reserved;
+    uint32_t sequence;
+    uint32_t dataPackets;
+    uint32_t parityPackets;
+    uint32_t missingPackets;
+    uint16_t unrecoveredBlocks;
+    uint16_t intervalMs;
+} FEC_REPORT, *PFEC_REPORT;
 
 // Encryption flags shared by Sunshine and Moonlight in RTSP
 #define SS_ENC_CONTROL_V2 0x01
@@ -134,6 +161,11 @@ void connectionSawFrame(uint32_t frameIndex);
 void resetVideoFrameCounts(void);
 void countVideoFrameStarted(uint32_t frameIndex);
 void countVideoFrameArrived(void);
+void readHostMessages(const char* sdp);
+void resetFecReports(void);
+void countFecBlocks(uint32_t blocks, uint32_t data, uint32_t parity, uint32_t missing, bool unrecovered);
+bool takeFecReport(uint64_t nowMs, PFEC_REPORT report);
+PHASE_REPORT makePhaseReport(uint16_t frames, uint32_t periodNs, int32_t leadNs, uint32_t spreadNs);
 void connectionSendFrameFecStatus(PSS_FRAME_FEC_STATUS fecStatus);
 int sendInputPacketOnControlStream(unsigned char* data, unsigned int length, uint8_t channelId, uint32_t flags, bool moreData);
 void flushInputOnControlStream(void);

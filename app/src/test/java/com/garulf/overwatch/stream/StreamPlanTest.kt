@@ -16,7 +16,7 @@ class StreamPlanTest {
     fun compatibilityRetryLimitsOnlyThisSession() {
         val saved = StreamOptions(
             codec = StreamCodec.AV1, hdr = true, resolution = StreamResolution.UHD, frameRate = StreamFrameRate.MATCH_TV,
-            quickRecovery = true, pacing = StreamPacing.BALANCED, audio = StreamAudio.SURROUND_51,
+            quickRecovery = true, adaptiveRepair = true, pacing = StreamPacing.BALANCED, audio = StreamAudio.SURROUND_51,
         )
         val options = saved.compatibilityMode(HDR_TV)
         val plan = planStream(options, HDR_TV, FULL_DECODER, SERVER)
@@ -25,6 +25,8 @@ class StreamPlanTest {
         assertEquals(60, plan.fps)
         assertEquals(StreamAudio.SURROUND_51, plan.audio)
         assertEquals(false, options.quickRecovery)
+        assertEquals(false, options.followTv)
+        assertEquals(false, options.adaptiveRepair)
         assertEquals(StreamPacing.LOWEST_LATENCY, options.pacing)
         assertEquals(StreamResolution.UHD, saved.resolution)
         val small = saved.copy(resolution = StreamResolution.HD, frameRate = StreamFrameRate.FPS_30)
@@ -75,6 +77,15 @@ class StreamPlanTest {
         assertEquals(5_994, planned.refreshRateX100)
         assertEquals(planned.copy(refreshRateX100 = 11_988), planned.shownAt(119.88f))
     }
+
+    @Test
+    fun thePcAdaptsItsRepairDataOnlyWhenAsked() {
+        assertEquals(null, launchParameters(StreamOptions())["rlFecPercentage"])
+        assertEquals("auto", launchParameters(StreamOptions(adaptiveRepair = true))["rlFecPercentage"])
+    }
+
+    private fun launchParameters(options: StreamOptions) =
+        launchQuery(planStream(options, HDR_TV, FULL_DECODER, SERVER), "1", ByteArray(16), 0, 1, "").toMap()
 
     private fun assertFormats(formats: Int, hdr: Boolean, plan: StreamPlan) {
         assertEquals(formats, plan.videoFormats)
