@@ -454,7 +454,8 @@ class PlexRepository(
     ): ProfileFetch<T>? {
         val current = account.first() ?: return null
         if (expected != null && current.viewer(profile) != expected) return null
-        if (!current.isLinked(profile) || profile.value in flagged.value) return null
+        if (!current.isLinked(profile)) return skipped("profile isn't linked to Plex")
+        if (profile.value in flagged.value) return skipped("profile needs relinking")
         val ownToken = current.tokenFor(profile)
         val profileScoped = ownToken == null || current.usesProfileToken(profile)
         val fetched = withServerToken(
@@ -466,6 +467,11 @@ class PlexRepository(
         ) { ownToken ?: deriveServerToken(profile, current) } ?: return null
         if (expected != null && account.first()?.viewer(profile) != expected) return null
         return ProfileFetch(current.cacheIdFor(profile), fetched.value)
+    }
+
+    private fun skipped(reason: String): Nothing? {
+        Log.d(TAG, "Skipped a Plex request: $reason")
+        return null
     }
 
     private suspend fun <T> withServerToken(
@@ -492,6 +498,7 @@ class PlexRepository(
             Log.d(TAG, redact("Plex rejected the token", current.secrets))
             return null
         } catch (e: IOException) {
+            Log.d(TAG, redact("Plex request failed: $e", current.secrets))
             if (!profileScoped) mutableStatus.value = PlexStatus.Unreachable
             return null
         }
@@ -579,7 +586,7 @@ class PlexRepository(
         block: suspend (PlexServerApi) -> T,
     ): Fetched<T>? = reconnectLock.withLock {
         mutableServerUri.value?.takeIf { it != failedUri }?.let { attempt(it, token, block) }?.let { return it }
-        if (!bypassCooldown && clock() < reconnectAllowedAt) return null
+        if (!bypassCooldown && clock() < reconnectAllowedAt) return skipped("waiting out the reconnect cooldown")
         reprobe(current.server.connections, current, token, block)?.let { return it }
         rediscover(current, token, block)?.let { return it }
         reconnectAllowedAt = clock() + RECONNECT_COOLDOWN_MS
@@ -595,6 +602,7 @@ class PlexRepository(
     } catch (e: IOException) {
         null
     } catch (e: IllegalArgumentException) {
+        Log.d(TAG, "Plex request to $uri failed: $e")
         null
     }
 

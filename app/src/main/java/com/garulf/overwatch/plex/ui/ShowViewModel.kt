@@ -208,20 +208,21 @@ class ShowViewModel(
         }
     }
 
-    private suspend fun allEpisodes(): List<PlexItem> = coroutineScope {
+    /** Null when no season's episode list could be loaded. */
+    private suspend fun allEpisodes(): List<PlexItem>? = coroutineScope {
         val known = seasons.first()
         if (known == null) library.refreshChildren(showKey, profile, CHILDREN_OPEN_MAX_AGE_MS)
-        val all = known ?: seasons.first().orEmpty()
-        shuffleSeasons(all)
+        val all = known ?: seasons.first() ?: return@coroutineScope null
+        val lists = shuffleSeasons(all)
             .map { season ->
                 async {
                     library.refreshChildren(season.ratingKey, profile, CHILDREN_OPEN_MAX_AGE_MS)
-                    library.children(season.ratingKey, profile).first().orEmpty()
+                    library.children(season.ratingKey, profile).first()
                 }
             }
             .awaitAll()
-            .flatten()
-            .filter { it.kind == PlexKind.EPISODE }
+        if (lists.isNotEmpty() && lists.all { it == null }) return@coroutineScope null
+        lists.flatMap { it.orEmpty() }.filter { it.kind == PlexKind.EPISODE }
     }
 
     fun play() {

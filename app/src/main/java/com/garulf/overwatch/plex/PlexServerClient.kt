@@ -47,6 +47,8 @@ internal const val RECENTLY_PLAYED_LIMIT = 100
 internal const val UNWATCHED_PAGE_SIZE = 60
 internal const val FILTERED_PAGE_SIZE = 24
 private const val LIBRARY_IDENTIFIER = "com.plexapp.plugins.library"
+private const val TAG = "PlexServer"
+private const val PARSE_ERROR_LOG_LENGTH = 300
 
 class PlexServerClient(
     private val http: OkHttpClient,
@@ -238,7 +240,7 @@ class PlexServerClient(
 
     private suspend fun execute(builder: Request.Builder, allowNotFound: Boolean): String? = coroutineScope {
         val request = builder.build()
-        Log.d("PlexServer", "${request.method} ${request.url.encodedPath}")
+        Log.d(TAG, "${request.method} ${request.url.encodedPath}")
         val call = http.newCall(request)
         val cancelWhenAbandoned = launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -260,6 +262,7 @@ class PlexServerClient(
             }
         } catch (e: IOException) {
             ensureActive()
+            Log.d(TAG, "${request.method} ${request.url.encodedPath} failed: $e")
             throw e
         } finally {
             cancelWhenAbandoned.cancel()
@@ -269,6 +272,7 @@ class PlexServerClient(
     private inline fun <T> parsing(block: () -> T): T = try {
         block()
     } catch (e: SerializationException) {
-        throw IOException("Plex server sent an unreadable response")
+        Log.d(TAG, "Unreadable Plex response: ${e.message?.take(PARSE_ERROR_LOG_LENGTH)}")
+        throw IOException("Plex server sent an unreadable response", e)
     }
 }

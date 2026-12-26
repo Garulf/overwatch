@@ -1,6 +1,7 @@
 package com.garulf.overwatch.plex.ui
 
 import com.garulf.overwatch.plex.ItemRefresh
+import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.play.FULL_CAPS
 import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.plex.play.PlexHandoff
@@ -109,6 +110,25 @@ class SeasonViewModelTest {
         val viewModel = viewModel(library)
         advanceUntilIdle()
         assertEquals("33", viewModel.state.value.nextUp?.ratingKey)
+    }
+
+    @Test
+    fun episodesThatNeverLoadSayPlexIsUnreachable() = runTest {
+        val library = library().apply { childItems.value = emptyMap() }
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        assertEquals(season, viewModel.state.value.season)
+        assertEquals(null, viewModel.state.value.episodes)
+        assertEquals(PLEX_UNREACHABLE_MESSAGE, viewModel.state.value.message)
+    }
+
+    @Test
+    fun anEmptySeasonShowsNoError() = runTest {
+        val library = library().apply { childItems.value = mapOf("12" to emptyList()) }
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        assertEquals(emptyList<PlexItem>(), viewModel.state.value.episodes)
+        assertEquals(null, viewModel.state.value.message)
     }
 
     @Test
