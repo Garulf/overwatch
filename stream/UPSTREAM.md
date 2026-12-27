@@ -31,7 +31,7 @@ Carry these over when updating from upstream.
 - `VendorLowLatency.java`: ours. `MediaCodecHelper` uses it for decoders without a known low latency option.
 - `DecoderAnswers.java`: ours. `MediaCodecHelper` uses it to probe a decoder's vendor options once per process.
 - `MediaCodecHelper.java`: `initialize` is synchronized, because decoders are probed off the main thread.
-- `ShownFrames.java`: ours. Counts the frames `MediaCodec` says were displayed, while stats are on.
+- `ShownFrames.java`: ours. Counts the frames `MediaCodec` says were displayed. `ScreenTimes.java`, also ours, finds out how long they took from the decoder to the screen.
 - `VideoStats.java` and `LatencyHistogram.java` count discarded frames and time the wait for a decoder, decoding and Balanced display pacing separately.
 - `DisplayTiming.java`, `FrameTiming.java` and `ReadyTimes.java`: ours. They measure how long decoded frames wait for the display and report it to the host. `PhaseReportLog.java`, also ours, logs once that the reports started or why they are held back, and the totals when the stream ends.
 - `RefreshSlots.java` and `Refresh.java`: ours. With the lowest latency pacing, the second frame to be ready within a refresh is released for the next one, where upstream has Android drop one of them.

@@ -163,6 +163,7 @@ Open **Show stats** in the stream menu to investigate stutters.
 - **TV packet drops** shows where the TV fell behind. **Socket** counts packets lost before Overwatch could read them. **Queue** counts packets that Overwatch read but had no room to hold while assembling frames. Both should stay at zero.
 - **Packet wait**, **Wait for decoder** and **Decode** show where delays build up. **p99** means 99% of recent samples took that long or less. At 60 fps a new frame is due about every 17 ms.
 - **Wait for the TV** shows how long a finished frame waits until the TV takes it, and how much that varies. It ends with **PC follows the TV** when the PC times its frames to this TV.
+- **Decoded to screen** is the measured time from the decoder to the screen, for the frames that were shown. It needs Android 14 and does not include what the TV itself adds.
 - **Sent for repairs** shows how much repair data the PC adds to the video.
 - **Input reaches Overwatch after** shows how old button presses and stick movements are when Android hands them over. Overwatch sends them to the PC right away.
 - **Audio underruns** counts times the TV ran out of audio to play. When this keeps happening, Overwatch tries to buffer one more packet of sound.
