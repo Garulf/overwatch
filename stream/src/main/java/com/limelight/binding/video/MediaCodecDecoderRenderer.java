@@ -1043,6 +1043,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             public void run() {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_VIDEO);
                 BufferInfo info = new BufferInfo();
+                RefreshSlots slots = new RefreshSlots(refreshRate);
                 while (!stopping) {
                     try {
                         // Try to output a frame
@@ -1071,9 +1072,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                     videoDecoder.releaseOutputBuffer(lastIndex, 0);
                                 }
                                 else {
-                                    // Use a PTS that will cause this frame to be dropped if another comes in within
-                                    // the same V-sync period
-                                    videoDecoder.releaseOutputBuffer(lastIndex, System.nanoTime());
+                                    videoDecoder.releaseOutputBuffer(lastIndex,
+                                            slots.timestampFor(System.nanoTime(), displayTiming.refresh()));
                                 }
 
                                 activeWindowVideoStats.totalFramesRendered++;
