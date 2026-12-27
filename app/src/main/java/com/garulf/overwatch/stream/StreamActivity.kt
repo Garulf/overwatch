@@ -37,6 +37,7 @@ import com.garulf.overwatch.gamestream.ServerInfo
 import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.limelight.LimeLog
 import com.limelight.binding.audio.AndroidAudioRenderer
 import com.limelight.binding.input.KeyboardTranslator
 import com.limelight.binding.video.CrashListener
@@ -67,6 +68,8 @@ private const val RI_KEY_BYTES = 16
 private const val RECONNECT_DELAY_MS = 1000L
 private const val UNBUFFERED_SOURCES = InputDevice.SOURCE_CLASS_BUTTON or InputDevice.SOURCE_CLASS_JOYSTICK or
     InputDevice.SOURCE_CLASS_POINTER or InputDevice.SOURCE_CLASS_TRACKBALL
+/** Android otherwise offers every key press and stick movement to the keyboard app first. A stream has no text fields. */
+private const val SKIP_KEYBOARD_APP = WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
 private val H264_ONLY = DecoderSupport(hevc = false, hevcMain10 = false, av1 = false, av1Main10 = false)
 
 fun Context.streamIntent(launch: LaunchIntent.OverwatchStream): Intent =
@@ -140,6 +143,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
         appTitle = intent.getStringExtra(APP_TITLE).orEmpty()
         startedAt = SystemClock.elapsedRealtime()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.addFlags(SKIP_KEYBOARD_APP)
         input = StreamInput(NativeSink(keyboard), ::menuHold)
         bluetoothRumble.open()
         surfaceView = streamSurfaceView(this).apply {
@@ -370,6 +374,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
         val stopped = link ?: return
         link = null
         stopped.picture.cancel()
+        stopped.inputAge.text()?.let(LimeLog::info)
         stopped.ticket.drop()
         surfaceView.releasePointerCapture()
         if (connected) ignoreHeldBack()
@@ -537,6 +542,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
     private fun capturingInput() = phase == StreamPhase.Streaming && !menuOpen
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        link?.inputAge?.record(event.eventTime)
         if (event.keyCode == KeyEvent.KEYCODE_BACK) backHeld = event.action == KeyEvent.ACTION_DOWN
         if (swallowBackUp && event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_UP) swallowBackUp = false
@@ -550,6 +556,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        link?.inputAge?.record(event.eventTime)
         val sentToPc = capturingInput() && input.onMotion(event)
         rumble.inputArrived(event.eventTime)
         if (sentToPc) return true
@@ -597,6 +604,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
         val ticket = ConnectionTicket()
         val picture = FirstPicture()
         val audio = AndroidAudioRenderer(this@StreamActivity, false)
+        val inputAge = InputAge()
         private val pickingUp = reconnects.active
         private val repairShare = RepairShare()
 
@@ -654,7 +662,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
                 val timing = decoder.frameTiming?.let { frameTimingText(it, decoder.isDisplayFollowed) }
                 val repair = NativeStream.sentPackets(ticket)?.let(repairShare::percentSince)?.let(::repairShareText)
                 val startup = "First picture in " + "%.1f".format(connectMs / 1000f) + " s"
-                statsText = listOfNotNull(text.trimEnd(), timing, bitrate, repair, network, audio.stats(), startup).joinToString("\n")
+                statsText = listOfNotNull(text.trimEnd(), timing, bitrate, repair, network, inputAge.text(), audio.stats(), startup).joinToString("\n")
             }
         }
 

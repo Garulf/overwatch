@@ -25,15 +25,16 @@ Carry these over when updating from upstream.
 - `src/Limelight.h`, `src/Limelight-internal.h` declare the above, `maxBitrate` and `unmarkedTraffic` in `STREAM_CONFIGURATION` and separate socket and queue drops alongside their sum in `RTP_VIDEO_STATS`.
 - `callbacks.c`: `maxBitrate` and `unmarkedTraffic`. The frame buffer grows by doubling, survives running out of memory, and no longer leaks local references. Neither does the HDR metadata.
 - `simplejni.c` and `MoonBridge.java` expose `getVideoPacketStats`, `getVideoQueueStats`, `getStreamTimeUs`, `isReferenceFrameInvalidationEnabled`, `getVideoParityStats`, `sendPhaseReport` and the live bitrate functions.
-- `AudioLagPolicy.java` and `RecoveringTrack.java` trim lasting audio delay, keep up to 80 ms of late sound where upstream keeps 40, replace a track after failed writes and try one extra packet of buffering for repeated underruns.
+- `AudioLagPolicy.java`, `SpeedChanger.java` and `RecoveringTrack.java` play sound 1.5% faster while it is late, keep up to 80 ms of late sound where upstream keeps 40, replace a track after failed writes and try one extra packet of buffering for repeated underruns.
 - `AndroidAudioRenderer.java`: keeps the setup values so the track can be reopened, and limits how often it logs skipped packets.
 - `KeyboardTranslator.java`: ignores virtual keyboards and reads a keyboard's layout on its first key press.
 - `VendorLowLatency.java`: ours. `MediaCodecHelper` uses it for decoders without a known low latency option.
 - `DecoderAnswers.java`: ours. `MediaCodecHelper` uses it to probe a decoder's vendor options once per process.
 - `MediaCodecHelper.java`: `initialize` is synchronized, because decoders are probed off the main thread.
-- `ShownFrames.java`: ours. Counts the frames `MediaCodec` says were displayed, while stats are on.
+- `ShownFrames.java`: ours. Counts the frames `MediaCodec` says were displayed. `ScreenTimes.java`, also ours, finds out how long they took from the decoder to the screen.
 - `VideoStats.java` and `LatencyHistogram.java` count discarded frames and time the wait for a decoder, decoding and Balanced display pacing separately.
 - `DisplayTiming.java`, `FrameTiming.java` and `ReadyTimes.java`: ours. They measure how long decoded frames wait for the display and report it to the host. `PhaseReportLog.java`, also ours, logs once that the reports started or why they are held back, and the totals when the stream ends.
+- `RefreshSlots.java` and `Refresh.java`: ours. With the lowest latency pacing, the second frame to be ready within a refresh is released for the next one, where upstream has Android drop one of them.
 - `PacedFrames.java` evicts the oldest frame without waiting. `DecoderProgress.java` checks for submitted pictures without decoder output.
 - `MediaCodecDecoderRenderer.java` uses those helpers, forced reference frame invalidation and thread priorities. It reports the first decoded picture, requests a keyframe and tries codec recovery on stalls, and reports persistent failures to `CrashListener`.
 

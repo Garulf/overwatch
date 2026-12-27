@@ -26,6 +26,7 @@ final class DisplayTiming {
     private final ReadyTimes readyTimes = new ReadyTimes();
     private final PhaseReportLog reportLog = new PhaseReportLog(LimeLog::info);
     private volatile FrameTiming latest;
+    private volatile Refresh refresh;
     private volatile boolean followed;
     private long windowStartNanos;
     private HandlerThread thread;
@@ -57,6 +58,11 @@ final class DisplayTiming {
         return latest;
     }
 
+    /** A recent refresh, or null when this version of Android doesn't say. */
+    Refresh refresh() {
+        return refresh;
+    }
+
     boolean isFollowed() {
         return followed;
     }
@@ -76,32 +82,43 @@ final class DisplayTiming {
 
     @TargetApi(Build.VERSION_CODES.TIRAMISU)
     private void measureAtNextRefresh() {
-        Choreographer.getInstance().postVsyncCallback(refresh -> {
-            measure(takenNanos(refresh));
+        Choreographer.getInstance().postVsyncCallback(frame -> {
+            Display display = UiHelper.getDisplay(context);
+            long periodNanos = display == null ? 0 : periodNanos(display);
+            refresh = display == null ? null : nextRefresh(frame, periodNanos);
+            measure(takenNanos(frame), periodNanos);
             handler.postDelayed(this::measureAtNextRefresh, WINDOW_MS);
         });
     }
 
-    /** Balanced pacing hands frames to the display at each refresh. Otherwise they only have to beat its deadline. */
-    @TargetApi(Build.VERSION_CODES.TIRAMISU)
-    private long takenNanos(Choreographer.FrameData refresh) {
-        return prefs.framePacing == PreferenceConfiguration.FRAME_PACING_BALANCED ?
-                refresh.getFrameTimeNanos() : refresh.getPreferredFrameTimeline().getDeadlineNanos();
+    private static long periodNanos(Display display) {
+        return Math.round(NANOS_PER_SECOND / (double) display.getMode().getRefreshRate());
     }
 
-    private void measure(long takenNanos) {
+    @TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private static Refresh nextRefresh(Choreographer.FrameData frame, long periodNanos) {
+        Choreographer.FrameTimeline next = frame.getPreferredFrameTimeline();
+        return new Refresh(next.getDeadlineNanos(), next.getExpectedPresentationTimeNanos(), periodNanos);
+    }
+
+    /** Balanced pacing hands frames to the display at each refresh. Otherwise they only have to beat its deadline. */
+    @TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private long takenNanos(Choreographer.FrameData frame) {
+        return prefs.framePacing == PreferenceConfiguration.FRAME_PACING_BALANCED ?
+                frame.getFrameTimeNanos() : frame.getPreferredFrameTimeline().getDeadlineNanos();
+    }
+
+    private void measure(long takenNanos, long periodNanos) {
         long now = System.nanoTime();
         long windowNanos = now - windowStartNanos;
         windowStartNanos = now;
 
         long[] ready = readyTimes.take();
-        Display display = UiHelper.getDisplay(context);
-        if (ready.length < FEWEST_FRAMES || display == null) {
+        if (ready.length < FEWEST_FRAMES || periodNanos == 0) {
             reportLog.record(Outcome.FEW_FRAMES);
             return;
         }
 
-        long periodNanos = Math.round(NANOS_PER_SECOND / (double) display.getMode().getRefreshRate());
         FrameTiming timing = FrameTiming.of(ready, takenNanos, periodNanos, windowNanos);
         reportLog.record(report(timing));
         latest = timing;

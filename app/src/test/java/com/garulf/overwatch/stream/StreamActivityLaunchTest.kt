@@ -1,10 +1,12 @@
 package com.garulf.overwatch.stream
 
+import android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
 import androidx.test.core.app.ApplicationProvider
 import com.garulf.overwatch.OverwatchApp
 import com.garulf.overwatch.games.play.LaunchIntent
 import com.garulf.overwatch.profile.ProfileId
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -21,6 +23,7 @@ class StreamActivityLaunchTest {
         Robolectric.buildActivity(StreamActivity::class.java, intent).use {
             it.create()
             assertFalse(it.get().isFinishing)
+            assertTrue("input skips the keyboard app", it.get().window.attributes.flags and FLAG_ALT_FOCUSABLE_IM != 0)
         }
     }
 }

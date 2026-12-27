@@ -21,6 +21,7 @@ class VideoStats {
     final LatencyHistogram inputWaits = new LatencyHistogram();
     final LatencyHistogram decodeTimes = new LatencyHistogram();
     final LatencyHistogram displayWaits = new LatencyHistogram();
+    final LatencyHistogram screenTimes = new LatencyHistogram();
 
     void add(VideoStats other) {
         this.decoderTimeMs += other.decoderTimeMs;
@@ -35,6 +36,7 @@ class VideoStats {
         this.inputWaits.add(other.inputWaits);
         this.decodeTimes.add(other.decodeTimes);
         this.displayWaits.add(other.displayWaits);
+        this.screenTimes.add(other.screenTimes);
 
         if (this.minHostProcessingLatency == 0) {
             this.minHostProcessingLatency = other.minHostProcessingLatency;
@@ -66,6 +68,7 @@ class VideoStats {
         this.inputWaits.add(other.inputWaits);
         this.decodeTimes.add(other.decodeTimes);
         this.displayWaits.add(other.displayWaits);
+        this.screenTimes.add(other.screenTimes);
         this.minHostProcessingLatency = other.minHostProcessingLatency;
         this.maxHostProcessingLatency = other.maxHostProcessingLatency;
         this.totalHostProcessingLatency = other.totalHostProcessingLatency;
@@ -95,6 +98,7 @@ class VideoStats {
         inputWaits.clear();
         decodeTimes.clear();
         displayWaits.clear();
+        screenTimes.clear();
     }
 
     String timings(String separator) {
@@ -102,6 +106,9 @@ class VideoStats {
                 "Wait for decoder " + inputWaits.summary() + separator;
         if (!displayWaits.isEmpty()) {
             text += "Wait for display " + displayWaits.summary() + separator;
+        }
+        if (!screenTimes.isEmpty()) {
+            text += "Decoded to screen " + screenTimes.summary() + separator;
         }
         return text + "Decoded frames discarded: " + framesDiscarded;
     }

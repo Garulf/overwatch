@@ -111,6 +111,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     // Null while stats are off. Only the input thread touches it, or decoder recovery with every thread halted.
     private ShownFrames shownFrames;
+    private final ScreenTimes screenTimes = new ScreenTimes();
+    private HandlerThread shownFramesThread;
 
     private long lastTimestampUs;
     private int lastFrameNumber;
@@ -1043,6 +1045,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             public void run() {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_VIDEO);
                 BufferInfo info = new BufferInfo();
+                RefreshSlots slots = new RefreshSlots(refreshRate);
                 while (!stopping) {
                     try {
                         // Try to output a frame
@@ -1071,9 +1074,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                     videoDecoder.releaseOutputBuffer(lastIndex, 0);
                                 }
                                 else {
-                                    // Use a PTS that will cause this frame to be dropped if another comes in within
-                                    // the same V-sync period
-                                    videoDecoder.releaseOutputBuffer(lastIndex, System.nanoTime());
+                                    videoDecoder.releaseOutputBuffer(lastIndex,
+                                            slots.timestampFor(System.nanoTime(), displayTiming.refresh()));
                                 }
 
                                 activeWindowVideoStats.totalFramesRendered++;
@@ -1123,6 +1125,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     private void frameDecoded(long submittedUs) {
         displayTiming.frameReady();
+        screenTimes.frameReady(submittedUs, System.nanoTime());
         numFramesOut++;
         decoderProgress.frameDecoded();
         long delta = (System.nanoTime() / 1000 - submittedUs) / 1000;
@@ -1286,6 +1289,12 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         if (videoDecoder != null) {
             videoDecoder.release();
         }
+        if (shownFramesThread != null) {
+            shownFramesThread.quit();
+        }
+        if (!globalVideoStats.screenTimes.isEmpty()) {
+            LimeLog.info("Decoded to screen " + globalVideoStats.screenTimes.summary());
+        }
     }
 
     @Override
@@ -1327,12 +1336,31 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         shownFrames = null;
         try {
             videoDecoder.setOnFrameRenderedListener(
-                    enabled ? (codec, presentationTimeUs, renderTimeNanos) -> counter.frameShown() : null, null);
+                    enabled ? (codec, presentationTimeUs, renderTimeNanos) -> {
+                        counter.frameShown();
+                        recordScreenTime(presentationTimeUs, renderTimeNanos);
+                    } : null, enabled ? shownFramesHandler() : null);
             shownFrames = counter;
         } catch (IllegalStateException e) {
             // Whatever broke the decoder is reported when it is next used
             LimeLog.warning("Can't count shown frames: " + e);
         }
+    }
+
+    private void recordScreenTime(long presentationTimeUs, long renderTimeNanos) {
+        long ms = screenTimes.shownAfterMs(presentationTimeUs, renderTimeNanos, System.nanoTime());
+        if (ms != ScreenTimes.UNKNOWN) {
+            activeWindowVideoStats.screenTimes.record(ms);
+        }
+    }
+
+    /** Without a handler, Android reports every frame on the main thread, which also handles input. */
+    private Handler shownFramesHandler() {
+        if (shownFramesThread == null) {
+            shownFramesThread = new HandlerThread("Video - Shown frames", Process.THREAD_PRIORITY_BACKGROUND);
+            shownFramesThread.start();
+        }
+        return new Handler(shownFramesThread.getLooper());
     }
 
     private boolean queueNextInputBuffer(long timestampUs, int codecFlags) {
@@ -1430,7 +1458,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             if (shownFrames != null) {
                 activeWindowVideoStats.totalFramesRendered = shownFrames.takeOr(activeWindowVideoStats.totalFramesRendered);
             }
-            countShownFrames(prefs.enablePerfOverlay);
+            countShownFrames(true);
 
             if (prefs.enablePerfOverlay) {
                 VideoStats lastTwo = new VideoStats();

@@ -1,6 +1,8 @@
 package com.limelight.binding.video
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DecoderStatsTest {
@@ -19,6 +21,18 @@ class DecoderStatsTest {
         assertEquals(10f, both.averageDecodeTimeMs(), 0.001f)
         first.clear()
         assertEquals(0f, first.averageDecodeTimeMs(), 0.001f)
+    }
+
+    @Test
+    fun `the time to the screen is shown once it is known`() {
+        val stats = VideoStats()
+        assertFalse(stats.timings("\n").contains("Decoded to screen"))
+        val window = VideoStats().apply { repeat(3) { screenTimes.record(24) } }
+        stats.add(window)
+        stats.add(VideoStats().apply { copy(window) })
+        assertTrue(stats.timings("\n").contains("Decoded to screen p50/p95/p99: 24/24/24 ms"))
+        stats.clear()
+        assertTrue(stats.screenTimes.isEmpty)
     }
 
     @Test
