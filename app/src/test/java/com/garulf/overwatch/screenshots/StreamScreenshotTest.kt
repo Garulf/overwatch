@@ -20,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Renders the screens shown before a stream starts, over bright art to check the text stays readable. */
+/** Renders the screens shown before a stream starts, over bright art to check the text stays readable, and what shows over it. */
 @OptIn(ExperimentalRoborazziApi::class)
 @Category(ScreenshotTest::class)
 @RunWith(RobolectricTestRunner::class)
@@ -41,7 +41,10 @@ class StreamScreenshotTest {
     @Test
     fun waking() = capture("stream-waking", StreamPhase.Waking("testhost"), listOf(hero))
 
-    private fun capture(name: String, phase: StreamPhase, backdrops: List<Any>) {
+    @Test
+    fun poorConnection() = capture("stream-poor-connection", StreamPhase.Streaming, emptyList(), poorConnection = true)
+
+    private fun capture(name: String, phase: StreamPhase, backdrops: List<Any>, poorConnection: Boolean = false) {
         val boxArt = Bitmap.createBitmap(200, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF2A4F6E.toInt()) }
         val loader = fakeImageLoader(ApplicationProvider.getApplicationContext(), book)
         compose.setContent {
@@ -54,7 +57,7 @@ class StreamScreenshotTest {
                     imageLoader = loader,
                     menuOpen = false,
                     stats = null,
-                    poorConnection = false,
+                    poorConnection = poorConnection,
                     onAnswer = {},
                     onRetry = {},
                     onMenu = {},

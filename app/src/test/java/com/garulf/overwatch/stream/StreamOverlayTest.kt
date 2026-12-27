@@ -10,9 +10,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
@@ -33,6 +36,7 @@ class StreamOverlayTest {
 
     private var menuOpen by mutableStateOf(false)
     private var stats by mutableStateOf<String?>(null)
+    private var poorConnection by mutableStateOf(false)
     private lateinit var surface: SurfaceView
     private lateinit var overlayView: ComposeView
 
@@ -97,6 +101,23 @@ class StreamOverlayTest {
         compose.onNodeWithText("Decoder: test").assertExists()
     }
 
+    @Test
+    fun aPoorConnectionShowsASpinnerInTheTopRightCornerUntilItRecovers() {
+        compose.setContent { Screen() }
+        val spinner = compose.onNodeWithContentDescription("Poor connection")
+        spinner.assertDoesNotExist()
+
+        compose.runOnUiThread { poorConnection = true }
+        val bounds = spinner.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val screen = compose.onRoot().fetchSemanticsNode().size
+        assertTrue(bounds.left > screen.width * 0.9f)
+        assertTrue(bounds.bottom < screen.height * 0.2f)
+        compose.onNodeWithText("Poor connection").assertDoesNotExist()
+
+        compose.runOnUiThread { poorConnection = false }
+        spinner.assertDoesNotExist()
+    }
+
     private fun openMenu() {
         compose.runOnUiThread {
             menuOpen = true
@@ -138,7 +159,7 @@ class StreamOverlayTest {
             imageLoader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build(),
             menuOpen = menuOpen,
             stats = stats,
-            poorConnection = false,
+            poorConnection = poorConnection,
             onAnswer = {},
             onRetry = retry,
             onMenu = {},
