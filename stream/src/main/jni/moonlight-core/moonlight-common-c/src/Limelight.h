@@ -83,6 +83,10 @@ typedef struct _STREAM_CONFIGURATION {
     // is remote or not.
     int streamingRemotely;
 
+    // Asks the host not to mark video and audio packets for priority, which it otherwise does
+    // on a local network. Access points may treat marked packets differently on Wi-Fi.
+    bool unmarkedTraffic;
+
     // Specifies the channel configuration of the audio stream.
     // See AUDIO_CONFIGURATION constants and MAKE_AUDIO_CONFIGURATION() below.
     int audioConfiguration;

@@ -56,6 +56,7 @@ data class StreamOptions(
     val quickRecovery: Boolean = false,
     val followTv: Boolean = true,
     val adaptiveRepair: Boolean = false,
+    val unmarkedTraffic: Boolean = false,
 )
 
 internal fun StreamOptions.compatibilityMode(tv: DisplayInfo): StreamOptions {

@@ -41,6 +41,7 @@ data class StreamPlan(
     val hdr: Boolean,
     val refreshRateX100: Int,
     val adaptiveRepair: Boolean,
+    val unmarkedTraffic: Boolean,
 ) {
     /** 0 when the bitrate stays fixed. */
     val maxBitrateKbps get() = autoBitrate?.ceilingKbps ?: 0
@@ -94,6 +95,7 @@ fun planStream(options: StreamOptions, display: DisplayInfo, decoder: DecoderSup
         hdr = hdr,
         refreshRateX100 = timesHundred(display.refreshRate),
         adaptiveRepair = options.adaptiveRepair,
+        unmarkedTraffic = options.unmarkedTraffic,
     )
 }
 

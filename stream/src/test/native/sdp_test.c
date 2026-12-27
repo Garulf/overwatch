@@ -40,6 +40,18 @@ static int asksFor(bool hostSupport, int maxBitrate, int configured, const char*
     return passed ? 0 : 1;
 }
 
+static int marksTraffic(bool unmarked, int remotely, bool expected, const char* what) {
+    int length;
+    StreamConfig.unmarkedTraffic = unmarked;
+    StreamConfig.streamingRemotely = remotely;
+    char* sdp = getSdpPayloadForStreamConfig(14, &length);
+    bool passed = strstr(sdp, expected ? "a=x-nv-vqos[0].qosTrafficType:5 " : "a=x-nv-vqos[0].qosTrafficType:0 ") != NULL &&
+                  strstr(sdp, expected ? "a=x-nv-aqos.qosTrafficType:4 " : "a=x-nv-aqos.qosTrafficType:0 ") != NULL;
+    free(sdp);
+    printf("%s: %s\n", passed ? "ok" : "FAILED", what);
+    return passed ? 0 : 1;
+}
+
 static int canChangeBitrate(int maxBitrate, bool expected, const char* what) {
     LiveBitrateSupported = true;
     StreamConfig.maxBitrate = maxBitrate;
@@ -62,5 +74,8 @@ int main(void) {
     failures += canChangeBitrate(40000, true, "a stream that starts below its highest bitrate can change it");
     failures += canChangeBitrate(20000, true, "a stream that starts at its highest bitrate can change it");
     failures += canChangeBitrate(0, false, "a fixed bitrate can't change");
+    failures += marksTraffic(false, STREAM_CFG_LOCAL, true, "a local stream asks for priority marks");
+    failures += marksTraffic(true, STREAM_CFG_LOCAL, false, "a local stream can ask for unmarked packets");
+    failures += marksTraffic(false, STREAM_CFG_REMOTE, false, "a remote stream asks for unmarked packets");
     return failures ? 1 : 0;
 }

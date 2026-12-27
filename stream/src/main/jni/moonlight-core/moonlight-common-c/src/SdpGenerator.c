@@ -273,7 +273,7 @@ static PSDP_OPTION getAttributesList(void) {
     // Even though IPv6 hardware should be much less likely to have this issue, we can't tell
     // if our address is a NAT64 synthesized IPv6 address or true end-to-end IPv6. If it's the
     // former, it may have the same problem as other IPv4 traffic.
-    if (StreamConfig.streamingRemotely == STREAM_CFG_LOCAL) {
+    if (StreamConfig.streamingRemotely == STREAM_CFG_LOCAL && !StreamConfig.unmarkedTraffic) {
         err |= addAttributeString(&optionHead, "x-nv-vqos[0].qosTrafficType", "5");
         err |= addAttributeString(&optionHead, "x-nv-aqos.qosTrafficType", "4");
     }

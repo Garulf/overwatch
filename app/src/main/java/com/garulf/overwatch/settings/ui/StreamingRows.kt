@@ -28,6 +28,8 @@ private const val FOLLOW_TV_DESCRIPTION =
     "Your PC finishes each frame just before the TV shows it. Needs Moonshine 0.23 or later and Android 13 or later."
 private const val ADAPTIVE_REPAIR_DESCRIPTION =
     "Sharper picture at the same bitrate while Wi-Fi is clean. Turn this off if the picture freezes more often. Needs Moonshine 0.23 or later."
+private const val UNMARKED_TRAFFIC_DESCRIPTION =
+    "Streams use the Wi-Fi priority meant for video. Some routers lose more packets that way, so turn this on to compare."
 private val BITRATES: List<Int?> = listOf(null) + BITRATE_CHOICES_KBPS
 
 @Composable
@@ -83,6 +85,9 @@ private fun StreamingRows(streaming: StreamingSettings, actions: MoonlightAction
     }
     ToggleRow(title = "Adaptive error correction", subtitle = ADAPTIVE_REPAIR_DESCRIPTION, on = options.adaptiveRepair) { on ->
         change { it.copy(adaptiveRepair = on) }
+    }
+    ToggleRow(title = "Ordinary Wi-Fi priority", subtitle = UNMARKED_TRAFFIC_DESCRIPTION, on = options.unmarkedTraffic) { on ->
+        change { it.copy(unmarkedTraffic = on) }
     }
     ToggleRow(title = "Quick loss recovery", subtitle = QUICK_RECOVERY_DESCRIPTION, on = options.quickRecovery) { on ->
         change { it.copy(quickRecovery = on) }
