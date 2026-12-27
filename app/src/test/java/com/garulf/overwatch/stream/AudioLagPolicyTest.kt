@@ -79,10 +79,49 @@ class AudioLagPolicyTest {
     }
 
     @Test
-    fun fortyMillisecondsIsAlwaysTooMuch() {
-        assertFalse(policy.shouldSkip(35, 0))
-        assertTrue(policy.shouldSkip(40, 5))
-        assertTrue(policy.shouldSkip(45, 10))
-        assertFalse(policy.shouldSkip(35, 15))
+    fun soundThatPiledUpInAShortStallIsKept() {
+        play(seconds = 1)
+        val pileMs = 75 downTo 0 step 5
+        assertEquals(emptyList<Int>(), pileMs.filter { policy.shouldSkip(it, nowMs) })
+    }
+
+    @Test
+    fun soundKeptFromOneStallCoversTheNext() {
+        val silences = silencesWithStalls(stallMs = 65, everyMs = 1_000, seconds = 60)
+        assertEquals("silences at $silences", 1, silences.size)
+    }
+
+    @Test
+    fun eightyMillisecondsIsAlwaysTooMuch() {
+        assertFalse(policy.shouldSkip(75, 0))
+        assertTrue(policy.shouldSkip(80, 5))
+        assertTrue(policy.shouldSkip(85, 10))
+        assertFalse(policy.shouldSkip(75, 15))
+    }
+
+    /** Plays a stream whose network stops at regular times and then delivers the held up packets at once. */
+    private fun silencesWithStalls(stallMs: Int, everyMs: Int, seconds: Int): List<Long> {
+        val packetMs = 5L
+        val trackMs = 10L
+        val arrivals = List(seconds * 1000 / packetMs.toInt()) { packet ->
+            val sentMs = packet * packetMs
+            val sinceStallMs = sentMs % everyMs
+            if (sentMs >= everyMs && sinceStallMs < stallMs) sentMs - sinceStallMs + stallMs else sentMs
+        }
+        val silences = mutableListOf<Long>()
+        var writeMs = 0L
+        var soundEndsMs = trackMs
+        arrivals.forEachIndexed { packet, arrivalMs ->
+            writeMs = maxOf(writeMs, arrivalMs)
+            val pending = arrivals.drop(packet + 1).takeWhile { it <= writeMs }.size
+            if (policy.shouldSkip(pending * packetMs.toInt(), writeMs)) return@forEachIndexed
+            if (soundEndsMs < writeMs) {
+                silences += soundEndsMs
+                soundEndsMs = writeMs
+            }
+            soundEndsMs += packetMs
+            writeMs = maxOf(writeMs, soundEndsMs - trackMs)
+        }
+        return silences
     }
 }

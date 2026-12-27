@@ -24,7 +24,7 @@ Carry these over when updating from upstream.
 - `src/Limelight.h`, `src/Limelight-internal.h` declare the above, `maxBitrate` in `STREAM_CONFIGURATION` and separate socket and queue drops alongside their sum in `RTP_VIDEO_STATS`.
 - `callbacks.c`: `maxBitrate`. The frame buffer grows by doubling, survives running out of memory, and no longer leaks local references. Neither does the HDR metadata.
 - `simplejni.c` and `MoonBridge.java` expose `getVideoPacketStats`, `getVideoQueueStats`, `getStreamTimeUs`, `isReferenceFrameInvalidationEnabled`, `getVideoParityStats`, `sendPhaseReport` and the live bitrate functions.
-- `AudioLagPolicy.java` and `RecoveringTrack.java` trim lasting audio delay, replace a track after failed writes and try one extra packet of buffering for repeated underruns.
+- `AudioLagPolicy.java` and `RecoveringTrack.java` trim lasting audio delay, keep up to 80 ms of late sound where upstream keeps 40, replace a track after failed writes and try one extra packet of buffering for repeated underruns.
 - `AndroidAudioRenderer.java`: keeps the setup values so the track can be reopened, and limits how often it logs skipped packets.
 - `KeyboardTranslator.java`: ignores virtual keyboards and reads a keyboard's layout on its first key press.
 - `VendorLowLatency.java`: ours. `MediaCodecHelper` uses it for decoders without a known low latency option.
