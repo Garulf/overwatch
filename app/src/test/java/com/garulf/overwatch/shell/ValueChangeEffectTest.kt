@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
-class ProfileChangeEffectTest {
+class ValueChangeEffectTest {
     @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     @Test
@@ -22,7 +22,7 @@ class ProfileChangeEffectTest {
         var shell = ShellState(Section.GAMES, Overlay.Search, listOf(Page.Game("440")))
         var calls = 0
         compose.setContent {
-            ProfileChangeEffect(active.value) {
+            ValueChangeEffect(active.value) {
                 calls++
                 shell = reduce(shell, ShellEvent.ProfileSwitched)
             }

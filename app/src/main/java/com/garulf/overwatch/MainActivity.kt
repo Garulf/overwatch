@@ -110,7 +110,7 @@ import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.switchedMessage
-import com.garulf.overwatch.shell.ProfileChangeEffect
+import com.garulf.overwatch.shell.ValueChangeEffect
 import com.garulf.overwatch.shell.ProfileStores
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -325,13 +325,15 @@ class MainActivity : ComponentActivity() {
         if (profile == null) {
             Box(Modifier.fillMaxSize().background(OverwatchColors.Background))
         } else {
-            ProfileChangeEffect(profile, ::onProfileChanged)
+            val arrival by userSwitch.arrival.collectAsStateWithLifecycle()
+            ValueChangeEffect(profile, ::onProfileChanged)
+            ValueChangeEffect(arrival, ::resetShell)
             val profiles by container.settingsStore.profiles.collectAsStateWithLifecycle(emptyList())
             val locks by container.settingsStore.locks.collectAsStateWithLifecycle(SettingsLocks())
             val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
             val gridEnabled by container.gridEnabled.collectAsStateWithLifecycle(false)
             CompositionLocalProvider(LocalAccent provides person.accent.color) {
-                key(profile.value) {
+                key(profile.value, arrival) {
                     val rows by remember(profile) { container.homeRows.observe(profile) }
                         .collectAsStateWithLifecycle(initialValue = null)
                     val layout = rows?.layout
@@ -485,6 +487,10 @@ class MainActivity : ComponentActivity() {
 
     private fun onProfileChanged() {
         container.tonight.clear()
+        resetShell()
+    }
+
+    private fun resetShell() {
         switcherProfile = null
         viewModel.dispatch(ShellEvent.ProfileSwitched)
         pageStores.retain(emptyList())

@@ -60,6 +60,8 @@ import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.plexItem
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.Page
@@ -414,6 +416,31 @@ class HomeBandFocusTest {
         compose.onNode(hasAnyAncestor(hasTestTag(LOWER_BAND_TAG)) and isFocused()).assertDoesNotExist()
         compose.onNodeWithTag(bandCardTag("plex:m1")).assertDoesNotExist()
         compose.onNodeWithTag(bandCardTag("plex:b1")).assertExists()
+    }
+
+    @Test
+    fun returningUserStartsOnTheFirstRecentTileInsteadOfTheAvatar() {
+        val viewModel = viewModel()
+        val avatar = hasContentDescription("Profile: ${OWNER_SEED.name}")
+        var arrival by mutableStateOf(1L)
+        setHome { key(arrival) { Home(viewModel, OWNER_SEED) } }
+        press(Key.DirectionRight)
+        compose.onNode(avatar).requestFocus()
+        settle()
+        press(Key.DirectionCenter)
+        assertTrue(overlayOpen)
+
+        overlayOpen = false
+        settle()
+        compose.onNode(avatar).assertIsFocused()
+
+        press(Key.DirectionCenter)
+        assertTrue(overlayOpen)
+        arrival = 2L
+        settle()
+        overlayOpen = false
+        settle()
+        capsule(0).assertIsFocused()
     }
 
     @Test
@@ -794,7 +821,7 @@ class HomeBandFocusTest {
     private val imageLoader by lazy { ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build() }
 
     @androidx.compose.runtime.Composable
-    private fun Home(viewModel: HomeViewModel) {
+    private fun Home(viewModel: HomeViewModel, profile: Profile? = null) {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val backdropLoader = remember { BackdropArtLoader(context, imageLoader, worker = Dispatchers.Unconfined) }
         HomeScreen(
@@ -804,8 +831,8 @@ class HomeBandFocusTest {
             backdropLoader = backdropLoader,
             overlayOpen = overlayOpen,
             onShellEvent = { shellEvents += it },
-            profile = null,
-            onOpenProfiles = {},
+            profile = profile,
+            onOpenProfiles = { overlayOpen = true },
             recentRequests = homePresses,
         )
     }

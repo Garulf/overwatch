@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
@@ -36,6 +37,10 @@ internal class UserSwitchTransition(
     private val pending by lazy { context.getSharedPreferences("user_switch", Context.MODE_PRIVATE) }
     private val current = MutableStateFlow<UserSwitch?>(null)
     val state = current.asStateFlow()
+    private val lastArrival by lazy { MutableStateFlow(pending.getLong("started", 0)) }
+
+    /** Changes each time this user is switched to, and keeps its value when the process restarts. */
+    val arrival: StateFlow<Long> get() = lastArrival
 
     // Only the foreground user can reliably check the adapter before Android switches.
     // Null skips the reconnect phase. An empty array waits for Bluetooth alone.
@@ -51,23 +56,21 @@ internal class UserSwitchTransition(
 
     // The target can lose its process between the admin service unbinding and Home starting.
     fun expectArrival(previousRemotes: IntArray?) {
-        if (previousRemotes == null) {
-            pending.edit().clear().apply()
-            return
-        }
-        val ids = previousRemotes.mapTo(mutableSetOf()) { it.toString() }
+        val started = now()
+        val ids = previousRemotes?.mapTo(mutableSetOf()) { it.toString() }
         pending.edit().putStringSet("remotes", ids).putInt("boot", bootCount())
-            .putLong("started", now()).commit()
+            .putLong("started", started).commit()
+        lastArrival.value = started
     }
 
     fun onResume() {
-        if (!pending.contains("started") || context.getSystemService(UserManager::class.java)?.isUserForeground != true) return
+        if (!pending.contains("remotes") || context.getSystemService(UserManager::class.java)?.isUserForeground != true) return
         val switch = UserSwitch(
             pending.getLong("started", 0),
             pending.getStringSet("remotes", null).orEmpty().mapTo(mutableSetOf()) { it.toInt() },
         )
         val sameBoot = pending.getInt("boot", -1) == bootCount()
-        pending.edit().clear().apply()
+        pending.edit().remove("remotes").apply()
         if (sameBoot && switch.remaining(now()) > 0) current.value = switch
     }
 
