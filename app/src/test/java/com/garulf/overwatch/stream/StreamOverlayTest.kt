@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import com.garulf.overwatch.ui.theme.OverwatchTheme
@@ -28,6 +30,32 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private val EVERY_STAT = """
+    3840x2160 at 60.00 fps
+    Decoder: c2.amlogic.hevc.decoder
+    Received: 60.00 fps
+    Shown: 60.00 fps
+    Frames lost on the network: 0.00%
+    Network latency: 12 ms (variance 10 ms)
+    PC encode min/max/avg: 10.1/20.2/15.1 ms
+    Decode time: 10.00 ms
+    Decode p50/p95/p99: 10/20/30 ms
+    Wait for decoder p50/p95/p99: 10/20/30 ms
+    Wait for display p50/p95/p99: 10/20/30 ms
+    Decoded to screen p50/p95/p99: 100/200/300 ms
+    Decoded frames discarded: 100
+    Wait for the TV: 10.0 ms, varies by 10.0 ms, PC follows the TV
+    Bitrate: 100 Mbps, automatic up to 150
+    Sent for repairs: 20% on top of the video
+    TV packet drops: socket 100000 · queue 100000 · repaired 100000
+    Packet wait p95/p99: 10.00 / 20.00 ms
+    Loss recovery: full picture
+    Input reaches Overwatch after p50/p95: 10.0 / 20.0 ms
+    Audio underruns: 10000 · short writes: 10000 · errors: 10000
+    First picture in 10.0 s
+""".trimIndent()
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
@@ -116,6 +144,23 @@ class StreamOverlayTest {
 
         compose.runOnUiThread { poorConnection = false }
         spinner.assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun everyStatFitsOnScreenBesideThePoorConnectionSpinner() {
+        stats = EVERY_STAT
+        poorConnection = true
+        compose.setContent { Screen() }
+
+        val text = compose.onNodeWithText(EVERY_STAT).fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.runOnIdle { text.config[SemanticsActions.GetTextLayoutResult].action!!(layouts) }
+        val layout = layouts.single()
+        assertEquals(EVERY_STAT.lines().size, layout.lineCount)
+        assertTrue(layout.getLineBottom(layout.lineCount - 1) <= layout.size.height)
+        val spinner = compose.onNodeWithContentDescription("Poor connection").fetchSemanticsNode()
+        assertTrue(text.boundsInRoot.right < spinner.boundsInRoot.left)
     }
 
     private fun openMenu() {

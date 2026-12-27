@@ -203,6 +203,7 @@ private fun BoxScope.Streaming(menuOpen: Boolean, stats: String?, poorConnection
             stats,
             color = Color.White,
             fontSize = 13.sp,
+            lineHeight = 18.sp,
             fontFamily = FontFamily.Monospace,
             modifier = Modifier.padding(24.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(10.dp),
         )
