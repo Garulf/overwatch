@@ -46,7 +46,7 @@ object NativeStream {
         MoonBridge.startConnection(
             address, server.appVersion, server.gfeVersion, sessionUrl, server.codecModeSupport.toInt(),
             plan.width, plan.height, plan.fps, plan.bitrateKbps, plan.maxBitrateKbps, plan.packetSize, plan.remoteMode,
-            plan.audioConfiguration, plan.videoFormats, plan.refreshRateX100,
+            plan.unmarkedTraffic, plan.audioConfiguration, plan.videoFormats, plan.refreshRateX100,
             riKey, ByteBuffer.allocate(16).putInt(riKeyId).array(),
             videoCapabilities, colorSpace, colorRange,
         )

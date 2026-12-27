@@ -84,6 +84,12 @@ class StreamPlanTest {
         assertEquals("auto", launchParameters(StreamOptions(adaptiveRepair = true))["rlFecPercentage"])
     }
 
+    @Test
+    fun trafficIsMarkedUnlessAskedOtherwise() {
+        assertEquals(false, planStream(StreamOptions(), HDR_TV, FULL_DECODER, SERVER).unmarkedTraffic)
+        assertEquals(true, planStream(StreamOptions(unmarkedTraffic = true), HDR_TV, FULL_DECODER, SERVER).unmarkedTraffic)
+    }
+
     private fun launchParameters(options: StreamOptions) =
         launchQuery(planStream(options, HDR_TV, FULL_DECODER, SERVER), "1", ByteArray(16), 0, 1, "").toMap()
 

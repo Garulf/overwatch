@@ -10,6 +10,6 @@ trap 'rm -rf "$out"' EXIT
 "${CC:-cc}" -std=gnu11 -O2 -g -Wall ${SANITIZE:+-fsanitize="$SANITIZE"} \
   -DHAS_SOCKLEN_T=1 -DHAVE_CLOCK_GETTIME=1 \
   -I"$common/src" -I"$common/enet/include" \
-  "$here/host_reports_test.c" "$common/src/HostReports.c" -lpthread -o "$out/host_reports_test"
+  "$here/host_reports_test.c" "$common/src/HostReports.c" "$common/src/LossSummary.c" -lpthread -o "$out/host_reports_test"
 
 "$out/host_reports_test"

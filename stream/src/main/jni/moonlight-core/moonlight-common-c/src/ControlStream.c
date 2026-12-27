@@ -259,6 +259,7 @@ void connectionDetectedFrameLoss(uint32_t startFrame, uint32_t endFrame) {
 // and send ACK control message if the frame is LTR
 void connectionReceivedCompleteFrame(uint32_t frameIndex, bool frameIsLTR) {
     intervalGoodFrameCount++;
+    videoFrameUsable(PltGetMillis());
 
     if (frameIsLTR && IS_SUNSHINE() && isReferenceFrameInvalidationEnabled()) {
         // Queue LTR frame ACK control message
@@ -1278,6 +1279,13 @@ static void sendFecReport(void) {
     }
 }
 
+static void logLossSummary(void) {
+    char summary[512];
+    if (takeLossSummary(PltGetMillis(), summary, sizeof(summary))) {
+        Limelog("%s\n", summary);
+    }
+}
+
 static void lossStatsThreadFunc(void* context) {
     BYTE_BUFFER byteBuffer;
     char periodicPingPayload[8];
@@ -1313,6 +1321,7 @@ static void lossStatsThreadFunc(void* context) {
         }
 
         sendFecReport();
+        logLossSummary();
 
         // Send the message (and don't expect a response)
         //
@@ -1349,6 +1358,7 @@ static void requestIdrFrame(void) {
         return;
     }
 
+    videoRecoveryRequested(PltGetMillis());
     Limelog("IDR frame request sent\n");
 }
 
@@ -1373,6 +1383,7 @@ static void requestInvalidateReferenceFrames(uint32_t startFrame, uint32_t endFr
         return;
     }
 
+    videoRecoveryRequested(PltGetMillis());
     Limelog("Invalidate reference frame request sent (%d to %d)\n", startFrame, endFrame);
 }
 

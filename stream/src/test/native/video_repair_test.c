@@ -256,8 +256,28 @@ static int countsBlocksThatNeverArrived(void) {
     return check(counted(240, 36, 216, 3), "the blocks missing before and after a seen one count as lost");
 }
 
+static int summarizesDamagedBlocks(void) {
+    char summary[512];
+    startStream(10);
+    resetLossSummary();
+    takeLossSummary(1, summary, sizeof(summary));
+    buildBlock(50, 20);
+    for (int index = 0; index < block.packetCount; index++) if (index != 7 && index != 9) receive(index);
+    block.frame = 2;
+    block.firstSequence += block.packetCount;
+    buildBlock(50, 20);
+    for (int index = 20; index < 50; index++) receive(index);
+    block.frame = 3;
+    block.firstSequence += block.packetCount;
+    buildBlock(50, 20);
+    receive(0);
+    return check(takeLossSummary(5001, summary, sizeof(summary)) &&
+                 strstr(summary, "2 with loss, 1 repaired, 1 lost") != NULL, "the log tells repaired blocks from lost ones");
+}
+
 int main(void) {
     int failures = countsRepairedBlocks() +
+                   summarizesDamagedBlocks() +
                    countsCleanBlocks() +
                    countsBlocksBeyondRepair() +
                    countsBlocksThatNeverArrived() +
