@@ -33,10 +33,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private val EVERY_STAT = """
-    3840x2160 at 60.00 fps
+    3840x2160 at 60.00 fps, HEVC 10 bit HDR
+    Picture: 100.0 Mbps of 150.0 Mbps received
     Decoder: c2.amlogic.hevc.decoder
-    Received: 60.00 fps
-    Shown: 60.00 fps
+    Received: 60.00 fps · shown: 60.00 fps
     Frames lost on the network: 0.00%
     Network latency: 12 ms (variance 10 ms)
     PC encode min/max/avg: 10.1/20.2/15.1 ms

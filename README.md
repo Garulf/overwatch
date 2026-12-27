@@ -150,6 +150,7 @@ While a stream runs, Overwatch pauses PC game cover downloads, asks Android to k
 
 Open **Show stats** in the stream menu to investigate stutters.
 
+- **Picture** shows how much of the stream was picture and how much the TV received in all. The rest is repair data, packet headers and frames that were lost. The line above it names the codec, its bit depth and whether the picture is SDR or HDR.
 - **TV packet drops** shows where the TV fell behind. **Socket** counts packets lost before Overwatch could read them. **Queue** counts packets that Overwatch read but had no room to hold while assembling frames. Both should stay at zero.
 - **Packet wait**, **Wait for decoder** and **Decode** show where delays build up. **p99** means 99% of recent samples took that long or less. At 60 fps a new frame is due about every 17 ms.
 - **Wait for the TV** shows how long a finished frame waits until the TV takes it, and how much that varies. It ends with **PC follows the TV** when the PC times its frames to this TV.

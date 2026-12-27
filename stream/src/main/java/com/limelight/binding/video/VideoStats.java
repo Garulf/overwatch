@@ -18,6 +18,8 @@ class VideoStats {
     int framesWithHostProcessingLatency;
     long measurementStartTimestamp;
     int framesDiscarded;
+    long pictureBytes;
+    long receivedBytes;
     final LatencyHistogram inputWaits = new LatencyHistogram();
     final LatencyHistogram decodeTimes = new LatencyHistogram();
     final LatencyHistogram displayWaits = new LatencyHistogram();
@@ -33,6 +35,8 @@ class VideoStats {
         this.frameLossEvents += other.frameLossEvents;
         this.framesLost += other.framesLost;
         this.framesDiscarded += other.framesDiscarded;
+        this.pictureBytes += other.pictureBytes;
+        this.receivedBytes += other.receivedBytes;
         this.inputWaits.add(other.inputWaits);
         this.decodeTimes.add(other.decodeTimes);
         this.displayWaits.add(other.displayWaits);
@@ -64,6 +68,8 @@ class VideoStats {
         this.frameLossEvents = other.frameLossEvents;
         this.framesLost = other.framesLost;
         this.framesDiscarded = other.framesDiscarded;
+        this.pictureBytes = other.pictureBytes;
+        this.receivedBytes = other.receivedBytes;
         clearTimings();
         this.inputWaits.add(other.inputWaits);
         this.decodeTimes.add(other.decodeTimes);
@@ -86,6 +92,8 @@ class VideoStats {
         this.frameLossEvents = 0;
         this.framesLost = 0;
         this.framesDiscarded = 0;
+        this.pictureBytes = 0;
+        this.receivedBytes = 0;
         clearTimings();
         this.minHostProcessingLatency = 0;
         this.maxHostProcessingLatency = 0;
@@ -122,8 +130,12 @@ class VideoStats {
         return framesTimed == 0 ? 0 : (float) decoderTimeMs / framesTimed;
     }
 
+    float elapsedSeconds() {
+        return (SystemClock.uptimeMillis() - this.measurementStartTimestamp) / (float) 1000;
+    }
+
     VideoStatsFps getFps() {
-        float elapsed = (SystemClock.uptimeMillis() - this.measurementStartTimestamp) / (float) 1000;
+        float elapsed = elapsedSeconds();
 
         VideoStatsFps fps = new VideoStatsFps();
         if (elapsed > 0) {

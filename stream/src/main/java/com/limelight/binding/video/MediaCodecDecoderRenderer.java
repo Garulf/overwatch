@@ -95,6 +95,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     private MediaFormat inputFormat;
     private MediaFormat outputFormat;
+    private volatile int colorTransfer;
+    private volatile boolean pcSaysHdr;
+    private final ReceivedBytes receivedBytes = new ReceivedBytes();
     private MediaFormat configuredFormat;
 
     private boolean needsBaselineSpsHack;
@@ -1106,6 +1109,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                     LimeLog.info("Output format changed");
                                     outputFormat = videoDecoder.getOutputFormat();
                                     LimeLog.info("New output format: " + outputFormat);
+                                    colorTransfer = outputFormat.getInteger(MediaFormat.KEY_COLOR_TRANSFER, 0);
                                     break;
                                 default:
                                     break;
@@ -1299,6 +1303,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     @Override
     public void setHdrMode(boolean enabled, byte[] hdrMetadata) {
+        pcSaysHdr = enabled;
+
         // HDR metadata is only supported in Android 7.0 and later, so don't bother
         // restarting the codec on anything earlier than that.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -1459,6 +1465,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 activeWindowVideoStats.totalFramesRendered = shownFrames.takeOr(activeWindowVideoStats.totalFramesRendered);
             }
             countShownFrames(true);
+            activeWindowVideoStats.receivedBytes = receivedBytes.since(MoonBridge.getVideoReceiveCounts()[4]);
 
             if (prefs.enablePerfOverlay) {
                 VideoStats lastTwo = new VideoStats();
@@ -1480,10 +1487,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 float decodeTimeMs = lastTwo.averageDecodeTimeMs();
                 long rttInfo = MoonBridge.getEstimatedRttInfo();
                 StringBuilder sb = new StringBuilder();
-                sb.append(context.getString(R.string.perf_overlay_streamdetails, initialWidth + "x" + initialHeight, fps.totalFps)).append('\n');
+                sb.append(context.getString(R.string.perf_overlay_streamdetails, initialWidth + "x" + initialHeight, fps.totalFps,
+                        PictureText.format(videoFormat, colorTransfer, pcSaysHdr))).append('\n');
+                sb.append(PictureText.rates(lastTwo, lastTwo.elapsedSeconds())).append('\n');
                 sb.append(context.getString(R.string.perf_overlay_decoder, decoder)).append('\n');
-                sb.append(context.getString(R.string.perf_overlay_incomingfps, fps.receivedFps)).append('\n');
-                sb.append(context.getString(R.string.perf_overlay_renderingfps, fps.renderedFps)).append('\n');
+                sb.append(context.getString(R.string.perf_overlay_fps, fps.receivedFps, fps.renderedFps)).append('\n');
                 sb.append(context.getString(R.string.perf_overlay_netdrops,
                         (float)lastTwo.framesLost / lastTwo.totalFrames * 100)).append('\n');
                 sb.append(context.getString(R.string.perf_overlay_netlatency,
@@ -1504,6 +1512,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             activeWindowVideoStats.clear();
             activeWindowVideoStats.measurementStartTimestamp = SystemClock.uptimeMillis();
         }
+
+        activeWindowVideoStats.pictureBytes += decodeUnitLength;
 
         boolean csdSubmittedForThisFrame = false;
 
