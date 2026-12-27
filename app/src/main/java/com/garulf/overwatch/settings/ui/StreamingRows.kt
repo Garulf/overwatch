@@ -27,7 +27,7 @@ private const val QUICK_RECOVERY_DESCRIPTION =
 private const val FOLLOW_TV_DESCRIPTION =
     "Your PC finishes each frame just before the TV shows it. Needs Moonshine 0.23 or later and Android 13 or later."
 private const val ADAPTIVE_REPAIR_DESCRIPTION =
-    "Sharper picture at the same bitrate while Wi-Fi is clean. Turn this off if the picture freezes more often. Needs Moonshine 0.23 or later."
+    "Sends more repair data while packets get lost, which makes the picture softer, and very little on clean Wi-Fi. Needs Moonshine 0.23 or later."
 private const val UNMARKED_TRAFFIC_DESCRIPTION =
     "Streams use the Wi-Fi priority meant for video. Some routers lose more packets that way, so turn this on to compare."
 private val BITRATES: List<Int?> = listOf(null) + BITRATE_CHOICES_KBPS
@@ -69,7 +69,7 @@ private fun StreamingRows(streaming: StreamingSettings, actions: MoonlightAction
     ValueRow("Bitrate", BITRATES, options.bitrateKbps, ::bitrateLabel, { pick -> change { it.copy(bitrateKbps = pick) } })
     ValueRow(
         title = "Video codec",
-        subtitle = "Automatic picks the best one this TV and your PC both support.",
+        subtitle = "Automatic uses HEVC when this TV and your PC support it, and H.264 otherwise. It never uses AV1, so pick that yourself.",
         options = StreamCodec.entries,
         current = options.codec,
         label = { it.label },
