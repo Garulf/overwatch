@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -121,6 +122,33 @@ class UserSwitchTransitionTest {
         home.expectArrival(outgoing.depart())
         home.onResume()
         assertNull(home.state.value)
+    }
+
+    @Test fun everyArrivalIsNewAndOutlivesTheProcess() = runTest {
+        users.setUserForeground(true)
+        val home = transition()
+        val before = home.arrival.value
+        advanceTimeBy(1_000)
+        home.expectArrival(intArrayOf(12))
+        val first = home.arrival.value
+        assertNotEquals(before, first)
+        home.onResume()
+        assertEquals(first, home.arrival.value)
+        assertEquals(first, transition().arrival.value)
+
+        advanceTimeBy(1_000)
+        home.expectArrival(null)
+        assertNotEquals(first, home.arrival.value)
+        assertEquals(home.arrival.value, transition().arrival.value)
+    }
+
+    @Test fun leavingIsNotAnArrival() = runTest {
+        val home = transition()
+        val before = home.arrival.value
+        advanceTimeBy(1_000)
+        home.depart()
+        home.cancelDeparture()
+        assertEquals(before, home.arrival.value)
     }
 
     @Test fun failedOrInterruptedDepartureReleasesThePicker() = runTest {
