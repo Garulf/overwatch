@@ -64,6 +64,8 @@ void countFecBlocks(uint32_t blocks, uint32_t data, uint32_t parity, uint32_t mi
 
     // Last, because hosts refuse a report with more packets missing than sent
     atomic_fetch_add_explicit(&missingPackets, blocks * missing, memory_order_release);
+
+    countBlocksInSummary(blocks, data, parity, missing, unrecovered);
 }
 
 bool takeFecReport(uint64_t nowMs, PFEC_REPORT report) {

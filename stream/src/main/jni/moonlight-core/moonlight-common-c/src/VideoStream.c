@@ -70,6 +70,7 @@ void initializeVideoStream(void) {
     RtpvInitializeQueue(&rtpQueue);
     resetVideoFrameCounts();
     resetFecReports();
+    resetLossSummary();
     decryptionCtx = PltCreateCryptoContext(0);
     atomic_store_explicit(&receivedDataFromPeer, false, memory_order_relaxed);
     firstDataTimeMs = 0;
