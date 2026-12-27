@@ -10,6 +10,7 @@ import android.media.audiofx.AudioEffect;
 import android.os.Build;
 
 import com.limelight.LimeLog;
+import com.limelight.binding.audio.AudioLagPolicy.Playback;
 import com.limelight.nvstream.av.audio.AudioRenderer;
 import com.limelight.nvstream.jni.MoonBridge;
 
@@ -22,6 +23,7 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
     private final AudioLagPolicy lagPolicy = new AudioLagPolicy();
     private final RecoveringTrack output = new RecoveringTrack(this::openTrack);
+    private SpeedChanger speedChanger;
 
     private int channelConfig;
     private int sampleRate;
@@ -106,6 +108,8 @@ public class AndroidAudioRenderer implements AudioRenderer {
         this.sampleRate = sampleRate;
         this.samplesPerFrame = samplesPerFrame;
         this.bytesPerFrame = audioConfiguration.channelCount * samplesPerFrame * 2;
+
+        speedChanger = new SpeedChanger(audioConfiguration.channelCount, samplesPerFrame);
 
         if (!output.open()) {
             // Couldn't create any audio track for playback
@@ -225,14 +229,16 @@ public class AndroidAudioRenderer implements AudioRenderer {
         int pendingMs = MoonBridge.getPendingAudioDuration();
         long nowMs = System.nanoTime() / 1_000_000;
 
-        if (lagPolicy.shouldSkip(pendingMs, nowMs)) {
+        Playback playback = lagPolicy.next(pendingMs, nowMs);
+        if (playback == Playback.SKIP) {
             logSkip(pendingMs, nowMs);
             return;
         }
 
         // This will block until the write is completed. That can cause a backlog
         // of pending audio data, which the lag policy keeps bounded.
-        output.write(audioData, nowMs);
+        int count = speedChanger.play(audioData, playback == Playback.FASTER);
+        output.write(speedChanger.output(), count, nowMs);
     }
 
     private void logSkip(int pendingMs, long nowMs) {
@@ -289,8 +295,8 @@ public class AndroidAudioRenderer implements AudioRenderer {
         }
 
         @Override
-        public int write(short[] samples) {
-            return track.write(samples, 0, samples.length);
+        public int write(short[] samples, int count) {
+            return track.write(samples, 0, count);
         }
 
         @Override

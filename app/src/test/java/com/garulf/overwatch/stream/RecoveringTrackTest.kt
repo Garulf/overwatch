@@ -16,10 +16,10 @@ class RecoveringTrackTest {
         var writes = 0
         var closes = 0
 
-        override fun write(samples: ShortArray): Int {
+        override fun write(samples: ShortArray, count: Int): Int {
             if (dead) return AudioTrack.ERROR_DEAD_OBJECT
             writes++
-            return result ?: samples.size
+            return result ?: count
         }
 
         override fun underruns() = starvationCount
@@ -46,27 +46,27 @@ class RecoveringTrackTest {
     fun repeatedUnderrunsAddAtMostOnePacketPerTrack() {
         output.open()
         val track = opened.single()
-        output.write(samples, 0)
+        output.write(samples, samples.size, 0)
         track.starvationCount = 4
-        output.write(samples, 500)
-        output.write(samples, 1000)
+        output.write(samples, samples.size, 500)
+        output.write(samples, samples.size, 1000)
         track.starvationCount++
-        output.write(samples, 1500)
+        output.write(samples, samples.size, 1500)
         assertEquals(0, track.increases)
         repeat(4) {
             track.starvationCount++
-            output.write(samples, 2000L + 500 * it)
+            output.write(samples, samples.size, 2000L + 500 * it)
         }
         assertEquals(1, track.increases)
         assertTrue(output.stats().contains("underruns: 9"))
         track.dead = true
-        output.write(samples, 4000)
+        output.write(samples, samples.size, 4000)
         val replacement = opened.last()
         replacement.starvationCount++
-        output.write(samples, 4500)
+        output.write(samples, samples.size, 4500)
         assertEquals(0, replacement.increases)
         replacement.starvationCount++
-        output.write(samples, 5000)
+        output.write(samples, samples.size, 5000)
         assertEquals(1, replacement.increases)
     }
 
@@ -75,16 +75,16 @@ class RecoveringTrackTest {
         output.open()
         val track = opened.single()
         track.result = 12
-        output.write(samples, 0)
+        output.write(samples, samples.size, 0)
         track.result = AudioTrack.ERROR_INVALID_OPERATION
-        output.write(samples, 5)
+        output.write(samples, samples.size, 5)
         track.result = null
-        output.write(samples, 10)
+        output.write(samples, samples.size, 10)
         track.result = AudioTrack.ERROR_INVALID_OPERATION
-        output.write(samples, 15)
-        output.write(samples, 20)
+        output.write(samples, samples.size, 15)
+        output.write(samples, samples.size, 20)
         assertEquals(1, attempts)
-        output.write(samples, 25)
+        output.write(samples, samples.size, 25)
         assertEquals(2, attempts)
         assertTrue(output.stats().contains("short writes: 1"))
         assertTrue(output.stats().contains("errors: 4"))
@@ -93,10 +93,10 @@ class RecoveringTrackTest {
     @Test
     fun aDeadTrackIsReplaced() {
         assertTrue(output.open())
-        output.write(samples, 0)
+        output.write(samples, samples.size, 0)
         opened.single().dead = true
-        output.write(samples, 5)
-        output.write(samples, 10)
+        output.write(samples, samples.size, 5)
+        output.write(samples, samples.size, 10)
         assertEquals(2, opened.size)
         assertEquals(1, opened[0].closes)
         assertEquals(1, opened[1].writes)
@@ -107,12 +107,12 @@ class RecoveringTrackTest {
         output.open()
         opened.single().dead = true
         canOpen = false
-        for (now in 0L until 3_000L step 5) output.write(samples, now)
+        for (now in 0L until 3_000L step 5) output.write(samples, samples.size, now)
         assertEquals(1 + 3, attempts)
         assertEquals(1, opened.single().closes)
         canOpen = true
-        output.write(samples, 3_000)
-        output.write(samples, 3_005)
+        output.write(samples, samples.size, 3_000)
+        output.write(samples, samples.size, 3_005)
         assertEquals(1, opened.last().writes)
     }
 
@@ -121,7 +121,7 @@ class RecoveringTrackTest {
         output.open()
         opened.single().dead = true
         output.stopRecovering()
-        output.write(samples, 0)
+        output.write(samples, samples.size, 0)
         assertEquals(1, attempts)
     }
 
@@ -130,7 +130,7 @@ class RecoveringTrackTest {
         output.open()
         output.close()
         output.close()
-        output.write(samples, 0)
+        output.write(samples, samples.size, 0)
         assertEquals(1, attempts)
         assertEquals(1, opened.single().closes)
     }
@@ -139,7 +139,7 @@ class RecoveringTrackTest {
     fun openingReportsWhenThereIsNoTrack() {
         canOpen = false
         assertFalse(output.open())
-        output.write(samples, 0)
+        output.write(samples, samples.size, 0)
         assertEquals(1, attempts)
     }
 }

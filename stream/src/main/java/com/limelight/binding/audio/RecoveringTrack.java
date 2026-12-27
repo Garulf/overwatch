@@ -13,7 +13,7 @@ import java.util.function.Supplier;
 public final class RecoveringTrack {
     public interface Track {
         /** Returns what {@link AudioTrack#write(short[], int, int)} does. */
-        int write(short[] samples);
+        int write(short[] samples, int count);
 
         int underruns();
 
@@ -50,16 +50,16 @@ public final class RecoveringTrack {
         return recovering;
     }
 
-    public void write(short[] samples, long nowMs) {
+    public void write(short[] samples, int count, long nowMs) {
         Track current = track;
         if (current == null) {
             reopen(nowMs);
             return;
         }
 
-        int written = current.write(samples);
+        int written = current.write(samples, count);
         if (written < 0) errors++;
-        else if (written < samples.length) shortWrites++;
+        else if (written < count) shortWrites++;
 
         if (written <= 0) {
             if (written == AudioTrack.ERROR_DEAD_OBJECT || ++failedWrites >= MAX_FAILED_WRITES) {
