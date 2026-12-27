@@ -864,8 +864,18 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
             goto Exit;
         }
 
-        NegotiatedVideoFormat = chooseVideoFormat(StreamConfig.supportedVideoFormats,
-                                                  serverInfo->serverCodecModeSupport, response.payload);
+        if (StreamConfig.sdrTenBit) {
+            uint32_t tenBitCodecs;
+            if (!parseSdpAttributeToUInt(response.payload, "x-ow-video.sdrTenBit", &tenBitCodecs)) {
+                tenBitCodecs = 0;
+            }
+            NegotiatedVideoFormat = chooseSdrVideoFormat(StreamConfig.supportedVideoFormats,
+                                                         serverInfo->serverCodecModeSupport, response.payload, tenBitCodecs);
+        }
+        else {
+            NegotiatedVideoFormat = chooseVideoFormat(StreamConfig.supportedVideoFormats,
+                                                      serverInfo->serverCodecModeSupport, response.payload);
+        }
         if (NegotiatedVideoFormat == 0) {
             Limelog("No mutually supported video codec found in RTSP DESCRIBE response\n");
             ret = -1;

@@ -87,6 +87,10 @@ typedef struct _STREAM_CONFIGURATION {
     // on a local network. Access points may treat marked packets differently on Wi-Fi.
     bool unmarkedTraffic;
 
+    // Uses the 10-bit formats in supportedVideoFormats for SDR in Rec. 709 instead of HDR, on
+    // hosts that announce it for the codec. Other hosts stream one of the 8-bit formats.
+    bool sdrTenBit;
+
     // Specifies the channel configuration of the audio stream.
     // See AUDIO_CONFIGURATION constants and MAKE_AUDIO_CONFIGURATION() below.
     int audioConfiguration;
