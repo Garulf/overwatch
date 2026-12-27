@@ -9,6 +9,8 @@ import android.os.Process;
 import android.view.Choreographer;
 import android.view.Display;
 
+import com.limelight.LimeLog;
+import com.limelight.binding.video.PhaseReportLog.Outcome;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.utils.UiHelper;
@@ -22,6 +24,7 @@ final class DisplayTiming {
     private final Context context;
     private final PreferenceConfiguration prefs;
     private final ReadyTimes readyTimes = new ReadyTimes();
+    private final PhaseReportLog reportLog = new PhaseReportLog(LimeLog::info);
     private volatile FrameTiming latest;
     private volatile boolean followed;
     private long windowStartNanos;
@@ -36,6 +39,7 @@ final class DisplayTiming {
     void start() {
         // Older versions don't say when the display takes frames
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            reportLog.record(Outcome.OLD_ANDROID);
             return;
         }
         thread = new HandlerThread("Video - Display timing", Process.THREAD_PRIORITY_DISPLAY);
@@ -66,6 +70,7 @@ final class DisplayTiming {
     void join() throws InterruptedException {
         if (thread != null) {
             thread.join();
+            reportLog.finish();
         }
     }
 
@@ -92,15 +97,29 @@ final class DisplayTiming {
         long[] ready = readyTimes.take();
         Display display = UiHelper.getDisplay(context);
         if (ready.length < FEWEST_FRAMES || display == null) {
+            reportLog.record(Outcome.FEW_FRAMES);
             return;
         }
 
         long periodNanos = Math.round(NANOS_PER_SECOND / (double) display.getMode().getRefreshRate());
         FrameTiming timing = FrameTiming.of(ready, takenNanos, periodNanos, windowNanos);
-        if (prefs.followDisplay && timing.isSteady()) {
-            followed = MoonBridge.sendPhaseReport(timing.frames, (int) timing.periodNanos,
-                    (int) timing.leadNanos, (int) timing.spreadNanos) == 0;
-        }
+        reportLog.record(report(timing));
         latest = timing;
+    }
+
+    private Outcome report(FrameTiming timing) {
+        if (!prefs.followDisplay) {
+            return Outcome.SWITCHED_OFF;
+        }
+        if (!timing.isSteady()) {
+            return Outcome.UNSTEADY;
+        }
+        int result = MoonBridge.sendPhaseReport(timing.frames, (int) timing.periodNanos,
+                (int) timing.leadNanos, (int) timing.spreadNanos);
+        followed = result == 0;
+        if (followed) {
+            return Outcome.SENT;
+        }
+        return result == MoonBridge.LI_ERR_UNSUPPORTED ? Outcome.NOT_TAKEN : Outcome.FAILED;
     }
 }

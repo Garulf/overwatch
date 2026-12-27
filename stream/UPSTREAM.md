@@ -33,7 +33,7 @@ Carry these over when updating from upstream.
 - `MediaCodecHelper.java`: `initialize` is synchronized, because decoders are probed off the main thread.
 - `ShownFrames.java`: ours. Counts the frames `MediaCodec` says were displayed, while stats are on.
 - `VideoStats.java` and `LatencyHistogram.java` count discarded frames and time the wait for a decoder, decoding and Balanced display pacing separately.
-- `DisplayTiming.java`, `FrameTiming.java` and `ReadyTimes.java`: ours. They measure how long decoded frames wait for the display and report it to the host.
+- `DisplayTiming.java`, `FrameTiming.java` and `ReadyTimes.java`: ours. They measure how long decoded frames wait for the display and report it to the host. `PhaseReportLog.java`, also ours, logs once that the reports started or why they are held back, and the totals when the stream ends.
 - `PacedFrames.java` evicts the oldest frame without waiting. `DecoderProgress.java` checks for submitted pictures without decoder output.
 - `MediaCodecDecoderRenderer.java` uses those helpers, forced reference frame invalidation and thread priorities. It reports the first decoded picture, requests a keyframe and tries codec recovery on stalls, and reports persistent failures to `CrashListener`.
 
