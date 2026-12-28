@@ -314,11 +314,11 @@ class SettingsStoreTest {
                 "ui_sounds", "navigation_sounds",
                 "youtube_account_channels_json",
                 "status_bar", "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size",
-                "recent_portraits", "locked_areas", "allowed_people_json", "streaming_json", "tv_sync_enabled",
+                "recent_portraits", "locked_areas", "allowed_people_json", "camera_viewers_json", "streaming_json", "tv_sync_enabled",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertEquals(26, SettingsKeys.all.size)
+        assertEquals(27, SettingsKeys.all.size)
     }
 
     @Test

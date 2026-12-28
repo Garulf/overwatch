@@ -113,8 +113,10 @@ internal fun seenFingerprint(address: HttpUrl): String? {
     return null
 }
 
-internal fun IOException.isCertificateProblem() =
-    this is SSLHandshakeException || this is SSLPeerUnverifiedException || (this is SSLException && cause is CertificateException)
+// A host with several addresses fails with the first error and carries the others as suppressed ones.
+internal fun Throwable.isCertificateProblem(): Boolean =
+    this is SSLHandshakeException || this is SSLPeerUnverifiedException || (this is SSLException && cause is CertificateException) ||
+        suppressed.any { it.isCertificateProblem() }
 
 internal fun frigateFailure(error: IOException): FrigateFailure = when {
     error is FrigateFailure -> error
@@ -177,25 +179,26 @@ internal class LoginTokens(
     @Synchronized override fun current(): String {
         val now = clock()
         held?.takeIf { now < it.renewAt }?.let { return it.token.value }
-        return logInAgain() ?: ready() ?: throw (failure ?: FrigateFailure(UNREACHABLE))
+        return logInAgain(pause = false) ?: ready() ?: throw (failure ?: FrigateFailure(UNREACHABLE))
     }
 
     @Synchronized override fun renew(rejected: String): String? {
         val token = held?.token?.value
         if (token != null && token != rejected) return token
-        return logInAgain()
+        return logInAgain(pause = true)
     }
 
-    private fun logInAgain(): String? {
+    private fun logInAgain(pause: Boolean): String? {
         val now = clock()
         if (failure is WrongLogin || now < pausedUntil) return null
-        pausedUntil = now + LOGIN_PAUSE_MS
+        if (pause) pausedUntil = now + LOGIN_PAUSE_MS
         return try {
             val token = login()
             held = Held(token, now)
             failure = null
             token.value
         } catch (e: IOException) {
+            pausedUntil = now + LOGIN_PAUSE_MS
             failure = frigateFailure(e)
             if (failure is WrongLogin) held = null
             null

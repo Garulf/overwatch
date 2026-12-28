@@ -131,7 +131,8 @@ class FrigateRuntimeTest {
         val next = runtime()
         withTimeout(5_000) { next.session.first { it != null } }
         assertNull(next.grantFor(person, people))
-        assertEquals(frigate.accepted, awaitGrant(next).token)
+        val grant = awaitGrant(next)
+        assertEquals(frigate.accepted, grant.token)
         assertEquals(2, frigate.logins.get())
     }
 
