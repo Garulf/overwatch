@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.tv.material3.Text
 import kotlinx.coroutines.flow.flowOf
+import com.garulf.overwatch.home.band.PersonalLayout
 import org.junit.Rule
 import org.junit.Test
 
@@ -61,7 +62,7 @@ class ShellFocusTest {
         setShell()
         rule.runOnIdle { viewModel.dispatch(ShellEvent.OpenMenu) }
         rule.waitForIdle()
-        repeat(MenuItem.entries.size - 1) { press(Key.DirectionDown) }
+        repeat(PersonalLayout().visible.size - 1) { press(Key.DirectionDown) }
         rule.onNodeWithText(MenuItem.POWER.label).assertIsFocused()
 
         press(Key.DirectionDown)

@@ -2,7 +2,9 @@ package com.garulf.overwatch.cameras
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
@@ -64,6 +66,39 @@ class CameraPageTest {
         advanceTimeBy(10_001)
         assertTrue(page.state.value.cameras!!.first().off)
         assertEquals(0, source.clipReads)
+    }
+
+    @Test
+    fun switchedOffCameraLosesItsStream() = runTest {
+        var streams = 0
+        val video = VideoFeed { onFrame ->
+            streams++
+            onFrame()
+            try {
+                awaitCancellation()
+            } finally {
+                streams--
+            }
+        }
+        val page = CameraPage(source) { currentTime }
+        val feed = TileFeed(video, { page.still("porch", 200) }, { currentTime }, Mutex())
+        backgroundScope.launch { page.play("porch", feed) }
+        runCurrent()
+        assertEquals(0, streams)
+        val visit = launch { page.watch(withClips = false) }
+        runCurrent()
+        assertEquals(1, streams)
+        assertTrue(feed.state.value.live)
+        source.cameras = listOf(porch.copy(off = true), shed)
+        advanceTimeBy(10_001)
+        assertEquals(0, streams)
+        assertEquals(TileState<ByteArray>(), feed.state.value)
+        source.cameras = listOf(porch, shed)
+        advanceTimeBy(10_001)
+        assertEquals(1, streams)
+        visit.cancel()
+        runCurrent()
+        assertEquals(0, streams)
     }
 
     @Test

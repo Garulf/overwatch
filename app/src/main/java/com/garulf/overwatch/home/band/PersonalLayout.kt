@@ -3,6 +3,7 @@ package com.garulf.overwatch.home.band
 import androidx.compose.runtime.compositionLocalOf
 import com.garulf.overwatch.shell.MenuItem
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 @Serializable
 data class PersonalLayout(
@@ -13,21 +14,30 @@ data class PersonalLayout(
     val previews: Boolean = true,
     val shortcuts: Map<String, String> = emptyMap(),
     val movies: MovieView? = null,
+    @Transient val cameras: Boolean = false,
 ) {
-    val ordered get() = (menu.mapNotNull { name -> MenuItem.entries.find { it.name == name } } + MenuItem.entries).distinct()
+    val ordered get() = arranged().filter { it != MenuItem.CAMERAS || cameras }
     val visible get() = ordered.filter { it.required || it.name !in hidden }
     val landing get() = visible.firstOrNull { it.name == start && it.canStart } ?: MenuItem.HOME
+
+    private fun arranged(): List<MenuItem> {
+        val items = menu.mapNotNull { name -> MenuItem.entries.find { it.name == name } }.distinct().toMutableList()
+        MenuItem.entries.forEachIndexed { index, item ->
+            if (item !in items) items.add(if (index == 0) 0 else items.indexOf(MenuItem.entries[index - 1]) + 1, item)
+        }
+        return items
+    }
 
     fun move(item: MenuItem, delta: Int): PersonalLayout {
         val items = ordered.toMutableList()
         val from = items.indexOf(item)
-        if (from + delta !in items.indices) return this
+        if (from < 0 || from + delta !in items.indices) return this
         items.add(from + delta, items.removeAt(from))
         return copy(menu = items.map { it.name })
     }
 }
 
 internal val MenuItem.required get() = this == MenuItem.HOME || this == MenuItem.SETTINGS || this == MenuItem.POWER
-internal val MenuItem.canStart get() = this != MenuItem.SETTINGS && this != MenuItem.POWER
+internal val MenuItem.canStart get() = this != MenuItem.SETTINGS && this != MenuItem.POWER && this != MenuItem.CAMERAS
 
 internal val LocalLayout = compositionLocalOf { PersonalLayout() }

@@ -9,9 +9,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 
-internal data class LiveStream(val label: String, val name: String)
+data class LiveStream(val label: String, val name: String)
 
-internal data class Camera(
+data class Camera(
     val id: String,
     val name: String,
     val off: Boolean = false,

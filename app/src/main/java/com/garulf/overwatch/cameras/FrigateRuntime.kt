@@ -50,9 +50,9 @@ internal data class CameraGrant(
     override fun toString() = "CameraGrant(***)"
 }
 
-internal data class FrigateDetails(val address: String, val admin: Boolean, val overview: Map<String, String> = emptyMap())
+data class FrigateDetails(val address: String, val admin: Boolean, val overview: Map<String, String> = emptyMap())
 
-internal sealed interface FrigateConnect {
+sealed interface FrigateConnect {
     data object Connected : FrigateConnect
     data class Untrusted(val fingerprint: String) : FrigateConnect
     data class Failed(val reason: String) : FrigateConnect

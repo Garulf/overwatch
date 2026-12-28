@@ -20,6 +20,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
+import com.garulf.overwatch.home.band.LocalLayout
 import com.garulf.overwatch.home.band.PersonalLayout
 import com.garulf.overwatch.home.band.MovieView
 import com.garulf.overwatch.home.band.heading
@@ -86,7 +87,10 @@ internal fun HomeRowsPane(
             }
         }
     }
-    PersonalSettings(rows.layout) { change -> actions.update { it.copy(layout = change(it.layout)) } }
+    val cameras = LocalLayout.current.cameras
+    PersonalSettings(rows.layout.copy(cameras = cameras)) { change ->
+        actions.update { it.copy(layout = change(it.layout.copy(cameras = cameras))) }
+    }
     editing?.let { row ->
         HomeRowDialog(row, rows, actions) {
             editing = null

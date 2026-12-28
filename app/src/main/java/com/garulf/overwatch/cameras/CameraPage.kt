@@ -4,8 +4,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -40,6 +43,12 @@ internal class CameraPage(private val source: CameraSource, private val clock: (
             dead.value = null
             mutable.update { it.copy(fresh = false) }
         }
+    }
+
+    suspend fun play(camera: String, feed: TileFeed<*>) {
+        mutable.map { page -> page.fresh && page.cameras.orEmpty().any { it.id == camera && !it.off } }
+            .distinctUntilChanged()
+            .collectLatest { wanted -> if (wanted) feed.run() }
     }
 
     suspend fun still(camera: String, height: Int): ByteArray? {

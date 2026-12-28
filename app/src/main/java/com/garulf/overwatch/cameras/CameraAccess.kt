@@ -33,6 +33,7 @@ internal class CameraAccess(session: Flow<FrigateSession?>, allowed: Flow<Boolea
 
     private val open = MutableStateFlow(0)
     val inUse get() = open.value > 0
+    var lastViewed: String? = null
 
     suspend fun <T> whileOpen(block: suspend () -> T): T {
         open.update { it + 1 }

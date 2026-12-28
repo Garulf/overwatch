@@ -20,6 +20,40 @@ class PersonalLayoutTest {
     }
 
     @Test
+    fun camerasStayOutOfTheMenuWithoutAccess() {
+        val layout = PersonalLayout()
+        assertFalse(MenuItem.CAMERAS in layout.ordered)
+        assertFalse(MenuItem.CAMERAS in layout.visible)
+        assertTrue(MenuItem.CAMERAS in layout.copy(cameras = true).visible)
+        assertEquals(MenuItem.HOME, layout.copy(cameras = true, start = "CAMERAS").landing)
+        assertFalse(MenuItem.CAMERAS in layout.copy(cameras = true, hidden = setOf("CAMERAS")).visible)
+    }
+
+    @Test
+    fun camerasJoinAnOlderMenuAfterYouTube() {
+        val saved = listOf("GAMES", "YOUTUBE", "HOME", "MOVIES", "TV_SHOWS", "APPS", "HOUSEHOLD", "SETTINGS", "POWER")
+        val menu = PersonalLayout(menu = saved, cameras = true).ordered.map { it.name }
+        assertEquals(listOf("GAMES", "YOUTUBE", "CAMERAS", "HOME"), menu.take(4))
+        assertEquals("POWER", menu.last())
+        assertEquals(saved, PersonalLayout(menu = saved).ordered.map { it.name })
+    }
+
+    @Test
+    fun movingItemsSkipsCamerasOnlyWhenTheyAreHidden() {
+        val hidden = PersonalLayout().move(MenuItem.APPS, -1).ordered
+        assertEquals(hidden.indexOf(MenuItem.YOUTUBE), hidden.indexOf(MenuItem.APPS) + 1)
+        val shown = PersonalLayout(cameras = true).move(MenuItem.APPS, -1).ordered
+        assertEquals(shown.indexOf(MenuItem.CAMERAS), shown.indexOf(MenuItem.APPS) + 1)
+        assertEquals(PersonalLayout(), PersonalLayout().move(MenuItem.CAMERAS, 1))
+    }
+
+    @Test
+    fun cameraAccessIsNeverSavedWithTheMenu() {
+        val saved = kotlinx.serialization.json.Json.encodeToString(PersonalLayout(cameras = true))
+        assertFalse("cameras" in saved)
+    }
+
+    @Test
     fun unwatchedStillsCannotLeakThroughFallbackArt() {
         val episode = plexItem("1", PlexKind.EPISODE).copy(thumb = "still", art = "spoiler", summary = "plot")
         val hidden = episode.forDisplay(true)

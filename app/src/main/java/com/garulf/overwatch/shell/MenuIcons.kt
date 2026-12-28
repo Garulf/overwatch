@@ -45,6 +45,10 @@ private val youtubeIcon = lineIcon {
     fill("M10 8.75l5.5 3.25-5.5 3.25z", Color.White)
 }
 
+private val camerasIcon = lineIcon {
+    line("M3 7h12v10H3zM15 11l6-3v8l-6-3")
+}
+
 private val appsIcon = lineIcon {
     line("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z")
 }
@@ -80,6 +84,7 @@ val MenuItem.icon: ImageVector
         MenuItem.MOVIES -> moviesIcon
         MenuItem.TV_SHOWS -> tvShowsIcon
         MenuItem.YOUTUBE -> youtubeIcon
+        MenuItem.CAMERAS -> camerasIcon
         MenuItem.APPS -> appsIcon
         MenuItem.HOUSEHOLD -> householdIcon
         MenuItem.SETTINGS -> settingsIcon
