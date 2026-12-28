@@ -1,5 +1,12 @@
 package com.garulf.overwatch.settings.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -9,9 +16,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
 import com.garulf.overwatch.cameras.Camera
 import com.garulf.overwatch.cameras.FrigateConnect
 import com.garulf.overwatch.cameras.FrigateDetails
@@ -19,7 +34,9 @@ import com.garulf.overwatch.cameras.FrigateFailure
 import com.garulf.overwatch.cameras.frigateAddress
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.isOwner
+import com.garulf.overwatch.ui.modal.RegisterModal
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -46,7 +63,12 @@ data class FrigateActions(
     val setOverview: suspend (camera: String, stream: String) -> Unit = { _, _ -> },
 )
 
-private enum class FrigateStep { ADDRESS, USER, PASSWORD }
+internal const val FRIGATE_ADDRESS = "Address"
+internal const val FRIGATE_USER = "Username"
+internal const val FRIGATE_PASSWORD = "Password"
+private const val LOGIN_STAYS = "The username and password stay on this TV."
+private const val ACCOUNT_HINT = "An account with the viewer role is enough."
+private val LabelWidth = 90.dp
 
 @Composable
 internal fun FrigateIntegration(actions: FrigateActions, active: Profile) {
@@ -64,7 +86,7 @@ private fun FrigateConnection(actions: FrigateActions, details: FrigateDetails?,
     val scope = rememberCoroutineScope()
     val row = remember { FocusRequester() }
     var refocus by remember { mutableStateOf(false) }
-    var step by remember { mutableStateOf<FrigateStep?>(null) }
+    var editing by remember { mutableStateOf(false) }
     var address by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -81,7 +103,7 @@ private fun FrigateConnection(actions: FrigateActions, details: FrigateDetails?,
     }
 
     fun close() {
-        step = null
+        editing = false
         error = null
         password = ""
         untrusted = null
@@ -106,78 +128,54 @@ private fun FrigateConnection(actions: FrigateActions, details: FrigateDetails?,
         }
     }
 
+    fun submit() {
+        if (busy) return
+        val typed = try {
+            frigateAddress(address).toString()
+        } catch (failure: FrigateFailure) {
+            error = failure.reason
+            return
+        }
+        when {
+            user.isBlank() -> error = "Enter a username."
+            password.isEmpty() -> error = "Enter the password."
+            else -> {
+                address = typed
+                user = user.trim()
+                connect(null)
+            }
+        }
+    }
+
     SettingRow(
         title = if (details == null) FRIGATE_CONNECT else FRIGATE_CHANGE,
         subtitle = details?.address ?: FRIGATE_ACCESS,
         modifier = Modifier.focusRequester(row),
         anchor = FRIGATE_TITLE,
         onClick = {
-            address = details?.address.orEmpty()
-            error = null
-            step = FrigateStep.ADDRESS
+            if (!busy) {
+                address = details?.address.orEmpty()
+                error = null
+                editing = true
+            }
         },
     )
-    when (step) {
-        FrigateStep.ADDRESS -> TextEntryPanel(
-            title = "Frigate address",
-            initial = address,
-            hint = FRIGATE_ADDRESS_HINT,
-            error = error,
-            submitLabel = "Next",
-            onSubmit = { text ->
-                try {
-                    address = frigateAddress(text).toString()
-                    error = null
-                    step = FrigateStep.USER
-                } catch (failure: FrigateFailure) {
-                    error = failure.reason
-                }
-            },
-            onClose = ::close,
-        )
-        FrigateStep.USER -> TextEntryPanel(
-            title = "Frigate username",
-            initial = user,
-            hint = "Use an account with the viewer role. You can add one in Frigate under Settings > Users.",
-            error = error,
-            submitLabel = "Next",
-            onSubmit = { text ->
-                if (text.isBlank()) error = "Enter a username."
-                else {
-                    user = text.trim()
-                    error = null
-                    step = FrigateStep.PASSWORD
-                }
-            },
-            onClose = {
-                error = null
-                step = FrigateStep.ADDRESS
-            },
-        )
-        FrigateStep.PASSWORD -> TextEntryPanel(
-            title = "Password for $user",
-            initial = "",
-            hint = "The username and password stay on this TV.",
-            error = error,
-            secret = true,
-            submitLabel = if (busy) "Connecting…" else "Connect",
-            onSubmit = { text ->
-                password = text
-                connect(null)
-            },
-            onClose = {
-                if (!busy) {
-                    error = null
-                    step = FrigateStep.USER
-                }
-            },
-        )
-        null -> if (details != null) {
-            if (!hasPin) InfoRow("Cameras are hidden", FRIGATE_NEEDS_PIN)
-            if (details.admin) InfoRow("Admin account", FRIGATE_ADMIN)
-            OverviewStreams(actions, details)
-            SettingRow(FRIGATE_DISCONNECT) { if (!busy) confirming = true }
+    if (editing) {
+        BackHandler { if (!busy) close() }
+        RegisterModal()
+        LoginForm(error) { first ->
+            LoginField(FRIGATE_ADDRESS, address, { address = it }, Modifier.focusRequester(first))
+            LoginField(FRIGATE_USER, user, { user = it })
+            LoginField(FRIGATE_PASSWORD, password, { password = it }, secret = true)
+            InfoRow(LOGIN_STAYS, "$FRIGATE_ADDRESS_HINT $ACCOUNT_HINT")
+            error?.let { InfoRow(it) }
+            SettingRow(title = if (busy) "Connecting…" else "Connect", onClick = ::submit)
         }
+    } else if (details != null) {
+        if (!hasPin) InfoRow("Cameras are hidden", FRIGATE_NEEDS_PIN)
+        if (details.admin) InfoRow("Admin account", FRIGATE_ADMIN)
+        OverviewStreams(actions, details)
+        SettingRow(FRIGATE_DISCONNECT) { if (!busy) confirming = true }
     }
     untrusted?.let { fingerprint ->
         ConfirmDialog(
@@ -203,6 +201,49 @@ private fun FrigateConnection(actions: FrigateActions, details: FrigateDetails?,
                 }
             },
             onCancel = { confirming = false },
+        )
+    }
+}
+
+/** Keeps the whole form on screen, as focusing a field only scrolls to that field. */
+@Composable
+private fun LoginForm(error: String?, content: @Composable (first: FocusRequester) -> Unit) {
+    val first = remember { FocusRequester() }
+    val whole = remember { BringIntoViewRequester() }
+    LaunchedEffect(Unit) {
+        withFrameNanos {}
+        first.requestFocusIfAttached()
+    }
+    LaunchedEffect(error) {
+        repeat(2) { withFrameNanos {} }
+        whole.bringIntoView()
+    }
+    Column(Modifier.bringIntoViewRequester(whole)) { content(first) }
+}
+
+@Composable
+private fun LoginField(
+    label: String,
+    text: String,
+    onTextChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    secret: Boolean = false,
+) {
+    val focusManager = LocalFocusManager.current
+    Row(Modifier.padding(start = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            color = OverwatchColors.MenuLabel,
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
+            modifier = Modifier.settingsFieldSpacing().width(LabelWidth),
+        )
+        EntryField(
+            text = text,
+            onTextChange = onTextChange,
+            secret = secret,
+            onDone = { focusManager.moveFocus(FocusDirection.Down) },
+            modifier = modifier.weight(1f).semantics { contentDescription = label },
         )
     }
 }
