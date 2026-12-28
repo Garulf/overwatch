@@ -1,8 +1,7 @@
 package com.garulf.overwatch.ha
 
+import com.garulf.overwatch.http.localNetworkOnly
 import java.io.IOException
-import java.net.InetAddress
-import java.net.Proxy
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +15,6 @@ import kotlinx.serialization.json.DecodeSequenceMode
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeToSequence
-import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -41,14 +39,6 @@ internal fun homeAssistantAddress(input: String): String {
     return url.toString().trimEnd('/')
 }
 
-private object LocalDns : Dns {
-    override fun lookup(hostname: String): List<InetAddress> =
-        Dns.SYSTEM.lookup(hostname).filter {
-            it.isSiteLocalAddress || it.isLinkLocalAddress || it.isLoopbackAddress ||
-                (it.address.size == 16 && (it.address[0].toInt() and 0xfe) == 0xfc)
-        }.ifEmpty { throw UnknownHostException(LOCAL_ONLY) }
-}
-
 private fun client() = OkHttpClient.Builder()
     .followRedirects(false)
     .followSslRedirects(false)
@@ -56,14 +46,7 @@ private fun client() = OkHttpClient.Builder()
     .callTimeout(12, TimeUnit.SECONDS)
 
 private val secureClient by lazy { client().build() }
-private val localClient by lazy {
-    client().proxy(Proxy.NO_PROXY).dns(LocalDns).addInterceptor { chain ->
-        // OkHttp can skip Dns.lookup for literal addresses.
-        val host = chain.request().url.host
-        if (':' in host || host.all { it.isDigit() || it == '.' }) LocalDns.lookup(host)
-        chain.proceed(chain.request())
-    }.build()
-}
+private val localClient by lazy { client().localNetworkOnly(LOCAL_ONLY).build() }
 
 internal class HomeAssistantClient(address: String, token: String) : HaClient {
     override val address = homeAssistantAddress(address)
