@@ -5,6 +5,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.os.UserManager
 import com.garulf.overwatch.AppContainer
+import com.garulf.overwatch.cameras.CameraGrant
 import com.garulf.overwatch.profile.ManagedPickerClient
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.ProfileId
@@ -36,6 +37,7 @@ internal class ManagedPoll(
     val outgoing: List<Routed>,
     val buttons: PersonalEdit? = null,
     val personal: String? = null,
+    val rejectedCameraToken: String? = null,
 )
 
 @Serializable
@@ -52,6 +54,7 @@ internal data class ManagedView(
     val house: String? = null,
     val mainSettings: Boolean = false,
     val plexPlayer: Boolean? = null,
+    val cameras: CameraGrant? = null,
 ) {
     fun accepts(message: Routed): Boolean =
         message.raw.length <= BINDER_LIMIT && message.peer in peers &&
@@ -78,7 +81,7 @@ internal fun ManagedView.fitted(limit: Int = BINDER_LIMIT): Pair<ManagedView, St
 ) { Json.encodeToString(it) }
 
 internal fun ManagedPoll.fitted(limit: Int = BINDER_LIMIT): Pair<ManagedPoll, String> = firstFitting(
-    listOf(this, ManagedPoll(ready, outgoing, buttons, null)), limit,
+    listOf(this, ManagedPoll(ready, outgoing, buttons, null, rejectedCameraToken)), limit,
 ) { Json.encodeToString(it) }
 
 internal fun pairingChanged(previous: String?, route: String) =
@@ -222,18 +225,23 @@ internal class ManagedEndpoint(
             try {
                 while (isActive) {
                     try {
-                        if (foreground()) update() else clear()
+                        if (foreground()) update() else leave()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
                         clear()
                     }
-                    delay(if (outgoing.view.enabled) 700 else 5_000)
+                    delay(if (outgoing.view.enabled || app.cameraAccess.inUse) 700 else 5_000)
                 }
             } finally {
-                clear()
+                leave()
             }
         }
+    }
+
+    private fun leave() {
+        app.grantedCameras.drop()
+        clear()
     }
 
     private fun foreground() = users.isUserForeground && users.isUserUnlocked && power.isInteractive
@@ -273,15 +281,16 @@ internal class ManagedEndpoint(
         if (!ready && service.active) clear(ManagedView(enabled = true, rooms = outgoing.view.rooms))
         val edit = if (ready) app.remoteControls.pendingEdit() else null
         val snapshot = if (ready) personal() else null
-        val (sent, request) = ManagedPoll(ready, if (ready) outgoing.next() else emptyList(), edit, snapshot?.payload).fitted()
+        val (sent, request) = ManagedPoll(ready, if (ready) outgoing.next() else emptyList(), edit, snapshot?.payload, app.grantedCameras.rejected()).fitted()
         retryHold = if (sent.personal == null) snapshot?.offset else null
         if (retryHold != null) nextHold = 0
         val reply = if (sent.outgoing.any { it.kind == Kind.PERSONAL }) {
             app.syncActivity.track { client.exchange(request) }
         } else client.exchange(request)
         val result = Json.decodeFromString<ManagedView>(reply)
-        if (!foreground()) return clear()
+        if (!foreground()) return leave()
         mainSettings.value = result.mainSettings
+        app.grantedCameras.receive(result.cameras.takeIf { app.profileSession.managedReady.value })
         followMainPlexPlayer(result.plexPlayer)
         if (ready && app.profileSession.managedReady.value && result.buttons != null) {
             app.remoteControls.receiveManaged(result.buttons, edit)

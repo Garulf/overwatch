@@ -166,14 +166,18 @@ internal class LoginTokens(
         val endsAt = now + token.lifetimeMs
     }
 
-    private var held = first?.let { Held(it, clock()) }
+    @Volatile private var held = first?.let { Held(it, clock()) }
     private var pausedUntil = Long.MIN_VALUE
     private var failure: FrigateFailure? = null
+
+    fun ready(): String? = held?.takeIf { clock() < it.endsAt }?.token?.value
+
+    fun wantsLogin(): Boolean = held?.let { clock() >= it.renewAt } ?: true
 
     @Synchronized override fun current(): String {
         val now = clock()
         held?.takeIf { now < it.renewAt }?.let { return it.token.value }
-        return logInAgain() ?: held?.takeIf { now < it.endsAt }?.token?.value ?: throw (failure ?: FrigateFailure(UNREACHABLE))
+        return logInAgain() ?: ready() ?: throw (failure ?: FrigateFailure(UNREACHABLE))
     }
 
     @Synchronized override fun renew(rejected: String): String? {

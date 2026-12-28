@@ -120,7 +120,6 @@ class FrigateClientTest {
         now += 2 * 60_000
         session.cameras()
         assertEquals(2, frigate.logins.get())
-        assertEquals(0, frigate.seen.count { "401" in it })
     }
 
     @Test

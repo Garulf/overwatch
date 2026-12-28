@@ -865,11 +865,12 @@ internal class PairedTvs(private val app: AppContainer) {
         }.keys
         // The same TV's owner supplies the caller's buttons even when no peer TVs are connected.
         val buttons = app.remoteControls.forManaged(caller, poll.buttons.takeIf { poll.ready })
+        val cameras = if (poll.ready) app.frigate.grantFor(caller, app.cameraPeople.value, poll.rejectedCameraToken) else null
         val held = if (enabled) heldReplies.remove(caller.value) else null
         val (sent, reply) = result.copy(
             enabled = enabled, authorized = authorized, buttons = buttons,
             held = held, house = houseCache.takeIf { enabled }, mainSettings = enabled,
-            plexPlayer = builtInPlex.value,
+            plexPlayer = builtInPlex.value, cameras = cameras,
         ).fitted()
         if (held != null && sent.held == null) heldReplies.putIfAbsent(caller.value, held)
         return reply
