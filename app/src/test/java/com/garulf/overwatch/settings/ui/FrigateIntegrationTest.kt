@@ -5,11 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.garulf.overwatch.cameras.Camera
 import com.garulf.overwatch.cameras.FrigateConnect
 import com.garulf.overwatch.cameras.FrigateDetails
@@ -55,18 +56,57 @@ class FrigateIntegrationTest {
         compose.setContent { OverwatchTheme { Column { FrigateIntegration(with, active) } } }
     }
 
-    private fun enter(text: String, button: String) {
-        compose.onNode(hasSetTextAction()).performTextInput(text)
+    private fun type(field: String, text: String) {
+        compose.onNodeWithContentDescription(field).performTextReplacement(text)
+    }
+
+    private fun press(button: String) {
         compose.onNodeWithText(button).performClick()
         compose.waitForIdle()
     }
 
-    private fun fillIn() {
-        compose.onNodeWithText(FRIGATE_CONNECT).performClick()
-        enter("192.168.1.10", "Next")
-        enter("tv", "Next")
-        compose.onNode(hasSetTextAction()).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
-        enter("drawn-picture", "Connect")
+    private fun fillIn(address: String = "192.168.1.10") {
+        press(FRIGATE_CONNECT)
+        type(FRIGATE_ADDRESS, address)
+        type(FRIGATE_USER, "tv")
+        type(FRIGATE_PASSWORD, "drawn-picture")
+        press("Connect")
+    }
+
+    @Test
+    fun allFieldsShowAtOnceAndOnlyThePasswordIsHidden() {
+        render()
+        press(FRIGATE_CONNECT)
+        val hidden = SemanticsMatcher.keyIsDefined(SemanticsProperties.Password)
+        compose.onNodeWithContentDescription(FRIGATE_ADDRESS).assert(!hidden).assertIsFocused()
+        compose.onNodeWithContentDescription(FRIGATE_USER).assert(!hidden)
+        compose.onNodeWithContentDescription(FRIGATE_PASSWORD).assert(hidden)
+    }
+
+    @Test
+    fun aRefusedLoginKeepsWhatWasTyped() {
+        answer = { FrigateConnect.Failed("Wrong username or password.") }
+        render()
+        fillIn()
+        compose.onNodeWithText("Wrong username or password.").assertExists()
+        answer = { FrigateConnect.Connected }
+        type(FRIGATE_PASSWORD, "second-try")
+        press("Connect")
+        assertEquals(listOf("https://192.168.1.10:8971/", "tv", "second-try", null), attempts.last())
+        compose.onNodeWithText(FRIGATE_CHANGE).assertExists()
+    }
+
+    @Test
+    fun emptyFieldsNeverReachFrigate() {
+        render()
+        press(FRIGATE_CONNECT)
+        type(FRIGATE_ADDRESS, "192.168.1.10")
+        press("Connect")
+        compose.onNodeWithText("Enter a username.").assertExists()
+        type(FRIGATE_USER, "tv")
+        press("Connect")
+        compose.onNodeWithText("Enter the password.").assertExists()
+        assertEquals(emptyList<List<String?>>(), attempts)
     }
 
     @Test
@@ -103,13 +143,11 @@ class FrigateIntegrationTest {
     }
 
     @Test
-    fun aPortWithoutLoginIsRefusedBeforeAskingForAPassword() {
+    fun aPortWithoutLoginIsRefusedBeforeSendingThePassword() {
         render()
-        compose.onNodeWithText(FRIGATE_CONNECT).performClick()
-        enter("http://192.168.1.10:5000", "Next")
+        fillIn("http://192.168.1.10:5000")
         compose.onNodeWithText("Port 5000 has no login", substring = true).assertExists()
         assertEquals(emptyList<List<String?>>(), attempts)
-        compose.onNodeWithText("Frigate address").assertExists()
     }
 
     @Test

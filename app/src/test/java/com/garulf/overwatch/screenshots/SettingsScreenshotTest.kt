@@ -36,6 +36,8 @@ import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.settings.ui.BackupActions
+import com.garulf.overwatch.settings.ui.FRIGATE_CONNECT
+import com.garulf.overwatch.settings.ui.FRIGATE_USER
 import com.garulf.overwatch.settings.ui.NotificationActions
 import com.garulf.overwatch.settings.ui.ProfilesActions
 import com.garulf.overwatch.settings.ui.SettingsActions
@@ -264,6 +266,19 @@ class SettingsScreenshotTest {
         val share = ShareActions.Unavailable.copy(lanIp = { "192.168.0.113" })
         render { ShareOverNetworkScreen(share, includeSecrets = false, onClose = {}, code = "424242") }
         capture("settings-share-over-network")
+    }
+
+    @Test
+    fun frigateLogin() {
+        val owner = OWNER_SEED.copy(pinHash = "hash")
+        show(
+            SettingsCategory.INTEGRATIONS,
+            actions = actions.copy(profiles = ProfilesActions.Unavailable.copy(profiles = flowOf(listOf(owner)))),
+        )
+        press(FRIGATE_CONNECT)
+        compose.onNodeWithContentDescription(FRIGATE_USER).performTextInput("viewer")
+        settle()
+        capture("settings-frigate-login")
     }
 
     private fun show(
