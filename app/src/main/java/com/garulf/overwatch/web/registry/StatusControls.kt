@@ -12,5 +12,7 @@ interface StatusControls {
     val usageGranted: Flow<Boolean>
     val receiverEnabled: Flow<Boolean>
     fun enableReceiver(on: Boolean)
+    val doorbellCameraSet: Flow<Boolean>
+    fun setDoorbellCamera(url: String)
     val launchableApps: Flow<List<Pair<String, String>>>
 }

@@ -26,6 +26,9 @@ data class NotificationActions(
     }
 }
 
+internal const val DOORBELL_TITLE = "Doorbell camera"
+internal const val DOORBELL_ADDRESS_ERROR = "Use an HTTP or HTTPS address without a username or password."
+
 internal val familyRows = listOf(
     NoticeFamily.SYSTEM to "Other apps",
     NoticeFamily.APPS to "App installs and updates",
@@ -72,7 +75,7 @@ private fun DoorbellSettings() {
     var editing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     SectionHeader("Doorbell preview")
-    SettingRow("Doorbell camera", if (url.isEmpty()) "Set a live HLS feed" else "Show a muted preview for 15 seconds") {
+    SettingRow(DOORBELL_TITLE, if (url.isEmpty()) "Set a live HLS feed" else "Show a muted preview for 15 seconds") {
         editing = !editing
     }
     if (editing) {
@@ -84,7 +87,7 @@ private fun DoorbellSettings() {
                     runtime.setCamera(value.trim())
                     error = null
                     editing = false
-                } else error = "Use an HTTP or HTTPS address without a username or password."
+                } else error = DOORBELL_ADDRESS_ERROR
             },
             onClose = { editing = false },
         )

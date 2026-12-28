@@ -167,6 +167,7 @@ input:disabled, select:disabled, button:disabled { opacity: 0.5; cursor: default
 .btn.small { padding: 6px 12px; }
 
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.fingerprint { overflow-wrap: anywhere; font-family: monospace; }
 
 /* Categories */
 main {

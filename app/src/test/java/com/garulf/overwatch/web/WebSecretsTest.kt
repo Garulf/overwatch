@@ -3,6 +3,8 @@ package com.garulf.overwatch.web
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
+import com.garulf.overwatch.cameras.FrigateConnect
+import com.garulf.overwatch.cameras.FrigateDetails
 import com.garulf.overwatch.plex.PlexStatus
 import com.garulf.overwatch.plex.SignInState
 import com.garulf.overwatch.profile.AccentColor
@@ -15,6 +17,7 @@ import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.settings.ui.FrigateActions
 import com.garulf.overwatch.settings.ui.GridActions
 import com.garulf.overwatch.settings.ui.HomeAssistantActions
 import com.garulf.overwatch.settings.ui.PlexActions
@@ -40,6 +43,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -61,6 +65,11 @@ class WebSecretsTest {
     private val homeToken = "HACONTROL321"
     private val homeUrl = "https://ha.example"
     private val homeAddress = MutableStateFlow<String?>(null)
+    private val frigateUrl = "https://10.44.55.66:8971"
+    private val frigateUser = "FRIGATEUSER11"
+    private val frigatePassword = "FRIGATEPASS22"
+    private val frigateDetails = MutableStateFlow<FrigateDetails?>(null)
+    private val doorbellUrl = "https://door.example/DOORBELLPATH33.m3u8"
     private val pinHash = "pbkdf2:PINHASH987"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -85,6 +94,11 @@ class WebSecretsTest {
         override val usageGranted: Flow<Boolean> = MutableStateFlow(true)
         override val receiverEnabled: Flow<Boolean> = MutableStateFlow(true)
         override fun enableReceiver(on: Boolean) = Unit
+        private val doorbellUrl = MutableStateFlow("")
+        override val doorbellCameraSet: Flow<Boolean> = doorbellUrl.map { it.isNotEmpty() }
+        override fun setDoorbellCamera(url: String) {
+            doorbellUrl.value = url
+        }
         override val launchableApps: Flow<List<Pair<String, String>>> = MutableStateFlow(listOf("tv.app" to "App"))
     }
 
@@ -122,6 +136,14 @@ class WebSecretsTest {
                 held["home"] = token
                 homeAddress.value = url
                 null
+            },
+        ),
+        frigate = FrigateActions(
+            details = frigateDetails,
+            connect = { url, _, password, _ ->
+                held["frigate"] = password
+                frigateDetails.value = FrigateDetails(url, admin = false)
+                FrigateConnect.Connected
             },
         ),
         youtube = YouTubeActions.Unavailable.copy(
@@ -179,6 +201,9 @@ class WebSecretsTest {
             seen += http.post("/api/set", """{"id":"steamgrid.key","value":"$gridKey"}""").body
             val home = """{"address":"$homeUrl","token":"$homeToken"}"""
             seen += http.post("/api/set", """{"id":"homeAssistant.connection","value":$home}""").body
+            val login = """{"address":"$frigateUrl","user":"$frigateUser","password":"$frigatePassword"}"""
+            seen += http.post("/api/action", """{"id":"frigate.connection","action":"connect","args":$login}""").body
+            seen += http.post("/api/set", """{"id":"notifications.doorbellCamera","value":"$doorbellUrl"}""").body
             val client = """{"clientId":"123-abc.apps.googleusercontent.com","clientSecret":"$youtubeSecret"}"""
             seen += http.post("/api/set", """{"id":"youtube.client","value":$client}""").body
         }
@@ -188,6 +213,7 @@ class WebSecretsTest {
             fetchStates()
             writeEverything(0)
             assertFalse(held.containsKey("home"))
+            assertFalse(held.containsKey("frigate"))
             assertEquals(200, http.post("/api/unlock", """{"pin":"1234"}""").code)
             fetchStates()
             val until = System.currentTimeMillis() + 3_000
@@ -206,7 +232,11 @@ class WebSecretsTest {
         assertEquals(steamKey, held["steam"])
         assertEquals(gridKey, held["grid"])
         assertEquals(homeToken, held["home"])
-        val secrets = listOf(plexToken, steamKey, gridKey, youtubeSecret, homeUrl, homeToken, receiverToken, pinHash, phoneToken)
+        assertEquals(frigatePassword, held["frigate"])
+        val secrets = listOf(
+            plexToken, steamKey, gridKey, youtubeSecret, homeUrl, homeToken, frigateUrl, frigateUser, frigatePassword, doorbellUrl,
+            receiverToken, pinHash, phoneToken,
+        )
         secrets.forEach { secret ->
             seen.forEach { payload -> assertFalse("$secret leaked in $payload", payload.contains(secret)) }
         }

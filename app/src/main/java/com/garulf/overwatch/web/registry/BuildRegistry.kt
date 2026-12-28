@@ -52,6 +52,8 @@ class StatusRuntimeControls(private val runtime: StatusRuntime) : StatusControls
     override val usageGranted: Flow<Boolean> = runtime.usageGranted
     override val receiverEnabled: Flow<Boolean> = runtime.receiverEnabled
     override fun enableReceiver(on: Boolean) = runtime.enableReceiver(on)
+    override val doorbellCameraSet: Flow<Boolean> = runtime.camera.map { it.isNotEmpty() }
+    override fun setDoorbellCamera(url: String) = runtime.setCamera(url)
     override val launchableApps: Flow<List<Pair<String, String>>> =
         runtime.apps.apps.map { apps -> apps.orEmpty().map { it.packageName to it.label } }
 }

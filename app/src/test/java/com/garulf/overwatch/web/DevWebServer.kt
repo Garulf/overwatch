@@ -123,6 +123,8 @@ internal class DevWebServer(private val flags: Set<String>, private val dir: Fil
         override val usageGranted: Flow<Boolean> = MutableStateFlow(false)
         override val receiverEnabled: Flow<Boolean> = MutableStateFlow(false)
         override fun enableReceiver(on: Boolean) = Unit
+        override val doorbellCameraSet: Flow<Boolean> = flowOf(false)
+        override fun setDoorbellCamera(url: String) = Unit
         override val launchableApps: Flow<List<Pair<String, String>>> =
             MutableStateFlow(listOf("tv.plex" to "Plex", "tv.netflix" to "Netflix", "com.steam" to "Steam Link"))
     }

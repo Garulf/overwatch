@@ -4,6 +4,8 @@ import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.ui.SettingsActions
 import com.garulf.overwatch.status.StatusSettings
+import com.garulf.overwatch.stream.StreamOptions
+import com.garulf.overwatch.stream.StreamingSettings
 import kotlinx.coroutines.flow.flowOf
 import java.lang.reflect.Modifier
 import org.junit.Assert.assertEquals
@@ -63,13 +65,29 @@ class RegistryParityTest {
         "display.autoUiScale" to "display.autoUiScale",
         "display.autoScreenSize" to "display.autoScreenSize",
         "locks" to "profiles.locks",
-        "streaming" to "moonlight.streamClient",
+        "streaming.client" to "moonlight.streamClient",
+        "streaming.options.resolution" to "stream.resolution",
+        "streaming.options.frameRate" to "stream.frameRate",
+        "streaming.options.bitrateKbps" to "stream.bitrateKbps",
+        "streaming.options.codec" to "stream.codec",
+        "streaming.options.hdr" to "stream.hdr",
+        "streaming.options.audio" to "stream.audio",
+        "streaming.options.pacing" to "stream.pacing",
+        "streaming.options.showStats" to "stream.showStats",
+        "streaming.options.rumble" to "stream.rumble",
+        "streaming.options.quickRecovery" to "stream.quickRecovery",
+        "streaming.options.followTv" to "stream.followTv",
+        "streaming.options.adaptiveRepair" to "stream.adaptiveRepair",
+        "streaming.options.unmarkedTraffic" to "stream.unmarkedTraffic",
+        "streaming.options.sdrTenBit" to "stream.sdrTenBit",
     )
 
     private fun settingPaths(): List<String> = fieldsOf(LauncherSettings::class.java).flatMap { field ->
         when (field.type) {
             StatusSettings::class.java -> fieldsOf(StatusSettings::class.java).map { "${field.name}.${it.name}" }
             DisplaySettings::class.java -> fieldsOf(DisplaySettings::class.java).map { "${field.name}.${it.name}" }
+            StreamingSettings::class.java -> listOf("${field.name}.client") +
+                fieldsOf(StreamOptions::class.java).map { "${field.name}.options.${it.name}" }
             else -> listOf(field.name)
         }
     }

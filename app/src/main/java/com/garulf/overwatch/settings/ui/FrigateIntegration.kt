@@ -33,7 +33,7 @@ internal const val FRIGATE_NEEDS_PIN = "Set a PIN on the owner's profile first. 
 internal const val FRIGATE_ACCESS =
     "Only you can open Cameras. To share them, go to Profiles, pick a person and turn on Can view cameras."
 internal const val FRIGATE_ADMIN = "This is a Frigate admin account. An account with the viewer role is enough and safer to keep on a TV."
-private const val ADDRESS_HINT = "Use the port with a login, usually 8971, for example https://192.168.1.10:8971. " +
+internal const val FRIGATE_ADDRESS_HINT = "Use the port with a login, usually 8971, for example https://192.168.1.10:8971. " +
     "HTTP sends the password without encryption."
 
 data class FrigateActions(
@@ -121,7 +121,7 @@ private fun FrigateConnection(actions: FrigateActions, details: FrigateDetails?,
         FrigateStep.ADDRESS -> TextEntryPanel(
             title = "Frigate address",
             initial = address,
-            hint = ADDRESS_HINT,
+            hint = FRIGATE_ADDRESS_HINT,
             error = error,
             submitLabel = "Next",
             onSubmit = { text ->

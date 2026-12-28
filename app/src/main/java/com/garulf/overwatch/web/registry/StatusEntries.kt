@@ -4,12 +4,15 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import com.garulf.overwatch.BuildConfig
+import com.garulf.overwatch.settings.ui.DOORBELL_ADDRESS_ERROR
+import com.garulf.overwatch.settings.ui.DOORBELL_TITLE
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.status.Indicator
 import com.garulf.overwatch.status.IndicatorOptions
 import com.garulf.overwatch.status.StatusSettings
 import com.garulf.overwatch.status.SystemItem
 import com.garulf.overwatch.status.Visibility
+import com.garulf.overwatch.status.validCamera
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -321,6 +324,35 @@ private fun listEntries(): List<SettingEntry> = listOf(
     ),
 )
 
+private fun doorbellEntry() = SettingEntry(
+    id = "notifications.doorbellCamera",
+    category = SettingsCategory.NOTIFICATIONS,
+    label = DOORBELL_TITLE,
+    subtitle = "HTTP or HTTPS address of a live HLS feed. Doorbell notifications show it muted for 15 seconds.",
+    gate = Gate.OWNER,
+    scope = Scope.DEVICE,
+    kind = Kind.Secret,
+    covers = emptySet(),
+    read = { ctx ->
+        statusFlow(ctx) { status -> status.doorbellCameraSet.json { buildJsonObject { put("set", it) } } }
+    },
+    write = statusWrite { status, value ->
+        val url = value.asText()?.trim()
+        if (url.isNullOrEmpty() || !validCamera(url)) {
+            WriteResult.Invalid(DOORBELL_ADDRESS_ERROR)
+        } else {
+            status.setDoorbellCamera(url)
+            WriteResult.Ok
+        }
+    },
+    actions = mapOf(
+        "clear" to statusAction { status, _ ->
+            status.setDoorbellCamera("")
+            ActionResult.Ok()
+        },
+    ),
+)
+
 fun statusEntries(openOnTv: OpenOnTv): List<SettingEntry> = listOf(
     toggleStatusEntry(
         "statusBar.enabled", "Show over other apps", "Hide temporarily from Quick Access.",
@@ -336,4 +368,5 @@ fun statusEntries(openOnTv: OpenOnTv): List<SettingEntry> = listOf(
         "statusBar.usageAccess", "Usage access", "Detect games and excluded apps.", openOnTv,
         { Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS) },
     ) { it.usageGranted },
+    doorbellEntry(),
 )
