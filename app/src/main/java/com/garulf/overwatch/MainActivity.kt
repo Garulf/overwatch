@@ -13,6 +13,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.garulf.overwatch.home.MessageBar
@@ -71,6 +72,7 @@ import com.garulf.overwatch.games.ui.LocalTileOptions
 import com.garulf.overwatch.games.ui.TileOptions
 import com.garulf.overwatch.games.ui.TileOptionsHost
 import com.garulf.overwatch.youtube.ui.YouTubeScreen
+import com.garulf.overwatch.cameras.ui.CamerasPage
 import com.garulf.overwatch.household.ui.HouseholdScreen
 import com.garulf.overwatch.plex.ui.DetailsPage
 import com.garulf.overwatch.plex.ui.SeasonPage
@@ -337,6 +339,7 @@ class MainActivity : ComponentActivity() {
                     val rows by remember(profile) { container.homeRows.observe(profile) }
                         .collectAsStateWithLifecycle(initialValue = null)
                     val layout = rows?.layout
+                    val camerasOpen = container.cameraAccess.current.collectAsState().value != null
                     var started by androidx.compose.runtime.saveable.rememberSaveable(profile.value) { mutableStateOf(false) }
                     LaunchedEffect(layout != null, pickerOpen) {
                         if (!started && !pickerOpen && layout != null) {
@@ -365,7 +368,8 @@ class MainActivity : ComponentActivity() {
                     val artwork by remember(profile) { container.artworkStore.observe(profile) }
                         .collectAsStateWithLifecycle(emptyMap())
                     CompositionLocalProvider(
-                        com.garulf.overwatch.home.band.LocalLayout provides (layout ?: com.garulf.overwatch.home.band.PersonalLayout(hideSpoilers = true)),
+                        com.garulf.overwatch.home.band.LocalLayout provides
+                            (layout ?: com.garulf.overwatch.home.band.PersonalLayout(hideSpoilers = true)).copy(cameras = camerasOpen),
                         com.garulf.overwatch.plex.ui.LocalMediaMenu provides mediaMenu,
                         com.garulf.overwatch.home.band.LocalHomeEditor provides editor,
                         LocalTileOptions provides tileOptions,
@@ -552,6 +556,10 @@ class MainActivity : ComponentActivity() {
         val unseenNotices by container.notificationCenter.unseenCount.collectAsStateWithLifecycle()
         val showToasts by remember { container.settingsStore.settings.map { it.showToasts } }.collectAsStateWithLifecycle(true)
         val updatePending by container.updatePending.collectAsStateWithLifecycle(false)
+        val cameras by container.cameraAccess.current.collectAsState()
+        LaunchedEffect(cameras == null, shellState.section) {
+            if (cameras == null && shellState.section == Section.CAMERAS) shell.dispatch(ShellEvent.HomeIntent)
+        }
         LaunchedEffect(shellState.pages, shellState.searchOrigin) {
             pageStores.retain(shellState.pages + shellState.searchOrigin)
         }
@@ -658,6 +666,11 @@ class MainActivity : ComponentActivity() {
                         onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
                         onPickProfile = { id -> openProfiles(id) },
                     )
+                },
+                cameras = { overlayOpen ->
+                    cameras?.let { session ->
+                        CamerasPage(container.cameraAccess, session, overlayOpen) { shell.dispatch(ShellEvent.OpenMenu) }
+                    }
                 },
                 pickerOpen = pickerOpen,
                 settingsBadge = updatePending,

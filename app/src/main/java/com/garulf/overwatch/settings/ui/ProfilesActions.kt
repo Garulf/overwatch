@@ -41,6 +41,7 @@ data class ProfilesActions(
     val locks: Flow<SettingsLocks> = flowOf(SettingsLocks()),
     val setAreaLocked: (SettingsArea, Boolean) -> Unit = { _, _ -> },
     val setCanChangeSettings: (ProfileId, Boolean) -> Unit = { _, _ -> },
+    val setCanViewCameras: (ProfileId, Boolean) -> Unit = { _, _ -> },
     val pairedTvs: (ProfileId) -> List<String> = { emptyList() },
     val activity: ActivityActions? = null,
     val kidsSession: com.garulf.overwatch.profile.ProfileSession? = null,

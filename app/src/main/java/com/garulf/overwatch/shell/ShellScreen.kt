@@ -69,6 +69,7 @@ fun ShellScreen(
     games: @Composable (overlayOpen: Boolean) -> Unit = {},
     youtube: @Composable (overlayOpen: Boolean) -> Unit = {},
     household: @Composable (overlayOpen: Boolean) -> Unit = {},
+    cameras: @Composable (overlayOpen: Boolean) -> Unit = {},
     pickerOpen: Boolean = false,
     settingsBadge: Boolean = false,
     nightDialog: (@Composable (item: MenuItem, onDismiss: () -> Unit) -> Unit)? = null,
@@ -143,7 +144,7 @@ fun ShellScreen(
                         if (topPage == null) {
                             stateHolder.SaveableStateProvider(state.section.name) {
                                 CompositionLocalProvider(LocalLowEffects provides lowEffects) {
-                                    SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library, games, youtube, household)
+                                    SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library, games, youtube, household, cameras)
                                 }
                             }
                         } else {
@@ -241,6 +242,7 @@ private fun SectionContent(
     games: @Composable (overlayOpen: Boolean) -> Unit,
     youtube: @Composable (overlayOpen: Boolean) -> Unit,
     household: @Composable (overlayOpen: Boolean) -> Unit,
+    cameras: @Composable (overlayOpen: Boolean) -> Unit,
 ) {
     when (section) {
         Section.HOME -> home(overlayOpen)
@@ -251,5 +253,6 @@ private fun SectionContent(
         Section.TV_SHOWS -> library(PlexKind.SHOW, overlayOpen)
         Section.YOUTUBE -> youtube(overlayOpen)
         Section.HOUSEHOLD -> household(overlayOpen)
+        Section.CAMERAS -> cameras(overlayOpen)
     }
 }

@@ -136,6 +136,7 @@ data class SettingsActions(
     val updates: UpdateActions = UpdateActions.Unavailable,
     val homeKeyConnected: StateFlow<Boolean> = MutableStateFlow(false),
     val homeAssistant: HomeAssistantActions = HomeAssistantActions(),
+    val frigate: FrigateActions = FrigateActions(),
     val health: HealthActions = HealthActions(),
     val homeRows: HomeRowsActions = HomeRowsActions(),
 )
@@ -623,6 +624,8 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
     SectionHeader("Home Assistant")
     HomeAssistantIntegration(actions.homeAssistant)
     StatusIntegration()
+    SectionHeader("Cameras")
+    FrigateIntegration(actions.frigate, active)
 }
 
 @Composable

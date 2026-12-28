@@ -101,6 +101,12 @@ internal class SyncApply(
                 val updated = if (value.toBoolean()) allowed + person else allowed - person
                 settings = settings.copy(locks = settings.locks.copy(allowed = updated))
             }
+            CAN_VIEW_CAMERAS -> {
+                val viewers = settings.locks.cameraViewers
+                val person = ProfileId(id)
+                val updated = if (value.toBoolean()) viewers + person else viewers - person
+                settings = settings.copy(locks = settings.locks.copy(cameraViewers = updated))
+            }
         }
     }
 

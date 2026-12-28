@@ -300,6 +300,7 @@ class BackupServiceTest {
         Pair(SettingsKeys.MUTED_NOTICE_FAMILIES, "BACKUP,GAME_HOST"),
         Pair(SettingsKeys.LOCKED_AREAS, "BACKUP,DISPLAY"),
         Pair(SettingsKeys.ALLOWED_PEOPLE_JSON, Json.encodeToString(ListSerializer(String.serializer()), listOf(person))),
+        Pair(SettingsKeys.CAMERA_VIEWERS_JSON, Json.encodeToString(ListSerializer(String.serializer()), listOf(person))),
         Pair(SettingsKeys.TV_SYNC_ENABLED, false),
     )
 

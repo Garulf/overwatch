@@ -80,6 +80,7 @@ internal const val RECENT_PORTRAITS = "recentPortraits"
 internal const val STREAMING = "streaming"
 internal const val LOCKED_AREAS = "lockedAreas"
 internal const val CAN_CHANGE_SETTINGS = "canChangeSettings"
+internal const val CAN_VIEW_CAMERAS = "canViewCameras"
 internal const val UPDATE_AUTO_INSTALL = "autoInstall"
 internal const val UPDATE_INTERVAL = "updateInterval"
 
@@ -144,7 +145,10 @@ internal class Projection(
                     put(ACCENT, person.accent.name)
                     put(AVATAR, person.avatar.name)
                     put(PIN, person.pinHash)
-                    if (!person.id.isOwner) put(CAN_CHANGE_SETTINGS, (person.id in settings.locks.allowed).toString())
+                    if (!person.id.isOwner) {
+                        put(CAN_CHANGE_SETTINGS, (person.id in settings.locks.allowed).toString())
+                        put(CAN_VIEW_CAMERAS, (person.id in settings.locks.cameraViewers).toString())
+                    }
                     if (!person.id.isOwner && remotes != null) {
                         put(REMOTE_OVERRIDES, encodeBindings(remotes.overrides[id].orEmpty()))
                     }
@@ -307,7 +311,7 @@ internal fun verifyField(key: String, value: String?) {
         key == UNIT -> TemperatureUnit.valueOf(requireNotNull(value))
         key == APPS_ORDER -> AppOrder.valueOf(requireNotNull(value))
         key == SOUNDS || key == NAVIGATION || key == TOASTS || key == ALLOW_REMOTE_OVERRIDES ||
-            key == BUILT_IN_PLEX_PLAYER || key == RECENT_PORTRAITS || key == CAN_CHANGE_SETTINGS ||
+            key == BUILT_IN_PLEX_PLAYER || key == RECENT_PORTRAITS || key == CAN_CHANGE_SETTINGS || key == CAN_VIEW_CAMERAS ||
             key == UPDATE_AUTO_INSTALL || key.startsWith(NOTICE) -> requireNotNull(value).toBooleanStrict()
         key == PICKER_RULE -> PickerRule.valueOf(requireNotNull(value))
         key == LOCKED_AREAS -> verifyLockedAreas(requireNotNull(value))

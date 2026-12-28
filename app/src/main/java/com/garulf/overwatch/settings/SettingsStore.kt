@@ -72,6 +72,7 @@ object SettingsKeys {
 
     val LOCKED_AREAS = stringPreferencesKey("locked_areas")
     val ALLOWED_PEOPLE_JSON = stringPreferencesKey("allowed_people_json")
+    val CAMERA_VIEWERS_JSON = stringPreferencesKey("camera_viewers_json")
 
     val TV_SYNC_ENABLED = booleanPreferencesKey("tv_sync_enabled")
 
@@ -79,7 +80,7 @@ object SettingsKeys {
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, BUILT_IN_PLEX_PLAYER, STEAM_IDS_JSON, GAME_HOST_JSON,
         YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
         SHOW_TOASTS, MUTED_NOTICE_FAMILIES, STATUS_BAR, UI_SCALE, SCREEN_SIZE, AUTO_UI_SCALE, AUTO_SCREEN_SIZE,
-        RECENT_PORTRAITS, LOCKED_AREAS, ALLOWED_PEOPLE_JSON, STREAMING_JSON, TV_SYNC_ENABLED,
+        RECENT_PORTRAITS, LOCKED_AREAS, ALLOWED_PEOPLE_JSON, CAMERA_VIEWERS_JSON, STREAMING_JSON, TV_SYNC_ENABLED,
     )
 }
 
@@ -87,7 +88,7 @@ private val lenientJson = Json { ignoreUnknownKeys = true }
 
 private val steamIdsSerializer = MapSerializer(String.serializer(), String.serializer())
 private val profilesSerializer = ListSerializer(StoredProfile.serializer())
-private val allowedPeopleSerializer = ListSerializer(String.serializer())
+private val peopleSerializer = ListSerializer(String.serializer())
 private val youtubeChannelsSerializer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
 
 fun resetOnCorruption() = ReplaceFileCorruptionHandler<Preferences> { emptyPreferences() }
@@ -180,19 +181,25 @@ class SettingsStore(
 
     private fun Preferences.readLocks() = SettingsLocks(
         locked = decodeLockedAreas(this[SettingsKeys.LOCKED_AREAS]),
-        allowed = readAllowedPeople(),
+        allowed = readPeople(SettingsKeys.ALLOWED_PEOPLE_JSON),
+        cameraViewers = readPeople(SettingsKeys.CAMERA_VIEWERS_JSON),
     )
 
-    private fun Preferences.readAllowedPeople(): Set<ProfileId> =
-        this[SettingsKeys.ALLOWED_PEOPLE_JSON]
-            ?.let { runCatching { Json.decodeFromString(allowedPeopleSerializer, it) }.getOrNull() }
+    private fun Preferences.readPeople(key: Preferences.Key<String>): Set<ProfileId> =
+        this[key]
+            ?.let { runCatching { Json.decodeFromString(peopleSerializer, it) }.getOrNull() }
             .orEmpty()
             .mapTo(mutableSetOf(), ::ProfileId)
 
-    private fun MutablePreferences.writeAllowedPeople(people: Set<ProfileId>) {
+    private fun MutablePreferences.writePeople(key: Preferences.Key<String>, people: Set<ProfileId>) {
         val ids = people.filterNot { it.isOwner }.map { it.value }.sorted()
-        if (ids.isEmpty()) remove(SettingsKeys.ALLOWED_PEOPLE_JSON)
-        else this[SettingsKeys.ALLOWED_PEOPLE_JSON] = Json.encodeToString(allowedPeopleSerializer, ids)
+        if (ids.isEmpty()) remove(key) else this[key] = Json.encodeToString(peopleSerializer, ids)
+    }
+
+    private fun MutablePreferences.writeLocks(locks: SettingsLocks) {
+        this[SettingsKeys.LOCKED_AREAS] = encodeLockedAreas(locks.locked)
+        writePeople(SettingsKeys.ALLOWED_PEOPLE_JSON, locks.allowed)
+        writePeople(SettingsKeys.CAMERA_VIEWERS_JSON, locks.cameraViewers)
     }
 
     suspend fun setAreaLocked(area: SettingsArea, locked: Boolean) {
@@ -202,18 +209,21 @@ class SettingsStore(
         }
     }
 
-    suspend fun setCanChangeSettings(person: ProfileId, allowed: Boolean) {
+    suspend fun setCanChangeSettings(person: ProfileId, allowed: Boolean) =
+        setPermission(SettingsKeys.ALLOWED_PEOPLE_JSON, person, allowed)
+
+    suspend fun setCanViewCameras(person: ProfileId, allowed: Boolean) =
+        setPermission(SettingsKeys.CAMERA_VIEWERS_JSON, person, allowed)
+
+    private suspend fun setPermission(key: Preferences.Key<String>, person: ProfileId, allowed: Boolean) {
         dataStore.edit { prefs ->
-            val current = prefs.readAllowedPeople()
-            prefs.writeAllowedPeople(if (allowed) current + person else current - person)
+            val current = prefs.readPeople(key)
+            prefs.writePeople(key, if (allowed) current + person else current - person)
         }
     }
 
     suspend fun replaceLocks(locks: SettingsLocks) {
-        dataStore.edit { prefs ->
-            prefs[SettingsKeys.LOCKED_AREAS] = encodeLockedAreas(locks.locked)
-            prefs.writeAllowedPeople(locks.allowed)
-        }
+        dataStore.edit { it.writeLocks(locks) }
     }
 
     val profiles: Flow<List<Profile>> = settings.map { it.profiles }.distinctUntilChanged()
@@ -241,7 +251,9 @@ class SettingsStore(
                 SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON,
                 prefs[SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty() - id.value,
             )
-            prefs.writeAllowedPeople(prefs.readAllowedPeople() - id)
+            for (key in listOf(SettingsKeys.ALLOWED_PEOPLE_JSON, SettingsKeys.CAMERA_VIEWERS_JSON)) {
+                prefs.writePeople(key, prefs.readPeople(key) - id)
+            }
         }
     }
 
@@ -407,8 +419,7 @@ class SettingsStore(
             prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = updated.builtInPlexPlayer
             prefs[SettingsKeys.RECENT_PORTRAITS] = updated.recentPortraits
             prefs[SettingsKeys.STREAMING_JSON] = Json.encodeToString(StreamingSettings.serializer(), updated.streaming)
-            prefs[SettingsKeys.LOCKED_AREAS] = encodeLockedAreas(updated.locks.locked)
-            prefs.writeAllowedPeople(updated.locks.allowed)
+            prefs.writeLocks(updated.locks)
         }
     }
 

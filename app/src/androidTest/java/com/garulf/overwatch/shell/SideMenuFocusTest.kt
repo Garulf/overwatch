@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import com.garulf.overwatch.home.band.PersonalLayout
 import org.junit.Rule
 import org.junit.Test
 
@@ -20,7 +21,7 @@ class SideMenuFocusTest {
         rule.waitForIdle()
         rule.onNodeWithText(MenuItem.HOME.label).assertIsFocused()
 
-        MenuItem.entries.drop(1).forEach { item ->
+        PersonalLayout().visible.drop(1).forEach { item ->
             rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
             rule.waitForIdle()
             rule.onNodeWithText(item.label).assertIsFocused()

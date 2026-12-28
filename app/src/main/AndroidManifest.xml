@@ -114,6 +114,13 @@
             android:screenOrientation="landscape" />
 
         <activity
+            android:name=".cameras.ui.CameraActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation|uiMode|density"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape" />
+
+        <activity
             android:name=".stream.StreamActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation|uiMode|density|touchscreen|mcc|mnc|fontScale|layoutDirection"
             android:exported="false"

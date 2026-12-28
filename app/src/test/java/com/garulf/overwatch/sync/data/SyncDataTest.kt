@@ -779,6 +779,22 @@ class SyncDataTest {
     }
 
     @Test
+    fun cameraAccessFromAnotherTvWaitsForApproval() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "A") }
+        a.settings.setCanViewCameras(baby, true)
+        val links = mapOf(owner to owner, other.value to baby.value)
+        val payload = a.sync.export(b.name, setOf(owner, baby.value), true)
+        val access = b.sync.receive(a.name, payload, links, true, SyncPreference.REMOTE).single()
+        assertEquals(CAN_VIEW_CAMERAS, access.key)
+        assertTrue(access.weakensLock)
+        assertTrue(b.settings.settings.first().locks.cameraViewers.isEmpty())
+        b.sync.receive(a.name, payload, links, true, choice = SyncChoice(access, keepHere = false))
+        assertEquals(setOf(other), b.settings.settings.first().locks.cameraViewers)
+        assertTrue(b.settings.settings.first().locks.allowed.isEmpty())
+    }
+
+    @Test
     fun settingsFromANewerBuildApplyWhatThisBuildKnows() = test { a, b ->
         pair(a, b)
         a.settings.updateStatusBar { it.copy(enabled = true, opacity = 50) }
