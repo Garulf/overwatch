@@ -28,13 +28,25 @@ import com.garulf.overwatch.controllers.NearbyDevice
 import com.garulf.overwatch.controllers.PAIRING_PERMISSIONS
 import com.garulf.overwatch.controllers.PairAttempt
 import com.garulf.overwatch.controllers.PairPhase
+import com.garulf.overwatch.controllers.PairingMode
 import com.garulf.overwatch.controllers.PairingState
 import com.garulf.overwatch.controllers.canPairControllers
 import com.garulf.overwatch.home.AccessoryKind
 import com.garulf.overwatch.quick.SettingsIntents
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
-private const val PAIR_TITLE = "Pair a controller"
+internal val PairingMode.title: String
+    get() = when (this) {
+        PairingMode.PICK -> "Pair a controller"
+        PairingMode.RECLAIM -> "Use a controller here"
+    }
+
+private val PairingMode.instructions: String
+    get() = when (this) {
+        PairingMode.PICK -> "Hold the controller's pair button until its light flashes, then pick it here."
+        PairingMode.RECLAIM -> "Hold the controller's pair button until its light flashes. " +
+            "If this TV knows the controller, it pairs by itself. If not, pick it here."
+    }
 
 internal class PairControllerActions(
     val pair: (NearbyDevice) -> Unit,
@@ -45,7 +57,7 @@ internal class PairControllerActions(
 )
 
 @Composable
-internal fun PairControllerDialog(launch: (Intent) -> Unit, onClose: () -> Unit) {
+internal fun PairControllerDialog(mode: PairingMode, launch: (Intent) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(context.canPairControllers()) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -57,11 +69,11 @@ internal fun PairControllerDialog(launch: (Intent) -> Unit, onClose: () -> Unit)
         onPauseOrDispose {}
     }
     if (!allowed) {
-        NearbyDevicesNeeded({ launch(SettingsIntents.appDetails(context.packageName)) }, onClose)
+        NearbyDevicesNeeded(mode, { launch(SettingsIntents.appDetails(context.packageName)) }, onClose)
         return
     }
     val scope = rememberCoroutineScope()
-    val pairing = remember { ControllerPairing(AndroidControllerRadio(context.applicationContext), scope) }
+    val pairing = remember { ControllerPairing(AndroidControllerRadio(context.applicationContext), scope, mode) }
     val state by pairing.state.collectAsStateWithLifecycle()
     LifecycleStartEffect(pairing) {
         // Android's own pairing prompt can stop this screen while an attempt is under way.
@@ -77,12 +89,13 @@ internal fun PairControllerDialog(launch: (Intent) -> Unit, onClose: () -> Unit)
             openAndroidSettings = { launch(SettingsIntents.accessories()) },
             close = onClose,
         ),
+        mode,
     )
 }
 
 @Composable
-private fun NearbyDevicesNeeded(openAppSettings: () -> Unit, onClose: () -> Unit) {
-    SettingsDialogFrame(PAIR_TITLE, onClose) {
+private fun NearbyDevicesNeeded(mode: PairingMode, openAppSettings: () -> Unit, onClose: () -> Unit) {
+    SettingsDialogFrame(mode.title, onClose) {
         val first = remember { FocusRequester() }
         LaunchedEffect(Unit) { first.requestFocusIfAttached() }
         DialogText("Overwatch needs the Nearby devices permission to find controllers.")
@@ -95,14 +108,18 @@ private fun NearbyDevicesNeeded(openAppSettings: () -> Unit, onClose: () -> Unit
 }
 
 @Composable
-internal fun PairControllerContent(state: PairingState, actions: PairControllerActions) {
+internal fun PairControllerContent(
+    state: PairingState,
+    actions: PairControllerActions,
+    mode: PairingMode = PairingMode.PICK,
+) {
     val attempt = state.attempt
     val underWay = attempt != null && attempt.phase != PairPhase.CONNECTED
-    SettingsDialogFrame(PAIR_TITLE, if (underWay) actions.search else actions.close) {
+    SettingsDialogFrame(mode.title, if (underWay) actions.search else actions.close) {
         when {
             attempt != null -> AttemptRows(attempt, actions)
             !state.bluetoothOn -> BluetoothOffRows(actions)
-            else -> SearchRows(state, actions)
+            else -> SearchRows(state, actions, mode)
         }
     }
 }
@@ -118,7 +135,7 @@ private fun BluetoothOffRows(actions: PairControllerActions) {
 }
 
 @Composable
-private fun SearchRows(state: PairingState, actions: PairControllerActions) {
+private fun SearchRows(state: PairingState, actions: PairControllerActions, mode: PairingMode) {
     var showAll by remember { mutableStateOf(false) }
     val devices = state.devices
         .filter { it.kind == AccessoryKind.CONTROLLER || showAll && it.name.isNotBlank() }
@@ -128,7 +145,7 @@ private fun SearchRows(state: PairingState, actions: PairControllerActions) {
         withFrameNanos {}
         first.requestFocusIfAttached()
     }
-    DialogText("Hold the controller's pair button until its light flashes, then pick it here.")
+    DialogText(mode.instructions)
     Column(Modifier.verticalScroll(rememberScrollState())) {
         if (devices.isEmpty()) {
             if (state.searching) InfoRow("Looking for controllers...")
@@ -138,7 +155,7 @@ private fun SearchRows(state: PairingState, actions: PairControllerActions) {
             key(device.address) {
                 SettingRow(
                     title = device.label,
-                    subtitle = if (device.known) "Already paired with this TV" else null,
+                    subtitle = if (device.known) "Paired with this TV before" else null,
                     value = if (device.kind == AccessoryKind.CONTROLLER) null else device.kind.label,
                     modifier = if (index == 0) Modifier.focusRequester(first) else Modifier,
                     anchor = null,

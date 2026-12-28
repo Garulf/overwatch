@@ -177,6 +177,11 @@ To add a Bluetooth controller:
 
 If the controller isn't listed, turn on **Show all devices**. Android doesn't let Overwatch open the connection itself, so some controllers pair without connecting. Press the controller's Home button, or select **Open Android pairing** to finish there. **Forget a controller** opens Android settings, where you can remove it.
 
+An Xbox controller remembers only one Bluetooth device, so moving it to another TV means pairing it again. To bring it back to a TV that already knows it:
+
+1. Select **Use a controller here**.
+2. Hold the controller's pair button until its light flashes. Overwatch removes the old pairing and pairs the controller again. If Android shows its own prompt, choose **Pair**.
+
 ## YouTube
 
 Open **Settings > Integrations > YouTube** on the TV. Turn on **YouTube recommendations** and allow TV listings to see the shelves the YouTube app shares with Android TV. You can use them without signing in to Overwatch. YouTube chooses a short list for each shelf, so the videos can differ from the full feeds in the app. Profiles sharing an Android user can see the same videos.

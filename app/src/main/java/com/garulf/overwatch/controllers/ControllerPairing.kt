@@ -12,11 +12,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal const val SEARCH_ROUNDS = 5
+internal val FORGET_TIMEOUT = 10.seconds
 internal val BOND_TIMEOUT = 60.seconds
 internal val CONNECT_TIMEOUT = 15.seconds
 
@@ -25,7 +28,9 @@ internal data class NearbyDevice(
     val name: String,
     val kind: AccessoryKind,
     val known: Boolean = false,
-)
+) {
+    val isKnownController: Boolean get() = known && kind == AccessoryKind.CONTROLLER
+}
 
 internal interface ControllerRadio {
     val isOn: Boolean
@@ -34,6 +39,9 @@ internal interface ControllerRadio {
     fun discover(): Flow<NearbyDevice>
 
     suspend fun bond(address: String): Boolean
+
+    /** Returns true once this TV no longer has a pairing for the device. */
+    suspend fun forget(address: String): Boolean
 
     /** Input device ids, which Android hands out anew on every connection. */
     val connectedControllers: Flow<Set<Int>>
@@ -50,7 +58,19 @@ internal data class PairingState(
     val attempt: PairAttempt? = null,
 )
 
-internal class ControllerPairing(private val radio: ControllerRadio, private val scope: CoroutineScope) {
+internal enum class PairingMode {
+    PICK,
+
+    /** Pairs the first controller this TV already knows by itself, once. */
+    RECLAIM,
+}
+
+internal class ControllerPairing(
+    private val radio: ControllerRadio,
+    private val scope: CoroutineScope,
+    mode: PairingMode = PairingMode.PICK,
+) {
+    private var reclaiming = mode == PairingMode.RECLAIM
     private val current = MutableStateFlow(PairingState())
     val state: StateFlow<PairingState> = current.asStateFlow()
     private var searchJob: Job? = null
@@ -63,7 +83,13 @@ internal class ControllerPairing(private val radio: ControllerRadio, private val
             previous?.cancelAndJoin()
             current.value = PairingState(searching = radio.isOn, bluetoothOn = radio.isOn)
             if (!radio.isOn) return@launch
-            repeat(SEARCH_ROUNDS) { radio.discover().collect(::add) }
+            repeat(SEARCH_ROUNDS) {
+                val returning = radio.discover().onEach(::add).firstOrNull { reclaiming && it.isKnownController }
+                if (returning != null) {
+                    pair(returning)
+                    return@launch
+                }
+            }
             current.update { it.copy(searching = false) }
         }
     }
@@ -74,6 +100,7 @@ internal class ControllerPairing(private val radio: ControllerRadio, private val
     }
 
     fun pair(device: NearbyDevice) {
+        reclaiming = false
         val search = searchJob
         val previous = attemptJob
         attemptJob = scope.launch {
@@ -85,10 +112,15 @@ internal class ControllerPairing(private val radio: ControllerRadio, private val
         }
     }
 
-    private suspend fun connect(device: NearbyDevice) = coroutineScope {
+    private suspend fun connect(picked: NearbyDevice) = coroutineScope {
+        var device = picked
         fun enter(phase: PairPhase) = current.update { it.copy(attempt = PairAttempt(device, phase)) }
         enter(PairPhase.PAIRING)
         val before = radio.connectedControllers.first()
+        if (picked.isKnownController && forget(picked)) {
+            device = picked.copy(known = false)
+            enter(PairPhase.PAIRING)
+        }
         val arrival = async { radio.connectedControllers.first { (it - before).isNotEmpty() } }
         val bonded = withTimeoutOrNull(BOND_TIMEOUT) { radio.bond(device.address) } == true
         if (!bonded && !arrival.isCompleted) {
@@ -104,6 +136,10 @@ internal class ControllerPairing(private val radio: ControllerRadio, private val
         }
         enter(PairPhase.CONNECTED)
     }
+
+    /** Android won't pair again on top of an old pairing, even one the controller has already dropped. */
+    private suspend fun forget(device: NearbyDevice): Boolean =
+        withTimeoutOrNull(FORGET_TIMEOUT) { radio.forget(device.address) } == true
 
     private fun add(found: NearbyDevice) = current.update { state ->
         val index = state.devices.indexOfFirst { it.address == found.address }

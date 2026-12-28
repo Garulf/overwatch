@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import com.garulf.overwatch.controllers.NearbyDevice
 import com.garulf.overwatch.controllers.PairAttempt
 import com.garulf.overwatch.controllers.PairPhase
+import com.garulf.overwatch.controllers.PairingMode
 import com.garulf.overwatch.controllers.PairingState
 import com.garulf.overwatch.home.AccessoryKind
 import com.garulf.overwatch.ui.theme.OverwatchTheme
@@ -35,7 +36,7 @@ class PairControllerDialogTest {
     private var state by mutableStateOf(PairingState(searching = true))
     private val calls = mutableListOf<String>()
 
-    private fun render(initial: PairingState) {
+    private fun render(initial: PairingState, mode: PairingMode = PairingMode.PICK) {
         val decor = compose.activity.window.decorView
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
@@ -51,6 +52,7 @@ class PairControllerDialogTest {
                         openAndroidSettings = { calls += "android settings" },
                         close = { calls += "close" },
                     ),
+                    mode,
                 )
             }
         }
@@ -126,6 +128,14 @@ class PairControllerDialogTest {
     fun aFailedAttemptCanBeRetried() {
         render(attempt(PairPhase.FAILED))
         press("Try again")
+        assertEquals(listOf("pair A"), calls)
+    }
+
+    @Test
+    fun reclaimingStillLetsAnUnknownControllerBePicked() {
+        render(PairingState(devices = listOf(pad), searching = true), PairingMode.RECLAIM)
+        compose.onNodeWithText("Use a controller here").assertExists()
+        press(pad.name)
         assertEquals(listOf("pair A"), calls)
     }
 
