@@ -31,6 +31,7 @@ private const val DPAD_THRESHOLD = 0.5f
 private const val SUPPORTED_BUTTONS = A_FLAG or B_FLAG or X_FLAG or Y_FLAG or UP_FLAG or DOWN_FLAG or LEFT_FLAG or
     RIGHT_FLAG or LB_FLAG or RB_FLAG or PLAY_FLAG or BACK_FLAG or LS_CLK_FLAG or RS_CLK_FLAG or SPECIAL_FLAG
 private const val MENU_COMBO = PLAY_FLAG or BACK_FLAG
+private const val LEAVE_COMBO = MENU_COMBO or LB_FLAG or RB_FLAG
 
 private val GAMEPAD_BUTTONS = mapOf(
     KeyEvent.KEYCODE_BUTTON_A to A_FLAG,
@@ -103,16 +104,19 @@ data class PadState(
 /**
  * Turns Android key and motion events into GameStream input. Back on the remote is sent as B
  * when released, so holding it can open the menu instead; Select+Start does the same on a controller.
+ * Adding both shoulder buttons leaves the stream, once every button is up so none reaches the next screen.
  */
 class StreamInput(
     private val sink: StreamSink,
     private val onMenuHold: (Boolean) -> Unit,
+    private val onLeave: () -> Unit,
 ) {
     private val slots = mutableMapOf<Int, Int>()
     private val pads = Array(MAX_CONTROLLERS) { PadState() }
     private var mask = 0
     private val heldKeys = mutableSetOf<HeldKey>()
     private var backDown = false
+    private var leavingSlot: Int? = null
     private var mouseButtons = 0
 
     var rumble = true
@@ -148,6 +152,7 @@ class StreamInput(
     }
 
     fun releaseAll() {
+        leavingSlot = null
         for (slot in pads.indices) if (pads[slot] != PadState()) update(slot) { PadState() }
         mouseButtonsChanged(0)
         releaseKeys { true }
@@ -188,7 +193,8 @@ class StreamInput(
         mask = mask and (1 shl slot).inv()
         val before = pads[slot]
         pads[slot] = PadState()
-        if (before.holdsMenuCombo()) onMenuHold(false)
+        if (leavingSlot == slot) leavingSlot = null
+        if (before.holds(MENU_COMBO)) onMenuHold(false)
         sink.controller(slot, mask, PadState())
     }
 
@@ -226,9 +232,18 @@ class StreamInput(
         val before = pads[slot]
         val after = change(before)
         pads[slot] = after
-        if (before.holdsMenuCombo() != after.holdsMenuCombo()) onMenuHold(after.holdsMenuCombo())
+        val heldMenu = holdsMenu(slot, before)
+        if (after.holds(LEAVE_COMBO)) leavingSlot = slot
+        val holdsMenu = holdsMenu(slot, after)
+        if (heldMenu != holdsMenu) onMenuHold(holdsMenu)
         if (after != before) sink.controller(slot, mask, after)
+        if (leavingSlot == slot && after.allButtons == 0) {
+            leavingSlot = null
+            onLeave()
+        }
     }
+
+    private fun holdsMenu(slot: Int, state: PadState) = leavingSlot != slot && state.holds(MENU_COMBO)
 
     private fun firstSlot(): Int? {
         if (slots.isEmpty()) {
@@ -293,7 +308,7 @@ class StreamInput(
     }
 }
 
-private fun PadState.holdsMenuCombo() = allButtons and MENU_COMBO == MENU_COMBO
+private fun PadState.holds(combo: Int) = allButtons and combo == combo
 
 private fun PadState.withAxes(event: MotionEvent): PadState {
     val device = event.device ?: return this
