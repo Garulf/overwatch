@@ -22,19 +22,22 @@ import com.garulf.overwatch.stream.streamsTenBit
 internal const val STREAM_CLIENT_LABEL = "Stream games with"
 private const val STREAM_CLIENT_DESCRIPTION =
     "Overwatch streams PC games itself. Moonlight app hands each game to Moonlight, which must be installed and paired."
-private const val RUMBLE_DESCRIPTION =
+internal const val HDR_DESCRIPTION = "Used only when the TV and your PC both support HDR10."
+internal const val CODEC_DESCRIPTION =
+    "Automatic uses HEVC when this TV and your PC support it, and H.264 otherwise. It never uses AV1, so pick that yourself."
+internal const val RUMBLE_DESCRIPTION =
     "A bug in Android 14 can restart the TV while a controller rumbles. Turn this off if streams keep crashing."
-private const val QUICK_RECOVERY_DESCRIPTION =
+internal const val QUICK_RECOVERY_DESCRIPTION =
     "Repairs the picture after lost frames without a full refresh. Turn this off if the picture lags or breaks up."
-private const val FOLLOW_TV_DESCRIPTION =
+internal const val FOLLOW_TV_DESCRIPTION =
     "Your PC finishes each frame just before the TV shows it. Needs Moonshine 0.23 or later and Android 13 or later."
-private const val ADAPTIVE_REPAIR_DESCRIPTION =
+internal const val ADAPTIVE_REPAIR_DESCRIPTION =
     "Sends more repair data while packets get lost, which makes the picture softer, and very little on clean Wi-Fi. Needs Moonshine 0.23 or later."
-private const val TEN_BIT_DESCRIPTION =
+internal const val TEN_BIT_DESCRIPTION =
     "Can make skies and dark gradients smoother when HDR is off. Needs a Moonshine version that offers it. Quit a running game before you change this."
-private const val UNMARKED_TRAFFIC_DESCRIPTION =
+internal const val UNMARKED_TRAFFIC_DESCRIPTION =
     "Streams use the Wi-Fi priority meant for video. Some routers lose more packets that way, so turn this on to compare."
-private val BITRATES: List<Int?> = listOf(null) + BITRATE_CHOICES_KBPS
+internal val BITRATES: List<Int?> = listOf(null) + BITRATE_CHOICES_KBPS
 
 @Composable
 internal fun StreamingIntegration(actions: MoonlightActions) {
@@ -74,13 +77,13 @@ private fun StreamingRows(streaming: StreamingSettings, actions: MoonlightAction
     ValueRow("Bitrate", BITRATES, options.bitrateKbps, ::bitrateLabel, { pick -> change { it.copy(bitrateKbps = pick) } })
     ValueRow(
         title = "Video codec",
-        subtitle = "Automatic uses HEVC when this TV and your PC support it, and H.264 otherwise. It never uses AV1, so pick that yourself.",
+        subtitle = CODEC_DESCRIPTION,
         options = StreamCodec.entries,
         current = options.codec,
         label = { it.label },
         onPick = { pick -> change { it.copy(codec = pick) } },
     )
-    ToggleRow(title = "HDR", subtitle = "Used only when the TV and your PC both support HDR10.", on = options.hdr) { on ->
+    ToggleRow(title = "HDR", subtitle = HDR_DESCRIPTION, on = options.hdr) { on ->
         change { it.copy(hdr = on) }
     }
     if (options.codec.streamsTenBit(tenBitCodecs)) {

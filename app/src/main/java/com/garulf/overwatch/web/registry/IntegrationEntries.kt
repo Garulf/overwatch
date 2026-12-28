@@ -40,7 +40,7 @@ private const val SEARCH_AGAIN = "Search again, then pick a place."
 private const val EXPECTED_TEXT = "Expected text."
 private const val MIN_QUERY_LENGTH = 2
 
-private fun integration(
+internal fun integration(
     id: String,
     label: String,
     kind: Kind,
@@ -257,7 +257,7 @@ private fun moonlightEntries() = listOf(
         id = "moonlight.streamClient",
         label = STREAM_CLIENT_LABEL,
         kind = Kind.Choice(streamClientOptions),
-        covers = setOf("moonlight.streaming", "moonlight.setStreaming", "settings.streaming"),
+        covers = setOf("moonlight.streaming", "moonlight.setStreaming", "settings.streaming.client"),
         read = { ctx -> ctx.actions.moonlight.streaming.json { JsonPrimitive(it.client.name) } },
         write = choiceWrite(streamClientOptions) { ctx, choice ->
             ctx.actions.moonlight.setStreaming { it.copy(client = StreamClient.valueOf(choice)) }
@@ -426,4 +426,4 @@ private fun statusReceiverEntry() = integration(
 
 fun integrationEntries(): List<SettingEntry> =
     listOf(weatherLocationEntry(), plexEntry(), plexPlayerEntry()) + steamEntries() + steamGridEntry() +
-        moonlightEntries() + youtubeEntries() + homeAssistantEntry() + statusReceiverEntry()
+        moonlightEntries() + streamingEntries() + youtubeEntries() + homeAssistantEntry() + frigateEntry() + statusReceiverEntry()

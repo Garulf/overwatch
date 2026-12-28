@@ -152,6 +152,8 @@ class IntegrationEntriesTest {
         override val usageGranted: Flow<Boolean> = flowOf(true)
         override val receiverEnabled: Flow<Boolean> = flowOf(true)
         override fun enableReceiver(on: Boolean) = Unit
+        override val doorbellCameraSet: Flow<Boolean> = flowOf(false)
+        override fun setDoorbellCamera(url: String) = Unit
         override val launchableApps: Flow<List<Pair<String, String>>> = flowOf(emptyList())
     }
 

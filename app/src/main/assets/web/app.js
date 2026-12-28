@@ -38,8 +38,16 @@ const LABELS = {
   "steam.apiKey": "Steam Web API key",
   "youtube.channels": "YouTube channels",
   "weather.location": "Weather location",
+  "stream.resolution": "Stream resolution",
+  "stream.frameRate": "Stream frame rate",
+  "stream.bitrateKbps": "Stream bitrate",
+  "stream.codec": "Stream video codec",
+  "stream.hdr": "Stream in HDR",
+  "stream.audio": "Stream audio",
+  "stream.pacing": "Stream frame pacing",
 };
 
+const STREAM_CLIENT = "moonlight.streamClient";
 const WIFI_NOTE = "Sent over your home Wi-Fi without encryption.";
 const OPEN_KEY = "ow-open";
 const MAX_BACKOFF_MS = 15000;
@@ -424,7 +432,8 @@ function applyState(state) {
   for (const cat of state.categories) {
     for (const entry of cat.entries) {
       S.entries.set(entry.id, entry);
-      if (entry.autoId) S.dependents.set(entry.autoId, (S.dependents.get(entry.autoId) || []).concat(entry.id));
+      const parent = entry.autoId || (isStreamOption(entry) ? STREAM_CLIENT : null);
+      if (parent) S.dependents.set(parent, (S.dependents.get(parent) || []).concat(entry.id));
     }
   }
   S.signature = signature(state);
@@ -532,7 +541,17 @@ function replaceEntry(entry) {
   refreshEntry(entry.id);
 }
 
+function isStreamOption(entry) {
+  return entry.id.startsWith("stream.");
+}
+
+function overwatchStreams() {
+  const client = S.entries.get(STREAM_CLIENT);
+  return Boolean(client && client.value === "OVERWATCH");
+}
+
 function fill(node, entry) {
+  node.hidden = isStreamOption(entry) && !overwatchStreams();
   node.className = "entry kind-" + entry.kind + (entry.readOnly ? " readonly" : "");
   const render = renderers[entry.kind];
   const parts = render ? render(entry) : head(entry);
@@ -730,7 +749,8 @@ renderers.toggle = function (entry) {
   const key = isObject && "value" in value ? "value" : "enabled";
   const unavailable = value === null || value === undefined;
   const on = unavailable ? false : isObject ? Boolean(value[key]) : Boolean(value);
-  const usable = !isObject || key !== "value" || value.enabled !== false;
+  const unsupported = isObject && value.unsupported === true;
+  const usable = !unsupported && (!isObject || key !== "value" || value.enabled !== false);
   const control = switchButton(on, labelOf(entry), entry.readOnly || unavailable || !usable, (next) =>
     write(entry, next, () => {
       if (isObject) entry.value = Object.assign({}, entry.value, { [key]: next });
@@ -739,6 +759,7 @@ renderers.toggle = function (entry) {
   );
   const notes = [];
   if (unavailable) notes.push("The status bar is not available on this TV.");
+  else if (unsupported) notes.push("This TV can't play 10-bit video with the chosen codec.");
   else if (!usable) notes.push("Turn on UI sounds first.");
   else if (isObject && value.needsStatusBar) notes.push("The status bar is off. Turn on Show over other apps in Display.");
   return [head(entry, control), notes.map((text) => h("div", { class: "sub" }, text))];
@@ -1566,6 +1587,118 @@ flows["youtube.account"] = function (entry) {
     statusLine(value.needsSignIn ? "Signed out by Google. Sign in again." : "Not signed in"),
     actionButton(entry, "Sign in with Google", "start", {}, { primary: true }),
   );
+};
+
+const FRIGATE_FIELDS = [
+  { name: "address", label: "Frigate address including protocol and port", type: "url", autocomplete: "off" },
+  { name: "user", label: "Username", type: "text", autocomplete: "username" },
+  { name: "password", label: "Password", type: "password", autocomplete: "current-password" },
+];
+
+function setLocal(entry, change) {
+  S.local[entry.id] = Object.assign({}, S.local[entry.id], change);
+  refreshEntry(entry.id);
+}
+
+async function connectFrigate(entry, login) {
+  const result = await act(entry, "connect", login);
+  if (!result.ok) return;
+  const answer = resultOf(result);
+  if (document.activeElement) document.activeElement.blur();
+  if (answer && answer.fingerprint) {
+    setLocal(entry, { login, fingerprint: answer.fingerprint });
+    return;
+  }
+  FRIGATE_FIELDS.forEach((field) => clearDraft(entry, field.name));
+  entry.value = Object.assign({}, entry.value, { connected: true });
+  setLocal(entry, { login: null, fingerprint: null, cameras: null });
+  setNote(entry.id, "Connected.", "ok");
+}
+
+function frigateTrust(entry, local) {
+  return h(
+    "div",
+    { class: "field-stack" },
+    statusLine(h("strong", null, "Trust this Frigate server?")),
+    h("div", { class: "note" }, "It uses a certificate this TV doesn't know, which is normal for Frigate. The TV will only connect while the certificate stays the same."),
+    h("div", { class: "note fingerprint" }, "SHA-256: " + local.fingerprint),
+    h(
+      "div",
+      { class: "btn-row" },
+      button("Trust", () => connectFrigate(entry, Object.assign({}, local.login, { trusted: local.fingerprint })), { primary: true }),
+      button("Cancel", () => setLocal(entry, { login: null, fingerprint: null })),
+    ),
+  );
+}
+
+function frigateForm(entry, connected) {
+  const inputs = FRIGATE_FIELDS.map((field) =>
+    draftInput(entry, field.name, { type: field.type, name: field.name, autocomplete: field.autocomplete }));
+  const connect = button(connected ? "Change connection" : "Connect", () => {
+    const login = Object.fromEntries(FRIGATE_FIELDS.map((field, index) => [field.name, inputs[index].value]));
+    if (Object.values(login).some((text) => !text.trim())) return setNote(entry.id, "Fill in every field.", "error");
+    connect.textContent = "Connecting...";
+    return connectFrigate(entry, login);
+  }, { primary: true });
+  return h(
+    "form",
+    { class: "field-stack", novalidate: true, onsubmit: (event) => { event.preventDefault(); if (!connect.disabled) connect.click(); } },
+    FRIGATE_FIELDS.map((field, index) => h("label", { class: "field-stack" }, field.label, inputs[index])),
+    h("div", { class: "btn-row" }, connect),
+    h("div", { class: "note" }, WIFI_NOTE),
+    h("button", { type: "submit", hidden: true, tabindex: "-1" }),
+  );
+}
+
+function frigateStreams(entry, cameras) {
+  if (!cameras) {
+    return h("div", { class: "btn-row" }, actionButton(entry, "Choose overview streams", "streams", {}, {
+      after: (found) => setLocal(entry, { cameras: found || [] }),
+    }));
+  }
+  return [
+    h("div", { class: "note" }, "Stream for the small picture. Full screen uses the other one."),
+    rowsOrEmpty(cameras, "No camera has more than one stream.", (camera) => {
+      const select = h("select", {
+        class: "row-select",
+        "aria-label": camera.name + " overview",
+        onchange: async (event) => {
+          const stream = event.target.value;
+          const result = await act(entry, "setStream", { camera: camera.id, stream });
+          if (result.ok) camera.stream = stream;
+          event.target.blur();
+          refreshEntry(entry.id);
+        },
+      }, camera.options.map((option) => h("option", { value: option.value, selected: option.value === camera.stream }, option.label)));
+      return h("div", { class: "row" }, h("div", { class: "row-text" }, camera.name), select);
+    }),
+  ];
+}
+
+flows["frigate.connection"] = function (entry) {
+  const value = entry.value || {};
+  const local = S.local[entry.id] || {};
+  const status = statusLine("Status: ", h("strong", null, value.connected ? "Connected" : "Not connected"));
+  const parts = [status];
+  if (value.blocked) parts.push(h("div", { class: "note" }, value.blocked));
+  if (entry.readOnly) return flowShell(entry, parts);
+  if (value.warning) parts.push(h("div", { class: "note" }, value.warning));
+  if (!value.blocked) parts.push(local.fingerprint ? frigateTrust(entry, local) : frigateForm(entry, value.connected));
+  if (value.connected) {
+    if (!value.blocked) parts.push(frigateStreams(entry, local.cameras));
+    parts.push(
+      h("div", { class: "btn-row" }, actionButton(entry, "Disconnect", "disconnect", {}, {
+        danger: true,
+        confirm: "Tap again to disconnect",
+        after: () => {
+          entry.value = Object.assign({}, entry.value, { connected: false, warning: null });
+          setLocal(entry, { cameras: null });
+        },
+      })),
+      h("div", { class: "note" }, "Disconnecting removes the saved login from this TV and hides Cameras for everyone."),
+    );
+  }
+  return flowShell(entry, parts);
 };
 
 flows["weather.location"] = function (entry) {

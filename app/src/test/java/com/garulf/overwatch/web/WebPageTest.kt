@@ -2,7 +2,9 @@ package com.garulf.overwatch.web
 
 import com.garulf.overwatch.profile.AvatarArt
 import com.garulf.overwatch.web.registry.Kind
+import com.garulf.overwatch.web.registry.buildRegistry
 import java.io.File
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -43,6 +45,15 @@ class WebPageTest {
             val declared = Regex("""renderers\.$kind\s*=""").containsMatchIn(script) ||
                 Regex("""case\s+["']$kind["']""").containsMatchIn(script)
             assertTrue("no renderer for kind $kind", declared)
+        }
+    }
+
+    @Test
+    fun everyFlowHasAScreen() {
+        val script = text("app.js")
+        val registry = buildRegistry({ flowOf(emptyList()) }, { _, _ -> }, { true }, {})
+        registry.entries.filter { it.kind == Kind.Flow }.forEach { entry ->
+            assertTrue("no flow for ${entry.id}", script.contains("flows[\"${entry.id}\"]"))
         }
     }
 

@@ -206,7 +206,7 @@ Overwatch can show the cameras of a [Frigate](https://frigate.video) server. **C
 
 Only the owner can open Cameras, and their profile needs a PIN. To share it, open **Settings > Profiles**, pick a person and turn on **Can view cameras**. They see every camera the Frigate account can see. Guests and kids profiles never have access. If the owner's profile is already open, Cameras doesn't ask for the PIN again.
 
-To connect, use the owner's profile and open **Settings > Integrations > Connect Frigate**. Enter the address with the port that has a login, usually `https://<server>:8971`, and a Frigate account. An account with the viewer role is enough. Port 5000 has no login and isn't supported. Frigate normally makes its own certificate, so the TV shows its fingerprint and asks once whether to trust it. If the certificate changes later, connect again.
+To connect, use the owner's profile and open **Settings > Integrations > Connect Frigate** on the TV, or **Integrations > Frigate cameras** on a [paired phone](#phone-access) after entering the owner PIN. Enter the address with the port that has a login, usually `https://<server>:8971`, and a Frigate account. An account with the viewer role is enough. Port 5000 has no login and isn't supported. Frigate normally makes its own certificate, so the TV shows its fingerprint and asks once whether to trust it. If the certificate changes later, connect again.
 
 Each camera plays its small stream on the page and its other stream full screen. Pick a different one under **Settings > Integrations** when a camera has several. When the TV can't play another video at the same time, that camera shows a new picture about once a second instead. A camera that is turned off in Frigate shows no picture.
 

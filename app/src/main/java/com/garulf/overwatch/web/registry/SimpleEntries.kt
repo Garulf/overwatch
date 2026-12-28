@@ -63,7 +63,7 @@ private fun sliderEntry(
     )
 }
 
-private inline fun <reified E : Enum<E>> enumOptions(label: (E) -> String): List<Kind.Option> =
+internal inline fun <reified E : Enum<E>> enumOptions(label: (E) -> String): List<Kind.Option> =
     enumValues<E>().map { Kind.Option(it.name, label(it)) }
 
 private fun displayEntries() = listOf(

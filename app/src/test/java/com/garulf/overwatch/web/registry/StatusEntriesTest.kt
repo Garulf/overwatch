@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -44,6 +45,11 @@ class StatusEntriesTest {
         override val usageGranted: Flow<Boolean> = MutableStateFlow(false)
         override val receiverEnabled: Flow<Boolean> = MutableStateFlow(false)
         override fun enableReceiver(on: Boolean) = Unit
+        val doorbellUrl = MutableStateFlow("")
+        override val doorbellCameraSet: Flow<Boolean> = doorbellUrl.map { it.isNotEmpty() }
+        override fun setDoorbellCamera(url: String) {
+            doorbellUrl.value = url
+        }
         override val launchableApps: Flow<List<Pair<String, String>>> = MutableStateFlow(listOf("tv.app" to "App"))
     }
 
@@ -59,6 +65,23 @@ class StatusEntriesTest {
 
     private suspend fun act(id: String, action: String, args: kotlinx.serialization.json.JsonObject) =
         entry(id).actions.getValue(action)(context(), args)
+
+    @Test
+    fun doorbellCameraIsForTheOwnerAndNeverReadsItsAddress() = runBlocking {
+        val camera = entry("notifications.doorbellCamera")
+        val write = requireNotNull(camera.write)
+        assertEquals(Gate.OWNER, camera.gate)
+        assertTrue(write(context(), JsonPrimitive(" ")) is WriteResult.Invalid)
+        assertTrue(write(context(), JsonPrimitive("rtsp://door/live")) is WriteResult.Invalid)
+        assertTrue(write(context(), JsonPrimitive("https://me:pass@door/live.m3u8")) is WriteResult.Invalid)
+        assertEquals("", status.doorbellUrl.value)
+        assertEquals(WriteResult.Ok, write(context(), JsonPrimitive(" https://door/live.m3u8 ")))
+        assertEquals("https://door/live.m3u8", status.doorbellUrl.value)
+        assertEquals(buildJsonObject { put("set", true) }, camera.read(context()).first())
+        assertEquals(ActionResult.Ok(), act("notifications.doorbellCamera", "clear", buildJsonObject {}))
+        assertEquals("", status.doorbellUrl.value)
+        assertTrue(write(context(withStatus = false), JsonPrimitive("https://door/live.m3u8")) is WriteResult.Invalid)
+    }
 
     @Test
     fun statusSecondsRejectsUnlistedDuration() = runBlocking {
