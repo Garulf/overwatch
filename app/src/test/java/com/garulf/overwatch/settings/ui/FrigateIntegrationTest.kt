@@ -2,15 +2,22 @@ package com.garulf.overwatch.settings.ui
 
 import android.app.Application
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.cameras.Camera
 import com.garulf.overwatch.cameras.FrigateConnect
 import com.garulf.overwatch.cameras.FrigateDetails
@@ -81,6 +88,23 @@ class FrigateIntegrationTest {
         compose.onNodeWithContentDescription(FRIGATE_ADDRESS).assert(!hidden).assertIsFocused()
         compose.onNodeWithContentDescription(FRIGATE_USER).assert(!hidden)
         compose.onNodeWithContentDescription(FRIGATE_PASSWORD).assert(hidden)
+    }
+
+    @Test
+    fun theWholeFormScrollsIntoViewFromTheBottomOfThePage() {
+        compose.setContent {
+            OverwatchTheme {
+                Column(Modifier.height(400.dp).verticalScroll(rememberScrollState())) {
+                    Spacer(Modifier.height(340.dp))
+                    FrigateIntegration(actions, owner)
+                }
+            }
+        }
+        press(FRIGATE_CONNECT)
+        listOf(FRIGATE_ADDRESS, FRIGATE_USER, FRIGATE_PASSWORD).forEach {
+            compose.onNodeWithContentDescription(it).assertIsDisplayed()
+        }
+        compose.onNodeWithText("Connect").assertIsDisplayed()
     }
 
     @Test
