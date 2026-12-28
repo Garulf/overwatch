@@ -73,7 +73,7 @@ class CamerasScreenTest {
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
     }
 
-    private fun press(vararg keys: Key) = keys.forEach { key ->
+    private fun press(key: Key) {
         compose.onRoot().performKeyInput { pressKey(key) }
         compose.waitForIdle()
     }
