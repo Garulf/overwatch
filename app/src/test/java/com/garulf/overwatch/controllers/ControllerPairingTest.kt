@@ -31,6 +31,8 @@ class ControllerPairingTest {
         var discovering = false
         var discoveringAtBond: Boolean? = null
         val bondResult = CompletableDeferred<Boolean>()
+        val forgetResult = CompletableDeferred<Boolean>()
+        val calls = mutableListOf<String>()
         override val connectedControllers = MutableStateFlow(setOf(1))
 
         override fun discover(): Flow<NearbyDevice> = flow {
@@ -46,11 +48,18 @@ class ControllerPairingTest {
 
         override suspend fun bond(address: String): Boolean {
             discoveringAtBond = discovering
+            calls += "bond $address"
             return bondResult.await()
+        }
+
+        override suspend fun forget(address: String): Boolean {
+            calls += "forget $address"
+            return forgetResult.await()
         }
     }
 
-    private fun TestScope.pairing(radio: ControllerRadio) = ControllerPairing(radio, backgroundScope)
+    private fun TestScope.pairing(radio: ControllerRadio, mode: PairingMode = PairingMode.PICK) =
+        ControllerPairing(radio, backgroundScope, mode)
 
     private val ControllerPairing.phase get() = state.value.attempt?.phase
 
@@ -193,5 +202,100 @@ class ControllerPairingTest {
         radio.bondResult.complete(true)
         runCurrent()
         assertNull(pairing.state.value.attempt)
+    }
+
+    @Test
+    fun aKnownControllerIsForgottenBeforeItPairsAgain() = runTest {
+        val radio = FakeRadio()
+        val pairing = pairing(radio)
+        pairing.pair(pad.copy(known = true))
+        runCurrent()
+        assertEquals(listOf("forget A"), radio.calls)
+        assertEquals(PairPhase.PAIRING, pairing.phase)
+        radio.forgetResult.complete(true)
+        runCurrent()
+        assertEquals(listOf("forget A", "bond A"), radio.calls)
+        assertEquals(pad, pairing.state.value.attempt?.device)
+    }
+
+    @Test
+    fun aPairingAndroidWontRemoveKeepsTheHintToForgetIt() = runTest {
+        val radio = FakeRadio()
+        val pairing = pairing(radio)
+        pairing.pair(pad.copy(known = true))
+        radio.forgetResult.complete(false)
+        radio.bondResult.complete(true)
+        runCurrent()
+        advanceTimeBy(CONNECT_TIMEOUT.inWholeMilliseconds + 1)
+        runCurrent()
+        assertEquals(PairAttempt(pad.copy(known = true), PairPhase.WAITING), pairing.state.value.attempt)
+    }
+
+    @Test
+    fun aRemovalWithoutAnAnswerIsGivenUp() = runTest {
+        val radio = FakeRadio()
+        val pairing = pairing(radio)
+        pairing.pair(pad.copy(known = true))
+        runCurrent()
+        advanceTimeBy(FORGET_TIMEOUT.inWholeMilliseconds + 1)
+        runCurrent()
+        assertEquals(listOf("forget A", "bond A"), radio.calls)
+    }
+
+    @Test
+    fun onlyControllersAreForgotten() = runTest {
+        val radio = FakeRadio()
+        val pairing = pairing(radio)
+        pairing.pair(NearbyDevice("C", "Remote", AccessoryKind.REMOTE, known = true))
+        runCurrent()
+        assertEquals(listOf("bond C"), radio.calls)
+    }
+
+    @Test
+    fun reclaimingPairsTheFirstKnownControllerByItself() = runTest {
+        val stranger = pad.copy(address = "S")
+        val radio = FakeRadio(found = listOf(stranger, buds.copy(known = true), pad.copy(known = true)))
+        val pairing = pairing(radio, PairingMode.RECLAIM)
+        pairing.search()
+        radio.forgetResult.complete(true)
+        runCurrent()
+        assertEquals(listOf("forget A", "bond A"), radio.calls)
+        assertEquals(false, radio.discoveringAtBond)
+        assertFalse(pairing.state.value.searching)
+    }
+
+    @Test
+    fun reclaimingOnlyListsControllersThisTvDoesNotKnow() = runTest {
+        val radio = FakeRadio(found = listOf(pad))
+        val pairing = pairing(radio, PairingMode.RECLAIM)
+        pairing.search()
+        runCurrent()
+        assertEquals(emptyList<String>(), radio.calls)
+        assertEquals(listOf(pad), pairing.state.value.devices)
+        assertTrue(pairing.state.value.searching)
+    }
+
+    @Test
+    fun aKnownControllerWaitsToBePickedOutsideReclaiming() = runTest {
+        val radio = FakeRadio(found = listOf(pad.copy(known = true)))
+        val pairing = pairing(radio)
+        pairing.search()
+        runCurrent()
+        assertEquals(emptyList<String>(), radio.calls)
+    }
+
+    @Test
+    fun reclaimingHappensOnlyOnce() = runTest {
+        val radio = FakeRadio(found = listOf(pad.copy(known = true)))
+        val pairing = pairing(radio, PairingMode.RECLAIM)
+        pairing.search()
+        radio.forgetResult.complete(false)
+        radio.bondResult.complete(false)
+        runCurrent()
+        assertEquals(PairPhase.FAILED, pairing.phase)
+        pairing.search()
+        runCurrent()
+        assertNull(pairing.state.value.attempt)
+        assertEquals(listOf("forget A", "bond A"), radio.calls)
     }
 }

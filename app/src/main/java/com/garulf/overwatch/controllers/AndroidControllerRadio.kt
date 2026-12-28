@@ -14,6 +14,7 @@ import android.content.pm.PackageManager
 import android.hardware.input.InputManager
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import com.garulf.overwatch.home.AccessoryKind
@@ -22,6 +23,7 @@ import com.garulf.overwatch.home.bluetoothOrNull
 import com.garulf.overwatch.home.inputKind
 import com.garulf.overwatch.home.isPhysical
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +31,9 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.lsposed.hiddenapibypass.HiddenApiBypass
+
+private const val TAG = "ControllerRadio"
 
 private val ROUND_LIMIT = 20.seconds
 
@@ -78,8 +83,33 @@ internal class AndroidControllerRadio(private val context: Context) : Controller
     }
 
     override suspend fun bond(address: String): Boolean {
-        val device = scanned[address] ?: bluetoothOrNull { adapter?.getRemoteDevice(address) } ?: return false
-        return callbackFlow<Boolean> {
+        val device = deviceAt(address) ?: return false
+        return settledBond(address) {
+            when (bluetoothOrNull { device.bondState }) {
+                BluetoothDevice.BOND_BONDED -> trySend(true)
+                BluetoothDevice.BOND_BONDING -> Unit
+                else -> if (bluetoothOrNull { device.createBond() } != true) trySend(false)
+            }
+        }
+    }
+
+    override suspend fun forget(address: String): Boolean {
+        val device = deviceAt(address) ?: return false
+        val stillBonded = settledBond(address) {
+            when {
+                bluetoothOrNull { device.bondState } == BluetoothDevice.BOND_NONE -> trySend(false)
+                !device.removeBond() -> trySend(true)
+            }
+        }
+        return !stillBonded
+    }
+
+    private fun deviceAt(address: String): BluetoothDevice? =
+        scanned[address] ?: bluetoothOrNull { adapter?.getRemoteDevice(address) }
+
+    /** Runs [request], then waits until the device is either bonded (true) or not (false). */
+    private suspend fun settledBond(address: String, request: ProducerScope<Boolean>.() -> Unit): Boolean =
+        callbackFlow<Boolean> {
             val receiver = onBroadcast { intent ->
                 if (intent.device()?.address != address) return@onBroadcast
                 when (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)) {
@@ -88,14 +118,9 @@ internal class AndroidControllerRadio(private val context: Context) : Controller
                 }
             }
             context.listen(receiver, BluetoothDevice.ACTION_BOND_STATE_CHANGED)
-            when (bluetoothOrNull { device.bondState }) {
-                BluetoothDevice.BOND_BONDED -> trySend(true)
-                BluetoothDevice.BOND_BONDING -> Unit
-                else -> if (bluetoothOrNull { device.createBond() } != true) trySend(false)
-            }
+            request()
             awaitClose { context.unregisterReceiver(receiver) }
         }.first()
-    }
 
     override val connectedControllers: Flow<Set<Int>> = callbackFlow<Set<Int>> {
         val input = requireNotNull(context.getSystemService(InputManager::class.java))
@@ -115,6 +140,21 @@ internal class AndroidControllerRadio(private val context: Context) : Controller
         report()
         awaitClose { input.unregisterInputDeviceListener(listener) }
     }.distinctUntilChanged()
+}
+
+/** The SDK hides removeBond, though Android only asks for the Nearby devices permission. */
+private fun BluetoothDevice.removeBond(): Boolean = try {
+    (HiddenApiBypass.invoke(BluetoothDevice::class.java, this, "removeBond") == true)
+        .also { Log.i(TAG, if (it) "Removing the old pairing" else "Android refused to remove the old pairing") }
+} catch (e: Exception) {
+    removalUnavailable(e)
+} catch (e: LinkageError) {
+    removalUnavailable(e)
+}
+
+private fun removalUnavailable(cause: Throwable): Boolean {
+    Log.w(TAG, "Overwatch can't remove pairings on this TV", cause)
+    return false
 }
 
 private fun BluetoothDevice.describe(scannedName: String?): NearbyDevice? = bluetoothOrNull {

@@ -21,6 +21,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.controllers.PairingMode
 import com.garulf.overwatch.home.AccessoryKind
 import com.garulf.overwatch.home.inputKind
 import com.garulf.overwatch.home.nativeBatteryPercent
@@ -56,9 +57,9 @@ internal fun ControllerDashboard(launch: (Intent) -> Unit) {
             delay(1500)
         }
     }
-    var pairing by remember { mutableStateOf(false) }
-    if (pairing) {
-        PairControllerDialog(launch) { pairing = false }
+    var pairing by remember { mutableStateOf<PairingMode?>(null) }
+    pairing?.let { mode ->
+        PairControllerDialog(mode, launch) { pairing = null }
         return
     }
     var testing by remember { mutableStateOf<Int?>(null) }
@@ -84,9 +85,10 @@ internal fun ControllerDashboard(launch: (Intent) -> Unit) {
                 ) { testing = pad.id }
             }
             SettingRow(
-                "Pair a controller",
+                PairingMode.RECLAIM.title, "Bring back a controller you used on another TV",
                 modifier = if (pads.isEmpty()) Modifier.focusRequester(first) else Modifier,
-            ) { pairing = true }
+            ) { pairing = PairingMode.RECLAIM }
+            SettingRow(PairingMode.PICK.title) { pairing = PairingMode.PICK }
             SettingRow("Forget a controller", "Opens Android settings") { launch(SettingsIntents.accessories()) }
             SettingRow("Done") { open = false }
         }
