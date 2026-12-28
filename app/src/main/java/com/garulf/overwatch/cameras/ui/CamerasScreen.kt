@@ -24,12 +24,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -170,10 +172,14 @@ private fun ClipRow(
         }
         return
     }
-    val newest = remember { FocusRequester() }
+    val entry = remember { FocusRequester() }
+    var lastFocused by rememberSaveable { mutableStateOf<String?>(null) }
+    val entryClip = clips.firstOrNull { it.id == lastFocused } ?: clips.first()
     val names = remember(state.cameras) { state.cameras.orEmpty().associate { it.id to it.name } }
     LazyRow(
-        Modifier.requiredWidth(CONTENT_WIDTH + OUTLINE_ROOM * 2).height(CLIP_HEIGHT).focusRestorer(newest).focusGroup(),
+        Modifier
+            .requiredWidth(CONTENT_WIDTH + OUTLINE_ROOM * 2).height(CLIP_HEIGHT)
+            .focusProperties { onEnter = { entry.requestFocusIfAttached() } }.focusGroup(),
         contentPadding = PaddingValues(horizontal = OUTLINE_ROOM),
         horizontalArrangement = Arrangement.spacedBy(GAP),
     ) {
@@ -184,9 +190,12 @@ private fun ClipRow(
                 age = clipAge(clip),
                 thumb = thumb,
                 onOpen = { onOpenClip(clip) },
-                onFocused = { onFocused(clip) },
+                onFocused = {
+                    lastFocused = clip.id
+                    onFocused(clip)
+                },
                 modifier = Modifier
-                    .then(if (index == 0) Modifier.focusRequester(newest) else Modifier)
+                    .then(if (clip === entryClip) Modifier.focusRequester(entry) else Modifier)
                     .then(if (clipKey(clip.id) == target) Modifier.focusRequester(restoreFocus) else Modifier)
                     .onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { index == 0 }) },
             )
