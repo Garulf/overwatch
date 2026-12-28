@@ -65,7 +65,7 @@ class WebSecretsTest {
     private val homeToken = "HACONTROL321"
     private val homeUrl = "https://ha.example"
     private val homeAddress = MutableStateFlow<String?>(null)
-    private val frigateUrl = "https://192.168.1.10:8971"
+    private val frigateUrl = "https://10.44.55.66:8971"
     private val frigateUser = "FRIGATEUSER11"
     private val frigatePassword = "FRIGATEPASS22"
     private val frigateDetails = MutableStateFlow<FrigateDetails?>(null)
