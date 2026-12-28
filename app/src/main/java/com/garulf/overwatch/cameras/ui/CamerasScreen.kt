@@ -170,9 +170,10 @@ private fun ClipRow(
         }
         return
     }
+    val newest = remember { FocusRequester() }
     val names = remember(state.cameras) { state.cameras.orEmpty().associate { it.id to it.name } }
     LazyRow(
-        Modifier.requiredWidth(CONTENT_WIDTH + OUTLINE_ROOM * 2).height(CLIP_HEIGHT).focusRestorer().focusGroup(),
+        Modifier.requiredWidth(CONTENT_WIDTH + OUTLINE_ROOM * 2).height(CLIP_HEIGHT).focusRestorer(newest).focusGroup(),
         contentPadding = PaddingValues(horizontal = OUTLINE_ROOM),
         horizontalArrangement = Arrangement.spacedBy(GAP),
     ) {
@@ -185,6 +186,7 @@ private fun ClipRow(
                 onOpen = { onOpenClip(clip) },
                 onFocused = { onFocused(clip) },
                 modifier = Modifier
+                    .then(if (index == 0) Modifier.focusRequester(newest) else Modifier)
                     .then(if (clipKey(clip.id) == target) Modifier.focusRequester(restoreFocus) else Modifier)
                     .onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { index == 0 }) },
             )

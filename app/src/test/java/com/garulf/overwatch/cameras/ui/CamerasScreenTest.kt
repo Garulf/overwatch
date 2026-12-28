@@ -101,6 +101,8 @@ class CamerasScreenTest {
         press(Key.DirectionDown)
         press(Key.DirectionCenter)
         assertFalse(opened.last().startsWith("clip"))
+        press(Key.DirectionUp)
+        assertOnClip("old")
     }
 
     @Test

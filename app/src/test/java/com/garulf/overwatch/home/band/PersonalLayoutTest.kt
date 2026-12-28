@@ -51,7 +51,7 @@ class PersonalLayoutTest {
     fun movingItemsKeepsThePlaceOfHiddenCameras() {
         val moved = PersonalLayout(menu = listOf("CAMERAS", "HOME", "APPS")).move(MenuItem.APPS, -1)
         assertEquals(MenuItem.CAMERAS, moved.copy(cameras = true).ordered.first())
-        assertTrue(moved.ordered.indexOf(MenuItem.APPS) < moved.ordered.indexOf(MenuItem.HOME))
+        assertTrue(moved.ordered.indexOf(MenuItem.APPS) < moved.ordered.indexOf(MenuItem.YOUTUBE))
     }
 
     @Test
