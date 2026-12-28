@@ -47,7 +47,7 @@ class StreamKeysAndMouseTest {
 
         override fun scroll(amount: Int) = Unit
     }
-    private val input = StreamInput(sink) {}
+    private val input = StreamInput(sink, onMenuHold = {}, onLeave = {})
     private val keyboard = device(id = 31) {
         setSources(InputDevice.SOURCE_KEYBOARD).setKeyboardType(InputDevice.KEYBOARD_TYPE_ALPHABETIC)
     }

@@ -23,6 +23,7 @@ class StreamControllersTest {
     private val sent = mutableListOf<Sent>()
     private val arrived = mutableListOf<Pair<Int, Int>>()
     private val menuHolds = mutableListOf<Boolean>()
+    private var leaves = 0
     private val sink = object : StreamSink {
         override fun controllerArrived(slot: Int, mask: Int, vendorId: Int, productId: Int, buttons: Int, rumble: Boolean) {
             arrived += slot to vendorId
@@ -40,7 +41,7 @@ class StreamControllersTest {
 
         override fun scroll(amount: Int) = Unit
     }
-    private val input = StreamInput(sink) { menuHolds += it }.apply { rumble = false }
+    private val input = StreamInput(sink, onMenuHold = { menuHolds += it }, onLeave = { leaves++ }).apply { rumble = false }
 
     @Test
     fun aControllerThatComesBackKeepsItsPlayerNumber() {
@@ -69,6 +70,58 @@ class StreamControllersTest {
         press(pad, KeyEvent.KEYCODE_BUTTON_SELECT)
         input.deviceRemoved(11)
         assertEquals(listOf(true, false), menuHolds)
+    }
+
+    @Test
+    fun theLeaveComboLeavesOnceEveryButtonIsUp() {
+        val pad = pad(id = 11)
+        LEAVE_KEYS.forEach { press(pad, it) }
+        LEAVE_KEYS.dropLast(1).forEach { release(pad, it) }
+        assertEquals(0, leaves)
+        release(pad, LEAVE_KEYS.last())
+        assertEquals(1, leaves)
+        assertEquals(Sent(slot = 0, mask = 1, buttons = 0), sent.last())
+    }
+
+    @Test
+    fun theLeaveComboDoesNotOpenTheMenu() {
+        val pad = pad(id = 11)
+        LEAVE_KEYS.reversed().forEach { press(pad, it) }
+        assertEquals(listOf(true, false), menuHolds)
+        LEAVE_KEYS.forEach { release(pad, it) }
+        assertEquals(listOf(true, false), menuHolds)
+        assertEquals(1, leaves)
+    }
+
+    @Test
+    fun theMenuComboAloneDoesNotLeave() {
+        val pad = pad(id = 11)
+        press(pad, KeyEvent.KEYCODE_BUTTON_START)
+        press(pad, KeyEvent.KEYCODE_BUTTON_SELECT)
+        release(pad, KeyEvent.KEYCODE_BUTTON_START)
+        release(pad, KeyEvent.KEYCODE_BUTTON_SELECT)
+        assertEquals(listOf(true, false), menuHolds)
+        assertEquals(0, leaves)
+    }
+
+    @Test
+    fun aDroppedStreamDuringTheLeaveComboDoesNotLeave() {
+        val pad = pad(id = 11)
+        LEAVE_KEYS.forEach { press(pad, it) }
+        input.releaseAll()
+        LEAVE_KEYS.forEach { release(pad, it) }
+        assertEquals(0, leaves)
+    }
+
+    @Test
+    fun losingAControllerDuringTheLeaveComboDoesNotLeave() {
+        val pad = pad(id = 11)
+        LEAVE_KEYS.forEach { press(pad, it) }
+        input.deviceRemoved(11)
+        val replacement = pad(id = 12)
+        press(replacement, KeyEvent.KEYCODE_BUTTON_A)
+        release(replacement, KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(0, leaves)
     }
 
     @Test
@@ -125,6 +178,10 @@ class StreamControllersTest {
         input.onKey(keyDown(device, keyCode))
     }
 
+    private fun release(device: InputDevice, keyCode: Int) {
+        input.onKey(key(device, keyCode, KeyEvent.ACTION_UP))
+    }
+
     private fun keyDown(device: InputDevice, keyCode: Int) = key(device, keyCode, KeyEvent.ACTION_DOWN)
 
     private fun key(device: InputDevice, keyCode: Int, action: Int): KeyEvent {
@@ -144,5 +201,13 @@ class StreamControllersTest {
 
     private companion object {
         const val VENDOR = 0x045e
+
+        /** Shoulders first, so letting go in this order leaves Select+Start held for a moment. */
+        val LEAVE_KEYS = listOf(
+            KeyEvent.KEYCODE_BUTTON_L1,
+            KeyEvent.KEYCODE_BUTTON_R1,
+            KeyEvent.KEYCODE_BUTTON_START,
+            KeyEvent.KEYCODE_BUTTON_SELECT,
+        )
     }
 }

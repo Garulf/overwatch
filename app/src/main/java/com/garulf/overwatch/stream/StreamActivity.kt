@@ -144,7 +144,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
         startedAt = SystemClock.elapsedRealtime()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.addFlags(SKIP_KEYBOARD_APP)
-        input = StreamInput(NativeSink(keyboard), ::menuHold)
+        input = StreamInput(NativeSink(keyboard), ::menuHold, ::leave)
         bluetoothRumble.open()
         surfaceView = streamSurfaceView(this).apply {
             holder.addCallback(this@StreamActivity)
