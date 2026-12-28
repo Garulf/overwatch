@@ -14,6 +14,7 @@ import com.garulf.overwatch.settings.ui.BackupActions
 import com.garulf.overwatch.settings.ui.CopyFromTvActions
 import com.garulf.overwatch.settings.ui.GridActions
 import com.garulf.overwatch.settings.ui.HiddenApp
+import com.garulf.overwatch.settings.ui.FrigateActions
 import com.garulf.overwatch.settings.ui.HomeAssistantActions
 import com.garulf.overwatch.settings.ui.HomeRowsActions
 import com.garulf.overwatch.settings.ui.MoonlightActions
@@ -106,6 +107,7 @@ internal fun AppContainer.settingsActions(
             connect = container.homeAssistant::connect,
             disconnect = container.homeAssistant::disconnect,
         ),
+        frigate = container.frigateActions(),
         notifications = NotificationActions(
             access = container.notificationAccess.enabled,
             openAccess = { hooks.openSettings(container.notificationAccess.settingsIntent()) },
@@ -307,6 +309,17 @@ internal fun AppContainer.profilesActions(profile: ProfileId, hooks: SettingsHoo
         setCanChangeSettings = { id, allowed -> scope.launch { store.setCanChangeSettings(id, allowed) } },
         setCanViewCameras = { id, allowed -> scope.launch { store.setCanViewCameras(id, allowed) } },
         pairedTvs = { id -> if (users.secondary) emptyList() else pairedTvs.linkedTvNames(id) },
+    )
+}
+
+private fun AppContainer.frigateActions(): FrigateActions {
+    if (managedUsers.secondary) return FrigateActions(mainUser = false)
+    return FrigateActions(
+        details = frigate.details,
+        connect = frigate::connect,
+        disconnect = frigate::disconnect,
+        cameras = { frigate.session.value?.cameras().orEmpty() },
+        setOverview = frigate::setOverview,
     )
 }
 

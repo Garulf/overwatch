@@ -8,6 +8,7 @@ private const val HOME_ROW_EDITOR = "each profile's row order, visibility and so
 
 val TV_ONLY_ACTIONS: Map<String, String> = mapOf(
     "openMenu" to TV_NAVIGATION,
+    "frigate" to "the owner connects cameras and picks streams at the TV",
     "health" to "the TV checks and refreshes integrations for its active profile",
     "moonlight.savedHosts" to "paired PCs are local to this TV",
     "moonlight.tenBitCodecs" to "the decoders belong to this TV",

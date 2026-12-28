@@ -80,6 +80,7 @@ internal enum class Setting(
     HA(INTEGRATIONS, "Home Assistant", "ha connect devices scenes quick access"),
     FAVORITES(INTEGRATIONS, "Quick Access favorites", "home assistant pins", fallback = "Home Assistant"),
     RECEIVER(INTEGRATIONS, "Receive status indicators", "perch home assistant receiver"),
+    FRIGATE(INTEGRATIONS, FRIGATE_TITLE, "nvr video security overview stream"),
     UI_SCALE(DISPLAY, "Automatically Scale User Interface", "ui scale font larger text"),
     IMAGE_SCALE(DISPLAY, "Automatically Scale Image", "screen size overscan"),
     AMBIENT(DISPLAY, AMBIENT_PREVIEW_TITLE, "screensaver scenes gentle motion plex artwork"),
