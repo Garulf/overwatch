@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
@@ -59,7 +58,7 @@ private const val LABEL_MS = 3_000L
 private const val FULL_PICTURE = 1080
 internal const val CAMERA_PLAYER_TAG = "camera-player"
 internal const val CAMERA_LABEL_TAG = "camera-label"
-private val JUMP_KEYS = setOf(Key.DirectionLeft, Key.DirectionRight)
+internal val JUMP_KEYS = setOf(Key.DirectionLeft, Key.DirectionRight)
 private val LABEL_BACKGROUND = Color.Black.copy(alpha = 0.6f)
 
 internal fun List<Camera>.neighbor(id: String, step: Int): Camera? {
@@ -158,6 +157,7 @@ internal fun PlayerFrame(
     labelKey: Any?,
     onKey: (Key) -> Boolean,
     label: @Composable () -> Unit,
+    repeating: Set<Key> = emptySet(),
     picture: @Composable BoxScope.() -> Unit,
 ) {
     val focus = remember { FocusRequester() }
@@ -179,7 +179,7 @@ internal fun PlayerFrame(
                 val held = event.nativeKeyEvent.repeatCount > 0
                 when {
                     event.type != KeyEventType.KeyDown -> false
-                    held && event.key !in JUMP_KEYS -> true
+                    held && event.key !in repeating -> true
                     else -> {
                         presses++
                         onKey(event.key)

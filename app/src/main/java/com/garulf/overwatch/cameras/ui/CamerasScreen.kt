@@ -139,7 +139,7 @@ internal fun CamerasScreen(
             ) { index, camera ->
                 CameraTile(
                     camera = camera,
-                    look = tile(camera),
+                    look = if (camera.off) null else tile(camera),
                     onOpen = { onOpenCamera(camera) },
                     onFocused = { focusedKey = cameraKey(camera.id) },
                     modifier = Modifier

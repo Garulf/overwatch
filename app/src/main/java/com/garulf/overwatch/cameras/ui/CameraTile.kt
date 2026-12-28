@@ -53,7 +53,7 @@ internal class TileLook(
 internal fun cameraTileTag(id: String) = "camera-tile-$id"
 
 @Composable
-internal fun CameraTile(camera: Camera, look: TileLook, onOpen: () -> Unit, onFocused: () -> Unit, modifier: Modifier = Modifier) {
+internal fun CameraTile(camera: Camera, look: TileLook?, onOpen: () -> Unit, onFocused: () -> Unit, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val hint = if (camera.off) FooterHint.hidden(FooterButton.Ok) else FooterHint.ok("Full screen")
     Box(
@@ -70,7 +70,7 @@ internal fun CameraTile(camera: Camera, look: TileLook, onOpen: () -> Unit, onFo
             .footerHints(hint)
             .clickable(interactionSource = null, indication = null) { if (!camera.off) onOpen() },
     ) {
-        if (camera.off) Notice(CAMERA_OFF) else CameraPicture(look, Modifier.fillMaxSize())
+        if (look == null) Notice(CAMERA_OFF) else CameraPicture(look, Modifier.fillMaxSize())
         Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(LABEL_SHADE).padding(start = 9.dp, end = 9.dp, top = 14.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -81,7 +81,7 @@ internal fun CameraTile(camera: Camera, look: TileLook, onOpen: () -> Unit, onFo
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             if (!camera.detecting) Image(notDetectingIcon, contentDescription = "Detection is off", Modifier.size(12.dp))
-            if (!camera.off) PictureLabel(look)
+            if (look != null) PictureLabel(look)
         }
     }
 }

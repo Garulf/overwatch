@@ -155,7 +155,9 @@ class CameraPageTest {
         page.still("porch", 200)
         advanceTimeBy(60_000)
         assertEquals(2, source.deadReads)
-        page.still("porch", 200)
+        source.dead = setOf("porch")
+        assertNull(page.still("porch", 200))
+        assertEquals(3, source.deadReads)
         advanceTimeBy(10_001)
         assertEquals(4, source.deadReads)
     }

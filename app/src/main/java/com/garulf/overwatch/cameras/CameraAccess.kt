@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val GRANT_LEASE_MS = 12_000L
+private const val OPEN_GRANT_LEASE_MS = 5_000L
 
 internal fun peopleWithCameras(profiles: List<Profile>, locks: SettingsLocks): Set<ProfileId> {
     if (profiles.none { it.id.isOwner && it.hasPin }) return emptySet()
@@ -67,11 +68,11 @@ internal class GrantedCameras(private val scope: CoroutineScope) {
 
     @Synchronized fun rejected(): String? = tokens?.let { held -> held.rejected?.takeIf { it == held.token } }
 
-    @Synchronized fun receive(grant: CameraGrant?) {
+    @Synchronized fun receive(grant: CameraGrant?, inUse: Boolean = false) {
         if (grant == null) return drop()
         lease?.cancel()
         lease = scope.launch {
-            delay(GRANT_LEASE_MS)
+            delay(if (inUse) OPEN_GRANT_LEASE_MS else GRANT_LEASE_MS)
             drop()
         }
         val held = tokens

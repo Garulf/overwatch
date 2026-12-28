@@ -20,7 +20,7 @@ data class PersonalLayout(
     val visible get() = ordered.filter { it.required || it.name !in hidden }
     val landing get() = visible.firstOrNull { it.name == start && it.canStart } ?: MenuItem.HOME
 
-    private fun arranged(): List<MenuItem> {
+    private fun arranged(): MutableList<MenuItem> {
         val items = menu.mapNotNull { name -> MenuItem.entries.find { it.name == name } }.distinct().toMutableList()
         MenuItem.entries.forEachIndexed { index, item ->
             if (item !in items) items.add(if (index == 0) 0 else items.indexOf(MenuItem.entries[index - 1]) + 1, item)
@@ -29,10 +29,12 @@ data class PersonalLayout(
     }
 
     fun move(item: MenuItem, delta: Int): PersonalLayout {
-        val items = ordered.toMutableList()
-        val from = items.indexOf(item)
-        if (from < 0 || from + delta !in items.indices) return this
-        items.add(from + delta, items.removeAt(from))
+        val from = ordered.indexOf(item)
+        val target = ordered.getOrNull(from + delta)
+        if (from < 0 || target == null) return this
+        val items = arranged()
+        items.remove(item)
+        items.add(items.indexOf(target) + if (delta > 0) 1 else 0, item)
         return copy(menu = items.map { it.name })
     }
 }

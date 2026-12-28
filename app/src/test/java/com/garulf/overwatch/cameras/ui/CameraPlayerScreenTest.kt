@@ -5,6 +5,7 @@ import android.net.Uri
 import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -21,6 +22,8 @@ import com.garulf.overwatch.cameras.TileState
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import java.io.IOException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +39,7 @@ class CameraPlayerScreenTest {
     private var state by mutableStateOf(CameraPageState(cameras, fresh = true))
     private val viewed = mutableListOf<String>()
     private val asked = mutableSetOf<String>()
+    private val views = mutableMapOf<String, View>()
     private var closed = 0
 
     private fun render() {
@@ -47,7 +51,11 @@ class CameraPlayerScreenTest {
                 LiveCameraScreen(
                     state = state,
                     first = "porch",
-                    look = { asked += it.id; TileLook(TileState(live = true), { 0L }) },
+                    look = { camera ->
+                        asked += camera.id
+                        val screen = remember { VideoScreen(views.getOrPut(camera.id) { View(compose.activity) }) }
+                        TileLook(TileState(live = true), { 0L }) { screen.Picture(it) }
+                    },
                     onViewed = { viewed += it },
                     onClose = { closed++ },
                 )
@@ -69,6 +77,27 @@ class CameraPlayerScreenTest {
         press(Key.DirectionRight)
         assertEquals(listOf("porch", "shed", "porch", "yard"), viewed)
         compose.onNodeWithText("Yard").assertExists()
+    }
+
+    @Test
+    fun theNextCameraPutsItsOwnVideoOnTheScreen() {
+        render()
+        assertTrue(views.getValue("porch").isAttachedToWindow)
+        press(Key.DirectionRight)
+        assertTrue(views.getValue("yard").isAttachedToWindow)
+        assertFalse(views.getValue("porch").isAttachedToWindow)
+    }
+
+    @Test
+    fun holdingAKeyMovesOneCamera() {
+        render()
+        compose.onRoot().performKeyInput {
+            keyDown(Key.DirectionRight)
+            advanceEventTime(1_500)
+            keyUp(Key.DirectionRight)
+        }
+        compose.waitForIdle()
+        assertEquals(listOf("porch", "yard"), viewed)
     }
 
     @Test

@@ -10,8 +10,6 @@ import java.security.cert.X509Certificate
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLException
-import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.X509TrustManager
 import kotlinx.serialization.json.Json
@@ -41,6 +39,7 @@ private const val OPEN_PORT_NUMBER = 5000
 private const val DEFAULT_LIFETIME_SECONDS = 24L * 60 * 60
 private const val EARLY_MS = 5 * 60_000L
 private const val LOGIN_PAUSE_MS = 60_000L
+private const val UNREACHABLE_PAUSE_MS = 5_000L
 
 internal open class FrigateFailure(val reason: String) : IOException(reason)
 
@@ -115,7 +114,7 @@ internal fun seenFingerprint(address: HttpUrl): String? {
 
 // A host with several addresses fails with the first error and carries the others as suppressed ones.
 internal fun Throwable.isCertificateProblem(): Boolean =
-    this is SSLHandshakeException || this is SSLPeerUnverifiedException || (this is SSLException && cause is CertificateException) ||
+    generateSequence(this) { it.cause }.any { it is CertificateException || it is SSLPeerUnverifiedException } ||
         suppressed.any { it.isCertificateProblem() }
 
 internal fun frigateFailure(error: IOException): FrigateFailure = when {
@@ -198,7 +197,7 @@ internal class LoginTokens(
             failure = null
             token.value
         } catch (e: IOException) {
-            pausedUntil = now + LOGIN_PAUSE_MS
+            pausedUntil = now + if (e is FrigateFailure) LOGIN_PAUSE_MS else UNREACHABLE_PAUSE_MS
             failure = frigateFailure(e)
             if (failure is WrongLogin) held = null
             null

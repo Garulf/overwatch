@@ -290,7 +290,7 @@ internal class ManagedEndpoint(
         val result = Json.decodeFromString<ManagedView>(reply)
         if (!foreground()) return leave()
         mainSettings.value = result.mainSettings
-        app.grantedCameras.receive(result.cameras.takeIf { app.profileSession.managedReady.value })
+        app.grantedCameras.receive(result.cameras.takeIf { app.profileSession.managedReady.value }, app.cameraAccess.inUse)
         followMainPlexPlayer(result.plexPlayer)
         if (ready && app.profileSession.managedReady.value && result.buttons != null) {
             app.remoteControls.receiveManaged(result.buttons, edit)

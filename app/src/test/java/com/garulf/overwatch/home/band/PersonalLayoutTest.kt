@@ -48,6 +48,13 @@ class PersonalLayoutTest {
     }
 
     @Test
+    fun movingItemsKeepsThePlaceOfHiddenCameras() {
+        val moved = PersonalLayout(menu = listOf("CAMERAS", "HOME", "APPS")).move(MenuItem.APPS, -1)
+        assertEquals(MenuItem.CAMERAS, moved.copy(cameras = true).ordered.first())
+        assertTrue(moved.ordered.indexOf(MenuItem.APPS) < moved.ordered.indexOf(MenuItem.HOME))
+    }
+
+    @Test
     fun cameraAccessIsNeverSavedWithTheMenu() {
         val saved = kotlinx.serialization.json.Json.encodeToString(PersonalLayout(cameras = true))
         assertFalse("cameras" in saved)

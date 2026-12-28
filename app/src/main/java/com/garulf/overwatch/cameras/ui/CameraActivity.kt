@@ -2,6 +2,7 @@ package com.garulf.overwatch.cameras.ui
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowInsets
 import androidx.activity.ComponentActivity
@@ -54,6 +55,7 @@ class CameraActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(false)
         val access = app.cameraAccess
         val session = access.current.value
         val camera = intent.getStringExtra(CAMERA)

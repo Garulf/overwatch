@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,7 +36,7 @@ internal class VideoScreen(private val view: View) {
     @Composable
     fun Picture(modifier: Modifier) {
         Box(modifier, contentAlignment = Alignment.Center) {
-            AndroidView(factory = { view }, Modifier.aspectRatio(shape))
+            key(view) { AndroidView(factory = { view }, Modifier.aspectRatio(shape)) }
         }
     }
 }

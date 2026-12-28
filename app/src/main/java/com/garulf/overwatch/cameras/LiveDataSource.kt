@@ -23,7 +23,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 
-private const val SILENCE_MS = 10_000L
+private const val SILENCE_MS = 8_000L
 private const val MAX_WAITING_BYTES = 8L * 1024 * 1024
 private const val VIDEO_H264 = "avc1.640029,avc1.64002A,avc1.640033"
 private const val VIDEO_H265 = "hvc1.1.6.L153.B0"

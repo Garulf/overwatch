@@ -28,6 +28,7 @@ internal class CameraPage(private val source: CameraSource, private val clock: (
     val state = mutable.asStateFlow()
     private val dead = MutableStateFlow<Set<String>?>(null)
     private var stillAt = 0L
+    private var deadAt = 0L
 
     suspend fun watch(withClips: Boolean) {
         try {
@@ -52,7 +53,13 @@ internal class CameraPage(private val source: CameraSource, private val clock: (
     }
 
     suspend fun still(camera: String, height: Int): ByteArray? {
+        val known = dead.value
+        val outdated = known != null && isOver(stillAt) && isOver(deadAt)
         stillAt = clock()
+        if (known != null && outdated) {
+            dead.value = null
+            readDeadCameras(known)
+        }
         if (camera in dead.filterNotNull().first()) return null
         return try {
             source.still(camera, height)
@@ -91,11 +98,18 @@ internal class CameraPage(private val source: CameraSource, private val clock: (
 
     private suspend fun findDeadCameras() {
         val known = dead.value
-        if (known != null && clock() - stillAt > CAMERAS_EVERY_MS) return
+        if (known != null && (isOver(stillAt) || clock() - deadAt < CAMERAS_EVERY_MS)) return
+        readDeadCameras(known.orEmpty())
+    }
+
+    private suspend fun readDeadCameras(known: Set<String>) {
+        deadAt = clock()
         dead.value = try {
             source.deadCameras()
         } catch (_: FrigateFailure) {
-            known.orEmpty()
+            known
         }
     }
+
+    private fun isOver(since: Long) = clock() - since > CAMERAS_EVERY_MS
 }

@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.text.SubtitleParser
@@ -102,7 +103,7 @@ internal class LivePlayback(
         val live = DataSource.Factory { LiveDataSource(session.media, request, liveCodecs(decodesH265, sound)) }
         val fragments = ExtractorsFactory { arrayOf(FragmentedMp4Extractor(SubtitleParser.Factory.UNSUPPORTED)) }
         return ProgressiveMediaSource.Factory(live, fragments)
-            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
+            .setLoadErrorHandlingPolicy(NoRetries)
             .createMediaSource(MediaItem.fromUri(request.url.toString()))
     }
 
@@ -110,6 +111,11 @@ internal class LivePlayback(
         .setBufferDurationsMs(BUFFER_MS, BUFFER_MS, START_BUFFER_MS, RESUME_BUFFER_MS)
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
+}
+
+@OptIn(UnstableApi::class)
+internal object NoRetries : DefaultLoadErrorHandlingPolicy(0) {
+    override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo) = C.TIME_UNSET
 }
 
 internal val CAMERA_SOUND: AudioAttributes =

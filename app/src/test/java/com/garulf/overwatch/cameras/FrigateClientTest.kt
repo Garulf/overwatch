@@ -1,8 +1,10 @@
 package com.garulf.overwatch.cameras
 
 import java.io.IOException
+import java.security.cert.CertificateException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import okhttp3.Response
@@ -108,6 +110,36 @@ class FrigateClientTest {
             now += 120_000
         }
         assertEquals(1, frigate.logins.get())
+    }
+
+    @Test
+    fun aLostConnectionIsTriedAgainSoonerThanARefusedLogin() {
+        var tries = 0
+        var problem: IOException? = IOException("No network")
+        fun tokens() = LoginTokens(null, { now }) {
+            tries++
+            problem?.let { throw it }
+            FrigateToken("new", 86_400_000, false)
+        }
+        val lost = tokens()
+        repeat(3) { failure { lost.current() } }
+        assertEquals(1, tries)
+        now += 5_000
+        problem = null
+        assertEquals("new", lost.current())
+        problem = FrigateFailure("Busy")
+        val refused = tokens()
+        repeat(3) {
+            failure { refused.current() }
+            now += 15_000
+        }
+        assertEquals(3, tries)
+    }
+
+    @Test
+    fun aBrokenHandshakeIsNotAChangedCertificate() {
+        assertFalse(SSLHandshakeException("Connection closed").isCertificateProblem())
+        assertTrue(SSLHandshakeException("Refused").apply { initCause(CertificateException()) }.isCertificateProblem())
     }
 
     @Test

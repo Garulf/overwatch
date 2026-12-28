@@ -97,6 +97,7 @@ internal fun ClipPlayer(session: FrigateSession, clip: Clip, title: String, onCl
             }
             ProgressBar(progress.coerceIn(0f, 1f))
         },
+        repeating = JUMP_KEYS,
     ) {
         screen.Picture(Modifier.fillMaxSize())
         problem?.let { Notice(it) }

@@ -136,6 +136,9 @@ class CameraAccessTest {
         advanceTimeBy(2_000)
         assertNull(granted.session.value)
 
+        granted.receive(grant, inUse = true)
+        advanceTimeBy(5_001)
+        assertNull(granted.session.value)
         granted.receive(grant)
         granted.receive(null)
         assertNull(granted.session.value)
