@@ -47,6 +47,9 @@ internal const val LOCKED_NOTE =
 internal const val LOCKED_NEEDS_PIN = "Set a PIN on the owner's profile so these locks apply."
 internal const val CAN_CHANGE_TITLE = "Can change locked settings"
 internal const val CAN_CHANGE_SUBTITLE = "Without the owner's PIN. Adding people and these permissions stay with the owner."
+internal const val CAN_VIEW_CAMERAS_TITLE = "Can view cameras"
+internal const val CAN_VIEW_CAMERAS_SUBTITLE = "Live cameras and recent clips from Frigate."
+internal const val CAMERAS_NEED_PIN = "Set a PIN on the owner's profile before sharing cameras."
 private const val NAME_HINT = "Up to 20 letters. Each person needs a different name."
 private const val PICKER_NOTE =
     "A profile changes what this launcher shows: the Recent shelf, pins, hidden apps, Steam ID, Plex user, " +
@@ -384,6 +387,17 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
             on = profile.id in locks.allowed,
             onToggle = { actions.setCanChangeSettings(profile.id, it) },
         )
+        val people by actions.profiles.collectAsState(emptyList())
+        if (people.any { it.id.isOwner && it.hasPin }) {
+            ToggleRow(
+                title = CAN_VIEW_CAMERAS_TITLE,
+                subtitle = CAN_VIEW_CAMERAS_SUBTITLE,
+                on = profile.id in locks.cameraViewers,
+                onToggle = { actions.setCanViewCameras(profile.id, it) },
+            )
+        } else {
+            InfoRow(CAN_VIEW_CAMERAS_TITLE, CAMERAS_NEED_PIN)
+        }
     }
     if (unlocked) {
         val users = actions.androidUsers

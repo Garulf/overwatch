@@ -73,11 +73,12 @@ data class ProfileSection(
     val plexUser: PlexUserLink? = null,
     val youtubeAccountChannels: List<String> = emptyList(),
     val canChangeSettings: Boolean = false,
+    val canViewCameras: Boolean = false,
 ) {
     override fun toString(): String =
         "ProfileSection(id=$id, apps=$apps, playDefaults=$playDefaults, steamId=$steamId, youtubeChannels=$youtubeChannels, " +
             "name=$name, avatar=$avatar, accent=$accent, pinHash=${if (pinHash == null) "null" else "***"}, plexUser=$plexUser, " +
-            "youtubeAccountChannels=$youtubeAccountChannels, canChangeSettings=$canChangeSettings)"
+            "youtubeAccountChannels=$youtubeAccountChannels, canChangeSettings=$canChangeSettings, canViewCameras=$canViewCameras)"
 }
 
 @Serializable

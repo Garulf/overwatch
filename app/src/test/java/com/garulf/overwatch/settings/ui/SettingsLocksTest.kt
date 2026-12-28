@@ -18,6 +18,7 @@ import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,8 +35,9 @@ class SettingsLocksTest {
     private val kid = Profile(ProfileId("p00000002"), "Test Kid", AvatarArt.SUN, AccentColor.ORANGE, null, null)
     private val areaChanges = mutableListOf<Pair<SettingsArea, Boolean>>()
     private val permissionChanges = mutableListOf<Pair<ProfileId, Boolean>>()
+    private val cameraChanges = mutableListOf<Pair<ProfileId, Boolean>>()
 
-    private fun render(active: Profile, locks: SettingsLocks, category: SettingsCategory) {
+    private fun render(active: Profile, locks: SettingsLocks, category: SettingsCategory, owner: Profile = this.owner) {
         val actions = SettingsActions(
             setUnit = {}, setLocation = {}, setLowEffects = {}, searchPlaces = { emptyList() },
             unhide = {}, launchSettings = {}, openMenu = {},
@@ -45,6 +47,7 @@ class SettingsLocksTest {
                 locks = flowOf(locks),
                 setAreaLocked = { area, locked -> areaChanges += area to locked },
                 setCanChangeSettings = { id, allowed -> permissionChanges += id to allowed },
+                setCanViewCameras = { id, allowed -> cameraChanges += id to allowed },
             ),
         )
         compose.setContent {
@@ -129,5 +132,32 @@ class SettingsLocksTest {
         compose.onNodeWithText(CAN_CHANGE_TITLE).performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(listOf(kid.id to true), permissionChanges)
+    }
+
+    @Test
+    fun ownerLetsAPersonViewCameras() {
+        render(owner, SettingsLocks(), SettingsCategory.PROFILES)
+        compose.onNodeWithText("Test Kid").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(CAN_VIEW_CAMERAS_TITLE).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(kid.id to true), cameraChanges)
+        assertTrue(permissionChanges.isEmpty())
+    }
+
+    @Test
+    fun camerasCannotBeSharedBeforeTheOwnerHasAPin() {
+        render(owner.copy(pinHash = null), SettingsLocks(), SettingsCategory.PROFILES, owner.copy(pinHash = null))
+        compose.onNodeWithText("Test Kid").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(CAMERAS_NEED_PIN).performScrollTo().assertExists()
+    }
+
+    @Test
+    fun aPersonCannotGiveThemselvesCameras() {
+        render(kid, SettingsLocks(allowed = setOf(kid.id)), SettingsCategory.PROFILES)
+        compose.onNodeWithText("Test Kid").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(CAN_VIEW_CAMERAS_TITLE).assertDoesNotExist()
     }
 }

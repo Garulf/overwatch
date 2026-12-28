@@ -357,6 +357,18 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun cameraViewersStartEmptySurviveReloadAndLeaveWithThePerson() = runBlocking {
+        assertEquals(emptySet<ProfileId>(), store().settings.first().locks.cameraViewers)
+        store().setCanViewCameras(kid.id, true)
+        store().setCanViewCameras(ProfileId("owner"), true)
+        val locks = store().settings.first().locks
+        assertEquals(setOf(kid.id), locks.cameraViewers)
+        assertEquals(emptySet<ProfileId>(), locks.allowed)
+        store().forgetProfile(kid.id)
+        assertEquals(emptySet<ProfileId>(), store().settings.first().locks.cameraViewers)
+    }
+
+    @Test
     fun corruptFileResetsToDefaults() = runBlocking {
         val file = File(folder.root, "corrupt.preferences_pb").apply { writeBytes(byteArrayOf(1, 2, 3, 99, 100)) }
         val store = SettingsStore(

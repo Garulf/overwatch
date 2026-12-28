@@ -304,6 +304,18 @@ class SelectiveRestoreTest {
     }
 
     @Test
+    fun cameraAccessReturnsWithProfilesOnly() = runBlocking {
+        seed()
+        store.setCanViewCameras(kid.id, true)
+        val saved = service.snapshot(false)
+        store.setCanViewCameras(kid.id, false)
+        restore(RestoreCategory.NOTIFICATIONS, file = saved)
+        assertTrue(store.settings.first().locks.cameraViewers.isEmpty())
+        restore(RestoreCategory.PROFILES, file = saved)
+        assertEquals(setOf(kid.id), store.settings.first().locks.cameraViewers)
+    }
+
+    @Test
     fun profileEditsKeepMembershipLinksOtherGrantsAndSecrets() = runBlocking {
         seed()
         restore(RestoreCategory.PROFILES)

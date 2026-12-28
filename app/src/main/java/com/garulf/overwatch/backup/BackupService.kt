@@ -103,6 +103,7 @@ class BackupService internal constructor(
                     profile.plexUser,
                     current.youtubeAccountChannels[id].orEmpty(),
                     canChangeSettings = profile.id in current.locks.allowed,
+                    canViewCameras = profile.id in current.locks.cameraViewers,
                 )
             },
             integrations = IntegrationsSection(current.plexServer, current.gameHost),
@@ -188,9 +189,17 @@ class BackupService internal constructor(
         }
         if (RestoreCategory.PROFILES in selection) {
             backup.launcher.lockedAreas?.let { names ->
-                val retained = if (full) emptySet() else current.locks.allowed.filterNot { it.value in replaced }.toSet()
-                val allowed = sections.filter { it.canChangeSettings }.map { ProfileId(it.id) }
-                settings.replaceLocks(SettingsLocks(decodeLockedAreas(names.joinToString(",")), retained + allowed))
+                fun permitted(now: Set<ProfileId>, restored: (ProfileSection) -> Boolean): Set<ProfileId> {
+                    val retained = if (full) emptySet() else now.filterNot { it.value in replaced }.toSet()
+                    return retained + sections.filter(restored).map { ProfileId(it.id) }
+                }
+                settings.replaceLocks(
+                    SettingsLocks(
+                        decodeLockedAreas(names.joinToString(",")),
+                        allowed = permitted(current.locks.allowed) { it.canChangeSettings },
+                        cameraViewers = permitted(current.locks.cameraViewers) { it.canViewCameras },
+                    ),
+                )
             }
         }
         if (RestoreCategory.REMOTE in selection && remotes != null && backup.remote != null) {

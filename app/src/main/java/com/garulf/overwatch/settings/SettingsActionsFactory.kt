@@ -305,6 +305,7 @@ internal fun AppContainer.profilesActions(profile: ProfileId, hooks: SettingsHoo
         locks = store.settings.map { it.locks }.distinctUntilChanged(),
         setAreaLocked = { area, locked -> scope.launch { store.setAreaLocked(area, locked) } },
         setCanChangeSettings = { id, allowed -> scope.launch { store.setCanChangeSettings(id, allowed) } },
+        setCanViewCameras = { id, allowed -> scope.launch { store.setCanViewCameras(id, allowed) } },
         pairedTvs = { id -> if (users.secondary) emptyList() else pairedTvs.linkedTvNames(id) },
     )
 }

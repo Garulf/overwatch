@@ -42,7 +42,7 @@ internal fun conflict(
 internal fun weakensLock(key: String, here: String?, there: String?) = when (key) {
     PIN -> here != null && there == null
     LOCKED_AREAS -> !decodeLockedAreas(there).containsAll(decodeLockedAreas(here))
-    CAN_CHANGE_SETTINGS -> here == "false" && there == "true"
+    CAN_CHANGE_SETTINGS, CAN_VIEW_CAMERAS -> here == "false" && there == "true"
     else -> false
 }
 
@@ -76,6 +76,7 @@ private fun fieldTitle(key: String) = when (key) {
     STREAMING -> "Game streaming"
     LOCKED_AREAS -> "Locked settings"
     CAN_CHANGE_SETTINGS -> "Settings access"
+    CAN_VIEW_CAMERAS -> "Camera access"
     UPDATE_INTERVAL -> "Update interval"
     else -> when {
         key.startsWith(NOTICE) -> "Notices · ${key.removePrefix(NOTICE).lowercase().replace('_', ' ')}"
@@ -89,7 +90,7 @@ private fun describe(key: String, value: String?): String = when {
     key == PIN -> if (value == null) "No PIN" else "PIN set"
     isGrant(key) -> if (value == null) "Signed out" else "Connected"
     key == LOCKED_AREAS -> decodeLockedAreas(value).joinToString { it.label }.ifEmpty { "None" }
-    key == CAN_CHANGE_SETTINGS -> if (value == "true") "Allowed" else "Restricted"
+    key == CAN_CHANGE_SETTINGS || key == CAN_VIEW_CAMERAS -> if (value == "true") "Allowed" else "Restricted"
     value == null -> "Not set"
     key == NAME || key == HOST -> value
     key == LOCATION -> Json.decodeFromString<GeoLocation>(value).name

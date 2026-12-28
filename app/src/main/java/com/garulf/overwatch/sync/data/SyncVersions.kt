@@ -148,7 +148,7 @@ internal fun reconcile(
             else -> return null
         }
         key == LOCKED_AREAS -> encodeLockedAreas(decodeLockedAreas(local.value) + decodeLockedAreas(remote.value))
-        key == CAN_CHANGE_SETTINGS -> return null
+        key == CAN_CHANGE_SETTINGS || key == CAN_VIEW_CAMERAS -> return null
         key.startsWith(WATCH_LATER) -> concurrentSave(local.value, remote.value)
         key.startsWith(APP) && (local.value == HIDDEN || remote.value == HIDDEN) -> HIDDEN
         local.untouchedDefault(key) -> remote.value
