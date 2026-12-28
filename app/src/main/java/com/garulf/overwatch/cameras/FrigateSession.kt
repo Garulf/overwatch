@@ -23,12 +23,19 @@ private const val CLIP_MARGIN_SECONDS = 5
 private const val BAD_ANSWER = "Frigate sent an answer this app can't read."
 private const val LOGIN_ENDED = "Frigate ended the login. Reconnect in Settings if this stays."
 
+internal interface CameraSource {
+    suspend fun cameras(): List<Camera>
+    suspend fun clips(cameras: List<Camera>): List<Clip>
+    suspend fun deadCameras(): Set<String>
+    suspend fun still(camera: String, height: Int): ByteArray?
+}
+
 internal class FrigateSession(
     val address: HttpUrl,
     http: OkHttpClient,
     private val tokens: FrigateTokens,
     overview: Map<String, String> = emptyMap(),
-) {
+) : CameraSource {
     val overview = MutableStateFlow(overview)
 
     val media: OkHttpClient = http.newBuilder()
@@ -49,14 +56,14 @@ internal class FrigateSession(
 
     private fun Request.withToken(token: String) = newBuilder().header("Authorization", "Bearer $token").build()
 
-    suspend fun cameras(): List<Camera> {
+    override suspend fun cameras(): List<Camera> {
         val allowed = get(url("api", "profile")) { response ->
             if (response.code == 404) null else response.json().strings("allowed_cameras")?.toSet()
         }
         return parseCameras(get(url("api", "config")) { it.json() } as? JsonObject ?: throw FrigateFailure(BAD_ANSWER), allowed)
     }
 
-    suspend fun clips(cameras: List<Camera>): List<Clip> {
+    override suspend fun clips(cameras: List<Camera>): List<Clip> {
         val ids = cameras.filter { it.clips }.map { it.id }.toSet()
         if (ids.isEmpty()) return emptyList()
         val url = url("api", "review").newBuilder()
@@ -67,11 +74,11 @@ internal class FrigateSession(
         return parseClips(answer).filter { it.camera in ids }
     }
 
-    suspend fun deadCameras(): Set<String> =
+    override suspend fun deadCameras(): Set<String> =
         get(url("api", "stats")) { it.json() }.obj("cameras").orEmpty()
             .filterValues { it.value("camera_fps")?.doubleOrNull == 0.0 }.keys
 
-    suspend fun still(camera: String, height: Int): ByteArray? {
+    override suspend fun still(camera: String, height: Int): ByteArray? {
         val url = url("api", camera, "latest.jpg").newBuilder().addQueryParameter("height", height.toString()).build()
         return get(url) { response ->
             response.checked()
