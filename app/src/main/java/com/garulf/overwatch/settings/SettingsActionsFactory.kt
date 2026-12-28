@@ -28,6 +28,7 @@ import com.garulf.overwatch.settings.ui.SteamActions
 import com.garulf.overwatch.settings.ui.YouTubeAccountActions
 import com.garulf.overwatch.settings.ui.YouTubeActions
 import com.garulf.overwatch.settings.ui.YouTubeTvActions
+import com.garulf.overwatch.stream.tenBitCodecs
 import com.garulf.overwatch.update.UpdateWorker
 import com.garulf.overwatch.update.isSystemUser
 import com.garulf.overwatch.update.ui.UpdateActions
@@ -151,6 +152,7 @@ internal fun AppContainer.settingsActions(
             forget = { container.pairingFlow.forget() },
             streaming = container.settingsStore.settings.map { it.streaming }.distinctUntilChanged(),
             setStreaming = { change -> scope.launch { container.settingsStore.updateStreaming(change) } },
+            tenBitCodecs = ::tenBitCodecs,
         ),
         youtube = YouTubeActions(
             status = container.youtubeRepository.status(profile),

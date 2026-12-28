@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.garulf.overwatch.stream.BITRATE_CHOICES_KBPS
@@ -16,6 +17,7 @@ import com.garulf.overwatch.stream.StreamPacing
 import com.garulf.overwatch.stream.StreamResolution
 import com.garulf.overwatch.stream.StreamingSettings
 import com.garulf.overwatch.stream.bitrateLabel
+import com.garulf.overwatch.stream.streamsTenBit
 
 internal const val STREAM_CLIENT_LABEL = "Stream games with"
 private const val STREAM_CLIENT_DESCRIPTION =
@@ -28,6 +30,8 @@ private const val FOLLOW_TV_DESCRIPTION =
     "Your PC finishes each frame just before the TV shows it. Needs Moonshine 0.23 or later and Android 13 or later."
 private const val ADAPTIVE_REPAIR_DESCRIPTION =
     "Sends more repair data while packets get lost, which makes the picture softer, and very little on clean Wi-Fi. Needs Moonshine 0.23 or later."
+private const val TEN_BIT_DESCRIPTION =
+    "Can make skies and dark gradients smoother when HDR is off. Needs a Moonshine version that offers it. Quit a running game before you change this."
 private const val UNMARKED_TRAFFIC_DESCRIPTION =
     "Streams use the Wi-Fi priority meant for video. Some routers lose more packets that way, so turn this on to compare."
 private val BITRATES: List<Int?> = listOf(null) + BITRATE_CHOICES_KBPS
@@ -64,6 +68,7 @@ private fun StreamingRows(streaming: StreamingSettings, actions: MoonlightAction
         onPick = { client -> actions.setStreaming { it.copy(client = client) } },
     )
     if (streaming.client != StreamClient.OVERWATCH) return
+    val tenBitCodecs by produceState(emptySet<StreamCodec>()) { value = actions.tenBitCodecs() }
     ValueRow("Resolution", StreamResolution.entries, options.resolution, { it.label }, { pick -> change { it.copy(resolution = pick) } })
     ValueRow("Frame rate", StreamFrameRate.entries, options.frameRate, { it.label }, { pick -> change { it.copy(frameRate = pick) } })
     ValueRow("Bitrate", BITRATES, options.bitrateKbps, ::bitrateLabel, { pick -> change { it.copy(bitrateKbps = pick) } })
@@ -77,6 +82,11 @@ private fun StreamingRows(streaming: StreamingSettings, actions: MoonlightAction
     )
     ToggleRow(title = "HDR", subtitle = "Used only when the TV and your PC both support HDR10.", on = options.hdr) { on ->
         change { it.copy(hdr = on) }
+    }
+    if (options.codec.streamsTenBit(tenBitCodecs)) {
+        ToggleRow(title = "10-bit color without HDR", subtitle = TEN_BIT_DESCRIPTION, on = options.sdrTenBit) { on ->
+            change { it.copy(sdrTenBit = on) }
+        }
     }
     ValueRow("Audio", StreamAudio.entries, options.audio, { it.label }, { pick -> change { it.copy(audio = pick) } })
     ValueRow("Frame pacing", StreamPacing.entries, options.pacing, { it.label }, { pick -> change { it.copy(pacing = pick) } })

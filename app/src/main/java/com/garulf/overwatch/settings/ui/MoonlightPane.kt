@@ -28,6 +28,7 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.gamestream.GameHostConfig
 import com.garulf.overwatch.gamestream.PairingState
 import com.garulf.overwatch.gamestream.displayName
+import com.garulf.overwatch.stream.StreamCodec
 import com.garulf.overwatch.stream.StreamingSettings
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -72,6 +73,7 @@ data class MoonlightActions(
     val savedHosts: Flow<List<GameHostConfig>> = flowOf(emptyList()),
     val streaming: Flow<StreamingSettings> = flowOf(StreamingSettings()),
     val setStreaming: ((StreamingSettings) -> StreamingSettings) -> Unit = {},
+    val tenBitCodecs: suspend () -> Set<StreamCodec> = { emptySet() },
 ) {
     companion object {
         val Unavailable = MoonlightActions(

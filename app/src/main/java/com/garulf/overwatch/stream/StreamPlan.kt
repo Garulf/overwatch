@@ -22,12 +22,14 @@ private const val HDR_QUERY =
 
 data class DisplayInfo(val width: Int, val height: Int, val refreshRate: Float, val hdr10: Boolean)
 
-/** What a decoder can do besides H.264, which every stream can fall back to. */
+/** What a decoder can do besides H.264, which every stream can fall back to. Main 10 here means with HDR10. */
 data class DecoderSupport(
     val hevc: Boolean,
     val hevcMain10: Boolean,
     val av1: Boolean,
     val av1Main10: Boolean,
+    val hevcTenBit: Boolean = false,
+    val av1TenBit: Boolean = false,
 )
 
 data class StreamPlan(
@@ -42,6 +44,7 @@ data class StreamPlan(
     val refreshRateX100: Int,
     val adaptiveRepair: Boolean,
     val unmarkedTraffic: Boolean,
+    val sdrTenBit: Boolean,
 ) {
     /** 0 when the bitrate stays fixed. */
     val maxBitrateKbps get() = autoBitrate?.ceilingKbps ?: 0
@@ -83,6 +86,7 @@ fun planStream(options: StreamOptions, display: DisplayInfo, decoder: DecoderSup
         else -> options.frameRate.fps
     }
     val hdr = canStreamHdr(options, display, decoder, server)
+    val sdrTenBitFormats = if (options.sdrTenBit && !hdr) sdrTenBitFormats(options.codec, decoder) else 0
     val autoBitrate = if (options.bitrateKbps == null) autoBitrateRange(width, height, fps) else null
     return StreamPlan(
         width = width,
@@ -90,12 +94,13 @@ fun planStream(options: StreamOptions, display: DisplayInfo, decoder: DecoderSup
         fps = fps,
         bitrateKbps = options.bitrateKbps ?: autoBitrateKbps(width, height, fps),
         autoBitrate = autoBitrate,
-        videoFormats = videoFormats(options.codec, decoder, server, hdr),
+        videoFormats = videoFormats(options.codec, decoder, server, hdr) or sdrTenBitFormats,
         audio = options.audio,
         hdr = hdr,
         refreshRateX100 = timesHundred(display.refreshRate),
         adaptiveRepair = options.adaptiveRepair,
         unmarkedTraffic = options.unmarkedTraffic,
+        sdrTenBit = sdrTenBitFormats != 0,
     )
 }
 
@@ -106,6 +111,13 @@ fun videoFormats(codec: StreamCodec, decoder: DecoderSupport, server: ServerInfo
     if (decoder.hevc && codec.allows(StreamCodec.HEVC)) formats = formats or FORMAT_HEVC
     if (decoder.av1 && codec.allows(StreamCodec.AV1)) formats = formats or FORMAT_AV1_MAIN8
     return formats
+}
+
+/** These join the 8-bit formats, because only the connection finds out whether the PC streams SDR in 10 bits. */
+private fun sdrTenBitFormats(codec: StreamCodec, decoder: DecoderSupport): Int {
+    val hevc = if (decoder.hevcTenBit && codec.allows(StreamCodec.HEVC)) FORMAT_HEVC_MAIN10 else 0
+    val av1 = if (decoder.av1TenBit && codec.allows(StreamCodec.AV1)) FORMAT_AV1_MAIN10 else 0
+    return hevc or av1
 }
 
 private fun hdrFormats(codec: StreamCodec, decoder: DecoderSupport, server: ServerInfo): Int {

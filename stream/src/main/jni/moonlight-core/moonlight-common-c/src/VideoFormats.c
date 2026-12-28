@@ -66,6 +66,21 @@ int chooseVideoFormat(int supportedVideoFormats, int serverCodecModeSupport, con
     return 0;
 }
 
+int chooseSdrVideoFormat(int supportedVideoFormats, int serverCodecModeSupport, const char* sdpPayload, uint32_t tenBitCodecs) {
+    int usableFormats = supportedVideoFormats & ~VIDEO_FORMAT_MASK_10BIT;
+
+    // The announcement counts even if the codec modes leave out 10 bits, which can depend on HDR
+    if (tenBitCodecs & SDR_TEN_BIT_HEVC) {
+        usableFormats |= supportedVideoFormats & VIDEO_FORMAT_H265_MAIN10;
+        serverCodecModeSupport |= SCM_HEVC_MAIN10;
+    }
+    if (tenBitCodecs & SDR_TEN_BIT_AV1) {
+        usableFormats |= supportedVideoFormats & VIDEO_FORMAT_AV1_MAIN10;
+        serverCodecModeSupport |= SCM_AV1_MAIN10;
+    }
+    return chooseVideoFormat(usableFormats, serverCodecModeSupport, sdpPayload);
+}
+
 int getVideoBitStreamFormat(int videoFormat) {
     switch (videoFormat) {
         case VIDEO_FORMAT_H264:

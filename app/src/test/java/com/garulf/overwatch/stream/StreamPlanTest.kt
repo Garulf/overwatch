@@ -72,6 +72,54 @@ class StreamPlanTest {
     }
 
     @Test
+    fun tenBitSdrOffers10BitNextTo8Bit() {
+        val sdr = FORMAT_H264 or FORMAT_HEVC or FORMAT_AV1_MAIN8
+        val both = tenBitPlan()
+        assertFormats(sdr or FORMAT_HEVC_MAIN10 or FORMAT_AV1_MAIN10, hdr = false, both)
+        assertEquals(true, both.sdrTenBit)
+        val hevcOnly = tenBitPlan(codec = StreamCodec.HEVC)
+        assertFormats(FORMAT_H264 or FORMAT_HEVC or FORMAT_HEVC_MAIN10, hdr = false, hevcOnly)
+    }
+
+    @Test
+    fun tenBitSdrNeedsNoHdrTvOrDecoder() {
+        val decoder = FULL_DECODER.copy(hevcMain10 = false, av1Main10 = false)
+        assertEquals(true, tenBitPlan(tv = HDR_TV.copy(hdr10 = false), decoder = decoder).sdrTenBit)
+    }
+
+    @Test
+    fun tenBitSdrIsLeftOutWhenItCannotWork() {
+        val eightBit = FULL_DECODER.copy(hevcTenBit = false, av1TenBit = false)
+        listOf(tenBitPlan(decoder = eightBit), tenBitPlan(codec = StreamCodec.H264), plan(wantsHdr = false)).forEach {
+            assertEquals(false, it.sdrTenBit)
+            assertEquals(0, it.videoFormats and (FORMAT_HEVC_MAIN10 or FORMAT_AV1_MAIN10))
+        }
+    }
+
+    @Test
+    fun hdrWinsOver10BitSdr() {
+        val options = StreamOptions(hdr = true, sdrTenBit = true)
+        val plan = planStream(options, HDR_TV, FULL_DECODER, SERVER.copy(codecModeSupport = HOST_ALL))
+        assertFormats(FORMAT_H264 or FORMAT_HEVC_MAIN10 or FORMAT_AV1_MAIN10, hdr = true, plan)
+        assertEquals(false, plan.sdrTenBit)
+    }
+
+    @Test
+    fun tenBitSdrNeverLaunchesInHdr() {
+        assertEquals(null, launchParameters(StreamOptions(sdrTenBit = true))["hdrMode"])
+    }
+
+    @Test
+    fun theSettingFollowsTheCodecInUse() {
+        val hevc = setOf(StreamCodec.HEVC)
+        assertEquals(true, StreamCodec.AUTO.streamsTenBit(hevc))
+        assertEquals(true, StreamCodec.HEVC.streamsTenBit(hevc))
+        assertEquals(false, StreamCodec.AV1.streamsTenBit(hevc))
+        assertEquals(false, StreamCodec.H264.streamsTenBit(hevc))
+        assertEquals(false, StreamCodec.AUTO.streamsTenBit(setOf(StreamCodec.AV1)))
+    }
+
+    @Test
     fun thePcIsToldTheRateTheTvSwitchedTo() {
         val planned = plan(tv = HDR_TV.copy(refreshRate = 59.94f))
         assertEquals(5_994, planned.refreshRateX100)
@@ -98,6 +146,12 @@ class StreamPlanTest {
         assertEquals(hdr, plan.hdr)
     }
 
+    private fun tenBitPlan(
+        codec: StreamCodec = StreamCodec.AUTO,
+        tv: DisplayInfo = HDR_TV,
+        decoder: DecoderSupport = FULL_DECODER,
+    ) = planStream(StreamOptions(codec = codec, sdrTenBit = true), tv, decoder, SERVER.copy(codecModeSupport = HOST_ALL))
+
     private fun plan(
         codec: StreamCodec = StreamCodec.AUTO,
         wantsHdr: Boolean = true,
@@ -108,7 +162,7 @@ class StreamPlanTest {
 
     private companion object {
         val HDR_TV = DisplayInfo(3840, 2160, 60f, hdr10 = true)
-        val FULL_DECODER = DecoderSupport(hevc = true, hevcMain10 = true, av1 = true, av1Main10 = true)
+        val FULL_DECODER = DecoderSupport(hevc = true, hevcMain10 = true, av1 = true, av1Main10 = true, hevcTenBit = true, av1TenBit = true)
         val SERVER = ServerInfo("testhost", "id", "7.1.431.-1", 47984, mac = null, paired = true, currentGame = null)
     }
 }

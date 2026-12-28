@@ -404,6 +404,18 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return false;
     }
 
+    public boolean isHevcTenBitSupported() {
+        return hevcDecoder != null &&
+                Arrays.stream(hevcDecoder.getCapabilitiesForType("video/hevc").profileLevels)
+                        .anyMatch(level -> TenBitProfiles.isHevc(level.profile));
+    }
+
+    public boolean isAv1TenBitSupported() {
+        return av1Decoder != null &&
+                Arrays.stream(av1Decoder.getCapabilitiesForType("video/av01").profileLevels)
+                        .anyMatch(level -> TenBitProfiles.isAv1(level.profile));
+    }
+
     public boolean isAv1Supported() {
         return av1Decoder != null;
     }
@@ -492,7 +504,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
             // If the stream is HDR-capable, the decoder will detect transitions in color standards
             // rather than us hardcoding them into the MediaFormat.
-            if ((getActiveVideoFormat() & MoonBridge.VIDEO_FORMAT_MASK_10BIT) == 0) {
+            if (prefs.sdrTenBit || (getActiveVideoFormat() & MoonBridge.VIDEO_FORMAT_MASK_10BIT) == 0) {
                 // Set color format keys when not in HDR mode, since we know they won't change
                 videoFormat.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
                 switch (getPreferredColorSpace()) {

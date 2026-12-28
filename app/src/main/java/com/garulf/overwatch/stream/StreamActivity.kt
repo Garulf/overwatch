@@ -290,6 +290,7 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
         val lastBitrate = if (reconnects.active) autoBitrate?.currentKbps else null
         val planned = planStream(options, tv, support, server).continuingAt(lastBitrate)
         prefs.bitrate = planned.bitrateKbps
+        prefs.sdrTenBit = planned.sdrTenBit
         val refreshRate = window.matchRefreshRate(display, planned.fps)
         val plan = planned.shownAt(refreshRate)
         renderer = decoder
@@ -313,6 +314,8 @@ class StreamActivity : ComponentActivity(), SurfaceHolder.Callback {
             hevcMain10 = decoder.isHevcMain10Hdr10Supported,
             av1 = decoder.isAv1Supported,
             av1Main10 = decoder.isAv1Main10Supported,
+            hevcTenBit = decoder.isHevcTenBitSupported,
+            av1TenBit = decoder.isAv1TenBitSupported,
         )
         return decoder to support
     }

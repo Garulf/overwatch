@@ -23,4 +23,5 @@ public class PreferenceConfiguration {
     public boolean forceRefFrameInvalidation;
     public boolean fullRange;
     public boolean followDisplay;
+    public boolean sdrTenBit;
 }

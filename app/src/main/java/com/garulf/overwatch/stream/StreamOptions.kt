@@ -30,6 +30,10 @@ enum class StreamCodec(val label: String) {
     AV1("AV1"),
 }
 
+/** True when a stream with this codec setting can use one of the [tenBit] codecs. Automatic never picks AV1. */
+fun StreamCodec.streamsTenBit(tenBit: Set<StreamCodec>): Boolean =
+    (if (this == StreamCodec.AUTO) StreamCodec.HEVC else this) in tenBit
+
 enum class StreamAudio(val label: String, val channels: Int) {
     STEREO("Stereo", 2),
     SURROUND_51("5.1 surround", 6),
@@ -57,6 +61,7 @@ data class StreamOptions(
     val followTv: Boolean = true,
     val adaptiveRepair: Boolean = false,
     val unmarkedTraffic: Boolean = false,
+    val sdrTenBit: Boolean = false,
 )
 
 internal fun StreamOptions.compatibilityMode(tv: DisplayInfo): StreamOptions {

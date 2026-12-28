@@ -396,7 +396,7 @@ public class MoonBridge {
                                               String rtspSessionUrl, int serverCodecModeSupport,
                                               int width, int height, int fps,
                                               int bitrate, int maxBitrate, int packetSize, int streamingRemotely,
-                                              boolean unmarkedTraffic,
+                                              boolean unmarkedTraffic, boolean sdrTenBit,
                                               int audioConfiguration, int supportedVideoFormats,
                                               int clientRefreshRateX100,
                                               byte[] riAesKey, byte[] riAesIv,

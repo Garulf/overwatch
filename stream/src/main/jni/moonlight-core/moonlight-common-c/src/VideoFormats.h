@@ -16,6 +16,20 @@
  */
 int chooseVideoFormat(int supportedVideoFormats, int serverCodecModeSupport, const char* sdpPayload);
 
+// The codecs in the host's x-ow-video.sdrTenBit attribute
+#define SDR_TEN_BIT_HEVC 0x1
+#define SDR_TEN_BIT_AV1 0x2
+
+/**
+ * @brief Choose a codec for SDR, with 10 bits only where the host announces that.
+ *
+ * Any other host would take a 10-bit format for HDR.
+ *
+ * @param tenBitCodecs SDR_TEN_BIT mask the host announced, or zero.
+ * @return Like chooseVideoFormat().
+ */
+int chooseSdrVideoFormat(int supportedVideoFormats, int serverCodecModeSupport, const char* sdpPayload, uint32_t tenBitCodecs);
+
 /**
  * @brief Map a negotiated codec to its GameStream bitStreamFormat value.
  *

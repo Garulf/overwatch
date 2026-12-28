@@ -10,6 +10,7 @@ val TV_ONLY_ACTIONS: Map<String, String> = mapOf(
     "openMenu" to TV_NAVIGATION,
     "health" to "the TV checks and refreshes integrations for its active profile",
     "moonlight.savedHosts" to "paired PCs are local to this TV",
+    "moonlight.tenBitCodecs" to "the decoders belong to this TV",
     "profiles.kidsSession" to "the owner approves kids controls with a PIN on the TV",
     "profiles.installed" to "the app allowlist is edited with the owner on the TV",
     "homeKeyConnected" to "the current TV user enables the Home button service in Android Accessibility",

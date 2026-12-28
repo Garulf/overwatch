@@ -367,7 +367,11 @@ static PSDP_OPTION getAttributesList(void) {
     }
 
     // Enable HDR if requested
-    if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_10BIT) {
+    if ((NegotiatedVideoFormat & VIDEO_FORMAT_MASK_10BIT) && StreamConfig.sdrTenBit) {
+        err |= addAttributeString(&optionHead, "x-nv-video[0].dynamicRangeMode", "0");
+        err |= addAttributeString(&optionHead, "x-ow-video[0].sdrTenBit", "1");
+    }
+    else if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_10BIT) {
         err |= addAttributeString(&optionHead, "x-nv-video[0].dynamicRangeMode", "1");
     }
     else {
