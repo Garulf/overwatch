@@ -55,7 +55,7 @@ import com.garulf.overwatch.ui.modal.MenuScrim
 import com.garulf.overwatch.ui.modal.menuFade
 import com.garulf.overwatch.ui.modal.rememberMenuFade
 import com.garulf.overwatch.ui.footer.DialogFooter
-import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
+import com.garulf.overwatch.ui.footer.footerInset
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.FooterLevel
 import com.garulf.overwatch.ui.footer.FooterScreenHints
@@ -109,7 +109,7 @@ internal fun SettingsDialogFrame(
         FooterScreenHints(footerHints, FooterLevel.Modal)
         val fade = rememberMenuFade()
         Box(
-            Modifier.fillMaxSize().background(MenuScrim).padding(top = MENU_TOP_INSET, bottom = FOOTER_HEIGHT),
+            Modifier.fillMaxSize().background(MenuScrim).padding(top = MENU_TOP_INSET, bottom = footerInset()),
             contentAlignment = Alignment.Center,
         ) {
             Column(

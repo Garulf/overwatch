@@ -51,7 +51,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
+import com.garulf.overwatch.ui.footer.footerInset
 import com.garulf.overwatch.ui.footer.FooterButton
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.MENU_TOP_INSET
@@ -105,7 +105,7 @@ fun SideMenu(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(
             modifier = modifier
-                .padding(top = MENU_TOP_INSET, bottom = FOOTER_HEIGHT)
+                .padding(top = MENU_TOP_INSET, bottom = footerInset())
                 .width(SIDE_MENU_WIDTH)
                 .fillMaxHeight()
                 .background(OverwatchColors.Deep)

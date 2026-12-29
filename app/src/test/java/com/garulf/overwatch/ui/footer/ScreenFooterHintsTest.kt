@@ -14,7 +14,10 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.ui.AfterPick
 import com.garulf.overwatch.profile.ui.PickerState
 import com.garulf.overwatch.profile.ui.pickerFooterHints
+import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.ui.ConfirmDialog
+import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.modal.ChoiceModal
 import com.garulf.overwatch.ui.modal.ModalRow
 import org.junit.Assert.assertEquals
@@ -85,6 +88,20 @@ class ScreenFooterHintsTest {
         val checking = PickerState.EnteringPin(ann, 4, null, busy = true, dismissible = true, then = AfterPick.HOME)
 
         assertEquals(listOf(FooterButton.Ok to "Enter"), shown(pickerFooterHints(checking)))
+    }
+
+    @Test
+    fun theNextInterfaceHasNoFooterEvenUnderADialog() {
+        compose.setContent {
+            LauncherDisplay(DisplaySettings(interfaceStyle = InterfaceStyle.NEXT)) {
+                WithFooter {
+                    FooterScreenHints(BrowseFooterHints)
+                    ConfirmDialog("Remove", "Remove it?", "Remove", onConfirm = {}, onCancel = {})
+                }
+            }
+        }
+
+        compose.onAllNodesWithTag(FOOTER_TAG).assertCountEquals(0)
     }
 
     @Test

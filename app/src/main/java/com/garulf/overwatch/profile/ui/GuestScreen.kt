@@ -53,7 +53,7 @@ import com.garulf.overwatch.ui.LibraryGridFocus
 import com.garulf.overwatch.ui.LibraryTabs
 import com.garulf.overwatch.ui.TabPill
 import com.garulf.overwatch.ui.TransientMessage
-import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
+import com.garulf.overwatch.ui.footer.footerInset
 import com.garulf.overwatch.ui.footer.Footer
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.FooterScreenHints
@@ -118,7 +118,7 @@ internal fun GuestScreen(
     ProvideFooterHost {
         FooterScreenHints(listOf(FooterHint.back(endLabel))) {
             Box(Modifier.fillMaxSize().libraryBackground()) {
-                Column(Modifier.fillMaxSize().padding(bottom = FOOTER_HEIGHT)) {
+                Column(Modifier.fillMaxSize().padding(bottom = footerInset())) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = LIBRARY_EDGE).padding(top = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -153,7 +153,7 @@ internal fun GuestScreen(
                         }
                     }
                 }
-                MessageBar(message, Modifier.align(Alignment.BottomEnd).padding(bottom = FOOTER_HEIGHT))
+                MessageBar(message, Modifier.align(Alignment.BottomEnd).padding(bottom = footerInset()))
                 Footer(Modifier.align(Alignment.BottomCenter))
             }
         }

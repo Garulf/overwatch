@@ -17,7 +17,7 @@ import com.garulf.overwatch.settings.SettingsAccess
 import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.shell.QuickTab
-import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
+import com.garulf.overwatch.ui.footer.footerInset
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -36,7 +36,7 @@ fun QuickAccessHost(
     access: SettingsAccess,
     deviceVolume: DeviceVolume,
     routes: QuickAccessRoutes,
-    bottomInset: Dp = FOOTER_HEIGHT,
+    bottomInset: Dp = footerInset(),
 ) {
     val context = LocalContext.current
     val settings = container.settingsStore
