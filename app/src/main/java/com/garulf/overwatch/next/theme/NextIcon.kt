@@ -71,7 +71,9 @@ internal enum class NextGlyph(private val codepoint: Int) {
     MORE_VERTICAL(0xE208),
     LOCK(0xE2FA),
     PLUS(0xE3D4),
-    BACKSPACE(0xE0AE);
+    BACKSPACE(0xE0AE),
+    WIFI(0xE4EA),
+    ETHERNET(0xEDDE);
 
     val text = String(Character.toChars(codepoint))
 }

@@ -201,14 +201,14 @@ private fun BarIcons(state: NextBarState, scope: BarScope, actions: NextBarActio
         scope.Item("update", actions.update, compact = true) { ink -> NextIcon(NextGlyph.UPDATE, ink, description = "Update available") }
     }
     scope.Item("search", actions.search, compact = true) { ink -> NextIcon(NextGlyph.SEARCH, ink, description = "Search") }
-    scope.Item("notifications", actions.notifications, compact = true) { ink -> Bell(state.notices, ink) }
+    scope.Item("notifications", actions.notifications, compact = true) { ink -> NoticeBell(state.notices, ink) }
     scope.Item("settings", { actions.choose(MenuItem.SETTINGS) }, compact = true) { ink ->
         NextIcon(NextGlyph.SETTINGS, ink, description = MenuItem.SETTINGS.label)
     }
 }
 
 @Composable
-private fun Bell(notices: Int, ink: Color) {
+internal fun NoticeBell(notices: Int, ink: Color) {
     Box(contentAlignment = Alignment.Center) {
         NextIcon(NextGlyph.BELL, ink, description = if (notices > 0) "Notifications, $notices new" else "Notifications")
         if (notices > 0) {
@@ -231,15 +231,19 @@ private fun Bell(notices: Int, ink: Color) {
 @Composable
 private fun WeatherItem(weather: WeatherState, scope: BarScope, onClick: () -> Unit) {
     if (!weather.loaded) return
-    val current = weather.forecast?.current
     when {
         weather.location == null -> scope.Item("weather", onClick) { ink -> BarLabel("Set location", ink) }
-        current != null -> scope.Item("weather", onClick) { ink ->
-            NextIcon(weatherGlyph(weatherKind(current.code), current.isDay), ink)
-            Spacer(Modifier.size(12.dp))
-            BarLabel("${current.temperature.roundToInt()}°${weather.unit.letter}", ink)
-        }
+        weather.forecast != null -> scope.Item("weather", onClick) { ink -> BarReading(weather, ink) }
     }
+}
+
+/** What it is like out now, once there is a forecast. */
+@Composable
+internal fun RowScope.BarReading(weather: WeatherState, ink: Color) {
+    val current = weather.forecast?.current ?: return
+    NextIcon(weatherGlyph(weatherKind(current.code), current.isDay), ink)
+    Spacer(Modifier.size(12.dp))
+    BarLabel("${current.temperature.roundToInt()}°${weather.unit.letter}", ink)
 }
 
 private val TemperatureUnit.letter get() = if (this == TemperatureUnit.CELSIUS) "C" else "F"

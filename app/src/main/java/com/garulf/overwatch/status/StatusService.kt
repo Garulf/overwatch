@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.OverwatchApp
 import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.ui.WithInterfaceStyle
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -202,9 +203,12 @@ class StatusService : Service() {
         val readings = collectSystemReadings(container)
         CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
             OverwatchTheme {
-                Column(Modifier.onSizeChanged { runtime.overlayHeightPx = it.height }) {
-                    Spacer(Modifier.height((config.screenHeightDp * margin).dp))
-                    StatusStrip(settings, items, shown, readings, config.screenWidthDp * margin)
+                WithInterfaceStyle(display.interfaceStyle) {
+                    val fade = with(LocalDensity.current) { statusFade().roundToPx() }
+                    Column(Modifier.onSizeChanged { runtime.overlayHeightPx = it.height - fade }) {
+                        Spacer(Modifier.height((config.screenHeightDp * margin).dp))
+                        StatusStrip(settings, items, shown, readings, config.screenWidthDp * margin)
+                    }
                 }
             }
         }
