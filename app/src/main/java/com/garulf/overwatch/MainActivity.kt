@@ -62,6 +62,8 @@ import com.garulf.overwatch.next.details.NextSeasonPage
 import com.garulf.overwatch.next.details.NextShowPage
 import com.garulf.overwatch.next.home.NextHomeScreen
 import com.garulf.overwatch.next.library.NextLibraryScreen
+import com.garulf.overwatch.next.search.NextSearchScreen
+import com.garulf.overwatch.next.weather.NextWeatherScreen
 import com.garulf.overwatch.web.PhoneRemote
 import com.garulf.overwatch.web.phoneLibrary
 import com.garulf.overwatch.search.SearchResult
@@ -630,21 +632,28 @@ class MainActivity : ComponentActivity() {
                 },
                 settings = { onOpenMenu -> SettingsHost(profile, onOpenMenu) },
                 quickAccess = { tab ->
-                    val routes = remember(profile) {
-                        QuickAccessRoutes(
-                            launchSettings = ::openSettings,
-                            openSettings = ::openSettingsCategory,
-                            openNotice = { openNotice(profile, it) },
-                            onOwnerLocked = { settingsMessage.show(OWNER_ONLY_MESSAGE) },
-                        )
+                    if (tab == QuickTab.WEATHER && interfaceStyle() == InterfaceStyle.NEXT) {
+                        val weather by container.weatherRepository.state.collectAsStateWithLifecycle()
+                        NextWeatherScreen(weather, onOpenSettings = { openSettingsCategory(SettingsCategory.INTEGRATIONS) })
+                    } else {
+                        val routes = remember(profile) {
+                            QuickAccessRoutes(
+                                launchSettings = ::openSettings,
+                                openSettings = ::openSettingsCategory,
+                                openNotice = { openNotice(profile, it) },
+                                onOwnerLocked = { settingsMessage.show(OWNER_ONLY_MESSAGE) },
+                            )
+                        }
+                        QuickAccessHost(container, tab, access, deviceVolume, routes)
                     }
-                    QuickAccessHost(container, tab, access, deviceVolume, routes)
                 },
                 search = {
-                    SearchScreen(
-                        viewModel = viewModel(key = "search", factory = container.searchViewModelFactory(profile, openPage)),
-                        imageLoader = container.imageLoader,
-                    )
+                    val model: SearchViewModel = viewModel(key = "search", factory = container.searchViewModelFactory(profile, openPage))
+                    if (interfaceStyle() == InterfaceStyle.NEXT) {
+                        NextSearchScreen(model, container.imageLoader, container.nextSceneLoader)
+                    } else {
+                        SearchScreen(model, container.imageLoader)
+                    }
                 },
                 power = { PowerMenu(container.sleepTimer, profile) { shell.dispatch(ShellEvent.Back) } },
                 noticeToast = { screenToastShowing ->

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,10 +47,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.next.settings.nextRowSurface
+import com.garulf.overwatch.next.theme.LocalNextTokens
+import com.garulf.overwatch.next.theme.NextType
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.SettingsToggle
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.drawKnob
 import com.garulf.overwatch.ui.focusFlash
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.sound.LocalUiSounds
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -59,8 +65,8 @@ internal val QuickInset = 12.dp
 private val RowPadding = 7.5.dp
 private val Separator = 0.75.dp
 private val SeparatorColor = Color.White.copy(alpha = 0.1f)
-internal val RowFlash = Color.White.copy(alpha = 0.25f)
-internal val RowSettle = Color.White.copy(alpha = 0.15f)
+private val RowFlash = Color.White.copy(alpha = 0.25f)
+private val RowSettle = Color.White.copy(alpha = 0.15f)
 private val HeaderColor = Color.White.copy(alpha = 0.7f)
 internal val QuickRowText = 12.sp
 private val QuickStatusText = 10.5.sp
@@ -72,7 +78,13 @@ private val SliderRail = Color.White.copy(alpha = 0.15f)
 @Composable
 internal fun QuickSection(header: String?, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
-        if (header != null) {
+        if (header != null && interfaceStyle() == InterfaceStyle.NEXT) {
+            BasicText(
+                header,
+                style = NextType.meta.copy(color = LocalNextTokens.current.dim),
+                modifier = Modifier.padding(start = QuickInset, end = QuickInset, bottom = 6.dp),
+            )
+        } else if (header != null) {
             Text(
                 header.uppercase(),
                 color = HeaderColor,
@@ -86,6 +98,17 @@ internal fun QuickSection(header: String?, content: @Composable ColumnScope.() -
         content()
     }
 }
+
+@Composable
+internal fun Modifier.quickRowFocus(
+    focused: Boolean,
+    open: Boolean = false,
+    flash: Color = RowFlash,
+    settle: Color = RowSettle,
+    idle: Color = Color.Transparent,
+): Modifier =
+    if (interfaceStyle() == InterfaceStyle.NEXT) nextRowSurface(lit = focused || open, bar = focused)
+    else focusFlash(focused, flash, settle, idle)
 
 @Composable
 internal fun QuickRow(
@@ -151,7 +174,7 @@ private fun QuickFocusRow(
         separator = !focused,
         modifier = modifier
             .onFocusChanged { focused = it.isFocused }
-            .focusFlash(focused, RowFlash, RowSettle)
+            .quickRowFocus(focused)
             .then(interaction),
     ) {
         Text(
@@ -184,7 +207,7 @@ internal fun QuickSliderRow(label: String, level: VolumeLevel, onChange: (Int) -
         modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
-            .focusFlash(focused, RowFlash, RowSettle)
+            .quickRowFocus(focused)
             .onPreviewKeyEvent { event ->
                 val step = when (event.key) {
                     Key.DirectionLeft -> -1
@@ -248,7 +271,7 @@ internal fun QuickRowFrame(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (separator) Modifier.separatorBelow() else Modifier)
+            .then(if (separator && interfaceStyle() != InterfaceStyle.NEXT) Modifier.separatorBelow() else Modifier)
             .padding(horizontal = QuickInset, vertical = RowPadding),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,

@@ -53,7 +53,7 @@ private const val ROWS_KEPT_BELOW = 2
 
 /**
  * The rows under a page's hero. At rest ([restingY] is set) only the first one shows, below it; otherwise the
- * focused row sits under the top bar and the rows above it fade out.
+ * focused row sits at [focusedY] and the rows above it fade out.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -63,6 +63,7 @@ internal fun <E : CardEntry> NextRows(
     restingY: Dp?,
     up: () -> FocusRequester?,
     modifier: Modifier = Modifier,
+    focusedY: Dp = FOCUSED_ROW_Y,
     card: @Composable (entry: E, shape: NextShape, focused: Boolean, modifier: Modifier) -> Unit,
 ) {
     val lowEffects = LocalLowEffects.current
@@ -70,7 +71,7 @@ internal fun <E : CardEntry> NextRows(
     val resting = restingY != null
     val motion = remember { RowsMotion(resting) }
     val top by animateDpAsState(
-        targetValue = restingY ?: (FOCUSED_ROW_Y - rowTop(rows, focusedRow)),
+        targetValue = restingY ?: (focusedY - rowTop(rows, focusedRow)),
         animationSpec = if (motion.wasResting != resting) NextMotion.handoff(lowEffects) else NextMotion.scroll(lowEffects),
         label = "nextRows",
     )

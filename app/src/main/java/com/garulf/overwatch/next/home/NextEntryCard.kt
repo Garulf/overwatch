@@ -120,7 +120,7 @@ private fun ShelfArt(item: ShelfItem, title: String, imageLoader: ImageLoader) {
 }
 
 @Composable
-private fun GameEntryArt(entry: GameEntry, imageLoader: ImageLoader) {
+internal fun GameEntryArt(entry: GameEntry, imageLoader: ImageLoader) {
     val own = LocalArtwork.current[entry.key]
     val stages = remember(entry, own) {
         gameArtStages(entry.artAppId, own?.get(GridKind.HEADER), own?.get(GridKind.LOGO), entry.gridArt(GridKind.HEADER))
@@ -149,7 +149,7 @@ private fun CardArt(card: BandCard, shape: NextShape, imageLoader: ImageLoader) 
 private val appArtStyle = BannerArtStyle(iconSize = 40.dp, labelSize = 15.sp, padding = 16.dp, gap = 12.dp)
 
 @Composable
-private fun AppArt(app: LaunchableApp, imageLoader: ImageLoader) {
+internal fun AppArt(app: LaunchableApp, imageLoader: ImageLoader) {
     BannerArt(app, LocalNextTokens.current.line, imageLoader, appArtStyle, Modifier.fillMaxSize())
 }
 

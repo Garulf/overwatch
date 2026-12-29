@@ -25,6 +25,11 @@ fun updatedAgo(fetchedAt: Long, now: Long): String {
 private val hourParse = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
 
 fun hourLabel(time: String, is24Hour: Boolean, locale: Locale = Locale.getDefault()): String {
-    val pattern = if (is24Hour) "HH:mm" else "h a"
-    return LocalDateTime.parse(time, hourParse).format(DateTimeFormatter.ofPattern(pattern, locale))
+    return timeLabel(time, if (is24Hour) "HH:mm" else "h a", locale)
 }
+
+fun minuteLabel(time: String, is24Hour: Boolean, locale: Locale = Locale.getDefault()): String =
+    timeLabel(time, if (is24Hour) "HH:mm" else "h:mm a", locale)
+
+private fun timeLabel(time: String, pattern: String, locale: Locale) =
+    LocalDateTime.parse(time, hourParse).format(DateTimeFormatter.ofPattern(pattern, locale))

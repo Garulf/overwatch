@@ -12,6 +12,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
+private const val CONDITIONS = "apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m"
+
 class OpenMeteoClient(
     private val http: OkHttpClient,
     private val forecastBase: HttpUrl = "https://api.open-meteo.com/".toHttpUrl(),
@@ -25,12 +27,13 @@ class OpenMeteoClient(
             .addPathSegments("v1/forecast")
             .addQueryParameter("latitude", location.latitude.toString())
             .addQueryParameter("longitude", location.longitude.toString())
-            .addQueryParameter("current", "temperature_2m,weather_code,is_day")
-            .addQueryParameter("hourly", "temperature_2m,weather_code,precipitation_probability,is_day")
-            .addQueryParameter("daily", "weather_code,temperature_2m_max,temperature_2m_min")
+            .addQueryParameter("current", "temperature_2m,weather_code,is_day,$CONDITIONS")
+            .addQueryParameter("hourly", "temperature_2m,weather_code,precipitation_probability,is_day,$CONDITIONS")
+            .addQueryParameter("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset")
             .addQueryParameter("temperature_unit", unit.apiValue)
+            .addQueryParameter("wind_speed_unit", if (unit == TemperatureUnit.FAHRENHEIT) "mph" else "kmh")
             .addQueryParameter("timezone", "auto")
-            .addQueryParameter("forecast_days", "6")
+            .addQueryParameter("forecast_days", "10")
             .build()
         return get(url, ForecastDto.serializer()).toForecast(clock(), location, unit)
     }
@@ -82,7 +85,12 @@ private data class ForecastDto(
         longitude = location.longitude,
         unit = unit,
         utcOffsetSeconds = utcOffsetSeconds,
-        current = CurrentWeather(current.temperature, current.code, current.isDay == 1),
+        current = CurrentWeather(
+            temperature = current.temperature,
+            code = current.code,
+            isDay = current.isDay == 1,
+            conditions = Conditions(current.feelsLike, current.humidity, current.windSpeed, current.windDirection),
+        ),
         hourly = hourly.time.indices.mapNotNull {
             HourWeather(
                 time = hourly.time[it],
@@ -90,6 +98,12 @@ private data class ForecastDto(
                 code = hourly.code.getOrNull(it) ?: return@mapNotNull null,
                 isDay = (hourly.isDay.getOrNull(it) ?: 1) == 1,
                 precipitationChance = hourly.precipitation.getOrNull(it),
+                conditions = Conditions(
+                    feelsLike = hourly.feelsLike.getOrNull(it),
+                    humidity = hourly.humidity.getOrNull(it),
+                    windSpeed = hourly.windSpeed.getOrNull(it),
+                    windDirection = hourly.windDirection.getOrNull(it),
+                ),
             )
         },
         daily = daily.time.indices.mapNotNull {
@@ -98,6 +112,9 @@ private data class ForecastDto(
                 code = daily.code.getOrNull(it) ?: return@mapNotNull null,
                 max = daily.max.getOrNull(it) ?: return@mapNotNull null,
                 min = daily.min.getOrNull(it) ?: return@mapNotNull null,
+                precipitationChance = daily.precipitation.getOrNull(it),
+                sunrise = daily.sunrise.getOrNull(it),
+                sunset = daily.sunset.getOrNull(it),
             )
         },
     )
@@ -108,6 +125,10 @@ private data class CurrentDto(
     @kotlinx.serialization.SerialName("temperature_2m") val temperature: Double,
     @kotlinx.serialization.SerialName("weather_code") val code: Int,
     @kotlinx.serialization.SerialName("is_day") val isDay: Int,
+    @kotlinx.serialization.SerialName("apparent_temperature") val feelsLike: Double? = null,
+    @kotlinx.serialization.SerialName("relative_humidity_2m") val humidity: Int? = null,
+    @kotlinx.serialization.SerialName("wind_speed_10m") val windSpeed: Double? = null,
+    @kotlinx.serialization.SerialName("wind_direction_10m") val windDirection: Int? = null,
 )
 
 @Serializable
@@ -117,6 +138,10 @@ private data class HourlyDto(
     @kotlinx.serialization.SerialName("weather_code") val code: List<Int?>,
     @kotlinx.serialization.SerialName("precipitation_probability") val precipitation: List<Int?> = emptyList(),
     @kotlinx.serialization.SerialName("is_day") val isDay: List<Int?> = emptyList(),
+    @kotlinx.serialization.SerialName("apparent_temperature") val feelsLike: List<Double?> = emptyList(),
+    @kotlinx.serialization.SerialName("relative_humidity_2m") val humidity: List<Int?> = emptyList(),
+    @kotlinx.serialization.SerialName("wind_speed_10m") val windSpeed: List<Double?> = emptyList(),
+    @kotlinx.serialization.SerialName("wind_direction_10m") val windDirection: List<Int?> = emptyList(),
 )
 
 @Serializable
@@ -125,4 +150,7 @@ private data class DailyDto(
     @kotlinx.serialization.SerialName("weather_code") val code: List<Int?>,
     @kotlinx.serialization.SerialName("temperature_2m_max") val max: List<Double?>,
     @kotlinx.serialization.SerialName("temperature_2m_min") val min: List<Double?>,
+    @kotlinx.serialization.SerialName("precipitation_probability_max") val precipitation: List<Int?> = emptyList(),
+    val sunrise: List<String?> = emptyList(),
+    val sunset: List<String?> = emptyList(),
 )

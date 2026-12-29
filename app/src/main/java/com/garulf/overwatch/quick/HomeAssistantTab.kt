@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -58,8 +59,11 @@ import com.garulf.overwatch.ha.HaKind
 import com.garulf.overwatch.ha.HaPanelState
 import com.garulf.overwatch.ha.HaRoom
 import com.garulf.overwatch.home.stroke
+import com.garulf.overwatch.next.theme.LocalNextTokens
+import com.garulf.overwatch.next.theme.NextType
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.SettingsToggle
-import com.garulf.overwatch.ui.focusFlash
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -68,6 +72,7 @@ private val Soft = Color(0xFFB4C2D1)
 private val Warm = Color(0xFFFFD38B)
 private val Cool = Color(0xFF70C7FF)
 private val Corner = RoundedCornerShape(5.dp)
+private val NextCorner = RoundedCornerShape(9.dp)
 private val Confirm = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA)
 
 private class Adjustment(val entity: HaEntity, val original: Int) {
@@ -202,18 +207,22 @@ internal fun HomeAssistantTab(
                 }
             }
         }
-        val hint = when {
+        val status = when {
             state.pending != null -> "Sending…"
+            focused && selected?.available == false -> "Unavailable"
+            else -> null
+        }
+        val hint = when {
+            interfaceStyle() == InterfaceStyle.NEXT -> ""
             !focused -> "→   Controls"
             selected == null -> if (room != null && nav.selected == "room:${room.name}") "OK   Collapse" else "OK   Open room"
-            !selected.available -> "Unavailable"
             selected.kind == HaKind.SCENE -> "OK   Run scene"
             selected.level != null -> "OK   Toggle       Hold OK   Adjust"
             else -> "OK   Toggle"
         }
         Box(Modifier.fillMaxWidth().height(42.dp).padding(horizontal = QuickInset), contentAlignment = Alignment.CenterStart) {
             Text(
-                state.message ?: hint, color = Soft, fontSize = 10.5.sp, lineHeight = 14.sp,
+                state.message ?: status ?: hint, color = Soft, fontSize = 10.5.sp, lineHeight = 14.sp,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -222,6 +231,14 @@ internal fun HomeAssistantTab(
 
 @Composable
 private fun SectionLabel(title: String) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) {
+        BasicText(
+            title,
+            style = NextType.meta.copy(color = LocalNextTokens.current.dim),
+            modifier = Modifier.padding(horizontal = QuickInset).height(22.dp),
+        )
+        return
+    }
     Text(
         title.uppercase(), Modifier.padding(horizontal = QuickInset).height(22.dp),
         fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.48.sp, color = Soft,
@@ -233,11 +250,13 @@ private fun RoomHeader(room: HaRoom, open: Boolean, modifier: Modifier, onClick:
     var focused by remember { mutableStateOf(false) }
     val accent = LocalAccent.current
     val count = room.entities.size
+    val next = interfaceStyle() == InterfaceStyle.NEXT
     Row(
         modifier.fillMaxWidth().height(36.dp)
             .onFocusChanged { focused = it.isFocused }
-            .focusFlash(focused, RowFlash, RowSettle, if (open) OverwatchColors.Slate else Color.Transparent)
+            .quickRowFocus(focused, open, idle = if (open) OverwatchColors.Slate else Color.Transparent)
             .drawBehind {
+                if (next) return@drawBehind
                 drawLine(Color.White.copy(alpha = 0.1f), Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
                 if (open) drawLine(accent, Offset.Zero, Offset(0f, size.height), 5.dp.toPx())
             }
@@ -301,7 +320,10 @@ private fun Favorite(entity: HaEntity, status: String, focused: Boolean, modifie
     val scene = entity.kind == HaKind.SCENE
     val lit = entity.on && entity.available
     val warm = entity.kind == HaKind.LIGHT
+    val tokens = LocalNextTokens.current
+    val next = interfaceStyle() == InterfaceStyle.NEXT
     val background = when {
+        next -> if (lit) tokens.line else tokens.room
         scene -> Color(0xFF232E3B)
         !lit -> Color(0xFF1B2530)
         warm -> Color(0xFF33302C)
@@ -313,8 +335,9 @@ private fun Favorite(entity: HaEntity, status: String, focused: Boolean, modifie
         warm -> Warm
         else -> Cool
     }
-    val card = modifier.background(background, Corner)
-        .then(if (focused) Modifier.border(2.dp, Color.White, Corner) else Modifier)
+    val corner = if (next) NextCorner else Corner
+    val card = modifier.background(background, corner)
+        .then(if (focused) Modifier.border(2.dp, if (next) LocalAccent.current else Color.White, corner) else Modifier)
     if (scene) {
         Row(
             card.height(35.dp).padding(horizontal = 7.dp),
@@ -361,7 +384,7 @@ private fun DeviceRow(entity: HaEntity, status: String, focused: Boolean, modifi
     val accent = LocalAccent.current
     Row(
         modifier.height(37.dp)
-            .focusFlash(focused, RowFlash, RowSettle)
+            .quickRowFocus(focused)
             .drawBehind {
                 val x = 19.dp.toPx()
                 drawLine(accent, Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
@@ -393,9 +416,11 @@ private fun LevelEditor(edit: Adjustment, onDone: () -> Unit) {
         HaKind.COVER -> "Position"
         else -> "Brightness"
     }
+    val next = interfaceStyle() == InterfaceStyle.NEXT
     SectionLabel(device.room)
     Column(
-        Modifier.padding(QuickInset).fillMaxWidth().background(OverwatchColors.Slate, Corner)
+        Modifier.padding(QuickInset).fillMaxWidth()
+            .background(if (next) LocalNextTokens.current.room else OverwatchColors.Slate, if (next) NextCorner else Corner)
             .padding(vertical = 22.dp)
             .onPreviewKeyEvent { event ->
                 when (event.key) {

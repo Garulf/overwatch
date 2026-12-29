@@ -256,7 +256,9 @@ private fun shelfArt(item: ShelfItem, hostId: String): BackdropSource? = when (i
 
 /** Steam's hero has no title on it. The header does, and enlarged behind the rows it would read as a stray logo. */
 private fun gameLight(entry: GameEntry, hostId: String): BackdropSource? =
-    entry.artAppId?.let { ImageBackdrop(SteamArt(it, SteamArtKind.HERO)) } ?: gameBackdrop(entry, hostId)
+    entry.artAppId?.let(::steamLight) ?: gameBackdrop(entry, hostId)
+
+internal fun steamLight(appId: Int): BackdropSource = ImageBackdrop(SteamArt(appId, SteamArtKind.HERO))
 
 private fun cardArt(card: BandCard): BackdropSource? {
     val app = (card.target as? BandTarget.App)?.app
@@ -264,6 +266,6 @@ private fun cardArt(card: BandCard): BackdropSource? {
     return when (val art = card.art) {
         is BandArt.Plex -> art.path?.let { ImageBackdrop(PlexArt(it, PlexArtSizes.HERO)) }
         is BandArt.Video -> ImageBackdrop(YouTubeThumb(art.videoId, ThumbKind.WIDE))
-        is BandArt.Steam -> ImageBackdrop(SteamArt(art.appId, SteamArtKind.HERO))
+        is BandArt.Steam -> steamLight(art.appId)
     }
 }
