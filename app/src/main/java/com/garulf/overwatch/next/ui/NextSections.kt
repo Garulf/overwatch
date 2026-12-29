@@ -19,8 +19,11 @@ internal val MenuItem.glyph: NextGlyph
 
 private val unlisted = setOf(MenuItem.HOME, MenuItem.SETTINGS, MenuItem.POWER)
 
-/** The rail's section rows. The mark stands for Home, and Settings and Power are under "More". */
+/**
+ * The rail's section rows. The mark stands for Home, and Settings and Power are under "More".
+ * It always lists the [current] page, even one hidden from the menu, so there is a row to come back to.
+ */
 internal fun railSections(visible: List<MenuItem>, current: MenuItem, onChoose: (MenuItem) -> Unit): List<RailRow> =
-    visible.filter { it !in unlisted }.map { item ->
+    (visible + current).distinct().filter { it !in unlisted }.map { item ->
         RailRow(key = item.name, glyph = item.glyph, label = item.nextLabel, current = item == current, onClick = { onChoose(item) })
     }

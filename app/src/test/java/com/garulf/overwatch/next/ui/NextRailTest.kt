@@ -28,4 +28,10 @@ class NextRailTest {
         assertEquals(listOf("TV shows", "Movies"), rows.map { it.label })
         assertEquals(listOf(false, true), rows.map { it.current })
     }
+
+    @Test
+    fun theRailKeepsThePageYouAreOnWhenTheMenuHidesIt() {
+        val rows = railSections(listOf(MenuItem.HOME, MenuItem.MOVIES), current = MenuItem.APPS, onChoose = {})
+        assertEquals(listOf(MenuItem.MOVIES.name, MenuItem.APPS.name), rows.map { it.key })
+    }
 }
