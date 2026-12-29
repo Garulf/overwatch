@@ -41,5 +41,7 @@ internal object NextType {
     val body = style(Atkinson, FontWeight.Normal, 13.sp, 17.sp)
     val meta = style(Atkinson, FontWeight.Medium, 11.sp, 15.sp)
     val badge = style(Atkinson, FontWeight.Bold, 8.sp, 10.sp)
+    /** Lets text written for the other interface take this one's typeface at its own size. */
+    val typeface = TextStyle(fontFamily = Atkinson)
     val clock = item.copy(fontFeatureSettings = "tnum")
 }

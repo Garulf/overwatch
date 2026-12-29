@@ -60,7 +60,7 @@ private const val BACKDROP_FADE_MS = 300
 private const val BACKDROP_ALPHA = 0.7f
 
 /** The sections with a page of their own in the Next interface. They fill the screen and have no button hints. */
-private val nextSections = setOf(Section.HOME, Section.MOVIES, Section.TV_SHOWS)
+private val nextSections = setOf(Section.HOME, Section.MOVIES, Section.TV_SHOWS, Section.SETTINGS)
 
 private fun ShellState.fillsScreen(): Boolean = when (pages.lastOrNull()) {
     null -> section in nextSections
@@ -221,7 +221,8 @@ fun ShellScreen(
                 }
             }
             state.overlay?.takeIf { it.hasOwnFocusContainer() && it != Overlay.Search }?.let {
-                FooterScreenHints(it.footerHints(), FooterLevel.Overlay)
+                val plain = it == Overlay.PowerMenu && interfaceStyle() == InterfaceStyle.NEXT
+                FooterScreenHints(if (plain) emptyList() else it.footerHints(), FooterLevel.Overlay)
             }
             CompositionLocalProvider(LocalLowEffects provides lowEffects) { tileOptions() }
             night?.let { item ->

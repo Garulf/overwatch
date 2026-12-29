@@ -73,7 +73,7 @@ These controls stay on this TV and apply to shared Android sign-ins. Apps keep t
 
 ## Choose an interface
 
-**Settings > Display > Interface Style** switches this TV between two looks. **Big Picture** is the default. **Next** follows the design of [Next](https://github.com/iSimonWeb/kodi-skin-next), a Kodi skin by iSimonWeb. It opens on a slideshow of new and unwatched titles, puts the sections in a bar along the top and lights the screen from the artwork. Your Home rows work in both. Next covers Home, Movies, TV Shows and the pages for films, shows, seasons and episodes for now. The other pages keep the Big Picture look.
+**Settings > Display > Interface Style** switches this TV between two looks. **Big Picture** is the default. **Next** follows the design of [Next](https://github.com/iSimonWeb/kodi-skin-next), a Kodi skin by iSimonWeb. It opens on a slideshow of new and unwatched titles, puts the sections in a bar along the top and lights the screen from the artwork. Your Home rows work in both. Next covers Home, Movies, TV Shows, the pages for films, shows, seasons and episodes, Settings and the power menu for now. The other pages keep the Big Picture look, with menus and dialogs in Next's style.
 
 In Next, press **Up** from the slideshow to reach the bar and **Down** to reach your rows. Sections that don't fit are under **More**.
 

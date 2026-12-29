@@ -44,7 +44,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Text
+import com.garulf.overwatch.next.settings.NextDialogButton
+import com.garulf.overwatch.next.settings.NextDialogText
+import com.garulf.overwatch.next.settings.NextDialogTitle
+import com.garulf.overwatch.next.settings.nextDialogSurface
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.LauncherDialog
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.modal.MenuScrim
 import com.garulf.overwatch.ui.modal.menuFade
 import com.garulf.overwatch.ui.modal.rememberMenuFade
@@ -111,17 +117,27 @@ internal fun SettingsDialogFrame(
                     .menuFade(fade)
                     .width(DialogWidth)
                     .wrapContentHeight()
-                    .background(OverwatchColors.Deep)
-                    .border(DialogBorder, OverwatchColors.MenuRaised)
+                    .dialogSurface()
                     .padding(horizontal = DialogSidePadding, vertical = DialogVerticalPadding)
                     .testTag(SETTINGS_DIALOG_TAG),
             ) {
-                Text(title, color = OverwatchColors.Text, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                DialogTitle(title)
                 Spacer(Modifier.height(TitleGap))
                 body()
             }
         }
     }
+}
+
+@Composable
+private fun Modifier.dialogSurface(): Modifier =
+    if (interfaceStyle() == InterfaceStyle.NEXT) nextDialogSurface()
+    else background(OverwatchColors.Deep).border(DialogBorder, OverwatchColors.MenuRaised)
+
+@Composable
+private fun DialogTitle(title: String) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) return NextDialogTitle(title)
+    Text(title, color = OverwatchColors.Text, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
 }
 
 /** [buttons] gets the requester that takes focus on open; pass it to the Confirm button. */
@@ -161,7 +177,8 @@ internal fun SettingsDialog(
 @Composable
 internal fun DialogText(vararg lines: String, last: Boolean = false) {
     Column(Modifier.padding(bottom = if (last) 0.dp else ParagraphGap)) {
-        lines.forEach { Text(it, color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp) }
+        if (interfaceStyle() == InterfaceStyle.NEXT) lines.forEach { NextDialogText(it) }
+        else lines.forEach { Text(it, color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp) }
     }
 }
 
@@ -173,6 +190,13 @@ internal fun RowScope.DialogButton(
     role: DialogRole = DialogRole.SECONDARY,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val press = modifier
+        .weight(1f)
+        .onFocusChanged { focused = it.isFocused }
+        .clickable(interactionSource = null, indication = null, onClick = onClick)
+    if (interfaceStyle() == InterfaceStyle.NEXT) {
+        return NextDialogButton(label, focused, destructive = role == DialogRole.DESTRUCTIVE, modifier = press)
+    }
     val (fill, text) = when {
         !focused -> ButtonFill to OverwatchColors.MenuLabel
         role == DialogRole.PRIMARY -> OverwatchColors.Accent to Color.White
@@ -180,12 +204,7 @@ internal fun RowScope.DialogButton(
         else -> Color.White to OverwatchColors.MenuRaised
     }
     Box(
-        modifier
-            .weight(1f)
-            .height(ButtonHeight)
-            .background(fill, ButtonShape)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(interactionSource = null, indication = null, onClick = onClick),
+        press.height(ButtonHeight).background(fill, ButtonShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = text, fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center, maxLines = 1)

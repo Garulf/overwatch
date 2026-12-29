@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import com.garulf.overwatch.home.MessageBar
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.garulf.overwatch.next.settings.NextSettingsBackdrop
 import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.DeviceVolume
 import com.garulf.overwatch.quick.OWNER_ONLY_MESSAGE
@@ -817,6 +818,7 @@ class MainActivity : ComponentActivity() {
                 lifecycleScope,
             )
         }
+        if (interfaceStyle() == InterfaceStyle.NEXT) NextSettingsBackdrop(container.nextSceneLoader)
         key(requests) {
             SettingsScreen(current, hiddenApps, container.imageLoader, actions, initialCategory, ownerUnlock = verifiedOwnerHash)
         }

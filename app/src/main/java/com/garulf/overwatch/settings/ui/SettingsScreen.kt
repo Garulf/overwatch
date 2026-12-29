@@ -63,12 +63,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.ImageLoader
 import com.garulf.overwatch.R
+import com.garulf.overwatch.next.settings.NextCategoryHeading
+import com.garulf.overwatch.next.settings.NextCategoryItem
+import com.garulf.overwatch.next.settings.NextSettingsFrame
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.Profile
@@ -82,6 +86,7 @@ import com.garulf.overwatch.settings.SettingsAccess
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.displayLabel
 import com.garulf.overwatch.shelf.AppOrder
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.update.ui.SystemPane
 import com.garulf.overwatch.update.ui.UpdateActions
 import com.garulf.overwatch.ui.LocalLowEffects
@@ -106,9 +111,15 @@ private val CategoryBar = 3.dp
 private val CategoryScaleOrigin = TransformOrigin(0.12f, 0.5f)
 private const val CATEGORY_SCALE = 1.1f
 private const val CATEGORY_SCALE_MS = 320
-internal val PaneSidePadding = 27.dp
+private val PaneSidePadding = 27.dp
+private val NextRowsGutter = 16.dp
 private val PaneBottomPadding = 15.dp
 private val AccentDotSize = 9.dp
+private val NextCategoryHeight = 32.dp
+
+/** The space beside a pane's rows. Next's rows bring their own, so their pane only leaves room for the scroll bar. */
+@Composable
+internal fun paneSidePadding(): Dp = if (interfaceStyle() == InterfaceStyle.NEXT) 0.dp else PaneSidePadding
 
 data class SettingsActions(
     val setUnit: (TemperatureUnit) -> Unit,
@@ -204,7 +215,13 @@ fun SettingsScreen(
         return setting.requiresUnlock(::paneUnlocked)
     }
     val locked = visit.destination?.let(::requiresUnlock) == true
-    val focus = remember(visit, locked) { visit.focus(locked) }
+    val style = interfaceStyle()
+    var drawnStyle by remember { mutableStateOf(style) }
+    LaunchedEffect(style) {
+        if (style != drawnStyle) navigation.returnTo(INTERFACE_STYLE_TITLE)
+        drawnStyle = style
+    }
+    val focus = remember(visit, locked, style) { visit.focus(locked) }
     val ready = loadedProfiles != null
     LaunchedEffect(focus, shown, ready) {
         if (focus == null || shown != selected || !ready) return@LaunchedEffect
@@ -224,7 +241,7 @@ fun SettingsScreen(
         }
     }
 
-    Row(Modifier.fillMaxSize().focusRestorer().focusGroup()) {
+    val categories = @Composable {
         CategoryColumn(
             selected = selected,
             selectedItem = selectedItem,
@@ -232,63 +249,80 @@ fun SettingsScreen(
             onEnterRows = ::enterRows,
             onOpenMenu = actions.openMenu,
         )
+    }
+    val rows: @Composable (Modifier) -> Unit = { modifier ->
         val scroll = key(shown) { rememberScrollState() }
-        val sidePadding = if (shown == SettingsCategory.DISPLAY) 0.dp else PaneSidePadding
-        Column(Modifier.weight(1f).fillMaxHeight().background(SettingsPaneFill).pageChange(page)) {
-            PaneHeading(shown.label, if (ready) active else null, owner.hasPin, access.personAllowed)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .focusRequester(rowsFocus)
-                    .onFocusChanged { inRows = it.hasFocus }
-                    .focusRestorer()
-                    .focusGroup()
-                    .scrollIndicator(scroll, endInset = 12.dp)
-                    .verticalScroll(scroll)
-                    .padding(start = sidePadding, end = sidePadding, top = 8.dp, bottom = PaneBottomPadding),
-            ) {
-                val ownerGate: @Composable () -> Unit = {
-                    OwnerGatePane(
-                        ownerName = owner.name,
-                        check = { pin -> actions.profiles.checkPin(owner.id, pin) },
-                        onUnlocked = {
-                            ownerUnlock.value = owner.pinHash
-                            refocusRows = focus?.title != UNLOCK_ROW
-                        },
-                    )
-                }
-                CompositionLocalProvider(LocalSettingFocus provides focus, LocalOpenSetting provides ::open) {
-                    val unlocked = paneUnlocked(shown)
-                    val deviceUnlocked = paneUnlocked(SettingsCategory.DEVICE)
-                    val wholePaneLocked = shown.area != null && shown != SettingsCategory.SYSTEM
-                    if (shown == SettingsCategory.SEARCH) {
-                        SettingsSearch(query, { query = it }, actions, deviceUnlocked, ::requiresUnlock, ::open)
-                    } else if (shown == SettingsCategory.SETUP || shown == SettingsCategory.HEALTH) {
-                        if (ready) key(activeId) {
-                            val checks = setupChecks(settings, actions, ::paneUnlocked)
-                            if (shown == SettingsCategory.SETUP) SetupChecklist(checks, ::open)
-                            else IntegrationHealth(checks, ::open)
-                        }
-                    } else if (wholePaneLocked && !unlocked) {
-                        if (ready) {
-                            val gatePadding = if (shown == SettingsCategory.DISPLAY) PaneSidePadding else 0.dp
-                            Column(Modifier.padding(horizontal = gatePadding)) {
-                                LockedPaneRows(shown, actions, active, paneUnlocked(SettingsCategory.INTEGRATIONS))
-                                ownerGate()
-                            }
-                        }
-                    } else {
-                        CategoryPane(
-                            shown, settings, hiddenApps, imageLoader, actions, active, unlocked,
-                            canChooseScenes = paneUnlocked(SettingsCategory.INTEGRATIONS),
-                            deviceUnlocked = deviceUnlocked,
-                        ) {
-                            if (ready) ownerGate()
-                        }
-                        if (shown == SettingsCategory.PROFILES && ready && !unlocked) ownerGate()
+        val sidePadding = if (shown == SettingsCategory.DISPLAY) 0.dp else paneSidePadding()
+        val gutter = if (style == InterfaceStyle.NEXT) NextRowsGutter else 0.dp
+        Column(
+            modifier
+                .fillMaxWidth()
+                .focusRequester(rowsFocus)
+                .onFocusChanged { inRows = it.hasFocus }
+                .focusRestorer()
+                .focusGroup()
+                .scrollIndicator(scroll, endInset = if (style == InterfaceStyle.NEXT) 2.dp else 12.dp)
+                .verticalScroll(scroll)
+                .padding(start = sidePadding, end = sidePadding + gutter, top = 8.dp, bottom = PaneBottomPadding),
+        ) {
+            val ownerGate: @Composable () -> Unit = {
+                OwnerGatePane(
+                    ownerName = owner.name,
+                    check = { pin -> actions.profiles.checkPin(owner.id, pin) },
+                    onUnlocked = {
+                        ownerUnlock.value = owner.pinHash
+                        refocusRows = focus?.title != UNLOCK_ROW
+                    },
+                )
+            }
+            CompositionLocalProvider(LocalSettingFocus provides focus, LocalOpenSetting provides ::open) {
+                val unlocked = paneUnlocked(shown)
+                val deviceUnlocked = paneUnlocked(SettingsCategory.DEVICE)
+                val wholePaneLocked = shown.area != null && shown != SettingsCategory.SYSTEM
+                if (shown == SettingsCategory.SEARCH) {
+                    SettingsSearch(query, { query = it }, actions, deviceUnlocked, ::requiresUnlock, ::open)
+                } else if (shown == SettingsCategory.SETUP || shown == SettingsCategory.HEALTH) {
+                    if (ready) key(activeId) {
+                        val checks = setupChecks(settings, actions, ::paneUnlocked)
+                        if (shown == SettingsCategory.SETUP) SetupChecklist(checks, ::open)
+                        else IntegrationHealth(checks, ::open)
                     }
+                } else if (wholePaneLocked && !unlocked) {
+                    if (ready) {
+                        val gatePadding = if (shown == SettingsCategory.DISPLAY) paneSidePadding() else 0.dp
+                        Column(Modifier.padding(horizontal = gatePadding)) {
+                            LockedPaneRows(shown, actions, active, paneUnlocked(SettingsCategory.INTEGRATIONS))
+                            ownerGate()
+                        }
+                    }
+                } else {
+                    CategoryPane(
+                        shown, settings, hiddenApps, imageLoader, actions, active, unlocked,
+                        canChooseScenes = paneUnlocked(SettingsCategory.INTEGRATIONS),
+                        deviceUnlocked = deviceUnlocked,
+                    ) {
+                        if (ready) ownerGate()
+                    }
+                    if (shown == SettingsCategory.PROFILES && ready && !unlocked) ownerGate()
                 }
+            }
+        }
+    }
+
+    if (style == InterfaceStyle.NEXT) {
+        NextSettingsFrame(
+            category = shown.label,
+            person = if (ready) settingsHeader(active, owner.hasPin, access.personAllowed) else null,
+            inRows = inRows,
+            categories = categories,
+            rows = { rows(Modifier.fillMaxHeight().pageChange(page)) },
+        )
+    } else {
+        Row(Modifier.fillMaxSize().focusRestorer().focusGroup()) {
+            categories()
+            Column(Modifier.weight(1f).fillMaxHeight().background(SettingsPaneFill).pageChange(page)) {
+                PaneHeading(shown.label, if (ready) active else null, owner.hasPin, access.personAllowed)
+                rows(Modifier.weight(1f))
             }
         }
     }
@@ -348,17 +382,19 @@ private fun CategoryColumn(
     onOpenMenu: () -> Unit,
 ) {
     val sounds = LocalUiSounds.current
+    val next = interfaceStyle() == InterfaceStyle.NEXT
+    val surface = if (next) {
+        Modifier.fillMaxSize()
+    } else {
+        Modifier.width(CategoryColumnWidth).fillMaxHeight().background(SettingsListFill).padding(vertical = CategoryListPadding)
+    }
     BoxWithConstraints(
-        Modifier
-            .width(CategoryColumnWidth)
-            .fillMaxHeight()
-            .background(SettingsListFill)
-            .padding(vertical = CategoryListPadding)
+        surface
             .onPreviewKeyEvent { event ->
                 val handled = event.key == Key.DirectionLeft || event.key == Key.DirectionRight
                 if (handled && event.type == KeyEventType.KeyDown) {
                     if (event.key == Key.DirectionLeft) {
-                        onOpenMenu()
+                        if (!next) onOpenMenu()
                     } else {
                         sounds.play(UiSound.BASIC_NAV)
                         onEnterRows()
@@ -370,7 +406,11 @@ private fun CategoryColumn(
             .focusGroup(),
     ) {
         LaunchedEffect(selectedItem) { selectedItem.requestFocusIfAttached() }
-        val itemHeight = if (maxHeight >= 480.dp) 31.dp else 27.dp
+        val itemHeight = when {
+            next -> NextCategoryHeight
+            maxHeight >= 480.dp -> 31.dp
+            else -> 27.dp
+        }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SettingsCategory.entries.forEach { category ->
                 when (category) {
@@ -391,6 +431,7 @@ private fun CategoryColumn(
 
 @Composable
 private fun CategoryHeading(label: String, first: Boolean = false) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) return NextCategoryHeading(label, first)
     Text(
         label.uppercase(),
         color = OverwatchColors.MenuIdle,
@@ -413,6 +454,18 @@ private fun CategoryItem(
 ) {
     var focused by remember { mutableStateOf(false) }
     val sounds = LocalUiSounds.current
+    val press = modifier
+        .semantics { this.selected = selected }
+        .onFocusChanged {
+            focused = it.isFocused
+            // Removing the focused row can return focus to the current category mid-link.
+            if (it.isFocused && !selected) {
+                sounds.play(UiSound.CHANGE_TABS)
+                onSelect()
+            }
+        }
+        .clickable(interactionSource = null, indication = null, onClick = onClick)
+    if (interfaceStyle() == InterfaceStyle.NEXT) return NextCategoryItem(category.label, focused, selected, press)
     val instant = LocalLowEffects.current
     val scale by animateFloatAsState(
         targetValue = if (focused || selected) CATEGORY_SCALE else 1f,
@@ -427,20 +480,10 @@ private fun CategoryItem(
         } else null
     }
     Box(
-        modifier
+        press
             .fillMaxWidth()
-            .semantics { this.selected = selected }
-            .onFocusChanged {
-                focused = it.isFocused
-                // Removing the focused row can return focus to the current category mid-link.
-                if (it.isFocused && !selected) {
-                    sounds.play(UiSound.CHANGE_TABS)
-                    onSelect()
-                }
-            }
             .then(if (fill != null) Modifier.background(fill) else Modifier)
             .then(if (focused || selected) Modifier.drawBehind { drawRect(accent, size = Size(CategoryBar.toPx(), size.height)) } else Modifier)
-            .clickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(horizontal = CategoryItemPadding),
         contentAlignment = Alignment.CenterStart,
     ) {

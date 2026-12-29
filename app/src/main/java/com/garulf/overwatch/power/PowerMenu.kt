@@ -26,7 +26,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
+import com.garulf.overwatch.next.theme.NextGlyph
+import com.garulf.overwatch.next.ui.NextCentredPanel
+import com.garulf.overwatch.next.ui.NextTile
+import com.garulf.overwatch.next.ui.NextTiles
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.InterfaceStyle
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.modal.MenuActionStyle
 import com.garulf.overwatch.ui.modal.MenuMinWidth
 import com.garulf.overwatch.ui.modal.MenuRow
@@ -55,6 +61,34 @@ internal fun PowerMenu(timer: SleepTimer, profile: ProfileId, onClose: () -> Uni
             val target = if (restoreBedtime) bedtimeButton else firstButton
             target.requestFocusIfAttached()
         }
+    }
+    val timeLeft = countdown?.takeIf { it.profile == profile }?.let { "${it.minutesLeft} min left" }
+
+    fun sleep() {
+        when (timer.sleepNow()) {
+            SleepResult.Locked -> onClose()
+            SleepResult.NeedsSetup -> setupNeeded = true
+        }
+    }
+
+    fun openBedtime() {
+        setupNeeded = false
+        restoreBedtime = true
+        bedtime = true
+    }
+
+    if (interfaceStyle() == InterfaceStyle.NEXT) {
+        NextCentredPanel(if (bedtime) "Bedtime" else "Power", note = SLEEP_SETUP_MESSAGE.takeIf { setupNeeded }) {
+            if (bedtime) {
+                Column(Modifier.verticalScroll(rememberScrollState())) { BedtimeOptions(timer, profile, close = { bedtime = false }) }
+            } else {
+                NextTiles {
+                    NextTile(NextGlyph.POWER, "Sleep", ::sleep, Modifier.focusRequester(firstButton))
+                    NextTile(NextGlyph.TIMER, timeLeft ?: "Bedtime", ::openBedtime, Modifier.focusRequester(bedtimeButton))
+                }
+            }
+        }
+        return
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -90,24 +124,15 @@ internal fun PowerMenu(timer: SleepTimer, profile: ProfileId, onClose: () -> Uni
                 } else {
                     MenuRow(
                         "Sleep",
-                        onClick = {
-                            when (timer.sleepNow()) {
-                                SleepResult.Locked -> onClose()
-                                SleepResult.NeedsSetup -> setupNeeded = true
-                            }
-                        },
+                        onClick = ::sleep,
                         modifier = Modifier.focusRequester(firstButton),
                     )
                     MenuRow(
                         "Bedtime",
-                        tag = countdown?.takeIf { it.profile == profile }?.let { "${it.minutesLeft} min left" } ?: "Sleep timer",
+                        tag = timeLeft ?: "Sleep timer",
                         style = MenuActionStyle.SUBMENU,
                         modifier = Modifier.focusRequester(bedtimeButton),
-                        onClick = {
-                            setupNeeded = false
-                            restoreBedtime = true
-                            bedtime = true
-                        },
+                        onClick = ::openBedtime,
                     )
                     MenuRow("Cancel", onClose)
                 }
@@ -134,7 +159,7 @@ internal fun BedtimeOptions(timer: SleepTimer, profile: ProfileId, close: () -> 
         unavailable ?: if (minutes == null) "Sleep timer" else "Sleep timer · $minutes min left",
         color = OverwatchColors.MenuLabel,
         fontSize = 12.sp,
-        modifier = Modifier.padding(vertical = 8.dp),
+        modifier = Modifier.padding(horizontal = if (interfaceStyle() == InterfaceStyle.NEXT) 14.dp else 0.dp, vertical = 8.dp),
     )
     if (minutes != null) {
         if (unavailable == null) {

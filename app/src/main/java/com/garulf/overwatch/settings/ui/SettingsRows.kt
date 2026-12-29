@@ -44,9 +44,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.home.stroke
+import com.garulf.overwatch.next.settings.NextSectionHeader
+import com.garulf.overwatch.next.settings.NextSettingChoice
+import com.garulf.overwatch.next.settings.NextSettingLayout
+import com.garulf.overwatch.next.settings.NextSettingValue
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.RectShadow
 import com.garulf.overwatch.ui.rectShadow
 import com.garulf.overwatch.ui.SettingsToggle
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.settingsRowCard
 import com.garulf.overwatch.ui.sound.LocalUiSounds
 import com.garulf.overwatch.ui.sound.toggleSound
@@ -79,6 +85,7 @@ internal fun Modifier.scrollIndicator(scroll: ScrollState, endInset: Dp) = drawW
 
 @Composable
 internal fun SectionHeader(text: String, first: Boolean = false) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) return NextSectionHeader(text, first)
     Row(
         Modifier.fillMaxWidth().padding(top = if (first) 0.dp else SectionGap, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -206,6 +213,7 @@ private fun RowLayout(
     leading: @Composable () -> Unit = {},
     end: @Composable RowScope.() -> Unit,
 ) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) return NextSettingLayout(title, subtitle, focused, modifier, leading, end)
     Row(
         modifier = modifier.fillMaxWidth().heightIn(min = LabelOnlyHeight).padding(RowPadding),
         verticalAlignment = Alignment.CenterVertically,
@@ -230,12 +238,14 @@ private fun RowLayout(
 
 @Composable
 private fun ValueText(value: String, focused: Boolean) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) return NextSettingValue(value, focused)
     Text(value, color = if (focused) OverwatchColors.MenuLabel else OverwatchColors.MenuIdle, fontSize = 12.sp, lineHeight = 15.sp)
 }
 
 /** The row owns focus, so the button follows [rowFocused]. */
 @Composable
 internal fun DropDownButton(label: String, rowFocused: Boolean, leading: @Composable () -> Unit = {}) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) return NextSettingChoice(label, rowFocused, leading)
     val textColor = if (rowFocused) OverwatchColors.MenuRaised else OverwatchColors.MenuLabel
     Box(
         Modifier

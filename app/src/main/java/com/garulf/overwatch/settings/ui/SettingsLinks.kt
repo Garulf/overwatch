@@ -47,6 +47,11 @@ internal class SettingsNavigation(initial: SettingsCategory) {
         visit = SettingsVisit(setting.category, destination = setting)
     }
 
+    /** Puts focus back on [row] after something redrew the page around it. */
+    fun returnTo(row: String) {
+        visit = visit.copy(returnRow = row)
+    }
+
     fun back() {
         visit = history.last()
         history = history.dropLast(1)

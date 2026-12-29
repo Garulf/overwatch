@@ -56,8 +56,14 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.home.stroke
+import com.garulf.overwatch.next.ui.NextMenuDivider
+import com.garulf.overwatch.next.ui.NextMenuRow
+import com.garulf.overwatch.next.ui.NextMenuTitle
+import com.garulf.overwatch.next.ui.nextPanel
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.RectShadow
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.launcherScreenSize
 import com.garulf.overwatch.ui.rectShadow
 import com.garulf.overwatch.ui.split.ChevronGlyph
@@ -118,7 +124,10 @@ fun Modifier.menuWidth(maxFraction: Float = MENU_MAX_WIDTH_FRACTION): Modifier {
     return widthIn(min = MenuMinWidth, max = maxOf(MenuMinWidth, screen * maxFraction)).width(IntrinsicSize.Max)
 }
 
-fun Modifier.menuShadow(): Modifier = rectShadow(MenuShadow)
+/** The surface a menu's rows lie on. */
+@Composable
+fun Modifier.menuShadow(): Modifier =
+    if (interfaceStyle() == InterfaceStyle.NEXT) nextPanel() else rectShadow(MenuShadow)
 
 /** Keeps a child out of its parent's intrinsic width, so a long title wraps instead of widening the menu. */
 fun Modifier.noIntrinsicWidth(): Modifier = this then NoIntrinsicWidthElement
@@ -141,6 +150,10 @@ private class NoIntrinsicWidthNode : Modifier.Node(), LayoutModifierNode {
 
 @Composable
 fun MenuTitle(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) {
+        NextMenuTitle(text, modifier.padding(bottom = TitleGap), maxLines)
+        return
+    }
     Text(
         text,
         color = OverwatchColors.MenuLabel,
@@ -155,6 +168,10 @@ fun MenuTitle(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.M
 
 @Composable
 fun MenuGroupGap() {
+    if (interfaceStyle() == InterfaceStyle.NEXT) {
+        NextMenuDivider()
+        return
+    }
     Spacer(Modifier.fillMaxWidth().height(GroupGap).background(Color.Black))
 }
 
@@ -172,6 +189,22 @@ fun MenuRow(
 ) {
     var focused by remember { mutableStateOf(false) }
     val submenu = style == MenuActionStyle.SUBMENU
+    val press = modifier
+        .onFocusChanged {
+            focused = it.isFocused
+            if (it.isFocused) onFocused()
+        }
+        .onPreviewKeyEvent {
+            if (!enabled || !submenu || it.key != Key.DirectionRight) return@onPreviewKeyEvent false
+            if (it.type == KeyEventType.KeyDown) onClick()
+            true
+        }
+        .clickable(interactionSource = null, indication = null, enabled = enabled, onClick = onClick)
+        .then(if (check == MenuCheck.NONE) Modifier else Modifier.semantics { selected = check == MenuCheck.CHECKED })
+    if (interfaceStyle() == InterfaceStyle.NEXT) {
+        NextMenuRow(label, tag, focused, current, enabled, check, style, press)
+        return
+    }
     val highlighted = focused || (submenu && current)
     val icon = when (style) {
         MenuActionStyle.PLAY -> playIcon
@@ -193,21 +226,10 @@ fun MenuRow(
         else -> OverwatchColors.MenuRaised
     }
     Row(
-        modifier
+        press
             .fillMaxWidth()
             .height(RowHeight)
-            .onFocusChanged {
-                focused = it.isFocused
-                if (it.isFocused) onFocused()
-            }
             .background(fill)
-            .onPreviewKeyEvent {
-                if (!enabled || !submenu || it.key != Key.DirectionRight) return@onPreviewKeyEvent false
-                if (it.type == KeyEventType.KeyDown) onClick()
-                true
-            }
-            .clickable(interactionSource = null, indication = null, enabled = enabled, onClick = onClick)
-            .then(if (check == MenuCheck.NONE) Modifier else Modifier.semantics { selected = check == MenuCheck.CHECKED })
             .padding(start = RowPadding, end = if (submenu) 3.75.dp else RowPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LabelGap),

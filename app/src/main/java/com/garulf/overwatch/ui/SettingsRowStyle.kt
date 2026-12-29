@@ -23,6 +23,9 @@ import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamFocusEasing
+import com.garulf.overwatch.next.settings.NextToggle
+import com.garulf.overwatch.next.settings.nextRowFocus
+import com.garulf.overwatch.settings.InterfaceStyle
 
 val SettingsListFill = Color(0xFF2B2D33)
 val SettingsPaneFill = Color(0xFF1A1C21)
@@ -33,6 +36,7 @@ private const val ROW_FOCUS_MS = 140
 
 @Composable
 fun Modifier.settingsRowCard(focused: Boolean): Modifier {
+    if (interfaceStyle() == InterfaceStyle.NEXT) return nextRowFocus(focused)
     val instant = LocalLowEffects.current
     val accent = LocalAccent.current
     val fill by animateColorAsState(
@@ -61,6 +65,7 @@ private val ToggleOvershoot = CubicBezierEasing(0.1f, 0.12f, 0.53f, 1.72f)
 
 @Composable
 fun SettingsToggle(on: Boolean, rowFocused: Boolean, modifier: Modifier = Modifier) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) return NextToggle(on, modifier)
     val accent = LocalAccent.current
     val instant = LocalLowEffects.current
     val progress by animateFloatAsState(
