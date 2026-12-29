@@ -152,8 +152,7 @@ private fun streamAction(
 internal fun titleFacts(item: PlexItem, detail: PlexDetail?, rich: PlexRichDetail?): List<String> {
     val aired = rich?.releaseDate.takeIf { item.kind == PlexKind.EPISODE }
     return listOfNotNull(formatReleaseDate(aired)) +
-        richFacts(item, rich, detail?.item?.resolution).filter { it != item.episodeNumber } +
-        listOfNotNull(rich?.contentRating?.let { "Rated $it" })
+        richFacts(item, rich, detail?.item?.resolution, rich?.contentRating).filter { it != item.episodeNumber }
 }
 
 internal fun mediaPanel(rich: PlexRichDetail?, streams: List<PlexStream>): DetailPanel? {

@@ -134,6 +134,12 @@ class NextDetailFocusTest {
         back()
         compose.onNodeWithTag(DETAIL_PANEL_TAG).assertDoesNotExist()
         pill(PANEL_KEY).assertIsFocused()
+
+        press(Key.DirectionCenter)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        compose.onNodeWithTag(DETAIL_PANEL_TAG).assertDoesNotExist()
+        text("Mark as watched").assertExists()
     }
 
     @Test

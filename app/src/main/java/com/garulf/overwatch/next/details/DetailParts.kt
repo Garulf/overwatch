@@ -43,7 +43,6 @@ import com.garulf.overwatch.next.ui.FactsRow
 import com.garulf.overwatch.next.ui.LogoTitle
 import com.garulf.overwatch.next.ui.NextPill
 import com.garulf.overwatch.next.ui.PlotText
-import com.garulf.overwatch.next.ui.mediaFacts
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexItem
@@ -188,13 +187,5 @@ internal fun DetailPanelView(panel: DetailPanel, modifier: Modifier = Modifier) 
 @Composable
 internal fun EpisodeInfo(item: PlexItem, modifier: Modifier = Modifier) {
     if (item.kind != PlexKind.EPISODE) return
-    Column(modifier.width(PLOT_WIDTH)) {
-        FactsRow(mediaFacts(item, null), asides = listOfNotNull(watchState(item)?.label))
-        PlotText(
-            item.displayItem().summary.orEmpty(),
-            maxLines = 6,
-            fadeFrom = 0.7f,
-            modifier = Modifier.padding(top = 10.dp),
-        )
-    }
+    PlotText(item.displayItem().summary.orEmpty(), maxLines = 6, fadeFrom = 0.7f, modifier = modifier.width(PLOT_WIDTH))
 }

@@ -52,7 +52,7 @@ private const val ROWS_KEPT_ABOVE = 1
 private const val ROWS_KEPT_BELOW = 2
 
 /**
- * The rows under a page's hero. At rest ([restingY] is set) the first one peeks in below it; otherwise the
+ * The rows under a page's hero. At rest ([restingY] is set) only the first one shows, below it; otherwise the
  * focused row sits under the top bar and the rows above it fade out.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -89,7 +89,7 @@ internal fun <E : CardEntry> NextRows(
                     if (index in focusedRow - ROWS_KEPT_ABOVE..focusedRow + ROWS_KEPT_BELOW) {
                         NextRowView(
                             row = row,
-                            hidden = !resting && index < focusedRow,
+                            hidden = if (resting) index > 0 else index < focusedRow,
                             focus = focus,
                             above = { if (index == 0) up() else focus.destination(rows[index - 1]) },
                             below = { focus.destination(rows.getOrNull(index + 1)) },

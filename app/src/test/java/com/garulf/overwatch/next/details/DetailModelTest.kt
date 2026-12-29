@@ -3,8 +3,10 @@ package com.garulf.overwatch.next.details
 import com.garulf.overwatch.next.ui.NextShape
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexPerson
+import com.garulf.overwatch.plex.PlexRating
 import com.garulf.overwatch.plex.PlexRichDetail
 import com.garulf.overwatch.plex.PlexStream
+import com.garulf.overwatch.plex.RatingSource
 import com.garulf.overwatch.plex.play.FULL_CAPS
 import com.garulf.overwatch.plex.play.PlayAction
 import com.garulf.overwatch.plex.play.PlayOption
@@ -86,6 +88,17 @@ class DetailModelTest {
     @Test
     fun oneAudioTrackIsNotAChoice() {
         assertTrue(controls(film, true, null, audio(11, "English")).more.none { it.key == AUDIO_KEY })
+    }
+
+    @Test
+    fun theCertificateFollowsTheScore() {
+        val rich = PlexRichDetail(
+            contentRating = "PG-13",
+            ratings = listOf(PlexRating(RatingSource.IMDB, critic = false, value = 7.9)),
+            audio = "English (TrueHD 7.1)",
+        )
+        val item = film.copy(resolution = "1080")
+        assertEquals(listOf("2016", "1 h 56 m", "7.9/10", "Rated PG-13", "1080p", "7.1"), titleFacts(item, plexDetail(item), rich))
     }
 
     @Test

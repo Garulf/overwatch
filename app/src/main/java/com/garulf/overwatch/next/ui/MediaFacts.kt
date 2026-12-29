@@ -38,12 +38,18 @@ internal val PlexItem.runtime: String? get() = formatStatDuration(durationMs)?.r
 /** Year or episode, runtime, score, resolution and sound. [detail] adds what the library list leaves out. */
 internal fun mediaFacts(item: PlexItem, detail: PlexDetail?): List<String> = richFacts(item, detail?.rich, detail?.item?.resolution)
 
-internal fun richFacts(item: PlexItem, rich: PlexRichDetail?, resolution: String? = null): List<String> {
+internal fun richFacts(
+    item: PlexItem,
+    rich: PlexRichDetail?,
+    resolution: String? = null,
+    certificate: String? = null,
+): List<String> {
     val score = scoreSources.firstNotNullOfOrNull { source -> rich?.ratings?.firstOrNull { it.source == source } }
     return listOfNotNull(
         item.episodeNumber ?: item.year?.toString(),
         item.runtime,
         score?.let { String.format(Locale.US, "%.1f/10", it.value) },
+        certificate?.let { "Rated $it" },
         resolutionLabel(resolution ?: item.resolution),
         rich?.audio?.let { channels.find(it)?.value },
     )

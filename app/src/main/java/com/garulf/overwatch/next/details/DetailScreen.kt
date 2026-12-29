@@ -223,7 +223,10 @@ private fun DetailBody(
                 below = { rowsFocus.destination(rows.firstOrNull()) },
                 onPress = { pill ->
                     when (pill.key) {
-                        MORE_KEY -> menu = MORE_KEY
+                        MORE_KEY -> {
+                            panelOpen = false
+                            menu = MORE_KEY
+                        }
                         PANEL_KEY -> panelOpen = !panelOpen
                         else -> pill.run()
                     }
