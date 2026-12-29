@@ -10,8 +10,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
+import com.garulf.overwatch.home.ImageBackdrop
+import com.garulf.overwatch.next.library.watchState
 import com.garulf.overwatch.next.stage.NextSceneLoader
 import com.garulf.overwatch.next.ui.episodeLabel
+import com.garulf.overwatch.plex.PlexArt
+import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.displayItem
@@ -24,8 +28,8 @@ import com.garulf.overwatch.plex.ui.SeasonViewModel
 import com.garulf.overwatch.plex.ui.ShowUiState
 import com.garulf.overwatch.plex.ui.ShowViewModel
 import com.garulf.overwatch.plex.ui.countedSeasons
-import com.garulf.overwatch.plex.ui.pageFor
 import com.garulf.overwatch.plex.ui.parentShowPage
+import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.shell.Page
 
 /** A film or an episode. */
@@ -56,11 +60,11 @@ fun NextDetailsPage(
     }
     val reveal = DetailAction("reveal", "Reveal episode details") { revealed = true }
     DetailScreen(
-        content = if (hidden) content?.withPill(reveal) else content,
+        content = if (hidden) content?.run { copy(pills = pills + reveal) } else content,
         message = state.message,
         imageLoader = imageLoader,
         sceneLoader = sceneLoader,
-        onOpen = { open(pageFor(it)) },
+        onOpenPage = open,
     )
 }
 
@@ -77,7 +81,7 @@ fun NextShowPage(
     val content = remember(state, commands) {
         showContent(state, commands, shuffle = viewModel::shuffle, retry = { viewModel.refresh() })
     }
-    DetailScreen(content, state.message, imageLoader, sceneLoader, onOpen = { onOpenPage(pageFor(it)) })
+    DetailScreen(content, state.message, imageLoader, sceneLoader, onOpenPage)
 }
 
 @Composable
@@ -91,20 +95,29 @@ fun NextSeasonPage(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
     val commands = remember(viewModel) { DetailCommands(viewModel::play, viewModel::pick, viewModel::runAction) }
     val content = remember(state, commands) { seasonContent(state, commands) }
-    DetailScreen(content, state.message, imageLoader, sceneLoader, onOpen = { onOpenPage(pageFor(it)) })
+    DetailScreen(content, state.message, imageLoader, sceneLoader, onOpenPage)
 }
+
+private fun plexLogo(path: String?) = path?.let { PlexArt(it, PlexArtSizes.LOGO) }
+
+private fun plexScene(item: PlexItem) = widePath(item)?.let { ImageBackdrop(PlexArt(it, PlexArtSizes.HERO)) }
+
+private fun watched(item: PlexItem) = listOfNotNull(watchState(item)?.label)
 
 private fun titleContent(state: DetailsUiState, item: PlexItem, hasShow: Boolean, commands: DetailCommands): DetailContent {
     val episode = item.kind == PlexKind.EPISODE
     val streams = state.detail?.streams.orEmpty()
     val controls = state.model?.let { playControls(it, item.viewOffsetMs, streams, commands) } ?: PlayControls()
+    val startsAt = if (state.model?.default == PlayOption.FROM_START) 0L else item.viewOffsetMs
     val goToShow = DetailAction(PlayAction.GO_TO_SHOW.name, "Go to show") { commands.act(PlayAction.GO_TO_SHOW) }
     return DetailContent(
-        item = item,
         title = item.grandparentTitle?.takeIf { episode } ?: item.title,
-        logo = state.detail?.clearLogo,
+        logo = plexLogo(state.detail?.clearLogo),
+        scene = plexScene(item),
         subtitle = item.episodeLabel,
         facts = titleFacts(item, state.detail, state.rich),
+        asides = watched(item),
+        plot = item.summary,
         genres = state.rich?.genres.orEmpty(),
         settled = state.detail != null,
         ready = state.model != null,
@@ -112,7 +125,7 @@ private fun titleContent(state: DetailsUiState, item: PlexItem, hasShow: Boolean
         more = controls.more + listOfNotNull(goToShow.takeIf { hasShow }),
         panel = mediaPanel(state.rich, streams),
         rows = state.sections.cardRows(),
-        playsFrom = if (state.model?.default == PlayOption.FROM_START) 0L else item.viewOffsetMs,
+        showing = startsAt?.let { Showing(item.durationMs, it) },
     )
 }
 
@@ -130,11 +143,13 @@ internal fun showContent(state: ShowUiState, commands: DetailCommands, shuffle: 
     val facts = titleFacts(show, detail = null, state.rich)
     val year = facts.take(if (show.year == null) 0 else 1)
     return DetailContent(
-        item = show,
         title = show.title,
-        logo = state.clearLogo,
+        logo = plexLogo(state.clearLogo),
+        scene = plexScene(show),
         subtitle = null,
         facts = year + listOfNotNull(seasonCount, episodeCount) + facts.drop(year.size),
+        asides = watched(show),
+        plot = show.summary,
         genres = state.rich?.genres.orEmpty(),
         settled = state.clearLogo != null || !state.refreshing,
         ready = state.model != null || !state.refreshing,
@@ -151,11 +166,13 @@ internal fun seasonContent(state: SeasonUiState, commands: DetailCommands): Deta
     val episodes = state.episodes.orEmpty()
     val controls = state.model?.let { playControls(it, resumeAtMs = null, streams = emptyList(), commands) } ?: PlayControls()
     return DetailContent(
-        item = season,
         title = season.parentTitle ?: season.title,
-        logo = state.clearLogo,
+        logo = plexLogo(state.clearLogo),
+        scene = plexScene(season),
         subtitle = seasonTitle(season),
         facts = listOfNotNull(season.year?.toString(), episodes.size.takeIf { it > 0 }?.let { counted(it, "episode") }),
+        asides = watched(season),
+        plot = season.summary,
         genres = emptyList(),
         settled = state.clearLogo != null,
         ready = state.model != null || (state.episodes != null && state.nextUp == null),
@@ -166,7 +183,3 @@ internal fun seasonContent(state: SeasonUiState, commands: DetailCommands): Deta
         startCards = listOfNotNull(state.nextUp?.let { EPISODES_ROW to it.ratingKey }).toMap(),
     )
 }
-
-private fun DetailContent.withPill(pill: DetailAction) = DetailContent(
-    item, title, logo, subtitle, facts, genres, settled, ready, pills + pill, more, panel, rows, playsFrom, startCards,
-)

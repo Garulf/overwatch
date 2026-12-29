@@ -10,6 +10,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import com.garulf.overwatch.games.ui.GameCover
+import com.garulf.overwatch.games.ui.TileItem
+import com.garulf.overwatch.games.ui.tileClick
 import com.garulf.overwatch.next.library.watchState
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextType
@@ -29,13 +32,15 @@ import com.garulf.overwatch.plex.ui.PersonCard
 import com.garulf.overwatch.plex.ui.initialsOf
 import com.garulf.overwatch.plex.ui.isNewEpisode
 import com.garulf.overwatch.plex.ui.mediaClick
+import com.garulf.overwatch.plex.ui.pageFor
+import com.garulf.overwatch.shell.Page
 
 @Composable
 internal fun NextDetailCard(
     card: DetailCard,
     shape: NextShape,
     focused: Boolean,
-    onOpen: (PlexItem) -> Unit,
+    onOpenPage: (Page) -> Unit,
     imageLoader: ImageLoader,
     modifier: Modifier = Modifier,
 ) {
@@ -48,10 +53,14 @@ internal fun NextDetailCard(
             title = cardTitle(card.item),
             subtitle = cardSubtitle(card.item, System.currentTimeMillis()),
             focused = focused,
-            modifier = modifier.mediaClick(card.item) { onOpen(card.item) },
+            modifier = modifier.mediaClick(card.item) { onOpenPage(pageFor(card.item)) },
             progress = watchState(card.item)?.takeUnless { it.done }?.fraction ?: 0f,
         ) {
             CardPicture(cardArt(card.item, shape), cardTitle(card.item), imageLoader)
+        }
+        is DetailCard.Game -> {
+            val open = Modifier.tileClick(TileItem(card.game), onClick = { onOpenPage(Page.Game(card.game.key)) })
+            NextCard(shape, card.game.title, null, focused, modifier.then(open)) { GameCover(card.game, card.hostId, imageLoader) }
         }
     }
 }

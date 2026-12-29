@@ -56,8 +56,6 @@ import com.garulf.overwatch.next.ui.RailRow
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shell.ShellEvent
-import com.garulf.overwatch.steam.SteamArt
-import com.garulf.overwatch.steam.SteamArtKind
 import com.garulf.overwatch.ui.formatStatDate
 import java.time.Instant
 import java.time.ZoneId
@@ -133,7 +131,7 @@ fun NextGamesScreen(
                         GameCover(tile.game, state.hostId, imageLoader)
                     }
                 },
-                info = { SectionInfo(it.game.title, gameLogo(it.game), gameFacts(it.game, Instant.now(), ZoneId.systemDefault()), plot = "", imageLoader) },
+                info = { SectionInfo(it.game.title, steamLogo(it.game), gameFacts(it.game, Instant.now(), ZoneId.systemDefault()), plot = "", imageLoader) },
             ),
         )
     }
@@ -173,24 +171,26 @@ private fun gameTileLight(game: LibraryGame, hostId: String?): BackdropSource? =
     is GameEntry -> gameLight(game, hostId.orEmpty())
 }
 
-private fun gameLogo(game: LibraryGame): SteamArt? = (game as? GameEntry)?.artAppId?.let { SteamArt(it, SteamArtKind.LOGO) }
-
 internal fun gameFacts(game: LibraryGame, now: Instant, zone: ZoneId): List<String> {
-    val played = when (game) {
-        is NativeGame -> game.lastPlayedAt
-        is GameEntry -> game.steam?.lastPlayedAt
-    }
     val source = when {
         game is NativeGame -> "On this TV"
         (game as? GameEntry)?.target is StreamTarget.PerGame -> "Streams from PC"
         else -> null
     }
+    return playFacts(game, now, zone) + listOfNotNull(source)
+}
+
+internal fun playFacts(game: LibraryGame, now: Instant, zone: ZoneId): List<String> {
+    val played = when (game) {
+        is NativeGame -> game.lastPlayedAt
+        is GameEntry -> game.steam?.lastPlayedAt
+    }
     return listOfNotNull(
         (game as? GameEntry)?.steam?.playtimeForeverMin?.let(::formatPlayTime),
-        played?.let { "Played ${formatStatDate(it, now, zone).asInSentence()}" },
-        source,
+        played?.let { "Played ${dateInSentence(it, now, zone)}" },
     )
 }
 
 /** "Today" and "Yesterday" lose their capital mid-line; month names keep theirs. */
-private fun String.asInSentence() = if (any(Char::isDigit)) this else lowercase()
+internal fun dateInSentence(epochMs: Long, now: Instant, zone: ZoneId): String =
+    formatStatDate(epochMs, now, zone).let { date -> if (date.any(Char::isDigit)) date else date.lowercase() }

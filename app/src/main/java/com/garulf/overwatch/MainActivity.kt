@@ -22,6 +22,8 @@ import com.garulf.overwatch.home.MessageBar
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.garulf.overwatch.next.apps.NextAppsScreen
+import com.garulf.overwatch.next.games.NextAndroidGamePage
+import com.garulf.overwatch.next.games.NextGamePage
 import com.garulf.overwatch.next.games.NextGamesScreen
 import com.garulf.overwatch.next.settings.NextSettingsBackdrop
 import com.garulf.overwatch.next.youtube.NextYouTubeScreen
@@ -79,7 +81,9 @@ import com.garulf.overwatch.watchlater.rememberWatchLaterActions
 import com.garulf.overwatch.search.SearchScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garulf.overwatch.games.ui.AndroidGamePage
+import com.garulf.overwatch.games.ui.AndroidGameViewModel
 import com.garulf.overwatch.games.ui.GamePage
+import com.garulf.overwatch.games.ui.GameViewModel
 import com.garulf.overwatch.games.ui.GamesScreen
 import com.garulf.overwatch.apps.ui.LocalAppBanners
 import com.garulf.overwatch.games.ui.LocalArtwork
@@ -797,17 +801,14 @@ class MainActivity : ComponentActivity() {
                 else SeasonPage(pageModel, container.imageLoader, openPage)
             }
             is Page.Game -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
-                GamePage(
-                    viewModel = viewModel(factory = container.gameViewModelFactory(profile, page.key)),
-                    imageLoader = container.imageLoader,
-                    onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
-                )
+                val pageModel: GameViewModel = viewModel(factory = container.gameViewModelFactory(profile, page.key))
+                if (next) NextGamePage(pageModel, container.imageLoader, container.nextSceneLoader, openPage)
+                else GamePage(pageModel, container.imageLoader, openPage)
             }
             is Page.AndroidGame -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
-                AndroidGamePage(
-                    viewModel = viewModel(factory = container.androidGameViewModelFactory(profile, page.packageName)),
-                    imageLoader = container.imageLoader,
-                )
+                val pageModel: AndroidGameViewModel = viewModel(factory = container.androidGameViewModelFactory(profile, page.packageName))
+                if (next) NextAndroidGamePage(pageModel, container.imageLoader, container.nextSceneLoader, openPage)
+                else AndroidGamePage(pageModel, container.imageLoader)
             }
         }
     }

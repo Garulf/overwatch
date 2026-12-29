@@ -39,7 +39,7 @@ fun gameDetailRows(info: SteamStoreInfo?, tagNames: Map<Int, String>, zone: Zone
     )
 }
 
-private fun reviewsText(info: SteamStoreInfo): String? {
+internal fun reviewsText(info: SteamStoreInfo): String? {
     val percent = info.reviewPercent?.let { "$it%" }
     return listOfNotNull(percent, info.reviewLabel).joinToString(" ").ifEmpty { null }
 }

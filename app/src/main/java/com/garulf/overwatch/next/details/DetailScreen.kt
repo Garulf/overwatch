@@ -31,7 +31,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
-import com.garulf.overwatch.home.ImageBackdrop
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.next.stage.LitStage
 import com.garulf.overwatch.next.stage.NextSceneLoader
@@ -44,10 +43,7 @@ import com.garulf.overwatch.next.ui.NextRows
 import com.garulf.overwatch.next.ui.NextScreen
 import com.garulf.overwatch.next.ui.NextShape
 import com.garulf.overwatch.next.ui.rememberNextRowsFocus
-import com.garulf.overwatch.plex.PlexArt
-import com.garulf.overwatch.plex.PlexArtSizes
-import com.garulf.overwatch.plex.PlexItem
-import com.garulf.overwatch.plex.widePath
+import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.LocalProfilePickerOpen
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -77,7 +73,7 @@ internal fun DetailScreen(
     message: String?,
     imageLoader: ImageLoader,
     sceneLoader: NextSceneLoader,
-    onOpen: (PlexItem) -> Unit,
+    onOpenPage: (Page) -> Unit,
 ) {
     NextScreen {
         Box(Modifier.fillMaxSize()) {
@@ -85,7 +81,7 @@ internal fun DetailScreen(
                 LitStage(art = { null }, hero = false, loader = sceneLoader, lowEffects = LocalLowEffects.current)
                 Notice(message)
             } else {
-                DetailBody(content, imageLoader, sceneLoader, onOpen)
+                DetailBody(content, imageLoader, sceneLoader, onOpenPage)
                 MessageBar(message, Modifier.align(Alignment.BottomEnd))
             }
         }
@@ -108,7 +104,7 @@ private fun DetailBody(
     content: DetailContent,
     imageLoader: ImageLoader,
     sceneLoader: NextSceneLoader,
-    onOpen: (PlexItem) -> Unit,
+    onOpenPage: (Page) -> Unit,
 ) {
     val lowEffects = LocalLowEffects.current
     val rows = content.rows
@@ -192,9 +188,8 @@ private fun DetailBody(
             .focusProperties { onEnter = { if (!focusPage()) cancelFocusChange() } }
             .focusGroup(),
     ) {
-        val art = widePath(content.item)
         LitStage(
-            art = { art?.let { ImageBackdrop(PlexArt(it, PlexArtSizes.HERO)) } },
+            art = { content.scene },
             hero = !away,
             loader = sceneLoader,
             lowEffects = lowEffects,
@@ -207,7 +202,7 @@ private fun DetailBody(
                 up = ::pillDestination,
                 modifier = fading.onFocusChanged { if (it.hasFocus) zone = DetailZone.ROWS },
             ) { card, shape, focused, modifier ->
-                NextDetailCard(card, shape, focused, onOpen, imageLoader, modifier)
+                NextDetailCard(card, shape, focused, onOpenPage, imageLoader, modifier)
             }
             FocusedEpisode(shown = away && focusedRow == rows.lastIndex, entry = { rowsFocus.entry(rows) })
         }
