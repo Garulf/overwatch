@@ -121,6 +121,9 @@ private val NextCategoryHeight = 32.dp
 @Composable
 internal fun paneSidePadding(): Dp = if (interfaceStyle() == InterfaceStyle.NEXT) 0.dp else PaneSidePadding
 
+@Composable
+private fun noteInset(): Dp = if (interfaceStyle() == InterfaceStyle.NEXT) 16.dp else 0.dp
+
 data class SettingsActions(
     val setUnit: (TemperatureUnit) -> Unit,
     val setLocation: (GeoLocation?) -> Unit,
@@ -657,7 +660,7 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
         "Steam ID, YouTube channels and Google sign-in belong to ${active.name}.",
         color = OverwatchColors.MenuIdle,
         fontSize = 11.sp,
-        modifier = Modifier.padding(bottom = 4.dp),
+        modifier = Modifier.padding(start = noteInset(), bottom = 4.dp),
     )
     SteamIntegration(actions.steam)
     PlexIntegration(actions.plex, settings.builtInPlexPlayer)

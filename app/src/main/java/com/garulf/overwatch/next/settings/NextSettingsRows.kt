@@ -217,7 +217,7 @@ internal fun NextSlider(
                 val radius = THUMB.toPx() / 2
                 val track = TRACK_HEIGHT.toPx()
                 fun position(at: Float) = Offset(radius + (size.width - 2 * radius) * at, size.height / 2)
-                drawLine(tokens.line, position(0f), position(1f), track, StrokeCap.Round)
+                drawLine(if (focused) tokens.dim.copy(alpha = 0.4f) else tokens.line, position(0f), position(1f), track, StrokeCap.Round)
                 drawLine(accent, position(0f), position(fraction), track, StrokeCap.Round)
                 drawCircle(tokens.dim, track, position(reset))
                 drawCircle(if (focused) tokens.screen else tokens.dim, if (focused) radius else radius * 0.7f, position(fraction))
