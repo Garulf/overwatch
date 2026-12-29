@@ -1,6 +1,5 @@
 package com.garulf.overwatch.next.home
 
-import android.text.format.DateFormat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -29,18 +28,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +50,9 @@ import com.garulf.overwatch.next.theme.NextMotion
 import com.garulf.overwatch.next.theme.NextType
 import com.garulf.overwatch.next.theme.SAFE_X
 import com.garulf.overwatch.next.theme.weatherGlyph
+import com.garulf.overwatch.next.ui.NextClock
+import com.garulf.overwatch.next.ui.NextMark
+import com.garulf.overwatch.next.ui.nextLabel
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ui.AvatarTile
 import com.garulf.overwatch.settings.TemperatureUnit
@@ -64,9 +63,6 @@ import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.weather.WeatherState
 import com.garulf.overwatch.weather.weatherKind
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.roundToInt
 
 internal const val NEXT_BAR_TAG = "next-top-bar"
@@ -78,7 +74,6 @@ internal const val MORE_TAG = "next-section-more"
 private val BAR_TOP = 24.dp
 private val BAR_HEIGHT = 48.dp
 private val ITEM_HEIGHT = 30.dp
-private val MARK_SIZE = 26.dp
 private const val SECTIONS_SHOWN = 4
 private const val LOW_BATTERY = 20
 private const val NOTICES_MAX = 9
@@ -156,7 +151,7 @@ internal fun NextTopBar(
         modifier.padding(horizontal = SAFE_X).offset(y = BAR_TOP).fillMaxWidth().height(BAR_HEIGHT).testTag(NEXT_BAR_TAG).focusGroup(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Mark()
+        NextMark()
         Box(Modifier.padding(start = 12.dp), contentAlignment = Alignment.CenterStart) {
             BasicText("Overwatch", style = NextType.wordmark.copy(color = tokens.screen), modifier = full)
             BasicText(
@@ -189,21 +184,8 @@ internal fun NextTopBar(
             BarIcons(state, scope, actions)
         }
         if (state.profile != null) Avatar(state.profile, scope, actions.profiles)
-        BarClock(state.now)
+        NextClock(state.now, Modifier.padding(start = 13.dp))
     }
-}
-
-internal val MenuItem.nextLabel: String get() = if (this == MenuItem.TV_SHOWS) "TV shows" else label
-
-@Composable
-private fun Mark() {
-    val accent = LocalAccent.current
-    Spacer(
-        Modifier.size(MARK_SIZE).drawBehind {
-            val stroke = size.minDimension * 0.17f
-            drawCircle(accent, radius = (size.minDimension - stroke) / 2, style = Stroke(stroke))
-        },
-    )
 }
 
 @Composable
@@ -269,18 +251,6 @@ private fun Avatar(profile: Profile, scope: BarScope, onClick: () -> Unit) {
         val ring = if (focused) Modifier.border(2.dp, accent, CircleShape) else Modifier
         Box(ring.size(30.dp), contentAlignment = Alignment.Center) { AvatarTile(profile, 24.dp, shape = CircleShape) }
     }
-}
-
-@Composable
-private fun BarClock(now: Instant) {
-    val pattern = if (DateFormat.is24HourFormat(LocalContext.current)) "HH:mm" else "h:mm a"
-    val formatter = remember(pattern) { DateTimeFormatter.ofPattern(pattern, Locale.getDefault()) }
-    BasicText(
-        now.atZone(ZoneId.systemDefault()).format(formatter),
-        style = NextType.clock.copy(color = LocalNextTokens.current.screen),
-        maxLines = 1,
-        modifier = Modifier.padding(start = 13.dp),
-    )
 }
 
 @Composable

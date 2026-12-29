@@ -59,6 +59,9 @@ private const val MENU_SLIDE_MS = 300
 private const val BACKDROP_FADE_MS = 300
 private const val BACKDROP_ALPHA = 0.7f
 
+/** The sections with a page of their own in the Next interface. They fill the screen and have no button hints. */
+private val nextSections = setOf(Section.HOME, Section.MOVIES, Section.TV_SHOWS)
+
 @Composable
 fun ShellScreen(
     viewModel: ShellViewModel,
@@ -88,7 +91,7 @@ fun ShellScreen(
     val overlayOpen = state.overlay != null || pickerOpen
     val topPage = state.pages.lastOrNull()
     var pageOpener by remember(topPage) { mutableStateOf<FocusRequester?>(null) }
-    val immersive = interfaceStyle() == InterfaceStyle.NEXT && topPage == null && state.section == Section.HOME
+    val immersive = interfaceStyle() == InterfaceStyle.NEXT && topPage == null && state.section in nextSections
     val contentFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
     val stateHolder = rememberSaveableStateHolder()

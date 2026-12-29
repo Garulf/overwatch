@@ -1,6 +1,5 @@
 package com.garulf.overwatch.plex.ui
 
-import com.garulf.overwatch.ui.rememberLetterJump
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,48 +21,50 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
 import coil3.ImageLoader
+import com.garulf.overwatch.plex.PlexBrowser
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexStatus
 import com.garulf.overwatch.plex.PlexViewer
+import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.ui.GridMetrics
-import com.garulf.overwatch.ui.RestorePoint
-import com.garulf.overwatch.ui.consumeLeft
 import com.garulf.overwatch.ui.LIBRARY_CAPSULE_WIDTH
 import com.garulf.overwatch.ui.LIBRARY_EDGE
 import com.garulf.overwatch.ui.LIBRARY_GRID_BOTTOM
 import com.garulf.overwatch.ui.LIBRARY_GRID_TOP
-import com.garulf.overwatch.shell.MenuItem
-import com.garulf.overwatch.ui.LibrarySetup
-import com.garulf.overwatch.ui.LibraryNote
 import com.garulf.overwatch.ui.LibraryGridFocus
+import com.garulf.overwatch.ui.LibraryNote
+import com.garulf.overwatch.ui.LibrarySetup
 import com.garulf.overwatch.ui.LibraryTabs
+import com.garulf.overwatch.ui.RestorePoint
 import com.garulf.overwatch.ui.SectionLabel
 import com.garulf.overwatch.ui.TabContent
-import com.garulf.overwatch.ui.gridMetrics
-import com.garulf.overwatch.ui.libraryBackground
-import com.garulf.overwatch.ui.isFirstColumn
-import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.consumeLeft
 import com.garulf.overwatch.ui.footer.BrowseFooterHints
 import com.garulf.overwatch.ui.footer.FooterScreenHints
+import com.garulf.overwatch.ui.gridMetrics
+import com.garulf.overwatch.ui.isFirstColumn
+import com.garulf.overwatch.ui.libraryBackground
+import com.garulf.overwatch.ui.rememberLetterJump
+import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 
 const val SIGNED_OUT_MOVIES = "Connect Plex to see your movies here."
 const val SIGNED_OUT_SHOWS = "Connect Plex to see your shows here."
@@ -113,8 +114,7 @@ fun LibraryScreen(
             else -> if (browser == null) {
                 Library(state, viewModel::setSort, imageLoader, overlayOpen, onOpenMenu, onOpenPage)
             } else {
-                val session = remember(browser) { browser.viewer.map(::ViewerSession) }
-                    .collectAsStateWithLifecycle(initialValue = null).value
+                val session = rememberViewerSession(browser)
                 val viewer = session?.viewer
                 when {
                     viewer != null -> key(viewer) {
@@ -128,7 +128,13 @@ fun LibraryScreen(
     }
 }
 
-private data class ViewerSession(val viewer: PlexViewer?)
+/** Who is browsing. [viewer] is null for a profile without a Plex account. */
+internal data class ViewerSession(val viewer: PlexViewer?)
+
+/** Null until the profile's Plex account is known. */
+@Composable
+internal fun rememberViewerSession(browser: PlexBrowser): ViewerSession? =
+    remember(browser) { browser.viewer.map(::ViewerSession) }.collectAsStateWithLifecycle(initialValue = null).value
 
 private data class SortedLibrary(val sort: LibrarySort, val items: List<PlexItem>, val continueItems: List<PlexItem>)
 

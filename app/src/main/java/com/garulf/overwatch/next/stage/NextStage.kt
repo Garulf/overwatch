@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.util.lerp
+import com.garulf.overwatch.home.BackdropSource
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextMotion
 import kotlin.math.PI
@@ -85,6 +86,13 @@ private fun DrawScope.drawFilling(image: ImageBitmap, alpha: Float) {
         alpha = alpha,
         filterQuality = FilterQuality.Low,
     )
+}
+
+/** Reads [art] here, so moving between cards redraws the light without recomposing the rest of the page. */
+@Composable
+internal fun LitStage(art: () -> BackdropSource?, hero: Boolean, loader: NextSceneLoader, lowEffects: Boolean) {
+    val scene by rememberScene(art(), loader, lowEffects)
+    NextStage(scene, hero, lowEffects)
 }
 
 @Composable

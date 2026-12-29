@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -34,7 +33,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
 import com.garulf.overwatch.apps.ui.AppRecovery
-import com.garulf.overwatch.home.BackdropSource
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.home.NetworkKind
@@ -43,11 +41,11 @@ import com.garulf.overwatch.home.RemoteStatus
 import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.LocalLayout
 import com.garulf.overwatch.home.rememberMinuteTick
+import com.garulf.overwatch.next.stage.LitStage
 import com.garulf.overwatch.next.stage.NextSceneLoader
-import com.garulf.overwatch.next.stage.NextStage
-import com.garulf.overwatch.next.stage.rememberScene
-import com.garulf.overwatch.next.theme.NextTheme
 import com.garulf.overwatch.next.ui.NextMenu
+import com.garulf.overwatch.next.ui.NextScreen
+import com.garulf.overwatch.next.ui.nextLabel
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.settings.ui.LocalPairedTvs
 import com.garulf.overwatch.shelf.ShelfItem
@@ -56,8 +54,6 @@ import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.ui.LocalProfilePickerOpen
-import com.garulf.overwatch.ui.footer.FooterScreenHints
-import com.garulf.overwatch.ui.footer.LocalFooterHost
 import com.garulf.overwatch.ui.launcherScreenSize
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import kotlinx.coroutines.delay
@@ -94,15 +90,11 @@ fun NextHomeScreen(
     recentRequests: Flow<Unit> = emptyFlow(),
     onContentFocused: () -> Unit = {},
 ) {
-    NextTheme {
-        CompositionLocalProvider(LocalFooterHost provides null) {
-            FooterScreenHints(emptyList()) {
-                NextHomeContent(
-                    viewModel, network, imageLoader, sceneLoader, overlayOpen, onShellEvent, profile, onOpenProfiles,
-                    onReady, noticeCount, remote, updatePending, onUpdate, recentRequests, onContentFocused,
-                )
-            }
-        }
+    NextScreen {
+        NextHomeContent(
+            viewModel, network, imageLoader, sceneLoader, overlayOpen, onShellEvent, profile, onOpenProfiles,
+            onReady, noticeCount, remote, updatePending, onUpdate, recentRequests, onContentFocused,
+        )
     }
 }
 
@@ -451,13 +443,6 @@ private fun NextHomeContent(
 
     val upcoming = slide?.let { nextSlide(slides, it) }
     LaunchedEffect(upcoming?.key) { upcoming?.item?.let { viewModel.featuredDetail(it) } }
-}
-
-/** Reads [art] here, so moving between cards redraws the light without recomposing the rest of Home. */
-@Composable
-private fun LitStage(art: () -> BackdropSource?, hero: Boolean, loader: NextSceneLoader, lowEffects: Boolean) {
-    val scene by rememberScene(art(), loader, lowEffects)
-    NextStage(scene, hero, lowEffects)
 }
 
 private fun nextSlide(slides: List<HeroSlide>, current: HeroSlide): HeroSlide =

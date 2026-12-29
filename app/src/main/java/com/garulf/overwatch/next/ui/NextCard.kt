@@ -37,7 +37,8 @@ import com.garulf.overwatch.ui.theme.LocalAccent
 
 private const val FOCUS_ZOOM = 0.08f
 private val RING = 2.dp
-private val LABEL_GAP = 14.dp
+private val LABEL_GAP = 7.dp
+private val LABEL_DROP = 7.dp
 
 /** The space a row keeps under its cards for the focused one's label. */
 internal val CARD_LABEL_HEIGHT = 48.dp
@@ -50,6 +51,7 @@ internal fun NextCard(
     focused: Boolean,
     modifier: Modifier = Modifier,
     progress: Float = 0f,
+    labelled: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val lowEffects = LocalLowEffects.current
@@ -88,17 +90,17 @@ internal fun NextCard(
                 if (progress > 0f) CardProgress(progress, Modifier.align(Alignment.BottomCenter))
             }
         }
-        AnimatedVisibility(focused, enter = fadeIn(NextMotion.focus(lowEffects)), exit = fadeOut(NextMotion.focus(lowEffects))) {
-            CardLabel(title, subtitle)
+        AnimatedVisibility(focused || labelled, enter = fadeIn(NextMotion.focus(lowEffects)), exit = fadeOut(NextMotion.focus(lowEffects))) {
+            CardLabel(title, subtitle, lit = focused, Modifier.graphicsLayer { translationY = LABEL_DROP.toPx() * if (labelled) focus else 1f })
         }
     }
 }
 
 @Composable
-private fun CardLabel(title: String, subtitle: String?) {
+private fun CardLabel(title: String, subtitle: String?, lit: Boolean, modifier: Modifier) {
     val tokens = LocalNextTokens.current
-    Column(Modifier.fillMaxWidth().padding(top = LABEL_GAP)) {
-        BasicText(title, style = NextType.action.copy(color = tokens.screen), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(modifier.fillMaxWidth().padding(top = LABEL_GAP)) {
+        BasicText(title, style = NextType.action.copy(color = if (lit) tokens.screen else tokens.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!subtitle.isNullOrBlank()) {
             BasicText(subtitle, style = NextType.meta.copy(color = tokens.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

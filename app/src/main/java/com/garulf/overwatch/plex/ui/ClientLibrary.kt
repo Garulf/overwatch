@@ -77,6 +77,19 @@ internal fun filteredLibrary(
     }
 }
 
+internal val RUNTIME_LIMITS = listOf(0, 60, 90, 120, 150)
+
+internal fun runtimeLimitLabel(minutes: Int) = if (minutes == 0) "Any length" else "Under $minutes minutes"
+
+/** Names offered for the Home row a filtered movie library is saved as. */
+internal fun savedRowNames(minutes: Int, section: String?, filter: PlayFilter): List<String> = listOfNotNull(
+    "Weeknight movies".takeIf { minutes in 1..90 },
+    section,
+    "${filter.label} movies".takeIf { filter != PlayFilter.ALL },
+    "Family movie night",
+    "Movie picks",
+).distinct()
+
 private enum class Picker { LIBRARY, WATCHED, ORDER, RUNTIME, SAVE }
 
 @Composable
@@ -171,16 +184,13 @@ internal fun ClientLibrary(
                 onChoose = { order = it; close() }, onDismiss = close, modifier = Modifier.zIndex(1f),
             )
             Picker.RUNTIME -> ChoiceModal(
-                "Runtime", listOf(listOf(0, 60, 90, 120, 150).map {
-                    ModalRow(it, if (it == 0) "Any length" else "Under $it minutes", checked = minutes == it)
+                "Runtime", listOf(RUNTIME_LIMITS.map {
+                    ModalRow(it, runtimeLimitLabel(it), checked = minutes == it)
                 }),
                 onChoose = { minutes = it; close() }, onDismiss = close, modifier = Modifier.zIndex(1f),
             )
             Picker.SAVE -> {
-                val names = listOfNotNull(
-                    "Weeknight movies".takeIf { minutes in 1..90 }, section?.title,
-                    "${filter.label} movies".takeIf { filter != PlayFilter.ALL }, "Family movie night", "Movie picks",
-                ).distinct()
+                val names = savedRowNames(minutes, section?.title, filter)
                 ChoiceModal(
                     if (editor?.layout?.movies == null) "Name your Home row" else "Replace saved movie row",
                     listOf(names.map { ModalRow(it, it) }),

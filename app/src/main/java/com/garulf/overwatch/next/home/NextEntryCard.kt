@@ -2,7 +2,6 @@ package com.garulf.overwatch.next.home
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,13 +10,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.ImageLoader
-import coil3.compose.AsyncImage
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.games.GridKind
 import com.garulf.overwatch.games.ui.LocalArtwork
@@ -35,6 +30,7 @@ import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextGlyph
 import com.garulf.overwatch.next.theme.NextIcon
 import com.garulf.overwatch.next.theme.NextType
+import com.garulf.overwatch.next.ui.CardPicture
 import com.garulf.overwatch.next.ui.NextCard
 import com.garulf.overwatch.next.ui.NextShape
 import com.garulf.overwatch.plex.PlexArt
@@ -106,13 +102,13 @@ private fun BoxScope.ShelfArt(item: ShelfItem, title: String, imageLoader: Image
     when (item) {
         is ShelfEntry -> AppArt(item.app, imageLoader)
         is GameShelfEntry -> WideGameArt(item.entry, imageLoader)
-        is VideoShelfEntry -> Picture(YouTubeThumb(item.video.videoId, ThumbKind.WIDE), title, imageLoader)
-        is MediaShelfEntry -> Picture(widePath(item.item)?.let { PlexArt(it, PlexArtSizes.WIDE) }, title, imageLoader)
+        is VideoShelfEntry -> CardPicture(YouTubeThumb(item.video.videoId, ThumbKind.WIDE), title, imageLoader)
+        is MediaShelfEntry -> CardPicture(widePath(item.item)?.let { PlexArt(it, PlexArtSizes.WIDE) }, title, imageLoader)
         is ResumeShelfEntry -> {
             val video = item.card.itemKey?.takeIf { it.startsWith("youtube:") }?.substringAfter(':')
             when {
                 item.matched != null -> ShelfArt(item.matched, title, imageLoader)
-                video != null -> Picture(YouTubeThumb(video, ThumbKind.WIDE), title, imageLoader)
+                video != null -> CardPicture(YouTubeThumb(video, ThumbKind.WIDE), title, imageLoader)
                 else -> AppArt(item.app, imageLoader)
             }
         }
@@ -125,27 +121,7 @@ private fun CardArt(card: BandCard, shape: NextShape, imageLoader: ImageLoader) 
     if (app != null) return AppArt(app, imageLoader)
     val custom = card.gameTile()?.let { LocalArtwork.current[it.key]?.get(GridKind.HEADER) }
     val poster = card.media?.takeIf { shape == NextShape.POSTER }?.let(::posterPath)?.let { PlexArt(it, PlexArtSizes.POSTER) }
-    Picture(custom ?: poster ?: artModel(card.art), card.title, imageLoader)
-}
-
-@Composable
-private fun Picture(model: Any?, title: String, imageLoader: ImageLoader) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        BasicText(
-            text = title,
-            style = NextType.action.copy(color = LocalNextTokens.current.dim, textAlign = TextAlign.Center),
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp),
-        )
-        AsyncImage(
-            model = model,
-            contentDescription = title,
-            imageLoader = imageLoader,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+    CardPicture(custom ?: poster ?: artModel(card.art), card.title, imageLoader)
 }
 
 private val appArtStyle = BannerArtStyle(iconSize = 40.dp, labelSize = 15.sp, padding = 16.dp, gap = 12.dp)
