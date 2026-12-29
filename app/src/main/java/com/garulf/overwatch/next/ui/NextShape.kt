@@ -7,4 +7,5 @@ internal enum class NextShape(val width: Dp, val height: Dp, val corner: Dp) {
     LANDSCAPE(200.dp, 112.5.dp, 9.dp),
     WIDE(240.dp, 135.dp, 9.dp),
     POSTER(108.dp, 162.dp, 7.dp),
+    PERSON(80.dp, 80.dp, 40.dp),
 }

@@ -19,6 +19,7 @@ import com.garulf.overwatch.next.theme.NextType
 import com.garulf.overwatch.plex.PlexDetail
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.PlexRichDetail
 import com.garulf.overwatch.plex.RatingSource
 import com.garulf.overwatch.plex.play.formatStatDuration
 import java.util.Locale
@@ -35,14 +36,15 @@ internal val PlexItem.episodeLabel: String?
 internal val PlexItem.runtime: String? get() = formatStatDuration(durationMs)?.replace(" min", " m")
 
 /** Year or episode, runtime, score, resolution and sound. [detail] adds what the library list leaves out. */
-internal fun mediaFacts(item: PlexItem, detail: PlexDetail?): List<String> {
-    val rich = detail?.rich
+internal fun mediaFacts(item: PlexItem, detail: PlexDetail?): List<String> = richFacts(item, detail?.rich, detail?.item?.resolution)
+
+internal fun richFacts(item: PlexItem, rich: PlexRichDetail?, resolution: String? = null): List<String> {
     val score = scoreSources.firstNotNullOfOrNull { source -> rich?.ratings?.firstOrNull { it.source == source } }
     return listOfNotNull(
         item.episodeNumber ?: item.year?.toString(),
         item.runtime,
         score?.let { String.format(Locale.US, "%.1f/10", it.value) },
-        resolutionLabel(detail?.item?.resolution ?: item.resolution),
+        resolutionLabel(resolution ?: item.resolution),
         rich?.audio?.let { channels.find(it)?.value },
     )
 }
@@ -53,11 +55,14 @@ private fun resolutionLabel(resolution: String?): String? = when {
     else -> resolution.uppercase(Locale.US)
 }
 
+/** [facts] in a line, then the quieter [asides]. */
 @Composable
-internal fun FactsRow(facts: List<String>, modifier: Modifier = Modifier) {
+internal fun FactsRow(facts: List<String>, modifier: Modifier = Modifier, asides: List<String> = emptyList()) {
     val style = NextType.meta.copy(color = LocalNextTokens.current.screen)
+    val quiet = NextType.meta.copy(color = LocalNextTokens.current.dim)
     Row(modifier.height(15.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         facts.forEach { BasicText(it, style = style, maxLines = 1) }
+        asides.forEach { BasicText(it, style = quiet, maxLines = 1) }
     }
 }
 

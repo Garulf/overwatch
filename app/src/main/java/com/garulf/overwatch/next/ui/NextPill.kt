@@ -24,13 +24,14 @@ import com.garulf.overwatch.next.theme.NextType
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.theme.LocalAccent
 
+/** [lit] keeps the focused look, for a pill whose menu or panel is open. */
 @Composable
-internal fun NextPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun NextPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, lit: Boolean = false) {
     val tokens = LocalNextTokens.current
     var focused by remember { mutableStateOf(false) }
     val motion = NextMotion.focus<Color>(LocalLowEffects.current)
-    val fill by animateColorAsState(if (focused) LocalAccent.current else tokens.seat, motion, label = "pillFill")
-    val ink by animateColorAsState(if (focused) tokens.room else tokens.screen, motion, label = "pillInk")
+    val fill by animateColorAsState(if (focused || lit) LocalAccent.current else tokens.seat, motion, label = "pillFill")
+    val ink by animateColorAsState(if (focused || lit) tokens.room else tokens.screen, motion, label = "pillInk")
     Box(
         modifier
             .onFocusChanged { focused = it.isFocused }
