@@ -75,6 +75,7 @@ android {
         unitTests.all {
             val jvmTmp = layout.buildDirectory.dir("tmp/unitTestJvm").get().asFile
             it.doFirst { jvmTmp.mkdirs() }
+            it.maxHeapSize = "2g"
             it.systemProperty("java.io.tmpdir", jvmTmp.path)
             it.systemProperty("overwatch.repoRoot", rootDir.path)
             it.systemProperty("roborazzi.test.record", "true")
