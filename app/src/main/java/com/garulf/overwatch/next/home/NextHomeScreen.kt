@@ -47,6 +47,7 @@ import com.garulf.overwatch.next.ui.NextMenu
 import com.garulf.overwatch.next.ui.NextRows
 import com.garulf.overwatch.next.ui.NextScreen
 import com.garulf.overwatch.next.ui.nextLabel
+import com.garulf.overwatch.next.ui.onMenuKey
 import com.garulf.overwatch.next.ui.rememberNextRowsFocus
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.settings.ui.LocalPairedTvs
@@ -335,6 +336,7 @@ private fun NextHomeContent(
         Modifier
             .fillMaxSize()
             .onGloballyPositioned { homeX = it.positionInRoot().x }
+            .onMenuKey { barFocus.destination()?.requestFocusIfAttached() }
             .focusProperties { onEnter = { if (!focusHome()) cancelFocusChange() } }
             .focusGroup(),
     ) {
