@@ -145,6 +145,7 @@ import com.garulf.overwatch.plex.PlexHomeLinker
 import com.garulf.overwatch.plex.HomeUsersResult
 import com.garulf.overwatch.plex.PlexRefreshWorker
 import com.garulf.overwatch.plex.PlexRepository
+import com.garulf.overwatch.plex.PlexServerApi
 import com.garulf.overwatch.plex.PlexServerClient
 import com.garulf.overwatch.plex.PlexSignIn
 import com.garulf.overwatch.plex.storePlexSignIn
@@ -1034,13 +1035,17 @@ class AppContainer(val context: Context) {
                 viewer?.takeIf { it.libraryId() == state.libraryId }
             },
             builtInPlayer = plexHandoff.builtIn,
-            choose = { viewer, request -> plexRepository.browse(viewer) { it.chooseThemedRows(request) } },
-            all = { viewer, subject, library -> plexRepository.browse(viewer) { it.allMoviesFor(subject, library) } },
+            choose = { viewer, request -> browseOnceConnected(viewer) { it.chooseThemedRows(request) } },
+            all = { viewer, subject, library -> browseOnceConnected(viewer) { it.allMoviesFor(subject, library) } },
             play = { viewer, movies -> startChannel(browser, viewer, movies) },
             library = { plexRepository.library(PlexKind.MOVIE, profile).first().orEmpty() },
             mayBeStreaming = { tvState().mayBeStreaming },
         )
     }
+
+    /** A call that has to find the server again holds up every other Plex call, so let a small one do that. */
+    private suspend fun <T> browseOnceConnected(viewer: PlexViewer, block: suspend (PlexServerApi) -> T): T? =
+        plexRepository.browse(viewer) { it.sections() }?.let { plexRepository.browse(viewer, block) }
 
     private suspend fun startChannel(browser: PlexBrowser, viewer: PlexViewer, movies: List<PlexItem>): Boolean {
         val collections = browser.collections(viewer) ?: return false

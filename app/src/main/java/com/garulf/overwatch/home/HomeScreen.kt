@@ -231,6 +231,9 @@ fun HomeScreen(
         shelfFocusRequests++
     }
 
+    LifecycleResumeEffect(viewModel) {
+        onPauseOrDispose { viewModel.cancelShuffle() }
+    }
     if (!LocalProfilePickerOpen.current) {
         if (!overlayOpen && inBand && bandFocus.focusedRow == BandRowKind.WATCH_LATER) {
             LifecycleResumeEffect(viewModel) {

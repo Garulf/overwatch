@@ -889,14 +889,17 @@ class HomeBandFocusTest {
     private val themeSubjects = MOVIE_THEMES.take(2).map { RowSubject.Theme(it) }
     private var themedClock = NOW
 
-    private fun themedRows(shuffled: MutableList<List<String>> = mutableListOf()) = ThemedRows(
+    private fun themedRows(
+        shuffled: MutableList<List<String>> = mutableListOf(),
+        all: suspend () -> List<PlexItem> = { listOf(plexItem("1")) },
+    ) = ThemedRows(
         viewer = flowOf(PlexViewer(OWNER_PROFILE, "server", null, true)),
         builtInPlayer = flowOf(true),
         choose = { _, request ->
             val subject = themeSubjects[if (request.previous.isEmpty()) 0 else 1]
             listOf(ThemedRow(subject, listOf(plexItem("${subject.id.key}-1"), plexItem("${subject.id.key}-2"))))
         },
-        all = { _, _, _ -> listOf(plexItem("1")) },
+        all = { _, _, _ -> all() },
         play = { _, movies -> shuffled.add(movies.map { it.ratingKey }) },
         library = { emptyList() },
         mayBeStreaming = { false },
@@ -944,5 +947,21 @@ class HomeBandFocusTest {
         capsule(0).assertIsFocused()
         compose.onNodeWithTag(bandRowTag(first)).assertDoesNotExist()
         compose.onNodeWithTag(bandRowTag(second)).assertExists()
+    }
+
+    @Test
+    fun shuffleDoesNotStartAfterHomeIsLeft() {
+        val shuffled = mutableListOf<List<String>>()
+        val titles = kotlinx.coroutines.CompletableDeferred<List<PlexItem>>()
+        val viewModel = viewModel(themed = themedRows(shuffled) { titles.await() })
+        var onHome by mutableStateOf(true)
+        setHome { if (onHome) Home(viewModel) }
+        repeat(2) { press(Key.DirectionDown) }
+        press(Key.DirectionCenter)
+        onHome = false
+        settle()
+        titles.complete(listOf(plexItem("1")))
+        settle()
+        assertTrue(shuffled.isEmpty())
     }
 }

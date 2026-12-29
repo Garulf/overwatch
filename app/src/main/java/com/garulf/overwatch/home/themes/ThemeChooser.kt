@@ -12,6 +12,7 @@ import com.garulf.overwatch.plex.genreSections
 import com.garulf.overwatch.plex.moviesByGenre
 import com.garulf.overwatch.plex.orEmptyIfRefused
 import com.garulf.overwatch.plex.player.COMMERCIALS_COLLECTION
+import com.garulf.overwatch.plex.player.commercials
 import java.time.Month
 import kotlin.random.Random
 
@@ -60,10 +61,12 @@ internal suspend fun PlexServerApi.chooseThemedRows(request: ThemeRequest): List
     val random = Random(31 * request.hour + request.profile.hashCode())
     val sections = if (request.options.themes) genreSections() else emptyList()
     val (oldThemes, newThemes) = seasonalThemes(request).shuffled(random).partition { it.id in request.previous }
-    val (oldCollections, newCollections) = eligibleCollections(request).shuffled(random).partition { it.id in request.previous }
+    val found = orEmptyIfRefused { collections(PlexKind.MOVIE) }
+    val (oldCollections, newCollections) = eligibleCollections(request, found).shuffled(random).partition { it.id in request.previous }
     val themes = newThemes.iterator()
     val rows = mutableListOf<ThemedRow>()
-    val shown = mutableSetOf<String>()
+    val clips = found.commercials()?.let { orEmptyIfRefused { collectionTitles(it.key, PlexKind.MOVIE) } }.orEmpty()
+    val shown = clips.mapTo(mutableSetOf()) { it.ratingKey }
 
     suspend fun fill(subjects: Iterator<RowSubject>, upTo: Int) {
         while (rows.size < upTo && subjects.hasNext()) {
@@ -95,10 +98,9 @@ private fun seasonalThemes(request: ThemeRequest): List<RowSubject> =
     if (!request.options.themes) emptyList()
     else MOVIE_THEMES.filter { it.month == null || it.month == request.month }.map { RowSubject.Theme(it) }
 
-private suspend fun PlexServerApi.eligibleCollections(request: ThemeRequest): List<RowSubject> {
+private fun eligibleCollections(request: ThemeRequest, collections: List<PlexCollection>): List<RowSubject> {
     if (!request.options.collections) return emptyList()
-    val found = if (request.options.themes) orEmptyIfRefused { collections(PlexKind.MOVIE) } else collections(PlexKind.MOVIE)
-    return found.filter { collection ->
+    return collections.filter { collection ->
         val month = collectionMonth(collection.title)
         !collection.title.equals(COMMERCIALS_COLLECTION, ignoreCase = true) &&
             (collection.size ?: MIN_COLLECTION_MOVIES) >= MIN_COLLECTION_MOVIES &&
@@ -112,7 +114,7 @@ private suspend fun PlexServerApi.moviesFor(
     library: List<PlexItem>,
     limit: Int,
 ): List<PlexItem> = when (subject) {
-    is RowSubject.Collection -> orEmptyIfRefused { collectionTitles(subject.collection.key, PlexKind.MOVIE) }
+    is RowSubject.Collection -> orEmptyIfRefused { collectionTitles(subject.collection.key, PlexKind.MOVIE, limit) }
     is RowSubject.Theme -> with(subject.theme) {
         if (genres.isEmpty()) library.filter { accepts(it) }
         else moviesByGenre(sections, genres, decade, limit).filter { accepts(it.item, it.contentRating) }.map { it.item }

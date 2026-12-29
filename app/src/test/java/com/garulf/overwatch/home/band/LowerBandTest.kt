@@ -266,7 +266,7 @@ class LowerBandTest {
 
     private fun cardNode(key: String) = compose.onNodeWithTag(bandCardTag(key))
 
-    private fun row(kind: BandRowKind) = compose.onNodeWithTag(bandRowTag(kind)).getBoundsInRoot()
+    private fun row(kind: BandRowId) = compose.onNodeWithTag(bandRowTag(kind)).getBoundsInRoot()
 
     private fun render(shelfHeight: Dp = 40.dp) {
         val imageLoader = ImageLoader.Builder(ApplicationProvider.getApplicationContext()).build()

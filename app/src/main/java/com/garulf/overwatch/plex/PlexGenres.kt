@@ -1,6 +1,7 @@
 package com.garulf.overwatch.plex
 
-import java.io.IOException
+/** The best rated movies of two genres overlap too little in a large library, so read further to compare them. */
+private const val COMPARE_LIMIT = 1000
 
 /** A movie library with its genre ids by [genreName]. */
 internal class GenreSection(val key: String, val genres: Map<String, String>)
@@ -21,7 +22,7 @@ internal suspend fun PlexServerApi.genreSections(): List<GenreSection> =
         }.toMap())
     }
 
-/** The best rated movies that have a genre from every set in [genres]. Reads at most [limit] per library and set. */
+/** The best rated movies that have a genre from every set in [genres]. Reads about [limit] per library. */
 internal suspend fun PlexServerApi.moviesByGenre(
     sections: List<GenreSection>,
     genres: List<Set<String>>,
@@ -30,7 +31,8 @@ internal suspend fun PlexServerApi.moviesByGenre(
 ): List<RatedMovie> = sections.flatMap { section ->
     val ids = genres.map { names -> names.mapNotNull { section.genres[genreName(it)] }.distinct() }
     if (ids.isEmpty() || ids.any { it.isEmpty() }) return@flatMap emptyList()
-    val matches = ids.map { anyOf -> orEmptyIfRefused { bestRated(section, anyOf, decade, limit) } }
+    val readUpTo = if (ids.size > 1) maxOf(limit, COMPARE_LIMIT) else limit
+    val matches = ids.map { anyOf -> orEmptyIfRefused { bestRated(section, anyOf, decade, readUpTo) } }
     val inAll = matches.map { movies -> movies.mapTo(hashSetOf()) { it.item.ratingKey } }.reduce { all, next -> all.apply { retainAll(next) } }
     matches.first().filter { it.item.ratingKey in inAll }
 }.distinctBy { it.item.ratingKey }.sortedByDescending { it.rating ?: 0.0 }
@@ -54,11 +56,9 @@ private suspend fun PlexServerApi.bestRated(section: GenreSection, genres: List<
     }
 }
 
-/** One library or theme that Plex won't answer for shouldn't cost the others. */
+/** One library or theme that Plex answers with an error shouldn't cost the others. A lost connection still fails. */
 internal suspend fun <T> orEmptyIfRefused(block: suspend () -> List<T>): List<T> = try {
     block()
-} catch (e: PlexUnauthorizedException) {
-    throw e
-} catch (_: IOException) {
+} catch (_: PlexRefusedException) {
     emptyList()
 }

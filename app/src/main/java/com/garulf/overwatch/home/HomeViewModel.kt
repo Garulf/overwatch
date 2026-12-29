@@ -328,7 +328,7 @@ class HomeViewModel(
 
     fun open(card: BandCard) {
         cancelSavedOpen()
-        if (card.target !is BandTarget.Shuffle) shuffling?.cancel()
+        cancelShuffle()
         val saved = card.saved ?: return open(card.target)
         savedOpen = viewModelScope.launch {
             val available = try {
@@ -355,13 +355,18 @@ class HomeViewModel(
     /** Themed rows wait to change until nobody is in the rows below Recent. */
     fun browsingRows(active: Boolean) {
         themed?.browsing(active)
-        if (!active) shuffling?.cancel()
+        if (!active) cancelShuffle()
     }
 
     private var shuffling: Job? = null
 
+    internal fun cancelShuffle() {
+        shuffling?.cancel()
+        shuffling = null
+    }
+
     private fun shuffle(row: ThemedRowId, onStarted: () -> Unit) {
-        if (shuffling?.isActive == true) return
+        cancelShuffle()
         shuffling = viewModelScope.launch {
             message.show("Starting ${row.heading}…")
             if (themed?.shuffle(row) == true) onStarted() else message.replace("Couldn’t start shuffle. Try again.")

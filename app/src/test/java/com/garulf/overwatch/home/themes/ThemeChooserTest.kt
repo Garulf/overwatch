@@ -13,6 +13,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,6 +27,7 @@ class ThemeChooserTest {
     private var movies = emptyList<FakeMovie>()
     private var collections = emptyMap<String, List<Int>>()
     private var failing = false
+    private var dropsAt: String? = null
 
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
@@ -47,6 +49,7 @@ class ThemeChooserTest {
         if (failing) return MockResponse().setResponseCode(500)
         val url = request.requestUrl!!
         val path = url.encodedPath
+        if (dropsAt?.let(path::endsWith) == true) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
         val body = when {
             path == "/library/sections" -> """"Directory":[{"key":"1","type":"movie","title":"Movies"}]"""
             path.endsWith("/genre") ->
@@ -164,6 +167,27 @@ class ThemeChooserTest {
         collections = mapOf("Heists" to (1..9).toList())
         assertEquals(setOf("Heists"), choose(options = ThemeOptions(themes = false)).titles())
         assertEquals(setOf("War stories"), choose(options = ThemeOptions(collections = false)).titles())
+    }
+
+    @Test
+    fun commercialClipsNeverShowUpInATheme() {
+        movies = genre("War", 100, count = 12)
+        collections = mapOf("Commercials" to listOf(100, 101, 102))
+        assertEquals((103..111).map { "$it" }.toSet(), choose().single().movies.map { it.ratingKey }.toSet())
+    }
+
+    @Test
+    fun losingTheServerHalfwayIsAFailureToo() {
+        movies = genre("War", 100)
+        val library = (1..30).map { plexItem("$it").copy(durationMs = 80 * 60_000L) }
+        for (path in listOf("/genre", "/all", "/collections")) {
+            dropsAt = path
+            try {
+                choose(library = library)
+                fail("The connection dropped at $path")
+            } catch (_: IOException) {
+            }
+        }
     }
 
     @Test

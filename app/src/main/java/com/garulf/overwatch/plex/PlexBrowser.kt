@@ -126,8 +126,8 @@ internal suspend fun PlexServerApi.collections(kind: PlexKind): List<PlexCollect
         }
     }.distinctBy { it.key }.sortedBy { it.title.lowercase() }
 
-internal suspend fun PlexServerApi.collectionTitles(key: String, kind: PlexKind): List<PlexItem> {
+internal suspend fun PlexServerApi.collectionTitles(key: String, kind: PlexKind, limit: Int = Int.MAX_VALUE): List<PlexItem> {
     if (!key.validKey()) return emptyList()
-    return pages("library/collections/$key/items").mapNotNull { it.video() }
+    return pages("library/collections/$key/items", limit = limit).mapNotNull { it.video() }
         .filter { kind.accepts(it) }.distinctBy { it.ratingKey }
 }
