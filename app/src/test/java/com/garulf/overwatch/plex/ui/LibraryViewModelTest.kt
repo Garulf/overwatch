@@ -1,5 +1,7 @@
 package com.garulf.overwatch.plex.ui
 
+import com.garulf.overwatch.plex.ItemRefresh
+import com.garulf.overwatch.plex.PlexDetail
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexStatus
 import com.garulf.overwatch.plex.play.plexItem
@@ -177,5 +179,27 @@ class LibraryViewModelTest {
         advanceUntilIdle()
         assertEquals(1, library.continueRefreshes.size)
         gate.complete(Unit)
+    }
+
+    @Test
+    fun aTitlesDetailsAreFetchedOnce() = runTest {
+        val item = plexItem("7")
+        val detail = PlexDetail(item, partId = null, streams = emptyList(), versionCount = 1, onDeck = null)
+        val library = FakePlexLibrary().apply { onRefreshItem = { ItemRefresh.Ok(detail) } }
+        val viewModel = viewModel(library)
+        assertNull(viewModel.knownDetail(item))
+        assertEquals(detail, viewModel.detail(item))
+        assertEquals(detail, viewModel.detail(item))
+        assertEquals(listOf("7" to false), library.itemRefreshes)
+        assertEquals(detail, viewModel.knownDetail(item))
+    }
+
+    @Test
+    fun aFailedLookupIsTriedAgain() = runTest {
+        val library = FakePlexLibrary()
+        val viewModel = viewModel(library)
+        assertNull(viewModel.detail(plexItem("7")))
+        assertNull(viewModel.detail(plexItem("7")))
+        assertEquals(2, library.itemRefreshes.size)
     }
 }

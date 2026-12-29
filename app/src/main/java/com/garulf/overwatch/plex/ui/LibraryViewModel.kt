@@ -1,8 +1,11 @@
 package com.garulf.overwatch.plex.ui
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.garulf.overwatch.plex.ItemRefresh
+import com.garulf.overwatch.plex.PlexDetail
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexBrowser
 import com.garulf.overwatch.plex.PlexKind
@@ -10,6 +13,7 @@ import com.garulf.overwatch.plex.PlexLibrary
 import com.garulf.overwatch.plex.PlexStatus
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.ui.STOP_SHARING_AFTER_MS
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,6 +28,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 const val LIBRARY_OPEN_MAX_AGE_MS = 15 * 60_000L
+private const val DETAILS_KEPT = 40
 
 data class LibraryUiState(
     val items: List<PlexItem>?,
@@ -77,6 +82,22 @@ class LibraryViewModel(
             library.refreshLibraries(profile, LIBRARY_OPEN_MAX_AGE_MS)
         }
     }
+
+    private val details = object : LinkedHashMap<String, PlexDetail>(DETAILS_KEPT, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, PlexDetail>): Boolean = size > DETAILS_KEPT
+    }
+
+    internal fun knownDetail(item: PlexItem): PlexDetail? = details[item.ratingKey]
+
+    /** The logo, ratings and streams the library list leaves out. */
+    internal suspend fun detail(item: PlexItem): PlexDetail? = knownDetail(item)
+        ?: try {
+            (library.refreshItem(item.ratingKey, profile) as? ItemRefresh.Ok)?.detail?.also { details[item.ratingKey] = it }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w("LibraryViewModel", "Details for a library title failed (${e::class.java.simpleName})")
+            null
+        }
 
     fun setSort(sort: LibrarySort) {
         this.sort.value = sort

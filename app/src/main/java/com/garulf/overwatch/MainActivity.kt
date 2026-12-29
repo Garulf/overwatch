@@ -57,6 +57,7 @@ import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.next.home.NextHomeScreen
+import com.garulf.overwatch.next.library.NextLibraryScreen
 import com.garulf.overwatch.web.PhoneRemote
 import com.garulf.overwatch.web.phoneLibrary
 import com.garulf.overwatch.search.SearchResult
@@ -80,6 +81,7 @@ import com.garulf.overwatch.plex.ui.DetailsPage
 import com.garulf.overwatch.plex.ui.SeasonPage
 import com.garulf.overwatch.plex.ui.ShowPage
 import com.garulf.overwatch.plex.ui.LibraryScreen
+import com.garulf.overwatch.plex.ui.LibraryViewModel
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.garulf.overwatch.shell.Page
@@ -648,19 +650,36 @@ class MainActivity : ComponentActivity() {
                 },
                 page = { page -> PageHost(profile, page) },
                 library = { kind, overlayOpen ->
-                    LibraryScreen(
-                        kind = kind,
-                        viewModel = viewModel(
-                            key = "library:${kind.name}",
-                            factory = container.libraryViewModelFactory(profile, kind),
-                        ),
-                        imageLoader = container.imageLoader,
-                        overlayOpen = overlayOpen,
-                        onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
-                        onOpenPage = openPage,
-                        onSignIn = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
-                        onOpenSettings = { openSettingsCategory(SettingsCategory.PROFILES) },
+                    val model: LibraryViewModel = viewModel(
+                        key = "library:${kind.name}",
+                        factory = container.libraryViewModelFactory(profile, kind),
                     )
+                    val signIn = { openSettingsCategory(SettingsCategory.INTEGRATIONS) }
+                    val linkProfile = { openSettingsCategory(SettingsCategory.PROFILES) }
+                    if (interfaceStyle() == InterfaceStyle.NEXT) {
+                        NextLibraryScreen(
+                            kind = kind,
+                            viewModel = model,
+                            imageLoader = container.imageLoader,
+                            sceneLoader = container.nextSceneLoader,
+                            overlayOpen = overlayOpen,
+                            onShellEvent = shell::dispatch,
+                            onOpenPage = openPage,
+                            onSignIn = signIn,
+                            onOpenSettings = linkProfile,
+                        )
+                    } else {
+                        LibraryScreen(
+                            kind = kind,
+                            viewModel = model,
+                            imageLoader = container.imageLoader,
+                            overlayOpen = overlayOpen,
+                            onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
+                            onOpenPage = openPage,
+                            onSignIn = signIn,
+                            onOpenSettings = linkProfile,
+                        )
+                    }
                 },
                 games = { overlayOpen ->
                     GamesScreen(
