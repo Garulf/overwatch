@@ -1,6 +1,17 @@
 package com.garulf.overwatch.home.band
 
-enum class BandRowKind(val heading: String) {
+/** What tells one row below Recent from another. */
+interface BandRowId {
+    val name: String
+    val heading: String
+}
+
+/** A themed movie row. Unlike a [BandRowKind] it comes and goes by the hour, so it is never saved in the row order. */
+data class ThemedRowId(val key: String, override val heading: String) : BandRowId {
+    override val name get() = "themed:$key"
+}
+
+enum class BandRowKind(override val heading: String) : BandRowId {
     WHATS_NEW("What's New"),
     RECOMMENDED("Recommended"),
     WATCH_LATER("Watch Later"),

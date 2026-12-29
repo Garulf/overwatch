@@ -6,6 +6,7 @@ import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.home.band.BandRow
 import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.HomeBand
+import com.garulf.overwatch.home.band.ThemedRowId
 import com.garulf.overwatch.home.band.newPlexCard
 import com.garulf.overwatch.home.band.recommendedCards
 import com.garulf.overwatch.next.ui.NextShape
@@ -71,6 +72,15 @@ class NextHomeModelTest {
         assertEquals(listOf("Recent releases", "Apps", "Dad's Films"), rows.map { it.heading })
         assertEquals(listOf(NextShape.POSTER, NextShape.LANDSCAPE, NextShape.POSTER), rows.map { it.shape })
         assertEquals(listOf("Alpha", "All apps"), rows[1].entries.map { it.title })
+    }
+
+    @Test
+    fun themedRowsShowPostersUnderTheirOwnHeading() {
+        val id = ThemedRowId("heist", "Heist Movies")
+        val row = rows(emptyList(), HomeBand(listOf(BandRow(id, listOf(newPlexCard(movie, "")))))).single()
+        assertEquals("themed:heist", row.key)
+        assertEquals("Heist Movies", row.heading)
+        assertEquals(NextShape.POSTER, row.shape)
     }
 
     @Test

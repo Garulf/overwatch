@@ -237,6 +237,11 @@ private fun NextHomeContent(
         if (contentReached && windowFocused && !overlayOpen) onContentFocused()
     }
 
+    val inChosenRows = zone == NextZone.ROWS && rowsFocus.row !in recentRows
+    LaunchedEffect(viewModel, inChosenRows) { viewModel.browsingRows(inChosenRows) }
+    LifecycleResumeEffect(viewModel) {
+        onPauseOrDispose { viewModel.cancelShuffle() }
+    }
     if (!pickerOpen) {
         if (!overlayOpen && zone == NextZone.ROWS && rowsFocus.row == BandRowKind.WATCH_LATER.name) {
             LifecycleResumeEffect(viewModel) {

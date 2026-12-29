@@ -61,7 +61,7 @@ import kotlinx.coroutines.flow.onEach
 
 const val LOWER_BAND_TAG = "lower-band"
 
-fun bandRowTag(kind: BandRowKind) = "band-row-${kind.name}"
+fun bandRowTag(kind: BandRowId) = "band-row-${kind.name}"
 
 fun bandCardTag(key: String) = "band-card-$key"
 
@@ -83,10 +83,10 @@ val BAND_ROW_HEIGHT: Dp = HEADING_HEIGHT + HEADING_GAP + GLOW_ROOM + BAND_CAPSUL
 
 private val APPS_GAP = 9.dp
 
-private fun List<BandRowKind>.gapBefore(index: Int): Dp =
+private fun List<BandRowId>.gapBefore(index: Int): Dp =
     if (index > 0 && (this[index] == BandRowKind.APPS || this[index - 1] == BandRowKind.APPS)) APPS_GAP else 0.dp
 
-internal fun bandOffset(order: List<BandRowKind>, focused: BandRowKind?, available: Dp): Dp {
+internal fun bandOffset(order: List<BandRowId>, focused: BandRowId?, available: Dp): Dp {
     var top = 0.dp
     var previousTop = 0.dp
     for ((index, kind) in order.withIndex()) {
@@ -138,9 +138,9 @@ internal class RowFocus {
  * last focused; Home uses [requestFocus] to come back to the band after a page opened from it.
  */
 class BandFocus {
-    internal val rows = HashMap<BandRowKind, RowFocus>()
-    internal var order by mutableStateOf<List<BandRowKind>>(emptyList())
-    internal var focusedRow by mutableStateOf<BandRowKind?>(null)
+    internal val rows = HashMap<BandRowId, RowFocus>()
+    internal var order by mutableStateOf<List<BandRowId>>(emptyList())
+    internal var focusedRow by mutableStateOf<BandRowId?>(null)
     internal var up: FocusRequester = FocusRequester.Default
 
     fun entry(): FocusRequester? = order.firstOrNull()?.let { destination(it) }
@@ -159,15 +159,15 @@ class BandFocus {
         if (replacement == null || rows[replacement.kind]?.requestFocus() != true) up.requestFocusIfAttached()
     }
 
-    private fun destination(kind: BandRowKind): FocusRequester? = rows[kind]?.destination()
+    private fun destination(kind: BandRowId): FocusRequester? = rows[kind]?.destination()
 
-    internal fun above(kind: BandRowKind): FocusRequester {
+    internal fun above(kind: BandRowId): FocusRequester {
         val index = order.indexOf(kind)
         if (index < 0) return FocusRequester.Cancel
         return if (index == 0) up else destination(order[index - 1]) ?: FocusRequester.Cancel
     }
 
-    internal fun belowOf(kind: BandRowKind): FocusRequester {
+    internal fun belowOf(kind: BandRowId): FocusRequester {
         val index = order.indexOf(kind)
         if (index < 0) return FocusRequester.Cancel
         return order.getOrNull(index + 1)?.let { destination(it) } ?: FocusRequester.Cancel
@@ -198,7 +198,7 @@ fun LowerBand(
     }.collectAsStateWithLifecycle(initialValue = band.value)
     val kinds = remember(state.rows) { state.rows.map { it.kind } }
     var focusedName by rememberSaveable { mutableStateOf<String?>(null) }
-    val focusedKind = BandRowKind.entries.firstOrNull { it.name == focusedName }
+    val focusedKind = BandRowKind.entries.firstOrNull { it.name == focusedName } ?: kinds.firstOrNull { it.name == focusedName }
     SideEffect {
         focus.order = kinds
         focus.focusedRow = focusedKind

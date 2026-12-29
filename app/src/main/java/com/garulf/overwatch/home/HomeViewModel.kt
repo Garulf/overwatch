@@ -17,9 +17,12 @@ import com.garulf.overwatch.home.band.HomeBand
 import com.garulf.overwatch.home.band.HomeRows
 import com.garulf.overwatch.home.band.RowSource
 import com.garulf.overwatch.home.band.SavedItem
+import com.garulf.overwatch.home.band.ThemedRowId
 import com.garulf.overwatch.home.band.homeBand
 import com.garulf.overwatch.home.band.recommendedCards
 import com.garulf.overwatch.home.band.whatsNewCards
+import com.garulf.overwatch.home.themes.ThemeOptions
+import com.garulf.overwatch.home.themes.ThemedRows
 import com.garulf.overwatch.plex.PlexDetail
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.forDisplay
@@ -164,6 +167,7 @@ class HomeViewModel(
     private val openChannel: (String) -> Boolean = { false },
     val appDiscoveryIssue: StateFlow<AppDiscoveryIssue?> = MutableStateFlow(null),
     private val loadDetail: suspend (PlexItem) -> PlexDetail? = { null },
+    private val themed: ThemedRows? = null,
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
 
@@ -294,8 +298,10 @@ class HomeViewModel(
                 rows.extraCards(access, films, watching, gamesNow, shortcuts, at, Instant.ofEpochMilli(at).atZone(zone()).year)
             }
         }
-        combine(whatsNew, recommended, saved, extraRows) { news, picks, titles, extra ->
-            homeBand(news, picks, titles, rows, extra)
+        val themedRows = themed?.observe(ThemeOptions(rows.layout.themes, rows.layout.themedCollections), bandTick)
+            ?.catch { emit(emptyList()) } ?: flowOf(emptyList())
+        combine(whatsNew, recommended, saved, extraRows, themedRows) { news, picks, titles, extra, movies ->
+            homeBand(news, picks, titles, rows, extra).withThemed(movies)
         }
     }.flowOn(computeDispatcher)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS, replayExpirationMillis = 0), LOADING_BAND)
@@ -324,6 +330,7 @@ class HomeViewModel(
 
     fun open(card: BandCard) {
         cancelSavedOpen()
+        cancelShuffle()
         val saved = card.saved ?: return open(card.target)
         savedOpen = viewModelScope.launch {
             val available = try {
@@ -343,6 +350,28 @@ class HomeViewModel(
             is BandTarget.Channel -> if (!openChannel(target.id)) message.show(YOUTUBE_OPEN_FAILED_MESSAGE) else onStarted()
             is BandTarget.Open -> openPage(target.page)
             is BandTarget.Play -> play(target.video, onStarted, recommendation = target.recommendation)
+            is BandTarget.Shuffle -> shuffle(target.row, onStarted)
+        }
+    }
+
+    /** Themed rows wait to change until nobody is in the rows below Recent. */
+    fun browsingRows(active: Boolean) {
+        themed?.browsing(active)
+        if (!active) cancelShuffle()
+    }
+
+    private var shuffling: Job? = null
+
+    internal fun cancelShuffle() {
+        shuffling?.cancel()
+        shuffling = null
+    }
+
+    private fun shuffle(row: ThemedRowId, onStarted: () -> Unit) {
+        cancelShuffle()
+        shuffling = viewModelScope.launch {
+            message.show("Starting ${row.heading}…")
+            if (themed?.shuffle(row) == true) onStarted() else message.replace("Couldn’t start shuffle. Try again.")
         }
     }
 

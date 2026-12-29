@@ -24,9 +24,16 @@ import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.home.band.BandRowKind
+import com.garulf.overwatch.home.themes.MOVIE_THEMES
+import com.garulf.overwatch.home.themes.RowSubject
+import com.garulf.overwatch.home.themes.ThemedRow
+import com.garulf.overwatch.home.themes.ThemedRows
+import com.garulf.overwatch.home.themes.shuffleKey
 import com.garulf.overwatch.next.stage.NextSceneLoader
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexViewer
 import com.garulf.overwatch.plex.plexItem
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.shell.MenuItem
@@ -36,6 +43,7 @@ import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.weather.WeatherState
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +59,7 @@ import org.robolectric.annotation.Config
 
 private val NOW = Instant.parse("2026-12-10T15:00:00Z").toEpochMilli()
 private const val DAY = 24 * 60 * 60_000L
+private const val HOUR = 60 * 60_000L
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -195,6 +204,61 @@ class NextHomeFocusTest {
         assertEquals(shellEvents[0], shellEvents[1])
     }
 
+    @Test
+    fun aThemedRowWaitsForTheSelectionToLeaveTheRowsBeforeItChanges() {
+        render(themedRows())
+        val (first, second) = themeSubjects.map { it.id }
+        press(Key.DirectionDown, times = 3)
+        card(first.name, shuffleKey(first)).assertIsFocused()
+
+        themedClock += HOUR
+        bandTick.tryEmit(Unit)
+        settle()
+        card(first.name, shuffleKey(first)).assertIsFocused()
+
+        press(Key.DirectionUp, times = 2)
+        card(RECENT_ROW, "app:pkg.alpha").assertIsFocused()
+        compose.onNodeWithTag(nextRowTag(first.name)).assertDoesNotExist()
+        press(Key.DirectionDown, times = 2)
+        card(second.name, shuffleKey(second)).assertIsFocused()
+    }
+
+    @Test
+    fun shuffleStartsFromItsCardAndStopsWhenTheRowsAreLeft() {
+        val titles = CompletableDeferred<List<PlexItem>>()
+        render(themedRows { titles.await() })
+        press(Key.DirectionDown, times = 3)
+        press(Key.DirectionCenter)
+        press(Key.DirectionUp, times = 2)
+        titles.complete(listOf(plexItem("1")))
+        settle()
+        assertEquals(emptyList<List<String>>(), shuffled)
+
+        press(Key.DirectionDown, times = 2)
+        press(Key.DirectionCenter)
+        assertEquals(listOf(listOf("1")), shuffled)
+    }
+
+    private val themeSubjects = MOVIE_THEMES.take(2).map { RowSubject.Theme(it) }
+    private val shuffled = mutableListOf<List<String>>()
+    private val bandTick = MutableSharedFlow<Unit>(replay = 1).apply { tryEmit(Unit) }
+    private var themedClock = NOW
+
+    private fun themedRows(all: suspend () -> List<PlexItem> = { emptyList() }) = ThemedRows(
+        viewer = flowOf(PlexViewer(OWNER_PROFILE, "server", null, true)),
+        builtInPlayer = flowOf(true),
+        choose = { _, request ->
+            val subject = themeSubjects[if (request.previous.isEmpty()) 0 else 1]
+            listOf(ThemedRow(subject, listOf(plexItem("${subject.id.key}-1"))))
+        },
+        all = { _, _, _ -> all() },
+        play = { _, movies -> shuffled.add(movies.map { it.ratingKey }) },
+        library = { emptyList() },
+        mayBeStreaming = { false },
+        now = { themedClock },
+        zone = { ZoneOffset.UTC },
+    )
+
     private fun primary(): SemanticsNodeInteraction = compose.onNodeWithTag(HERO_PRIMARY_TAG)
 
     private fun section(item: MenuItem): SemanticsNodeInteraction = compose.onNodeWithTag(nextSectionTag(item))
@@ -218,11 +282,11 @@ class NextHomeFocusTest {
         compose.waitForIdle()
     }
 
-    private fun render() {
+    private fun render(themed: ThemedRows? = null) {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val imageLoader = ImageLoader.Builder(context).build()
         val sceneLoader = NextSceneLoader(context, imageLoader, worker = Dispatchers.Unconfined)
-        val viewModel = viewModel(recent)
+        val viewModel = viewModel(recent, themed)
         compose.setContent {
             OverwatchTheme {
                 NextHomeScreen(
@@ -241,7 +305,7 @@ class NextHomeFocusTest {
         settle()
     }
 
-    private fun viewModel(recent: MutableStateFlow<List<PlexItem>>) = HomeViewModel(
+    private fun viewModel(recent: MutableStateFlow<List<PlexItem>>, themed: ThemedRows?) = HomeViewModel(
         apps = MutableStateFlow(apps),
         launchStats = flowOf(stats),
         appPrefs = flowOf(emptyList()),
@@ -256,7 +320,8 @@ class NextHomeFocusTest {
         videos = flowOf(emptyList()),
         computeDispatcher = Dispatchers.Unconfined,
         recent = recent,
-        bandTick = flowOf(Unit),
+        bandTick = bandTick,
+        themed = themed,
         resumePlex = { resumed += it.ratingKey; true },
     )
 }

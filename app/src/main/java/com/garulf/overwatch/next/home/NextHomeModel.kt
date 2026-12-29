@@ -10,9 +10,11 @@ import com.garulf.overwatch.home.ImageBackdrop
 import com.garulf.overwatch.home.band.BandArt
 import com.garulf.overwatch.home.band.BandCard
 import com.garulf.overwatch.home.band.BandRow
+import com.garulf.overwatch.home.band.BandRowId
 import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.BandTarget
 import com.garulf.overwatch.home.band.HomeBand
+import com.garulf.overwatch.home.band.ThemedRowId
 import com.garulf.overwatch.home.mediaTitle
 import com.garulf.overwatch.next.ui.CARD_LABEL_HEIGHT
 import com.garulf.overwatch.next.ui.NextShape
@@ -82,8 +84,13 @@ internal data class NextRow(
 
 internal const val CONTINUE_ROW = "continue"
 internal const val RECENT_ROW = "recent"
+internal val recentRows = setOf(CONTINUE_ROW, RECENT_ROW)
 
-private val posterRows = setOf(BandRowKind.SAVED_VIEW, BandRowKind.RELEASES)
+private val BandRowId.shape: NextShape
+    get() = when (this) {
+        BandRowKind.SAVED_VIEW, BandRowKind.RELEASES, is ThemedRowId -> NextShape.POSTER
+        else -> NextShape.LANDSCAPE
+    }
 
 /** Home's rows, top to bottom: what was being watched, everything else used lately, then the rows the person chose. */
 internal fun nextRows(
@@ -102,13 +109,13 @@ internal fun nextRows(
             BandRowKind.APPS -> apps?.map(NextEntry::App)?.plus(NextEntry.AllApps).orEmpty()
             else -> row.cards.map(NextEntry::Band)
         }
-        NextRow(row.kind.name, row.sentenceHeading, entries, if (row.kind in posterRows) NextShape.POSTER else NextShape.LANDSCAPE)
+        NextRow(row.kind.name, row.sentenceHeading, entries, row.kind.shape)
     }
     return rows.filter { it.entries.isNotEmpty() }
         .ifEmpty { listOf(NextRow(BandRowKind.APPS.name, BandRowKind.APPS.heading, listOf(NextEntry.AllApps))) }
 }
 
-private val BandRow.sentenceHeading get() = if (heading == kind.heading) heading.sentenceCase() else heading
+private val BandRow.sentenceHeading get() = if (kind is BandRowKind && heading == kind.heading) heading.sentenceCase() else heading
 
 internal fun String.sentenceCase(): String =
     lowercase(Locale.getDefault()).replaceFirstChar { it.titlecase(Locale.getDefault()) }

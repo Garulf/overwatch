@@ -14,6 +14,8 @@ data class PersonalLayout(
     val previews: Boolean = true,
     val shortcuts: Map<String, String> = emptyMap(),
     val movies: MovieView? = null,
+    val themes: Boolean = true,
+    val themedCollections: Boolean = true,
     @Transient val cameras: Boolean = false,
 ) {
     val ordered get() = arranged().filter { it != MenuItem.CAMERAS || cameras }
