@@ -40,7 +40,7 @@ import com.garulf.overwatch.settings.ui.ToggleRow
 import com.garulf.overwatch.steam.SteamStatus
 import com.garulf.overwatch.ui.TabPill
 import com.garulf.overwatch.ui.footer.DefaultFooterHints
-import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
+import com.garulf.overwatch.ui.footer.footerInset
 import com.garulf.overwatch.ui.footer.FooterLevel
 import com.garulf.overwatch.ui.footer.FooterScreenHints
 import com.garulf.overwatch.ui.footer.MENU_TOP_INSET
@@ -79,7 +79,7 @@ internal fun ActivityDashboard(profile: Profile, actions: ActivityActions, close
         val first = remember { FocusRequester() }
         LaunchedEffect(Unit) { first.requestFocusIfAttached() }
         Box(
-            Modifier.fillMaxSize().background(MenuScrim).padding(top = MENU_TOP_INSET, bottom = FOOTER_HEIGHT),
+            Modifier.fillMaxSize().background(MenuScrim).padding(top = MENU_TOP_INSET, bottom = footerInset()),
             contentAlignment = Alignment.Center,
         ) {
             Column(

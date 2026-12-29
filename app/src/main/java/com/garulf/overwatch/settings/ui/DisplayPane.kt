@@ -1,6 +1,7 @@
 package com.garulf.overwatch.settings.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,11 +42,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ambient.AmbientRows
+import com.garulf.overwatch.next.settings.NextSlider
+import com.garulf.overwatch.next.settings.nextRowFocus
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.SettingsToggle
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.footerHints
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.sound.LocalUiSounds
 import com.garulf.overwatch.ui.sound.toggleSound
 import com.garulf.overwatch.ui.theme.LocalAccent
@@ -57,7 +61,7 @@ internal const val INTERFACE_STYLE_TITLE = "Interface Style"
 
 @Composable
 internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions, lowEffects: Boolean, deviceUnlocked: Boolean) {
-    Column(Modifier.padding(horizontal = PaneSidePadding)) {
+    Column(Modifier.padding(horizontal = paneSidePadding())) {
         SectionHeader("Interface", first = true)
         ValueRow(
             title = INTERFACE_STYLE_TITLE,
@@ -69,13 +73,7 @@ internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions, low
         SectionHeader("Display scaling")
     }
     LocalView.current.display?.mode?.let { mode ->
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = PaneSidePadding, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text("Resolution", color = OverwatchColors.MenuLabel, fontSize = 12.sp)
-            Text("${mode.physicalWidth}×${mode.physicalHeight}@${mode.refreshRate.roundToInt()}", color = OverwatchColors.MenuIdle, fontSize = 12.sp)
-        }
+        Resolution("${mode.physicalWidth}×${mode.physicalHeight}@${mode.refreshRate.roundToInt()}")
         Divider()
     }
     AutomaticScale("Automatically Scale User Interface", display.autoUiScale, actions.setAutoUiScale)
@@ -88,19 +86,33 @@ internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions, low
         ScaleSlider("Image Scale", "SMALLER", "LARGER", DisplaySettings.screenSizes, display.screenSize, actions.setScreenSize)
     }
     Divider()
-    Column(Modifier.padding(horizontal = PaneSidePadding)) {
+    Column(Modifier.padding(horizontal = paneSidePadding())) {
         AmbientRows(actions, lowEffects, deviceUnlocked)
     }
     StatusBarPane(actions)
 }
 
 @Composable
+private fun Resolution(value: String) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) return InfoRow("Resolution", value = value)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = paneSidePadding(), vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text("Resolution", color = OverwatchColors.MenuLabel, fontSize = 12.sp)
+        Text(value, color = OverwatchColors.MenuIdle, fontSize = 12.sp)
+    }
+}
+
+@Composable
 private fun Divider() {
-    Spacer(Modifier.fillMaxWidth().padding(horizontal = PaneSidePadding).height(0.75.dp).background(Color.White.copy(alpha = 0.08f)))
+    if (interfaceStyle() == InterfaceStyle.NEXT) return
+    Spacer(Modifier.fillMaxWidth().padding(horizontal = paneSidePadding()).height(0.75.dp).background(Color.White.copy(alpha = 0.08f)))
 }
 
 @Composable
 private fun AutomaticScale(title: String, on: Boolean, onToggle: (Boolean) -> Unit) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) return ToggleRow(title, on = on, onToggle = onToggle)
     val sounds = LocalUiSounds.current
     var focused by remember { mutableStateOf(false) }
     Row(
@@ -111,7 +123,7 @@ private fun AutomaticScale(title: String, on: Boolean, onToggle: (Boolean) -> Un
                 sounds.play(toggleSound(it))
                 onToggle(it)
             }
-            .padding(horizontal = PaneSidePadding),
+            .padding(horizontal = paneSidePadding()),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -138,10 +150,10 @@ internal fun ScaleSlider(
         onChange(next)
         return true
     }
-    Column(
-        Modifier.settingAnchor(title).fillMaxWidth()
+    val next = interfaceStyle() == InterfaceStyle.NEXT
+    val adjust =
+        Modifier.settingAnchor(title)
             .onFocusChanged { focused = it.isFocused }
-            .background(if (focused) OverwatchColors.Segment else Color.Transparent)
             .footerHints(FooterHint.ok("Reset"))
             .onPreviewKeyEvent { event ->
                 val step = when (event.key) {
@@ -161,8 +173,23 @@ internal fun ScaleSlider(
                 progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), options.first().toFloat()..options.last().toFloat(), options.size - 2)
                 setProgress { target -> select(options.minBy { abs(it - target) }) }
             }
-            .clickable(onClickLabel = "Reset") { select(reset) }
-            .padding(horizontal = PaneSidePadding, vertical = 6.dp),
+            .clickable(null, if (next) null else LocalIndication.current, onClickLabel = "Reset") { select(reset) }
+    if (next) {
+        return NextSlider(
+            title = title,
+            value = "$value%",
+            hint = "OK for $reset%",
+            fraction = index / options.lastIndex.toFloat(),
+            reset = options.indexOf(reset) / options.lastIndex.toFloat(),
+            focused = focused,
+            modifier = adjust.nextRowFocus(focused),
+        )
+    }
+    Column(
+        adjust
+            .fillMaxWidth()
+            .background(if (focused) OverwatchColors.Segment else Color.Transparent)
+            .padding(horizontal = paneSidePadding(), vertical = 6.dp),
     ) {
         val accent = LocalAccent.current
         Canvas(Modifier.fillMaxWidth().height(24.dp)) {

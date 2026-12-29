@@ -20,6 +20,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -38,8 +39,12 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.next.settings.nextFieldSurface
+import com.garulf.overwatch.next.settings.nextFieldTextStyle
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.footerHints
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.modal.RegisterModal
@@ -145,14 +150,20 @@ private val FieldGap = 4.5.dp
 private val FieldFill = Color.White.copy(alpha = 0.1f)
 private val FieldPlaceholder = Color(0xFF67707B)
 
-internal fun fieldTextStyle(focused: Boolean) =
-    TextStyle(color = if (focused) Color.Black else OverwatchColors.MenuIcon, fontSize = 12.sp, lineHeight = 15.sp)
+@Composable
+internal fun fieldTextStyle(focused: Boolean): TextStyle =
+    if (interfaceStyle() == InterfaceStyle.NEXT) nextFieldTextStyle()
+    else TextStyle(color = if (focused) Color.Black else OverwatchColors.MenuIcon, fontSize = 12.sp, lineHeight = 15.sp)
 
-internal fun fieldCursor(focused: Boolean) = SolidColor(if (focused) Color.Black else Color.White)
+@Composable
+internal fun fieldCursor(focused: Boolean): Brush =
+    SolidColor(if (focused && interfaceStyle() != InterfaceStyle.NEXT) Color.Black else Color.White)
 
 internal fun Modifier.settingsFieldSpacing(): Modifier = padding(top = FieldGap)
 
-internal fun Modifier.settingsFieldFill(focused: Boolean): Modifier = background(if (focused) Color.White else FieldFill)
+@Composable
+internal fun Modifier.settingsFieldFill(focused: Boolean): Modifier =
+    if (interfaceStyle() == InterfaceStyle.NEXT) nextFieldSurface(focused) else background(if (focused) Color.White else FieldFill)
 
 @Composable
 internal fun FieldDecoration(placeholder: String?, empty: Boolean, inner: @Composable () -> Unit) {

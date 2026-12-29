@@ -34,9 +34,12 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.settings.InterfaceStyle
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.theme.SteamMenuEasing
 
 val FOOTER_HEIGHT = 30.dp
@@ -51,6 +54,10 @@ private val SidePadding = 16.4.dp
 private val ItemHorizontalPadding = 6.dp
 private val ItemVerticalPadding = 3.75.dp
 private val GlyphToLabel = 6.dp
+
+/** The room a page leaves for the button hints. The Next interface has none. */
+@Composable
+internal fun footerInset(): Dp = if (interfaceStyle() == InterfaceStyle.NEXT) 0.dp else FOOTER_HEIGHT
 
 val LocalFooterHost = staticCompositionLocalOf<FooterHintHost?> { null }
 private val LocalFooterLayer = staticCompositionLocalOf<FooterLayer?> { null }
@@ -133,6 +140,7 @@ fun DialogFooter(modifier: Modifier = Modifier) {
 
 @Composable
 private fun FooterFor(owner: Any?, modifier: Modifier) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) return
     val host = LocalFooterHost.current ?: return
     val hints by host.resolved
     var shown by remember { mutableStateOf(hints) }

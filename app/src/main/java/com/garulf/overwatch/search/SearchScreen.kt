@@ -90,7 +90,7 @@ import com.garulf.overwatch.ui.SearchTile
 import com.garulf.overwatch.ui.TabContent
 import com.garulf.overwatch.ui.capsuleDecor
 import com.garulf.overwatch.ui.capsuleScale
-import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
+import com.garulf.overwatch.ui.footer.footerInset
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.libraryBackground
@@ -147,7 +147,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
         }
     }
 
-    Box(Modifier.fillMaxSize().libraryBackground().padding(bottom = FOOTER_HEIGHT)) {
+    Box(Modifier.fillMaxSize().libraryBackground().padding(bottom = footerInset())) {
         Column(Modifier.fillMaxSize()) {
             SearchField(
                 query = query,

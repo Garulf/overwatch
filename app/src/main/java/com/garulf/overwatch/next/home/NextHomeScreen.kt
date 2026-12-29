@@ -139,7 +139,7 @@ private fun NextHomeContent(
         shelf?.let { items -> nextRows(items, band, apps) { viewModel.statLine(it, now) } }.orEmpty()
     }
     var rows by remember { mutableStateOf(latestRows) }
-    val slides = remember(band, shelf) { if (shelf == null) emptyList() else heroSlides(band, shelf) }
+    val slides = remember(latestRows) { heroSlides(latestRows) }
     var slideKey by rememberSaveable { mutableStateOf<String?>(null) }
     val slide = slides.firstOrNull { it.key == slideKey } ?: slides.firstOrNull()
 
@@ -388,10 +388,7 @@ private fun NextHomeContent(
                 below = { rowsFocus.destination(rows.firstOrNull()) },
                 actions = HeroActions(
                     play = { viewModel.playPlex(it) {} },
-                    details = { shown ->
-                        shown.item?.let { viewModel.details(it) }
-                        shown.game?.let { viewModel.open(it) }
-                    },
+                    details = { shown -> if (shown.item != null) viewModel.details(shown.item) else entryActions.open(shown.entry) },
                 ),
                 imageLoader = imageLoader,
                 modifier = Modifier.onFocusChanged {

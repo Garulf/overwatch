@@ -43,7 +43,7 @@ internal fun StatusBarPane(actions: SettingsActions) {
     val items by runtime.indicators.collectAsStateWithLifecycle()
     val profile by runtime.profile.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    Column(Modifier.padding(horizontal = PaneSidePadding)) {
+    Column(Modifier.padding(horizontal = paneSidePadding())) {
         SectionHeader("Status bar")
         MainUserRow("Show over other apps") {
             ToggleRow("Show over other apps", "Hide temporarily from Quick Access.", config.enabled) { enabled ->
@@ -81,7 +81,7 @@ internal fun StatusBarPane(actions: SettingsActions) {
     }
     if (!config.enabled) return
     if (LocalMainUserLock.current) {
-        Column(Modifier.padding(horizontal = PaneSidePadding)) { InfoRow("Status bar options", SET_ON_MAIN_USER) }
+        Column(Modifier.padding(horizontal = paneSidePadding())) { InfoRow("Status bar options", SET_ON_MAIN_USER) }
         return
     }
     ScaleSlider(
@@ -89,7 +89,7 @@ internal fun StatusBarPane(actions: SettingsActions) {
         onChange = { value -> runtime.edit { it.copy(opacity = value) } },
         reset = 36,
     )
-    Column(Modifier.padding(horizontal = PaneSidePadding)) {
+    Column(Modifier.padding(horizontal = paneSidePadding())) {
         ValueRow("Show changes for", StatusSettings.durations, config.seconds, { "$it seconds" }, { value ->
             runtime.edit { it.copy(seconds = value) }
         })

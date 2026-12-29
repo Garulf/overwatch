@@ -66,7 +66,7 @@ import com.garulf.overwatch.settings.ui.fieldTextStyle
 import com.garulf.overwatch.settings.ui.settingsFieldFill
 import com.garulf.overwatch.ui.TabPill
 import com.garulf.overwatch.ui.focusOutline
-import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
+import com.garulf.overwatch.ui.footer.footerInset
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.FooterLevel
 import com.garulf.overwatch.ui.footer.FooterScreenHints
@@ -130,7 +130,7 @@ internal fun ArtworkPicker(
     BackHandler { if (!saving) onDismiss() }
     FooterScreenHints(listOf(FooterHint.back("Done")), FooterLevel.Modal) {
         Column(
-            Modifier.fillMaxSize().libraryBackground().padding(bottom = FOOTER_HEIGHT).padding(horizontal = 27.dp, vertical = 16.dp),
+            Modifier.fillMaxSize().libraryBackground().padding(bottom = footerInset()).padding(horizontal = 27.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

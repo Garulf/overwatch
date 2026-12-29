@@ -34,10 +34,12 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.consumeLeft
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.FooterLevel
 import com.garulf.overwatch.ui.footer.FooterScreenHints
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.launcherScreenSize
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.sound.ModalSound
@@ -57,6 +59,7 @@ private val confirmKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter,
 private const val CANCEL_LABEL = "Cancel"
 private const val TITLE_MAX_LINES = 2
 private val SubmenuOverlap = 63.dp
+private val SubmenuGap = 8.dp
 private val ChoiceFooterHints = listOf(FooterHint.back(CANCEL_LABEL))
 
 private sealed interface Choice<out T> {
@@ -116,7 +119,7 @@ fun <T> ChoiceModal(
         ) {
             MenuTitle(parent?.label ?: title, Modifier.noIntrinsicWidth().fillMaxWidth(), maxLines = TITLE_MAX_LINES)
             Row(
-                horizontalArrangement = Arrangement.spacedBy(-SubmenuOverlap),
+                horizontalArrangement = Arrangement.spacedBy(if (interfaceStyle() == InterfaceStyle.NEXT) SubmenuGap else -SubmenuOverlap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val width = if (parent == null) {

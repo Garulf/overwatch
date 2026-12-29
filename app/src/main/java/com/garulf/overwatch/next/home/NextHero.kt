@@ -153,7 +153,7 @@ private fun HeroButtons(
     val playable = slide.item?.takeIf { slide.canPlay }
     Row(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NextPill(
-            text = if (playable == null) "Details" else slide.playLabel,
+            text = if (playable == null) slide.openLabel else slide.playLabel,
             onClick = { if (playable == null) actions.details(slide) else actions.play(playable) },
             modifier = vertical.focusRequester(focus.primary).testTag(HERO_PRIMARY_TAG).focusProperties {
                 left = FocusRequester.Cancel
