@@ -21,7 +21,21 @@ data class Forecast(
 )
 
 @Serializable
-data class CurrentWeather(val temperature: Double, val code: Int, val isDay: Boolean)
+data class CurrentWeather(
+    val temperature: Double,
+    val code: Int,
+    val isDay: Boolean,
+    val conditions: Conditions = Conditions(),
+)
+
+/** Wind speed is in miles per hour for a Fahrenheit forecast, otherwise in kilometres per hour. */
+@Serializable
+data class Conditions(
+    val feelsLike: Double? = null,
+    val humidity: Int? = null,
+    val windSpeed: Double? = null,
+    val windDirection: Int? = null,
+)
 
 @Serializable
 data class HourWeather(
@@ -30,10 +44,19 @@ data class HourWeather(
     val code: Int,
     val isDay: Boolean,
     val precipitationChance: Int?,
+    val conditions: Conditions = Conditions(),
 )
 
 @Serializable
-data class DayWeather(val date: String, val code: Int, val max: Double, val min: Double)
+data class DayWeather(
+    val date: String,
+    val code: Int,
+    val max: Double,
+    val min: Double,
+    val precipitationChance: Int? = null,
+    val sunrise: String? = null,
+    val sunset: String? = null,
+)
 
 fun Forecast.matches(location: GeoLocation, unit: TemperatureUnit) =
     latitude == location.latitude && longitude == location.longitude && this.unit == unit

@@ -45,16 +45,18 @@ class OpenMeteoClientTest {
         enqueue(resource("forecast.json"))
         client.forecast(chicago, TemperatureUnit.CELSIUS)
         val url = server.takeRequest().requestUrl!!
+        val conditions = "apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m"
         assertEquals("/v1/forecast", url.encodedPath)
         mapOf(
             "latitude" to "41.88",
             "longitude" to "-87.63",
-            "current" to "temperature_2m,weather_code,is_day",
-            "hourly" to "temperature_2m,weather_code,precipitation_probability,is_day",
-            "daily" to "weather_code,temperature_2m_max,temperature_2m_min",
+            "current" to "temperature_2m,weather_code,is_day,$conditions",
+            "hourly" to "temperature_2m,weather_code,precipitation_probability,is_day,$conditions",
+            "daily" to "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset",
+            "wind_speed_unit" to "kmh",
             "temperature_unit" to "celsius",
             "timezone" to "auto",
-            "forecast_days" to "6",
+            "forecast_days" to "10",
         ).forEach { (name, value) -> assertEquals(name, value, url.queryParameter(name)) }
     }
 
@@ -69,6 +71,22 @@ class OpenMeteoClientTest {
         assertEquals(1_000L, forecast.fetchedAt)
         assertEquals("2026-12-08T00:00", forecast.hourly.first().time)
         assertEquals(-21_600, forecast.utcOffsetSeconds)
+    }
+
+    @Test
+    fun conditionsAreReadWhereTheyAreSentAndLeftOutElsewhere() = runTest {
+        enqueue(
+            """{"utc_offset_seconds":0,
+            "current":{"temperature_2m":6.2,"weather_code":3,"is_day":1,"apparent_temperature":4.1,
+            "relative_humidity_2m":79,"wind_speed_10m":6.4,"wind_direction_10m":135},
+            "hourly":{"time":["2026-12-08T00:00"],"temperature_2m":[5.0],"weather_code":[3]},
+            "daily":{"time":["2026-12-08"],"weather_code":[3],"temperature_2m_max":[9.0],"temperature_2m_min":[1.0],
+            "precipitation_probability_max":[40],"sunrise":["2026-12-08T07:05"],"sunset":["2026-12-08T16:20"]}}""",
+        )
+        val forecast = client.forecast(chicago, TemperatureUnit.CELSIUS)
+        assertEquals(Conditions(4.1, 79, 6.4, 135), forecast.current.conditions)
+        assertEquals(Conditions(), forecast.hourly.single().conditions)
+        assertEquals(DayWeather("2026-12-08", 3, 9.0, 1.0, 40, "2026-12-08T07:05", "2026-12-08T16:20"), forecast.daily.single())
     }
 
     @Test

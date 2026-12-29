@@ -31,8 +31,8 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private const val CREDIT = "Weather data by Open-Meteo"
-private const val CREDIT_URL = "https://open-meteo.com/"
+internal const val CREDIT = "Weather data by Open-Meteo"
+internal const val CREDIT_URL = "https://open-meteo.com/"
 private const val HOURS_SHOWN = 6
 
 @Composable
