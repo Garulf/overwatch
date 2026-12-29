@@ -124,11 +124,11 @@ internal fun roomColor(x: Float, y: Float, bias: Bias?, tokens: NextTokens): Col
     return lerp(lerp(tokens.room, bias.primary, primary * opacity), bias.secondary, secondary * opacity)
 }
 
-/** How much of a full-screen picture shows at a point: all of it at the top right, little behind the text. */
+/** How much of a full-screen picture shows at a point: all of it at the top right, little behind the bar and the text. */
 internal fun heroVisibility(x: Float, y: Float): Float {
-    val across = 0.12f + 0.88f * smooth(0.08f, 0.72f, x)
-    val top = 0.62f + 0.38f * smooth(0f, 0.24f, y)
-    val bottom = 1f - 0.9f * smooth(0.52f, 1f, y)
+    val across = 0.12f + 0.88f * smooth(0.21f, 0.69f, x)
+    val top = 0.25f + 0.75f * smooth(0.04f, 0.3f, y)
+    val bottom = 1f - smooth(0.55f, 1f, y)
     return across * top * bottom
 }
 

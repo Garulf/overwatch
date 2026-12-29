@@ -36,7 +36,7 @@ internal object NextType {
     val wordmark = style(Bricolage, FontWeight.SemiBold, 19.sp, 26.sp)
     val item = style(Atkinson, FontWeight.Medium, 16.sp, 20.sp)
     val action = style(Atkinson, FontWeight.Medium, 13.sp, 17.sp)
-    val body = style(Atkinson, FontWeight.Normal, 13.sp, 18.sp)
+    val body = style(Atkinson, FontWeight.Normal, 13.sp, 17.sp)
     val meta = style(Atkinson, FontWeight.Medium, 11.sp, 15.sp)
     val badge = style(Atkinson, FontWeight.Bold, 8.sp, 10.sp)
     val clock = item.copy(fontFeatureSettings = "tnum")

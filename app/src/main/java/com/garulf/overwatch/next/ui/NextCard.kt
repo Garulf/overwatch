@@ -70,9 +70,9 @@ internal fun NextCard(
                     val stroke = RING.toPx()
                     drawRoundRect(
                         color = accent,
-                        topLeft = Offset(stroke / 2, stroke / 2),
-                        size = Size(size.width - stroke, size.height - stroke),
-                        cornerRadius = CornerRadius(shape.corner.toPx() - stroke / 2),
+                        topLeft = Offset(-stroke / 2, -stroke / 2),
+                        size = Size(size.width + stroke, size.height + stroke),
+                        cornerRadius = CornerRadius(shape.corner.toPx() + stroke / 2),
                         style = Stroke(stroke),
                         alpha = focus,
                     )

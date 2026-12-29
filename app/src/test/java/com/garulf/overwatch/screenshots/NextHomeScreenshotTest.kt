@@ -15,6 +15,10 @@ import com.garulf.overwatch.data.LaunchStat
 import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.NetworkKind
+import com.garulf.overwatch.home.themes.MOVIE_THEMES
+import com.garulf.overwatch.home.themes.RowSubject
+import com.garulf.overwatch.home.themes.ThemedRow
+import com.garulf.overwatch.home.themes.ThemedRows
 import com.garulf.overwatch.next.home.NextHomeScreen
 import com.garulf.overwatch.next.stage.NextSceneLoader
 import com.garulf.overwatch.plex.PlexDetail
@@ -22,8 +26,10 @@ import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexRating
 import com.garulf.overwatch.plex.PlexRichDetail
+import com.garulf.overwatch.plex.PlexViewer
 import com.garulf.overwatch.plex.RatingSource
 import com.garulf.overwatch.plex.plexItem
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.TemperatureUnit
@@ -143,6 +149,24 @@ class NextHomeScreenshotTest {
     }
 
     @Test
+    fun themedRow() {
+        render(themed = themedRows())
+        press(Key.DirectionDown, times = 4)
+        press(Key.DirectionRight)
+        capture("next-home-themed")
+    }
+
+    private fun themedRows() = ThemedRows(
+        viewer = flowOf(PlexViewer(OWNER_PROFILE, "test", null, true)),
+        builtInPlayer = flowOf(true),
+        choose = { _, _ -> listOf(ThemedRow(RowSubject.Theme(MOVIE_THEMES.first()), listOf(started, dune, quietShips))) },
+        all = { _, _, _ -> null },
+        play = { _, _ -> false },
+        library = { emptyList() },
+        mayBeStreaming = { false },
+    )
+
+    @Test
     fun topBar() {
         render()
         press(Key.DirectionUp)
@@ -176,12 +200,13 @@ class NextHomeScreenshotTest {
         watching: List<PlexItem> = listOf(started, pilot),
         unwatched: List<PlexItem> = listOf(dune),
         lowEffects: Boolean = false,
+        themed: ThemedRows? = null,
     ) {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<Context>()
         val imageLoader = fakeImageLoader(context, art)
         val sceneLoader = NextSceneLoader(context, imageLoader, worker = Dispatchers.Unconfined)
-        val viewModel = viewModel(recent, watching, unwatched, lowEffects)
+        val viewModel = viewModel(recent, watching, unwatched, lowEffects, themed)
         compose.setContent {
             OverwatchTheme {
                 NextHomeScreen(
@@ -200,7 +225,14 @@ class NextHomeScreenshotTest {
         settle()
     }
 
-    private fun viewModel(recent: List<PlexItem>, watching: List<PlexItem>, unwatched: List<PlexItem>, lowEffects: Boolean) = HomeViewModel(
+    private fun viewModel(
+        recent: List<PlexItem>,
+        watching: List<PlexItem>,
+        unwatched: List<PlexItem>,
+        lowEffects: Boolean,
+        themed: ThemedRows?,
+    ) = HomeViewModel(
+        themed = themed,
         apps = MutableStateFlow(apps),
         launchStats = flowOf(
             apps.mapIndexed { index, app -> LaunchStat("owner", app.itemKey, NOW - (index + 1) * HOUR, 3) } +

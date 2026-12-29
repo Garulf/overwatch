@@ -66,6 +66,7 @@ class BiasTest {
     fun theHeroPictureShowsAtTheRightAndGivesWayToTextAndRows() {
         assertTrue(heroVisibility(0.95f, 0.4f) > 0.95f)
         assertTrue(heroVisibility(0.05f, 0.4f) < 0.2f)
+        assertTrue(heroVisibility(0.95f, 0.05f) < 0.3f)
         assertTrue(heroVisibility(0.95f, 1f) < 0.15f)
     }
 
