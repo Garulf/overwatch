@@ -58,6 +58,7 @@ private val keyWidth = 40.dp
 private val keyHeight = 32.dp
 private val messageColor = Color(0xFFFFC82C)
 private val messageSlot = 21.dp
+private val nextMessageSlot = 34.dp
 private val warningSize = 18.dp
 
 private val digitKeys = mapOf(
@@ -110,7 +111,7 @@ fun PinPad(
         Row(horizontalArrangement = Arrangement.spacedBy(if (next) 14.dp else 8.dp)) {
             repeat(PIN_LENGTH) { index -> if (next) NextPinDot(filled > index) else Dot(filled > index) }
         }
-        Box(Modifier.heightIn(min = messageSlot), contentAlignment = Alignment.Center) {
+        Box(Modifier.heightIn(min = if (next) nextMessageSlot else messageSlot), contentAlignment = Alignment.Center) {
             if (message != null) PinMessage(message)
         }
         Spacer(Modifier.height(4.dp))

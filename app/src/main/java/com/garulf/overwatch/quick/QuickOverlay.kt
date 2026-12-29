@@ -8,6 +8,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +41,7 @@ import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.SettingsLocks
 import com.garulf.overwatch.settings.settingsAccess
 import com.garulf.overwatch.shell.QuickTab
@@ -47,6 +49,7 @@ import com.garulf.overwatch.status.FullStatusStrip
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.accent
 import com.garulf.overwatch.ui.LauncherDisplay
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.lightMode
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.sound.LocalUiSounds
@@ -57,6 +60,7 @@ import com.garulf.overwatch.ui.theme.color
 import kotlinx.coroutines.flow.map
 
 private const val OVERLAY_SCRIM_ALPHA = 0.5f
+private val NEXT_PANEL_DROP = 16.dp
 
 /** A focusable window over whatever app is in front; the app keeps running underneath. Single use: open once, then close. */
 internal class QuickOverlayWindow(context: Context) : SavedStateRegistryOwner, ViewModelStoreOwner {
@@ -106,10 +110,11 @@ internal fun QuickOverlayContent(
         withFrameNanos {}
         focus.requestFocus()
     }
-    Box(Modifier.fillMaxSize().focusRequester(focus).focusGroup()) {
+    FullStatusStrip(container)
+    val drop = if (interfaceStyle() == InterfaceStyle.NEXT) NEXT_PANEL_DROP else 0.dp
+    Box(Modifier.fillMaxSize().padding(top = drop).focusRequester(focus).focusGroup()) {
         QuickAccessHost(container, QuickTab.QUICK_SETTINGS, access, deviceVolume, routes, bottomInset = 0.dp)
     }
-    FullStatusStrip(container)
 }
 
 /** Theme, display scale and Back handling for a window drawn over another app. Closes itself when no profile is active. */

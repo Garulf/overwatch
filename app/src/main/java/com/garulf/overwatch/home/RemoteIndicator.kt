@@ -19,14 +19,16 @@ import com.garulf.overwatch.ui.BatteryGauge
 import com.garulf.overwatch.ui.BatteryPlacement
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
+internal fun RemoteStatus.description(): String = when {
+    !connected -> "Remote disconnected"
+    batteryPercent == null -> "Remote connected"
+    else -> "Remote connected, battery $batteryPercent%"
+}
+
 @Composable
 internal fun RemoteIndicator(status: RemoteStatus, focused: Boolean) {
     val battery = status.batteryPercent.takeIf { status.connected }
-    val description = when {
-        !status.connected -> "Remote disconnected"
-        battery == null -> "Remote connected"
-        else -> "Remote connected, battery $battery%"
-    }
+    val description = status.description()
     val ink = when {
         focused -> Color.Black
         status.connected -> Color.White

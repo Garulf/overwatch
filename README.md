@@ -333,7 +333,7 @@ Turn on **Settings > Display > Status bar > Show over other apps**. Allow displa
 
 - Grant **Usage access** for game detection and **Hide in apps**. Excluded apps suppress everything, even changes. If exclusions are set and Overwatch cannot identify the foreground app, it hides the bar.
 - Grant **Notification access** for media sessions and notifications from other apps. Audio activity normally hides the bar.
-- Set each Overwatch item to always show, hide during media and games, or never show. The full-width background starts at 36% opacity. Hidden items keep their places.
+- Set each Overwatch item to always show, hide during media and games, or never show. The full-width background starts at 36% opacity. In the [Next interface](#choose-an-interface) it is a dark shade that fades out below the bar. Hidden items keep their places.
 
 [Music Assistant TV](https://github.com/Garulf/music-assistant-tv) shares the playing title and artist with Overwatch. Music from this TV keeps the bar visible while you browse or switch apps. Opening the full-screen player hides it, even when paused. Press Back to restore the bar. Games, other active media sessions and excluded apps still follow your visibility settings.
 
