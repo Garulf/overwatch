@@ -94,17 +94,32 @@ class NextHomeModelTest {
     }
 
     @Test
-    fun theHeroFeaturesEachShowOnceAndThenGames() {
+    fun theHeroFeaturesTheFirstItemOfEachRowInOrder() {
         val games = recommendedCards(emptyList(), listOf(steamEntry(620, "Portal 2", lastPlayedAt = NOW - 30 * DAY, foreverMin = 900)), NOW, ZoneOffset.UTC)
+        val other = movie.copy(ratingKey = "m2", title = "Second", art = "/art/m2")
         val band = HomeBand(
             listOf(
-                BandRow(BandRowKind.WHATS_NEW, listOf(newPlexCard(episode, "Today"), newPlexCard(episode.copy(ratingKey = "e2"), "Today"))),
+                BandRow(BandRowKind.WHATS_NEW, listOf(newPlexCard(episode, "Today"), newPlexCard(other, "Today"))),
                 BandRow(BandRowKind.RECOMMENDED, games),
+                BandRow(BandRowKind.APPS, emptyList()),
             ),
         )
-        val slides = heroSlides(band, listOf(MediaShelfEntry(movie, 1L, null)))
-        assertEquals(listOf("Severance", "Title m1", "Portal 2"), slides.map { it.title })
+        val slides = heroSlides(rows(listOf(MediaShelfEntry(movie, 1L, null)), band, listOf(app)))
+        assertEquals(listOf("Title m1", "Severance", "Portal 2"), slides.map { it.title })
         assertEquals(listOf(true, true, false), slides.map { it.canPlay })
+        assertEquals("Details", slides.last().openLabel)
+    }
+
+    @Test
+    fun aRowMovesOnWhenItsFirstItemIsAlreadyFeaturedOrHasNoPicture() {
+        val nextEpisode = episode.copy(ratingKey = "e2")
+        val band = HomeBand(
+            listOf(
+                BandRow(BandRowKind.WHATS_NEW, listOf(newPlexCard(nextEpisode, "Today"), newPlexCard(plexItem("bare"), "Today"), newPlexCard(movie, "Today"))),
+            ),
+        )
+        val shelf = listOf(MediaShelfEntry(episode, 1L, null), ShelfEntry(app, 2L, pinned = false), GameShelfEntry(steamEntry(620, "Portal 2"), 3L))
+        assertEquals(listOf("Severance", "Portal 2", "Title m1"), heroSlides(rows(shelf, band)).map { it.title })
     }
 
     @Test
@@ -115,13 +130,13 @@ class NextHomeModelTest {
 
     @Test
     fun titlesWithoutArtAreNotFeatured() {
-        assertTrue(heroSlides(HomeBand(emptyList()), listOf(MediaShelfEntry(plexItem("bare"), 1L, null))).isEmpty())
+        assertTrue(heroSlides(rows(listOf(MediaShelfEntry(plexItem("bare"), 1L, null)), HomeBand(emptyList()))).isEmpty())
     }
 
     @Test
     fun factsComeFromTheItemAndItsDetails() {
         val rich = PlexRichDetail(ratings = listOf(PlexRating(RatingSource.IMDB, critic = false, value = 7.52)), audio = "English (EAC3 5.1)")
-        val slide = heroSlides(HomeBand(emptyList()), listOf(MediaShelfEntry(movie, 1L, null))).single()
+        val slide = heroSlides(rows(listOf(MediaShelfEntry(movie, 1L, null)), HomeBand(emptyList()))).single()
         assertEquals(listOf("2019", "2 h 7 m"), slideFacts(slide, null))
         assertEquals(listOf("2019", "2 h 7 m", "7.5/10", "1080p", "5.1"), slideFacts(slide, detail(movie.copy(resolution = "1080"), rich)))
         assertEquals("4K", slideFacts(slide, detail(movie.copy(resolution = "4k"), null)).last())
@@ -129,7 +144,7 @@ class NextHomeModelTest {
 
     @Test
     fun aStartedTitleResumes() {
-        val slide = heroSlides(HomeBand(emptyList()), listOf(MediaShelfEntry(movie.copy(viewOffsetMs = 5), 1L, null))).single()
+        val slide = heroSlides(rows(listOf(MediaShelfEntry(movie.copy(viewOffsetMs = 5), 1L, null)), HomeBand(emptyList()))).single()
         assertEquals("Resume", slide.playLabel)
         assertEquals("Play", slide.copy(item = movie).playLabel)
     }

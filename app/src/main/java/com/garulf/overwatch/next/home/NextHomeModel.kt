@@ -39,6 +39,8 @@ import com.garulf.overwatch.youtube.ThumbKind
 import com.garulf.overwatch.youtube.YouTubeThumb
 import java.util.Locale
 
+private const val FACT_SEPARATOR = " · "
+
 internal sealed interface NextEntry : CardEntry {
     val title: String
     val subtitle: String?
@@ -133,7 +135,7 @@ private fun recentSubtitle(item: ShelfItem, describe: (ShelfItem) -> String): St
     is MediaShelfEntry -> listOfNotNull(
         "New".takeIf { item.tag != null },
         item.item.episodeLabel ?: item.item.year?.toString(),
-    ).joinToString(" · ")
+    ).joinToString(FACT_SEPARATOR)
     is VideoShelfEntry -> item.video.channelTitle ?: "YouTube"
     is ShelfEntry, is GameShelfEntry -> describe(item).sentenceCase()
 }
@@ -142,64 +144,99 @@ private val BandCard.details: String
     get() = listOf(subtitle.takeUnless { it.isNotBlank() && title.startsWith(it) }, dateLabel)
         .filterNot { it.isNullOrBlank() }
         .distinct()
-        .joinToString(" · ")
+        .joinToString(FACT_SEPARATOR)
 
-internal const val MAX_SLIDES = 5
-
-/** One title the hero features. Exactly one of [item] and [game] is set. */
+/**
+ * One entry the hero features. A Plex title brings its [item], which adds a logo, ratings and a play button.
+ * Two episodes of a show, or one game in two rows, have the same [subject].
+ */
 internal data class HeroSlide(
     val key: String,
     val title: String,
     val summary: String?,
     val art: BackdropSource,
+    val entry: NextEntry,
+    val subject: Any,
     val item: PlexItem? = null,
-    val game: BandCard? = null,
+    val steamAppId: Int? = null,
 ) {
     val canPlay get() = item?.kind == PlexKind.MOVIE || item?.kind == PlexKind.EPISODE
     val playLabel get() = if ((item?.viewOffsetMs ?: 0L) > 0) "Resume" else "Play"
+    val openLabel get() = when {
+        item != null -> "Details"
+        entry is NextEntry.Recent && entry.item is ResumeShelfEntry -> "Resume"
+        art.isVideo -> "Play"
+        else -> "Details"
+    }
 }
 
-internal fun heroSlides(band: HomeBand, shelf: List<ShelfItem>): List<HeroSlide> {
-    val featured = band.cards(BandRowKind.WHATS_NEW) + band.cards(BandRowKind.RECOMMENDED)
-    val titles = featured.mapNotNull { it.media } + shelf.filterIsInstance<MediaShelfEntry>().map { it.item }
-    val media = titles
-        .distinctBy { it.grandparentRatingKey ?: it.ratingKey }
-        .mapNotNull(::mediaSlide)
-    val games = featured.mapNotNull(::gameSlide)
-    return (media + games).take(MAX_SLIDES)
+private val BackdropSource.isVideo get() = this is ImageBackdrop && model is YouTubeThumb
+
+/** The first entry of each row. One without a picture, or already featured by a row above, gives way to the next. */
+internal fun heroSlides(rows: List<NextRow>): List<HeroSlide> {
+    val featured = HashSet<Any>()
+    return rows.mapNotNull { row ->
+        row.entries.firstNotNullOfOrNull { entry -> entrySlide(entry)?.takeIf { featured.add(it.subject) } }
+    }
 }
 
-private fun mediaSlide(item: PlexItem): HeroSlide? {
+private fun entrySlide(entry: NextEntry): HeroSlide? = when (entry) {
+    is NextEntry.Recent -> shelfSlide(entry, entry.item)
+    is NextEntry.Band -> bandSlide(entry)
+    is NextEntry.App, NextEntry.AllApps -> null
+}
+
+private fun shelfSlide(entry: NextEntry.Recent, item: ShelfItem): HeroSlide? = when (item) {
+    is ResumeShelfEntry -> item.matched?.let { shelfSlide(entry, it) }?.copy(key = entry.key, title = entry.title, item = null)
+    is MediaShelfEntry -> mediaSlide(entry, item.item)
+    is GameShelfEntry -> item.entry.artAppId?.let { steamSlide(entry, it) }
+    is VideoShelfEntry -> pictureSlide(entry, YouTubeThumb(item.video.videoId, ThumbKind.WIDE))
+    is ShelfEntry -> null
+}
+
+private fun bandSlide(entry: NextEntry.Band): HeroSlide? {
+    val card = entry.card
+    if (card.target is BandTarget.Shuffle || card.target is BandTarget.App) return null
+    if (card.media != null) return mediaSlide(entry, card.media)
+    return when (val art = card.art) {
+        is BandArt.Plex -> art.path?.let { pictureSlide(entry, PlexArt(it, PlexArtSizes.HERO)) }
+        is BandArt.Video -> pictureSlide(entry, YouTubeThumb(art.videoId, ThumbKind.WIDE))
+        is BandArt.Steam -> steamSlide(entry, art.appId)
+    }
+}
+
+private fun mediaSlide(entry: NextEntry, item: PlexItem): HeroSlide? {
     val art = widePath(item) ?: return null
     return HeroSlide(
         key = "plex:${item.ratingKey}",
         title = mediaTitle(item),
         summary = item.summary,
         art = ImageBackdrop(PlexArt(art, PlexArtSizes.HERO)),
+        entry = entry,
+        subject = item.grandparentRatingKey ?: item.ratingKey,
         item = item,
     )
 }
 
-private fun gameSlide(card: BandCard): HeroSlide? {
-    val art = card.art as? BandArt.Steam ?: return null
-    return HeroSlide(
-        key = card.key,
-        title = card.title,
-        summary = null,
-        art = ImageBackdrop(SteamArt(art.appId, SteamArtKind.HERO)),
-        game = card,
-    )
-}
+private fun steamSlide(entry: NextEntry, appId: Int): HeroSlide =
+    pictureSlide(entry, SteamArt(appId, SteamArtKind.HERO)).copy(steamAppId = appId)
 
-internal fun slideLogo(slide: HeroSlide, detail: PlexDetail?): Any? {
-    val steam = slide.game?.art as? BandArt.Steam
-    return steam?.let { SteamArt(it.appId, SteamArtKind.LOGO) } ?: detail?.clearLogo?.let { PlexArt(it, PlexArtSizes.LOGO) }
-}
+private fun pictureSlide(entry: NextEntry, picture: Any) = HeroSlide(
+    key = entry.key,
+    title = entry.title,
+    summary = (entry as? NextEntry.Band)?.card?.summary,
+    art = ImageBackdrop(picture),
+    entry = entry,
+    subject = picture,
+)
+
+internal fun slideLogo(slide: HeroSlide, detail: PlexDetail?): Any? =
+    slide.steamAppId?.let { SteamArt(it, SteamArtKind.LOGO) } ?: detail?.clearLogo?.let { PlexArt(it, PlexArtSizes.LOGO) }
 
 /** The facts under the hero's logo, each one shown apart from the next. */
 internal fun slideFacts(slide: HeroSlide, detail: PlexDetail?): List<String> =
     slide.item?.let { mediaFacts(it, detail) }
-        ?: listOfNotNull(slide.game?.subtitle, slide.game?.dateLabel).filter { it.isNotBlank() }
+        ?: slide.entry.subtitle.orEmpty().split(FACT_SEPARATOR).filter { it.isNotBlank() }
 
 /** What lights the room while [entry] has focus. */
 internal fun entryArt(entry: NextEntry?, hostId: String): BackdropSource? = when (entry) {

@@ -95,7 +95,8 @@ class NextHomeScreenshotTest {
         steam = mapOf(
             SteamArt(620, SteamArtKind.HEADER) to FakeArt(0xFF2B6E9E.toInt(), "PORTAL 2"),
             SteamArt(620, SteamArtKind.CAPSULE_WIDE) to FakeArt(0xFF2B6E9E.toInt(), "PORTAL 2"),
-            SteamArt(620, SteamArtKind.HERO) to FakeArt(0xFF2B6E9E.toInt(), "PORTAL 2"),
+            SteamArt(620, SteamArtKind.HERO) to FakeArt(0xFF2B6E9E.toInt(), ""),
+            SteamArt(620, SteamArtKind.LOGO) to FakeArt(0x00000000, "PORTAL 2"),
         ),
         banners = mapOf("pkg.crossy" to FakeArt(0xFF4FB8D8.toInt(), "CROSSY ROAD")),
         icons = mapOf(
@@ -114,14 +115,20 @@ class NextHomeScreenshotTest {
 
     @Test
     fun hero() {
-        render()
+        render(watching = listOf(quietShips.copy(lastViewedAt = NOW - HOUR, viewOffsetMs = 10 * 60_000L)))
         capture("next-home-hero")
     }
 
     @Test
     fun heroWithoutALogo() {
-        render(recent = listOf(dune.copy(addedAt = NOW - HOUR, summary = "A noble family takes over a desert planet.")))
+        render(watching = listOf(dune.copy(lastViewedAt = NOW - HOUR, viewOffsetMs = 10 * 60_000L, summary = "A noble family takes over a desert planet.")))
         capture("next-home-hero-title")
+    }
+
+    @Test
+    fun heroWithAGame() {
+        render(watching = emptyList())
+        capture("next-home-hero-game")
     }
 
     @Test
@@ -186,7 +193,7 @@ class NextHomeScreenshotTest {
 
     @Test
     fun withoutSlides() {
-        render(recent = emptyList(), watching = emptyList(), unwatched = emptyList())
+        render(recent = emptyList(), watching = emptyList(), unwatched = emptyList(), appsOnly = true)
         capture("next-home-no-hero")
     }
 
@@ -202,12 +209,13 @@ class NextHomeScreenshotTest {
         unwatched: List<PlexItem> = listOf(dune),
         lowEffects: Boolean = false,
         themed: ThemedRows? = null,
+        appsOnly: Boolean = false,
     ) {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<Context>()
         val imageLoader = fakeImageLoader(context, art)
         val sceneLoader = NextSceneLoader(context, imageLoader, worker = Dispatchers.Unconfined)
-        val viewModel = viewModel(recent, watching, unwatched, lowEffects, themed)
+        val viewModel = viewModel(recent, watching, unwatched, lowEffects, themed, appsOnly)
         compose.setContent {
             OverwatchTheme {
                 NextHomeScreen(
@@ -232,6 +240,7 @@ class NextHomeScreenshotTest {
         unwatched: List<PlexItem>,
         lowEffects: Boolean,
         themed: ThemedRows?,
+        appsOnly: Boolean,
     ) = HomeViewModel(
         themed = themed,
         apps = MutableStateFlow(apps),
@@ -251,8 +260,8 @@ class NextHomeScreenshotTest {
         launchApp = { LaunchResult.Started },
         refreshWeather = {},
         continueWatching = flowOf(watching),
-        games = flowOf(listOf(steamEntry(620, "Portal 2", lastPlayedAt = NOW - HOUR / 6, twoWeeksMin = 216))),
-        videos = flowOf(listOf(video)),
+        games = flowOf(listOf(steamEntry(620, "Portal 2", lastPlayedAt = NOW - HOUR / 6, twoWeeksMin = 216)).filterNot { appsOnly }),
+        videos = flowOf(listOf(video).filterNot { appsOnly }),
         now = { NOW },
         computeDispatcher = Dispatchers.Unconfined,
         recent = flowOf(recent),
