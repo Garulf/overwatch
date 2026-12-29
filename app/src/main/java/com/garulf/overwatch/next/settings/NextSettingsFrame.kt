@@ -37,6 +37,7 @@ import com.garulf.overwatch.next.ui.NextScreen
 import com.garulf.overwatch.ui.LocalLowEffects
 
 private const val ASIDE_ALPHA = 0.5f
+private const val LIGHT_ASIDE_ALPHA = 0.75f
 private val HEADER_TOP = 32.dp
 private val HEADER_HEIGHT = 40.dp
 private val CONTENT_TOP = 100.dp
@@ -60,7 +61,8 @@ internal fun NextSettingsFrame(
     categories: @Composable () -> Unit,
     rows: @Composable () -> Unit,
 ) {
-    val alpha by animateFloatAsState(if (inRows) ASIDE_ALPHA else 1f, NextMotion.focus(LocalLowEffects.current), label = "categories")
+    val aside = if (LocalNextTokens.current.light) LIGHT_ASIDE_ALPHA else ASIDE_ALPHA
+    val alpha by animateFloatAsState(if (inRows) aside else 1f, NextMotion.focus(LocalLowEffects.current), label = "categories")
     NextScreen {
         Box(Modifier.fillMaxSize().focusRestorer().focusGroup()) {
             Header(category, person)

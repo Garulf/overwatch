@@ -66,11 +66,16 @@ import com.garulf.overwatch.ui.SettingsToggle
 import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
+import com.garulf.overwatch.ui.theme.LocalInk
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.onPage
 
-private val Soft = Color(0xFFB4C2D1)
-private val Warm = Color(0xFFFFD38B)
-private val Cool = Color(0xFF70C7FF)
+private val Soft: Color
+    @Composable get() = if (interfaceStyle() == InterfaceStyle.NEXT) LocalInk.current.idle else Color(0xFFB4C2D1)
+private val Warm: Color
+    @Composable get() = Color(0xFFFFD38B).onPage()
+private val Cool: Color
+    @Composable get() = Color(0xFF70C7FF).onPage()
 private val Corner = RoundedCornerShape(5.dp)
 private val NextCorner = RoundedCornerShape(9.dp)
 private val Confirm = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA)
@@ -266,7 +271,7 @@ private fun RoomHeader(room: HaRoom, open: Boolean, modifier: Modifier, onClick:
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Icon(RoomIcon, if (open) Cool else Color.White, Modifier.size(16.dp))
+        Icon(RoomIcon, if (open) Cool else LocalInk.current.text, Modifier.size(16.dp))
         Label(room.name, Modifier.weight(1f))
         Caption(if (count == 1) "1 item" else "$count items")
         Icon(if (open) UpIcon else DownIcon, Soft, Modifier.size(13.dp))
@@ -346,7 +351,7 @@ private fun Favorite(entity: HaEntity, status: String, focused: Boolean, modifie
         ) {
             Icon(SceneIcon, color, Modifier.size(15.dp))
             Text(
-                entity.name, color = if (entity.available) Color.White else OverwatchColors.Muted,
+                entity.name, color = if (entity.available) LocalInk.current.text else LocalInk.current.muted,
                 fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -449,16 +454,16 @@ private fun LevelEditor(edit: Adjustment, onDone: () -> Unit) {
     ) {
         Label(device.name, Modifier.padding(horizontal = QuickInset))
         Icon(device.icon(), if (device.kind == HaKind.LIGHT) Warm else Cool, Modifier.size(24.dp))
-        Text("${edit.value}%", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+        Text("${edit.value}%", color = LocalInk.current.text, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
         QuickSliderRow(label, VolumeLevel(edit.value, 100), { edit.value = it }, Modifier.focusRequester(focus))
-        Caption("← →   Adjust       OK   Done")
+        if (!next) Caption("← →   Adjust       OK   Done")
     }
 }
 
 @Composable
 private fun Label(text: String, modifier: Modifier) {
     Text(
-        text, modifier, color = Color.White, fontSize = QuickRowText, lineHeight = 15.sp,
+        text, modifier, color = LocalInk.current.text, fontSize = QuickRowText, lineHeight = 15.sp,
         fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }

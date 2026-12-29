@@ -103,6 +103,15 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun colorModeStartsDarkAndIgnoresUnknownNames() = runBlocking {
+        assertEquals(ColorMode.DARK, store().settings.first().display.colorMode)
+        store().setColorMode(ColorMode.SUN)
+        assertEquals(ColorMode.SUN, store().settings.first().display.colorMode)
+        profilesDataStore.edit { it[SettingsKeys.COLOR_MODE] = "SEPIA" }
+        assertEquals(ColorMode.DARK, store().settings.first().display.colorMode)
+    }
+
+    @Test
     fun automaticScalingUsesAndroidDefaultsAndRemembersManualValues() = runBlocking {
         store().setUiScale(105)
         store().setScreenSize(94)
@@ -322,12 +331,12 @@ class SettingsStoreTest {
                 "steam_ids_json", "game_host_json", "youtube_channels_json", "profiles_json", "picker_rule",
                 "ui_sounds", "navigation_sounds",
                 "youtube_account_channels_json",
-                "status_bar", "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size", "interface_style",
+                "status_bar", "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size", "interface_style", "color_mode",
                 "recent_portraits", "locked_areas", "allowed_people_json", "camera_viewers_json", "streaming_json", "tv_sync_enabled",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertEquals(28, SettingsKeys.all.size)
+        assertEquals(29, SettingsKeys.all.size)
     }
 
     @Test

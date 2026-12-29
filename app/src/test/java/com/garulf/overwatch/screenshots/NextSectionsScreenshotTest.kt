@@ -148,7 +148,7 @@ class NextSectionsScreenshotTest {
     private fun show(screen: @Composable (ImageLoader, NextSceneLoader) -> Unit) {
         val images = fakeImageLoader(compose.activity, art)
         val scenes = NextSceneLoader(compose.activity, images, worker = Dispatchers.Unconfined)
-        compose.setContent { OverwatchTheme { screen(images, scenes) } }
+        compose.setContent { OverwatchTheme { modes.Page { screen(images, scenes) } } }
         settle()
         Thread.sleep(LOAD_MS)
         settle()
@@ -164,7 +164,9 @@ class NextSectionsScreenshotTest {
         compose.waitForIdle()
     }
 
-    private fun capture(name: String) {
+    private val modes = BothModes(settle = ::settle) { name ->
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
+
+    private fun capture(name: String) = modes.capture(name)
 }

@@ -38,7 +38,7 @@ import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.sound.LocalUiSounds
 import com.garulf.overwatch.ui.sound.UiSound
 import com.garulf.overwatch.ui.theme.LocalAccent
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 
 private data class Move(val id: String, val preview: List<String>)
 private const val DONE = "done"
@@ -160,7 +160,7 @@ internal fun QuickPinEditor(
                 val scenes = controls.scenes.filter { (id, scene) -> scene.available && id !in order }
                 if (scenes.isNotEmpty() || choices.status != null) QuickSection("Home Assistant scenes") {
                     choices.status?.let {
-                        Text(it, color = OverwatchColors.MenuLabel, fontSize = QuickRowText, modifier = Modifier.padding(horizontal = QuickInset))
+                        Text(it, color = LocalInk.current.label, fontSize = QuickRowText, modifier = Modifier.padding(horizontal = QuickInset))
                     }
                     choices.retry?.let { retry -> QuickRow("Retry", onClick = retry) }
                     scenes.keys.forEach { addRow(it) }

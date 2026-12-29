@@ -23,7 +23,7 @@ import com.garulf.overwatch.next.theme.NextIcon
 import com.garulf.overwatch.next.theme.weatherGlyph
 import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.interfaceStyle
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 import com.garulf.overwatch.weather.DayWeather
 import com.garulf.overwatch.weather.Forecast
 import com.garulf.overwatch.weather.HourWeather
@@ -78,7 +78,7 @@ private fun ForecastView(place: String, forecast: Forecast, now: Long) {
         upcomingDays(forecast, forecast.localNow(now).toLocalDate()).forEach { DayRow(it) }
         Text(
             updatedAgo(forecast.fetchedAt, now),
-            color = OverwatchColors.Muted,
+            color = LocalInk.current.muted,
             fontSize = 9.sp,
             modifier = Modifier.padding(start = QuickInset, end = QuickInset, top = 6.dp),
         )
@@ -91,8 +91,8 @@ private fun Now(forecast: Forecast) {
         val kind = weatherKind(forecast.current.code)
         ForecastGlyph(kind, forecast.current.isDay, 34.dp)
         Column {
-            Text("${forecast.current.temperature.roundToInt()}°", color = OverwatchColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(kind.label(), color = OverwatchColors.MenuLabel, fontSize = QuickRowText)
+            Text("${forecast.current.temperature.roundToInt()}°", color = LocalInk.current.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(kind.label(), color = LocalInk.current.label, fontSize = QuickRowText)
         }
     }
 }
@@ -106,9 +106,9 @@ private fun ForecastGlyph(kind: WeatherKind, isDay: Boolean, size: Dp, modifier:
 @Composable
 private fun HourCell(hour: HourWeather, is24Hour: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(hourLabel(hour.time, is24Hour), color = OverwatchColors.MenuIcon, fontSize = 9.sp)
+        Text(hourLabel(hour.time, is24Hour), color = LocalInk.current.icon, fontSize = 9.sp)
         ForecastGlyph(weatherKind(hour.code), hour.isDay, 20.dp, Modifier.padding(vertical = 2.dp))
-        Text("${hour.temperature.roundToInt()}°", color = OverwatchColors.MenuLabel, fontSize = QuickRowText)
+        Text("${hour.temperature.roundToInt()}°", color = LocalInk.current.label, fontSize = QuickRowText)
     }
 }
 
@@ -116,11 +116,11 @@ private fun HourCell(hour: HourWeather, is24Hour: Boolean) {
 private fun DayRow(day: DayWeather) {
     QuickRowFrame {
         val name = LocalDate.parse(day.date).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-        Text(name, color = OverwatchColors.MenuLabel, fontSize = QuickRowText, modifier = Modifier.weight(1f))
+        Text(name, color = LocalInk.current.label, fontSize = QuickRowText, modifier = Modifier.weight(1f))
         ForecastGlyph(weatherKind(day.code), isDay = true, 18.dp)
         Text(
             "${day.max.roundToInt()}° / ${day.min.roundToInt()}°",
-            color = OverwatchColors.MenuLabel,
+            color = LocalInk.current.label,
             fontSize = QuickRowText,
             modifier = Modifier.weight(1f),
             textAlign = TextAlign.End,
@@ -132,7 +132,7 @@ private fun DayRow(day: DayWeather) {
 private fun Note(text: String) {
     Text(
         text,
-        color = OverwatchColors.MenuIdle,
+        color = LocalInk.current.idle,
         fontSize = QuickRowText,
         modifier = Modifier.padding(start = QuickInset, end = QuickInset, bottom = 6.dp),
     )
@@ -141,7 +141,7 @@ private fun Note(text: String) {
 @Composable
 private fun Credit() {
     Column(Modifier.padding(horizontal = QuickInset)) {
-        Text(CREDIT, color = OverwatchColors.Dim, fontSize = 8.sp)
-        Text(CREDIT_URL, color = OverwatchColors.Dim, fontSize = 8.sp)
+        Text(CREDIT, color = LocalInk.current.faint, fontSize = 8.sp)
+        Text(CREDIT_URL, color = LocalInk.current.faint, fontSize = 8.sp)
     }
 }

@@ -99,7 +99,7 @@ class NextSearchScreenshotTest {
         val loader = fakeImageLoader(ApplicationProvider.getApplicationContext(), art)
         val scenes = NextSceneLoader(ApplicationProvider.getApplicationContext(), loader, worker = Dispatchers.Unconfined)
         compose.setContent {
-            OverwatchTheme { NextSearchScreen(viewModel, loader, scenes) }
+            OverwatchTheme { modes.Page { NextSearchScreen(viewModel, loader, scenes) } }
         }
         compose.runOnUiThread { viewModel.setQuery(query) }
         settle()
@@ -124,7 +124,9 @@ class NextSearchScreenshotTest {
         }
     }
 
-    private fun capture(name: String) {
+    private val modes = BothModes(settle = ::settle) { name ->
         compose.onRoot().captureRoboImage("$OUT_DIR/$name.png")
     }
+
+    private fun capture(name: String) = modes.capture(name)
 }

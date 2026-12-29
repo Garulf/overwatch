@@ -26,6 +26,8 @@ import com.garulf.overwatch.next.games.NextAndroidGamePage
 import com.garulf.overwatch.next.games.NextGamePage
 import com.garulf.overwatch.next.games.NextGamesScreen
 import com.garulf.overwatch.next.settings.NextSettingsBackdrop
+import com.garulf.overwatch.next.theme.LocalNextTokens
+import com.garulf.overwatch.next.theme.accent
 import com.garulf.overwatch.next.youtube.NextYouTubeScreen
 import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.DeviceVolume
@@ -128,6 +130,7 @@ import com.garulf.overwatch.backup.tvRestoreAccess
 import com.garulf.overwatch.settings.ui.settingsCategoryFor
 import com.garulf.overwatch.settings.hiddenApps
 import com.garulf.overwatch.ui.LauncherDisplay
+import com.garulf.overwatch.ui.lightMode
 import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.ha.LocalHomeAssistant
@@ -279,7 +282,7 @@ class MainActivity : ComponentActivity() {
             val secondaryCopy = remember { container.managedUsers.secondary }
             val mainSettings by container.pairedTvs.mainSettings.collectAsStateWithLifecycle()
             val mainPlexPlayer by container.pairedTvs.mainPlexPlayer.collectAsStateWithLifecycle()
-            LauncherDisplay(display) {
+            LauncherDisplay(display, light = lightMode(display, container.weatherRepository.state)) {
                 OverwatchTheme {
                     CompositionLocalProvider(
                         LocalUiSounds provides container.uiSounds,
@@ -363,7 +366,7 @@ class MainActivity : ComponentActivity() {
             val locks by container.settingsStore.locks.collectAsStateWithLifecycle(SettingsLocks())
             val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
             val gridEnabled by container.gridEnabled.collectAsStateWithLifecycle(false)
-            CompositionLocalProvider(LocalAccent provides person.accent.color) {
+            CompositionLocalProvider(LocalAccent provides LocalNextTokens.current.accent(person.accent.color)) {
                 key(profile.value, arrival) {
                     val rows by remember(profile) { container.homeRows.observe(profile) }
                         .collectAsStateWithLifecycle(initialValue = null)

@@ -49,6 +49,7 @@ import com.garulf.overwatch.next.section.SectionShell
 import com.garulf.overwatch.next.theme.CARD_GAP
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextType
+import com.garulf.overwatch.next.theme.accent
 import com.garulf.overwatch.next.ui.nextFocusRing
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.ui.AvatarTile
@@ -166,7 +167,7 @@ private fun Watching(row: HouseholdRow, imageLoader: ImageLoader) {
     Box(Modifier.size(width = 128.dp, height = 72.dp).clip(RoundedCornerShape(9.dp)).background(LocalNextTokens.current.line)) {
         AsyncImage(row.art, contentDescription = null, imageLoader, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         row.progress?.let {
-            CompositionLocalProvider(LocalAccent provides row.profile.accent.color) { ProgressBar(it, Modifier.align(Alignment.BottomStart)) }
+            CompositionLocalProvider(LocalAccent provides LocalNextTokens.current.accent(row.profile.accent.color)) { ProgressBar(it, Modifier.align(Alignment.BottomStart)) }
         }
     }
 }

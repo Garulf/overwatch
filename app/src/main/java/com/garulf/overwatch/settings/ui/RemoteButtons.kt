@@ -40,14 +40,13 @@ import com.garulf.overwatch.remote.RemoteControls
 import com.garulf.overwatch.remote.RemoteEditorState
 import com.garulf.overwatch.remote.RemoteModel
 import com.garulf.overwatch.remote.globalAction
-import com.garulf.overwatch.ui.SettingsPaneFill
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.FooterLevel
 import com.garulf.overwatch.ui.footer.FooterScreenHints
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.sound.ModalSound
 import com.garulf.overwatch.ui.theme.LocalAccent
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 
 internal val LocalRemoteControls = staticCompositionLocalOf<RemoteControls?> { null }
 
@@ -132,23 +131,23 @@ private fun RemoteEditor(
     }
     ModalSound()
     FooterScreenHints(listOf(FooterHint.ok("Select"), FooterHint.back("Done")), FooterLevel.Modal)
-    Row(Modifier.fillMaxSize().background(SettingsPaneFill).padding(bottom = 36.dp)) {
+    Row(Modifier.fillMaxSize().background(LocalInk.current.pane).padding(bottom = 36.dp)) {
         Column(
-            Modifier.weight(.38f).fillMaxHeight().background(OverwatchColors.Band)
+            Modifier.weight(.38f).fillMaxHeight().background(LocalInk.current.panel)
                 .padding(horizontal = 30.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 if (editor.owner) "Defaults for everyone" else "Personal bindings",
-                color = OverwatchColors.Text, fontSize = 21.sp, fontWeight = FontWeight.Medium,
+                color = LocalInk.current.text, fontSize = 21.sp, fontWeight = FontWeight.Medium,
             )
-            Text(model.label, color = OverwatchColors.MenuIdle, fontSize = 12.sp)
+            Text(model.label, color = LocalInk.current.idle, fontSize = 12.sp)
             RemoteDiagram(model, selected, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp))
             Text(
                 selected?.label ?: if (!layout.enabled) "Bindings paused" else "${bindings.size} customized",
                 color = LocalAccent.current, fontSize = 15.sp, fontWeight = FontWeight.Medium,
             )
-            Text("Hold Back for 3 seconds and release to pause.", color = OverwatchColors.MenuLabel, fontSize = 10.sp)
+            Text("Hold Back for 3 seconds and release to pause.", color = LocalInk.current.label, fontSize = 10.sp)
         }
         Column(
             Modifier.weight(.62f).fillMaxHeight().verticalScroll(rememberScrollState())
@@ -215,9 +214,9 @@ private fun RemoteEditor(
                         Text(
                             target,
                             color = when {
-                                focused -> OverwatchColors.Text
+                                focused -> LocalInk.current.text
                                 binding != null -> LocalAccent.current
-                                else -> OverwatchColors.MenuIdle
+                                else -> LocalInk.current.idle
                             },
                             fontSize = 12.sp, fontWeight = FontWeight.Medium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 210.dp),

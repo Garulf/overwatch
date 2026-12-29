@@ -73,6 +73,7 @@ class SimpleEntriesTest {
         setUiScale = { calls += "uiScale=$it" },
         setUiSounds = { calls += "uiSounds=$it" },
         setInterfaceStyle = { calls += "interfaceStyle=$it" },
+        setColorMode = { calls += "colorMode=$it" },
         setAppsOrder = { calls += "appsOrder=$it" },
         profiles = ProfilesActions.Unavailable.copy(
             profiles = flowOf(listOf(OWNER_SEED, kid)),
@@ -111,6 +112,15 @@ class SimpleEntriesTest {
         assertTrue(calls.isEmpty())
         assertEquals(WriteResult.Ok, unit.write!!(context(), JsonPrimitive("FAHRENHEIT")))
         assertEquals(listOf("unit=FAHRENHEIT"), calls)
+    }
+
+    @Test
+    fun colorModeStartsDarkAndTakesTheOtherModes() = runBlocking {
+        val mode = entry("display.colorMode")
+        assertEquals("DARK", mode.read(context()).first().jsonPrimitive.content)
+        assertEquals(WriteResult.Ok, mode.write!!(context(), JsonPrimitive("SUN")))
+        assertEquals(listOf("colorMode=SUN"), calls)
+        assertTrue(mode.write!!(context(), JsonPrimitive("SEPIA")) is WriteResult.Invalid)
     }
 
     @Test

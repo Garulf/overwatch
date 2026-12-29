@@ -62,7 +62,7 @@ class NextSceneLoader(
         val lights = withContext(worker) {
             val bias = when {
                 style.plain -> null
-                sample == null -> accentBias(style.accent)
+                sample == null -> accentBias(style.accent, style.tokens.light)
                 else -> biasOf(sample.pixels(), style.tokens.light)
             }
             val painted = paintRoom(SAMPLE_WIDTH, SAMPLE_HEIGHT, bias, style.tokens)

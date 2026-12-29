@@ -90,13 +90,15 @@ internal class CamerasScreenshotTest {
         compose.setContent {
             OverwatchTheme {
                 WithInterfaceStyle(InterfaceStyle.NEXT) {
-                    RailPage(MenuItem.CAMERAS, SectionShell(overlayOpen = false, onEvent = {}, scenes)) {
-                        Page(cameras.take(5), clips, modifier) { TileState(live = true) }
+                    modes.Page {
+                        RailPage(MenuItem.CAMERAS, SectionShell(overlayOpen = false, onEvent = {}, scenes)) {
+                            Page(cameras.take(5), clips, modifier) { TileState(live = true) }
+                        }
                     }
                 }
             }
         }
-        capture("next-cameras")
+        modes.capture("next-cameras")
     }
 
     private fun fullScreen(name: String, style: InterfaceStyle) {
@@ -160,6 +162,8 @@ internal class CamerasScreenshotTest {
         val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
     }
+
+    private val modes = BothModes(settle = {}, ::capture)
 
     private fun capture(name: String) {
         repeat(4) {

@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.backup.share.qrBitmap
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 import kotlin.math.ceil
 import kotlinx.coroutines.delay
 
@@ -44,14 +44,14 @@ internal fun DeviceCodePanel(code: String, prompt: String, url: String, expiresA
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 code,
-                color = OverwatchColors.Text,
+                color = LocalInk.current.text,
                 fontSize = 48.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.2.em,
             )
-            Text(prompt, color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp)
+            Text(prompt, color = LocalInk.current.label, fontSize = 12.sp, lineHeight = 15.sp)
             val minutes = minutesLeft(expiresAt, now)
-            Text("Code expires in $minutes min", color = OverwatchColors.MenuIdle, fontSize = 9.sp, lineHeight = 12.sp)
+            Text("Code expires in $minutes min", color = LocalInk.current.idle, fontSize = 9.sp, lineHeight = 12.sp)
         }
         LinkQr(url)
     }

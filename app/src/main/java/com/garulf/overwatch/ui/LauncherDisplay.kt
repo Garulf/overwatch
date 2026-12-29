@@ -17,17 +17,22 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.garulf.overwatch.next.theme.LocalNextTokens
+import com.garulf.overwatch.next.theme.NextDark
+import com.garulf.overwatch.next.theme.NextLight
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.InterfaceStyle
 
 private val LocalDisplay = staticCompositionLocalOf { DisplaySettings() }
 
+/** [light] turns Next's pages light. The other interface has one look and never passes it. */
 @Composable
-fun LauncherDisplay(settings: DisplaySettings, content: @Composable () -> Unit) {
+fun LauncherDisplay(settings: DisplaySettings, light: Boolean = false, content: @Composable () -> Unit) {
     val system = LocalDensity.current
     val density = system.density * settings.uiFactor * settings.screenFraction
     CompositionLocalProvider(
         LocalDisplay provides settings,
+        LocalNextTokens provides if (light) NextLight else NextDark,
         LocalDensity provides Density(density, system.fontScale),
     ) {
         val background = if (settings.screenFraction < 1f) Modifier.background(Color.Black) else Modifier

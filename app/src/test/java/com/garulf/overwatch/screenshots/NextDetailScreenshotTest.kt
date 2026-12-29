@@ -172,7 +172,7 @@ class NextDetailScreenshotTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val loader = fakeImageLoader(context, art)
         val scenes = NextSceneLoader(context, loader, Dispatchers.Unconfined)
-        compose.setContent { OverwatchTheme { page(loader, scenes) } }
+        compose.setContent { OverwatchTheme { modes.Page { page(loader, scenes) } } }
         settle()
     }
 
@@ -186,5 +186,9 @@ class NextDetailScreenshotTest {
         compose.waitForIdle()
     }
 
-    private fun capture(name: String) = compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-detail-$name.png")
+    private val modes = BothModes(settle = ::settle) { name ->
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-detail-$name.png")
+    }
+
+    private fun capture(name: String) = modes.capture(name)
 }

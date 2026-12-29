@@ -41,7 +41,9 @@ import com.garulf.overwatch.ui.footer.FooterButton
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
+import com.garulf.overwatch.ui.theme.LocalInk
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.onPage
 import com.garulf.overwatch.youtube.AddResult
 import com.garulf.overwatch.youtube.ChannelParse
 import com.garulf.overwatch.youtube.ChannelSeed
@@ -138,13 +140,13 @@ private fun SharingDetails(session: ShareSession) {
         Column(Modifier.weight(1f)) {
             if (url != null) {
                 DialogText("On a phone or computer on this network, open")
-                Text(url, color = OverwatchColors.Text, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
-                Text("and enter the code", color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 8.dp))
+                Text(url, color = LocalInk.current.text, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+                Text("and enter the code", color = LocalInk.current.label, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 8.dp))
                 Text(session.code, color = LocalAccent.current, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
             }
             Text(session.status.label, color = statusColor(session.status), fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 10.dp))
-            session.lastResult?.let { Text(it, color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp) }
-            Text("Back stops sharing.", color = OverwatchColors.MenuIdle, fontSize = 9.sp, lineHeight = 12.sp, modifier = Modifier.padding(top = 3.dp))
+            session.lastResult?.let { Text(it, color = LocalInk.current.label, fontSize = 12.sp, lineHeight = 15.sp) }
+            Text("Back stops sharing.", color = LocalInk.current.idle, fontSize = 9.sp, lineHeight = 12.sp, modifier = Modifier.padding(top = 3.dp))
         }
         if (url != null) QrImage(url)
     }
@@ -211,8 +213,9 @@ private suspend fun applyUpload(session: ShareSession, actions: ShareActions, re
     actions.showMessage(message)
 }
 
+@Composable
 private fun statusColor(status: ShareStatus) =
-    if (status == ShareStatus.STOPPED) OverwatchColors.MenuIdle else OverwatchColors.StatGreen
+    if (status == ShareStatus.STOPPED) LocalInk.current.idle else OverwatchColors.StatGreen.onPage()
 
 private val ShareFooterHints = listOf(FooterHint.hidden(FooterButton.Ok), FooterHint.back("Back"))
 

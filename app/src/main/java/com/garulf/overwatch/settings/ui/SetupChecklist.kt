@@ -11,7 +11,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.garulf.overwatch.ui.theme.LocalInk
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.onPage
 
 @Composable
 internal fun SetupChecklist(checks: List<SetupCheck>, open: (Setting, String) -> Unit) {
@@ -49,10 +51,10 @@ internal fun CheckRow(check: SetupCheck, detail: String, open: (Setting, String)
 @Composable
 private fun CheckIndicator(state: Readiness) {
     val color = when (state) {
-        Readiness.READY -> OverwatchColors.StatGreen
-        Readiness.ACTION -> Color(0xFFFFCF68)
-        Readiness.PENDING -> OverwatchColors.PersonaOnline
-        Readiness.OPTIONAL, Readiness.LOCKED -> OverwatchColors.MenuIcon
+        Readiness.READY -> OverwatchColors.StatGreen.onPage()
+        Readiness.ACTION -> Color(0xFFFFCF68).onPage()
+        Readiness.PENDING -> OverwatchColors.PersonaOnline.onPage()
+        Readiness.OPTIONAL, Readiness.LOCKED -> LocalInk.current.icon
     }
     Canvas(Modifier.size(14.dp).semantics { contentDescription = state.label }) {
         val d = size.minDimension

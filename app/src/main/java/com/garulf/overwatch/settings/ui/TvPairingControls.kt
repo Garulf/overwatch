@@ -37,7 +37,7 @@ import com.garulf.overwatch.ui.modal.ChoiceModal
 import com.garulf.overwatch.ui.modal.ModalRow
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 import kotlinx.coroutines.delay
 
 @Composable
@@ -77,7 +77,7 @@ internal fun TvPairingControls(
         DialogText("On the other TV, open Paired TVs and select Enter a code.", last = true)
         Text(
             code, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            color = OverwatchColors.Text, fontSize = 48.sp, lineHeight = 56.sp, fontWeight = FontWeight.Bold,
+            color = LocalInk.current.text, fontSize = 48.sp, lineHeight = 56.sp, fontWeight = FontWeight.Bold,
             letterSpacing = 10.sp, textAlign = TextAlign.Center,
         )
         PairingTimer(lan.expiresAtMs)
@@ -99,11 +99,11 @@ private fun PairingTimer(expiresAtMs: Long) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
             Modifier.weight(1f).height(5.dp).progressSemantics(remaining)
-                .background(OverwatchColors.Card, CircleShape),
+                .background(LocalInk.current.track, CircleShape),
         ) {
             Spacer(Modifier.fillMaxWidth(remaining).fillMaxHeight().background(LocalAccent.current, CircleShape))
         }
-        Text(expiresLine(expiresAtMs, now), color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp)
+        Text(expiresLine(expiresAtMs, now), color = LocalInk.current.label, fontSize = 12.sp, lineHeight = 15.sp)
     }
 }
 

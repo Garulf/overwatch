@@ -28,7 +28,7 @@ import com.garulf.overwatch.home.nativeBatteryPercent
 import com.garulf.overwatch.quick.SettingsIntents
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 import kotlinx.coroutines.delay
 
 internal data class Pad(val id: Int, val name: String, val player: Int, val battery: Int?)
@@ -112,10 +112,11 @@ private fun TestController(pad: Pad, close: () -> Unit) {
     var pressed by remember { mutableStateOf(emptySet<Int>()) }
     var last by remember { mutableStateOf("Press a button on your controller") }
     val accent = LocalAccent.current
+    val ink = LocalInk.current
     SettingsOverlay(close) {
         LaunchedEffect(Unit) { focus.requestFocusIfAttached() }
         Column(
-            Modifier.fillMaxSize().background(OverwatchColors.Deep).focusRequester(focus).onPreviewKeyEvent {
+            Modifier.fillMaxSize().background(ink.page).focusRequester(focus).onPreviewKeyEvent {
                 val event = it.nativeKeyEvent
                 if (event.deviceId != pad.id || event.keyCode == KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
                 val code = event.keyCode
@@ -127,7 +128,7 @@ private fun TestController(pad: Pad, close: () -> Unit) {
             }.focusable(),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
-            Text("P${pad.player}   ${pad.name}", color = OverwatchColors.Text, fontSize = 22.sp)
+            Text("P${pad.player}   ${pad.name}", color = ink.text, fontSize = 22.sp)
             Canvas(Modifier.widthIn(max = 560.dp).fillMaxWidth(.8f).fillMaxHeight(.55f)) {
                 val w = size.width
                 val h = size.height
@@ -140,16 +141,16 @@ private fun TestController(pad: Pad, close: () -> Unit) {
                     lineTo(.17f*w, .88f*h)
                     cubicTo(0f, 1.12f*h, .03f*w, .17f*h, .2f*w, .17f*h)
                 }
-                drawPath(outline, OverwatchColors.Muted, style = Stroke(2.dp.toPx()))
+                drawPath(outline, ink.muted, style = Stroke(2.dp.toPx()))
                 buttons.forEach { (code, point) ->
                     val center = Offset(point.x*w, point.y*h)
                     val radius = minOf(.026f*w, .05f*h)
-                    drawCircle(if (code in pressed) accent else OverwatchColors.Card, radius, center)
-                    drawCircle(OverwatchColors.Soft, radius, center, style = Stroke(1.dp.toPx()))
+                    drawCircle(if (code in pressed) accent else ink.track, radius, center)
+                    drawCircle(ink.soft, radius, center, style = Stroke(1.dp.toPx()))
                 }
             }
-            Text(last, color = if (pressed.isEmpty()) OverwatchColors.Soft else accent, fontSize = 20.sp)
-            Text("Back to controllers", color = OverwatchColors.Muted, modifier = Modifier.padding(top = 12.dp))
+            Text(last, color = if (pressed.isEmpty()) ink.soft else accent, fontSize = 20.sp)
+            Text("Back to controllers", color = ink.muted, modifier = Modifier.padding(top = 12.dp))
         }
     }
 }

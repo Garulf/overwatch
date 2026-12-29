@@ -4,10 +4,12 @@ import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.PickerRule
 import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.settings.ColorMode
 import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.settings.ui.COLOR_MODE_TITLE
 import com.garulf.overwatch.settings.ui.INTERFACE_STYLE_TITLE
 import com.garulf.overwatch.settings.ui.RECENT_PORTRAITS_SUBTITLE
 import com.garulf.overwatch.settings.ui.RECENT_PORTRAITS_TITLE
@@ -69,6 +71,7 @@ internal inline fun <reified E : Enum<E>> enumOptions(label: (E) -> String): Lis
     enumValues<E>().map { Kind.Option(it.name, label(it)) }
 
 private val interfaceStyles = enumOptions<InterfaceStyle> { it.label }
+private val colorModes = enumOptions<ColorMode> { it.label }
 
 private fun displayEntries() = listOf(
     SettingEntry(
@@ -81,6 +84,17 @@ private fun displayEntries() = listOf(
         covers = setOf("setInterfaceStyle", "settings.display.interfaceStyle"),
         read = { ctx -> ctx.settings.json { JsonPrimitive(it.display.interfaceStyle.name) } },
         write = choiceWrite(interfaceStyles) { ctx, choice -> ctx.actions.setInterfaceStyle(InterfaceStyle.valueOf(choice)) },
+    ),
+    SettingEntry(
+        id = "display.colorMode",
+        category = SettingsCategory.DISPLAY,
+        label = COLOR_MODE_TITLE,
+        gate = Gate.AREA,
+        scope = Scope.DEVICE,
+        kind = Kind.Choice(colorModes),
+        covers = setOf("setColorMode", "settings.display.colorMode"),
+        read = { ctx -> ctx.settings.json { JsonPrimitive(it.display.colorMode.name) } },
+        write = choiceWrite(colorModes) { ctx, choice -> ctx.actions.setColorMode(ColorMode.valueOf(choice)) },
     ),
     toggleEntry(
         "display.autoUiScale", SettingsCategory.DISPLAY, "Automatically scale user interface",

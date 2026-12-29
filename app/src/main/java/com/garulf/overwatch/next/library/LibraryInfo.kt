@@ -89,7 +89,7 @@ private fun TitleInfo(entry: LibraryEntry.Title, details: DetailSource, imageLoa
 private fun Watched(state: WatchState) {
     val tokens = LocalNextTokens.current
     val accent = LocalAccent.current
-    Box(Modifier.padding(top = 24.dp).fillMaxWidth().height(3.dp).clip(CircleShape).background(tokens.line)) {
+    Box(Modifier.padding(top = 24.dp).fillMaxWidth().height(3.dp).clip(CircleShape).background(tokens.track)) {
         Spacer(Modifier.fillMaxWidth(state.fraction).fillMaxHeight().background(accent, CircleShape))
     }
     Row(

@@ -52,7 +52,7 @@ class NextWeatherScreenshotTest {
     }
 
     private fun show(weather: WeatherState) {
-        compose.setContent { OverwatchTheme { NextWeatherPage(weather, WEATHER_NOW) {} } }
+        compose.setContent { OverwatchTheme { modes.Page { NextWeatherPage(weather, WEATHER_NOW) {} } } }
         settle()
     }
 
@@ -66,7 +66,9 @@ class NextWeatherScreenshotTest {
         compose.waitForIdle()
     }
 
-    private fun capture(name: String) {
+    private val modes = BothModes(settle = ::settle) { name ->
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
+
+    private fun capture(name: String) = modes.capture(name)
 }

@@ -32,7 +32,30 @@ private class Tones(val primary: Tone, val secondary: Tone, val neutralSaturatio
 private val darkTones = Tones(Tone(0.56f, 0.37f), Tone(0.55f, 0.28f), neutralSaturation = 0.12f)
 private val lightTones = Tones(Tone(0.62f, 0.76f), Tone(0.55f, 0.80f), neutralSaturation = 0.18f)
 
-internal fun accentBias(accent: Color): Bias = Bias(accent, accent, ACCENT_STRENGTH)
+internal fun accentBias(accent: Color, light: Boolean): Bias {
+    val glow = if (light) accent.daylight() else accent
+    return Bias(glow, glow, ACCENT_STRENGTH)
+}
+
+/** This colour as light falling on a light room. */
+internal fun Color.daylight(): Color {
+    val high = maxOf(red, green, blue)
+    val low = minOf(red, green, blue)
+    if (high == low) return Color.hsl(0f, 0f, lightTones.primary.lightness)
+    val saturation = (high - low) / (1f - abs(high + low - 1f))
+    return Color.hsl(hueOf(red, green, blue), saturation.coerceIn(0f, 1f), lightTones.primary.lightness)
+}
+
+private fun hueOf(red: Float, green: Float, blue: Float): Float {
+    val high = maxOf(red, green, blue)
+    val chroma = high - minOf(red, green, blue)
+    val sector = when (high) {
+        red -> (green - blue) / chroma
+        green -> 2f + (blue - red) / chroma
+        else -> 4f + (red - green) / chroma
+    }
+    return (sector * 60f + 360f) % 360f
+}
 
 internal fun biasOf(pixels: IntArray, light: Boolean): Bias {
     val tones = if (light) lightTones else darkTones
@@ -80,12 +103,7 @@ private class HueHistogram(pixels: IntArray) {
         val high = maxOf(red, green, blue)
         val chroma = high - minOf(red, green, blue)
         if (chroma < MIN_CHROMA) return 0f
-        val sector = when (high) {
-            red -> (green - blue) / chroma
-            green -> 2f + (blue - red) / chroma
-            else -> 4f + (red - green) / chroma
-        }
-        val hue = (sector * 60f + 360f) % 360f
+        val hue = hueOf(red, green, blue)
         val bin = (hue / BIN_DEGREES).toInt().coerceAtMost(BINS - 1)
         val radians = hue / 180f * PI.toFloat()
         weights[bin] += chroma
@@ -124,10 +142,13 @@ internal fun roomColor(x: Float, y: Float, bias: Bias?, tokens: NextTokens): Col
     return lerp(lerp(tokens.room, bias.primary, primary * opacity), bias.secondary, secondary * opacity)
 }
 
-/** How much of a full-screen picture shows at a point: all of it at the top right, little behind the bar and the text. */
-internal fun heroVisibility(x: Float, y: Float): Float {
-    val across = 0.12f + 0.88f * smooth(0.21f, 0.69f, x)
-    val top = 0.25f + 0.75f * smooth(0.04f, 0.3f, y)
+/**
+ * How much of a full-screen picture shows at a point: all of it at the right, little behind the bar and the text.
+ * Dark words need more cover from dark art than pale words do.
+ */
+internal fun heroVisibility(x: Float, y: Float, light: Boolean): Float {
+    val across = if (light) 0.04f + 0.96f * smooth(0.3f, 0.74f, x) else 0.12f + 0.88f * smooth(0.21f, 0.69f, x)
+    val top = if (light) smooth(0.08f, 0.34f, y) else 0.25f + 0.75f * smooth(0.04f, 0.3f, y)
     val bottom = 1f - smooth(0.55f, 1f, y)
     return across * top * bottom
 }
@@ -144,7 +165,7 @@ internal fun paintRoom(width: Int, height: Int, bias: Bias?, tokens: NextTokens)
             val color = roomColor(x, y, bias, tokens)
             val index = row * width + column
             room[index] = color.toArgb()
-            veil[index] = color.copy(alpha = 1f - heroVisibility(x, y)).toArgb()
+            veil[index] = color.copy(alpha = 1f - heroVisibility(x, y, tokens.light)).toArgb()
         }
     }
     return RoomPixels(room, veil)
