@@ -115,7 +115,7 @@ private fun MoonlightHeader(entry: GameEntry, imageLoader: ImageLoader) {
     }
 }
 
-private fun isMissing(error: Throwable): Boolean =
+internal fun isMissing(error: Throwable): Boolean =
     error is NoSuchElementException || (error is HttpException && error.response.code == NOT_FOUND)
 
 private const val NOT_FOUND = 404

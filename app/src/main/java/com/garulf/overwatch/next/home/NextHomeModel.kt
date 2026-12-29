@@ -1,6 +1,7 @@
 package com.garulf.overwatch.next.home
 
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.ui.gameBackdrop
 import com.garulf.overwatch.home.AppBackdrop
 import com.garulf.overwatch.home.BackdropSource
@@ -212,9 +213,13 @@ private fun shelfArt(item: ShelfItem, hostId: String): BackdropSource? = when (i
     is ResumeShelfEntry -> item.matched?.let { shelfArt(it, hostId) } ?: AppBackdrop(item.app)
     is ShelfEntry -> AppBackdrop(item.app)
     is MediaShelfEntry -> widePath(item.item)?.let { ImageBackdrop(PlexArt(it, PlexArtSizes.HERO)) }
-    is GameShelfEntry -> gameBackdrop(item.entry, hostId)
+    is GameShelfEntry -> gameLight(item.entry, hostId)
     is VideoShelfEntry -> ImageBackdrop(YouTubeThumb(item.video.videoId, ThumbKind.WIDE))
 }
+
+/** Steam's hero has no title on it. The header does, and enlarged behind the rows it would read as a stray logo. */
+private fun gameLight(entry: GameEntry, hostId: String): BackdropSource? =
+    entry.artAppId?.let { ImageBackdrop(SteamArt(it, SteamArtKind.HERO)) } ?: gameBackdrop(entry, hostId)
 
 private fun cardArt(card: BandCard): BackdropSource? {
     val app = (card.target as? BandTarget.App)?.app

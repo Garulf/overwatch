@@ -3,6 +3,7 @@ package com.garulf.overwatch.next.home
 import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.games.steamEntry
+import com.garulf.overwatch.home.ImageBackdrop
 import com.garulf.overwatch.home.band.BandRow
 import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.HomeBand
@@ -24,6 +25,8 @@ import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.ShelfItem
 import com.garulf.overwatch.shell.MenuItem
+import com.garulf.overwatch.steam.SteamArt
+import com.garulf.overwatch.steam.SteamArtKind
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -102,6 +105,12 @@ class NextHomeModelTest {
         val slides = heroSlides(band, listOf(MediaShelfEntry(movie, 1L, null)))
         assertEquals(listOf("Severance", "Title m1", "Portal 2"), slides.map { it.title })
         assertEquals(listOf(true, true, false), slides.map { it.canPlay })
+    }
+
+    @Test
+    fun aGameLightsTheRoomWithArtThatHasNoTitleOnIt() {
+        val game = NextEntry.Recent(GameShelfEntry(steamEntry(620, "Portal 2"), 3L), subtitle = null)
+        assertEquals(ImageBackdrop(SteamArt(620, SteamArtKind.HERO)), entryArt(game, "host"))
     }
 
     @Test

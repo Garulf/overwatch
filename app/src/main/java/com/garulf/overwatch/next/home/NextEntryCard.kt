@@ -2,25 +2,27 @@ package com.garulf.overwatch.next.home
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.ImageLoader
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.games.GameEntry
 import com.garulf.overwatch.games.GridKind
+import com.garulf.overwatch.games.gridArt
 import com.garulf.overwatch.games.ui.LocalArtwork
 import com.garulf.overwatch.games.ui.TileItem
-import com.garulf.overwatch.games.ui.WideGameArt
 import com.garulf.overwatch.games.ui.tileClick
 import com.garulf.overwatch.home.BannerArt
 import com.garulf.overwatch.home.BannerArtStyle
+import com.garulf.overwatch.home.band.BandArt
 import com.garulf.overwatch.home.band.BandCard
 import com.garulf.overwatch.home.band.BandTarget
 import com.garulf.overwatch.home.band.artModel
@@ -32,7 +34,9 @@ import com.garulf.overwatch.next.theme.NextIcon
 import com.garulf.overwatch.next.theme.NextType
 import com.garulf.overwatch.next.ui.CardPicture
 import com.garulf.overwatch.next.ui.NextCard
+import com.garulf.overwatch.next.ui.NextGameArt
 import com.garulf.overwatch.next.ui.NextShape
+import com.garulf.overwatch.next.ui.gameArtStages
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.posterPath
@@ -98,10 +102,10 @@ private fun Modifier.entryClicks(entry: NextEntry, actions: EntryActions): Modif
 }
 
 @Composable
-private fun BoxScope.ShelfArt(item: ShelfItem, title: String, imageLoader: ImageLoader) {
+private fun ShelfArt(item: ShelfItem, title: String, imageLoader: ImageLoader) {
     when (item) {
         is ShelfEntry -> AppArt(item.app, imageLoader)
-        is GameShelfEntry -> WideGameArt(item.entry, imageLoader)
+        is GameShelfEntry -> GameEntryArt(item.entry, imageLoader)
         is VideoShelfEntry -> CardPicture(YouTubeThumb(item.video.videoId, ThumbKind.WIDE), title, imageLoader)
         is MediaShelfEntry -> CardPicture(widePath(item.item)?.let { PlexArt(it, PlexArtSizes.WIDE) }, title, imageLoader)
         is ResumeShelfEntry -> {
@@ -116,9 +120,27 @@ private fun BoxScope.ShelfArt(item: ShelfItem, title: String, imageLoader: Image
 }
 
 @Composable
+private fun GameEntryArt(entry: GameEntry, imageLoader: ImageLoader) {
+    val own = LocalArtwork.current[entry.key]
+    val stages = remember(entry, own) {
+        gameArtStages(entry.artAppId, own?.get(GridKind.HEADER), own?.get(GridKind.LOGO), entry.gridArt(GridKind.HEADER))
+    }
+    NextGameArt(entry.title, stages, imageLoader)
+}
+
+@Composable
+private fun SteamCardArt(card: BandCard, appId: Int, imageLoader: ImageLoader) {
+    val own = card.gameTile()?.let { LocalArtwork.current[it.key] }
+    val stages = remember(appId, own) { gameArtStages(appId, own?.get(GridKind.HEADER), own?.get(GridKind.LOGO), grid = null) }
+    NextGameArt(card.title, stages, imageLoader)
+}
+
+@Composable
 private fun CardArt(card: BandCard, shape: NextShape, imageLoader: ImageLoader) {
     val app = (card.target as? BandTarget.App)?.app
     if (app != null) return AppArt(app, imageLoader)
+    val steam = card.art as? BandArt.Steam
+    if (steam != null && shape != NextShape.POSTER) return SteamCardArt(card, steam.appId, imageLoader)
     val custom = card.gameTile()?.let { LocalArtwork.current[it.key]?.get(GridKind.HEADER) }
     val poster = card.media?.takeIf { shape == NextShape.POSTER }?.let(::posterPath)?.let { PlexArt(it, PlexArtSizes.POSTER) }
     CardPicture(custom ?: poster ?: artModel(card.art), card.title, imageLoader)

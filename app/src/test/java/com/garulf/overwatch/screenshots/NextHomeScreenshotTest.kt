@@ -94,6 +94,7 @@ class NextHomeScreenshotTest {
         youtube = mapOf(video.videoId to FakeArt(0xFF3C6E8F.toInt(), "KEYBOARD")),
         steam = mapOf(
             SteamArt(620, SteamArtKind.HEADER) to FakeArt(0xFF2B6E9E.toInt(), "PORTAL 2"),
+            SteamArt(620, SteamArtKind.CAPSULE_WIDE) to FakeArt(0xFF2B6E9E.toInt(), "PORTAL 2"),
             SteamArt(620, SteamArtKind.HERO) to FakeArt(0xFF2B6E9E.toInt(), "PORTAL 2"),
         ),
         banners = mapOf("pkg.crossy" to FakeArt(0xFF4FB8D8.toInt(), "CROSSY ROAD")),
