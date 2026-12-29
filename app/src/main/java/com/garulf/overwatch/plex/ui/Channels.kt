@@ -21,7 +21,6 @@ import com.garulf.overwatch.ui.consumeLeft
 import kotlinx.coroutines.launch
 
 private const val HOLIDAY = "Hallmark Holiday"
-private const val ADS = "Commercials"
 
 @Composable
 internal fun Channels(
@@ -44,7 +43,7 @@ internal fun Channels(
         if (collections == null) message = "Couldn’t load channels. Reopen Channels to retry."
     }
     val channels = collections.orEmpty()
-    val spots = channels.firstOrNull { it.title.equals(ADS, true) && movies }
+    val spots = channels.commercials()?.takeIf { movies }
     val holidays = channels.firstOrNull { it.title.equals(HOLIDAY, true) && movies }
 
     fun tune(channel: PlexCollection?) {
@@ -53,25 +52,17 @@ internal fun Channels(
         scope.launch {
             try {
                 val titles = if (channel == null) library else browser.contents(viewer, channel.key).orEmpty()
-                val breaks = spots?.let { browser.contents(viewer, it.key) }
-                if (spots != null && breaks == null) {
+                val lineup = browser.lineup(viewer, titles, spots, ads)
+                if (lineup == null) {
                     message = "Couldn’t load the Commercials collection."
                     return@launch
                 }
-                val clips = breaks.orEmpty().map { it.ratingKey }.toSet()
-                val ids = titles.filter { it.kind == browser.kind && it.ratingKey !in clips }
-                    .mapNotNull { it.ratingKey.toLongOrNull() }.shuffled().take(10000)
-                if (ids.isEmpty()) {
+                if (lineup.programs.isEmpty()) {
                     message = "No playable titles here. Check this collection in Plex."
                     return@launch
                 }
                 message = null
-                context.startActivity(
-                    context.plexPlayerIntent(ids.first().toString(), true, viewer.profile, viewer.server)
-                        .putExtra(PROGRAMS, ids.toLongArray())
-                        .putExtra(SERIES, !movies)
-                        .putExtra(SPOTS, if (ads) clips.mapNotNull { it.toLongOrNull() }.take(1000).toLongArray() else longArrayOf()),
-                )
+                context.startActivity(context.channelIntent(lineup, viewer, series = !movies))
             } finally {
                 tuning = false
             }

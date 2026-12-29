@@ -34,6 +34,7 @@ import androidx.compose.ui.test.requestFocus
 import coil3.ImageLoader
 import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.HomeRows
+import com.garulf.overwatch.home.band.PersonalLayout
 import com.garulf.overwatch.home.band.RowSource
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
@@ -134,6 +135,19 @@ class SettingsBigPictureTest {
     }
 
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+
+    @Test
+    fun themedMovieSwitchesAreIndependent() {
+        leaveTouchMode()
+        val layout = mutableStateOf(PersonalLayout())
+        compose.setContent { OverwatchTheme { Column { ThemedMovieSettings(layout.value) { layout.value = it(layout.value) } } } }
+        compose.onNodeWithText(THEMED_ROWS_LABEL).requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        assertEquals(PersonalLayout(themes = false), layout.value)
+        compose.onNodeWithText(THEMED_COLLECTIONS_LABEL).requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        assertEquals(PersonalLayout(themes = false, themedCollections = false), layout.value)
+    }
 
     @Test
     fun remoteEditsHomeRowsAndFocusFollowsTheMovedRow() {

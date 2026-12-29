@@ -353,4 +353,30 @@ class BandModelTest {
         assertEquals("Movie \u00B7 1999" to "Old film.", picks.getValue("plex:old").let { it.subtitle to it.summary })
         assertEquals("Steam" to null, picks.getValue("game:steam:7").let { it.subtitle to it.summary })
     }
+
+    private fun themed(vararg keys: String) = keys.map { BandRow(ThemedRowId(it, it), listOf(rowCard(it))) }
+
+    private fun HomeBand.names() = rows.map { it.kind.name }
+
+    @Test
+    fun themedRowsFollowOneExistingRowEachAndStayAboveApps() {
+        val band = homeBand(listOf(rowCard("new")), listOf(rowCard("pick")))
+        assertEquals(
+            listOf("WHATS_NEW", "themed:a", "RECOMMENDED", "themed:b", "themed:c", "APPS"),
+            band.withThemed(themed("a", "b", "c")).names(),
+        )
+        assertEquals(listOf("WHATS_NEW", "themed:a", "RECOMMENDED", "APPS"), band.withThemed(themed("a")).names())
+        assertEquals(band.names(), band.withThemed(emptyList()).names())
+    }
+
+    @Test
+    fun themedRowsKeepACustomOrder() {
+        val settings = HomeRows().move(BandRowKind.APPS, -3)
+        val band = homeBand(listOf(rowCard("new")), listOf(rowCard("pick")), settings = settings)
+        assertEquals(
+            listOf("APPS", "WHATS_NEW", "themed:a", "RECOMMENDED", "themed:b"),
+            band.withThemed(themed("a", "b")).names(),
+        )
+        assertEquals(listOf("themed:a", "APPS"), homeBand(emptyList(), emptyList()).withThemed(themed("a")).names())
+    }
 }

@@ -15,7 +15,13 @@ private const val PAGE_SIZE = 100
 private const val SHELF_LIMIT = 24
 
 internal data class PlexShelf(val id: String, val title: String, val items: List<PlexItem>)
-internal data class PlexCollection(val key: String, val title: String, val poster: String?, val section: String)
+internal data class PlexCollection(
+    val key: String,
+    val title: String,
+    val poster: String?,
+    val section: String,
+    val size: Int? = null,
+)
 internal data class PlexDiscovery(val sections: List<PlexSection>, val shelves: List<PlexShelf>)
 
 class PlexBrowser internal constructor(
@@ -40,17 +46,17 @@ class PlexBrowser internal constructor(
     )
 }
 
-private fun String.validKey() = (toLongOrNull() ?: 0) > 0
+internal fun String.validKey() = (toLongOrNull() ?: 0) > 0
 
 private fun PlexKind.accepts(item: PlexItem) = item.kind == this || (this == PlexKind.SHOW && item.kind == PlexKind.EPISODE)
 
-private fun JsonObject.video(): PlexItem? = try {
+internal fun JsonObject.video(): PlexItem? = try {
     plexJson.decodeFromJsonElement<ItemDto>(this).toItem()?.takeIf { it.ratingKey.validKey() }
 } catch (_: SerializationException) {
     null
 }
 
-private fun JsonObject.field(name: String) = (get(name) as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() && it != "null" }
+internal fun JsonObject.field(name: String) = (get(name) as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() && it != "null" }
 private fun JsonObject.objects(name: String) = (get(name) as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
 private fun String.container() = (plexJson.parseToJsonElement(this) as? JsonObject)?.get("MediaContainer") as? JsonObject
 
@@ -85,23 +91,28 @@ internal suspend fun PlexServerApi.discover(kind: PlexKind): PlexDiscovery {
     return PlexDiscovery(sections, shelves.distinctBy { it.id })
 }
 
-private suspend fun PlexServerApi.pages(path: String): List<JsonObject> {
+internal suspend fun PlexServerApi.pages(
+    path: String,
+    query: Map<String, String> = emptyMap(),
+    limit: Int = Int.MAX_VALUE,
+    entries: String = "Metadata",
+): List<JsonObject> {
     val results = mutableListOf<JsonObject>()
     val seen = mutableSetOf<List<String?>>()
     do {
-        val body = browse(path, emptyMap(), results.size, PAGE_SIZE) ?: break
+        val body = browse(path, query, results.size, PAGE_SIZE) ?: break
         val container = try {
-            body.container() ?: throw IOException("Missing Plex collection data")
+            body.container() ?: throw IOException("Missing Plex library data")
         } catch (_: SerializationException) {
-            throw IOException("Unreadable Plex collection data")
+            throw IOException("Unreadable Plex library data")
         }
-        val page = container.objects("Metadata")
-        if (page.isEmpty() || !seen.add(page.map { it.field("ratingKey") })) break
+        val page = container.objects(entries)
+        if (page.isEmpty() || !seen.add(page.map { it.field("ratingKey") ?: it.field("key") })) break
         results += page
         val total = (container["totalSize"] as? JsonPrimitive)?.intOrNull
         if (total != null && results.size >= total || total == null && page.size < PAGE_SIZE) break
-    } while (true)
-    return results
+    } while (results.size < limit)
+    return results.take(limit)
 }
 
 internal suspend fun PlexServerApi.collections(kind: PlexKind): List<PlexCollection> =
@@ -111,7 +122,7 @@ internal suspend fun PlexServerApi.collections(kind: PlexKind): List<PlexCollect
             val key = entry.field("ratingKey")?.takeIf { it.validKey() } ?: return@mapNotNull null
             val title = entry.field("title") ?: return@mapNotNull null
             val thumb = entry.field("thumb")?.takeIf { it.startsWith("/library/") }
-            PlexCollection(key, title, thumb, section.title)
+            PlexCollection(key, title, thumb, section.title, entry.field("childCount")?.toIntOrNull())
         }
     }.distinctBy { it.key }.sortedBy { it.title.lowercase() }
 

@@ -23,7 +23,13 @@ import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.home.band.BandCard
 import com.garulf.overwatch.home.band.bandCardTag
+import com.garulf.overwatch.home.themes.MOVIE_THEMES
+import com.garulf.overwatch.home.themes.RowSubject
+import com.garulf.overwatch.home.themes.ThemedRow
+import com.garulf.overwatch.home.themes.ThemedRows
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexViewer
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.settings.TemperatureUnit
@@ -279,6 +285,30 @@ class HomeScreenshotTest {
     }
 
     @Test
+    fun themedRow() {
+        renderHome(recent = listOf(newMovie), unwatched = listOf(unwatchedMovie), themed = themedRows())
+        pressKeys(listOf(Key.DirectionDown, Key.DirectionDown))
+        capture("home-themed-shuffle")
+        pressKeys(listOf(Key.DirectionRight))
+        capture("home-themed-movie")
+    }
+
+    private fun themedRows() = ThemedRows(
+        viewer = flowOf(PlexViewer(OWNER_PROFILE, "test", null, true)),
+        builtInPlayer = flowOf(true),
+        choose = { _, _ ->
+            val movies = listOf(movie, secondMovie, newMovie, unwatchedMovie)
+            listOf("90s-action", "family-fun").map { key ->
+                ThemedRow(RowSubject.Theme(MOVIE_THEMES.first { it.key == key }), movies)
+            }
+        },
+        all = { _, _, _ -> null },
+        play = { _, _ -> false },
+        library = { emptyList() },
+        mayBeStreaming = { false },
+    )
+
+    @Test
     fun topBarFocused() {
         renderHome()
         focusShelfItem(0)
@@ -329,6 +359,7 @@ class HomeScreenshotTest {
         recent: List<PlexItem> = emptyList(),
         unwatched: List<PlexItem> = emptyList(),
         watchLater: List<BandCard> = emptyList(),
+        themed: ThemedRows? = null,
     ) {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -350,6 +381,7 @@ class HomeScreenshotTest {
             unwatched = flowOf(unwatched),
             watchLater = flowOf(watchLater),
             bandTick = flowOf(Unit),
+            themed = themed,
         )
         compose.setContent {
             OverwatchTheme {
