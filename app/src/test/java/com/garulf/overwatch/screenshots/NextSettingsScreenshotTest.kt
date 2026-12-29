@@ -19,7 +19,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
-import com.garulf.overwatch.next.settings.NextSettingsBackdrop
+import com.garulf.overwatch.next.stage.AccentStage
 import com.garulf.overwatch.next.stage.NextSceneLoader
 import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.plex.ui.useRemoteInput
@@ -162,7 +162,7 @@ class NextSettingsScreenshotTest {
                 OverwatchTheme {
                     modes.Page {
                         Box(Modifier.fillMaxSize()) {
-                            NextSettingsBackdrop(sceneLoader)
+                            AccentStage(sceneLoader)
                             content()
                         }
                     }

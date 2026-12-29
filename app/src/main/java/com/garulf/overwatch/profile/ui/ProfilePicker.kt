@@ -60,9 +60,13 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.home.stroke
+import com.garulf.overwatch.next.profile.NextProfilePicker
+import com.garulf.overwatch.next.profile.PickerActions
+import com.garulf.overwatch.next.profile.PickerPeople
 import com.garulf.overwatch.profile.MAX_PROFILES
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.PillButton
 import com.garulf.overwatch.ui.RectShadow
 import com.garulf.overwatch.ui.footer.Footer
@@ -71,6 +75,7 @@ import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.FooterLevel
 import com.garulf.overwatch.ui.footer.FooterScreenHints
 import com.garulf.overwatch.ui.footer.ProvideFooterHost
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.rectShadow
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -92,7 +97,9 @@ private val TITLE_TOP_WITH_PAD = 80.dp
 
 internal const val ADD_TAG = "profile:add"
 internal fun profileTag(id: ProfileId) = "profile:${id.value}"
+internal const val GUEST_TAG = "profile:guest"
 internal fun profileNameTag(id: ProfileId) = "profile-name:${id.value}"
+internal fun activeRoomsTag(id: ProfileId) = "profile-active:${id.value}"
 
 @Composable
 fun ProfilePicker(
@@ -108,8 +115,18 @@ fun ProfilePicker(
     needsPin: (Profile) -> Boolean = { it.hasPin },
     activeRooms: Map<ProfileId, List<String>> = emptyMap(),
     onGuest: (() -> Unit)? = null,
+    nextStage: @Composable () -> Unit = {},
 ) {
     BackHandler(enabled = state !is PickerState.Hidden) { onBack() }
+    if (interfaceStyle() == InterfaceStyle.NEXT) {
+        NextProfilePicker(
+            state,
+            PickerPeople(profiles, active, activeRooms, canAdd, needsPin),
+            PickerActions(onPick, onAdd, onGuest, onDigit, onDelete),
+            nextStage,
+        )
+        return
+    }
     var focusedId by remember { mutableStateOf<ProfileId?>(null) }
     val focusedRooms = activeRooms[focusedId].orEmpty()
     val entering = state as? PickerState.EnteringPin
@@ -198,7 +215,7 @@ fun ProfilePicker(
                 }
                 if (state is PickerState.Choosing && onGuest != null) {
                     Spacer(Modifier.height(18.dp))
-                    PillButton("Guest", onClick = onGuest, modifier = Modifier.testTag("profile:guest"))
+                    PillButton("Guest", onClick = onGuest, modifier = Modifier.testTag(GUEST_TAG))
                 }
                 if (entering != null) {
                     Spacer(Modifier.height(16.dp))
@@ -217,7 +234,7 @@ fun ProfilePicker(
     }
 }
 
-private fun initialFocusId(state: PickerState, profiles: List<Profile>, active: ProfileId?): ProfileId? {
+internal fun initialFocusId(state: PickerState, profiles: List<Profile>, active: ProfileId?): ProfileId? {
     val wanted = (state as? PickerState.Choosing)?.focus ?: active
     return profiles.firstOrNull { it.id == wanted }?.id ?: profiles.firstOrNull()?.id
 }
@@ -233,6 +250,11 @@ private fun backWorks(state: PickerState) = when (state) {
     is PickerState.EnteringPin -> !state.busy
     else -> false
 }
+
+internal fun personDescription(signedIn: Boolean, rooms: List<String>): String? = listOfNotNull(
+    "Signed in".takeIf { signedIn },
+    rooms.takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = "Active on "),
+).joinToString(". ").ifEmpty { null }
 
 @Composable
 private fun ProfileTile(
@@ -252,11 +274,7 @@ private fun ProfileTile(
             .width(AVATAR_SIZE)
             .testTag(profileTag(profile.id))
             .semantics {
-                val descriptions = listOfNotNull(
-                    "Signed in".takeIf { signedIn },
-                    rooms.takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = "Active on "),
-                )
-                if (descriptions.isNotEmpty()) stateDescription = descriptions.joinToString(". ")
+                personDescription(signedIn, rooms)?.let { stateDescription = it }
             }
             .focusProperties { canFocus = selectable }
             .focusRequester(requester)
@@ -281,7 +299,7 @@ private fun ProfileTile(
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(4.dp).size(19.dp)
                         .background(OverwatchColors.PersonaOnline, CircleShape)
-                        .testTag("profile-active:" + profile.id.value),
+                        .testTag(activeRoomsTag(profile.id)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(tvIcon, contentDescription = null, modifier = Modifier.size(13.dp))
