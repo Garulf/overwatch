@@ -93,6 +93,10 @@ import com.garulf.overwatch.games.ui.TileOptionsHost
 import com.garulf.overwatch.youtube.ui.YouTubeScreen
 import com.garulf.overwatch.cameras.ui.CamerasPage
 import com.garulf.overwatch.household.ui.HouseholdScreen
+import com.garulf.overwatch.household.ui.HouseholdViewModel
+import com.garulf.overwatch.next.household.NextHouseholdScreen
+import com.garulf.overwatch.next.section.RailPage
+import com.garulf.overwatch.next.section.SectionShell
 import com.garulf.overwatch.plex.ui.DetailsPage
 import com.garulf.overwatch.plex.ui.DetailsViewModel
 import com.garulf.overwatch.plex.ui.SeasonPage
@@ -738,8 +742,14 @@ class MainActivity : ComponentActivity() {
                     )
                 },
                 household = { overlayOpen ->
-                    HouseholdScreen(
-                        viewModel = viewModel(key = "household", factory = container.householdViewModelFactory(profile)),
+                    val household: HouseholdViewModel = viewModel(key = "household", factory = container.householdViewModelFactory(profile))
+                    if (interfaceStyle() == InterfaceStyle.NEXT) NextHouseholdScreen(
+                        viewModel = household,
+                        imageLoader = container.imageLoader,
+                        shell = SectionShell(overlayOpen, shell::dispatch, container.nextSceneLoader),
+                        onPickProfile = { id -> openProfiles(id) },
+                    ) else HouseholdScreen(
+                        viewModel = household,
                         imageLoader = container.imageLoader,
                         overlayOpen = overlayOpen,
                         onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
@@ -748,7 +758,13 @@ class MainActivity : ComponentActivity() {
                 },
                 cameras = { overlayOpen ->
                     cameras?.let { session ->
-                        CamerasPage(container.cameraAccess, session, overlayOpen) { shell.dispatch(ShellEvent.OpenMenu) }
+                        if (interfaceStyle() == InterfaceStyle.NEXT) {
+                            RailPage(MenuItem.CAMERAS, SectionShell(overlayOpen, shell::dispatch, container.nextSceneLoader)) {
+                                CamerasPage(container.cameraAccess, session, focusElsewhere, modifier, onOpenMenu = openRail)
+                            }
+                        } else {
+                            CamerasPage(container.cameraAccess, session, overlayOpen) { shell.dispatch(ShellEvent.OpenMenu) }
+                        }
                     }
                 },
                 pickerOpen = pickerOpen,

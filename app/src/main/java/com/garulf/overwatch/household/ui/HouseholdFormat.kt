@@ -8,10 +8,9 @@ import com.garulf.overwatch.plex.PlexSession
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
-import com.garulf.overwatch.ui.relativeTime
+import com.garulf.overwatch.ui.relativeTimeInSentence
 import java.time.Instant
 import java.time.ZoneId
-import java.util.Locale
 
 const val HOUSEHOLD_TITLE = "Household"
 const val HOUSEHOLD_SUBTITLE = "Who is watching or playing right now"
@@ -43,16 +42,16 @@ fun householdKey(profile: Profile) = "household:${profile.id.value}"
 fun householdRow(card: HouseholdCard, owner: Boolean, now: Instant, zone: ZoneId): HouseholdRow {
     val profile = card.profile
     val tag = when {
-        card.you -> "YOU"
-        owner -> "OWNER"
+        card.you -> "You"
+        owner -> "Owner"
         else -> null
     }
-    val base = HouseholdRow(householdKey(profile), profile, card.you, tag, "NOTHING YET", HouseholdPresence.OFFLINE, "", null, null, null)
+    val base = HouseholdRow(householdKey(profile), profile, card.you, tag, "Nothing yet", HouseholdPresence.OFFLINE, "", null, null, null)
     return when (val activity = card.activity) {
         null -> base
         is HouseholdActivity.Watching -> watching(base, activity.session)
         is HouseholdActivity.Playing -> base.copy(
-            status = "PLAYING NOW \u00b7 STEAM",
+            status = "Playing now \u00b7 Steam",
             presence = HouseholdPresence.LIVE,
             line = "${profile.name} is playing ${activity.presence.game.orEmpty()}",
             art = activity.presence.appId?.let { SteamArt(it, SteamArtKind.HEADER) },
@@ -60,7 +59,7 @@ fun householdRow(card: HouseholdCard, owner: Boolean, now: Instant, zone: ZoneId
         is HouseholdActivity.LastHere -> {
             val launch = activity.launch
             base.copy(
-                status = "LAST SEEN \u00b7 ${relativeTime(Instant.ofEpochMilli(launch.at), now, zone)}",
+                status = "Last seen \u00b7 ${relativeTimeInSentence(Instant.ofEpochMilli(launch.at), now, zone)}",
                 line = launch.title?.let { "${profile.name} opened $it" } ?: "${profile.name} used Overwatch",
             )
         }
@@ -68,13 +67,13 @@ fun householdRow(card: HouseholdCard, owner: Boolean, now: Instant, zone: ZoneId
 }
 
 private fun watching(base: HouseholdRow, session: PlexSession): HouseholdRow {
-    val verb = if (session.paused) "PAUSED" else "WATCHING NOW"
-    val status = session.player?.let { "$verb$SEPARATOR${it.uppercase(Locale.ROOT)}" } ?: verb
+    val verb = if (session.paused) "Paused" else "Watching now"
+    val status = session.player?.let { "$verb$SEPARATOR$it" } ?: verb
     val remaining = remainingMs(session)
     val parts = listOfNotNull(
         session.season?.let { "S$it" },
         session.episode?.let { "E$it" },
-        remaining?.let { "${minutesLeft(it)} MIN LEFT" },
+        remaining?.let { "${minutesLeft(it)} min left" },
     )
     return base.copy(
         status = status,

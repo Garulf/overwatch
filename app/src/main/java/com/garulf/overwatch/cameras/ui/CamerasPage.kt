@@ -46,7 +46,7 @@ private const val SMALL_PICTURE = 320
 private const val THUMB_BYTES = 8L * 1024 * 1024
 
 @Composable
-internal fun CamerasPage(access: CameraAccess, session: FrigateSession, overlayOpen: Boolean, onOpenMenu: () -> Unit) {
+internal fun CamerasPage(access: CameraAccess, session: FrigateSession, overlayOpen: Boolean, modifier: Modifier = Modifier, onOpenMenu: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     val page = remember(session) { CameraPage(session, SystemClock::elapsedRealtime) }
@@ -94,6 +94,7 @@ internal fun CamerasPage(access: CameraAccess, session: FrigateSession, overlayO
             val name = state.cameras.orEmpty().firstOrNull { it.id == clip.camera }?.name ?: clip.camera
             context.openClip(clip, "$name · ${clipAge(clip, now, clockTime)}")
         },
+        modifier = modifier,
     )
 }
 

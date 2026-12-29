@@ -49,6 +49,10 @@ import com.garulf.overwatch.cameras.CameraPageState
 import com.garulf.overwatch.cameras.FrigateSession
 import com.garulf.overwatch.cameras.LivePlayback
 import com.garulf.overwatch.cameras.TileFeed
+import com.garulf.overwatch.next.theme.SAFE_X
+import com.garulf.overwatch.next.ui.InInterfaceStyle
+import com.garulf.overwatch.settings.InterfaceStyle
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.delay
@@ -190,11 +194,17 @@ internal fun PlayerFrame(
     ) {
         picture()
         if (labelShown) {
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(LABEL_BACKGROUND)
-                    .padding(horizontal = 27.dp, vertical = 14.dp).testTag(CAMERA_LABEL_TAG),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) { label() }
+            InInterfaceStyle {
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().labelBar().testTag(CAMERA_LABEL_TAG),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) { label() }
+            }
         }
     }
 }
+
+@Composable
+private fun Modifier.labelBar(): Modifier =
+    if (interfaceStyle() == InterfaceStyle.NEXT) background(LABEL_SHADE).padding(start = SAFE_X, end = SAFE_X, top = 60.dp, bottom = 34.dp)
+    else background(LABEL_BACKGROUND).padding(horizontal = 27.dp, vertical = 14.dp)

@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,19 +69,7 @@ internal fun NextCard(
                     scaleX = zoom
                     scaleY = zoom
                 }
-                .drawWithContent {
-                    drawContent()
-                    if (focus == 0f) return@drawWithContent
-                    val stroke = RING.toPx()
-                    drawRoundRect(
-                        color = accent,
-                        topLeft = Offset(-stroke / 2, -stroke / 2),
-                        size = Size(size.width + stroke, size.height + stroke),
-                        cornerRadius = CornerRadius(shape.corner.toPx() + stroke / 2),
-                        style = Stroke(stroke),
-                        alpha = focus,
-                    )
-                },
+                .focusRing(accent, shape.corner) { focus },
         ) {
             Box(
                 Modifier
@@ -96,6 +85,27 @@ internal fun NextCard(
             CardLabel(title, subtitle, shape.labelWidth, lit = focused, Modifier.graphicsLayer { translationY = LABEL_DROP.toPx() * if (labelled) focus else 1f })
         }
     }
+}
+
+/** The outline a focused card has, for things that are not a [NextCard]. */
+@Composable
+internal fun Modifier.nextFocusRing(focused: Boolean, corner: Dp): Modifier {
+    val strength by animateFloatAsState(if (focused) 1f else 0f, NextMotion.focus(LocalLowEffects.current), label = "nextFocusRing")
+    return focusRing(LocalAccent.current, corner) { strength }
+}
+
+private fun Modifier.focusRing(color: Color, corner: Dp, strength: () -> Float) = drawWithContent {
+    drawContent()
+    if (strength() == 0f) return@drawWithContent
+    val stroke = RING.toPx()
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(-stroke / 2, -stroke / 2),
+        size = Size(size.width + stroke, size.height + stroke),
+        cornerRadius = CornerRadius(corner.toPx() + stroke / 2),
+        style = Stroke(stroke),
+        alpha = strength(),
+    )
 }
 
 @Composable

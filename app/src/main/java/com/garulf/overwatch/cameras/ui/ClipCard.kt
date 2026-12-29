@@ -32,10 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.cameras.Clip
-import com.garulf.overwatch.ui.focusOutline
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.footerHints
-import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private val CLIP_WIDTH = 132.dp
@@ -70,8 +68,7 @@ internal fun ClipCard(
     ) {
         Box(
             Modifier.fillMaxWidth().height(CLIP_PICTURE_HEIGHT)
-                .focusOutline(focused, glow = LocalAccent.current)
-                .background(OverwatchColors.Card),
+                .pictureFrame(focused, OverwatchColors.Card),
         ) {
             thumb(clip, Modifier.fillMaxSize())
             Box(Modifier.align(Alignment.TopStart).padding(4.dp).size(18.dp).background(BADGE, CircleShape), Alignment.Center) {
@@ -81,10 +78,10 @@ internal fun ClipCard(
         }
         Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                cameraName, color = if (focused) OverwatchColors.Text else OverwatchColors.MenuIdle, fontSize = 10.sp,
+                cameraName, color = pageInk(quiet = !focused), fontSize = 10.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
-            Text(age, color = OverwatchColors.MenuIdle, fontSize = 10.sp, maxLines = 1)
+            Text(age, color = pageInk(quiet = true), fontSize = 10.sp, maxLines = 1)
         }
     }
 }

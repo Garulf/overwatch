@@ -42,11 +42,13 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.cameras.Camera
 import com.garulf.overwatch.cameras.CameraPageState
 import com.garulf.overwatch.cameras.Clip
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.consumeLeft
 import com.garulf.overwatch.ui.footer.FooterButton
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private const val FOCUS_ATTEMPTS = 20
@@ -76,6 +78,7 @@ internal fun CamerasScreen(
     onOpenMenu: () -> Unit,
     onOpenCamera: (Camera) -> Unit,
     onOpenClip: (Clip) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cameras = state.cameras.orEmpty()
     val clips = state.clips.orEmpty()
@@ -111,12 +114,12 @@ internal fun CamerasScreen(
     }
 
     Box(
-        Modifier
+        modifier
             .fillMaxSize()
             .onFocusChanged { screenHasFocus = it.hasFocus }
             .focusRestorer { if (hasTarget) restoreFocus else emptyFocus }
             .focusGroup(),
-        contentAlignment = Alignment.TopCenter,
+        contentAlignment = if (interfaceStyle() == InterfaceStyle.NEXT) Alignment.TopStart else Alignment.TopCenter,
     ) {
         if (cameras.isEmpty()) {
             EmptyPage(state, onOpenMenu, Modifier.focusRequester(emptyFocus))

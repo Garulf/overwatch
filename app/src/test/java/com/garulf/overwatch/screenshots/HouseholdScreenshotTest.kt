@@ -20,6 +20,9 @@ import com.garulf.overwatch.household.ui.householdCardTag
 import com.garulf.overwatch.household.ui.householdOwner
 import com.garulf.overwatch.household.ui.householdRepository
 import com.garulf.overwatch.plex.PlexSession
+import com.garulf.overwatch.next.household.NextHouseholdScreen
+import com.garulf.overwatch.next.section.SectionShell
+import com.garulf.overwatch.next.stage.NextSceneLoader
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.AvatarArt
 import com.garulf.overwatch.profile.OWNER_PROFILE
@@ -101,15 +104,32 @@ internal class HouseholdScreenshotTest {
         capture("household-alone")
     }
 
-    private fun render(sources: FakeHouseholdSources, active: ProfileId = OWNER_PROFILE) {
+    @Test
+    fun nextMixed() {
+        render(sources(householdOwner, person, kid, guest, newcomer, sessions = listOf(session(1001, paused = false, offset = 10))), next = true)
+        capture("next-household")
+        focus(kid)
+        capture("next-household-playing")
+    }
+
+    @Test
+    fun nextAlone() {
+        render(sources(householdOwner, sessions = null).also { it.launches = emptyMap() }, next = true)
+        capture("next-household-alone")
+    }
+
+    private fun render(sources: FakeHouseholdSources, active: ProfileId = OWNER_PROFILE, next: Boolean = false) {
         leaveTouchMode()
         sources.active.value = active
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val viewModel = HouseholdViewModel(active, householdRepository(sources), { NOW }, { ZoneOffset.UTC }, Dispatchers.Unconfined)
+        val images = fakeImageLoader(context, art)
+        val shell = SectionShell(overlayOpen = false, onEvent = {}, NextSceneLoader(context, images, Dispatchers.Unconfined))
         compose.setContent {
             OverwatchTheme {
-                Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) {
-                    HouseholdScreen(viewModel, fakeImageLoader(context, art), overlayOpen = false, onOpenMenu = {}, onPickProfile = {})
+                if (next) NextHouseholdScreen(viewModel, images, shell, onPickProfile = {})
+                else Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) {
+                    HouseholdScreen(viewModel, images, overlayOpen = false, onOpenMenu = {}, onPickProfile = {})
                 }
             }
         }
