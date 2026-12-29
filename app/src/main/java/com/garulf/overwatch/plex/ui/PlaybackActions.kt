@@ -24,8 +24,12 @@ class PlaybackActions(
 ) {
     suspend fun play(item: PlexItem, option: PlayOption): String? = messageFor(handoff.open(item, option, profile))
 
-    suspend fun shuffle(show: PlexItem, episodes: List<PlexItem>): String? =
-        if (episodes.isEmpty()) NOTHING_TO_SHUFFLE_MESSAGE else messageFor(handoff.shuffle(show, episodes, profile))
+    /** [episodes] is null when they couldn't be loaded. */
+    suspend fun shuffle(show: PlexItem, episodes: List<PlexItem>?): String? = when {
+        episodes == null -> PLEX_UNREACHABLE_MESSAGE
+        episodes.isEmpty() -> NOTHING_TO_SHUFFLE_MESSAGE
+        else -> messageFor(handoff.shuffle(show, episodes, profile))
+    }
 
     private fun messageFor(result: HandoffResult): String? = when (result) {
         HandoffResult.Started -> null

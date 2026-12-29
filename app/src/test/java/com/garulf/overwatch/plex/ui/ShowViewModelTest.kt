@@ -200,13 +200,27 @@ class ShowViewModelTest {
     @Test
     fun shuffleWithoutEpisodesSaysSo() = runTest {
         builtInEnabled.value = true
-        val library = library().apply { childItems.value = mapOf("5" to seasons) }
+        val library = library().apply {
+            childItems.value = mapOf("5" to seasons) + seasons.associate { it.ratingKey to emptyList() }
+        }
         val viewModel = viewModel(library)
         advanceUntilIdle()
         viewModel.shuffle()
         runCurrent()
         assertEquals(emptyList<List<Long>>(), shuffles)
         assertEquals(NOTHING_TO_SHUFFLE_MESSAGE, viewModel.state.value.message)
+    }
+
+    @Test
+    fun shuffleWhenNoSeasonsEpisodesLoadSaysPlexIsUnreachable() = runTest {
+        builtInEnabled.value = true
+        val library = library().apply { childItems.value = mapOf("5" to seasons) }
+        val viewModel = viewModel(library)
+        advanceUntilIdle()
+        viewModel.shuffle()
+        runCurrent()
+        assertEquals(emptyList<List<Long>>(), shuffles)
+        assertEquals(PLEX_UNREACHABLE_MESSAGE, viewModel.state.value.message)
     }
 
     @Test
