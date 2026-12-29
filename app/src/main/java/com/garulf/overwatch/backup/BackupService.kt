@@ -1,6 +1,7 @@
 package com.garulf.overwatch.backup
 
 import com.garulf.overwatch.notify.NoticeFamily
+import com.garulf.overwatch.settings.decodeInterfaceStyle
 import com.garulf.overwatch.settings.decodeMutedFamilies
 import com.garulf.overwatch.data.AppPref
 import com.garulf.overwatch.games.NoSteamArtPins
@@ -84,6 +85,7 @@ class BackupService internal constructor(
                 screenSize = current.display.screenSize,
                 autoUiScale = current.display.autoUiScale,
                 autoScreenSize = current.display.autoScreenSize,
+                interfaceStyle = current.display.interfaceStyle.name,
                 mutedNotices = (NoticeFamily.entries - current.noticeFamilies).map { it.name },
                 lockedAreas = current.locks.locked.map { it.name }.sorted(),
                 tvSyncEnabled = settings.tvSyncEnabled.first(),
@@ -181,6 +183,7 @@ class BackupService internal constructor(
                 screenSize = screenSize,
                 autoUiScale = autoUiScale,
                 autoScreenSize = autoScreenSize,
+                interfaceStyle = interfaceStyle?.let(::decodeInterfaceStyle),
                 noticeFamilies = if (mutedNotices == null && !full) current.noticeFamilies else {
                     NoticeFamily.entries.toSet() - decodeMutedFamilies(mutedNotices.orEmpty().joinToString(","))
                 },

@@ -31,11 +31,18 @@ private val fahrenheitCountries = setOf("US", "LR", "MM")
 fun defaultUnitFor(locale: Locale): TemperatureUnit =
     if (locale.country in fahrenheitCountries) TemperatureUnit.FAHRENHEIT else TemperatureUnit.CELSIUS
 
+/** Which of the launcher's two looks this TV draws. */
+enum class InterfaceStyle(val label: String) {
+    BIG_PICTURE("Big Picture"),
+    NEXT("Next"),
+}
+
 data class DisplaySettings(
     val uiScale: Int = 100,
     val screenSize: Int = 100,
     val autoUiScale: Boolean = true,
     val autoScreenSize: Boolean = true,
+    val interfaceStyle: InterfaceStyle = InterfaceStyle.BIG_PICTURE,
 ) {
     val uiFactor: Float get() = if (autoUiScale) 1f else uiScale / 100f
     val screenFraction: Float get() = if (autoScreenSize) 1f else screenSize / 100f

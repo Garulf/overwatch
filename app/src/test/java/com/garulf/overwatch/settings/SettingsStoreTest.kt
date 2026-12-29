@@ -94,6 +94,15 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun interfaceStyleStartsAsBigPictureAndIgnoresUnknownNames() = runBlocking {
+        assertEquals(InterfaceStyle.BIG_PICTURE, store().settings.first().display.interfaceStyle)
+        store().setInterfaceStyle(InterfaceStyle.NEXT)
+        assertEquals(InterfaceStyle.NEXT, store().settings.first().display.interfaceStyle)
+        profilesDataStore.edit { it[SettingsKeys.INTERFACE_STYLE] = "LCARS" }
+        assertEquals(InterfaceStyle.BIG_PICTURE, store().settings.first().display.interfaceStyle)
+    }
+
+    @Test
     fun automaticScalingUsesAndroidDefaultsAndRemembersManualValues() = runBlocking {
         store().setUiScale(105)
         store().setScreenSize(94)
@@ -313,12 +322,12 @@ class SettingsStoreTest {
                 "steam_ids_json", "game_host_json", "youtube_channels_json", "profiles_json", "picker_rule",
                 "ui_sounds", "navigation_sounds",
                 "youtube_account_channels_json",
-                "status_bar", "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size",
+                "status_bar", "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size", "interface_style",
                 "recent_portraits", "locked_areas", "allowed_people_json", "camera_viewers_json", "streaming_json", "tv_sync_enabled",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertEquals(27, SettingsKeys.all.size)
+        assertEquals(28, SettingsKeys.all.size)
     }
 
     @Test

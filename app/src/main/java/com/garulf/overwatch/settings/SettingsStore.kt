@@ -49,6 +49,7 @@ object SettingsKeys {
     val STATUS_BAR = stringPreferencesKey("status_bar")
     val UI_SCALE = intPreferencesKey("ui_scale")
     val SCREEN_SIZE = intPreferencesKey("screen_size")
+    val INTERFACE_STYLE = stringPreferencesKey("interface_style")
 
     val APPS_ORDER = stringPreferencesKey("apps_order")
 
@@ -79,7 +80,7 @@ object SettingsKeys {
     val all: List<Preferences.Key<*>> = listOf(
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, BUILT_IN_PLEX_PLAYER, STEAM_IDS_JSON, GAME_HOST_JSON,
         YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
-        SHOW_TOASTS, MUTED_NOTICE_FAMILIES, STATUS_BAR, UI_SCALE, SCREEN_SIZE, AUTO_UI_SCALE, AUTO_SCREEN_SIZE,
+        SHOW_TOASTS, MUTED_NOTICE_FAMILIES, STATUS_BAR, UI_SCALE, SCREEN_SIZE, AUTO_UI_SCALE, AUTO_SCREEN_SIZE, INTERFACE_STYLE,
         RECENT_PORTRAITS, LOCKED_AREAS, ALLOWED_PEOPLE_JSON, CAMERA_VIEWERS_JSON, STREAMING_JSON, TV_SYNC_ENABLED,
     )
 }
@@ -90,6 +91,8 @@ private val steamIdsSerializer = MapSerializer(String.serializer(), String.seria
 private val profilesSerializer = ListSerializer(StoredProfile.serializer())
 private val peopleSerializer = ListSerializer(String.serializer())
 private val youtubeChannelsSerializer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
+
+internal fun decodeInterfaceStyle(name: String): InterfaceStyle? = InterfaceStyle.entries.firstOrNull { it.name == name }
 
 fun resetOnCorruption() = ReplaceFileCorruptionHandler<Preferences> { emptyPreferences() }
 
@@ -161,6 +164,7 @@ class SettingsStore(
                 autoScreenSize = prefs[SettingsKeys.AUTO_SCREEN_SIZE] ?: true,
                 uiScale = prefs[SettingsKeys.UI_SCALE]?.takeIf { it in DisplaySettings.uiScales } ?: 100,
                 screenSize = prefs[SettingsKeys.SCREEN_SIZE]?.takeIf { it in DisplaySettings.screenSizes } ?: 100,
+                interfaceStyle = prefs[SettingsKeys.INTERFACE_STYLE]?.let(::decodeInterfaceStyle) ?: InterfaceStyle.BIG_PICTURE,
             ),
             appsOrder = prefs[SettingsKeys.APPS_ORDER]?.let(::decodeAppOrder) ?: AppOrder.A_TO_Z,
             plexServer = prefs[SettingsKeys.PLEX_SERVER_JSON]?.let(::decodePlexServer),
@@ -328,6 +332,10 @@ class SettingsStore(
         if (screenSize != null && screenSize in DisplaySettings.screenSizes) this[SettingsKeys.SCREEN_SIZE] = screenSize
     }
 
+    suspend fun setInterfaceStyle(style: InterfaceStyle) {
+        dataStore.edit { it[SettingsKeys.INTERFACE_STYLE] = style.name }
+    }
+
     suspend fun setLowEffects(enabled: Boolean) {
         dataStore.edit { it[SettingsKeys.LOW_EFFECTS] = enabled }
     }
@@ -443,6 +451,7 @@ class SettingsStore(
         screenSize: Int? = null,
         autoUiScale: Boolean? = null,
         autoScreenSize: Boolean? = null,
+        interfaceStyle: InterfaceStyle? = null,
         statusBar: StatusSettings? = null,
         builtInPlexPlayer: Boolean? = null,
         recentPortraits: Boolean? = null,
@@ -472,6 +481,7 @@ class SettingsStore(
                 }
                 if (autoUiScale != null) prefs[SettingsKeys.AUTO_UI_SCALE] = autoUiScale
                 if (autoScreenSize != null) prefs[SettingsKeys.AUTO_SCREEN_SIZE] = autoScreenSize
+                if (interfaceStyle != null) prefs[SettingsKeys.INTERFACE_STYLE] = interfaceStyle.name
                 if (recentPortraits != null) prefs[SettingsKeys.RECENT_PORTRAITS] = recentPortraits
                 if (uiSounds != null) prefs[SettingsKeys.UI_SOUNDS] = uiSounds
                 if (navigationSounds != null) prefs[SettingsKeys.NAVIGATION_SOUNDS] = navigationSounds

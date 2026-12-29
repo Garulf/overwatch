@@ -60,6 +60,7 @@ class RegistryParityTest {
         "statusBar.systemOrder" to "statusBar.systemOrder",
         "statusBar.indicatorOrder" to "statusBar.indicatorOrder",
         "statusBar.overrides" to "statusBar.indicators",
+        "display.interfaceStyle" to "display.interfaceStyle",
         "display.uiScale" to "display.uiScale",
         "display.screenSize" to "display.screenSize",
         "display.autoUiScale" to "display.autoUiScale",
