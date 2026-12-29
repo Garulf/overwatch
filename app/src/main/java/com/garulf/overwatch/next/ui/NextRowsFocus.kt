@@ -1,4 +1,4 @@
-package com.garulf.overwatch.next.home
+package com.garulf.overwatch.next.ui
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -14,7 +14,7 @@ internal class NextRowsFocus(row: String? = null) {
     internal class Slot(var card: String? = null, var index: Int = 0, val list: LazyListState = LazyListState()) {
         val cards = HashMap<String, FocusRequester>()
 
-        fun target(entries: List<NextEntry>): String? =
+        fun target(entries: List<CardEntry>): String? =
             card?.takeIf { remembered -> entries.any { it.key == remembered } }
                 ?: entries.getOrNull(index.coerceIn(0, entries.lastIndex.coerceAtLeast(0)))?.key
     }
@@ -27,7 +27,7 @@ internal class NextRowsFocus(row: String? = null) {
 
     fun slot(row: String): Slot = slots.getOrPut(row) { Slot() }
 
-    fun focused(row: NextRow, index: Int) {
+    fun focused(row: CardRow<*>, index: Int) {
         val key = row.entries[index].key
         slot(row.key).let {
             it.card = key
@@ -37,16 +37,16 @@ internal class NextRowsFocus(row: String? = null) {
         card = key
     }
 
-    fun rowIndex(rows: List<NextRow>): Int = rows.indexOfFirst { it.key == row }.coerceAtLeast(0)
+    fun rowIndex(rows: List<CardRow<*>>): Int = rows.indexOfFirst { it.key == row }.coerceAtLeast(0)
 
-    fun entry(rows: List<NextRow>): NextEntry? {
+    fun <E : CardEntry> entry(rows: List<CardRow<E>>): E? {
         val current = rows.getOrNull(rowIndex(rows)) ?: return null
         val remembered = slot(current.key).target(current.entries)
         return current.entries.firstOrNull { it.key == card } ?: current.entries.firstOrNull { it.key == remembered }
     }
 
     /** The card focus lands on when it moves into [row], or null while that row has none on screen. */
-    fun destination(row: NextRow?): FocusRequester? {
+    fun destination(row: CardRow<*>?): FocusRequester? {
         val slot = slot((row ?: return null).key)
         return slot.target(row.entries)?.let(slot.cards::get) ?: slot.cards.values.firstOrNull()
     }
@@ -60,8 +60,18 @@ internal class NextRowsFocus(row: String? = null) {
         slot.list.scrollToItem(0)
     }
 
+    /** Opens [row] on [card] instead of its first one. */
+    suspend fun startAt(row: CardRow<*>, card: String) {
+        val index = row.entries.indexOfFirst { it.key == card }
+        if (index < 0) return
+        val slot = slot(row.key)
+        slot.card = card
+        slot.index = index
+        slot.list.scrollToItem(index)
+    }
+
     /** The row focus should move to before [next] replaces [shown], when the focused card is going away. */
-    fun replacementRow(shown: List<NextRow>, next: List<NextRow>): String? {
+    fun replacementRow(shown: List<CardRow<*>>, next: List<CardRow<*>>): String? {
         val current = shown.firstOrNull { it.key == row } ?: return null
         val kept = next.firstOrNull { it.key == row }
         if (kept != null) return kept.key.takeIf { kept.entries.none { it.key == card } }

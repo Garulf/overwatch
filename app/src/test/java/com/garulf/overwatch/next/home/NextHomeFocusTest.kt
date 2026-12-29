@@ -30,6 +30,8 @@ import com.garulf.overwatch.home.themes.ThemedRow
 import com.garulf.overwatch.home.themes.ThemedRows
 import com.garulf.overwatch.home.themes.shuffleKey
 import com.garulf.overwatch.next.stage.NextSceneLoader
+import com.garulf.overwatch.next.ui.nextCardTag
+import com.garulf.overwatch.next.ui.nextRowTag
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexViewer
 import com.garulf.overwatch.plex.plexItem
