@@ -72,6 +72,7 @@ class SimpleEntriesTest {
         openMenu = {},
         setUiScale = { calls += "uiScale=$it" },
         setUiSounds = { calls += "uiSounds=$it" },
+        setInterfaceStyle = { calls += "interfaceStyle=$it" },
         setAppsOrder = { calls += "appsOrder=$it" },
         profiles = ProfilesActions.Unavailable.copy(
             profiles = flowOf(listOf(OWNER_SEED, kid)),
@@ -110,6 +111,15 @@ class SimpleEntriesTest {
         assertTrue(calls.isEmpty())
         assertEquals(WriteResult.Ok, unit.write!!(context(), JsonPrimitive("FAHRENHEIT")))
         assertEquals(listOf("unit=FAHRENHEIT"), calls)
+    }
+
+    @Test
+    fun interfaceStyleListsBothInterfaces() = runBlocking {
+        val style = entry("display.interfaceStyle")
+        assertEquals("BIG_PICTURE", style.read(context()).first().jsonPrimitive.content)
+        assertEquals(WriteResult.Ok, style.write!!(context(), JsonPrimitive("NEXT")))
+        assertEquals(listOf("interfaceStyle=NEXT"), calls)
+        assertTrue(style.write!!(context(), JsonPrimitive("LCARS")) is WriteResult.Invalid)
     }
 
     @Test

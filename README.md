@@ -71,6 +71,12 @@ Time counts while the profile is active and the TV is awake. It resets at local 
 
 These controls stay on this TV and apply to shared Android sign-ins. Apps keep their accounts and can open other content. Use the controls in each app for content restrictions. The launcher cannot block physical app shortcut buttons or enforce limits if Android stops its process.
 
+## Choose an interface
+
+**Settings > Display > Interface Style** switches this TV between two looks. **Big Picture** is the default. **Next** follows the design of [Next](https://github.com/iSimonWeb/kodi-skin-next), a Kodi skin by iSimonWeb. It opens on a slideshow of new and unwatched titles, puts the sections in a bar along the top and lights the screen from the artwork. Your Home rows work in both. Next covers Home for now, and the other pages keep the Big Picture look.
+
+In Next, press **Up** from the slideshow to reach the bar and **Down** to reach your rows. Sections that don't fit are under **More**.
+
 ## Personalize Home
 
 Open **Settings > Home rows** for the current profile. Pick a sidebar section to move it, hide it or start there after choosing the profile. Home, Settings and Power stay available. Pressing Home still takes you to Home. Pause on a section to see up to three recent titles. Turn previews off here or use Low effects.
@@ -502,4 +508,4 @@ The `release` environment holds the original TV keystore in the `TV_SIGNING_KEYS
 
 ## License
 
-Overwatch is licensed under the [GNU General Public License v3.0](LICENSE). The `:stream` module includes code from [moonlight-android](https://github.com/moonlight-stream/moonlight-android) and [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c), which are also GPLv3, plus [ENet](https://github.com/cgutman/enet) (MIT) and [nanors](https://github.com/sleepybishop/nanors) (MIT). Copied files keep their upstream headers. The Moonlight badge uses the logo from [moonlight-qt](https://github.com/moonlight-stream/moonlight-qt) (GPLv3).
+Overwatch is licensed under the [GNU General Public License v3.0](LICENSE). The `:stream` module includes code from [moonlight-android](https://github.com/moonlight-stream/moonlight-android) and [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c), which are also GPLv3, plus [ENet](https://github.com/cgutman/enet) (MIT) and [nanors](https://github.com/sleepybishop/nanors) (MIT). Copied files keep their upstream headers. The Moonlight badge uses the logo from [moonlight-qt](https://github.com/moonlight-stream/moonlight-qt) (GPLv3). The Next interface uses [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next) and [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (both OFL 1.1) and [Phosphor](https://github.com/phosphor-icons/core) icons (MIT).

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ambient.AmbientRows
 import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.SettingsToggle
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.footerHints
@@ -52,10 +53,20 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+internal const val INTERFACE_STYLE_TITLE = "Interface Style"
+
 @Composable
 internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions, lowEffects: Boolean, deviceUnlocked: Boolean) {
     Column(Modifier.padding(horizontal = PaneSidePadding)) {
-        SectionHeader("Display scaling", first = true)
+        SectionHeader("Interface", first = true)
+        ValueRow(
+            title = INTERFACE_STYLE_TITLE,
+            options = InterfaceStyle.entries,
+            current = display.interfaceStyle,
+            label = { it.label },
+            onPick = actions.setInterfaceStyle,
+        )
+        SectionHeader("Display scaling")
     }
     LocalView.current.display?.mode?.let { mode ->
         Row(

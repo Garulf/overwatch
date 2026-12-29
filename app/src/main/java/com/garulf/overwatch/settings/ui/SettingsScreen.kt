@@ -76,6 +76,7 @@ import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.profile.ui.AvatarTile
 import com.garulf.overwatch.quick.SettingsIntents
 import com.garulf.overwatch.settings.GeoLocation
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.SettingsAccess
 import com.garulf.overwatch.settings.TemperatureUnit
@@ -127,6 +128,7 @@ data class SettingsActions(
     val setAutoUiScale: (Boolean) -> Unit = {},
     val setAutoScreenSize: (Boolean) -> Unit = {},
     val setUiScale: (Int) -> Unit = {},
+    val setInterfaceStyle: (InterfaceStyle) -> Unit = {},
     val setScreenSize: (Int) -> Unit = {},
     val setUiSounds: (Boolean) -> Unit = {},
     val setRecentPortraits: (Boolean) -> Unit = {},

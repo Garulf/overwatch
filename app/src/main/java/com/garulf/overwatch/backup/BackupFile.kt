@@ -51,6 +51,7 @@ data class LauncherSection(
     val screenSize: Int? = null,
     val autoUiScale: Boolean? = null,
     val autoScreenSize: Boolean? = null,
+    val interfaceStyle: String? = null,
     val statusBar: StatusSettings? = null,
     val builtInPlexPlayer: Boolean? = null,
     val recentPortraits: Boolean? = null,

@@ -23,6 +23,7 @@ import com.garulf.overwatch.home.band.recommendedCards
 import com.garulf.overwatch.home.band.whatsNewCards
 import com.garulf.overwatch.home.themes.ThemeOptions
 import com.garulf.overwatch.home.themes.ThemedRows
+import com.garulf.overwatch.plex.PlexDetail
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.forDisplay
 import com.garulf.overwatch.home.band.BandRowKind
@@ -165,6 +166,7 @@ class HomeViewModel(
     libraryAccess: Flow<LibraryAccess> = flowOf(LibraryAccess()),
     private val openChannel: (String) -> Boolean = { false },
     val appDiscoveryIssue: StateFlow<AppDiscoveryIssue?> = MutableStateFlow(null),
+    private val loadDetail: suspend (PlexItem) -> PlexDetail? = { null },
     private val themed: ThemedRows? = null,
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
@@ -385,21 +387,37 @@ class HomeViewModel(
         }
     }
 
-    internal fun details(entry: MediaShelfEntry) = openPage(pageFor(entry.item))
+    internal fun details(entry: MediaShelfEntry) = details(entry.item)
+
+    internal fun details(item: PlexItem) = openPage(pageFor(item))
+
+    private val featuredDetails = HashMap<String, PlexDetail>()
+
+    /** The logo, ratings and streams of a title Home features. The server is asked once per title. */
+    internal suspend fun featuredDetail(item: PlexItem): PlexDetail? = featuredDetails[item.ratingKey]
+        ?: try {
+            loadDetail(item)?.also { featuredDetails[item.ratingKey] = it }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w("HomeViewModel", "Details for a featured title failed (${e::class.java.simpleName})")
+            null
+        }
 
     private var resuming: Job? = null
 
-    internal fun playPlex(entry: MediaShelfEntry, onStarted: () -> Unit) {
+    internal fun playPlex(entry: MediaShelfEntry, onStarted: () -> Unit) = playPlex(entry.item, onStarted)
+
+    internal fun playPlex(item: PlexItem, onStarted: () -> Unit) {
         if (resuming?.isActive == true) return
         resuming = viewModelScope.launch {
             val started = try {
-                resumePlex(entry.item)
+                resumePlex(item)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 false
             }
             if (started) onStarted() else {
-                details(entry)
+                details(item)
                 message.show("Couldn’t start playback. Choose a player from Details.")
             }
         }

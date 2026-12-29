@@ -4,9 +4,11 @@ import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.PickerRule
 import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.settings.ui.INTERFACE_STYLE_TITLE
 import com.garulf.overwatch.settings.ui.RECENT_PORTRAITS_SUBTITLE
 import com.garulf.overwatch.settings.ui.RECENT_PORTRAITS_TITLE
 import com.garulf.overwatch.settings.ui.SettingsCategory
@@ -66,7 +68,20 @@ private fun sliderEntry(
 internal inline fun <reified E : Enum<E>> enumOptions(label: (E) -> String): List<Kind.Option> =
     enumValues<E>().map { Kind.Option(it.name, label(it)) }
 
+private val interfaceStyles = enumOptions<InterfaceStyle> { it.label }
+
 private fun displayEntries() = listOf(
+    SettingEntry(
+        id = "display.interfaceStyle",
+        category = SettingsCategory.DISPLAY,
+        label = INTERFACE_STYLE_TITLE,
+        gate = Gate.AREA,
+        scope = Scope.DEVICE,
+        kind = Kind.Choice(interfaceStyles),
+        covers = setOf("setInterfaceStyle", "settings.display.interfaceStyle"),
+        read = { ctx -> ctx.settings.json { JsonPrimitive(it.display.interfaceStyle.name) } },
+        write = choiceWrite(interfaceStyles) { ctx, choice -> ctx.actions.setInterfaceStyle(InterfaceStyle.valueOf(choice)) },
+    ),
     toggleEntry(
         "display.autoUiScale", SettingsCategory.DISPLAY, "Automatically scale user interface",
         covers = setOf("setAutoUiScale", "settings.display.autoUiScale"),
