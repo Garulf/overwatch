@@ -61,7 +61,7 @@ internal suspend fun PlexServerApi.chooseThemedRows(request: ThemeRequest): List
     val random = Random(31 * request.hour + request.profile.hashCode())
     val sections = if (request.options.themes) genreSections() else emptyList()
     val (oldThemes, newThemes) = seasonalThemes(request).shuffled(random).partition { it.id in request.previous }
-    val found = orEmptyIfRefused { collections(PlexKind.MOVIE) }
+    val found = if (request.options.themes) orEmptyIfRefused { collections(PlexKind.MOVIE) } else collections(PlexKind.MOVIE)
     val (oldCollections, newCollections) = eligibleCollections(request, found).shuffled(random).partition { it.id in request.previous }
     val themes = newThemes.iterator()
     val rows = mutableListOf<ThemedRow>()

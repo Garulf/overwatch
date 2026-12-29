@@ -113,7 +113,7 @@ class ThemeChooserTest {
     @Test
     fun smallThemesSmallCollectionsAndCommercialsAreSkipped() {
         movies = genre("War", 100, count = 7) + genre("Western", 200, count = 8)
-        collections = mapOf("Trilogy" to listOf(1, 2, 3), "Commercials" to (1..9).toList(), "Quartet" to listOf(4, 5, 6, 7))
+        collections = mapOf("Trilogy" to listOf(1, 2, 3), "Commercials" to (21..29).toList(), "Quartet" to listOf(4, 5, 6, 7))
         assertEquals(setOf("Westerns", "Quartet"), choose().titles())
     }
 
