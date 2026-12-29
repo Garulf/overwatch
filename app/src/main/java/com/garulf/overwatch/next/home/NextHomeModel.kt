@@ -1,7 +1,5 @@
 package com.garulf.overwatch.next.home
 
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.games.ui.gameBackdrop
 import com.garulf.overwatch.home.AppBackdrop
@@ -16,7 +14,8 @@ import com.garulf.overwatch.home.band.BandTarget
 import com.garulf.overwatch.home.band.HomeBand
 import com.garulf.overwatch.home.band.ThemedRowId
 import com.garulf.overwatch.home.mediaTitle
-import com.garulf.overwatch.next.ui.CARD_LABEL_HEIGHT
+import com.garulf.overwatch.next.ui.CardEntry
+import com.garulf.overwatch.next.ui.CardRow
 import com.garulf.overwatch.next.ui.NextShape
 import com.garulf.overwatch.next.ui.episodeLabel
 import com.garulf.overwatch.next.ui.mediaFacts
@@ -39,8 +38,7 @@ import com.garulf.overwatch.youtube.ThumbKind
 import com.garulf.overwatch.youtube.YouTubeThumb
 import java.util.Locale
 
-internal sealed interface NextEntry {
-    val key: String
+internal sealed interface NextEntry : CardEntry {
     val title: String
     val subtitle: String?
     val progress: Float get() = 0f
@@ -76,11 +74,11 @@ internal sealed interface NextEntry {
 }
 
 internal data class NextRow(
-    val key: String,
-    val heading: String,
-    val entries: List<NextEntry>,
-    val shape: NextShape = NextShape.LANDSCAPE,
-)
+    override val key: String,
+    override val heading: String,
+    override val entries: List<NextEntry>,
+    override val shape: NextShape = NextShape.LANDSCAPE,
+) : CardRow<NextEntry>
 
 internal const val CONTINUE_ROW = "continue"
 internal const val RECENT_ROW = "recent"
@@ -227,12 +225,3 @@ private fun cardArt(card: BandCard): BackdropSource? {
         is BandArt.Steam -> ImageBackdrop(SteamArt(art.appId, SteamArtKind.HERO))
     }
 }
-
-internal val ROW_HEADING_HEIGHT = 36.dp
-internal val ROW_GAP = 12.dp
-
-internal val NextRow.height: Dp get() = ROW_HEADING_HEIGHT + shape.height + CARD_LABEL_HEIGHT
-
-/** Where a row starts, measured from the top of the first one. */
-internal fun rowTop(rows: List<NextRow>, index: Int): Dp =
-    rows.take(index).fold(0.dp) { top, row -> top + row.height + ROW_GAP }

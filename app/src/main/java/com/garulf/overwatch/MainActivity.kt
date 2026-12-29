@@ -56,6 +56,9 @@ import com.garulf.overwatch.update.InstallOutcome
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
 import com.garulf.overwatch.home.HomeViewModel
+import com.garulf.overwatch.next.details.NextDetailsPage
+import com.garulf.overwatch.next.details.NextSeasonPage
+import com.garulf.overwatch.next.details.NextShowPage
 import com.garulf.overwatch.next.home.NextHomeScreen
 import com.garulf.overwatch.next.library.NextLibraryScreen
 import com.garulf.overwatch.web.PhoneRemote
@@ -78,8 +81,11 @@ import com.garulf.overwatch.youtube.ui.YouTubeScreen
 import com.garulf.overwatch.cameras.ui.CamerasPage
 import com.garulf.overwatch.household.ui.HouseholdScreen
 import com.garulf.overwatch.plex.ui.DetailsPage
+import com.garulf.overwatch.plex.ui.DetailsViewModel
 import com.garulf.overwatch.plex.ui.SeasonPage
+import com.garulf.overwatch.plex.ui.SeasonViewModel
 import com.garulf.overwatch.plex.ui.ShowPage
+import com.garulf.overwatch.plex.ui.ShowViewModel
 import com.garulf.overwatch.plex.ui.LibraryScreen
 import com.garulf.overwatch.plex.ui.LibraryViewModel
 import androidx.compose.runtime.CompositionLocalProvider
@@ -745,27 +751,23 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun PageContent(profile: ProfileId, page: Page) {
+        val next = interfaceStyle() == InterfaceStyle.NEXT
+        val openPage = { opened: Page -> viewModel.dispatch(ShellEvent.OpenPage(opened)) }
         when (page) {
             is Page.Details -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
-                DetailsPage(
-                    viewModel = viewModel(factory = container.detailsViewModelFactory(profile, page.ratingKey)),
-                    imageLoader = container.imageLoader,
-                    onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
-                )
+                val pageModel: DetailsViewModel = viewModel(factory = container.detailsViewModelFactory(profile, page.ratingKey))
+                if (next) NextDetailsPage(pageModel, container.imageLoader, container.nextSceneLoader, openPage)
+                else DetailsPage(pageModel, container.imageLoader, openPage)
             }
             is Page.Show -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
-                ShowPage(
-                    viewModel = viewModel(factory = container.showViewModelFactory(profile, page.ratingKey)),
-                    imageLoader = container.imageLoader,
-                    onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
-                )
+                val pageModel: ShowViewModel = viewModel(factory = container.showViewModelFactory(profile, page.ratingKey))
+                if (next) NextShowPage(pageModel, container.imageLoader, container.nextSceneLoader, openPage)
+                else ShowPage(pageModel, container.imageLoader, openPage)
             }
             is Page.Season -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
-                SeasonPage(
-                    viewModel = viewModel(factory = container.seasonViewModelFactory(profile, page.ratingKey)),
-                    imageLoader = container.imageLoader,
-                    onOpenPage = { viewModel.dispatch(ShellEvent.OpenPage(it)) },
-                )
+                val pageModel: SeasonViewModel = viewModel(factory = container.seasonViewModelFactory(profile, page.ratingKey))
+                if (next) NextSeasonPage(pageModel, container.imageLoader, container.nextSceneLoader, openPage)
+                else SeasonPage(pageModel, container.imageLoader, openPage)
             }
             is Page.Game -> CompositionLocalProvider(LocalViewModelStoreOwner provides pageStores.owner(page)) {
                 GamePage(

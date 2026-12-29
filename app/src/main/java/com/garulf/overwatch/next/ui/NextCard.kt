@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -28,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextMotion
@@ -91,15 +93,15 @@ internal fun NextCard(
             }
         }
         AnimatedVisibility(focused || labelled, enter = fadeIn(NextMotion.focus(lowEffects)), exit = fadeOut(NextMotion.focus(lowEffects))) {
-            CardLabel(title, subtitle, lit = focused, Modifier.graphicsLayer { translationY = LABEL_DROP.toPx() * if (labelled) focus else 1f })
+            CardLabel(title, subtitle, shape.labelWidth, lit = focused, Modifier.graphicsLayer { translationY = LABEL_DROP.toPx() * if (labelled) focus else 1f })
         }
     }
 }
 
 @Composable
-private fun CardLabel(title: String, subtitle: String?, lit: Boolean, modifier: Modifier) {
+private fun CardLabel(title: String, subtitle: String?, width: Dp, lit: Boolean, modifier: Modifier) {
     val tokens = LocalNextTokens.current
-    Column(modifier.fillMaxWidth().padding(top = LABEL_GAP)) {
+    Column(modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(width).padding(top = LABEL_GAP)) {
         BasicText(title, style = NextType.action.copy(color = if (lit) tokens.screen else tokens.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!subtitle.isNullOrBlank()) {
             BasicText(subtitle, style = NextType.meta.copy(color = tokens.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)

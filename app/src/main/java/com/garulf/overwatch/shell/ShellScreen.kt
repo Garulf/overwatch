@@ -62,6 +62,12 @@ private const val BACKDROP_ALPHA = 0.7f
 /** The sections with a page of their own in the Next interface. They fill the screen and have no button hints. */
 private val nextSections = setOf(Section.HOME, Section.MOVIES, Section.TV_SHOWS)
 
+private fun ShellState.fillsScreen(): Boolean = when (pages.lastOrNull()) {
+    null -> section in nextSections
+    is Page.Details, is Page.Show, is Page.Season -> true
+    is Page.Game, is Page.AndroidGame -> false
+}
+
 @Composable
 fun ShellScreen(
     viewModel: ShellViewModel,
@@ -91,7 +97,7 @@ fun ShellScreen(
     val overlayOpen = state.overlay != null || pickerOpen
     val topPage = state.pages.lastOrNull()
     var pageOpener by remember(topPage) { mutableStateOf<FocusRequester?>(null) }
-    val immersive = interfaceStyle() == InterfaceStyle.NEXT && topPage == null && state.section in nextSections
+    val immersive = interfaceStyle() == InterfaceStyle.NEXT && state.fillsScreen()
     val contentFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
     val stateHolder = rememberSaveableStateHolder()

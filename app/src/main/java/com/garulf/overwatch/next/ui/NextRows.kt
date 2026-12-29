@@ -1,4 +1,4 @@
-package com.garulf.overwatch.next.home
+package com.garulf.overwatch.next.ui
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -36,13 +36,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.ImageLoader
 import com.garulf.overwatch.next.theme.CARD_GAP
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextMotion
 import com.garulf.overwatch.next.theme.NextType
 import com.garulf.overwatch.next.theme.SAFE_X
-import com.garulf.overwatch.next.ui.MarginSpec
 import com.garulf.overwatch.ui.LocalLowEffects
 
 internal fun nextRowTag(key: String) = "next-row-$key"
@@ -54,19 +52,18 @@ private const val ROWS_KEPT_ABOVE = 1
 private const val ROWS_KEPT_BELOW = 2
 
 /**
- * The rows under the hero. At rest ([restingY] is set) the first one peeks in below it; otherwise the
+ * The rows under a page's hero. At rest ([restingY] is set) only the first one shows, below it; otherwise the
  * focused row sits under the top bar and the rows above it fade out.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun NextRows(
-    rows: List<NextRow>,
+internal fun <E : CardEntry> NextRows(
+    rows: List<CardRow<E>>,
     focus: NextRowsFocus,
     restingY: Dp?,
     up: () -> FocusRequester?,
-    actions: EntryActions,
-    imageLoader: ImageLoader,
     modifier: Modifier = Modifier,
+    card: @Composable (entry: E, shape: NextShape, focused: Boolean, modifier: Modifier) -> Unit,
 ) {
     val lowEffects = LocalLowEffects.current
     val focusedRow = focus.rowIndex(rows)
@@ -92,12 +89,11 @@ internal fun NextRows(
                     if (index in focusedRow - ROWS_KEPT_ABOVE..focusedRow + ROWS_KEPT_BELOW) {
                         NextRowView(
                             row = row,
-                            hidden = !resting && index < focusedRow,
+                            hidden = if (resting) index > 0 else index < focusedRow,
                             focus = focus,
                             above = { if (index == 0) up() else focus.destination(rows[index - 1]) },
                             below = { focus.destination(rows.getOrNull(index + 1)) },
-                            actions = actions,
-                            imageLoader = imageLoader,
+                            card = card,
                         )
                     } else {
                         Spacer(Modifier.height(row.height))
@@ -111,14 +107,13 @@ internal fun NextRows(
 private class RowsMotion(var wasResting: Boolean)
 
 @Composable
-private fun NextRowView(
-    row: NextRow,
+private fun <E : CardEntry> NextRowView(
+    row: CardRow<E>,
     hidden: Boolean,
     focus: NextRowsFocus,
     above: () -> FocusRequester?,
     below: () -> FocusRequester?,
-    actions: EntryActions,
-    imageLoader: ImageLoader,
+    card: @Composable (entry: E, shape: NextShape, focused: Boolean, modifier: Modifier) -> Unit,
 ) {
     val alpha by animateFloatAsState(if (hidden) 0f else 1f, NextMotion.focus(LocalLowEffects.current), label = "nextRowAlpha")
     val slot = remember(focus, row.key) { focus.slot(row.key) }
@@ -142,13 +137,11 @@ private fun NextRowView(
                     onDispose { slot.cards.remove(entry.key, requester) }
                 }
                 var focused by remember { mutableStateOf(false) }
-                NextEntryCard(
-                    entry = entry,
-                    shape = row.shape,
-                    focused = focused,
-                    actions = actions,
-                    imageLoader = imageLoader,
-                    modifier = Modifier
+                card(
+                    entry,
+                    row.shape,
+                    focused,
+                    Modifier
                         .testTag(nextCardTag(row.key, entry.key))
                         .focusRequester(requester)
                         .focusProperties {

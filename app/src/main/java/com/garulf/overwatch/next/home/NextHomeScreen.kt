@@ -44,8 +44,10 @@ import com.garulf.overwatch.home.rememberMinuteTick
 import com.garulf.overwatch.next.stage.LitStage
 import com.garulf.overwatch.next.stage.NextSceneLoader
 import com.garulf.overwatch.next.ui.NextMenu
+import com.garulf.overwatch.next.ui.NextRows
 import com.garulf.overwatch.next.ui.NextScreen
 import com.garulf.overwatch.next.ui.nextLabel
+import com.garulf.overwatch.next.ui.rememberNextRowsFocus
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.settings.ui.LocalPairedTvs
 import com.garulf.overwatch.shelf.ShelfItem
@@ -363,15 +365,15 @@ private fun NextHomeContent(
                 focus = rowsFocus,
                 restingY = restingY.takeIf { heroShown },
                 up = { if (slide != null) heroFocus.primary else barFocus.destination() },
-                actions = entryActions,
-                imageLoader = imageLoader,
                 modifier = Modifier.onFocusChanged {
                     if (it.hasFocus) {
                         zone = NextZone.ROWS
                         contentReached = true
                     }
                 },
-            )
+            ) { entry, shape, focused, cardModifier ->
+                NextEntryCard(entry, shape, focused, entryActions, imageLoader, cardModifier)
+            }
         }
         if (ready && slide != null) {
             NextHero(

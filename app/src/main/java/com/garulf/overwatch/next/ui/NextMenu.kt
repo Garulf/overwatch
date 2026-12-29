@@ -5,13 +5,16 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -35,6 +38,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextGlyph
@@ -46,8 +50,12 @@ import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
 
 private const val OPEN_FROM = 0.98f
+private val VALUE_WIDTH = 140.dp
 
-/** A short list that opens beside the control that asked for it. It keeps focus until something is chosen or Back closes it. */
+/**
+ * A short list that opens beside the control that asked for it. It keeps focus until something is chosen or Back closes it.
+ * A menu that swaps its [items] for another set names the set with [page].
+ */
 @Composable
 internal fun <T> NextMenu(
     items: List<T>,
@@ -56,11 +64,14 @@ internal fun <T> NextMenu(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     checked: (T) -> Boolean = { false },
+    value: (T) -> String? = { null },
+    width: Dp = 170.dp,
+    page: Any = Unit,
 ) {
     val first = remember { FocusRequester() }
     val lowEffects = LocalLowEffects.current
     val open = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(page) {
         first.requestFocusIfAttached()
         open.animateTo(1f, NextMotion.focus(lowEffects))
     }
@@ -75,7 +86,7 @@ internal fun <T> NextMenu(
                 scaleY = scale
                 transformOrigin = TransformOrigin(0f, 0f)
             }
-            .width(170.dp)
+            .width(width)
             .background(LocalNextTokens.current.seat, RoundedCornerShape(14.dp))
             .padding(8.dp)
             .verticalScroll(rememberScrollState())
@@ -86,6 +97,7 @@ internal fun <T> NextMenu(
                 text = label(item),
                 onClick = { onChoose(item) },
                 checked = checked(item),
+                value = value(item),
                 modifier = Modifier
                     .then(if (index == start) Modifier.focusRequester(first) else Modifier)
                     .focusProperties {
@@ -100,7 +112,13 @@ internal fun <T> NextMenu(
 }
 
 @Composable
-internal fun NextListRow(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, checked: Boolean = false) {
+internal fun NextListRow(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    checked: Boolean = false,
+    value: String? = null,
+) {
     val tokens = LocalNextTokens.current
     val accent = LocalAccent.current
     var focused by remember { mutableStateOf(false) }
@@ -116,13 +134,28 @@ internal fun NextListRow(text: String, onClick: () -> Unit, modifier: Modifier =
         contentAlignment = Alignment.CenterStart,
     ) {
         if (focused) Box(Modifier.width(3.dp).fillMaxHeight().background(accent))
-        BasicText(
-            text,
-            style = NextType.action.copy(color = if (focused) tokens.screen else tokens.dim),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 14.dp, end = if (checked) 34.dp else 14.dp),
-        )
-        if (checked) NextIcon(NextGlyph.CHECK, accent, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), size = 13.dp)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                text,
+                style = NextType.action.copy(color = if (focused) tokens.screen else tokens.dim),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (value != null) {
+                BasicText(
+                    value,
+                    style = NextType.action.copy(color = tokens.dim),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = VALUE_WIDTH),
+                )
+            }
+            if (checked) NextIcon(NextGlyph.CHECK, accent, size = 13.dp)
+        }
     }
 }
