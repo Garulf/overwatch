@@ -281,11 +281,9 @@ private fun NextHomeContent(
     }
 
     val atStart by rememberUpdatedState(zone == NextZone.HERO || (slide == null && zone == NextZone.ROWS && rowsFocus.rowIndex(rows) == 0))
+    val onHomeButton by rememberUpdatedState { if (atStart) goToBar() else goToStart() }
     LaunchedEffect(recentRequests) {
-        recentRequests.collect {
-            if (overlayOpenNow) return@collect
-            if (atStart) goToBar() else goToStart()
-        }
+        recentRequests.collect { if (!overlayOpenNow) onHomeButton() }
     }
     BackHandler(enabled = !atStart && !overlayOpen && !moreOpen && ready) { goToStart() }
 
@@ -411,7 +409,7 @@ private fun NextHomeContent(
             )
         }
         NextTopBar(
-            state = NextBarState(shownSections, state.weather, networkKind, remote, noticeCount, updatePending, profile, now),
+            state = NextBarState(shownSections, state.weather, networkKind, remote, noticeCount, updatePending, profile, now, moreOpen),
             compact = !heroShown && zone == NextZone.ROWS,
             enabled = ready && recovery == null,
             focus = barFocus,

@@ -121,6 +121,7 @@ internal data class NextBarState(
     val updatePending: Boolean,
     val profile: Profile?,
     val now: Instant,
+    val moreOpen: Boolean,
 )
 
 internal class NextBarActions(
@@ -177,6 +178,7 @@ internal fun NextTopBar(
             scope.Item(
                 name = "more",
                 onClick = actions.more,
+                held = state.moreOpen,
                 first = state.sections.isEmpty(),
                 modifier = Modifier.testTag(MORE_TAG).onGloballyPositioned { onMorePlaced(it.positionInRoot().x) },
             ) { ink -> BarLabel("More", ink) }
@@ -263,7 +265,7 @@ private val TemperatureUnit.letter get() = if (this == TemperatureUnit.CELSIUS) 
 @Composable
 private fun Avatar(profile: Profile, scope: BarScope, onClick: () -> Unit) {
     val accent = LocalAccent.current
-    scope.Slot("profile", onClick, Modifier.semantics { contentDescription = "Profile: ${profile.name}" }) { focused ->
+    scope.Slot("profile", onClick, Modifier.padding(start = 6.dp).semantics { contentDescription = "Profile: ${profile.name}" }) { focused ->
         val ring = if (focused) Modifier.border(2.dp, accent, CircleShape) else Modifier
         Box(ring.size(30.dp), contentAlignment = Alignment.Center) { AvatarTile(profile, 24.dp, shape = CircleShape) }
     }
@@ -295,15 +297,17 @@ private class BarScope(val focus: NextBarFocus, val enabled: Boolean, val below:
         onHold: (() -> Unit)? = null,
         first: Boolean = false,
         compact: Boolean = false,
+        held: Boolean = false,
         modifier: Modifier = Modifier,
         content: @Composable RowScope.(ink: Color) -> Unit,
     ) {
         val tokens = LocalNextTokens.current
         Slot(name, onClick, modifier, onHold, first) { focused ->
+            val lit = focused || held
             val motion = NextMotion.focus<Color>(LocalLowEffects.current)
             val accent = LocalAccent.current
-            val fill by animateColorAsState(if (focused) accent else accent.copy(alpha = 0f), motion, label = "barFill")
-            val ink by animateColorAsState(if (focused) tokens.room else tokens.dim, motion, label = "barInk")
+            val fill by animateColorAsState(if (lit) accent else accent.copy(alpha = 0f), motion, label = "barFill")
+            val ink by animateColorAsState(if (lit) tokens.room else tokens.dim, motion, label = "barInk")
             Row(
                 Modifier.background(fill, CircleShape).height(ITEM_HEIGHT).padding(horizontal = if (compact) 9.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
