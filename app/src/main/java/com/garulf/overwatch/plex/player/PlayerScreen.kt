@@ -56,6 +56,13 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.next.player.NextPlayerError
+import com.garulf.overwatch.next.player.NextTransport
+import com.garulf.overwatch.next.player.TransportActions
+import com.garulf.overwatch.next.ui.InInterfaceStyle
+import com.garulf.overwatch.next.ui.NextPill
+import com.garulf.overwatch.settings.InterfaceStyle
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -72,14 +79,16 @@ internal fun PlayerScreen(
     imageLoader: ImageLoader? = null,
 ) {
     BackHandler(onBack = exit)
-    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-        when {
-            error != null -> PlayerError(error, reload, external, exit)
-            session == null -> Text("Opening video…", color = Color.White)
-            session.failed -> PlayerError("Couldn't play this video.", session::retry, external, exit)
-            else -> key(session) {
-                if (!session.ended) VideoSurface(session)
-                Controls(session, next, exit, imageLoader)
+    InInterfaceStyle {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            when {
+                error != null -> PlayerError(error, reload, external, exit)
+                session == null -> Text("Opening video…", color = Color.White)
+                session.failed -> PlayerError("Couldn't play this video.", session::retry, external, exit)
+                else -> key(session) {
+                    if (!session.ended) VideoSurface(session)
+                    Controls(session, next, exit, imageLoader)
+                }
             }
         }
     }
@@ -112,6 +121,7 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
     var interaction by remember { mutableIntStateOf(0) }
     var lastMenu by remember { mutableStateOf<PlayerMenu?>(null) }
     var preview by remember { mutableStateOf<SeekPreview?>(null) }
+    var moreOpen by remember { mutableStateOf(false) }
     fun step(key: KeyEvent) {
         preview = (preview ?: SeekPreview(session.position)).step(key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
     }
@@ -146,8 +156,8 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
     val panel = menu
     val toggle = { session.player.playWhenReady = !session.player.playWhenReady }
 
-    LaunchedEffect(visible, interaction, panel, session.playing) {
-        if (session.playing && visible && panel == null) {
+    LaunchedEffect(visible, interaction, panel, moreOpen, session.playing) {
+        if (session.playing && visible && panel == null && !moreOpen) {
             delay(5000)
             visible = false
             lastMenu = null
@@ -157,7 +167,7 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
         if (!session.playing) visible = true
     }
     LaunchedEffect(visible, panel, marker, upcoming) {
-        if (panel == null && upcoming == null) focus.requestFocusIfAttached()
+        if (panel == null && upcoming == null && !moreOpen) focus.requestFocusIfAttached()
     }
     BackHandler {
         when {
@@ -209,6 +219,22 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
             )
             session.ended -> Unit
             panel != null -> OptionsPanel(session, panel) { menu = null }
+            visible && interfaceStyle() == InterfaceStyle.NEXT -> NextTransport(
+                session, focus, lastMenu, preview, moreOpen,
+                skipLabel = skipLabel.takeIf { marker != null },
+                actions = TransportActions(
+                    toggle = toggle,
+                    step = ::step,
+                    open = {
+                        lastMenu = it
+                        menu = it
+                    },
+                    showMore = { moreOpen = it },
+                    skip = { marker?.let { session.seek(it.endMs) } },
+                    next = next,
+                ),
+                imageLoader = imageLoader,
+            )
             visible -> Transport(
                 session, focus, lastMenu, toggle, preview, ::step,
                 open = { lastMenu = it; menu = it },
@@ -253,10 +279,8 @@ private fun Transport(
         ) {
             Column(Modifier.weight(1f)) {
                 BedtimeStatus(session)
-                val quality = if (session.quality == Quality.ORIGINAL) "Direct Play" else session.quality.label
-                val info = if (session.buffering) "Buffering…" else quality
                 val end = com.garulf.overwatch.plex.play.finishTime(session.duration, preview?.target(session.duration) ?: session.position, session.speed)
-                Text(listOfNotNull(info, session.version.label, end?.let { "Ends at $it" }).joinToString("   ·   "), color = OverwatchColors.Soft, fontSize = 13.sp, maxLines = 1)
+                Text(listOfNotNull(session.playingNow, session.version.label, end?.let { "Ends at $it" }).joinToString("   ·   "), color = OverwatchColors.Soft, fontSize = 13.sp, maxLines = 1)
                 Text(
                     session.media.item.videoTitle, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -285,8 +309,16 @@ private fun Transport(
     }
 }
 
+/** What the player is doing right now: loading, or the quality it plays at. */
+internal val PlayerSession.playingNow: String
+    get() = when {
+        buffering -> "Buffering…"
+        quality == Quality.ORIGINAL -> "Direct Play"
+        else -> quality.label
+    }
+
 @Composable
-private fun BedtimeStatus(session: PlayerSession) {
+internal fun BedtimeStatus(session: PlayerSession) {
     val countdown by session.sleepTimer.countdown.collectAsStateWithLifecycle()
     val minutes = countdown?.takeIf { it.profile == session.profile }?.minutesLeft
     if (minutes == null && !session.stopAfterEpisode) return
@@ -297,6 +329,19 @@ private fun BedtimeStatus(session: PlayerSession) {
     Text(status.joinToString("   ·   "), color = LocalAccent.current, fontSize = 13.sp, fontWeight = FontWeight.Medium)
 }
 
+/** Left and right scrub, OK plays or pauses. */
+internal fun Modifier.seekKeys(step: (KeyEvent) -> Unit, toggle: () -> Unit): Modifier = this
+    .onPreviewKeyEvent { event ->
+        val key = event.nativeKeyEvent
+        if (key.keyCode != KeyEvent.KEYCODE_DPAD_LEFT && key.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) {
+            return@onPreviewKeyEvent false
+        }
+        if (key.action == KeyEvent.ACTION_DOWN) step(key)
+        true
+    }
+    .semantics { contentDescription = "Seek, left or right. OK to play or pause." }
+    .clickable(indication = null, interactionSource = null, onClick = toggle)
+
 @Composable
 private fun SeekBar(session: PlayerSession, preview: SeekPreview?, step: (KeyEvent) -> Unit, modifier: Modifier, toggle: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
@@ -306,16 +351,7 @@ private fun SeekBar(session: PlayerSession, preview: SeekPreview?, step: (KeyEve
     Row(
         modifier.fillMaxWidth().height(48.dp)
             .onFocusChanged { focused = it.isFocused }
-            .onPreviewKeyEvent { event ->
-                val key = event.nativeKeyEvent
-                if (key.keyCode != KeyEvent.KEYCODE_DPAD_LEFT && key.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    return@onPreviewKeyEvent false
-                }
-                if (key.action == KeyEvent.ACTION_DOWN) step(key)
-                true
-            }
-            .semantics { contentDescription = "Seek, left or right. OK to play or pause." }
-            .clickable(indication = null, interactionSource = null, onClick = toggle),
+            .seekKeys(step, toggle),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -365,6 +401,7 @@ private fun PlayerIconButton(icon: ImageVector, label: String, modifier: Modifie
 
 @Composable
 private fun SkipButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) return NextPill(text, onClick, modifier)
     var focused by remember { mutableStateOf(false) }
     val tint = if (focused) OverwatchColors.Deep else Color.White
     Row(
@@ -388,6 +425,10 @@ private fun Glyph(icon: ImageVector, tint: Color) {
 private fun PlayerError(message: String, retry: () -> Unit, external: () -> Unit, exit: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocusIfAttached() }
+    if (interfaceStyle() == InterfaceStyle.NEXT) {
+        NextPlayerError(message, retry, external, exit, focus)
+        return
+    }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Text(message, color = Color.White, fontSize = 20.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap * 2)) {

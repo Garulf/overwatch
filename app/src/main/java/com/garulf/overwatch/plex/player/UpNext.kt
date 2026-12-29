@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import com.garulf.overwatch.next.player.NextUpNextCard
+import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.displayItem
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -51,7 +53,9 @@ import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.episodePath
 import com.garulf.overwatch.plex.play.episodeNumbers
 import com.garulf.overwatch.plex.play.formatRemaining
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.focusOutline
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -106,6 +110,23 @@ internal fun UpNext(
 
     val accent = LocalAccent.current
     val ended = watchCredits == null
+    val playNow = {
+        countdown.cancel()
+        next()
+    }
+    val leaveLabel = when {
+        !ended -> "Watch credits"
+        item.kind == PlexKind.EPISODE -> "Back to show"
+        else -> "Back to library"
+    }
+    val leave = {
+        countdown.cancel()
+        (watchCredits ?: exit)()
+    }
+    if (interfaceStyle() == InterfaceStyle.NEXT) {
+        NextUpNextCard(item, ended, countdown, leaveLabel, playNow, leave, play, imageLoader, modifier)
+        return
+    }
     val background = Brush.horizontalGradient(listOf(OverwatchColors.Slate, OverwatchColors.Band))
     Column(
         modifier.padding(32.dp).width(if (ended) 560.dp else 428.dp).background(background),
@@ -127,18 +148,13 @@ internal fun UpNext(
                 Text(it, color = OverwatchColors.Soft, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                NextAction("Play now", PlayerIcons.Play, Modifier.weight(1f).focusRequester(play)) {
-                    countdown.cancel()
-                    next()
-                }
+                NextAction("Play now", PlayerIcons.Play, Modifier.weight(1f).focusRequester(play), playNow)
                 NextAction(
-                    if (!ended) "Watch credits" else if (item.kind == com.garulf.overwatch.plex.PlexKind.EPISODE) "Back to show" else "Back to library",
+                    leaveLabel,
                     PlayerIcons.Back,
                     Modifier.weight(1f).onFocusChanged { if (it.isFocused) countdown.cancel() },
-                ) {
-                    countdown.cancel()
-                    (watchCredits ?: exit)()
-                }
+                    leave,
+                )
             }
         }
     }

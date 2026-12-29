@@ -37,7 +37,7 @@ class PlexTranscode internal constructor(val url: String, private val stopSessio
 
 /** The media requests and progress updates must use the same server and Plex Home viewer. */
 class PlexPlayback internal constructor(
-    val item: PlexItem,
+    val detail: PlexDetail,
     val versions: List<PlexVersion>,
     val markers: List<PlexMarker>,
     val chapters: List<PlexChapter>,
@@ -46,6 +46,8 @@ class PlexPlayback internal constructor(
     private val base: HttpUrl,
     private val sessionId: String,
 ) {
+    val item: PlexItem get() = detail.item
+
     suspend fun timeline(state: String, positionMs: Long, durationMs: Long) {
         val query = buildMap {
             put("key", "/library/metadata/${item.ratingKey}")
@@ -137,7 +139,8 @@ internal fun ItemDto.toPlayback(
     http: OkHttpClient,
     sessionId: String,
 ): PlexPlayback? {
-    val item = toItem() ?: return null
+    val detail = toDetail() ?: return null
+    val item = detail.item
     if (item.kind != PlexKind.MOVIE && item.kind != PlexKind.EPISODE) return null
     val versions = media.mapIndexedNotNull { index, version -> version.playableVersion(index, base) }
     if (versions.isEmpty()) return null
@@ -152,7 +155,7 @@ internal fun ItemDto.toPlayback(
         val title = chapter.tag?.takeIf { it.isNotBlank() } ?: chapter.title?.takeIf { it.isNotBlank() }
         PlexChapter(title ?: "Chapter ${index + 1}", start)
     }.sortedBy { it.startMs }
-    return PlexPlayback(item, versions, skips, chapterList, http, server, base, sessionId)
+    return PlexPlayback(detail, versions, skips, chapterList, http, server, base, sessionId)
 }
 
 private fun MediaDto.playableVersion(index: Int, base: HttpUrl): PlexVersion? {

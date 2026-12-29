@@ -259,18 +259,19 @@ internal fun parseSections(body: String): List<PlexSection> =
             ?.let { PlexSection(dto.key, it, dto.title) }
     }
 
-internal fun parsePlexDetail(body: String): PlexDetail? {
-    val dto = parseContainer(body).metadata.firstOrNull() ?: return null
-    val item = dto.toItem() ?: return null
-    val part = dto.media.firstOrNull()?.parts?.firstOrNull()
+internal fun parsePlexDetail(body: String): PlexDetail? = parseContainer(body).metadata.firstOrNull()?.toDetail()
+
+internal fun ItemDto.toDetail(): PlexDetail? {
+    val item = toItem() ?: return null
+    val part = media.firstOrNull()?.parts?.firstOrNull()
     return PlexDetail(
         item = item,
         partId = part?.id,
         streams = part?.streams.orEmpty().mapNotNull { it.toStream() },
-        versionCount = dto.media.size,
-        clearLogo = dto.images.firstOrNull { it.type == "clearLogo" }?.url,
-        onDeck = dto.onDeck?.metadata?.firstObject()?.let { plexJson.decodeFromJsonElement<ItemDto>(it).toItem() },
-        rich = dto.toRichDetail(),
+        versionCount = media.size,
+        clearLogo = images.firstOrNull { it.type == "clearLogo" }?.url,
+        onDeck = onDeck?.metadata?.firstObject()?.let { plexJson.decodeFromJsonElement<ItemDto>(it).toItem() },
+        rich = toRichDetail(),
     )
 }
 
