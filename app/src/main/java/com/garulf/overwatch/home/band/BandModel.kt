@@ -13,7 +13,7 @@ import com.garulf.overwatch.youtube.YouTubeVideo
 import java.time.Instant
 import java.time.ZoneId
 
-data class BandRow(val kind: BandRowKind, val cards: List<BandCard>, val heading: String = kind.heading)
+data class BandRow(val kind: BandRowId, val cards: List<BandCard>, val heading: String = kind.heading)
 
 sealed interface BandArt {
     data class Plex(val path: String?) : BandArt
@@ -26,6 +26,7 @@ sealed interface BandTarget {
     data class Channel(val id: String) : BandTarget
     data class Open(val page: Page) : BandTarget
     data class Play(val video: YouTubeVideo, val recommendation: Boolean = false) : BandTarget
+    data class Shuffle(val row: ThemedRowId) : BandTarget
 }
 
 data class SavedItem(val key: String, val needsLookup: Boolean = false)
@@ -49,7 +50,21 @@ data class HomeBand(
     val rows: List<BandRow>,
     val loaded: Boolean = true,
 ) {
-    fun cards(kind: BandRowKind): List<BandCard> = rows.firstOrNull { it.kind == kind }?.cards.orEmpty()
+    fun cards(kind: BandRowId): List<BandCard> = rows.firstOrNull { it.kind == kind }?.cards.orEmpty()
+
+    /** Puts one themed row after each row but Apps. Those left over follow the last of these rows. */
+    fun withThemed(themed: List<BandRow>): HomeBand {
+        val last = rows.indexOfLast { it.kind != BandRowKind.APPS }
+        if (last < 0) return copy(rows = themed + rows)
+        val waiting = ArrayDeque(themed)
+        return copy(rows = rows.flatMapIndexed { index, row ->
+            when {
+                row.kind == BandRowKind.APPS || waiting.isEmpty() -> listOf(row)
+                index == last -> listOf(row) + waiting
+                else -> listOf(row, waiting.removeFirst())
+            }
+        })
+    }
 }
 
 /** What the band holds before its sources first answer: no rows yet. */

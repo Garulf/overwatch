@@ -106,7 +106,11 @@ import com.garulf.overwatch.youtube.YouTubeThumbKeyer
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.RecentStore
 import com.garulf.overwatch.home.band.HomeRowsStore
+import com.garulf.overwatch.home.themes.ThemedRows
+import com.garulf.overwatch.home.themes.allMoviesFor
+import com.garulf.overwatch.home.themes.chooseThemedRows
 import com.garulf.overwatch.watchlater.WatchLater
+import com.garulf.overwatch.watchlater.libraryId
 import com.garulf.overwatch.watchlater.WatchLaterStore
 import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.notify.NotificationAccess
@@ -141,13 +145,16 @@ import com.garulf.overwatch.plex.PlexHomeLinker
 import com.garulf.overwatch.plex.HomeUsersResult
 import com.garulf.overwatch.plex.PlexRefreshWorker
 import com.garulf.overwatch.plex.PlexRepository
+import com.garulf.overwatch.plex.PlexServerApi
 import com.garulf.overwatch.plex.PlexServerClient
 import com.garulf.overwatch.plex.PlexSignIn
 import com.garulf.overwatch.plex.storePlexSignIn
 import com.garulf.overwatch.plex.PlexTvClient
 import com.garulf.overwatch.plex.RoomPlexCache
 import com.garulf.overwatch.plex.play.AndroidUriStarter
+import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.PlexViewer
 import com.garulf.overwatch.plex.ui.DetailsViewModel
 import com.garulf.overwatch.plex.ui.LibraryViewModel
 import com.garulf.overwatch.plex.ui.SeasonViewModel
@@ -155,6 +162,11 @@ import com.garulf.overwatch.plex.ui.ShowViewModel
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlexHandoff
 import com.garulf.overwatch.plex.player.BuiltInPlayer
+import com.garulf.overwatch.plex.player.COMMERCIALS
+import com.garulf.overwatch.plex.player.channelIntent
+import com.garulf.overwatch.plex.player.commercials
+import com.garulf.overwatch.plex.player.lineup
+import com.garulf.overwatch.plex.player.playbackPreferences
 import com.garulf.overwatch.plex.player.PlaybackSync
 import com.garulf.overwatch.plex.player.startPlexPlayer
 import com.garulf.overwatch.plex.player.startPlexShuffle
@@ -225,6 +237,7 @@ import com.garulf.overwatch.search.SearchViewModel
 import com.garulf.overwatch.search.searchEpisodes
 import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
+import com.garulf.overwatch.shelf.startedWithoutError
 import com.garulf.overwatch.settings.DeviceIdentity
 import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SecretKeys
@@ -1015,6 +1028,34 @@ class AppContainer(val context: Context) {
         profile, watchLaterStore, plexRepository, plexRepository.libraryViewer(profile), database.appPrefDao().observe(profile.value),
     )
 
+    private fun themedRows(profile: ProfileId, saved: WatchLater): ThemedRows {
+        val browser = PlexBrowser(plexRepository, profile, PlexKind.MOVIE, plexHandoff.builtIn)
+        return ThemedRows(
+            viewer = combine(plexRepository.viewer(profile), saved.state) { viewer, state ->
+                viewer?.takeIf { it.libraryId() == state.libraryId }
+            },
+            builtInPlayer = plexHandoff.builtIn,
+            choose = { viewer, request -> browseOnceConnected(viewer) { it.chooseThemedRows(request) } },
+            all = { viewer, subject, library -> browseOnceConnected(viewer) { it.allMoviesFor(subject, library) } },
+            play = { viewer, movies -> startChannel(browser, viewer, movies) },
+            library = { plexRepository.library(PlexKind.MOVIE, profile).first().orEmpty() },
+            mayBeStreaming = { tvState().mayBeStreaming },
+        )
+    }
+
+    /** A call that has to find the server again holds up every other Plex call, so let a small one do that. */
+    private suspend fun <T> browseOnceConnected(viewer: PlexViewer, block: suspend (PlexServerApi) -> T): T? =
+        plexRepository.browse(viewer) { it.sections() }?.let { plexRepository.browse(viewer, block) }
+
+    private suspend fun startChannel(browser: PlexBrowser, viewer: PlexViewer, movies: List<PlexItem>): Boolean {
+        val collections = browser.collections(viewer) ?: return false
+        val playSpots = context.playbackPreferences().getBoolean(COMMERCIALS, false)
+        val lineup = browser.lineup(viewer, movies, collections.commercials(), playSpots) ?: return false
+        if (lineup.programs.isEmpty()) return false
+        if (mediaViewer.value != viewer.profile) return false
+        return playbackHost?.run { startedWithoutError { startActivity(channelIntent(lineup, viewer, series = false)) } } == true
+    }
+
     private val watchLaterStore by lazy { WatchLaterStore(context.libraryPreferences) }
     internal val artworkStore by lazy { ArtworkStore(context.libraryPreferences) }
     internal val recentStore by lazy { RecentStore(context.libraryPreferences) }
@@ -1383,6 +1424,7 @@ class AppContainer(val context: Context) {
     fun homeViewModelFactory(profile: ProfileId, openPage: (Page) -> Unit = {}) = HomeViewModel.Factory {
         val saved = watchLater(profile)
         HomeViewModel(
+            themed = themedRows(profile, saved),
             watchLater = saved.cards,
             movies = plexRepository.library(PlexKind.MOVIE, profile),
             shows = plexRepository.library(PlexKind.SHOW, profile),

@@ -55,12 +55,19 @@ import com.garulf.overwatch.home.band.HomeRows
 import com.garulf.overwatch.home.band.LOWER_BAND_TAG
 import com.garulf.overwatch.home.band.bandCardTag
 import com.garulf.overwatch.home.band.bandRowTag
+import com.garulf.overwatch.home.themes.MOVIE_THEMES
+import com.garulf.overwatch.home.themes.RowSubject
+import com.garulf.overwatch.home.themes.ThemedRow
+import com.garulf.overwatch.home.themes.ThemedRows
+import com.garulf.overwatch.home.themes.shuffleKey
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.PlexViewer
 import com.garulf.overwatch.plex.plexItem
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.shell.MenuItem
@@ -790,6 +797,8 @@ class HomeBandFocusTest {
         games: List<GameEntry> = listOf(backToIt),
         watchLater: Flow<List<BandCard>> = flowOf(emptyList()),
         canOpenSaved: suspend () -> Boolean = { true },
+        bandTick: Flow<Unit> = flowOf(Unit),
+        themed: ThemedRows? = null,
     ) = HomeViewModel(
         apps = appsFlow,
         launchStats = statsFlow,
@@ -807,7 +816,8 @@ class HomeBandFocusTest {
         computeDispatcher = Dispatchers.Unconfined,
         recent = recent,
         unwatched = flowOf(unwatched),
-        bandTick = flowOf(Unit),
+        bandTick = bandTick,
+        themed = themed,
         homeRows = rows,
         watchLater = watchLater,
         canOpenSaved = { canOpenSaved() },
@@ -874,5 +884,84 @@ class HomeBandFocusTest {
         card(videoKey).assertIsFocused()
         compose.onNodeWithText("OPEN").assertExists()
         compose.onNodeWithText("BACK").assertExists()
+    }
+
+    private val themeSubjects = MOVIE_THEMES.take(2).map { RowSubject.Theme(it) }
+    private var themedClock = NOW
+
+    private fun themedRows(
+        shuffled: MutableList<List<String>> = mutableListOf(),
+        all: suspend () -> List<PlexItem> = { listOf(plexItem("1")) },
+    ) = ThemedRows(
+        viewer = flowOf(PlexViewer(OWNER_PROFILE, "server", null, true)),
+        builtInPlayer = flowOf(true),
+        choose = { _, request ->
+            val subject = themeSubjects[if (request.previous.isEmpty()) 0 else 1]
+            listOf(ThemedRow(subject, listOf(plexItem("${subject.id.key}-1"), plexItem("${subject.id.key}-2"))))
+        },
+        all = { _, _, _ -> all() },
+        play = { _, movies -> shuffled.add(movies.map { it.ratingKey }) },
+        library = { emptyList() },
+        mayBeStreaming = { false },
+        now = { themedClock },
+        zone = { ZoneOffset.UTC },
+    )
+
+    @Test
+    fun aThemedRowSitsBetweenTheOthersAndOpensOrShuffles() {
+        val shuffled = mutableListOf<List<String>>()
+        val viewModel = viewModel(themed = themedRows(shuffled))
+        setHome { Home(viewModel) }
+        val id = themeSubjects.first().id
+        press(Key.DirectionDown)
+        card(videoKey).assertIsFocused()
+        press(Key.DirectionDown)
+        card(shuffleKey(id)).assertIsFocused()
+        assertEquals(SLID_ROW_TOP, compose.onNodeWithTag(bandRowTag(id)).getBoundsInRoot().top)
+        press(Key.DirectionCenter)
+        assertEquals(listOf(listOf("1")), shuffled)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(listOf<Page>(Page.Details("${id.key}-1")), openedPages)
+        press(Key.DirectionDown)
+        card("plex:old").assertIsFocused()
+        press(Key.DirectionUp)
+        card("plex:${id.key}-1").assertIsFocused()
+    }
+
+    @Test
+    fun aThemedRowWaitsForTheSelectionToLeaveTheRowsBeforeItChanges() {
+        val tick = MutableSharedFlow<Unit>(replay = 1).apply { tryEmit(Unit) }
+        val viewModel = viewModel(bandTick = tick, themed = themedRows())
+        setHome { Home(viewModel) }
+        val (first, second) = themeSubjects.map { it.id }
+        repeat(2) { press(Key.DirectionDown) }
+        card(shuffleKey(first)).assertIsFocused()
+
+        themedClock += 3_600_000L
+        tick.tryEmit(Unit)
+        settle()
+        card(shuffleKey(first)).assertIsFocused()
+
+        repeat(2) { press(Key.DirectionUp) }
+        capsule(0).assertIsFocused()
+        compose.onNodeWithTag(bandRowTag(first)).assertDoesNotExist()
+        compose.onNodeWithTag(bandRowTag(second)).assertExists()
+    }
+
+    @Test
+    fun shuffleDoesNotStartAfterHomeIsLeft() {
+        val shuffled = mutableListOf<List<String>>()
+        val titles = kotlinx.coroutines.CompletableDeferred<List<PlexItem>>()
+        val viewModel = viewModel(themed = themedRows(shuffled) { titles.await() })
+        var onHome by mutableStateOf(true)
+        setHome { if (onHome) Home(viewModel) }
+        repeat(2) { press(Key.DirectionDown) }
+        press(Key.DirectionCenter)
+        onHome = false
+        settle()
+        titles.complete(listOf(plexItem("1")))
+        settle()
+        assertTrue(shuffled.isEmpty())
     }
 }

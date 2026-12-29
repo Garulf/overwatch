@@ -87,6 +87,7 @@ internal fun HomeRowsPane(
             }
         }
     }
+    if (library != null) ThemedMovieSettings(rows.layout) { change -> actions.update { it.copy(layout = change(it.layout)) } }
     val cameras = LocalLayout.current.cameras
     PersonalSettings(rows.layout.copy(cameras = cameras)) { change ->
         actions.update { it.copy(layout = change(it.layout.copy(cameras = cameras))) }
@@ -96,6 +97,20 @@ internal fun HomeRowsPane(
             editing = null
             refocus = row
         }
+    }
+}
+
+internal const val THEMED_ROWS_LABEL = "Built-in movie themes"
+internal const val THEMED_COLLECTIONS_LABEL = "Plex collections as rows"
+
+@Composable
+internal fun ThemedMovieSettings(layout: PersonalLayout, update: ((PersonalLayout) -> PersonalLayout) -> Unit) {
+    SectionHeader("Themed movies")
+    ToggleRow(THEMED_ROWS_LABEL, "Rows like Family fun and 90s action classics. They change every hour.", on = layout.themes) { on ->
+        update { it.copy(themes = on) }
+    }
+    ToggleRow(THEMED_COLLECTIONS_LABEL, "Movie collections with at least four titles.", on = layout.themedCollections) { on ->
+        update { it.copy(themedCollections = on) }
     }
 }
 

@@ -253,7 +253,7 @@ class PlexServerClient(
                     when {
                         response.code == 401 -> throw PlexUnauthorizedException()
                         response.code == 404 && allowNotFound -> null
-                        !response.isSuccessful -> throw IOException("Plex server returned ${response.code}")
+                        !response.isSuccessful -> throw PlexRefusedException(response.code)
                         else -> response.body.string()
                     }
                 }

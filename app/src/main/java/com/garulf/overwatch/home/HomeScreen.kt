@@ -169,6 +169,7 @@ fun HomeScreen(
             showHeading = false
         }
     }
+    LaunchedEffect(viewModel, inBand) { viewModel.browsingRows(inBand) }
     val slide by animateDpAsState(
         targetValue = if (inBand) bandSlide + bandOffset(bandFocus.order, bandFocus.focusedRow, available) else 0.dp,
         animationSpec = tween(SLIDE_MS, easing = FastOutSlowInEasing),
@@ -230,6 +231,9 @@ fun HomeScreen(
         shelfFocusRequests++
     }
 
+    LifecycleResumeEffect(viewModel) {
+        onPauseOrDispose { viewModel.cancelShuffle() }
+    }
     if (!LocalProfilePickerOpen.current) {
         if (!overlayOpen && inBand && bandFocus.focusedRow == BandRowKind.WATCH_LATER) {
             LifecycleResumeEffect(viewModel) {

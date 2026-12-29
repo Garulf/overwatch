@@ -61,12 +61,12 @@ internal fun BandCapsule(
         }
     CapsuleFrame(
         style, onClick, modifier.testTag(bandCardTag(card.key)), game,
-        watchAction = remove, okLabel = if (card.target is BandTarget.Play) "Play" else "Open",
+        watchAction = remove, okLabel = if (card.target is BandTarget.Play || card.target is BandTarget.Shuffle) "Play" else "Open",
     ) {
         val app = (card.target as? BandTarget.App)?.app
         if (app != null) {
             com.garulf.overwatch.home.HeroAppArt(app, glow, imageLoader)
-        } else if (card.saved != null || card.shortcut != null) {
+        } else if (card.saved != null || card.shortcut != null || card.target is BandTarget.Shuffle) {
             Text(
                 card.title, color = OverwatchColors.Text, fontWeight = FontWeight.Bold,
                 fontSize = 16.sp, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis,

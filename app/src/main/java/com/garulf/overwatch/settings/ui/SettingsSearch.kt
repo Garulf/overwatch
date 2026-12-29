@@ -37,6 +37,8 @@ internal enum class Setting(
     RECOMMENDED_ROW(HOME_ROWS, BandRowKind.RECOMMENDED.heading, "order move hide content recommendations"),
     SAVED_ROW(HOME_ROWS, BandRowKind.WATCH_LATER.heading, "order move hide saved videos movies shows"),
     APPS_ROW(HOME_ROWS, BandRowKind.APPS.heading, "order move hide unpinned"),
+    THEMED_ROWS(HOME_ROWS, THEMED_ROWS_LABEL, "themed rows moods genres hourly plex", fallback = "Sidebar previews"),
+    THEMED_COLLECTIONS(HOME_ROWS, THEMED_COLLECTIONS_LABEL, "themed movie hourly", fallback = "Sidebar previews"),
     RESUME_PLEX(HOME_ROWS, "Resume Plex with one press", "recent details first play continue removed items"),
     HIDDEN_APPS(HOME_ROWS, "Hidden apps", "unhide show"),
     LOCATION(INTEGRATIONS, "Location", "weather city forecast"),
