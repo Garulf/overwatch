@@ -25,7 +25,7 @@ import com.garulf.overwatch.next.apps.NextAppsScreen
 import com.garulf.overwatch.next.games.NextAndroidGamePage
 import com.garulf.overwatch.next.games.NextGamePage
 import com.garulf.overwatch.next.games.NextGamesScreen
-import com.garulf.overwatch.next.settings.NextSettingsBackdrop
+import com.garulf.overwatch.next.stage.AccentStage
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.accent
 import com.garulf.overwatch.next.youtube.NextYouTubeScreen
@@ -357,7 +357,7 @@ class MainActivity : ComponentActivity() {
         val profile = personal
         val pickerOpen = switchingUser || pickerState !is PickerState.Hidden
         if (profile == null) {
-            Box(Modifier.fillMaxSize().background(OverwatchColors.Background))
+            Box(Modifier.fillMaxSize().background(if (interfaceStyle() == InterfaceStyle.NEXT) LocalNextTokens.current.room else OverwatchColors.Background))
         } else {
             val arrival by userSwitch.arrival.collectAsStateWithLifecycle()
             ValueChangeEffect(profile, ::onProfileChanged)
@@ -428,7 +428,8 @@ class MainActivity : ComponentActivity() {
             val pickerProfiles by pickerViewModel.profiles.collectAsStateWithLifecycle()
             val pickerActive by pickerViewModel.active.collectAsStateWithLifecycle()
             val activeRooms by container.pairedTvs.rooms.collectAsStateWithLifecycle()
-            CompositionLocalProvider(LocalLockClock provides container.lockClock) {
+            val lowEffects by viewModel.lowEffects.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalLockClock provides container.lockClock, LocalLowEffects provides lowEffects) {
                 ProfilePicker(
                     state = pickerState,
                     profiles = pickerProfiles,
@@ -442,6 +443,7 @@ class MainActivity : ComponentActivity() {
                     onDigit = pickerViewModel::digit,
                     onDelete = pickerViewModel::deleteDigit,
                     onBack = pickerViewModel::back,
+                    nextStage = { AccentStage(container.nextSceneLoader) },
                 )
             }
         }
@@ -864,7 +866,7 @@ class MainActivity : ComponentActivity() {
                 lifecycleScope,
             )
         }
-        if (interfaceStyle() == InterfaceStyle.NEXT) NextSettingsBackdrop(container.nextSceneLoader)
+        if (interfaceStyle() == InterfaceStyle.NEXT) AccentStage(container.nextSceneLoader)
         key(requests) {
             SettingsScreen(current, hiddenApps, container.imageLoader, actions, initialCategory, ownerUnlock = verifiedOwnerHash)
         }

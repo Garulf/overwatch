@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,28 +37,40 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.home.circle
 import com.garulf.overwatch.home.stroke
+import com.garulf.overwatch.next.profile.NextSwitchSplash
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.LocalLowEffects
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.theme.OverwatchColors
 
 private val switchBackground = Brush.verticalGradient(listOf(OverwatchColors.Deep, OverwatchColors.Background))
 
+internal const val SWITCHING_PROFILES = "Switching profiles…"
+
 @Composable
 internal fun UserSwitchSplash() {
     BackHandler { }
+    val blocked = Modifier.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) awaitPointerEvent().changes.forEach { it.consume() }
+        }
+    }
+    val announced = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.progressSemantics()
+    val angle = switchAngle()
+    if (interfaceStyle() == InterfaceStyle.NEXT) {
+        NextSwitchSplash(SWITCHING_PROFILES, angle?.let { turn -> { turn.value } }, blocked, announced)
+        return
+    }
     Column(
-        Modifier.fillMaxSize().background(switchBackground).pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) awaitPointerEvent().changes.forEach { it.consume() }
-            }
-        }.padding(horizontal = 24.dp),
+        blocked.fillMaxSize().background(switchBackground).padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        SwitchIndicator()
+        SwitchIndicator(angle)
         Spacer(Modifier.height(18.dp))
         Text(
-            "Switching profiles…",
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.progressSemantics(),
+            SWITCHING_PROFILES,
+            modifier = announced,
             color = OverwatchColors.Text,
             fontSize = 21.sp,
             lineHeight = 25.5.sp,
@@ -68,18 +81,20 @@ internal fun UserSwitchSplash() {
 }
 
 @Composable
-private fun SwitchIndicator() {
+private fun switchAngle(): State<Float>? = if (LocalLowEffects.current) null else rememberInfiniteTransition(label = "switch").animateFloat(
+    initialValue = 0f,
+    targetValue = 360f,
+    animationSpec = infiniteRepeatable(tween(1_200, easing = LinearEasing)),
+    label = "switchAngle",
+)
+
+@Composable
+private fun SwitchIndicator(angle: State<Float>?) {
     val icon = remember {
         val path = circle(12f, 7f, 4f) + "M4 21v-1a8 6 0 0 1 16 0v1"
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .apply { stroke(path, OverwatchColors.Text, width = 2f) }.build()
     }
-    val angle = if (LocalLowEffects.current) null else rememberInfiniteTransition(label = "switch").animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1_200, easing = LinearEasing)),
-        label = "switchAngle",
-    )
     Image(
         imageVector = icon,
         contentDescription = null,

@@ -68,7 +68,10 @@ internal enum class NextGlyph(private val codepoint: Int) {
     SKIP_FORWARD(0xE5A6),
     SUBTITLES(0xE1A4),
     BOOKMARK(0xE0EA),
-    MORE_VERTICAL(0xE208);
+    MORE_VERTICAL(0xE208),
+    LOCK(0xE2FA),
+    PLUS(0xE3D4),
+    BACKSPACE(0xE0AE);
 
     val text = String(Character.toChars(codepoint))
 }

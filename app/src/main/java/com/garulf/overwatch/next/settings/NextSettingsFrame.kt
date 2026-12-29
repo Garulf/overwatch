@@ -25,11 +25,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.home.rememberMinuteTick
-import com.garulf.overwatch.next.stage.LitStage
-import com.garulf.overwatch.next.stage.NextSceneLoader
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextMotion
-import com.garulf.overwatch.next.theme.NextTheme
 import com.garulf.overwatch.next.theme.NextType
 import com.garulf.overwatch.next.theme.SAFE_X
 import com.garulf.overwatch.next.ui.NextClock
@@ -45,12 +42,6 @@ private val CONTENT_BOTTOM = 24.dp
 private val CATEGORIES_WIDTH = 200.dp
 private val COLUMN_GAP = 40.dp
 private val ROWS_END = 56.dp
-
-/** The room behind Settings, lit by the accent colour alone. */
-@Composable
-internal fun NextSettingsBackdrop(loader: NextSceneLoader) {
-    NextTheme { LitStage(art = { null }, hero = false, loader = loader, lowEffects = LocalLowEffects.current) }
-}
 
 /** Categories down the left and the open one's rows beside them. The categories step back while focus is in the rows. */
 @Composable

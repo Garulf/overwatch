@@ -29,6 +29,8 @@ import androidx.compose.ui.util.lerp
 import com.garulf.overwatch.home.BackdropSource
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextMotion
+import com.garulf.overwatch.next.theme.NextTheme
+import com.garulf.overwatch.ui.LocalLowEffects
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -93,6 +95,12 @@ private fun DrawScope.drawFilling(image: ImageBitmap, alpha: Float) {
 internal fun LitStage(art: () -> BackdropSource?, hero: Boolean, loader: NextSceneLoader, lowEffects: Boolean) {
     val scene by rememberScene(art(), loader, lowEffects)
     NextStage(scene, hero, lowEffects)
+}
+
+/** A room lit by the accent colour alone. */
+@Composable
+internal fun AccentStage(loader: NextSceneLoader) {
+    NextTheme { LitStage(art = { null }, hero = false, loader = loader, lowEffects = LocalLowEffects.current) }
 }
 
 @Composable

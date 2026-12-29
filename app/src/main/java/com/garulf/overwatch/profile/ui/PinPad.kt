@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,10 +35,17 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.home.fill
+import com.garulf.overwatch.next.profile.NEXT_KEY
+import com.garulf.overwatch.next.profile.NextPinDot
+import com.garulf.overwatch.next.profile.NextPinKey
+import com.garulf.overwatch.next.theme.NextType
+import com.garulf.overwatch.settings.InterfaceStyle
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.modal.RegisterModal
 import com.garulf.overwatch.ui.theme.LocalInk
@@ -95,27 +103,29 @@ fun PinPad(
         },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(title, color = LocalInk.current.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            repeat(PIN_LENGTH) { index -> Dot(filled > index) }
+        val next = interfaceStyle() == InterfaceStyle.NEXT
+        if (next) BasicText(title, style = NextType.item.copy(color = LocalInk.current.text))
+        else Text(title, color = LocalInk.current.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(if (next) 12.dp else 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(if (next) 14.dp else 8.dp)) {
+            repeat(PIN_LENGTH) { index -> if (next) NextPinDot(filled > index) else Dot(filled > index) }
         }
         Box(Modifier.heightIn(min = messageSlot), contentAlignment = Alignment.Center) {
             if (message != null) PinMessage(message)
         }
         Spacer(Modifier.height(4.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        val gap = if (next) 8.dp else 5.dp
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             padRows.forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                     row.forEach { padKey ->
                         when (padKey) {
                             is PadKey.Digit -> PadButton(
-                                label = padKey.value.toString(),
-                                tag = "pin:${padKey.value}",
+                                digit = padKey.value,
                                 modifier = if (padKey.value == 1) Modifier.focusRequester(firstKey) else Modifier,
                             ) { if (enabled) onDigit(padKey.value) }
-                            PadKey.Delete -> PadButton("Delete", "pin:delete", Modifier) { if (enabled) onDelete() }
-                            PadKey.Blank -> Spacer(Modifier.size(keyWidth, keyHeight))
+                            PadKey.Delete -> PadButton(null, Modifier) { if (enabled) onDelete() }
+                            PadKey.Blank -> Spacer(Modifier.size(if (next) NEXT_KEY else DpSize(keyWidth, keyHeight)))
                         }
                     }
                 }
@@ -136,14 +146,21 @@ private fun Dot(filled: Boolean) {
     )
 }
 
+/** A digit, or Delete when [digit] is null. */
 @Composable
-private fun PadButton(label: String, tag: String, modifier: Modifier, onClick: () -> Unit) {
+private fun PadButton(digit: Int?, modifier: Modifier, onClick: () -> Unit) {
+    val tagged = modifier.testTag("pin:${digit ?: "delete"}")
+    if (interfaceStyle() == InterfaceStyle.NEXT) NextPinKey(digit, onClick, tagged)
+    else BigPictureKey(digit?.toString() ?: "Delete", onClick, tagged)
+}
+
+@Composable
+private fun BigPictureKey(label: String, onClick: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val ink = LocalInk.current
     Box(
         modifier = modifier
             .size(keyWidth, keyHeight)
-            .testTag(tag)
             .onFocusChanged { focused = it.isFocused }
             .background(if (focused) ink.text else ink.text.copy(alpha = 0.09f), keyShape)
             .clickable(interactionSource = null, indication = null, onClick = onClick),
