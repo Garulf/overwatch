@@ -207,7 +207,7 @@ private fun HeroDot(progress: FloatState?) {
         Modifier
             .size(if (progress == null) 8.dp else 32.dp, 3.dp)
             .clip(CircleShape)
-            .background(LocalNextTokens.current.line)
+            .background(LocalNextTokens.current.track)
             .then(fill),
     )
 }

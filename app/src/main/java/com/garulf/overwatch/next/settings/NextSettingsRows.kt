@@ -182,10 +182,15 @@ internal fun NextDialogButton(label: String, focused: Boolean, destructive: Bool
         destructive -> DESTRUCTIVE
         else -> LocalAccent.current
     }
+    val ink = when {
+        !focused -> tokens.screen
+        destructive -> Color.White
+        else -> tokens.room
+    }
     Box(modifier.height(36.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
         BasicText(
             label,
-            style = NextType.action.copy(color = if (focused && !destructive) tokens.room else tokens.screen),
+            style = NextType.action.copy(color = ink),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 16.dp),

@@ -36,7 +36,7 @@ import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.ui.modal.RegisterModal
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -233,7 +233,7 @@ private fun LoginField(
     Row(Modifier.padding(start = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             label,
-            color = OverwatchColors.MenuLabel,
+            color = LocalInk.current.label,
             fontSize = 12.sp,
             lineHeight = 15.sp,
             modifier = Modifier.settingsFieldSpacing().width(LabelWidth),

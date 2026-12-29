@@ -58,7 +58,7 @@ import com.garulf.overwatch.ui.focusFlash
 import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.sound.LocalUiSounds
 import com.garulf.overwatch.ui.theme.LocalAccent
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 import kotlin.math.roundToInt
 
 internal val QuickInset = 12.dp
@@ -73,7 +73,7 @@ private val QuickStatusText = 10.5.sp
 private val SliderHeight = 18.dp
 private val SliderKnob = 18.dp
 private val SliderTrack = 4.5.dp
-private val SliderRail = Color.White.copy(alpha = 0.15f)
+private const val SLIDER_RAIL_ALPHA = 0.15f
 
 @Composable
 internal fun QuickSection(header: String?, content: @Composable ColumnScope.() -> Unit) {
@@ -157,7 +157,7 @@ internal fun QuickToggleRow(
 
 @Composable
 internal fun QuickStatus(text: String) {
-    Text(text, color = OverwatchColors.MenuIcon, fontSize = QuickStatusText, lineHeight = 15.sp, maxLines = 1)
+    Text(text, color = LocalInk.current.icon, fontSize = QuickStatusText, lineHeight = 15.sp, maxLines = 1)
 }
 
 @Composable
@@ -169,7 +169,8 @@ private fun QuickFocusRow(
     trailing: @Composable (Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val idleLabel = if (dimmed) OverwatchColors.MenuIdle else OverwatchColors.MenuLabel
+    val ink = LocalInk.current
+    val idleLabel = if (dimmed) ink.idle else ink.label
     QuickRowFrame(
         separator = !focused,
         modifier = modifier
@@ -179,7 +180,7 @@ private fun QuickFocusRow(
     ) {
         Text(
             label,
-            color = if (focused) Color.White else idleLabel,
+            color = if (focused) ink.text else idleLabel,
             fontSize = QuickRowText,
             lineHeight = 15.sp,
             maxLines = 1,
@@ -234,10 +235,11 @@ internal fun QuickSliderRow(label: String, level: VolumeLevel, onChange: (Int) -
             .padding(horizontal = QuickInset, vertical = RowPadding),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, color = if (focused) Color.White else OverwatchColors.MenuLabel, fontSize = QuickRowText, lineHeight = 15.sp)
+            Text(label, color = if (focused) LocalInk.current.text else LocalInk.current.label, fontSize = QuickRowText, lineHeight = 15.sp)
             QuickStatus("${shown.percent}%")
         }
         val accent = LocalAccent.current
+        val rail = LocalInk.current.text.copy(alpha = SLIDER_RAIL_ALPHA)
         val instant = LocalLowEffects.current
         val pop = remember { Animatable(1f) }
         LaunchedEffect(focused, instant) {
@@ -254,9 +256,9 @@ internal fun QuickSliderRow(label: String, level: VolumeLevel, onChange: (Int) -
             val fraction = if (shown.max == 0) 0f else shown.index.toFloat() / shown.max
             val thumb = Offset(start + (end - start) * fraction, y)
             val track = SliderTrack.toPx()
-            drawLine(SliderRail, Offset(start, y), Offset(end, y), track, StrokeCap.Round)
+            drawLine(rail, Offset(start, y), Offset(end, y), track, StrokeCap.Round)
             drawLine(accent, Offset(start, y), thumb, track, StrokeCap.Round)
-            if (focused) drawCircle(SliderRail, (radius + 2.25.dp.toPx()) * pop.value, thumb)
+            if (focused) drawCircle(rail, (radius + 2.25.dp.toPx()) * pop.value, thumb)
             drawKnob(thumb, radius * pop.value, ring = false)
         }
     }

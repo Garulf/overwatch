@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
+import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextGlyph
 import com.garulf.overwatch.next.ui.NextCentredPanel
 import com.garulf.overwatch.next.ui.NextTile
@@ -157,7 +158,7 @@ internal fun BedtimeOptions(timer: SleepTimer, profile: ProfileId, close: () -> 
 
     Text(
         unavailable ?: if (minutes == null) "Sleep timer" else "Sleep timer · $minutes min left",
-        color = OverwatchColors.MenuLabel,
+        color = if (interfaceStyle() == InterfaceStyle.NEXT) LocalNextTokens.current.dim else OverwatchColors.MenuLabel,
         fontSize = 12.sp,
         modifier = Modifier.padding(horizontal = if (interfaceStyle() == InterfaceStyle.NEXT) 14.dp else 0.dp, vertical = 8.dp),
     )

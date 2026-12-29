@@ -49,7 +49,7 @@ import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.interfaceStyle
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 
 private const val FOCUS_ATTEMPTS = 20
 private const val COLUMNS = 6
@@ -171,7 +171,7 @@ private fun ClipRow(
     val clips = state.clips.orEmpty()
     if (clips.isEmpty()) {
         Box(Modifier.fillMaxWidth().height(CLIP_HEIGHT), contentAlignment = Alignment.CenterStart) {
-            Text(state.clipText(), color = OverwatchColors.Muted, fontSize = 12.sp)
+            Text(state.clipText(), color = LocalInk.current.muted, fontSize = 12.sp)
         }
         return
     }
@@ -224,6 +224,6 @@ private fun EmptyPage(state: CameraPageState, onOpenMenu: () -> Unit, modifier: 
         contentAlignment = Alignment.Center,
     ) {
         val text = state.error ?: if (state.cameras == null) CAMERAS_LOADING else CAMERAS_NONE
-        Text(text, color = OverwatchColors.Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 48.dp))
+        Text(text, color = LocalInk.current.muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 48.dp))
     }
 }

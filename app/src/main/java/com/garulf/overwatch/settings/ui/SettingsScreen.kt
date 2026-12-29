@@ -80,6 +80,7 @@ import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.profile.ui.AvatarTile
 import com.garulf.overwatch.quick.SettingsIntents
 import com.garulf.overwatch.settings.GeoLocation
+import com.garulf.overwatch.settings.ColorMode
 import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.SettingsAccess
@@ -87,14 +88,13 @@ import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.displayLabel
 import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.ui.interfaceStyle
+import com.garulf.overwatch.ui.theme.LocalInk
 import com.garulf.overwatch.update.ui.SystemPane
 import com.garulf.overwatch.update.ui.UpdateActions
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.SettingsListFill
-import com.garulf.overwatch.ui.SettingsPaneFill
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
-import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamFocusEasing
 import com.garulf.overwatch.ui.theme.color
 import com.garulf.overwatch.ui.sound.LocalUiSounds
@@ -143,6 +143,7 @@ data class SettingsActions(
     val setAutoScreenSize: (Boolean) -> Unit = {},
     val setUiScale: (Int) -> Unit = {},
     val setInterfaceStyle: (InterfaceStyle) -> Unit = {},
+    val setColorMode: (ColorMode) -> Unit = {},
     val setScreenSize: (Int) -> Unit = {},
     val setUiSounds: (Boolean) -> Unit = {},
     val setRecentPortraits: (Boolean) -> Unit = {},
@@ -323,7 +324,7 @@ fun SettingsScreen(
     } else {
         Row(Modifier.fillMaxSize().focusRestorer().focusGroup()) {
             categories()
-            Column(Modifier.weight(1f).fillMaxHeight().background(SettingsPaneFill).pageChange(page)) {
+            Column(Modifier.weight(1f).fillMaxHeight().background(LocalInk.current.pane).pageChange(page)) {
                 PaneHeading(shown.label, if (ready) active else null, owner.hasPin, access.personAllowed)
                 rows(Modifier.weight(1f))
             }
@@ -352,7 +353,7 @@ private fun PaneHeading(category: String, active: Profile?, ownerHasPin: Boolean
     ) {
         Text(
             category,
-            color = OverwatchColors.Text,
+            color = LocalInk.current.text,
             fontSize = 21.sp,
             lineHeight = 26.sp,
             fontWeight = FontWeight.Bold,
@@ -361,7 +362,7 @@ private fun PaneHeading(category: String, active: Profile?, ownerHasPin: Boolean
         if (active != null) {
             Text(
                 settingsHeader(active, ownerHasPin, allowed),
-                color = OverwatchColors.MenuIdle,
+                color = LocalInk.current.idle,
                 fontSize = 12.sp,
                 lineHeight = 15.sp,
                 textAlign = TextAlign.End,
@@ -372,7 +373,7 @@ private fun PaneHeading(category: String, active: Profile?, ownerHasPin: Boolean
             AvatarTile(active, 21.dp)
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(OverwatchColors.Segment))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(LocalInk.current.line))
 }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -437,7 +438,7 @@ private fun CategoryHeading(label: String, first: Boolean = false) {
     if (interfaceStyle() == InterfaceStyle.NEXT) return NextCategoryHeading(label, first)
     Text(
         label.uppercase(),
-        color = OverwatchColors.MenuIdle,
+        color = LocalInk.current.idle,
         fontSize = 10.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.Bold,
@@ -475,7 +476,7 @@ private fun CategoryItem(
         animationSpec = if (instant) snap() else tween(CATEGORY_SCALE_MS, easing = SteamFocusEasing),
         label = "categoryScale",
     )
-    val textColor = if (focused || selected) OverwatchColors.Text else OverwatchColors.MenuIdle
+    val textColor = if (focused || selected) LocalInk.current.text else LocalInk.current.idle
     val accent = LocalAccent.current
     val fill = remember(accent, focused, selected) {
         if (focused || selected) {
@@ -658,7 +659,7 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
     SectionHeader("Services")
     Text(
         "Steam ID, YouTube channels and Google sign-in belong to ${active.name}.",
-        color = OverwatchColors.MenuIdle,
+        color = LocalInk.current.idle,
         fontSize = 11.sp,
         modifier = Modifier.padding(start = noteInset(), bottom = 4.dp),
     )

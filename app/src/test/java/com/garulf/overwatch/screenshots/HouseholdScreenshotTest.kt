@@ -107,15 +107,15 @@ internal class HouseholdScreenshotTest {
     @Test
     fun nextMixed() {
         render(sources(householdOwner, person, kid, guest, newcomer, sessions = listOf(session(1001, paused = false, offset = 10))), next = true)
-        capture("next-household")
+        modes.capture("next-household")
         focus(kid)
-        capture("next-household-playing")
+        modes.capture("next-household-playing")
     }
 
     @Test
     fun nextAlone() {
         render(sources(householdOwner, sessions = null).also { it.launches = emptyMap() }, next = true)
-        capture("next-household-alone")
+        modes.capture("next-household-alone")
     }
 
     private fun render(sources: FakeHouseholdSources, active: ProfileId = OWNER_PROFILE, next: Boolean = false) {
@@ -127,7 +127,7 @@ internal class HouseholdScreenshotTest {
         val shell = SectionShell(overlayOpen = false, onEvent = {}, NextSceneLoader(context, images, Dispatchers.Unconfined))
         compose.setContent {
             OverwatchTheme {
-                if (next) NextHouseholdScreen(viewModel, images, shell, onPickProfile = {})
+                if (next) modes.Page { NextHouseholdScreen(viewModel, images, shell, onPickProfile = {}) }
                 else Box(Modifier.fillMaxSize().background(OverwatchColors.Background)) {
                     HouseholdScreen(viewModel, images, overlayOpen = false, onOpenMenu = {}, onPickProfile = {})
                 }
@@ -156,6 +156,8 @@ internal class HouseholdScreenshotTest {
             compose.waitForIdle()
         }
     }
+
+    private val modes = BothModes(::settle, ::capture)
 
     private fun capture(name: String) {
         compose.onRoot().captureRoboImage("$OUT_DIR/$name.png")

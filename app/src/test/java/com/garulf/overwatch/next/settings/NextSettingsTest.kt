@@ -24,10 +24,12 @@ import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.power.rememberTestSleepTimer
 import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.settings.ColorMode
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.settings.ui.COLOR_MODE_TITLE
 import com.garulf.overwatch.settings.ui.INTERFACE_STYLE_TITLE
 import com.garulf.overwatch.settings.ui.ProfilesActions
 import com.garulf.overwatch.settings.ui.SettingsActions
@@ -88,6 +90,22 @@ class NextSettingsTest {
     }
 
     @Test
+    fun colorModeBelongsToNextAlone() {
+        showSettings(SettingsCategory.DISPLAY)
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        row(COLOR_MODE_TITLE).assertIsFocused()
+        press(Key.DirectionCenter)
+        row(ColorMode.LIGHT.label).requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle()
+        assertEquals(ColorMode.LIGHT, display.colorMode)
+        row(COLOR_MODE_TITLE).assertIsFocused()
+        display = display.copy(interfaceStyle = InterfaceStyle.BIG_PICTURE)
+        settle()
+        row(COLOR_MODE_TITLE).assertDoesNotExist()
+    }
+
+    @Test
     fun theRemoteWorksTheScaleSlider() {
         display = display.copy(autoUiScale = false)
         showSettings(SettingsCategory.DISPLAY)
@@ -131,6 +149,7 @@ class NextSettingsTest {
             unhide = {}, launchSettings = {}, openMenu = { menuOpens++ },
             setUiScale = { display = display.copy(uiScale = it) },
             setInterfaceStyle = { display = display.copy(interfaceStyle = it) },
+            setColorMode = { display = display.copy(colorMode = it) },
             profiles = ProfilesActions.Unavailable.copy(profiles = flowOf(listOf(OWNER_SEED))),
         )
         compose.setContent {

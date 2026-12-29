@@ -97,6 +97,7 @@ internal fun AppContainer.settingsActions(
         setUiScale = { percent -> scope.launch { container.settingsStore.setUiScale(percent) } },
         setScreenSize = { percent -> scope.launch { container.settingsStore.setScreenSize(percent) } },
         setInterfaceStyle = { style -> scope.launch { container.settingsStore.setInterfaceStyle(style) } },
+        setColorMode = { mode -> scope.launch { container.settingsStore.setColorMode(mode) } },
         setLowEffects = { on -> scope.launch { container.settingsStore.setLowEffects(on) } },
         setUiSounds = { on -> scope.launch { container.settingsStore.setUiSounds(on) } },
         setRecentPortraits = { on -> scope.launch { container.settingsStore.setRecentPortraits(on) } },

@@ -110,21 +110,21 @@ class MenusScreenshotTest {
     fun nextQuickSettings() {
         render(homeAssistant(), InterfaceStyle.NEXT)
         dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
-        capture("next-quick-settings")
+        modes.capture("next-quick-settings")
     }
 
     @Test
     fun nextQuickWeather() {
         render(style = InterfaceStyle.NEXT)
         dispatch(ShellEvent.OpenQuickAccess(QuickTab.WEATHER))
-        capture("next-quick-weather")
+        modes.capture("next-quick-weather")
     }
 
     @Test
     fun nextQuickHomeAssistant() {
         render(homeAssistant(), InterfaceStyle.NEXT)
         dispatch(ShellEvent.OpenQuickAccess(QuickTab.HOME_ASSISTANT))
-        capture("next-quick-home-assistant")
+        modes.capture("next-quick-home-assistant")
     }
 
     @Test
@@ -174,7 +174,9 @@ class MenusScreenshotTest {
         leaveTouchMode()
         compose.setContent {
             OverwatchTheme {
-                LauncherDisplay(DisplaySettings(interfaceStyle = style)) { Shell(session) }
+                LauncherDisplay(DisplaySettings(interfaceStyle = style)) {
+                    if (style == InterfaceStyle.NEXT) modes.Page { Shell(session) } else Shell(session)
+                }
             }
         }
         settle()
@@ -215,6 +217,8 @@ class MenusScreenshotTest {
             power = { PowerMenu(rememberTestSleepTimer(admin = true), OWNER_PROFILE) {} },
         )
     }
+
+    private val modes = BothModes(::settle, ::capture)
 
     private fun dispatch(event: ShellEvent) {
         compose.runOnIdle { shell.dispatch(event) }

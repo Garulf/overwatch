@@ -1,6 +1,7 @@
 package com.garulf.overwatch.next.stage
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.garulf.overwatch.next.theme.NextDark
 import org.junit.Assert.assertEquals
@@ -64,10 +65,27 @@ class BiasTest {
 
     @Test
     fun theHeroPictureShowsAtTheRightAndGivesWayToTextAndRows() {
-        assertTrue(heroVisibility(0.95f, 0.4f) > 0.95f)
-        assertTrue(heroVisibility(0.05f, 0.4f) < 0.2f)
-        assertTrue(heroVisibility(0.95f, 0.05f) < 0.3f)
-        assertTrue(heroVisibility(0.95f, 1f) < 0.15f)
+        assertTrue(heroVisibility(0.95f, 0.4f, light = false) > 0.95f)
+        assertTrue(heroVisibility(0.05f, 0.4f, light = false) < 0.2f)
+        assertTrue(heroVisibility(0.95f, 0.05f, light = false) < 0.3f)
+        assertTrue(heroVisibility(0.95f, 1f, light = false) < 0.15f)
+    }
+
+    @Test
+    fun aLightRoomKeepsTheArtFurtherFromTheText() {
+        assertTrue(heroVisibility(0.95f, 0.4f, light = true) > 0.95f)
+        listOf(0.05f to 0.4f, 0.3f to 0.6f, 0.95f to 0.07f).forEach { (x, y) ->
+            assertTrue(heroVisibility(x, y, light = true) < heroVisibility(x, y, light = false))
+        }
+    }
+
+    @Test
+    fun daylightKeepsTheHueAndBrightensTheRest() {
+        val night = Color(0xFF274A68)
+        val day = night.daylight()
+        assertHue(208f, day)
+        assertTrue(day.luminance() > 0.4f)
+        assertTrue(Color.Black.daylight().luminance() > 0.4f)
     }
 
     @Test

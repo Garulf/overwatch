@@ -26,11 +26,12 @@ import com.garulf.overwatch.home.stroke
 import com.garulf.overwatch.ui.BatteryGauge
 import com.garulf.overwatch.ui.BatteryPlacement
 import com.garulf.overwatch.ui.theme.LocalAccent
+import com.garulf.overwatch.ui.theme.LocalInk
 
 @Composable
 internal fun AccessoryRow(device: ConnectedAccessory, locked: Boolean, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val tint = if (device.active) LocalAccent.current else Color.White
+    val tint = if (device.active) LocalAccent.current else LocalInk.current.text
     QuickRowFrame(
         separator = !focused,
         modifier = Modifier
@@ -50,7 +51,7 @@ internal fun AccessoryRow(device: ConnectedAccessory, locked: Boolean, onClick: 
             modifier = Modifier.weight(1f).padding(start = 4.5.dp, end = 6.dp),
             fontSize = QuickRowText,
             lineHeight = 15.sp,
-            color = Color.White,
+            color = LocalInk.current.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -58,11 +59,12 @@ internal fun AccessoryRow(device: ConnectedAccessory, locked: Boolean, onClick: 
             Text("Active", color = tint, fontSize = 10.5.sp, modifier = Modifier.padding(end = 6.dp))
         }
         device.batteryPercent?.let { level ->
-            Text("$level%", color = Color.White, fontSize = QuickRowText, lineHeight = 15.sp)
+            Text("$level%", color = LocalInk.current.text, fontSize = QuickRowText, lineHeight = 15.sp)
             BatteryGauge(
                 level,
                 BatteryPlacement.ACCESSORY,
                 Modifier.padding(start = 4.dp).size(21.dp, 12.dp),
+                outline = LocalInk.current.text,
             )
         }
     }

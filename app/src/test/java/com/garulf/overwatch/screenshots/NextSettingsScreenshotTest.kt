@@ -160,9 +160,11 @@ class NextSettingsScreenshotTest {
         compose.setContent {
             LauncherDisplay(display) {
                 OverwatchTheme {
-                    Box(Modifier.fillMaxSize()) {
-                        NextSettingsBackdrop(sceneLoader)
-                        content()
+                    modes.Page {
+                        Box(Modifier.fillMaxSize()) {
+                            NextSettingsBackdrop(sceneLoader)
+                            content()
+                        }
                     }
                 }
             }
@@ -191,7 +193,9 @@ class NextSettingsScreenshotTest {
         compose.waitForIdle()
     }
 
-    private fun capture(name: String) {
+    private val modes = BothModes(settle = ::settle) { name ->
         captureScreenRoboImage("build/outputs/roborazzi/$name.png")
     }
+
+    private fun capture(name: String) = modes.capture(name)
 }

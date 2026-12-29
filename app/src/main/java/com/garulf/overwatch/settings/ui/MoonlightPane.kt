@@ -31,7 +31,7 @@ import com.garulf.overwatch.gamestream.displayName
 import com.garulf.overwatch.stream.StreamCodec
 import com.garulf.overwatch.stream.StreamingSettings
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -282,12 +282,12 @@ private fun PinPanel(state: PairingState.ShowPin) {
     Column(Modifier.padding(horizontal = 9.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             state.pin,
-            color = OverwatchColors.Text,
+            color = LocalInk.current.text,
             fontSize = 48.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.2.em,
         )
-        Text(pinPrompt(state.hostName), color = OverwatchColors.MenuLabel, fontSize = 12.sp, lineHeight = 15.sp)
+        Text(pinPrompt(state.hostName), color = LocalInk.current.label, fontSize = 12.sp, lineHeight = 15.sp)
     }
 }
 

@@ -44,7 +44,10 @@ import com.garulf.overwatch.settings.SettingsLocks
 import com.garulf.overwatch.settings.settingsAccess
 import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.status.FullStatusStrip
+import com.garulf.overwatch.next.theme.LocalNextTokens
+import com.garulf.overwatch.next.theme.accent
 import com.garulf.overwatch.ui.LauncherDisplay
+import com.garulf.overwatch.ui.lightMode
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.sound.LocalUiSounds
 import com.garulf.overwatch.ui.sound.uiSoundKeys
@@ -128,11 +131,11 @@ internal fun OverlayFrame(
     }
     val profiles by settings.profiles.collectAsStateWithLifecycle(emptyList())
     val person = profiles.firstOrNull { it.id == profile } ?: OWNER_SEED
-    LauncherDisplay(display) {
+    LauncherDisplay(display, light = lightMode(display, container.weatherRepository.state)) {
         OverwatchTheme {
             CompositionLocalProvider(
                 LocalUiSounds provides container.uiSounds,
-                LocalAccent provides person.accent.color,
+                LocalAccent provides LocalNextTokens.current.accent(person.accent.color),
                 LocalLowEffects provides lowEffects,
             ) {
                 Box(

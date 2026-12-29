@@ -28,7 +28,6 @@ import com.garulf.overwatch.next.settings.nextRowFocus
 import com.garulf.overwatch.settings.InterfaceStyle
 
 val SettingsListFill = Color(0xFF2B2D33)
-val SettingsPaneFill = Color(0xFF1A1C21)
 val RowCardFocusedFill = Color(0xFF394451)
 
 private val RowRadius = 1.5.dp

@@ -37,12 +37,20 @@ enum class InterfaceStyle(val label: String) {
     NEXT("Next"),
 }
 
+/** Whether Next draws on a dark page or a light one. */
+enum class ColorMode(val label: String) {
+    DARK("Dark"),
+    LIGHT("Light"),
+    SUN("Light by Day"),
+}
+
 data class DisplaySettings(
     val uiScale: Int = 100,
     val screenSize: Int = 100,
     val autoUiScale: Boolean = true,
     val autoScreenSize: Boolean = true,
     val interfaceStyle: InterfaceStyle = InterfaceStyle.BIG_PICTURE,
+    val colorMode: ColorMode = ColorMode.DARK,
 ) {
     val uiFactor: Float get() = if (autoUiScale) 1f else uiScale / 100f
     val screenFraction: Float get() = if (autoScreenSize) 1f else screenSize / 100f

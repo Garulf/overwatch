@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.garulf.overwatch.home.rememberMinuteTick
+import com.garulf.overwatch.next.stage.daylight
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextIcon
 import com.garulf.overwatch.next.theme.NextMotion
@@ -196,9 +197,10 @@ private fun NoForecast(weather: WeatherState, onOpenSettings: () -> Unit, pill: 
 
 @Composable
 private fun Modifier.weatherLight(moment: WeatherMoment?): Modifier {
-    val room = LocalNextTokens.current.room
-    val light by animateColorAsState(moment?.light ?: Color(0xFF2B3040), NextMotion.scroll(LocalLowEffects.current), label = "weatherLight")
-    return background(room).drawBehind {
+    val tokens = LocalNextTokens.current
+    val sky = moment?.light ?: Color(0xFF2B3040)
+    val light by animateColorAsState(if (tokens.light) sky.daylight() else sky, NextMotion.scroll(LocalLowEffects.current), label = "weatherLight")
+    return background(tokens.room).drawBehind {
         listOf(Offset(size.width, 0f), Offset(0f, size.height)).forEach { corner ->
             drawRect(Brush.radialGradient(listOf(light, light.copy(alpha = 0f)), corner, size.width * 0.6f))
         }

@@ -22,7 +22,7 @@ import com.garulf.overwatch.settings.ui.DialogButton
 import com.garulf.overwatch.settings.ui.DialogButtonSpace
 import com.garulf.overwatch.settings.ui.DialogText
 import com.garulf.overwatch.settings.ui.SettingsDialog
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 import com.garulf.overwatch.update.Release
 import java.time.Instant
 import java.time.ZoneId
@@ -35,7 +35,6 @@ private val CardBottomGap = 3.75.dp
 private val CardSidePadding = 11.25.dp
 private val CardVerticalPadding = 7.5.dp
 private val FadeHeight = 11.25.dp
-private val Fade = Brush.verticalGradient(listOf(Color.Transparent, OverwatchColors.Deep))
 private val Bullet = Regex("""^(\s*)[-*+]\s+""")
 private val Link = Regex("""\[([^\]]*)]\([^)]*\)""")
 
@@ -48,21 +47,21 @@ internal fun PatchNotesCard(release: Release, zone: ZoneId = ZoneId.systemDefaul
             .fillMaxWidth()
             .heightIn(max = CardMaxHeight)
             .clipToBounds()
-            .background(OverwatchColors.MenuRaised),
+            .background(LocalInk.current.card),
     ) {
         Column(Modifier.padding(horizontal = CardSidePadding, vertical = CardVerticalPadding)) {
             Text(
                 releaseDate(release.publishedAt, zone).uppercase(),
-                color = OverwatchColors.MenuIcon,
+                color = LocalInk.current.icon,
                 fontSize = 7.5.sp,
                 lineHeight = 15.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.375.sp,
             )
-            Text(release.title, color = OverwatchColors.MenuLabel, fontSize = 9.sp, lineHeight = 16.5.sp, fontWeight = FontWeight.Bold)
-            Text(plainNotes(release.notes), color = OverwatchColors.MenuIcon, fontSize = 9.sp, lineHeight = 12.sp)
+            Text(release.title, color = LocalInk.current.label, fontSize = 9.sp, lineHeight = 16.5.sp, fontWeight = FontWeight.Bold)
+            Text(plainNotes(release.notes), color = LocalInk.current.icon, fontSize = 9.sp, lineHeight = 12.sp)
         }
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(FadeHeight).background(Fade))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(FadeHeight).background(Brush.verticalGradient(listOf(Color.Transparent, LocalInk.current.page))))
     }
 }
 

@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.ui.sound.LocalUiSounds
 import com.garulf.overwatch.ui.sound.UiSound
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 
 const val TAB_PILL_COUNT_TAG = "tab-pill-count"
 
@@ -44,16 +44,19 @@ private val TAB_COUNT_GAP = 6.dp
 private const val TAB_PILL_COLOR_MS = 100
 
 private val TabPillShape = RoundedCornerShape(50)
-private val TabSelectedFill = Color(0x38FFFFFF)
-private val TabFocusedFill = Color.White
+private const val SELECTED_ALPHA = 0x38 / 255f
 private val TabFocusShadow = Shadow(radius = 4.5.dp, offset = DpOffset(0.dp, 2.25.dp), color = Color.Black.copy(alpha = 0.32f))
 
 private class TabPillColors(val fill: Color, val text: Color, val count: Color)
 
-private fun tabPillColors(selected: Boolean, focused: Boolean): TabPillColors = when {
-    focused -> TabPillColors(TabFocusedFill, OverwatchColors.MenuRaised, OverwatchColors.MenuRaised)
-    selected -> TabPillColors(TabSelectedFill, Color.White, OverwatchColors.Soft)
-    else -> TabPillColors(Color.Transparent, OverwatchColors.MenuLabel, OverwatchColors.MenuIdle)
+@Composable
+private fun tabPillColors(selected: Boolean, focused: Boolean): TabPillColors {
+    val ink = LocalInk.current
+    return when {
+        focused -> TabPillColors(ink.text, ink.card, ink.card)
+        selected -> TabPillColors(ink.text.copy(alpha = SELECTED_ALPHA), ink.text, ink.soft)
+        else -> TabPillColors(Color.Transparent, ink.label, ink.idle)
+    }
 }
 
 /**

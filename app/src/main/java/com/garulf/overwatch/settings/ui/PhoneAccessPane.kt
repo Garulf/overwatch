@@ -33,7 +33,7 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.backup.share.qrBitmap
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 import com.garulf.overwatch.web.PhoneAccessAddress
 import com.garulf.overwatch.web.PhoneAccessStatus
 import com.garulf.overwatch.web.pairing.PairedPhone
@@ -207,10 +207,10 @@ private fun PairingCode(address: PhoneAccessAddress, offer: PairingOffer?, now: 
     ) {
         Column(Modifier.weight(1f)) {
             DialogText("Open this address on your phone or computer, or scan the code.")
-            Text(address.url, color = OverwatchColors.Text, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+            Text(address.url, color = LocalInk.current.text, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
             if (offer != null) {
                 Text(offer.code, color = LocalAccent.current, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
-                Text(expiresLine(offer.expiresAt, now), color = OverwatchColors.MenuIdle, fontSize = 9.sp, lineHeight = 12.sp)
+                Text(expiresLine(offer.expiresAt, now), color = LocalInk.current.idle, fontSize = 9.sp, lineHeight = 12.sp)
             }
         }
         if (offer != null) PairQr("${address.url}/pair#${offer.code}")

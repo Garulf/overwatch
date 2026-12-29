@@ -31,7 +31,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +46,7 @@ import com.garulf.overwatch.ui.NoticeIcon
 import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.relativeTime
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.LocalInk
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import java.time.Instant
 import java.time.ZoneId
@@ -125,7 +125,7 @@ fun NotificationsTab(
 private fun EmptyState() {
     Text(
         "No new notifications",
-        color = OverwatchColors.MenuIdle,
+        color = LocalInk.current.idle,
         fontSize = QuickRowText,
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(top = 30.dp),
@@ -163,7 +163,7 @@ private fun NoticeRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         notice.title,
-                        color = Color.White,
+                        color = LocalInk.current.text,
                         fontSize = TitleText,
                         lineHeight = 15.sp,
                         fontWeight = FontWeight.Medium,
@@ -173,7 +173,7 @@ private fun NoticeRow(
                     )
                     Text(
                         timestamp,
-                        color = if (focused) OverwatchColors.MenuIcon else OverwatchColors.Timestamp,
+                        color = if (focused) LocalInk.current.icon else LocalInk.current.timestamp,
                         fontSize = TimestampText,
                         lineHeight = 13.5.sp,
                         fontWeight = FontWeight.Medium,
@@ -184,7 +184,7 @@ private fun NoticeRow(
                 notice.body?.let { body ->
                     Text(
                         body,
-                        color = OverwatchColors.MenuIdle,
+                        color = LocalInk.current.idle,
                         fontSize = TitleText,
                         lineHeight = 15.sp,
                         maxLines = 2,

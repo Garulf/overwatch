@@ -7,13 +7,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.ui.nextFocusRing
 import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.focusOutline
 import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.theme.LocalAccent
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 
 private val CORNER = 9.dp
 
@@ -24,8 +23,4 @@ internal fun Modifier.pictureFrame(focused: Boolean, fill: Color): Modifier =
 
 /** Words that stand on the page and not on a picture. */
 @Composable
-internal fun pageInk(quiet: Boolean): Color = when {
-    interfaceStyle() == InterfaceStyle.NEXT -> LocalNextTokens.current.run { if (quiet) dim else screen }
-    quiet -> OverwatchColors.MenuIdle
-    else -> OverwatchColors.Text
-}
+internal fun pageInk(quiet: Boolean): Color = LocalInk.current.run { if (quiet) idle else text }

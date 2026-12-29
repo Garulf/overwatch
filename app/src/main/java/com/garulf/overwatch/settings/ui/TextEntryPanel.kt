@@ -46,6 +46,7 @@ import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.LocalInk
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.modal.RegisterModal
 
@@ -157,7 +158,7 @@ internal fun fieldTextStyle(focused: Boolean): TextStyle =
 
 @Composable
 internal fun fieldCursor(focused: Boolean): Brush =
-    SolidColor(if (focused && interfaceStyle() != InterfaceStyle.NEXT) Color.Black else Color.White)
+    SolidColor(if (focused && interfaceStyle() != InterfaceStyle.NEXT) Color.Black else LocalInk.current.text)
 
 internal fun Modifier.settingsFieldSpacing(): Modifier = padding(top = FieldGap)
 

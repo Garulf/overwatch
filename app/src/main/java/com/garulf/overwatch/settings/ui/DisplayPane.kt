@@ -44,6 +44,7 @@ import androidx.tv.material3.Text
 import com.garulf.overwatch.ambient.AmbientRows
 import com.garulf.overwatch.next.settings.NextSlider
 import com.garulf.overwatch.next.settings.nextRowFocus
+import com.garulf.overwatch.settings.ColorMode
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.SettingsToggle
@@ -58,6 +59,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal const val INTERFACE_STYLE_TITLE = "Interface Style"
+internal const val COLOR_MODE_TITLE = "Color Mode"
 
 @Composable
 internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions, lowEffects: Boolean, deviceUnlocked: Boolean) {
@@ -70,6 +72,16 @@ internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions, low
             label = { it.label },
             onPick = actions.setInterfaceStyle,
         )
+        if (display.interfaceStyle == InterfaceStyle.NEXT) {
+            ValueRow(
+                title = COLOR_MODE_TITLE,
+                options = ColorMode.entries,
+                current = display.colorMode,
+                label = { it.label },
+                onPick = actions.setColorMode,
+                subtitle = "Light by Day is light from sunrise to sunset at your weather location.",
+            )
+        }
         SectionHeader("Display scaling")
     }
     LocalView.current.display?.mode?.let { mode ->

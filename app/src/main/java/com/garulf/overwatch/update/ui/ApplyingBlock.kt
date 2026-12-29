@@ -36,7 +36,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.ui.theme.LocalInk
 import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.onPage
 import com.garulf.overwatch.update.UpdateState
 import java.util.Locale
 
@@ -69,8 +71,8 @@ internal fun ApplyingBlock(state: UpdateState, rowFocused: Boolean, clock: () ->
     val eta = downloading?.let { rememberEta(it, clock) }
     Column(Modifier.width(BlockWidth)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            BlockText(eta.orEmpty(), OverwatchColors.Text)
-            BlockText(if (percent > 0) "Applying $percent%" else "Applying", OverwatchColors.Accent)
+            BlockText(eta.orEmpty(), LocalInk.current.text)
+            BlockText(if (percent > 0) "Applying $percent%" else "Applying", OverwatchColors.Accent.onPage())
         }
         ProgressBar(fraction, rowFocused)
         if (downloading != null && downloading.total > 0) BytesLine(downloading.bytes, downloading.total)
@@ -84,13 +86,13 @@ private fun BlockText(text: String, color: Color) {
 
 @Composable
 private fun ProgressBar(fraction: Float?, rowFocused: Boolean) {
-    val track = if (rowFocused) OverwatchColors.MenuRaised else OverwatchColors.Segment
+    val track = if (rowFocused) LocalInk.current.focusedTrack else LocalInk.current.line
     Box(Modifier.fillMaxWidth().height(BarHeight).clip(BarShape).background(track).testTag(APPLYING_BAR_TAG)) {
         if (fraction == null) {
             Sweep()
         } else {
             val shown by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(FILL_MS), label = "applyingFill")
-            Box(Modifier.fillMaxWidth(shown).fillMaxHeight().background(OverwatchColors.Accent, BarShape))
+            Box(Modifier.fillMaxWidth(shown).fillMaxHeight().background(OverwatchColors.Accent.onPage(), BarShape))
         }
     }
 }
@@ -103,12 +105,13 @@ private fun Sweep() {
         animationSpec = infiniteRepeatable(tween(SWEEP_MS, easing = LinearEasing)),
         label = "applyingSweepOffset",
     )
+    val color = OverwatchColors.Accent.onPage()
     Box(
         Modifier.fillMaxSize().testTag(APPLYING_SWEEP_TAG).drawBehind {
             val segment = size.width * SWEEP_WIDTH
             val left = size.width * (offset + (1f - SWEEP_WIDTH) / 2f)
             drawRoundRect(
-                OverwatchColors.Accent,
+                color,
                 topLeft = Offset(left, 0f),
                 size = Size(segment, size.height),
                 cornerRadius = CornerRadius(size.height / 2f),
@@ -119,10 +122,11 @@ private fun Sweep() {
 
 @Composable
 private fun BytesLine(bytes: Long, total: Long) {
+    val ink = LocalInk.current
     val line = buildAnnotatedString {
-        withStyle(SpanStyle(color = OverwatchColors.Text)) { append(megabytes(bytes)) }
-        withStyle(SpanStyle(color = OverwatchColors.MenuIcon)) { append(" / ") }
-        withStyle(SpanStyle(color = OverwatchColors.MenuLabel)) { append(megabytes(total)) }
+        withStyle(SpanStyle(color = ink.text)) { append(megabytes(bytes)) }
+        withStyle(SpanStyle(color = ink.icon)) { append(" / ") }
+        withStyle(SpanStyle(color = ink.label)) { append(megabytes(total)) }
     }
     Text(line, fontSize = 9.sp, lineHeight = 16.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = BytesGap))
 }

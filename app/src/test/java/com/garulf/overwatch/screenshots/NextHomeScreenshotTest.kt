@@ -218,17 +218,19 @@ class NextHomeScreenshotTest {
         val viewModel = viewModel(recent, watching, unwatched, lowEffects, themed, appsOnly)
         compose.setContent {
             OverwatchTheme {
-                NextHomeScreen(
-                    viewModel = viewModel,
-                    network = MutableStateFlow(NetworkKind.WIFI),
-                    imageLoader = imageLoader,
-                    sceneLoader = sceneLoader,
-                    overlayOpen = false,
-                    onShellEvent = {},
-                    profile = OWNER_SEED,
-                    onOpenProfiles = {},
-                    noticeCount = 2,
-                )
+                modes.Page {
+                    NextHomeScreen(
+                        viewModel = viewModel,
+                        network = MutableStateFlow(NetworkKind.WIFI),
+                        imageLoader = imageLoader,
+                        sceneLoader = sceneLoader,
+                        overlayOpen = false,
+                        onShellEvent = {},
+                        profile = OWNER_SEED,
+                        onOpenProfiles = {},
+                        noticeCount = 2,
+                    )
+                }
             }
         }
         settle()
@@ -299,7 +301,9 @@ class NextHomeScreenshotTest {
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
     }
 
-    private fun capture(name: String) {
+    private val modes = BothModes(settle = ::settle) { name ->
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
+
+    private fun capture(name: String) = modes.capture(name)
 }

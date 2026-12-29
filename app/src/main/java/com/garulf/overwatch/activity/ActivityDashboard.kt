@@ -51,7 +51,7 @@ import com.garulf.overwatch.ui.modal.rememberMenuFade
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.sound.ModalSound
 import com.garulf.overwatch.ui.theme.LocalAccent
-import com.garulf.overwatch.ui.theme.OverwatchColors
+import com.garulf.overwatch.ui.theme.LocalInk
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
@@ -84,7 +84,7 @@ internal fun ActivityDashboard(profile: Profile, actions: ActivityActions, close
         ) {
             Column(
                 Modifier.menuFade(rememberMenuFade()).width(744.dp)
-                    .background(OverwatchColors.Deep).verticalScroll(rememberScrollState()).padding(18.dp),
+                    .background(LocalInk.current.page).verticalScroll(rememberScrollState()).padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -184,7 +184,7 @@ private fun WatchCard(days: List<Long>, enabled: Boolean, now: Instant, zone: Zo
     val total = days.sum()
     val accent = LocalAccent.current
     Row(
-        Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.22f), OverwatchColors.Band)))
+        Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.22f), LocalInk.current.panel)))
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -193,7 +193,7 @@ private fun WatchCard(days: List<Long>, enabled: Boolean, now: Instant, zone: Zo
             Caption("Watch time · Built-in Plex player on this TV")
             Text(
                 if (enabled) watchDuration(total) else "Off",
-                fontSize = 26.sp, fontWeight = FontWeight.Bold, color = OverwatchColors.Text,
+                fontSize = 26.sp, fontWeight = FontWeight.Bold, color = LocalInk.current.text,
             )
         }
         Column(Modifier.weight(1f)) {
@@ -208,7 +208,7 @@ private fun WatchCard(days: List<Long>, enabled: Boolean, now: Instant, zone: Zo
                         horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom,
                     ) {
                         days.forEach { ms ->
-                            Box(Modifier.weight(1f).fillMaxHeight().background(OverwatchColors.Card)) {
+                            Box(Modifier.weight(1f).fillMaxHeight().background(LocalInk.current.track)) {
                                 Box(
                                     Modifier.align(Alignment.BottomStart).fillMaxWidth()
                                         .fillMaxHeight(ms.toFloat() / peak).background(accent),
@@ -238,7 +238,7 @@ internal fun watchDuration(ms: Long): String = when {
 
 @Composable
 private fun RowScope.Ranking(title: String, count: Int?, source: String, content: @Composable () -> Unit) {
-    Column(Modifier.weight(1f).background(OverwatchColors.Band).padding(12.dp)) {
+    Column(Modifier.weight(1f).background(LocalInk.current.panel).padding(12.dp)) {
         Heading(if (count == null) title else "$title  ·  $count")
         Caption(source)
         Spacer(Modifier.height(8.dp))
@@ -249,20 +249,20 @@ private fun RowScope.Ranking(title: String, count: Int?, source: String, content
 @Composable
 private fun RankRow(title: String, value: String) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 2.dp).background(OverwatchColors.Slate).padding(horizontal = 8.dp, vertical = 5.dp),
+        Modifier.fillMaxWidth().padding(top = 2.dp).background(LocalInk.current.slate).padding(horizontal = 8.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(title, Modifier.weight(1f), color = OverwatchColors.Text, fontSize = 12.sp, overflow = TextOverflow.Ellipsis, maxLines = 1)
+        Text(title, Modifier.weight(1f), color = LocalInk.current.text, fontSize = 12.sp, overflow = TextOverflow.Ellipsis, maxLines = 1)
         Caption(value)
     }
 }
 
 @Composable
 private fun Heading(text: String) {
-    Text(text, color = OverwatchColors.Text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
+    Text(text, color = LocalInk.current.text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable
 private fun Caption(text: String) {
-    Text(text, color = OverwatchColors.MenuIdle, fontSize = 11.sp, lineHeight = 15.sp)
+    Text(text, color = LocalInk.current.idle, fontSize = 11.sp, lineHeight = 15.sp)
 }

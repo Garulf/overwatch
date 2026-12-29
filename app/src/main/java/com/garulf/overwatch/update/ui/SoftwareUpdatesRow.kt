@@ -30,13 +30,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import androidx.compose.foundation.shape.CircleShape
 import com.garulf.overwatch.BuildConfig
 import com.garulf.overwatch.home.fill
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.ui.SettingRow
 import com.garulf.overwatch.ui.footer.FooterButton
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.footerHints
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.LocalAccent
+import com.garulf.overwatch.ui.theme.LocalInk
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.update.UpdateState
 import com.garulf.overwatch.update.pending
@@ -180,7 +185,11 @@ private fun count(n: Long, unit: String) = if (n == 1L) "1 $unit" else "$n ${uni
 /** Steam's settings row button; the row owns focus and the click, so it follows [rowFocused]. */
 @Composable
 internal fun RowButton(label: String, rowFocused: Boolean, enabled: Boolean = true) {
+    val next = interfaceStyle() == InterfaceStyle.NEXT
+    val ink = LocalInk.current
     val (fill, text) = when {
+        next && rowFocused && enabled -> LocalAccent.current to ink.page
+        next -> ink.line to ink.text
         !enabled -> DisabledButtonFill to OverwatchColors.MenuLabel
         rowFocused -> Color.White to OverwatchColors.MenuRaised
         else -> ButtonFill to OverwatchColors.MenuLabel
@@ -189,7 +198,7 @@ internal fun RowButton(label: String, rowFocused: Boolean, enabled: Boolean = tr
         Modifier
             .semantics(mergeDescendants = true) { if (!enabled) disabled() }
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
-            .background(fill, ButtonShape)
+            .background(fill, if (next) CircleShape else ButtonShape)
             .height(ButtonHeight)
             .widthIn(min = ButtonMinWidth)
             .padding(horizontal = ButtonPadding),

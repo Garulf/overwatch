@@ -39,8 +39,9 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.ui.requestFocusIfAttached
-import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.modal.RegisterModal
+import com.garulf.overwatch.ui.theme.LocalInk
+import com.garulf.overwatch.ui.theme.onPage
 
 const val PIN_LENGTH = 4
 private val dotSize = 7.dp
@@ -94,7 +95,7 @@ fun PinPad(
         },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(title, color = LocalInk.current.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             repeat(PIN_LENGTH) { index -> Dot(filled > index) }
@@ -126,27 +127,29 @@ fun PinPad(
 @Composable
 private fun Dot(filled: Boolean) {
     val shape = CircleShape
+    val ink = LocalInk.current.text
     Box(
         Modifier
             .size(dotSize)
-            .border(1.dp, Color.White, shape)
-            .background(if (filled) Color.White else Color.Transparent, shape),
+            .border(1.dp, ink, shape)
+            .background(if (filled) ink else Color.Transparent, shape),
     )
 }
 
 @Composable
 private fun PadButton(label: String, tag: String, modifier: Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val ink = LocalInk.current
     Box(
         modifier = modifier
             .size(keyWidth, keyHeight)
             .testTag(tag)
             .onFocusChanged { focused = it.isFocused }
-            .background(if (focused) Color.White else Color.White.copy(alpha = 0.09f), keyShape)
+            .background(if (focused) ink.text else ink.text.copy(alpha = 0.09f), keyShape)
             .clickable(interactionSource = null, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (focused) OverwatchColors.Deep else Color.White, fontSize = if (label.length > 1) 9.sp else 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (focused) ink.page else ink.text, fontSize = if (label.length > 1) 9.sp else 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -154,7 +157,7 @@ private fun PadButton(label: String, tag: String, modifier: Modifier, onClick: (
 private fun PinMessage(message: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Image(warningIcon, contentDescription = null, modifier = Modifier.size(warningSize))
-        Text(message, color = messageColor, fontSize = 13.5.sp, modifier = Modifier.weight(1f, fill = false))
+        Text(message, color = messageColor.onPage(), fontSize = 13.5.sp, modifier = Modifier.weight(1f, fill = false))
     }
 }
 

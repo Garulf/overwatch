@@ -194,18 +194,20 @@ class NextLibraryScreenshotTest {
         val viewModel = LibraryViewModel(kind, OWNER_PROFILE, library, Dispatchers.Unconfined, browser = browser(kind))
         compose.setContent {
             OverwatchTheme {
-                NextLibraryScreen(
-                    kind = kind,
-                    viewModel = viewModel,
-                    imageLoader = imageLoader,
-                    sceneLoader = sceneLoader,
-                    overlayOpen = false,
-                    onShellEvent = {},
-                    onOpenPage = {},
-                    onSignIn = {},
-                    onOpenSettings = {},
-                    worker = Dispatchers.Unconfined,
-                )
+                modes.Page {
+                    NextLibraryScreen(
+                        kind = kind,
+                        viewModel = viewModel,
+                        imageLoader = imageLoader,
+                        sceneLoader = sceneLoader,
+                        overlayOpen = false,
+                        onShellEvent = {},
+                        onOpenPage = {},
+                        onSignIn = {},
+                        onOpenSettings = {},
+                        worker = Dispatchers.Unconfined,
+                    )
+                }
             }
         }
         settle()
@@ -259,7 +261,9 @@ class NextLibraryScreenshotTest {
         attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
     }
 
-    private fun capture(name: String) {
+    private val modes = BothModes(settle = ::settle) { name ->
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
+
+    private fun capture(name: String) = modes.capture(name)
 }
