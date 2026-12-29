@@ -25,9 +25,7 @@ import com.garulf.overwatch.home.ConnectedAccessory
 import com.garulf.overwatch.home.stroke
 import com.garulf.overwatch.ui.BatteryGauge
 import com.garulf.overwatch.ui.BatteryPlacement
-import com.garulf.overwatch.ui.focusFlash
 import com.garulf.overwatch.ui.theme.LocalAccent
-import com.garulf.overwatch.ui.theme.OverwatchColors
 
 @Composable
 internal fun AccessoryRow(device: ConnectedAccessory, locked: Boolean, onClick: () -> Unit) {
@@ -37,7 +35,7 @@ internal fun AccessoryRow(device: ConnectedAccessory, locked: Boolean, onClick: 
         separator = !focused,
         modifier = Modifier
             .onFocusChanged { focused = it.isFocused }
-            .focusFlash(focused, RowFlash, RowSettle)
+            .quickRowFocus(focused)
             .semantics { if (locked) stateDescription = OWNER_ONLY_STATE }
             .clickable(interactionSource = null, indication = null, onClick = onClick),
     ) {

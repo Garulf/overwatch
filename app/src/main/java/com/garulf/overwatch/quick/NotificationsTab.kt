@@ -42,8 +42,9 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.notify.Notice
 import com.garulf.overwatch.notify.isNewAt
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.NoticeIcon
-import com.garulf.overwatch.ui.focusFlash
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.relativeTime
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.OverwatchColors
@@ -149,8 +150,8 @@ private fun NoticeRow(
                 focused = it.isFocused
                 onFocused(it.isFocused)
             }
-            .focusFlash(focused, flash = OverwatchColors.Segment, settle = OverwatchColors.MenuRaised)
-            .then(if (divider) Modifier.dividerBelow() else Modifier)
+            .quickRowFocus(focused, flash = OverwatchColors.Segment, settle = OverwatchColors.MenuRaised)
+            .then(if (divider && interfaceStyle() != InterfaceStyle.NEXT) Modifier.dividerBelow() else Modifier)
             .clickable(interactionSource = null, indication = null, onClick = onClick),
     ) {
         Row(

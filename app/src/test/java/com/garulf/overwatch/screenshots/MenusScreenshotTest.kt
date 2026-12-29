@@ -36,13 +36,16 @@ import com.garulf.overwatch.quick.QuickAccessPanel
 import com.garulf.overwatch.quick.QuickSystemState
 import com.garulf.overwatch.quick.SystemLink
 import com.garulf.overwatch.quick.VolumeLevel
+import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.GeoLocation
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.shell.ShellEvent
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
+import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.weather.CurrentWeather
 import com.garulf.overwatch.weather.DayWeather
@@ -98,20 +101,30 @@ class MenusScreenshotTest {
 
     @Test
     fun quickHomeAssistant() {
-        val devices = listOf(
-            HaEntity("light.floor", "Floor lamp", "Lounge", HaKind.LIGHT, on = true, level = 65),
-            HaEntity("fan.ceiling", "Ceiling fan", "Bedroom", HaKind.FAN),
-            HaEntity("scene.movie", "Movie night", "Lounge", HaKind.SCENE),
-        )
-        val client = object : HaClient {
-            override val address = "https://ha.example"
-            override suspend fun load() = devices
-            override suspend fun execute(entity: HaEntity, level: Int?) = Unit
-        }
-        val session = HaSession(client, compose.activity.lifecycleScope, devices.map { it.id }, devices)
-        render(session)
+        render(homeAssistant())
         dispatch(ShellEvent.OpenQuickAccess(QuickTab.HOME_ASSISTANT))
         capture("menus-quick-home-assistant")
+    }
+
+    @Test
+    fun nextQuickSettings() {
+        render(homeAssistant(), InterfaceStyle.NEXT)
+        dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
+        capture("next-quick-settings")
+    }
+
+    @Test
+    fun nextQuickWeather() {
+        render(style = InterfaceStyle.NEXT)
+        dispatch(ShellEvent.OpenQuickAccess(QuickTab.WEATHER))
+        capture("next-quick-weather")
+    }
+
+    @Test
+    fun nextQuickHomeAssistant() {
+        render(homeAssistant(), InterfaceStyle.NEXT)
+        dispatch(ShellEvent.OpenQuickAccess(QuickTab.HOME_ASSISTANT))
+        capture("next-quick-home-assistant")
     }
 
     @Test
@@ -143,45 +156,64 @@ class MenusScreenshotTest {
         capture("menus-toast")
     }
 
-    private fun render(session: HaSession? = null) {
+    private fun homeAssistant(): HaSession {
+        val devices = listOf(
+            HaEntity("light.floor", "Floor lamp", "Lounge", HaKind.LIGHT, on = true, level = 65),
+            HaEntity("fan.ceiling", "Ceiling fan", "Bedroom", HaKind.FAN),
+            HaEntity("scene.movie", "Movie night", "Lounge", HaKind.SCENE),
+        )
+        val client = object : HaClient {
+            override val address = "https://ha.example"
+            override suspend fun load() = devices
+            override suspend fun execute(entity: HaEntity, level: Int?) = Unit
+        }
+        return HaSession(client, compose.activity.lifecycleScope, devices.map { it.id }, devices)
+    }
+
+    private fun render(session: HaSession? = null, style: InterfaceStyle = InterfaceStyle.BIG_PICTURE) {
         leaveTouchMode()
         compose.setContent {
             OverwatchTheme {
-                ShellScreen(
-                    viewModel = shell,
-                    home = { StandInPage() },
-                    apps = {},
-                    settings = {},
-                    games = { StandInPage() },
-                    quickAccess = { tab ->
-                        QuickAccessPanel(
-                            initialTab = tab,
-                            homeAssistant = session,
-                            weather = seattle,
-                            lowEffects = false,
-                            onLowEffects = {},
-                            onOpenSettings = {},
-                            onLaunchSettings = {},
-                            now = { NOW },
-                            system = QuickSystemState(
-                                volume = VolumeLevel(9, 15),
-                                remote = RemoteStatus(connected = true, batteryPercent = 74),
-                                network = NetworkKind.WIFI,
-                                devices = flowOf(listOf(
-                                    ConnectedAccessory("Onn-Remote", AccessoryKind.REMOTE, 74, active = true),
-                                    ConnectedAccessory("Wireless Controller", AccessoryKind.CONTROLLER, 13),
-                                    ConnectedAccessory("Studio Headphones", AccessoryKind.HEADPHONES),
-                                )),
-                                availableLinks = setOf(SystemLink.SOUND, SystemLink.NETWORK, SystemLink.ALL_SETTINGS),
-                            ),
-                        )
-                    },
-                    search = {},
-                    power = { PowerMenu(rememberTestSleepTimer(admin = true), OWNER_PROFILE) {} },
-                )
+                LauncherDisplay(DisplaySettings(interfaceStyle = style)) { Shell(session) }
             }
         }
         settle()
+    }
+
+    @Composable
+    private fun Shell(session: HaSession?) {
+        ShellScreen(
+            viewModel = shell,
+            home = { StandInPage() },
+            apps = {},
+            settings = {},
+            games = { StandInPage() },
+            quickAccess = { tab ->
+                QuickAccessPanel(
+                    initialTab = tab,
+                    homeAssistant = session,
+                    weather = seattle,
+                    lowEffects = false,
+                    onLowEffects = {},
+                    onOpenSettings = {},
+                    onLaunchSettings = {},
+                    now = { NOW },
+                    system = QuickSystemState(
+                        volume = VolumeLevel(9, 15),
+                        remote = RemoteStatus(connected = true, batteryPercent = 74),
+                        network = NetworkKind.WIFI,
+                        devices = flowOf(listOf(
+                            ConnectedAccessory("Onn-Remote", AccessoryKind.REMOTE, 74, active = true),
+                            ConnectedAccessory("Wireless Controller", AccessoryKind.CONTROLLER, 13),
+                            ConnectedAccessory("Studio Headphones", AccessoryKind.HEADPHONES),
+                        )),
+                        availableLinks = setOf(SystemLink.SOUND, SystemLink.NETWORK, SystemLink.ALL_SETTINGS),
+                    ),
+                )
+            },
+            search = {},
+            power = { PowerMenu(rememberTestSleepTimer(admin = true), OWNER_PROFILE) {} },
+        )
     }
 
     private fun dispatch(event: ShellEvent) {

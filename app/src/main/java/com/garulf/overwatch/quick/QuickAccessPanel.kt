@@ -24,13 +24,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -68,13 +71,21 @@ import com.garulf.overwatch.home.bellIcon
 import com.garulf.overwatch.home.circle
 import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.home.stroke
+import com.garulf.overwatch.next.theme.LocalNextTokens
+import com.garulf.overwatch.next.theme.NextGlyph
+import com.garulf.overwatch.next.theme.NextIcon
+import com.garulf.overwatch.next.theme.NextType
+import com.garulf.overwatch.next.ui.InInterfaceStyle
 import com.garulf.overwatch.notify.Notice
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.shell.QuickTab
 import com.garulf.overwatch.ui.footer.footerInset
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.footer.MENU_TOP_INSET
 import com.garulf.overwatch.ui.focusFlash
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.requestFocusIfAttached
+import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.SteamFocusEasing
 import com.garulf.overwatch.weather.WeatherKind
@@ -85,7 +96,12 @@ import kotlinx.coroutines.delay
 
 val QUICK_PANEL_WIDTH = 261.dp
 const val QUICK_PANEL_TAG = "quick-panel"
+private val NextPanelWidth = 300.dp
+private val NextPanelMargin = 24.dp
+private val NextPanelShape = RoundedCornerShape(14.dp)
+private val TabDisc = 32.dp
 private val RailWidth = 36.dp
+private val NextRailWidth = 48.dp
 private val TabHeight = 48.dp
 private val TabIconSize = 18.dp
 private val RailLine = 0.75.dp
@@ -140,60 +156,73 @@ internal fun QuickAccessPanel(
             tabRequesters.getValue(tab).requestFocusIfAttached()
         }
     }
-    Box(Modifier.fillMaxSize()) {
-        AnimatedVisibility(
-            visibleState = visible,
-            enter = slideInHorizontally(tween(SLIDE_MS, easing = SlideEasing)) { it },
-            modifier = Modifier.align(Alignment.CenterEnd).padding(top = MENU_TOP_INSET, bottom = bottomInset),
-        ) {
-            Row(
-                Modifier
-                    .width(QUICK_PANEL_WIDTH)
-                    .fillMaxHeight()
-                    .testTag(QUICK_PANEL_TAG)
-                    .background(OverwatchColors.Deep)
-                    .focusProperties {
-                        onEnter = {
-                            val target = if (enterConnections) connectionsRequester else bodyRequester
-                            enterConnections = false
-                            if (!target.requestFocus()) tabRequesters.getValue(tab).requestFocus()
-                        }
+    PanelFrame(visible, bottomInset) { surface ->
+        Row(
+            surface
+                .testTag(QUICK_PANEL_TAG)
+                .focusProperties {
+                    onEnter = {
+                        val target = if (enterConnections) connectionsRequester else bodyRequester
+                        enterConnections = false
+                        if (!target.requestFocus()) tabRequesters.getValue(tab).requestFocus()
                     }
-                    .focusGroup(),
+                }
+                .focusGroup(),
+        ) {
+            TabRail(
+                selected = tab,
+                showHomeAssistant = homeAssistant != null,
+                onSelect = { tab = it },
+                requesters = tabRequesters,
+                bodyRequester = bodyRequester,
+            )
+            TabBody(
+                tab = tab,
+                homeAssistant = homeAssistant,
+                pins = pins,
+                onExitToRail = { tabRequesters.getValue(tab).requestFocusIfAttached() },
+                weather = weather,
+                lowEffects = lowEffects,
+                onLowEffects = onLowEffects,
+                onOpenSettings = onOpenSettings,
+                onLaunch = onLaunchSettings,
+                system = system,
+                systemActions = systemActions,
+                connectionsRequester = connectionsRequester,
+                now = now,
+                notifications = NotificationsBody(
+                    notices = notices,
+                    onOpened = onNotificationsOpened,
+                    onOpen = onOpenNotice,
+                    onEmptied = { tabRequesters.getValue(QuickTab.NOTIFICATIONS).requestFocusIfAttached() },
+                ),
+                modifier = Modifier.focusRequester(bodyRequester),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PanelFrame(visible: MutableTransitionState<Boolean>, bottomInset: Dp, panel: @Composable (surface: Modifier) -> Unit) {
+    val next = interfaceStyle() == InterfaceStyle.NEXT
+    val outside = if (next) PaddingValues(top = NextPanelMargin, end = NextPanelMargin, bottom = NextPanelMargin)
+    else PaddingValues(top = MENU_TOP_INSET, bottom = bottomInset)
+    val size = Modifier.width(quickPanelWidth()).fillMaxHeight()
+    InInterfaceStyle {
+        Box(Modifier.fillMaxSize()) {
+            AnimatedVisibility(
+                visibleState = visible,
+                enter = slideInHorizontally(tween(SLIDE_MS, easing = SlideEasing)) { it },
+                modifier = Modifier.align(Alignment.CenterEnd).padding(outside),
             ) {
-                TabRail(
-                    selected = tab,
-                    showHomeAssistant = homeAssistant != null,
-                    onSelect = { tab = it },
-                    requesters = tabRequesters,
-                    bodyRequester = bodyRequester,
-                )
-                TabBody(
-                    tab = tab,
-                    homeAssistant = homeAssistant,
-                    pins = pins,
-                    onExitToRail = { tabRequesters.getValue(tab).requestFocusIfAttached() },
-                    weather = weather,
-                    lowEffects = lowEffects,
-                    onLowEffects = onLowEffects,
-                    onOpenSettings = onOpenSettings,
-                    onLaunch = onLaunchSettings,
-                    system = system,
-                    systemActions = systemActions,
-                    connectionsRequester = connectionsRequester,
-                    now = now,
-                    notifications = NotificationsBody(
-                        notices = notices,
-                        onOpened = onNotificationsOpened,
-                        onOpen = onOpenNotice,
-                        onEmptied = { tabRequesters.getValue(QuickTab.NOTIFICATIONS).requestFocusIfAttached() },
-                    ),
-                    modifier = Modifier.focusRequester(bodyRequester),
-                )
+                panel(if (next) size.background(LocalNextTokens.current.seat, NextPanelShape) else size.background(OverwatchColors.Deep))
             }
         }
     }
 }
+
+@Composable
+private fun quickPanelWidth(): Dp = if (interfaceStyle() == InterfaceStyle.NEXT) NextPanelWidth else QUICK_PANEL_WIDTH
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -205,11 +234,13 @@ private fun TabRail(
     bodyRequester: FocusRequester,
 ) {
     val sounds = LocalUiSounds.current
+    val next = interfaceStyle() == InterfaceStyle.NEXT
     Column(
         modifier = Modifier
-            .width(RailWidth)
+            .width(railWidth())
             .fillMaxHeight()
             .drawBehind {
+                if (next) return@drawBehind
                 val line = RailLine.toPx()
                 drawRect(RailLineColor, topLeft = Offset(size.width - line, 0f), size = Size(line, size.height))
             }
@@ -241,6 +272,7 @@ private fun TabRail(
 @Composable
 private fun RailTab(tab: QuickTab, selected: Boolean, onFocused: () -> Unit, onEnter: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
+    val next = interfaceStyle() == InterfaceStyle.NEXT
     val iconScale by animateFloatAsState(
         targetValue = if (focused) TAB_ICON_SCALE else 1f,
         animationSpec = tween(ICON_SCALE_MS, easing = SteamFocusEasing),
@@ -248,22 +280,24 @@ private fun RailTab(tab: QuickTab, selected: Boolean, onFocused: () -> Unit, onE
     )
     Box(
         modifier = modifier
-            .size(RailWidth, TabHeight)
+            .size(railWidth(), TabHeight)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .focusFlash(
-                focused = focused,
-                flash = TabFlash,
-                settle = TabSettle,
-                idle = if (selected) Color.White.copy(alpha = 0.2f) else Color.Transparent,
+            .then(
+                if (next) Modifier else Modifier.focusFlash(
+                    focused = focused,
+                    flash = TabFlash,
+                    settle = TabSettle,
+                    idle = if (selected) Color.White.copy(alpha = 0.2f) else Color.Transparent,
+                ),
             )
             .semantics { contentDescription = tab.title() }
             .clickable(interactionSource = null, indication = null, onClick = onEnter),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
+        if (next) NextTabDisc(tab, focused, selected) else Box(
             Modifier.graphicsLayer {
                 scaleX = iconScale
                 scaleY = iconScale
@@ -273,6 +307,35 @@ private fun RailTab(tab: QuickTab, selected: Boolean, onFocused: () -> Unit, onE
         }
     }
 }
+
+@Composable
+private fun railWidth(): Dp = if (interfaceStyle() == InterfaceStyle.NEXT) NextRailWidth else RailWidth
+
+@Composable
+private fun NextTabDisc(tab: QuickTab, focused: Boolean, selected: Boolean) {
+    val tokens = LocalNextTokens.current
+    val fill = when {
+        focused -> LocalAccent.current
+        selected -> tokens.line
+        else -> Color.Transparent
+    }
+    val ink = when {
+        focused -> tokens.room
+        selected -> tokens.screen
+        else -> tokens.dim
+    }
+    Box(Modifier.size(TabDisc).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+        NextIcon(tab.glyph, ink)
+    }
+}
+
+private val QuickTab.glyph: NextGlyph
+    get() = when (this) {
+        QuickTab.NOTIFICATIONS -> NextGlyph.BELL
+        QuickTab.QUICK_SETTINGS -> NextGlyph.SLIDERS
+        QuickTab.WEATHER -> NextGlyph.CLOUD_SUN
+        QuickTab.HOME_ASSISTANT -> NextGlyph.HOUSE
+    }
 
 @Composable
 private fun TabIcon(tab: QuickTab, tint: Color) {
@@ -327,7 +390,7 @@ private fun TabBody(
         targetState = tab,
         transitionSpec = { if (skipMotion) EnterTransition.None togetherWith ExitTransition.None else tabSwitch() },
         modifier = Modifier
-            .width(QUICK_PANEL_WIDTH - RailWidth)
+            .width(quickPanelWidth() - railWidth())
             .fillMaxHeight()
             .padding(top = 10.5.dp),
         label = "quickTab",
@@ -339,7 +402,11 @@ private fun TabBody(
                 .focusProperties { onEnter = { if (!active) cancelFocusChange() } }
                 .focusGroup(),
         ) {
-            Text(
+            if (interfaceStyle() == InterfaceStyle.NEXT) BasicText(
+                shown.title(),
+                style = NextType.row.copy(color = LocalNextTokens.current.screen),
+                modifier = Modifier.padding(start = 12.dp, top = 4.5.dp, bottom = 12.dp),
+            ) else Text(
                 shown.title(),
                 color = Color.White,
                 fontSize = 16.5.sp,
