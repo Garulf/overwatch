@@ -2,6 +2,7 @@ package com.garulf.overwatch.next.library
 
 import com.garulf.overwatch.next.section.CardPlace
 import com.garulf.overwatch.next.section.SectionLayout
+import com.garulf.overwatch.next.section.RailLinks
 import com.garulf.overwatch.plex.PlexCollection
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexSection
@@ -15,6 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibraryModelTest {
+    private val noLinks = RailLinks({}, {}, {})
+
     private val film = plexItem("1").copy(title = "Arrival", year = 2016, durationMs = 116 * 60_000L)
     private val show = plexItem("2", PlexKind.SHOW).copy(title = "Severance", year = 2022, leafCount = 19, viewedLeafCount = 9)
     private val episode = plexItem("3", PlexKind.EPISODE).copy(title = "Pilot", grandparentTitle = "Severance", parentIndex = 1, index = 2)
@@ -86,7 +89,7 @@ class LibraryModelTest {
 
     @Test
     fun sortAndFilterOnlyApplyToTitles() {
-        val actions = RailActions({}, {}, {}, save = null, {}, {})
+        val actions = RailActions(noLinks, {}, {}, save = null)
         fun keys(view: LibraryView) =
             libraryRows(RailChoices(LibraryQuery(view), listOf(view), emptyList(), asList = false, byRuntime = true), actions).map { it.key }
         assertEquals(listOf("search", "browse", "sort", "filter", "layout", "more"), keys(LibraryView.Titles))
@@ -97,7 +100,7 @@ class LibraryModelTest {
     @Test
     fun choosingAnOrderAsksForThatOrder() {
         val asked = mutableListOf<LibraryQuery>()
-        val actions = RailActions({}, { asked += it }, {}, save = null, {}, {})
+        val actions = RailActions(noLinks, { asked += it }, {}, save = null)
         val rows = libraryRows(RailChoices(LibraryQuery(), emptyList(), emptyList(), asList = false, byRuntime = false), actions)
         val order = rows.first { it.key == "sort" }.options
         assertEquals("Title", order.single { it.checked }.label)
