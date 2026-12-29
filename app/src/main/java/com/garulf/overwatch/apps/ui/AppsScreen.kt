@@ -47,6 +47,8 @@ import com.garulf.overwatch.ui.footer.BrowseFooterHints
 import com.garulf.overwatch.ui.footer.FooterScreenHints
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
+internal const val NO_APPS_MESSAGE = "No apps to show. Manage hidden apps in Settings > Home rows."
+
 private const val TILE_FOCUS_ATTEMPTS = 20
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -104,7 +106,7 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
                     pillModifier = { if (it == order) Modifier.focusRequester(pillFocus) else Modifier },
                 )
                 if (appList != null && appList.isEmpty()) {
-                    LibraryNote("No apps to show. Manage hidden apps in Settings > Home rows.")
+                    LibraryNote(NO_APPS_MESSAGE)
                 } else if (appList != null) {
                     val selected = focusedIndex.coerceIn(0, appList.lastIndex)
                     TabContent(
@@ -152,7 +154,7 @@ fun AppsScreen(viewModel: AppsViewModel, imageLoader: ImageLoader, overlayOpen: 
 
 private data class OrderedApps(val order: AppOrder, val apps: List<LaunchableApp>)
 
-private fun orderLabel(order: AppOrder): String = when (order) {
+internal fun orderLabel(order: AppOrder): String = when (order) {
     AppOrder.A_TO_Z -> "A to Z"
     AppOrder.MOST_USED -> "Most used"
 }

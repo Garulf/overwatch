@@ -16,10 +16,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.garulf.overwatch.apps.ui.AppsViewModel
+import com.garulf.overwatch.games.ui.GamesViewModel
 import com.garulf.overwatch.home.MessageBar
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.garulf.overwatch.next.apps.NextAppsScreen
+import com.garulf.overwatch.next.games.NextGamesScreen
 import com.garulf.overwatch.next.settings.NextSettingsBackdrop
+import com.garulf.overwatch.next.youtube.NextYouTubeScreen
 import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.DeviceVolume
 import com.garulf.overwatch.quick.OWNER_ONLY_MESSAGE
@@ -50,6 +55,7 @@ import com.garulf.overwatch.notify.OpenResult
 import com.garulf.overwatch.notify.message
 import com.garulf.overwatch.notify.openUnlistedApp
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
+import com.garulf.overwatch.youtube.ui.YouTubeViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.garulf.overwatch.update.isSystemUser
@@ -623,8 +629,11 @@ class MainActivity : ComponentActivity() {
                     )
                 },
                 apps = { overlayOpen ->
-                    AppsScreen(
-                        viewModel = viewModel(key = "apps", factory = container.appsViewModelFactory(profile)),
+                    val model: AppsViewModel = viewModel(key = "apps", factory = container.appsViewModelFactory(profile))
+                    if (interfaceStyle() == InterfaceStyle.NEXT) {
+                        NextAppsScreen(model, container.imageLoader, container.nextSceneLoader, overlayOpen, shell::dispatch)
+                    } else AppsScreen(
+                        viewModel = model,
                         overlayOpen = overlayOpen,
                         imageLoader = container.imageLoader,
                         onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
@@ -698,22 +707,30 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 games = { overlayOpen ->
-                    GamesScreen(
-                        viewModel = viewModel(key = "games", factory = container.gamesViewModelFactory(profile)),
+                    val model: GamesViewModel = viewModel(key = "games", factory = container.gamesViewModelFactory(profile))
+                    val setUpSteam = { openSettingsCategory(SettingsCategory.INTEGRATIONS) }
+                    if (interfaceStyle() == InterfaceStyle.NEXT) {
+                        NextGamesScreen(model, container.imageLoader, container.nextSceneLoader, overlayOpen, shell::dispatch, openPage, setUpSteam)
+                    } else GamesScreen(
+                        viewModel = model,
                         imageLoader = container.imageLoader,
                         overlayOpen = overlayOpen,
                         onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
                         onOpenPage = openPage,
-                        onSetUpSteam = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
+                        onSetUpSteam = setUpSteam,
                     )
                 },
                 youtube = { overlayOpen ->
-                    YouTubeScreen(
-                        viewModel = viewModel(key = "youtube", factory = container.youtubeViewModelFactory(profile)),
+                    val model: YouTubeViewModel = viewModel(key = "youtube", factory = container.youtubeViewModelFactory(profile))
+                    val addChannels = { openSettingsCategory(SettingsCategory.INTEGRATIONS) }
+                    if (interfaceStyle() == InterfaceStyle.NEXT) {
+                        NextYouTubeScreen(model, container.imageLoader, container.nextSceneLoader, overlayOpen, shell::dispatch, addChannels)
+                    } else YouTubeScreen(
+                        viewModel = model,
                         imageLoader = container.imageLoader,
                         overlayOpen = overlayOpen,
                         onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
-                        onAddChannels = { openSettingsCategory(SettingsCategory.INTEGRATIONS) },
+                        onAddChannels = addChannels,
                     )
                 },
                 household = { overlayOpen ->

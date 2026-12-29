@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
+import com.garulf.overwatch.next.section.SECTION_SETUP_TAG
+import com.garulf.overwatch.next.section.sectionCardTag
 import com.garulf.overwatch.next.stage.NextSceneLoader
 import com.garulf.overwatch.next.ui.RAIL_HOME
 import com.garulf.overwatch.next.ui.nextRailTag
@@ -244,14 +246,14 @@ class NextLibraryFocusTest {
         library.status.value = PlexStatus.SignedOut
         render()
         compose.onNodeWithText(SIGNED_OUT_MOVIES).assertExists()
-        compose.onNodeWithTag(LIBRARY_SETUP_TAG).assertIsFocused()
+        compose.onNodeWithTag(SECTION_SETUP_TAG).assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals(1, signIns)
         press(Key.DirectionLeft)
         rail(MenuItem.MOVIES.name).assertIsFocused()
     }
 
-    private fun entry(key: String): SemanticsNodeInteraction = compose.onNodeWithTag(libraryCardTag(key))
+    private fun entry(key: String): SemanticsNodeInteraction = compose.onNodeWithTag(sectionCardTag(key))
 
     private fun film(key: Int) = entry("title-$key")
 

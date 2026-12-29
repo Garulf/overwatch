@@ -1,5 +1,8 @@
 package com.garulf.overwatch.next.library
 
+import com.garulf.overwatch.next.section.RailLinks
+import com.garulf.overwatch.next.section.moreRow
+import com.garulf.overwatch.next.section.searchRow
 import com.garulf.overwatch.next.theme.NextGlyph
 import com.garulf.overwatch.next.ui.RailOption
 import com.garulf.overwatch.next.ui.RailRow
@@ -20,21 +23,17 @@ internal class RailChoices(
 )
 
 internal class RailActions(
-    val search: () -> Unit,
+    val links: RailLinks,
     val show: (LibraryQuery) -> Unit,
     val arrange: (asList: Boolean) -> Unit,
     val save: ((name: String) -> Unit)?,
-    val settings: () -> Unit,
-    val power: () -> Unit,
 )
-
-internal fun searchRow(actions: RailActions) = RailRow("search", NextGlyph.SEARCH, "Search", onClick = actions.search)
 
 internal fun libraryRows(choices: RailChoices, actions: RailActions): List<RailRow> {
     val query = choices.query
     val titles = query.view == LibraryView.Titles
     return listOfNotNull(
-        searchRow(actions),
+        searchRow(actions.links),
         RailRow(
             "browse", NextGlyph.BROWSE, "Browse",
             value = query.view.title,
@@ -64,14 +63,9 @@ internal fun libraryRows(choices: RailChoices, actions: RailActions): List<RailR
                 RailOption("List", checked = choices.asList) { actions.arrange(true) },
             ),
         ).takeIf { query.view.type != ViewType.CHANNELS },
-        moreRow(if (titles) narrowingOptions(choices, actions) else emptyList(), actions),
+        moreRow(if (titles) narrowingOptions(choices, actions) else emptyList(), actions.links),
     )
 }
-
-internal fun moreRow(options: List<RailOption>, actions: RailActions) = RailRow(
-    "more", NextGlyph.MORE, "More",
-    options = options + RailOption("Settings", onChoose = actions.settings) + RailOption("Power", onChoose = actions.power),
-)
 
 private fun narrowingOptions(choices: RailChoices, actions: RailActions): List<RailOption> {
     val query = choices.query

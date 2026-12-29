@@ -1,5 +1,8 @@
 package com.garulf.overwatch.next.library
 
+import com.garulf.overwatch.next.section.CardPlace
+import com.garulf.overwatch.next.section.SectionLayout
+import com.garulf.overwatch.next.section.RailLinks
 import com.garulf.overwatch.plex.PlexCollection
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexSection
@@ -13,6 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibraryModelTest {
+    private val noLinks = RailLinks({}, {}, {})
+
     private val film = plexItem("1").copy(title = "Arrival", year = 2016, durationMs = 116 * 60_000L)
     private val show = plexItem("2", PlexKind.SHOW).copy(title = "Severance", year = 2022, leafCount = 19, viewedLeafCount = 9)
     private val episode = plexItem("3", PlexKind.EPISODE).copy(title = "Pilot", grandparentTitle = "Severance", parentIndex = 1, index = 2)
@@ -65,16 +70,16 @@ class LibraryModelTest {
     fun episodesGetWideCardsAndMixedListsGetPosters() {
         val episodes = listOf(LibraryEntry.Title(episode))
         val films = listOf(LibraryEntry.Title(film))
-        assertEquals(LibraryLayout.EPISODES, layoutFor(episodes, asList = false))
-        assertEquals(LibraryLayout.POSTERS, layoutFor(episodes + films, asList = false))
-        assertEquals(LibraryLayout.ROWS, layoutFor(films, asList = true))
-        assertEquals(LibraryLayout.ROWS, layoutFor(listOf(LibraryEntry.Channel("shuffle", "Movie shuffle", null) {}), asList = false))
+        assertEquals(SectionLayout.PICTURES, layoutFor(episodes, asList = false))
+        assertEquals(SectionLayout.POSTERS, layoutFor(episodes + films, asList = false))
+        assertEquals(SectionLayout.ROWS, layoutFor(films, asList = true))
+        assertEquals(SectionLayout.ROWS, layoutFor(listOf(LibraryEntry.Channel("shuffle", "Movie shuffle", null) {}), asList = false))
     }
 
     @Test
     fun aPlaceFallsBackToTheNearestCardWhenItsOwnIsGone() {
         val entries = listOf("a", "b", "c").map { LibraryEntry.Title(plexItem(it)) }
-        val place = LibraryPlace()
+        val place = CardPlace()
         assertEquals(0, place.indexIn(entries))
         place.moveTo("title-c", 2)
         assertEquals(2, place.indexIn(entries))
@@ -84,7 +89,7 @@ class LibraryModelTest {
 
     @Test
     fun sortAndFilterOnlyApplyToTitles() {
-        val actions = RailActions({}, {}, {}, save = null, {}, {})
+        val actions = RailActions(noLinks, {}, {}, save = null)
         fun keys(view: LibraryView) =
             libraryRows(RailChoices(LibraryQuery(view), listOf(view), emptyList(), asList = false, byRuntime = true), actions).map { it.key }
         assertEquals(listOf("search", "browse", "sort", "filter", "layout", "more"), keys(LibraryView.Titles))
@@ -95,7 +100,7 @@ class LibraryModelTest {
     @Test
     fun choosingAnOrderAsksForThatOrder() {
         val asked = mutableListOf<LibraryQuery>()
-        val actions = RailActions({}, { asked += it }, {}, save = null, {}, {})
+        val actions = RailActions(noLinks, { asked += it }, {}, save = null)
         val rows = libraryRows(RailChoices(LibraryQuery(), emptyList(), emptyList(), asList = false, byRuntime = false), actions)
         val order = rows.first { it.key == "sort" }.options
         assertEquals("Title", order.single { it.checked }.label)

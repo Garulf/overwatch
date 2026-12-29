@@ -1,7 +1,6 @@
-package com.garulf.overwatch.next.library
+package com.garulf.overwatch.next.section
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -31,62 +30,45 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.ImageLoader
 import com.garulf.overwatch.next.theme.CARD_GAP
-import com.garulf.overwatch.next.ui.CardPicture
+import com.garulf.overwatch.next.ui.CardEntry
 import com.garulf.overwatch.next.ui.MarginSpec
-import com.garulf.overwatch.next.ui.NextCard
 import com.garulf.overwatch.next.ui.NextShape
-import com.garulf.overwatch.plex.PlexArt
-import com.garulf.overwatch.plex.PlexArtSizes
-import com.garulf.overwatch.plex.displayItem
-import com.garulf.overwatch.plex.episodePath
-import com.garulf.overwatch.plex.posterPath
-import com.garulf.overwatch.plex.ui.ClientOrder
-import com.garulf.overwatch.plex.ui.mediaClick
-import com.garulf.overwatch.plex.ui.progressOf
 import com.garulf.overwatch.ui.consumeLeft
 import com.garulf.overwatch.ui.isFirstColumn
 import com.garulf.overwatch.ui.rememberLetterJump
 
-internal fun libraryCardTag(key: String) = "next-library-$key"
+internal fun sectionCardTag(key: String) = "next-section-$key"
 
 internal val CONTENT_X = 74.dp
 private val GRID_TOP = 76.dp
 private val GRID_MARGIN = 12.dp
 private val ROW_HEIGHT = 36.dp
 
-/** How titles are laid out. [foot] is the room kept under the focused row, so that moving on scrolls by whole rows. */
-internal enum class LibraryLayout(val columns: Int, val shape: NextShape?, val pitch: Dp, val width: Dp, val foot: Dp) {
+/** How cards are laid out. [foot] is the room kept under the focused row, so that moving on scrolls by whole rows. */
+internal enum class SectionLayout(val columns: Int, val shape: NextShape?, val pitch: Dp, val width: Dp, val foot: Dp) {
     POSTERS(4, NextShape.POSTER, 222.dp, 504.dp, 68.dp),
-    EPISODES(2, NextShape.WIDE, 188.dp, 504.dp, 129.dp),
+    PICTURES(2, NextShape.WIDE, 188.dp, 504.dp, 129.dp),
+    BANNERS(4, NextShape.BANNER, 148.dp, 816.dp, 51.dp),
     ROWS(1, null, 38.dp, 529.dp, 36.dp);
 
     /** What is left under the last row once its own label is counted. */
     val endPadding get() = foot - (pitch - (shape?.height ?: ROW_HEIGHT))
 }
 
-internal fun layoutFor(entries: List<LibraryEntry>, asList: Boolean): LibraryLayout = when {
-    asList || entries.all { it is LibraryEntry.Channel } -> LibraryLayout.ROWS
-    entries.all { it is LibraryEntry.Title && it.isEpisode } -> LibraryLayout.EPISODES
-    else -> LibraryLayout.POSTERS
-}
-
-internal class LibraryClicks(val open: (LibraryEntry) -> Unit, val rail: () -> Unit)
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun LibraryGrid(
-    page: LibraryPage,
-    layout: LibraryLayout,
-    place: LibraryPlace,
-    focus: LibraryFocus,
-    clicks: LibraryClicks,
-    imageLoader: ImageLoader,
+internal fun <E : CardEntry> SectionGrid(
+    entries: List<E>,
+    layout: SectionLayout,
+    letters: List<String>,
+    place: CardPlace,
+    focus: CardFocus,
+    onRail: () -> Unit,
+    click: @Composable (E) -> Modifier,
+    card: @Composable (entry: E, focused: Boolean, modifier: Modifier) -> Unit,
 ) {
-    val entries = page.entries.orEmpty()
-    val alphabetical = page.query.view == LibraryView.Titles && page.query.order == ClientOrder.TITLE
-    val jump = rememberLetterJump(place.grid, remember(entries, alphabetical) { if (alphabetical) sortTitles(entries) else emptyList() })
+    val jump = rememberLetterJump(place.grid, letters)
     val margins = with(LocalDensity.current) { remember(this, layout) { MarginSpec(GRID_MARGIN.toPx(), layout.foot.toPx()) } }
     CompositionLocalProvider(LocalBringIntoViewSpec provides margins) {
         LazyVerticalGrid(
@@ -107,11 +89,8 @@ internal fun LibraryGrid(
                     onDispose { focus.cards.remove(entry.key, requester) }
                 }
                 var focused by remember { mutableStateOf(false) }
-                val open = { clicks.open(entry) }
-                val click = if (entry is LibraryEntry.Title) Modifier.mediaClick(entry.item, open)
-                else Modifier.clickable(interactionSource = null, indication = null, onClick = open)
-                val card = Modifier
-                    .testTag(libraryCardTag(entry.key))
+                val modifier = Modifier
+                    .testTag(sectionCardTag(entry.key))
                     .focusRequester(requester)
                     .then(jump.tile(index))
                     .focusProperties {
@@ -128,40 +107,12 @@ internal fun LibraryGrid(
                             focus.card = null
                         }
                     }
-                    .onPreviewKeyEvent { consumeLeft(it, clicks.rail.takeIf { isFirstColumn(index, layout.columns) }) }
-                    .then(click)
+                    .onPreviewKeyEvent { consumeLeft(it, onRail.takeIf { isFirstColumn(index, layout.columns) }) }
+                    .then(click(entry))
                 Box(Modifier.height(layout.pitch)) {
-                    if (layout.shape == null) LibraryRow(entry, focused, card.height(ROW_HEIGHT))
-                    else LibraryCard(entry, layout.shape, focused, imageLoader, card)
+                    card(entry, focused, if (layout.shape == null) modifier.height(ROW_HEIGHT) else modifier)
                 }
             }
         }
     }
-}
-
-private fun sortTitles(entries: List<LibraryEntry>): List<String> =
-    entries.map { entry -> (entry as? LibraryEntry.Title)?.item?.titleSort ?: entry.title }
-
-@Composable
-private fun LibraryCard(entry: LibraryEntry, shape: NextShape, focused: Boolean, imageLoader: ImageLoader, modifier: Modifier) {
-    NextCard(
-        shape = shape,
-        title = entry.title,
-        subtitle = entry.subtitle,
-        focused = focused,
-        modifier = modifier,
-        progress = (entry as? LibraryEntry.Title)?.let { progressOf(it.item) } ?: 0f,
-        labelled = true,
-    ) {
-        CardPicture(entryPicture(entry, shape), entry.title, imageLoader)
-    }
-}
-
-@Composable
-private fun entryPicture(entry: LibraryEntry, shape: NextShape): PlexArt? = when (entry) {
-    is LibraryEntry.Title ->
-        if (shape == NextShape.WIDE) (episodePath(entry.item.displayItem()) ?: entry.item.grandparentArt)?.let { PlexArt(it, PlexArtSizes.EPISODE) }
-        else posterPath(entry.item)?.let { PlexArt(it, PlexArtSizes.POSTER) }
-    is LibraryEntry.Group -> entry.collection.poster?.let { PlexArt(it, PlexArtSizes.POSTER) }
-    is LibraryEntry.Channel -> null
 }

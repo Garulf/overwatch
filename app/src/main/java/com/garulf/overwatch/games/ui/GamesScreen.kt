@@ -93,14 +93,28 @@ fun GamesScreen(
 
 private data class GamesTab(val filter: GameFilter, val games: List<LibraryGame>)
 
-private val GamesUiState.awaitingLibrary: Boolean
+internal val GamesUiState.awaitingLibrary: Boolean
     get() = games == null && when (steam) {
         SteamStatus.Loading -> true
         SteamStatus.NotSetUp -> host == HostState.Checking || host == HostState.Waking
         else -> false
     }
 
-private fun GamesUiState.emptyNote(): String? = when {
+/** Only games installed on this TV: neither Steam nor a gaming PC is set up. */
+internal val GamesUiState.nativeOnly: Boolean
+    get() = steam == SteamStatus.NotSetUp && host == HostState.NotSetUp &&
+        counts.getOrDefault(GameFilter.INSTALLED, 0) > 0 && total == counts[GameFilter.INSTALLED]
+
+internal val GamesUiState.filters: List<GameFilter>
+    get() = GameFilter.entries.filter {
+        when {
+            it.optional -> it in counts
+            it == GameFilter.STREAMS -> !nativeOnly || filter == it
+            else -> true
+        }
+    }
+
+internal fun GamesUiState.emptyNote(): String? = when {
     !games.isNullOrEmpty() -> null
     awaitingLibrary -> "Loading games…"
     filter == GameFilter.INSTALLED -> "No Android games available for this profile."
@@ -124,15 +138,8 @@ private fun Games(
     onSetUpSteam: () -> Unit,
 ) {
     val games = state.games.orEmpty()
-    val nativeOnly = state.steam == SteamStatus.NotSetUp && state.host == HostState.NotSetUp &&
-        state.counts.getOrDefault(GameFilter.INSTALLED, 0) > 0 && state.total == state.counts[GameFilter.INSTALLED]
-    val tabs = GameFilter.entries.filter {
-        when {
-            it.optional -> it in state.counts
-            it == GameFilter.STREAMS -> !nativeOnly || state.filter == it
-            else -> true
-        }
-    }
+    val nativeOnly = state.nativeOnly
+    val tabs = state.filters
     val compact = tabs.any { it.optional }
     val restorePoint = rememberSaveable(saver = RestorePoint.Saver) { RestorePoint(null) }
     var lastFocusedKey by remember { mutableStateOf<String?>(null) }

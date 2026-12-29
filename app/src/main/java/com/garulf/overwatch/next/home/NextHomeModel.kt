@@ -255,7 +255,7 @@ private fun shelfArt(item: ShelfItem, hostId: String): BackdropSource? = when (i
 }
 
 /** Steam's hero has no title on it. The header does, and enlarged behind the rows it would read as a stray logo. */
-private fun gameLight(entry: GameEntry, hostId: String): BackdropSource? =
+internal fun gameLight(entry: GameEntry, hostId: String): BackdropSource? =
     entry.artAppId?.let(::steamLight) ?: gameBackdrop(entry, hostId)
 
 internal fun steamLight(appId: Int): BackdropSource = ImageBackdrop(SteamArt(appId, SteamArtKind.HERO))

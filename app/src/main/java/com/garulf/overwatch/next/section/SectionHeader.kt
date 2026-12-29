@@ -1,4 +1,4 @@
-package com.garulf.overwatch.next.library
+package com.garulf.overwatch.next.section
 
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,17 +40,18 @@ import com.garulf.overwatch.ui.consumeLeft
 import com.garulf.overwatch.ui.theme.LocalAccent
 import kotlinx.coroutines.delay
 
-internal const val LIBRARY_SETUP_TAG = "next-library-setup"
+internal const val SECTION_SETUP_TAG = "next-section-setup"
 
 private const val MESSAGE_DELAY_MS = 300L
 private val CONTENT_Y = 88.dp
+private val MESSAGE_WIDTH = 640.dp
 
-/** What a library needs before it has anything to show. */
+/** What a section needs before it has anything to show. */
 internal class SetupState(val message: String, val action: String, val onAction: () -> Unit)
 
 /** The page's name, what part of it is showing and how much there is, with the clock on the right. */
 @Composable
-internal fun LibraryHeader(name: String, page: LibraryPage?, narrowing: List<String>, note: String?) {
+internal fun SectionHeader(name: String, view: SectionView<*>?, note: String?) {
     val tokens = LocalNextTokens.current
     val now by rememberMinuteTick()
     Row(
@@ -59,10 +60,10 @@ internal fun LibraryHeader(name: String, page: LibraryPage?, narrowing: List<Str
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicText(name, style = NextType.page.copy(color = tokens.screen), maxLines = 1)
-        if (page != null) {
-            HeaderDetail(page.query.view.title, NextType.action.copy(color = tokens.dim))
-            narrowing.forEach { HeaderDetail(it, NextType.action.copy(color = LocalAccent.current)) }
-            page.count?.let { HeaderDetail(it, NextType.body.copy(color = tokens.dim)) }
+        if (view != null) {
+            HeaderDetail(view.title, NextType.action.copy(color = tokens.dim))
+            view.narrowing.forEach { HeaderDetail(it, NextType.action.copy(color = LocalAccent.current)) }
+            view.count?.let { HeaderDetail(it, NextType.body.copy(color = tokens.dim)) }
         }
         Spacer(Modifier.weight(1f))
         if (note != null) BasicText(note, style = NextType.meta.copy(color = tokens.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -77,7 +78,7 @@ private fun HeaderDetail(text: String, style: TextStyle) {
 
 /** An empty spot that holds focus until there is a card to give it to. */
 @Composable
-internal fun FocusAnchor(focus: LibraryFocus, onLeft: () -> Unit) {
+internal fun FocusAnchor(focus: CardFocus, onLeft: () -> Unit) {
     DisposableEffect(focus) { onDispose { focus.waiting = false } }
     Spacer(
         Modifier
@@ -95,7 +96,7 @@ internal fun FocusAnchor(focus: LibraryFocus, onLeft: () -> Unit) {
     )
 }
 
-/** Says why there are no titles. It waits a moment, so a quick load never flashes it. */
+/** Says why there are no cards. It waits a moment, so a quick load never flashes it. */
 @Composable
 internal fun PageMessage(text: String) {
     var shown by remember { mutableStateOf(false) }
@@ -104,19 +105,19 @@ internal fun PageMessage(text: String) {
         shown = true
     }
     if (shown) {
-        BasicText(text, style = NextType.item.copy(color = LocalNextTokens.current.dim), modifier = Modifier.offset(CONTENT_X, CONTENT_Y))
+        BasicText(text, style = NextType.item.copy(color = LocalNextTokens.current.dim), modifier = Modifier.offset(CONTENT_X, CONTENT_Y).widthIn(max = MESSAGE_WIDTH))
     }
 }
 
 @Composable
 internal fun SetupNotice(state: SetupState, requester: FocusRequester, onLeft: () -> Unit) {
     Column(Modifier.offset(CONTENT_X, CONTENT_Y), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        BasicText(state.message, style = NextType.item.copy(color = LocalNextTokens.current.screen))
+        BasicText(state.message, style = NextType.item.copy(color = LocalNextTokens.current.screen), modifier = Modifier.widthIn(max = MESSAGE_WIDTH))
         NextPill(
             state.action,
             onClick = state.onAction,
             modifier = Modifier
-                .testTag(LIBRARY_SETUP_TAG)
+                .testTag(SECTION_SETUP_TAG)
                 .focusRequester(requester)
                 .focusProperties {
                     up = FocusRequester.Cancel

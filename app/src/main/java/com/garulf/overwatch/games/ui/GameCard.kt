@@ -66,12 +66,17 @@ fun GameCard(
             .background(OverwatchColors.Card)
             .tileClick(TileItem(entry), onClick),
     ) {
-        when (entry) {
-            is NativeGame -> PortraitAppArt(entry.app, imageLoader)
-            is GameEntry -> {
-                GameCapsuleArt(entry, imageLoader, Modifier.fillMaxSize(), hostId = hostId.orEmpty())
-                MoonlightBadge(entry)
-            }
+        GameCover(entry, hostId, imageLoader)
+    }
+}
+
+@Composable
+internal fun BoxScope.GameCover(entry: LibraryGame, hostId: String?, imageLoader: ImageLoader) {
+    when (entry) {
+        is NativeGame -> PortraitAppArt(entry.app, imageLoader)
+        is GameEntry -> {
+            GameCapsuleArt(entry, imageLoader, Modifier.fillMaxSize(), hostId = hostId.orEmpty())
+            MoonlightBadge(entry)
         }
     }
 }
