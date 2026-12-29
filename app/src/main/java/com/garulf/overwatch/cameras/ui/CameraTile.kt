@@ -32,17 +32,15 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.garulf.overwatch.cameras.Camera
 import com.garulf.overwatch.cameras.TileState
-import com.garulf.overwatch.ui.focusOutline
 import com.garulf.overwatch.ui.footer.FooterButton
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.footerHints
-import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.delay
 
 internal const val PICTURE_SHAPE = 16f / 9f
 private const val STALE_ALPHA = 0.45f
-private val LABEL_SHADE = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))
+internal val LABEL_SHADE = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))
 
 internal class TileLook(
     val state: TileState<ImageBitmap>,
@@ -65,8 +63,7 @@ internal fun CameraTile(camera: Camera, look: TileLook?, onOpen: () -> Unit, onF
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .focusOutline(focused, glow = LocalAccent.current)
-            .background(Color.Black)
+            .pictureFrame(focused, Color.Black)
             .footerHints(hint)
             .clickable(interactionSource = null, indication = null) { if (!camera.off) onOpen() },
     ) {

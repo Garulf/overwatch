@@ -96,16 +96,16 @@ class HouseholdViewModelTest {
         val vm = viewModel(FakeHouseholdSources(launches = mapOf(householdKid.id.value to launch)))
         val rows = vm.state.value.rows!!
         assertEquals(listOf("household:owner", "household:p00000001"), rows.map { it.key })
-        assertEquals(listOf("YOU", null), rows.map { it.tag })
-        assertEquals("NOTHING YET", rows[0].status)
-        assertEquals("LAST SEEN \u00b7 2 HRS AGO", rows[1].status)
+        assertEquals(listOf("You", null), rows.map { it.tag })
+        assertEquals("Nothing yet", rows[0].status)
+        assertEquals("Last seen \u00b7 2 hrs ago", rows[1].status)
         assertEquals("Test Kid opened Test Game", rows[1].line)
     }
 
     @Test
     fun ownerTagOnTheOwnersCardWhenSomeoneElseIsActive() = runTest {
         val vm = viewModel(FakeHouseholdSources(active = MutableStateFlow(householdKid.id)))
-        assertEquals(listOf("OWNER", "YOU"), vm.state.value.rows!!.map { it.tag })
+        assertEquals(listOf("Owner", "You"), vm.state.value.rows!!.map { it.tag })
     }
 
     @Test

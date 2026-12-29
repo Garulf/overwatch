@@ -44,10 +44,10 @@ class HouseholdFormatTest {
     @Test
     fun watchingEpisode() {
         val row = row(HouseholdActivity.Watching(session()))
-        assertEquals("WATCHING NOW \u00b7 TEST TV", row.status)
+        assertEquals("Watching now \u00b7 Test TV", row.status)
         assertEquals(HouseholdPresence.LIVE, row.presence)
         assertEquals("Test Kid is watching Test Show", row.line)
-        assertEquals("S1 \u00b7 E2 \u00b7 20 MIN LEFT", row.sub)
+        assertEquals("S1 \u00b7 E2 \u00b7 20 min left", row.sub)
         assertEquals(0.333f, row.progress!!, 0.001f)
         assertEquals(PlexArt("/library/metadata/7/art/1", PlexArtSizes.WIDE), row.art)
     }
@@ -55,20 +55,20 @@ class HouseholdFormatTest {
     @Test
     fun pausedMovieNoPlayer() {
         val row = row(HouseholdActivity.Watching(session(season = null, episode = null, player = null, paused = true)))
-        assertEquals("PAUSED", row.status)
+        assertEquals("Paused", row.status)
         assertEquals(HouseholdPresence.ONLINE, row.presence)
-        assertEquals("20 MIN LEFT", row.sub)
+        assertEquals("20 min left", row.sub)
     }
 
     @Test
     fun pausedWithPlayer() {
-        assertEquals("PAUSED \u00b7 TEST TV", row(HouseholdActivity.Watching(session(paused = true))).status)
+        assertEquals("Paused \u00b7 Test TV", row(HouseholdActivity.Watching(session(paused = true))).status)
     }
 
     @Test
     fun minutesRoundUp() {
         val row = row(HouseholdActivity.Watching(session(offset = 10 * minute - 1)))
-        assertEquals("S1 \u00b7 E2 \u00b7 21 MIN LEFT", row.sub)
+        assertEquals("S1 \u00b7 E2 \u00b7 21 min left", row.sub)
     }
 
     @Test
@@ -82,7 +82,7 @@ class HouseholdFormatTest {
     @Test
     fun playingSteam() {
         val row = row(HouseholdActivity.Playing(SteamPresence("76561198000000001", "Team Fortress 2", 440)))
-        assertEquals("PLAYING NOW \u00b7 STEAM", row.status)
+        assertEquals("Playing now \u00b7 Steam", row.status)
         assertEquals(HouseholdPresence.LIVE, row.presence)
         assertEquals("Test Kid is playing Team Fortress 2", row.line)
         assertEquals(SteamArt(440, SteamArtKind.HEADER), row.art)
@@ -94,7 +94,7 @@ class HouseholdFormatTest {
     fun lastHere() {
         val at = now.minusSeconds(2 * 3600).toEpochMilli()
         val row = row(HouseholdActivity.LastHere(LastLaunch("Test Game", at)))
-        assertEquals("LAST SEEN \u00b7 2 HRS AGO", row.status)
+        assertEquals("Last seen \u00b7 2 hrs ago", row.status)
         assertEquals(HouseholdPresence.OFFLINE, row.presence)
         assertEquals("Test Kid opened Test Game", row.line)
         assertNull(row.art)
@@ -104,13 +104,13 @@ class HouseholdFormatTest {
     fun lastHereUnknownTitle() {
         val row = row(HouseholdActivity.LastHere(LastLaunch(null, now.minusSeconds(120).toEpochMilli())))
         assertEquals("Test Kid used Overwatch", row.line)
-        assertEquals("LAST SEEN \u00b7 2 MIN AGO", row.status)
+        assertEquals("Last seen \u00b7 2 min ago", row.status)
     }
 
     @Test
     fun nothingYet() {
         val row = row(null)
-        assertEquals("NOTHING YET", row.status)
+        assertEquals("Nothing yet", row.status)
         assertEquals(HouseholdPresence.OFFLINE, row.presence)
         assertNull(row.art)
         assertNull(row.progress)
@@ -120,9 +120,9 @@ class HouseholdFormatTest {
     @Test
     fun tags() {
         val owner = Profile(OWNER_PROFILE, "Owner", AvatarArt.ORBIT, AccentColor.BLUE, null, null)
-        assertEquals("YOU", row(null, you = true, owner = true, profile = owner).tag)
-        assertEquals("YOU", row(null, you = true).tag)
-        assertEquals("OWNER", row(null, owner = true, profile = owner).tag)
+        assertEquals("You", row(null, you = true, owner = true, profile = owner).tag)
+        assertEquals("You", row(null, you = true).tag)
+        assertEquals("Owner", row(null, owner = true, profile = owner).tag)
         assertNull(row(null).tag)
         assertTrue(row(null, you = true).you)
         assertFalse(row(null, owner = true, profile = owner).you)

@@ -47,10 +47,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
+import java.util.Locale
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import com.garulf.overwatch.profile.ProfileId
@@ -108,7 +110,6 @@ fun householdCardTag(id: ProfileId) = "household-card-${id.value}"
 
 internal fun householdStatusTag(id: ProfileId) = "household-status-${id.value}"
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun HouseholdScreen(
     viewModel: HouseholdViewModel,
@@ -118,6 +119,40 @@ fun HouseholdScreen(
     onPickProfile: (ProfileId) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize()) {
+        Header()
+        HouseholdGrid(
+            state = state,
+            overlayOpen = overlayOpen,
+            onOpenMenu = onOpenMenu,
+            spacing = HouseholdSpacing(PaddingValues(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 8.dp, bottom = 32.dp), 8.5.dp, 10.dp),
+            message = {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    Text(it, color = OverwatchColors.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 24.dp))
+                }
+            },
+            note = { Text(text = it, color = OverwatchColors.MenuIdle, fontSize = 10.sp) },
+        ) { row, onFocused, modifier ->
+            HouseholdCard(row, imageLoader, onClick = { onPickProfile(row.profile.id) }, onFocused, modifier)
+        }
+    }
+}
+
+internal class HouseholdSpacing(val padding: PaddingValues, val between: Dp, val rows: Dp)
+
+/** The people of the house two to a row, and where focus goes among them. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun HouseholdGrid(
+    state: HouseholdUi,
+    overlayOpen: Boolean,
+    onOpenMenu: () -> Unit,
+    spacing: HouseholdSpacing,
+    message: @Composable (String) -> Unit,
+    note: @Composable (String) -> Unit,
+    modifier: Modifier = Modifier,
+    card: @Composable (row: HouseholdRow, onFocused: () -> Unit, modifier: Modifier) -> Unit,
+) {
     val rows = state.rows.orEmpty()
     val focusMemory = remember { FocusMemory() }
     var restoreKey by remember { mutableStateOf<String?>(null) }
@@ -142,15 +177,14 @@ fun HouseholdScreen(
         }
     }
 
-    Column(
-        Modifier
+    Box(
+        modifier
             .fillMaxSize()
             .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) userMoved = true; false }
             .onFocusChanged { screenHasFocus = it.hasFocus }
             .focusRestorer { if (hasTarget) restoreFocus else emptyFocus }
             .focusGroup(),
     ) {
-        Header()
         if (rows.isEmpty()) {
             Box(
                 Modifier
@@ -159,37 +193,30 @@ fun HouseholdScreen(
                     .footerHints(FooterHint.hidden(FooterButton.Ok))
                     .onPreviewKeyEvent { consumeLeft(it, onOpenMenu) }
                     .focusable(),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                Text(
-                    if (state.rows == null) "Loading household…" else HOUSEHOLD_ALONE,
-                    color = OverwatchColors.Muted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 24.dp),
-                )
-            }
+            ) { message(if (state.rows == null) "Loading household…" else HOUSEHOLD_ALONE) }
+            return@Box
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(COLUMNS),
-            contentPadding = PaddingValues(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 8.dp, bottom = 32.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.5.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = spacing.padding,
+            horizontalArrangement = Arrangement.spacedBy(spacing.between),
+            verticalArrangement = Arrangement.spacedBy(spacing.rows),
             modifier = Modifier.fillMaxWidth(),
         ) {
             itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, _ -> "household" }) { index, row ->
-                HouseholdCard(
-                    row = row,
-                    imageLoader = imageLoader,
-                    onClick = { onPickProfile(row.profile.id) },
-                    onFocused = { focusMemory.key = row.key },
-                    modifier = Modifier
+                card(
+                    row,
+                    { focusMemory.key = row.key },
+                    Modifier
                         .then(if (row.key == target) Modifier.focusRequester(restoreFocus) else Modifier)
                         .onPreviewKeyEvent { consumeLeft(it, onOpenMenu.takeIf { isFirstColumn(index, COLUMNS) }) },
                 )
             }
-            if (rows.isNotEmpty()) {
-                item(key = "household:notes", span = { GridItemSpan(maxLineSpan) }, contentType = "notes") {
-                    Notes(state.partial, state.alone)
+            item(key = "household:notes", span = { GridItemSpan(maxLineSpan) }, contentType = "notes") {
+                Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    note(HOUSEHOLD_NOTE)
+                    if (state.partial) note(HOUSEHOLD_PARTIAL)
+                    if (state.alone) note(HOUSEHOLD_ALONE)
                 }
             }
         }
@@ -201,15 +228,6 @@ private fun Header() {
     Column(Modifier.padding(start = SCREEN_EDGE, end = SCREEN_EDGE, top = 24.dp, bottom = 8.dp)) {
         Text(text = HOUSEHOLD_TITLE, color = OverwatchColors.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text(text = HOUSEHOLD_SUBTITLE, color = OverwatchColors.MenuIdle, fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun Notes(partial: Boolean, alone: Boolean) {
-    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(text = HOUSEHOLD_NOTE, color = OverwatchColors.MenuIdle, fontSize = 10.sp)
-        if (partial) Text(text = HOUSEHOLD_PARTIAL, color = OverwatchColors.MenuIdle, fontSize = 10.sp)
-        if (alone) Text(text = HOUSEHOLD_ALONE, color = OverwatchColors.MenuIdle, fontSize = 10.sp)
     }
 }
 
@@ -249,7 +267,7 @@ private fun HouseholdCard(
             NameRow(row)
             Status(row)
             Text(text = row.line, color = OverwatchColors.Text, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            row.sub?.let { Text(text = it, color = OverwatchColors.MenuIdle, fontSize = 10.sp, maxLines = 1) }
+            row.sub?.let { Text(text = it.uppercase(Locale.ROOT), color = OverwatchColors.MenuIdle, fontSize = 10.sp, maxLines = 1) }
         }
         row.art?.let { Art(row, imageLoader, accent) }
     }
@@ -284,7 +302,7 @@ private fun NameRow(row: HouseholdRow) {
         )
         row.tag?.let {
             Text(
-                text = it,
+                text = it.uppercase(Locale.ROOT),
                 color = TAG_TEXT,
                 fontSize = 7.sp,
                 fontWeight = FontWeight.Bold,
@@ -301,7 +319,7 @@ private fun NameRow(row: HouseholdRow) {
 private fun Status(row: HouseholdRow) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
         Text(
-            text = row.status,
+            text = row.status.uppercase(Locale.ROOT),
             color = presenceTextColor(row.presence),
             fontSize = 8.sp,
             fontWeight = FontWeight.Bold,

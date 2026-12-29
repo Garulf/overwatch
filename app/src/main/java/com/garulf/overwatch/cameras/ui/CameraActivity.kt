@@ -12,15 +12,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.lifecycleScope
 import com.garulf.overwatch.OverwatchApp
 import com.garulf.overwatch.cameras.Clip
 import com.garulf.overwatch.cameras.FrigateSession
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.shelf.startedWithoutError
+import com.garulf.overwatch.ui.WithInterfaceStyle
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private const val CAMERA = "camera"
@@ -71,9 +75,13 @@ class CameraActivity : ComponentActivity() {
         }
         setContent {
             val allowed by access.current.collectAsState()
+            val style by remember { app.settingsStore.settings.map { it.display.interfaceStyle } }
+                .collectAsState(InterfaceStyle.BIG_PICTURE)
             OverwatchTheme {
-                Box(Modifier.fillMaxSize().background(Color.Black)) {
-                    if (allowed === session) Content(session, camera)
+                WithInterfaceStyle(style) {
+                    Box(Modifier.fillMaxSize().background(Color.Black)) {
+                        if (allowed === session) Content(session, camera)
+                    }
                 }
             }
         }
