@@ -44,6 +44,12 @@ private fun ScreenArea(modifier: Modifier, content: @Composable () -> Unit) {
     }
 }
 
+/** Dresses a window that keeps the system's own scale, such as the video player. */
+@Composable
+internal fun WithInterfaceStyle(style: InterfaceStyle, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalDisplay provides DisplaySettings(interfaceStyle = style), content = content)
+}
+
 @Composable
 internal fun interfaceStyle(): InterfaceStyle = LocalDisplay.current.interfaceStyle
 

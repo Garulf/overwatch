@@ -62,7 +62,13 @@ internal enum class NextGlyph(private val codepoint: Int) {
     CLOUD_FOG(0xE53C),
     CLOUD_LIGHTNING(0xE1B2),
     HOUSE(0xE2C2),
-    SLIDERS(0xE434);
+    SLIDERS(0xE434),
+    PAUSE(0xE39E),
+    RESTART(0xE038),
+    SKIP_FORWARD(0xE5A6),
+    SUBTITLES(0xE1A4),
+    BOOKMARK(0xE0EA),
+    MORE_VERTICAL(0xE208);
 
     val text = String(Character.toChars(codepoint))
 }

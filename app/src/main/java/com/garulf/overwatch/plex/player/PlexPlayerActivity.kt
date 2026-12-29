@@ -24,7 +24,9 @@ import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.remote.RemoteAction
 import com.garulf.overwatch.remote.sendAudioCommand
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.shelf.startedWithoutError
+import com.garulf.overwatch.ui.WithInterfaceStyle
 import com.garulf.overwatch.ui.theme.LocalAccent
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.OverwatchTheme
@@ -33,6 +35,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private const val PROFILE = "profile"
@@ -116,12 +119,16 @@ class PlexPlayerActivity : ComponentActivity() {
                 .collectAsStateWithLifecycle(initialValue = null)
             val profiles by app.settingsStore.profiles.collectAsStateWithLifecycle(initialValue = emptyList())
             val accent = profiles.firstOrNull { it.id == profile }?.accent?.color ?: OverwatchColors.Accent
+            val style by androidx.compose.runtime.remember { app.settingsStore.settings.map { it.display.interfaceStyle } }
+                .collectAsStateWithLifecycle(initialValue = InterfaceStyle.BIG_PICTURE)
             OverwatchTheme {
                 CompositionLocalProvider(
                     LocalAccent provides accent,
                     com.garulf.overwatch.home.band.LocalLayout provides (rows?.layout ?: com.garulf.overwatch.home.band.PersonalLayout(hideSpoilers = true)),
                 ) {
-                    PlayerScreen(session, error, { load() }, ::next, ::openExternal, ::exitPlayer, app.imageLoader)
+                    WithInterfaceStyle(style) {
+                        PlayerScreen(session, error, { load() }, ::next, ::openExternal, ::exitPlayer, app.imageLoader)
+                    }
                 }
             }
         }

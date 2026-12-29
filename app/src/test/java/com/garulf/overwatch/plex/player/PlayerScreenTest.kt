@@ -24,23 +24,15 @@ import com.garulf.overwatch.plex.ItemDto
 import com.garulf.overwatch.plex.MarkerDto
 import com.garulf.overwatch.plex.MediaDto
 import com.garulf.overwatch.plex.PartDto
-import com.garulf.overwatch.plex.PlexHeaders
-import com.garulf.overwatch.plex.PlexServerClient
-import com.garulf.overwatch.plex.toPlayback
 import com.garulf.overwatch.plex.ui.episodeItem
-import com.garulf.overwatch.power.PowerController
 import com.garulf.overwatch.power.SLEEP_SETUP_MESSAGE
-import com.garulf.overwatch.power.SleepTimer
-import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -67,19 +59,9 @@ class PlayerScreenTest {
         markers: List<MarkerDto> = emptyList(),
         exit: () -> Unit = {},
     ): PlayerSession {
-        val base = "https://plex.example.org/".toHttpUrl()
-        val api = PlexServerClient(http, base.toString(), "viewer", { PlexHeaders("id", "1", "14", "TV") })
         val version = MediaDto(parts = listOf(PartDto(2, "/library/parts/2/file.mp4")))
         val dto = ItemDto("7", kind, "Video", duration = 90000, media = listOf(version), markers = markers)
-        val media = checkNotNull(dto.toPlayback(api, base, http, "session"))
-        return compose.runOnIdle {
-            val scope = compose.activity.lifecycleScope
-            val timer = SleepTimer(scope, MutableStateFlow(OWNER_PROFILE), PowerController({ admin }, {}))
-            PlayerSession(
-                compose.activity, media, playbackSync ?: PlaybackSync(scope), scope, scope,
-                BuiltInPlayer(), OWNER_PROFILE, sleepTimer = timer, exit = exit,
-            )
-        }
+        return compose.runOnIdle { compose.activity.playerSession(dto, admin, http, playbackSync, exit) }
     }
 
     @Test

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -21,9 +22,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.garulf.overwatch.next.player.NextPlayerPanel
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.StreamKind
 import com.garulf.overwatch.power.BedtimeOptions
+import com.garulf.overwatch.settings.InterfaceStyle
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.modal.MenuCheck
 import com.garulf.overwatch.ui.modal.MenuRow
 import com.garulf.overwatch.ui.requestFocusIfAttached
@@ -85,28 +89,34 @@ internal fun OptionsPanel(session: PlayerSession, menu: PlayerMenu, close: () ->
         if (options.isNotEmpty()) focus.requestFocusIfAttached()
         else if (menu != PlayerMenu.BEDTIME) close()
     }
+    PanelFrame(menu.label) {
+        options.forEachIndexed { index, option ->
+            MenuRow(
+                label = option.label,
+                check = if (option.selected) MenuCheck.CHECKED else MenuCheck.UNCHECKED,
+                modifier = if (index == selected) Modifier.focusRequester(focus) else Modifier,
+                onClick = {
+                    option.choose()
+                    close()
+                },
+            )
+        }
+        if (menu == PlayerMenu.BEDTIME) {
+            BedtimeOptions(session.sleepTimer, session.profile, close, requestFocus = options.isEmpty())
+        }
+    }
+}
+
+@Composable
+private fun PanelFrame(title: String, rows: @Composable ColumnScope.() -> Unit) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) return NextPlayerPanel(title, rows)
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.CenterEnd) {
         Column(
             Modifier.width(340.dp).fillMaxHeight().background(OverwatchColors.Deep).padding(26.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(menu.label, color = Color.White, fontSize = 22.sp, modifier = Modifier.padding(bottom = 16.dp))
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                options.forEachIndexed { index, option ->
-                    MenuRow(
-                        label = option.label,
-                        check = if (option.selected) MenuCheck.CHECKED else MenuCheck.UNCHECKED,
-                        modifier = if (index == selected) Modifier.focusRequester(focus) else Modifier,
-                        onClick = {
-                            option.choose()
-                            close()
-                        },
-                    )
-                }
-                if (menu == PlayerMenu.BEDTIME) {
-                    BedtimeOptions(session.sleepTimer, session.profile, close, requestFocus = options.isEmpty())
-                }
-            }
+            Text(title, color = Color.White, fontSize = 22.sp, modifier = Modifier.padding(bottom = 16.dp))
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp), content = rows)
         }
     }
 }
