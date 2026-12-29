@@ -1,0 +1,256 @@
+package com.garulf.overwatch.next.home
+
+import android.app.Application
+import android.view.View
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import coil3.ImageLoader
+import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.data.LaunchStat
+import com.garulf.overwatch.home.HomeViewModel
+import com.garulf.overwatch.home.NetworkKind
+import com.garulf.overwatch.home.band.BandRowKind
+import com.garulf.overwatch.next.stage.NextSceneLoader
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.plexItem
+import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.shell.MenuItem
+import com.garulf.overwatch.shell.Page
+import com.garulf.overwatch.shell.ShellEvent
+import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.weather.WeatherState
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+private val NOW = Instant.parse("2026-12-10T15:00:00Z").toEpochMilli()
+private const val DAY = 24 * 60 * 60_000L
+
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class NextHomeFocusTest {
+    @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    private val apps = listOf("alpha", "bravo").map {
+        LaunchableApp("pkg.$it", "$it.Main", it.replaceFirstChar(Char::uppercase), isLeanback = true)
+    }
+    private val stats = apps.mapIndexed { index, app -> LaunchStat("owner", app.itemKey, NOW - (index + 1) * 3_600_000L, 1) }
+    private val arrival = plexItem("new").copy(title = "Arrival", art = "/art/new", addedAt = NOW - DAY)
+    private val recent = MutableStateFlow(listOf(arrival))
+    private val openedPages = mutableListOf<Page>()
+    private val launched = mutableListOf<String>()
+    private val resumed = mutableListOf<String>()
+    private val shellEvents = mutableListOf<ShellEvent>()
+    private val homePresses = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private var overlayOpen by mutableStateOf(false)
+
+    @Before
+    fun leaveTouchMode() {
+        val decor = compose.activity.window.decorView
+        val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
+        attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
+    }
+
+    @Test
+    fun homeOpensOnTheHeroAndPlaysIt() {
+        render()
+        primary().assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("new"), resumed)
+        press(Key.DirectionRight)
+        compose.onNodeWithText("Details").assertExists()
+        press(Key.DirectionCenter)
+        assertEquals(listOf<Page>(Page.Details("new")), openedPages)
+    }
+
+    @Test
+    fun downHandsOverToTheRowsAndUpComesBack() {
+        render()
+        assertEquals(380.dp, rowTop(RECENT_ROW))
+        press(Key.DirectionDown)
+        card(RECENT_ROW, "app:pkg.alpha").assertIsFocused()
+        assertEquals(88.dp, rowTop(RECENT_ROW))
+        press(Key.DirectionUp)
+        primary().assertIsFocused()
+        press(Key.DirectionUp)
+        section(MenuItem.GAMES).assertIsFocused()
+        press(Key.DirectionDown)
+        primary().assertIsFocused()
+    }
+
+    @Test
+    fun eachRowGoesBackToTheCardItLeft() {
+        render()
+        press(Key.DirectionDown, Key.DirectionRight)
+        card(RECENT_ROW, "app:pkg.bravo").assertIsFocused()
+        press(Key.DirectionDown)
+        card(BandRowKind.WHATS_NEW.name, "plex:new").assertIsFocused()
+        assertEquals(88.dp, rowTop(BandRowKind.WHATS_NEW.name))
+        press(Key.DirectionUp)
+        card(RECENT_ROW, "app:pkg.bravo").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("pkg.bravo"), launched)
+    }
+
+    @Test
+    fun aRowThatEmptiesPassesFocusToItsNeighbour() {
+        render()
+        press(Key.DirectionDown, Key.DirectionDown)
+        card(BandRowKind.WHATS_NEW.name, "plex:new").assertIsFocused()
+        recent.value = emptyList()
+        settle()
+        card(BandRowKind.APPS.name, "pkg.alpha").assertIsFocused()
+    }
+
+    @Test
+    fun withoutSlidesTheRowsHoldTheScreen() {
+        recent.value = emptyList()
+        render()
+        card(RECENT_ROW, "app:pkg.alpha").assertIsFocused()
+        assertEquals(88.dp, rowTop(RECENT_ROW))
+        press(Key.DirectionUp)
+        section(MenuItem.GAMES).assertIsFocused()
+    }
+
+    @Test
+    fun theHomeButtonGoesToTheHeroAndThenTheBar() {
+        render()
+        press(Key.DirectionDown)
+        pressHome()
+        primary().assertIsFocused()
+        pressHome()
+        section(MenuItem.GAMES).assertIsFocused()
+    }
+
+    @Test
+    fun backReturnsToTheHero() {
+        render()
+        press(Key.DirectionDown, Key.DirectionDown)
+        compose.activity.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        primary().assertIsFocused()
+    }
+
+    @Test
+    fun moreOpensAMenuAndBackClosesIt() {
+        render()
+        press(Key.DirectionUp, *Array(4) { Key.DirectionRight })
+        compose.onNodeWithTag(MORE_TAG).assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Household").assertExists()
+        compose.activity.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        compose.onNodeWithTag(MORE_TAG).assertIsFocused()
+        press(Key.DirectionCenter, Key.DirectionCenter)
+        assertEquals(listOf<ShellEvent>(ShellEvent.Choose(MenuItem.APPS)), shellEvents)
+    }
+
+    @Test
+    fun focusReturnsToTheIconThatOpenedAPanel() {
+        render()
+        press(Key.DirectionUp, *Array(6) { Key.DirectionRight })
+        press(Key.DirectionCenter)
+        assertTrue(shellEvents.single() is ShellEvent.OpenQuickAccess)
+        val opener = compose.onNodeWithTag(NEXT_BAR_TAG)
+        opener.assertExists()
+        overlayOpen = true
+        settle()
+        overlayOpen = false
+        settle()
+        press(Key.DirectionCenter)
+        assertEquals(2, shellEvents.size)
+        assertEquals(shellEvents[0], shellEvents[1])
+    }
+
+    private fun primary(): SemanticsNodeInteraction = compose.onNodeWithTag(HERO_PRIMARY_TAG)
+
+    private fun section(item: MenuItem): SemanticsNodeInteraction = compose.onNodeWithTag(nextSectionTag(item))
+
+    private fun card(row: String, key: String): SemanticsNodeInteraction = compose.onNodeWithTag(nextCardTag(row, key))
+
+    private fun rowTop(row: String) = compose.onNodeWithTag(nextRowTag(row)).getBoundsInRoot().top
+
+    private fun press(vararg keys: Key) = keys.forEach {
+        compose.onRoot().performKeyInput { pressKey(it) }
+        settle()
+    }
+
+    private fun pressHome() {
+        assertTrue(homePresses.tryEmit(Unit))
+        settle()
+    }
+
+    private fun settle() = repeat(6) {
+        compose.mainClock.advanceTimeBy(250)
+        compose.waitForIdle()
+    }
+
+    private fun render() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val imageLoader = ImageLoader.Builder(context).build()
+        val sceneLoader = NextSceneLoader(context, imageLoader, worker = Dispatchers.Unconfined)
+        val viewModel = viewModel(recent)
+        compose.setContent {
+            OverwatchTheme {
+                NextHomeScreen(
+                    viewModel = viewModel,
+                    network = MutableStateFlow(NetworkKind.WIFI),
+                    imageLoader = imageLoader,
+                    sceneLoader = sceneLoader,
+                    overlayOpen = overlayOpen,
+                    onShellEvent = { shellEvents += it },
+                    profile = null,
+                    onOpenProfiles = {},
+                    recentRequests = homePresses,
+                )
+            }
+        }
+        settle()
+    }
+
+    private fun viewModel(recent: MutableStateFlow<List<PlexItem>>) = HomeViewModel(
+        apps = MutableStateFlow(apps),
+        launchStats = flowOf(stats),
+        appPrefs = flowOf(emptyList()),
+        weather = MutableStateFlow(WeatherState(null, null, TemperatureUnit.CELSIUS, loaded = false)),
+        lowEffects = flowOf(false),
+        launchApp = { launched += it.packageName; LaunchResult.Started },
+        refreshWeather = {},
+        zone = { ZoneOffset.UTC },
+        openPage = { openedPages += it },
+        now = { NOW },
+        games = flowOf(emptyList()),
+        videos = flowOf(emptyList()),
+        computeDispatcher = Dispatchers.Unconfined,
+        recent = recent,
+        bandTick = flowOf(Unit),
+        resumePlex = { resumed += it.ratingKey; true },
+    )
+}

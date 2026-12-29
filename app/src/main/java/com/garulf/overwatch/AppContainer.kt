@@ -117,6 +117,7 @@ import com.garulf.overwatch.notify.NotificationCenter
 import com.garulf.overwatch.notify.SystemNoticeActions
 import com.garulf.overwatch.notify.SystemNoticeBridge
 import com.garulf.overwatch.home.networkStatus
+import com.garulf.overwatch.next.stage.NextSceneLoader
 import com.garulf.overwatch.home.AccessoryMonitor
 import com.garulf.overwatch.household.HouseholdRepository
 import com.garulf.overwatch.plex.refreshRecentForHome
@@ -126,6 +127,7 @@ import com.garulf.overwatch.household.launchTitle
 import com.garulf.overwatch.household.ui.HouseholdViewModel
 import com.garulf.overwatch.plex.ConnectionProber
 import com.garulf.overwatch.plex.HttpServerProbe
+import com.garulf.overwatch.plex.ItemRefresh
 import com.garulf.overwatch.plex.clearPlexForEveryProfile
 import com.garulf.overwatch.plex.withDerivedServerToken
 import com.garulf.overwatch.plex.PlexAccount
@@ -1215,6 +1217,7 @@ class AppContainer(val context: Context) {
     }
 
     val backdropArtLoader = BackdropArtLoader(context, imageLoader)
+    val nextSceneLoader by lazy { NextSceneLoader(context, imageLoader) }
 
     val network by lazy { networkStatus(context, applicationScope) }
     internal val accessories by lazy { AccessoryMonitor(context, applicationScope) }
@@ -1409,6 +1412,7 @@ class AppContainer(val context: Context) {
             refreshWeather = { weatherRepository.refreshIfStale() },
             refreshApps = appRepository::refresh,
             appDiscoveryIssue = appRepository.discoveryIssue,
+            loadDetail = { item -> (plexRepository.refreshItem(item.ratingKey, profile) as? ItemRefresh.Ok)?.detail },
             continueWatching = plexRepository.continueWatching(profile),
             refreshPlex = { force ->
                 if (force) playbackSync.awaitStop()

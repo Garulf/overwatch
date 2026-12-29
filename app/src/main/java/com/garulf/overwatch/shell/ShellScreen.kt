@@ -30,16 +30,20 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.garulf.overwatch.next.home.LocalNightRequest
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.home.ToastBar
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.LocalPageMenu
 import com.garulf.overwatch.ui.LocalToastLayer
 import com.garulf.overwatch.ui.ToastLayer
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
 import com.garulf.overwatch.ui.footer.Footer
 import com.garulf.overwatch.ui.footer.FooterHint
@@ -84,6 +88,7 @@ fun ShellScreen(
     val overlayOpen = state.overlay != null || pickerOpen
     val topPage = state.pages.lastOrNull()
     var pageOpener by remember(topPage) { mutableStateOf<FocusRequester?>(null) }
+    val immersive = interfaceStyle() == InterfaceStyle.NEXT && topPage == null && state.section == Section.HOME
     val contentFocus = remember { FocusRequester() }
     val overlayFocus = remember { FocusRequester() }
     val stateHolder = rememberSaveableStateHolder()
@@ -135,7 +140,7 @@ fun ShellScreen(
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .padding(bottom = FOOTER_HEIGHT)
+                            .padding(bottom = if (immersive) 0.dp else FOOTER_HEIGHT)
                             .focusRequester(contentFocus)
                             .focusProperties { onEnter = { if (overlayOpen) cancelFocusChange() } }
                             .focusGroup(),
@@ -143,7 +148,10 @@ fun ShellScreen(
                         val pageKeys = state.pages.mapIndexed { index, page -> "$index:$page" }
                         if (topPage == null) {
                             stateHolder.SaveableStateProvider(state.section.name) {
-                                CompositionLocalProvider(LocalLowEffects provides lowEffects) {
+                                CompositionLocalProvider(
+                                    LocalLowEffects provides lowEffects,
+                                    LocalNightRequest provides if (nightDialog == null || pickerOpen) null else ({ night = it }),
+                                ) {
                                     SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library, games, youtube, household, cameras)
                                 }
                             }

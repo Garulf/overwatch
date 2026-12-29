@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.settings.InterfaceStyle
 
 private val LocalDisplay = staticCompositionLocalOf { DisplaySettings() }
 
@@ -42,6 +43,9 @@ private fun ScreenArea(modifier: Modifier, content: @Composable () -> Unit) {
         Box(if (fraction < 1f) area.clipToBounds() else area, propagateMinConstraints = true) { content() }
     }
 }
+
+@Composable
+internal fun interfaceStyle(): InterfaceStyle = LocalDisplay.current.interfaceStyle
 
 @Composable
 internal fun launcherScreenSize(): DpSize {

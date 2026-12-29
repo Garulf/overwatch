@@ -1,0 +1,81 @@
+package com.garulf.overwatch.next.theme
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.garulf.overwatch.R
+import com.garulf.overwatch.weather.WeatherKind
+
+private val Phosphor = FontFamily(Font(R.font.phosphor_bold))
+
+internal enum class NextGlyph(private val codepoint: Int) {
+    SEARCH(0xE30C),
+    SETTINGS(0xE270),
+    BELL(0xE0CE),
+    UPDATE(0xE036),
+    WARNING(0xE4E0),
+    APPS(0xE464),
+    SUN(0xE472),
+    MOON(0xE330),
+    CLOUD(0xE1AA),
+    CLOUD_SUN(0xE540),
+    CLOUD_MOON(0xE53E),
+    CLOUD_RAIN(0xE1B4),
+    CLOUD_SNOW(0xE1B8),
+    CLOUD_FOG(0xE53C),
+    CLOUD_LIGHTNING(0xE1B2);
+
+    val text = String(Character.toChars(codepoint))
+}
+
+internal fun weatherGlyph(kind: WeatherKind, isDay: Boolean): NextGlyph = when (kind) {
+    WeatherKind.CLEAR, WeatherKind.MOSTLY_CLEAR -> if (isDay) NextGlyph.SUN else NextGlyph.MOON
+    WeatherKind.PARTLY_CLOUDY -> if (isDay) NextGlyph.CLOUD_SUN else NextGlyph.CLOUD_MOON
+    WeatherKind.OVERCAST, WeatherKind.UNKNOWN -> NextGlyph.CLOUD
+    WeatherKind.FOG -> NextGlyph.CLOUD_FOG
+    WeatherKind.DRIZZLE, WeatherKind.FREEZING_DRIZZLE, WeatherKind.RAIN, WeatherKind.FREEZING_RAIN,
+    WeatherKind.RAIN_SHOWERS -> NextGlyph.CLOUD_RAIN
+    WeatherKind.SNOW, WeatherKind.SNOW_SHOWERS -> NextGlyph.CLOUD_SNOW
+    WeatherKind.THUNDERSTORM, WeatherKind.THUNDERSTORM_HAIL -> NextGlyph.CLOUD_LIGHTNING
+}
+
+@Composable
+internal fun NextIcon(
+    glyph: NextGlyph,
+    color: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 16.dp,
+    description: String? = null,
+) {
+    val textSize = with(LocalDensity.current) { size.toSp() }
+    Box(
+        modifier.size(size).clearAndSetSemantics { if (description != null) contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = glyph.text,
+            style = TextStyle(
+                color = color,
+                fontFamily = Phosphor,
+                fontSize = textSize,
+                lineHeight = textSize,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+            ),
+        )
+    }
+}

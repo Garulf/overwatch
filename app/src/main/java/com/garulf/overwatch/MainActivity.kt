@@ -55,6 +55,8 @@ import com.garulf.overwatch.update.isSystemUser
 import com.garulf.overwatch.update.InstallOutcome
 import com.garulf.overwatch.apps.ui.AppsScreen
 import com.garulf.overwatch.home.HomeScreen
+import com.garulf.overwatch.home.HomeViewModel
+import com.garulf.overwatch.next.home.NextHomeScreen
 import com.garulf.overwatch.web.PhoneRemote
 import com.garulf.overwatch.web.phoneLibrary
 import com.garulf.overwatch.search.SearchResult
@@ -87,6 +89,7 @@ import com.garulf.overwatch.shell.Section
 import com.garulf.overwatch.shell.ShellScreen
 import com.garulf.overwatch.shell.ShellViewModel
 import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.SettingsHooks
 import com.garulf.overwatch.settings.ui.LocalMainPlexPlayer
 import com.garulf.overwatch.settings.ui.LocalMainUserLock
@@ -100,6 +103,7 @@ import com.garulf.overwatch.backup.tvRestoreAccess
 import com.garulf.overwatch.settings.ui.settingsCategoryFor
 import com.garulf.overwatch.settings.hiddenApps
 import com.garulf.overwatch.ui.LauncherDisplay
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.ha.LocalHomeAssistant
 import com.garulf.overwatch.status.LocalStatusRuntime
@@ -570,8 +574,27 @@ class MainActivity : ComponentActivity() {
                     com.garulf.overwatch.shell.MenuPreview(section, viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage)))
                 },
                 home = { overlayOpen ->
-                    HomeScreen(
-                        viewModel = viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage)),
+                    val homeModel: HomeViewModel = viewModel(key = "home", factory = container.homeViewModelFactory(profile, openPage))
+                    if (interfaceStyle() == InterfaceStyle.NEXT) {
+                        NextHomeScreen(
+                            viewModel = homeModel,
+                            network = container.network,
+                            remote = remote,
+                            imageLoader = container.imageLoader,
+                            sceneLoader = container.nextSceneLoader,
+                            overlayOpen = overlayOpen,
+                            onShellEvent = shell::dispatch,
+                            profile = person,
+                            onOpenProfiles = { openProfiles() },
+                            onReady = pickerViewModel::homeReady,
+                            onContentFocused = ::reportFullyDrawnOnce,
+                            noticeCount = unseenNotices,
+                            updatePending = updatePending,
+                            onUpdate = { openSettingsCategory(SettingsCategory.SYSTEM) },
+                            recentRequests = shell.recentRequests,
+                        )
+                    } else HomeScreen(
+                        viewModel = homeModel,
                         network = container.network,
                         remote = remote,
                         imageLoader = container.imageLoader,
@@ -676,7 +699,7 @@ class MainActivity : ComponentActivity() {
                 settingsBadge = updatePending,
                 nightDialog = { item, dismiss ->
                     NightDialog(container, item, shellState.movieNight, access, dismiss) { event, feedback ->
-                        if (shell.state.value.overlay == Overlay.Menu && container.profileSession.personal.value == profile &&
+                        if (shell.state.value.overlay.let { it == null || it == Overlay.Menu } && container.profileSession.personal.value == profile &&
                             pickerViewModel.state.value is PickerState.Hidden && userSwitch.state.value == null &&
                             lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                         ) {
