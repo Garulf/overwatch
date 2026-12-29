@@ -42,7 +42,7 @@ class NextQuickPanelTest {
     @Test
     fun focusMovesBetweenTheTabsAndTheirRows() {
         show()
-        compose.onNodeWithText("Launcher sounds").assertIsFocused()
+        compose.onNodeWithText("Sound output").assertIsFocused()
         press(Key.DirectionLeft)
         compose.onNodeWithContentDescription("Quick settings").assertIsFocused()
         press(Key.DirectionDown)

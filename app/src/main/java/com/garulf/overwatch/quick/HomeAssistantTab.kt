@@ -207,18 +207,22 @@ internal fun HomeAssistantTab(
                 }
             }
         }
-        val hint = when {
+        val status = when {
             state.pending != null -> "Sending…"
+            focused && selected?.available == false -> "Unavailable"
+            else -> null
+        }
+        val hint = when {
+            interfaceStyle() == InterfaceStyle.NEXT -> ""
             !focused -> "→   Controls"
             selected == null -> if (room != null && nav.selected == "room:${room.name}") "OK   Collapse" else "OK   Open room"
-            !selected.available -> "Unavailable"
             selected.kind == HaKind.SCENE -> "OK   Run scene"
             selected.level != null -> "OK   Toggle       Hold OK   Adjust"
             else -> "OK   Toggle"
         }
         Box(Modifier.fillMaxWidth().height(42.dp).padding(horizontal = QuickInset), contentAlignment = Alignment.CenterStart) {
             Text(
-                state.message ?: hint, color = Soft, fontSize = 10.5.sp, lineHeight = 14.sp,
+                state.message ?: status ?: hint, color = Soft, fontSize = 10.5.sp, lineHeight = 14.sp,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
