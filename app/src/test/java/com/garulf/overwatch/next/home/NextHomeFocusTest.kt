@@ -108,7 +108,8 @@ class NextHomeFocusTest {
     @Test
     fun eachRowGoesBackToTheCardItLeft() {
         render()
-        press(Key.DirectionDown, Key.DirectionRight)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         card(RECENT_ROW, "app:pkg.bravo").assertIsFocused()
         press(Key.DirectionDown)
         card(BandRowKind.WHATS_NEW.name, "plex:new").assertIsFocused()
@@ -122,7 +123,8 @@ class NextHomeFocusTest {
     @Test
     fun aRowThatEmptiesPassesFocusToItsNeighbour() {
         render()
-        press(Key.DirectionDown, Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
         card(BandRowKind.WHATS_NEW.name, "plex:new").assertIsFocused()
         recent.value = emptyList()
         settle()
@@ -152,7 +154,8 @@ class NextHomeFocusTest {
     @Test
     fun backReturnsToTheHero() {
         render()
-        press(Key.DirectionDown, Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
         compose.activity.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         settle()
         primary().assertIsFocused()
@@ -161,21 +164,24 @@ class NextHomeFocusTest {
     @Test
     fun moreOpensAMenuAndBackClosesIt() {
         render()
-        press(Key.DirectionUp, *Array(4) { Key.DirectionRight })
+        press(Key.DirectionUp)
+        press(Key.DirectionRight, times = 4)
         compose.onNodeWithTag(MORE_TAG).assertIsFocused()
         press(Key.DirectionCenter)
         compose.onNodeWithText("Household").assertExists()
         compose.activity.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         settle()
         compose.onNodeWithTag(MORE_TAG).assertIsFocused()
-        press(Key.DirectionCenter, Key.DirectionCenter)
+        press(Key.DirectionCenter)
+        press(Key.DirectionCenter)
         assertEquals(listOf<ShellEvent>(ShellEvent.Choose(MenuItem.APPS)), shellEvents)
     }
 
     @Test
     fun focusReturnsToTheIconThatOpenedAPanel() {
         render()
-        press(Key.DirectionUp, *Array(6) { Key.DirectionRight })
+        press(Key.DirectionUp)
+        press(Key.DirectionRight, times = 6)
         press(Key.DirectionCenter)
         assertTrue(shellEvents.single() is ShellEvent.OpenQuickAccess)
         val opener = compose.onNodeWithTag(NEXT_BAR_TAG)
@@ -197,8 +203,8 @@ class NextHomeFocusTest {
 
     private fun rowTop(row: String) = compose.onNodeWithTag(nextRowTag(row)).getBoundsInRoot().top
 
-    private fun press(vararg keys: Key) = keys.forEach {
-        compose.onRoot().performKeyInput { pressKey(it) }
+    private fun press(key: Key, times: Int = 1) = repeat(times) {
+        compose.onRoot().performKeyInput { pressKey(key) }
         settle()
     }
 

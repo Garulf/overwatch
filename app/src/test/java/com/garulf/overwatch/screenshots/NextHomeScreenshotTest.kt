@@ -120,35 +120,42 @@ class NextHomeScreenshotTest {
     @Test
     fun rows() {
         render()
-        press(Key.DirectionDown, Key.DirectionRight)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         capture("next-home-rows")
     }
 
     @Test
     fun recentRow() {
         render()
-        press(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
         capture("next-home-recent")
     }
 
     @Test
     fun appsRow() {
         render()
-        press(*Array(5) { Key.DirectionDown }, Key.DirectionRight)
+        press(Key.DirectionDown, times = 5)
+        press(Key.DirectionRight)
         capture("next-home-apps")
     }
 
     @Test
     fun topBar() {
         render()
-        press(Key.DirectionUp, Key.DirectionRight)
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
         capture("next-home-bar")
     }
 
     @Test
     fun moreMenu() {
         render()
-        press(Key.DirectionUp, *Array(4) { Key.DirectionRight }, Key.DirectionCenter)
+        press(Key.DirectionUp)
+        press(Key.DirectionRight, times = 4)
+        press(Key.DirectionCenter)
         capture("next-home-more")
     }
 
@@ -234,8 +241,8 @@ class NextHomeScreenshotTest {
     private fun film(key: String, title: String) =
         plexItem(key).copy(title = title, art = "/art/$key", thumb = "/art/$key", durationMs = 127 * 60_000L)
 
-    private fun press(vararg keys: Key) = keys.forEach {
-        compose.onRoot().performKeyInput { pressKey(it) }
+    private fun press(key: Key, times: Int = 1) = repeat(times) {
+        compose.onRoot().performKeyInput { pressKey(key) }
         settle()
     }
 
