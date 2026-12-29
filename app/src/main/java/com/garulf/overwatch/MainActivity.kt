@@ -62,6 +62,7 @@ import com.garulf.overwatch.next.details.NextSeasonPage
 import com.garulf.overwatch.next.details.NextShowPage
 import com.garulf.overwatch.next.home.NextHomeScreen
 import com.garulf.overwatch.next.library.NextLibraryScreen
+import com.garulf.overwatch.next.search.NextSearchScreen
 import com.garulf.overwatch.web.PhoneRemote
 import com.garulf.overwatch.web.phoneLibrary
 import com.garulf.overwatch.search.SearchResult
@@ -641,10 +642,12 @@ class MainActivity : ComponentActivity() {
                     QuickAccessHost(container, tab, access, deviceVolume, routes)
                 },
                 search = {
-                    SearchScreen(
-                        viewModel = viewModel(key = "search", factory = container.searchViewModelFactory(profile, openPage)),
-                        imageLoader = container.imageLoader,
-                    )
+                    val model: SearchViewModel = viewModel(key = "search", factory = container.searchViewModelFactory(profile, openPage))
+                    if (interfaceStyle() == InterfaceStyle.NEXT) {
+                        NextSearchScreen(model, container.imageLoader, container.nextSceneLoader)
+                    } else {
+                        SearchScreen(model, container.imageLoader)
+                    }
                 },
                 power = { PowerMenu(container.sleepTimer, profile) { shell.dispatch(ShellEvent.Back) } },
                 noticeToast = { screenToastShowing ->

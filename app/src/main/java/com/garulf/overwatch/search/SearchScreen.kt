@@ -90,7 +90,7 @@ import com.garulf.overwatch.ui.SearchTile
 import com.garulf.overwatch.ui.TabContent
 import com.garulf.overwatch.ui.capsuleDecor
 import com.garulf.overwatch.ui.capsuleScale
-import com.garulf.overwatch.ui.footer.footerInset
+import com.garulf.overwatch.ui.footer.FOOTER_HEIGHT
 import com.garulf.overwatch.ui.footer.FooterHint
 import com.garulf.overwatch.ui.footer.footerHints
 import com.garulf.overwatch.ui.libraryBackground
@@ -101,13 +101,16 @@ import com.garulf.overwatch.youtube.ThumbKind
 import com.garulf.overwatch.youtube.ui.VideoThumb
 
 const val NO_RESULTS = "No results"
+internal const val NO_RESULTS_TEXT = "Check the spelling or try a shorter search."
+internal const val EMPTY_SEARCH_TITLE = "Search your library"
+internal const val EMPTY_SEARCH_TEXT = "Press OK to enter a title or part of a name."
+internal const val SEARCH_PLACEHOLDER = "Search apps, Plex, games and videos"
 const val SEARCH_TAB_TAG_PREFIX = "search-tab-"
 
 fun searchTabTag(tab: SearchTab) = "$SEARCH_TAB_TAG_PREFIX${tab.name}"
 
 fun searchResultTag(result: SearchResult) = "search-result-${result.key}"
 
-private const val PLACEHOLDER = "Search apps, Plex, games and videos"
 private const val SEARCH_COLUMNS = 6
 private const val HEADER_ASPECT = 460f / 215f
 private val SEARCH_EDGE = 27.dp
@@ -147,7 +150,7 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
         }
     }
 
-    Box(Modifier.fillMaxSize().libraryBackground().padding(bottom = footerInset())) {
+    Box(Modifier.fillMaxSize().libraryBackground().padding(bottom = FOOTER_HEIGHT)) {
         Column(Modifier.fillMaxSize()) {
             SearchField(
                 query = query,
@@ -175,9 +178,9 @@ fun SearchScreen(viewModel: SearchViewModel, imageLoader: ImageLoader) {
             }
             if (results.isEmpty()) {
                 if (query.isBlank()) {
-                    LibraryPrompt(searchIcon, "Search your library", "Press OK to enter a title or part of a name.")
+                    LibraryPrompt(searchIcon, EMPTY_SEARCH_TITLE, EMPTY_SEARCH_TEXT)
                 } else {
-                    LibraryPrompt(searchIcon, NO_RESULTS, "Check the spelling or try a shorter search.")
+                    LibraryPrompt(searchIcon, NO_RESULTS, NO_RESULTS_TEXT)
                 }
                 return@Column
             }
@@ -364,6 +367,19 @@ private fun ArtOrName(model: Any?, name: String, imageLoader: ImageLoader) {
     }
 }
 
+@Composable
+internal fun Modifier.searchFieldKeys(onDown: () -> Unit): Modifier {
+    val keyboard = LocalSoftwareKeyboardController.current
+    return onPreviewKeyEvent { event ->
+        val isKeyDown = event.type == KeyEventType.KeyDown
+        when (event.key) {
+            Key.DirectionDown -> true.also { if (isKeyDown) onDown() }
+            Key.DirectionCenter -> true.also { if (isKeyDown) keyboard?.show() }
+            else -> false
+        }
+    }
+}
+
 /** Steam's search bar: borderless and square, white while focused, light grey holding text, clear when idle and empty. */
 @Composable
 private fun SearchField(
@@ -374,7 +390,6 @@ private fun SearchField(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val keyboard = LocalSoftwareKeyboardController.current
     val fill = when {
         focused -> Color.White
         query.isNotEmpty() -> OverwatchColors.MenuIdle
@@ -394,14 +409,7 @@ private fun SearchField(
             .height(FIELD_HEIGHT)
             .footerHints(FooterHint.ok("Keyboard"))
             .onFocusChanged { focused = it.isFocused }
-            .onPreviewKeyEvent { event ->
-                val isKeyDown = event.type == KeyEventType.KeyDown
-                when (event.key) {
-                    Key.DirectionDown -> true.also { if (isKeyDown) onDown() }
-                    Key.DirectionCenter -> true.also { if (isKeyDown) keyboard?.show() }
-                    else -> false
-                }
-            }
+            .searchFieldKeys(onDown)
             .background(fill),
         decorationBox = { inner ->
             Row(
@@ -415,7 +423,7 @@ private fun SearchField(
                     modifier = Modifier.size(FIELD_ICON),
                 )
                 Box(Modifier.padding(start = FIELD_ICON_INSET).weight(1f)) {
-                    if (query.isEmpty()) Text(PLACEHOLDER, color = if (focused) OverwatchColors.Pill else OverwatchColors.MenuIdle, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
+                    if (query.isEmpty()) Text(SEARCH_PLACEHOLDER, color = if (focused) OverwatchColors.Pill else OverwatchColors.MenuIdle, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
                     inner()
                 }
             }
