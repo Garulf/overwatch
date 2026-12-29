@@ -25,6 +25,7 @@ import com.garulf.overwatch.next.ui.CardEntry
 import com.garulf.overwatch.next.ui.NextRail
 import com.garulf.overwatch.next.ui.RailRow
 import com.garulf.overwatch.next.ui.nextLabel
+import com.garulf.overwatch.next.ui.onMenuKey
 import com.garulf.overwatch.next.ui.railSections
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.ShellEvent
@@ -114,6 +115,7 @@ internal fun SectionFrame(
     Box(
         Modifier
             .fillMaxSize()
+            .onMenuKey { if (nav.rail.open) leaveRail() else nav.focusRail() }
             .focusProperties { onEnter = { if (!nav.focusHere()) cancelFocusChange() } }
             .focusGroup(),
     ) {

@@ -101,6 +101,16 @@ class NextSectionsTest {
     }
 
     @Test
+    fun menuGoesToTheRailAndBack() {
+        games(FakeSteam(listOf(tf2, portalGame)), FakeHost(HostState.Asleep))
+        card(portalGame.itemKey).requestFocus()
+        press(Key.Menu)
+        rail(MenuItem.GAMES.name).assertIsFocused()
+        press(Key.Menu)
+        card(portalGame.itemKey).assertIsFocused()
+    }
+
+    @Test
     fun wakingThePcLeavesTheRail() {
         val host = FakeHost(HostState.Asleep, canWakeNow = true)
         games(FakeSteam(listOf(tf2, portalGame)), host)

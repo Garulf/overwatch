@@ -117,6 +117,16 @@ class NextHomeFocusTest {
     }
 
     @Test
+    fun menuGoesToTheBarFromTheRows() {
+        render()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.Menu)
+        section(MenuItem.GAMES).assertIsFocused()
+        assertEquals(emptyList<ShellEvent>(), shellEvents)
+    }
+
+    @Test
     fun eachRowGoesBackToTheCardItLeft() {
         render()
         press(Key.DirectionDown)
