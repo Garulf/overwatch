@@ -179,7 +179,7 @@ class NextSectionsTest {
         val order = MutableStateFlow(AppOrder.A_TO_Z)
         val apps = AppsViewModel(
             apps = flowOf(listOf("a", "b", "c").map { LaunchableApp("pkg.$it", "Main", "App $it", isLeanback = true) }),
-            launchStats = flowOf(listOf(LaunchStat(OWNER.value, "pkg.c", launchCount = 9, lastLaunchedAt = 1))),
+            launchStats = flowOf(listOf(LaunchStat(OWNER.value, "app:pkg.c", launchCount = 9, lastLaunchedAt = 1))),
             appPrefs = flowOf(emptyList()),
             storedOrder = order,
             saveOrder = { order.value = it },
