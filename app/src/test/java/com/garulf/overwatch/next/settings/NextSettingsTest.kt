@@ -8,9 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -19,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
 import com.garulf.overwatch.plex.ui.useRemoteInput
 import com.garulf.overwatch.power.PowerMenu
@@ -35,7 +34,6 @@ import com.garulf.overwatch.settings.ui.SettingsActions
 import com.garulf.overwatch.settings.ui.SettingsCategory
 import com.garulf.overwatch.settings.ui.SettingsScreen
 import com.garulf.overwatch.ui.LauncherDisplay
-import com.garulf.overwatch.ui.modal.CHOICE_MODAL_TAG
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -56,7 +54,10 @@ class NextSettingsTest {
     private var menuOpens = 0
 
     @Before
-    fun remote() = compose.activity.useRemoteInput()
+    fun remote() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        compose.activity.useRemoteInput()
+    }
 
     @Test
     fun rightEntersTheRowsAndBackReturnsToTheCategory() {
@@ -79,9 +80,7 @@ class NextSettingsTest {
         press(Key.DirectionRight)
         for (style in listOf(InterfaceStyle.BIG_PICTURE, InterfaceStyle.NEXT)) {
             press(Key.DirectionCenter)
-            compose.onNode(hasText(style.label) and hasClickAction() and hasAnyAncestor(hasTestTag(CHOICE_MODAL_TAG)))
-                .requestFocus()
-                .performKeyInput { pressKey(Key.DirectionCenter) }
+            row(style.label).requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
             settle()
             assertEquals(style, display.interfaceStyle)
             row(INTERFACE_STYLE_TITLE).assertIsFocused()
