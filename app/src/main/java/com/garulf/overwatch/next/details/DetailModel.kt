@@ -1,5 +1,7 @@
 package com.garulf.overwatch.next.details
 
+import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.home.BackdropSource
 import com.garulf.overwatch.next.ui.CardEntry
 import com.garulf.overwatch.next.ui.CardRow
 import com.garulf.overwatch.next.ui.NextShape
@@ -65,6 +67,10 @@ internal sealed interface DetailCard : CardEntry {
     data class Title(val item: PlexItem) : DetailCard {
         override val key get() = item.ratingKey
     }
+
+    data class Game(val game: GameEntry, val hostId: String?) : DetailCard {
+        override val key get() = game.key
+    }
 }
 
 internal data class DetailCardRow(
@@ -74,13 +80,21 @@ internal data class DetailCardRow(
     override val shape: NextShape,
 ) : CardRow<DetailCard>
 
-/** Everything a film, episode, show or season page puts on screen. */
-internal class DetailContent(
-    val item: PlexItem,
+/** How long something runs and where it would start, for the time it would end. */
+internal data class Showing(val durationMs: Long?, val fromMs: Long)
+
+/** Everything a page about one title puts on screen. */
+internal data class DetailContent(
     val title: String,
-    val logo: String?,
+    /** What the image loader draws in place of the title. */
+    val logo: Any?,
+    /** The picture that lights the page. */
+    val scene: BackdropSource?,
     val subtitle: String?,
     val facts: List<String>,
+    /** Quieter than the facts, after them. */
+    val asides: List<String> = emptyList(),
+    val plot: String?,
     val genres: List<String>,
     /** False while a logo may still arrive to replace the title. */
     val settled: Boolean,
@@ -90,8 +104,7 @@ internal class DetailContent(
     val more: List<DetailAction>,
     val panel: DetailPanel?,
     val rows: List<DetailCardRow>,
-    /** Where playback would start, for the time it would end. Null when that says nothing about this page. */
-    val playsFrom: Long? = null,
+    val showing: Showing? = null,
     /** The card a row starts on, by row. */
     val startCards: Map<String, String> = emptyMap(),
 )

@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
-import com.garulf.overwatch.next.library.watchState
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextMotion
 import com.garulf.overwatch.next.theme.NextType
@@ -43,8 +42,6 @@ import com.garulf.overwatch.next.ui.FactsRow
 import com.garulf.overwatch.next.ui.LogoTitle
 import com.garulf.overwatch.next.ui.NextPill
 import com.garulf.overwatch.next.ui.PlotText
-import com.garulf.overwatch.plex.PlexArt
-import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.displayItem
@@ -83,9 +80,9 @@ internal fun DetailHeader(content: DetailContent, imageLoader: ImageLoader, modi
         FactsRow(
             facts = content.facts,
             modifier = Modifier.padding(top = 10.dp),
-            asides = listOfNotNull(watchState(content.item)?.label, content.playsFrom?.let { endsAt(content.item, it) }),
+            asides = content.asides + listOfNotNull(content.showing?.let { endsAt(it) }),
         )
-        content.item.summary?.takeIf { it.isNotBlank() }?.let {
+        content.plot?.takeIf { it.isNotBlank() }?.let {
             PlotText(it, maxLines = 4, fadeFrom = 0.6f, modifier = Modifier.padding(top = 10.dp).width(PLOT_WIDTH))
         }
         if (content.genres.isNotEmpty()) {
@@ -101,7 +98,7 @@ internal fun DetailHeader(content: DetailContent, imageLoader: ImageLoader, modi
 }
 
 @Composable
-private fun endsAt(item: PlexItem, from: Long): String? = finishTime(item.durationMs, from)?.let { "Ends at $it" }
+private fun endsAt(showing: Showing): String? = finishTime(showing.durationMs, showing.fromMs)?.let { "Ends at $it" }
 
 /** Waits a moment for the logo, so it never replaces a title that is already being read. */
 @Composable
@@ -113,10 +110,9 @@ private fun SettledTitle(content: DetailContent, imageLoader: ImageLoader) {
     }
     val settled = content.settled || waited
     val shown by animateFloatAsState(if (settled) 1f else 0f, NextMotion.focus(LocalLowEffects.current), label = "detailTitle")
-    val logo = content.logo?.let { PlexArt(it, PlexArtSizes.LOGO) }
     Box(Modifier.graphicsLayer { alpha = shown }, contentAlignment = Alignment.BottomStart) {
-        val space = if (logo == null) Modifier.width(TITLE_WIDTH) else Modifier.size(LOGO_WIDTH, LOGO_HEIGHT)
-        LogoTitle(content.title, logo, NextType.hero, imageLoader, space)
+        val space = if (content.logo == null) Modifier.width(TITLE_WIDTH) else Modifier.size(LOGO_WIDTH, LOGO_HEIGHT)
+        LogoTitle(content.title, content.logo, NextType.hero, imageLoader, space)
     }
 }
 
