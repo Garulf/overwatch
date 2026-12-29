@@ -18,13 +18,13 @@ import com.garulf.overwatch.home.band.ThemedRowId
 import com.garulf.overwatch.home.mediaTitle
 import com.garulf.overwatch.next.ui.CARD_LABEL_HEIGHT
 import com.garulf.overwatch.next.ui.NextShape
+import com.garulf.overwatch.next.ui.episodeLabel
+import com.garulf.overwatch.next.ui.mediaFacts
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexDetail
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
-import com.garulf.overwatch.plex.RatingSource
-import com.garulf.overwatch.plex.play.formatStatDuration
 import com.garulf.overwatch.plex.ui.progressOf
 import com.garulf.overwatch.plex.widePath
 import com.garulf.overwatch.shelf.GameShelfEntry
@@ -139,12 +139,6 @@ private fun recentSubtitle(item: ShelfItem, describe: (ShelfItem) -> String): St
     is ShelfEntry, is GameShelfEntry -> describe(item).sentenceCase()
 }
 
-private val PlexItem.episodeNumber: String?
-    get() = if (kind == PlexKind.EPISODE && parentIndex != null && index != null) "S$parentIndex E$index" else null
-
-private val PlexItem.episodeLabel: String?
-    get() = if (kind == PlexKind.EPISODE) listOfNotNull(episodeNumber, title).joinToString(" · ") else null
-
 private val BandCard.details: String
     get() = listOf(subtitle.takeUnless { it.isNotBlank() && title.startsWith(it) }, dateLabel)
         .filterNot { it.isNullOrBlank() }
@@ -203,28 +197,10 @@ internal fun slideLogo(slide: HeroSlide, detail: PlexDetail?): Any? {
     return steam?.let { SteamArt(it.appId, SteamArtKind.LOGO) } ?: detail?.clearLogo?.let { PlexArt(it, PlexArtSizes.LOGO) }
 }
 
-private val scoreSources = listOf(RatingSource.IMDB, RatingSource.TMDB)
-private val channels = Regex("""\d\.\d""")
-
 /** The facts under the hero's logo, each one shown apart from the next. */
-internal fun slideFacts(slide: HeroSlide, detail: PlexDetail?): List<String> {
-    val item = slide.item ?: return listOfNotNull(slide.game?.subtitle, slide.game?.dateLabel).filter { it.isNotBlank() }
-    val rich = detail?.rich
-    val score = scoreSources.firstNotNullOfOrNull { source -> rich?.ratings?.firstOrNull { it.source == source } }
-    return listOfNotNull(
-        item.episodeNumber ?: item.year?.toString(),
-        formatStatDuration(item.durationMs)?.replace(" min", " m"),
-        score?.let { String.format(Locale.US, "%.1f/10", it.value) },
-        resolutionLabel(detail?.item?.resolution ?: item.resolution),
-        rich?.audio?.let { channels.find(it)?.value },
-    )
-}
-
-private fun resolutionLabel(resolution: String?): String? = when {
-    resolution.isNullOrBlank() -> null
-    resolution.all(Char::isDigit) -> "${resolution}p"
-    else -> resolution.uppercase(Locale.US)
-}
+internal fun slideFacts(slide: HeroSlide, detail: PlexDetail?): List<String> =
+    slide.item?.let { mediaFacts(it, detail) }
+        ?: listOfNotNull(slide.game?.subtitle, slide.game?.dateLabel).filter { it.isNotBlank() }
 
 /** What lights the room while [entry] has focus. */
 internal fun entryArt(entry: NextEntry?, hostId: String): BackdropSource? = when (entry) {

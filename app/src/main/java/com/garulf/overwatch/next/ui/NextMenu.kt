@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,8 +32,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.next.theme.LocalNextTokens
+import com.garulf.overwatch.next.theme.NextGlyph
+import com.garulf.overwatch.next.theme.NextIcon
 import com.garulf.overwatch.next.theme.NextMotion
 import com.garulf.overwatch.next.theme.NextType
 import com.garulf.overwatch.ui.LocalLowEffects
@@ -48,6 +55,7 @@ internal fun <T> NextMenu(
     onChoose: (T) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    checked: (T) -> Boolean = { false },
 ) {
     val first = remember { FocusRequester() }
     val lowEffects = LocalLowEffects.current
@@ -57,6 +65,7 @@ internal fun <T> NextMenu(
         open.animateTo(1f, NextMotion.focus(lowEffects))
     }
     BackHandler(onBack = onDismiss)
+    val start = items.indexOfFirst(checked).coerceAtLeast(0)
     Column(
         modifier
             .graphicsLayer {
@@ -69,14 +78,16 @@ internal fun <T> NextMenu(
             .width(170.dp)
             .background(LocalNextTokens.current.seat, RoundedCornerShape(14.dp))
             .padding(8.dp)
+            .verticalScroll(rememberScrollState())
             .focusGroup(),
     ) {
         items.forEachIndexed { index, item ->
             NextListRow(
                 text = label(item),
                 onClick = { onChoose(item) },
+                checked = checked(item),
                 modifier = Modifier
-                    .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
+                    .then(if (index == start) Modifier.focusRequester(first) else Modifier)
                     .focusProperties {
                         left = FocusRequester.Cancel
                         right = FocusRequester.Cancel
@@ -89,7 +100,7 @@ internal fun <T> NextMenu(
 }
 
 @Composable
-internal fun NextListRow(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun NextListRow(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, checked: Boolean = false) {
     val tokens = LocalNextTokens.current
     val accent = LocalAccent.current
     var focused by remember { mutableStateOf(false) }
@@ -100,6 +111,7 @@ internal fun NextListRow(text: String, onClick: () -> Unit, modifier: Modifier =
             .height(36.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(if (focused) tokens.line else Color.Transparent)
+            .semantics { if (checked) selected = true }
             .clickable(interactionSource = null, indication = null, onClick = onClick),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -108,7 +120,9 @@ internal fun NextListRow(text: String, onClick: () -> Unit, modifier: Modifier =
             text,
             style = NextType.action.copy(color = if (focused) tokens.screen else tokens.dim),
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 14.dp),
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 14.dp, end = if (checked) 34.dp else 14.dp),
         )
+        if (checked) NextIcon(NextGlyph.CHECK, accent, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), size = 13.dp)
     }
 }

@@ -11,24 +11,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,20 +34,18 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
-import coil3.compose.AsyncImage
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextMotion
 import com.garulf.overwatch.next.theme.NextType
 import com.garulf.overwatch.next.theme.SAFE_X
+import com.garulf.overwatch.next.ui.FactsRow
+import com.garulf.overwatch.next.ui.LogoTitle
 import com.garulf.overwatch.next.ui.NextPill
+import com.garulf.overwatch.next.ui.PlotText
 import com.garulf.overwatch.plex.PlexDetail
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.ui.LocalLowEffects
@@ -134,64 +128,14 @@ private fun SlideText(slide: HeroSlide, info: SlideInfo?, imageLoader: ImageLoad
         },
         contentAlignment = Alignment.BottomStart,
     ) {
-        if (info != null) SlideTitle(slide.title, slideLogo(slide, info.detail), imageLoader)
+        if (info != null) LogoTitle(slide.title, slideLogo(slide, info.detail), NextType.hero, imageLoader)
     }
     Column(Modifier.graphicsLayer { alpha = entrance.value }) {
         Spacer(Modifier.height(12.dp))
-        SlideFacts(if (info == null) emptyList() else slideFacts(slide, info.detail))
+        FactsRow(if (info == null) emptyList() else slideFacts(slide, info.detail))
         Spacer(Modifier.height(6.dp))
-        SlidePlot(slide.summary.orEmpty())
+        PlotText(slide.summary.orEmpty(), maxLines = 2, fadeFrom = 0.5f, modifier = Modifier.width(PLOT_WIDTH).height(36.dp))
     }
-}
-
-@Composable
-private fun SlideTitle(title: String, logo: Any?, imageLoader: ImageLoader) {
-    var missing by remember(logo) { mutableStateOf(logo == null) }
-    if (missing) {
-        BasicText(
-            text = title,
-            style = NextType.hero.copy(color = LocalNextTokens.current.screen),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    } else {
-        AsyncImage(
-            model = logo,
-            contentDescription = title,
-            imageLoader = imageLoader,
-            contentScale = ContentScale.Fit,
-            alignment = Alignment.BottomStart,
-            onError = { missing = true },
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
-}
-
-@Composable
-internal fun SlideFacts(facts: List<String>, modifier: Modifier = Modifier) {
-    val style = NextType.meta.copy(color = LocalNextTokens.current.screen)
-    Row(modifier.height(15.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        facts.forEach { BasicText(it, style = style, maxLines = 1) }
-    }
-}
-
-@Composable
-private fun SlidePlot(summary: String) {
-    val ink = LocalNextTokens.current.screen
-    var cut by remember(summary) { mutableStateOf(false) }
-    val style = if (cut) {
-        NextType.body.copy(brush = Brush.verticalGradient(0.5f to ink, 0.95f to Color.Transparent))
-    } else {
-        NextType.body.copy(color = ink)
-    }
-    BasicText(
-        text = summary,
-        style = style,
-        maxLines = 2,
-        overflow = TextOverflow.Clip,
-        onTextLayout = { cut = it.hasVisualOverflow },
-        modifier = Modifier.width(PLOT_WIDTH).height(36.dp),
-    )
 }
 
 @Composable

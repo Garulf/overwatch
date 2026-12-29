@@ -32,6 +32,8 @@ private fun style(family: FontFamily, weight: FontWeight, size: TextUnit, lineHe
 
 internal object NextType {
     val hero = style(Bricolage, FontWeight.ExtraBold, 44.sp, 44.sp)
+    val page = style(Bricolage, FontWeight.SemiBold, 28.sp, 34.sp)
+    val title = style(Bricolage, FontWeight.ExtraBold, 28.sp, 32.sp)
     val row = style(Bricolage, FontWeight.SemiBold, 20.sp, 26.sp)
     val wordmark = style(Bricolage, FontWeight.SemiBold, 19.sp, 26.sp)
     val item = style(Atkinson, FontWeight.Medium, 16.sp, 20.sp)

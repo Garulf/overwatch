@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,6 +42,7 @@ import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextMotion
 import com.garulf.overwatch.next.theme.NextType
 import com.garulf.overwatch.next.theme.SAFE_X
+import com.garulf.overwatch.next.ui.MarginSpec
 import com.garulf.overwatch.ui.LocalLowEffects
 
 internal fun nextRowTag(key: String) = "next-row-$key"
@@ -52,19 +52,6 @@ internal fun nextCardTag(row: String, key: String) = "next-card-$row-$key"
 private val FOCUSED_ROW_Y = 88.dp
 private const val ROWS_KEPT_ABOVE = 1
 private const val ROWS_KEPT_BELOW = 2
-
-/** Rows scroll only as far as it takes to keep the focused card inside the screen's margins. */
-@OptIn(ExperimentalFoundationApi::class)
-internal class MarginSpec(private val margin: Float) : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val end = offset + size - (containerSize - margin)
-        return when {
-            offset < margin -> offset - margin
-            end > 0f -> end
-            else -> 0f
-        }
-    }
-}
 
 /**
  * The rows under the hero. At rest ([restingY] is set) the first one peeks in below it; otherwise the

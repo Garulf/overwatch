@@ -21,6 +21,7 @@ import com.garulf.overwatch.R
 import com.garulf.overwatch.weather.WeatherKind
 
 private val Phosphor = FontFamily(Font(R.font.phosphor_bold))
+private val PhosphorFill = FontFamily(Font(R.font.phosphor_fill))
 
 internal enum class NextGlyph(private val codepoint: Int) {
     SEARCH(0xE30C),
@@ -29,6 +30,19 @@ internal enum class NextGlyph(private val codepoint: Int) {
     UPDATE(0xE036),
     WARNING(0xE4E0),
     APPS(0xE464),
+    MOVIES(0xE792),
+    TV_SHOWS(0xE754),
+    GAMES(0xE26E),
+    YOUTUBE(0xE4FC),
+    CAMERAS(0xE4DA),
+    ALL_APPS(0xE1FC),
+    HOUSEHOLD(0xE4D6),
+    BROWSE(0xE466),
+    SORT(0xE444),
+    FILTER(0xE268),
+    LIST(0xE2F2),
+    MORE(0xE1FE),
+    CHECK(0xE182),
     SUN(0xE472),
     MOON(0xE330),
     CLOUD(0xE1AA),
@@ -60,6 +74,7 @@ internal fun NextIcon(
     modifier: Modifier = Modifier,
     size: Dp = 16.dp,
     description: String? = null,
+    filled: Boolean = false,
 ) {
     val textSize = with(LocalDensity.current) { size.toSp() }
     Box(
@@ -70,7 +85,7 @@ internal fun NextIcon(
             text = glyph.text,
             style = TextStyle(
                 color = color,
-                fontFamily = Phosphor,
+                fontFamily = if (filled) PhosphorFill else Phosphor,
                 fontSize = textSize,
                 lineHeight = textSize,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
