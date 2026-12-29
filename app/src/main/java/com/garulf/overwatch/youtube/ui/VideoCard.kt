@@ -33,9 +33,11 @@ import com.garulf.overwatch.ui.capsuleScale
 import com.garulf.overwatch.ui.rememberCapsuleFocus
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.watchlater.LocalWatchLater
+import com.garulf.overwatch.watchlater.WatchAction
 import com.garulf.overwatch.watchlater.watchClick
 import com.garulf.overwatch.youtube.ThumbKind
 import com.garulf.overwatch.youtube.YouTubeThumb
+import com.garulf.overwatch.youtube.YouTubeVideo
 
 private const val ART_ASPECT = 16f / 9f
 private val PANEL_HEIGHT = 46.dp
@@ -53,21 +55,7 @@ fun VideoCard(
     modifier: Modifier = Modifier,
 ) {
     val video = card.video
-    var choosing by remember(video.videoId) { mutableStateOf(false) }
-    val watch = LocalWatchLater.current?.action(video)
-    val editor = com.garulf.overwatch.home.band.LocalHomeEditor.current
-    val pin = com.garulf.overwatch.youtube.parseChannelId(video.channelId.value)?.let { id ->
-        editor?.shortcut("channel/${id.value}", video.channelTitle ?: id.value)
-    }
-    val action = if (pin == null) watch else com.garulf.overwatch.watchlater.WatchAction("Options") { choosing = true }
-    if (choosing && pin != null) {
-        com.garulf.overwatch.settings.ui.SettingsOverlay({ choosing = false }) {
-            com.garulf.overwatch.ui.modal.ChoiceModal(
-                video.channelTitle ?: "YouTube", listOf(listOfNotNull(watch, pin).map { com.garulf.overwatch.ui.modal.ModalRow(it, it.label) }),
-                onChoose = { it.run(); choosing = false }, onDismiss = { choosing = false },
-            )
-        }
-    }
+    val action = rememberVideoOptions(video)
     var focused by remember { mutableStateOf(false) }
     val focus = rememberCapsuleFocus(focused)
     val glow = rememberArtGlow(YouTubeThumb(video.videoId, ThumbKind.CARD), imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
@@ -128,4 +116,24 @@ fun VideoCard(
             }
         }
     }
+}
+
+/** What holding OK on a video offers: saving it for later, and pinning its channel when that is known. */
+@Composable
+internal fun rememberVideoOptions(video: YouTubeVideo): WatchAction? {
+    var choosing by remember(video.videoId) { mutableStateOf(false) }
+    val watch = LocalWatchLater.current?.action(video)
+    val editor = com.garulf.overwatch.home.band.LocalHomeEditor.current
+    val pin = com.garulf.overwatch.youtube.parseChannelId(video.channelId.value)?.let { id ->
+        editor?.shortcut("channel/${id.value}", video.channelTitle ?: id.value)
+    }
+    if (choosing && pin != null) {
+        com.garulf.overwatch.settings.ui.SettingsOverlay({ choosing = false }) {
+            com.garulf.overwatch.ui.modal.ChoiceModal(
+                video.channelTitle ?: "YouTube", listOf(listOfNotNull(watch, pin).map { com.garulf.overwatch.ui.modal.ModalRow(it, it.label) }),
+                onChoose = { it.run(); choosing = false }, onDismiss = { choosing = false },
+            )
+        }
+    }
+    return if (pin == null) watch else WatchAction("Options") { choosing = true }
 }

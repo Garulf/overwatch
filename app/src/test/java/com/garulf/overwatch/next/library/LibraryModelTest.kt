@@ -1,5 +1,7 @@
 package com.garulf.overwatch.next.library
 
+import com.garulf.overwatch.next.section.CardPlace
+import com.garulf.overwatch.next.section.SectionLayout
 import com.garulf.overwatch.plex.PlexCollection
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexSection
@@ -65,16 +67,16 @@ class LibraryModelTest {
     fun episodesGetWideCardsAndMixedListsGetPosters() {
         val episodes = listOf(LibraryEntry.Title(episode))
         val films = listOf(LibraryEntry.Title(film))
-        assertEquals(LibraryLayout.EPISODES, layoutFor(episodes, asList = false))
-        assertEquals(LibraryLayout.POSTERS, layoutFor(episodes + films, asList = false))
-        assertEquals(LibraryLayout.ROWS, layoutFor(films, asList = true))
-        assertEquals(LibraryLayout.ROWS, layoutFor(listOf(LibraryEntry.Channel("shuffle", "Movie shuffle", null) {}), asList = false))
+        assertEquals(SectionLayout.PICTURES, layoutFor(episodes, asList = false))
+        assertEquals(SectionLayout.POSTERS, layoutFor(episodes + films, asList = false))
+        assertEquals(SectionLayout.ROWS, layoutFor(films, asList = true))
+        assertEquals(SectionLayout.ROWS, layoutFor(listOf(LibraryEntry.Channel("shuffle", "Movie shuffle", null) {}), asList = false))
     }
 
     @Test
     fun aPlaceFallsBackToTheNearestCardWhenItsOwnIsGone() {
         val entries = listOf("a", "b", "c").map { LibraryEntry.Title(plexItem(it)) }
-        val place = LibraryPlace()
+        val place = CardPlace()
         assertEquals(0, place.indexIn(entries))
         place.moveTo("title-c", 2)
         assertEquals(2, place.indexIn(entries))

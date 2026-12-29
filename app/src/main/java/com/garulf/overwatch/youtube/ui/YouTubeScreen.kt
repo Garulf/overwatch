@@ -64,6 +64,7 @@ import com.garulf.overwatch.youtube.itemKey
 
 const val ADD_CHANNELS_COPY = "Turn on YouTube recommendations in Settings or add channels to see their uploads."
 const val ADD_CHANNELS_LABEL = "Add channels"
+internal const val YOUTUBE_SETTINGS_LABEL = "YouTube settings"
 const val ADD_CHANNELS_TAG = "youtube-add-channels"
 const val YOUTUBE_SETTINGS_TAG = "youtube-settings"
 
@@ -273,7 +274,7 @@ private fun SetupPrompt(
 ) {
     LibrarySetup(
         MenuItem.YOUTUBE, text,
-        if (subscriptions) ADD_CHANNELS_LABEL else "YouTube settings",
+        if (subscriptions) ADD_CHANNELS_LABEL else YOUTUBE_SETTINGS_LABEL,
         if (subscriptions) ADD_CHANNELS_TAG else YOUTUBE_SETTINGS_TAG,
         onSettings, onOpenMenu,
         actionModifier = Modifier.focusProperties { up = topFocus },

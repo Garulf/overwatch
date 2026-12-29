@@ -24,14 +24,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
+import com.garulf.overwatch.next.section.INFO_TITLE_HEIGHT
+import com.garulf.overwatch.next.section.INFO_WIDTH
+import com.garulf.overwatch.next.section.InfoFacts
+import com.garulf.overwatch.next.section.InfoHeading
+import com.garulf.overwatch.next.section.InfoPlot
+import com.garulf.overwatch.next.section.SectionInfo
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextGlyph
 import com.garulf.overwatch.next.theme.NextIcon
 import com.garulf.overwatch.next.theme.NextMotion
 import com.garulf.overwatch.next.theme.NextType
-import com.garulf.overwatch.next.ui.FactsRow
-import com.garulf.overwatch.next.ui.LogoTitle
-import com.garulf.overwatch.next.ui.PlotText
 import com.garulf.overwatch.next.ui.mediaFacts
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
@@ -45,11 +48,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val SETTLE_MS = 300L
 private const val DETAIL_WAIT_MS = 1_500L
-private const val PLOT_LINES = 10
-private const val PLOT_FADE = 0.85f
-private val TITLE_HEIGHT = 66.dp
-private val LOGO_WIDTH = 200.dp
-private val PANEL_WIDTH = 258.dp
 
 /** Looks up what a library list leaves out. [known] answers at once for a title seen before. */
 internal class DetailSource(val known: (PlexItem) -> PlexDetail?, val load: suspend (PlexItem) -> PlexDetail?)
@@ -58,14 +56,12 @@ private class TitleDetail(val detail: PlexDetail?)
 
 /** Everything about the focused card, beside the titles. */
 @Composable
-internal fun LibraryInfo(entry: LibraryEntry, details: DetailSource, imageLoader: ImageLoader, modifier: Modifier = Modifier) {
-    Column(modifier.width(PANEL_WIDTH)) {
-        key(entry.key) {
-            when (entry) {
-                is LibraryEntry.Title -> TitleInfo(entry, details, imageLoader)
-                is LibraryEntry.Group -> PlainInfo(entry.title, listOfNotNull(entry.subtitle, entry.collection.section), plot = "", imageLoader)
-                is LibraryEntry.Channel -> PlainInfo(entry.title, emptyList(), entry.subtitle.orEmpty(), imageLoader)
-            }
+internal fun LibraryInfo(entry: LibraryEntry, details: DetailSource, imageLoader: ImageLoader) {
+    key(entry.key) {
+        when (entry) {
+            is LibraryEntry.Title -> TitleInfo(entry, details, imageLoader)
+            is LibraryEntry.Group -> SectionInfo(entry.title, null, listOfNotNull(entry.subtitle, entry.collection.section), plot = "", imageLoader)
+            is LibraryEntry.Channel -> SectionInfo(entry.title, null, emptyList(), entry.subtitle.orEmpty(), imageLoader)
         }
     }
 }
@@ -79,35 +75,14 @@ private fun TitleInfo(entry: LibraryEntry.Title, details: DetailSource, imageLoa
         value = TitleDetail(withTimeoutOrNull(DETAIL_WAIT_MS) { details.load(item) })
     }
     val shown by animateFloatAsState(if (found == null) 0f else 1f, NextMotion.focus(LocalLowEffects.current), label = "infoTitle")
-    Box(Modifier.width(PANEL_WIDTH).height(TITLE_HEIGHT).graphicsLayer { alpha = shown }, contentAlignment = Alignment.BottomStart) {
-        found?.let { Heading(entry.title, it.detail?.clearLogo, imageLoader) }
+    Column(Modifier.width(INFO_WIDTH)) {
+        Box(Modifier.fillMaxWidth().height(INFO_TITLE_HEIGHT).graphicsLayer { alpha = shown }, contentAlignment = Alignment.BottomStart) {
+            found?.let { InfoHeading(entry.title, it.detail?.clearLogo?.let { logo -> PlexArt(logo, PlexArtSizes.LOGO) }, imageLoader) }
+        }
+        InfoFacts(mediaFacts(item, found?.detail))
+        InfoPlot(item.displayItem().summary.orEmpty())
+        watchState(item)?.let { Watched(it) }
     }
-    Facts(mediaFacts(item, found?.detail))
-    Plot(item.displayItem().summary.orEmpty())
-    watchState(item)?.let { Watched(it) }
-}
-
-@Composable
-private fun PlainInfo(title: String, facts: List<String>, plot: String, imageLoader: ImageLoader) {
-    Box(Modifier.height(TITLE_HEIGHT), contentAlignment = Alignment.BottomStart) { Heading(title, logo = null, imageLoader) }
-    if (facts.isNotEmpty()) Facts(facts)
-    Plot(plot)
-}
-
-@Composable
-private fun Heading(title: String, logo: String?, imageLoader: ImageLoader) {
-    val art = logo?.let { PlexArt(it, PlexArtSizes.LOGO) }
-    LogoTitle(title, art, NextType.title, imageLoader, if (art == null) Modifier else Modifier.width(LOGO_WIDTH))
-}
-
-@Composable
-private fun Facts(facts: List<String>) {
-    FactsRow(facts, Modifier.padding(top = 10.dp))
-}
-
-@Composable
-private fun Plot(text: String) {
-    PlotText(text, maxLines = PLOT_LINES, fadeFrom = PLOT_FADE, modifier = Modifier.padding(top = 12.dp).fillMaxWidth())
 }
 
 @Composable

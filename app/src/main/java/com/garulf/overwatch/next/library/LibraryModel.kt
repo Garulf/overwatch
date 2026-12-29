@@ -2,6 +2,8 @@ package com.garulf.overwatch.next.library
 
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
+import com.garulf.overwatch.next.section.SectionView
+import com.garulf.overwatch.next.ui.CardEntry
 import com.garulf.overwatch.next.ui.episodeLabel
 import com.garulf.overwatch.next.ui.runtime
 import com.garulf.overwatch.plex.PlexCollection
@@ -69,8 +71,7 @@ private operator fun <T> List<T>.component6(): T = get(5)
 
 private operator fun <T> List<T>.component7(): T = get(6)
 
-internal sealed interface LibraryEntry {
-    val key: String
+internal sealed interface LibraryEntry : CardEntry {
     val title: String
     val subtitle: String?
 
@@ -107,10 +108,11 @@ internal data class LibraryPage(val query: LibraryQuery, val entries: List<Libra
             else -> entries?.let { counted(it.size, "title") }
         }
 
-    fun has(key: String) = entries.orEmpty().any { it.key == key }
+    fun view(sections: List<PlexSection>) =
+        SectionView(query, query.view.key, query.view.title, entries, message, count, query.narrowing(sections))
 }
 
-private fun counted(count: Int, noun: String) = if (count == 1) "1 $noun" else "$count ${noun}s"
+internal fun counted(count: Int, noun: String) = if (count == 1) "1 $noun" else "$count ${noun}s"
 
 internal fun libraryShelves(state: LibraryUiState, discovery: PlexDiscovery?): List<PlexShelf> {
     val continuing = PlexShelf("continue", "Continue watching", state.continueItems).takeIf { it.items.isNotEmpty() }
