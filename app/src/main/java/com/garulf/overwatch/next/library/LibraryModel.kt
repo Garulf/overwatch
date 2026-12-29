@@ -76,7 +76,8 @@ internal sealed interface LibraryEntry {
 
     data class Title(val item: PlexItem, val date: String? = null) : LibraryEntry {
         override val key get() = "title-${item.ratingKey}"
-        override val title get() = item.grandparentTitle?.takeIf { item.kind == PlexKind.EPISODE } ?: item.title
+        val isEpisode get() = item.kind == PlexKind.EPISODE
+        override val title get() = item.grandparentTitle?.takeIf { isEpisode } ?: item.title
         override val subtitle get() = date ?: item.episodeLabel ?: item.year?.toString()
     }
 
@@ -142,7 +143,7 @@ internal fun rowColumns(entry: LibraryEntry): RowColumns = when (entry) {
     is LibraryEntry.Title -> {
         val watch = watchState(entry.item)
         RowColumns(
-            year = entry.date ?: entry.item.year?.takeIf { entry.item.kind != PlexKind.EPISODE }?.toString(),
+            year = entry.date ?: entry.item.year?.takeUnless { entry.isEpisode }?.toString(),
             runtime = entry.item.runtime,
             status = watch?.takeUnless { it.done }?.label?.removeSuffix(" watched"),
             watched = watch?.done == true,

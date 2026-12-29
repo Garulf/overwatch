@@ -39,7 +39,6 @@ import com.garulf.overwatch.next.ui.NextCard
 import com.garulf.overwatch.next.ui.NextShape
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
-import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.displayItem
 import com.garulf.overwatch.plex.episodePath
 import com.garulf.overwatch.plex.posterPath
@@ -69,7 +68,7 @@ internal enum class LibraryLayout(val columns: Int, val shape: NextShape?, val p
 
 internal fun layoutFor(entries: List<LibraryEntry>, asList: Boolean): LibraryLayout = when {
     asList || entries.all { it is LibraryEntry.Channel } -> LibraryLayout.ROWS
-    entries.all { it is LibraryEntry.Title && it.item.kind == PlexKind.EPISODE } -> LibraryLayout.EPISODES
+    entries.all { it is LibraryEntry.Title && it.isEpisode } -> LibraryLayout.EPISODES
     else -> LibraryLayout.POSTERS
 }
 
