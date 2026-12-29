@@ -23,6 +23,7 @@ import com.garulf.overwatch.home.CapsuleFrame
 import com.garulf.overwatch.home.CapsuleStyle
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
+import com.garulf.overwatch.plex.ui.LocalMediaMenu
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
@@ -31,6 +32,7 @@ import com.garulf.overwatch.ui.RecomposeProbe
 import com.garulf.overwatch.ui.art.rememberArtGlow
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.watchlater.LocalWatchLater
+import com.garulf.overwatch.watchlater.WatchAction
 import com.garulf.overwatch.youtube.ThumbKind
 import com.garulf.overwatch.youtube.YouTubeThumb
 
@@ -47,21 +49,15 @@ internal fun BandCapsule(
     modifier: Modifier = Modifier,
 ) {
     RecomposeProbe("card")
-    val game = ((card.target as? BandTarget.Open)?.page as? Page.Game)?.let { TileItem(it.key, card.title) }
+    val game = card.gameTile()
     val header = game?.let { LocalArtwork.current[it.key]?.get(GridKind.HEADER) }
     val model = header ?: artModel(card.art)
     val glow by rememberArtGlow(model, imageLoader, OverwatchColors.Pill, focused && !LocalLowEffects.current)
     val style = CapsuleStyle(BAND_CAPSULE_WIDTH, BAND_CAPSULE_HEIGHT, hero = true, focused = focused, tint = glow)
-    val editor = LocalHomeEditor.current
-    val menu = com.garulf.overwatch.plex.ui.LocalMediaMenu.current
-    val remove = card.saved?.let { LocalWatchLater.current?.remove(it.key) }
-        ?: card.shortcut?.let { editor?.shortcut(it, card.title) }
-        ?: card.media?.let { item ->
-            if (menu == null) null else com.garulf.overwatch.watchlater.WatchAction("Options") { menu.item = item }
-        }
+    val action = bandCardAction(card)
     CapsuleFrame(
         style, onClick, modifier.testTag(bandCardTag(card.key)), game,
-        watchAction = remove, okLabel = if (card.target is BandTarget.Play) "Play" else "Open",
+        watchAction = action, okLabel = if (card.target is BandTarget.Play) "Play" else "Open",
     ) {
         val app = (card.target as? BandTarget.App)?.app
         if (app != null) {
@@ -83,7 +79,20 @@ internal fun BandCapsule(
     }
 }
 
-private fun artModel(art: BandArt): Any? = when (art) {
+internal fun BandCard.gameTile(): TileItem? =
+    ((target as? BandTarget.Open)?.page as? Page.Game)?.let { TileItem(it.key, title) }
+
+/** What holding OK on a card does, for cards that aren't games or apps with their own options. */
+@Composable
+internal fun bandCardAction(card: BandCard): WatchAction? {
+    val editor = LocalHomeEditor.current
+    val menu = LocalMediaMenu.current
+    return card.saved?.let { LocalWatchLater.current?.remove(it.key) }
+        ?: card.shortcut?.let { editor?.shortcut(it, card.title) }
+        ?: card.media?.let { item -> menu?.let { WatchAction("Options") { it.item = item } } }
+}
+
+internal fun artModel(art: BandArt): Any? = when (art) {
     is BandArt.Plex -> art.path?.let { PlexArt(it, PlexArtSizes.WIDE) }
     is BandArt.Video -> YouTubeThumb(art.videoId, ThumbKind.WIDE)
     is BandArt.Steam -> SteamArt(art.appId, SteamArtKind.HEADER)

@@ -61,18 +61,19 @@ data class ImageBackdrop(val model: Any) : BackdropSource {
     override val key: Any get() = model
 }
 
-private const val SAMPLE_WIDTH = 160
-private const val SAMPLE_HEIGHT = 90
+internal const val SAMPLE_WIDTH = 160
+internal const val SAMPLE_HEIGHT = 90
 private const val BLUR_RADIUS = 6
 private const val CACHE_ENTRIES = 12
 private const val SETTLE_MS = 120L
 private const val CROSSFADE_MS = 300
 
 class BackdropArtLoader(
-    private val context: Context,
-    private val imageLoader: ImageLoader,
+    context: Context,
+    imageLoader: ImageLoader,
     private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    private val sampler = ArtSampler(context, imageLoader)
     private val cache = LruCache<Any, BackdropArt>(CACHE_ENTRIES)
 
     suspend fun load(source: BackdropSource): BackdropArt? {
@@ -84,11 +85,7 @@ class BackdropArtLoader(
     }
 
     private suspend fun render(source: BackdropSource): BackdropArt? {
-        val drawable = when (source) {
-            is AppBackdrop -> drawable(source.app.artKey(ArtKind.BANNER)) ?: drawable(source.app.artKey(ArtKind.ICON))
-            is ImageBackdrop -> drawable(source.model)
-        } ?: return null
-        val sample = drawCentreCropped(drawable)
+        val sample = sampler.sample(source) ?: return null
         coroutineContext.ensureActive()
         val glow = glowColor(sample)
         coroutineContext.ensureActive()
@@ -99,6 +96,23 @@ class BackdropArtLoader(
         sample.setPixels(baked, 0, SAMPLE_WIDTH, 0, 0, SAMPLE_WIDTH, SAMPLE_HEIGHT)
         sample.setHasAlpha(false)
         return BackdropArt(sample.asImageBitmap(), glow, source.key)
+    }
+
+    private fun glowColor(bitmap: Bitmap): Color {
+        val palette = Palette.from(bitmap).generate()
+        val rgb = palette.vibrantSwatch?.rgb ?: palette.dominantSwatch?.rgb ?: return OverwatchColors.Accent
+        return clampGlow(Color(rgb))
+    }
+}
+
+/** Draws art small and centre-cropped, for reading its colours. */
+internal class ArtSampler(private val context: Context, private val imageLoader: ImageLoader) {
+    suspend fun sample(source: BackdropSource): Bitmap? {
+        val drawable = when (source) {
+            is AppBackdrop -> drawable(source.app.artKey(ArtKind.BANNER)) ?: drawable(source.app.artKey(ArtKind.ICON))
+            is ImageBackdrop -> drawable(source.model)
+        } ?: return null
+        return drawCentreCropped(drawable)
     }
 
     private suspend fun drawable(key: Any): Drawable? {
@@ -121,12 +135,6 @@ class BackdropArtLoader(
         drawable.setBounds(left, top, left + width, top + height)
         drawable.draw(canvas)
         return bitmap
-    }
-
-    private fun glowColor(bitmap: Bitmap): Color {
-        val palette = Palette.from(bitmap).generate()
-        val rgb = palette.vibrantSwatch?.rgb ?: palette.dominantSwatch?.rgb ?: return OverwatchColors.Accent
-        return clampGlow(Color(rgb))
     }
 }
 
