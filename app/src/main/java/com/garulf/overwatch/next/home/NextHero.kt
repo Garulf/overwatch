@@ -67,7 +67,7 @@ internal class HeroFocus {
     val primary = FocusRequester()
 }
 
-internal class HeroActions(val play: (PlexItem) -> Unit, val details: (HeroSlide) -> Unit)
+internal class HeroActions(val play: (HeroSlide) -> Unit, val details: (HeroSlide) -> Unit)
 
 /** What is known about a slide beyond the library list. The text waits for this so a logo never replaces it mid-read. */
 private class SlideInfo(val slide: HeroSlide, val detail: PlexDetail?)
@@ -150,17 +150,16 @@ private fun HeroButtons(
         up = above() ?: FocusRequester.Cancel
         down = below() ?: FocusRequester.Cancel
     }
-    val playable = slide.item?.takeIf { slide.canPlay }
     Row(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NextPill(
-            text = if (playable == null) slide.openLabel else slide.playLabel,
-            onClick = { if (playable == null) actions.details(slide) else actions.play(playable) },
+            text = if (slide.canPlay) slide.playLabel else slide.openLabel,
+            onClick = { if (slide.canPlay) actions.play(slide) else actions.details(slide) },
             modifier = vertical.focusRequester(focus.primary).testTag(HERO_PRIMARY_TAG).focusProperties {
                 left = FocusRequester.Cancel
-                if (playable == null) right = FocusRequester.Cancel
+                if (!slide.canPlay) right = FocusRequester.Cancel
             },
         )
-        if (playable != null) {
+        if (slide.canPlay) {
             NextPill("Details", { actions.details(slide) }, vertical.focusProperties { right = FocusRequester.Cancel })
         }
     }

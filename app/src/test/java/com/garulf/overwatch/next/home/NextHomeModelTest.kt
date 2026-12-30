@@ -2,6 +2,7 @@ package com.garulf.overwatch.next.home
 
 import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.apps.LaunchableApp
+import com.garulf.overwatch.games.hostOnlyEntry
 import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.home.ImageBackdrop
 import com.garulf.overwatch.home.band.BandRow
@@ -106,7 +107,9 @@ class NextHomeModelTest {
         )
         val slides = heroSlides(rows(listOf(MediaShelfEntry(movie, 1L, null)), band, listOf(app)))
         assertEquals(listOf("Title m1", "Severance", "Portal 2"), slides.map { it.title })
-        assertEquals(listOf(true, true, false), slides.map { it.canPlay })
+        assertTrue(slides.all { it.canPlay })
+        assertEquals("steam:620", slides.last().game?.key)
+        assertEquals("Play", slides.last().playLabel)
         assertEquals("Details", slides.last().openLabel)
     }
 
@@ -120,6 +123,14 @@ class NextHomeModelTest {
         )
         val shelf = listOf(MediaShelfEntry(episode, 1L, null), ShelfEntry(app, 2L, pinned = false), GameShelfEntry(steamEntry(620, "Portal 2"), 3L))
         assertEquals(listOf("Severance", "Portal 2", "Title m1"), heroSlides(rows(shelf, band)).map { it.title })
+    }
+
+    @Test
+    fun aHostGamePlaysByItsLibraryKeyEvenWhenItBorrowsSteamArt() {
+        val game = hostOnlyEntry("Portal 2").copy(artAppId = 620)
+        val slide = heroSlides(rows(listOf(GameShelfEntry(game, 3L)), HomeBand(emptyList()))).single()
+        assertTrue(slide.canPlay)
+        assertEquals(game.key, slide.game?.key)
     }
 
     @Test

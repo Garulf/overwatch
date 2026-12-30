@@ -100,10 +100,23 @@ private fun TileActions(item: TileItem, container: AppContainer, profile: Profil
         }
     }
 
+    fun play() = run(state?.model?.ui?.label ?: "Launching...") {
+        if (app != null) {
+            val result = container.appLauncher.launch(app, profile)
+            APP_NOT_INSTALLED_MESSAGE.takeIf { result == LaunchResult.NotFound }
+        } else {
+            requireNotNull(remote).playWhenReady()
+        }
+    }
+
+    if (options.action == TileAction.PLAY) {
+        LaunchedEffect(item.key) { play() }
+    }
+
     when {
         error != null -> ChoiceModal<TileAction>(error.orEmpty(), emptyList(), {}, options::close)
         state?.waking == true && remote != null -> WakeDialog(state.hostName, onCancel = remote::cancelWake)
-        busy != null -> Waiting(busy.orEmpty())
+        busy != null || options.action == TileAction.PLAY -> Waiting(busy ?: "Launching...")
         properties -> TileProperties(item, state, remote, container, profile, options::close)
         state?.confirmingStop == true && remote != null -> ExitGameDialog(
             onConfirm = {
@@ -125,15 +138,7 @@ private fun TileActions(item: TileItem, container: AppContainer, profile: Profil
                 onDismiss = options::close,
                 onChoose = { action ->
                     when (action) {
-                        TileAction.PLAY -> run(state?.model?.ui?.label ?: "Launching...") {
-                            if (app != null) {
-                                val result = container.appLauncher.launch(app, profile)
-                                APP_NOT_INSTALLED_MESSAGE.takeIf { result == LaunchResult.NotFound }
-                            } else {
-                                requireNotNull(remote).play()
-                                remote.awaitAction()
-                            }
-                        }
+                        TileAction.PLAY -> play()
                         TileAction.SHORTCUT -> {
                             shortcut?.run?.invoke()
                             options.close()

@@ -2,6 +2,7 @@ package com.garulf.overwatch.next.home
 
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.ui.TileItem
 import com.garulf.overwatch.games.ui.gameBackdrop
 import com.garulf.overwatch.home.AppBackdrop
 import com.garulf.overwatch.home.BackdropSource
@@ -14,6 +15,7 @@ import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.BandTarget
 import com.garulf.overwatch.home.band.HomeBand
 import com.garulf.overwatch.home.band.ThemedRowId
+import com.garulf.overwatch.home.band.gameTile
 import com.garulf.overwatch.home.mediaTitle
 import com.garulf.overwatch.next.ui.CardEntry
 import com.garulf.overwatch.next.ui.CardRow
@@ -160,7 +162,12 @@ internal data class HeroSlide(
     val item: PlexItem? = null,
     val steamAppId: Int? = null,
 ) {
-    val canPlay get() = item?.kind == PlexKind.MOVIE || item?.kind == PlexKind.EPISODE
+    val game = when (entry) {
+        is NextEntry.Recent -> (entry.item as? GameShelfEntry)?.let { TileItem(it.entry) }
+        is NextEntry.Band -> entry.card.gameTile()
+        is NextEntry.App, NextEntry.AllApps -> null
+    }
+    val canPlay get() = game != null || item?.kind == PlexKind.MOVIE || item?.kind == PlexKind.EPISODE
     val playLabel get() = if ((item?.viewOffsetMs ?: 0L) > 0) "Resume" else "Play"
     val openLabel get() = when {
         item != null -> "Details"

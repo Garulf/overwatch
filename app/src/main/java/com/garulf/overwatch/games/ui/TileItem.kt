@@ -33,17 +33,23 @@ internal data class TileItem(
 internal class TileOptions {
     var item by mutableStateOf<TileItem?>(null)
         private set
-    var editing by mutableStateOf(false)
+    var action by mutableStateOf<TileAction?>(null)
         private set
+    val editing get() = action == TileAction.ARTWORK
 
     fun open(target: TileItem, artwork: Boolean = false) {
         item = target
-        editing = artwork
+        action = TileAction.ARTWORK.takeIf { artwork }
+    }
+
+    fun play(game: TileItem) {
+        item = game
+        action = TileAction.PLAY
     }
 
     fun close() {
         item = null
-        editing = false
+        action = null
     }
 }
 
