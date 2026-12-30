@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,18 +55,23 @@ private val PICTURE_SHAPE = RoundedCornerShape(9.dp)
 
 /** A titled list over the corner of the video, where the More menu opens. */
 @Composable
-internal fun NextPlayerPanel(title: String, rows: @Composable ColumnScope.() -> Unit) {
-    val tokens = LocalNextTokens.current
+internal fun NextPlayerPanels(content: @Composable RowScope.() -> Unit) {
     Box(Modifier.fillMaxSize().padding(end = SAFE_X, bottom = PLAYER_PANEL_BOTTOM), contentAlignment = Alignment.BottomEnd) {
-        Column(Modifier.width(PANEL_WIDTH).background(tokens.seat, PANEL_SHAPE).padding(8.dp)) {
-            BasicText(
-                title,
-                style = NextType.row.copy(color = tokens.screen),
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            )
-            Column(Modifier.heightIn(max = PANEL_MAX_HEIGHT).verticalScroll(rememberScrollState()).focusGroup(), content = rows)
-        }
+        Row(Modifier.background(LocalNextTokens.current.seat, PANEL_SHAPE), content = content)
+    }
+}
+
+@Composable
+internal fun NextPlayerColumn(title: String, rows: @Composable ColumnScope.() -> Unit) {
+    val tokens = LocalNextTokens.current
+    Column(Modifier.width(PANEL_WIDTH).padding(8.dp)) {
+        BasicText(
+            title,
+            style = NextType.row.copy(color = tokens.screen),
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+        )
+        Column(Modifier.heightIn(max = PANEL_MAX_HEIGHT).verticalScroll(rememberScrollState()).focusGroup(), content = rows)
     }
 }
 

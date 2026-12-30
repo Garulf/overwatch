@@ -22,7 +22,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import com.garulf.overwatch.next.player.NextPlayerPanel
+import com.garulf.overwatch.next.player.NextPlayerColumn
+import com.garulf.overwatch.next.player.NextPlayerPanels
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.StreamKind
 import com.garulf.overwatch.power.BedtimeOptions
@@ -82,34 +83,52 @@ internal fun PlayerSession.menus() = PlayerMenu.entries.filter { menu ->
 
 @Composable
 internal fun OptionsPanel(session: PlayerSession, menu: PlayerMenu, close: () -> Unit) {
+    if (interfaceStyle() == InterfaceStyle.NEXT) {
+        val columns = if (menu.isStream) session.menus().filter { it.isStream } else listOf(menu)
+        if (columns.isEmpty()) {
+            LaunchedEffect(Unit) { close() }
+            return
+        }
+        NextPlayerPanels {
+            columns.forEach { column ->
+                NextPlayerColumn(column.label) { Options(session, column, column == columns.first(), close) }
+            }
+        }
+    } else {
+        PanelFrame(menu.label) { Options(session, menu, true, close) }
+    }
+}
+
+internal val PlayerMenu.isStream get() = this == PlayerMenu.AUDIO || this == PlayerMenu.SUBTITLES
+
+@Composable
+private fun Options(session: PlayerSession, menu: PlayerMenu, initialFocus: Boolean, close: () -> Unit) {
     val options = remember(menu, session.part) { session.options(menu) }
     val selected = options.indexOfFirst { it.selected }.coerceAtLeast(0)
     val focus = remember { FocusRequester() }
-    LaunchedEffect(menu, options) {
+    LaunchedEffect(menu, options, initialFocus) {
+        if (!initialFocus) return@LaunchedEffect
         if (options.isNotEmpty()) focus.requestFocusIfAttached()
         else if (menu != PlayerMenu.BEDTIME) close()
     }
-    PanelFrame(menu.label) {
-        options.forEachIndexed { index, option ->
-            MenuRow(
-                label = option.label,
-                check = if (option.selected) MenuCheck.CHECKED else MenuCheck.UNCHECKED,
-                modifier = if (index == selected) Modifier.focusRequester(focus) else Modifier,
-                onClick = {
-                    option.choose()
-                    close()
-                },
-            )
-        }
-        if (menu == PlayerMenu.BEDTIME) {
-            BedtimeOptions(session.sleepTimer, session.profile, close, requestFocus = options.isEmpty())
-        }
+    options.forEachIndexed { index, option ->
+        MenuRow(
+            label = option.label,
+            check = if (option.selected) MenuCheck.CHECKED else MenuCheck.UNCHECKED,
+            modifier = if (index == selected) Modifier.focusRequester(focus) else Modifier,
+            onClick = {
+                option.choose()
+                close()
+            },
+        )
+    }
+    if (menu == PlayerMenu.BEDTIME) {
+        BedtimeOptions(session.sleepTimer, session.profile, close, requestFocus = options.isEmpty())
     }
 }
 
 @Composable
 private fun PanelFrame(title: String, rows: @Composable ColumnScope.() -> Unit) {
-    if (interfaceStyle() == InterfaceStyle.NEXT) return NextPlayerPanel(title, rows)
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.CenterEnd) {
         Column(
             Modifier.width(340.dp).fillMaxHeight().background(OverwatchColors.Deep).padding(26.dp),

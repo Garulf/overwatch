@@ -82,8 +82,13 @@ internal fun FactsRow(facts: List<String>, modifier: Modifier = Modifier, asides
 
 /** A plot that fades out at its foot, from [fadeFrom] of its height, when it is too long for [maxLines]. */
 @Composable
-internal fun PlotText(text: String, maxLines: Int, fadeFrom: Float, modifier: Modifier = Modifier) {
-    val ink = LocalNextTokens.current.screen
+internal fun PlotText(
+    text: String,
+    maxLines: Int,
+    fadeFrom: Float,
+    modifier: Modifier = Modifier,
+    ink: Color = LocalNextTokens.current.screen,
+) {
     var cut by remember(text) { mutableStateOf(false) }
     val style = if (cut) {
         NextType.body.copy(brush = Brush.verticalGradient(fadeFrom to ink, 0.95f to Color.Transparent))

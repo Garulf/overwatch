@@ -56,6 +56,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import coil3.ImageLoader
+import com.garulf.overwatch.next.player.NextOverlay
 import com.garulf.overwatch.next.player.NextPlayerError
 import com.garulf.overwatch.next.player.NextTransport
 import com.garulf.overwatch.next.player.TransportActions
@@ -121,7 +122,7 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
     var interaction by remember { mutableIntStateOf(0) }
     var lastMenu by remember { mutableStateOf<PlayerMenu?>(null) }
     var preview by remember { mutableStateOf<SeekPreview?>(null) }
-    var moreOpen by remember { mutableStateOf(false) }
+    var overlay by remember { mutableStateOf<NextOverlay?>(null) }
     fun step(key: KeyEvent) {
         preview = (preview ?: SeekPreview(session.position)).step(key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
     }
@@ -156,8 +157,8 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
     val panel = menu
     val toggle = { session.player.playWhenReady = !session.player.playWhenReady }
 
-    LaunchedEffect(visible, interaction, panel, moreOpen, session.playing) {
-        if (session.playing && visible && panel == null && !moreOpen) {
+    LaunchedEffect(visible, interaction, panel, overlay, session.playing) {
+        if (session.playing && visible && panel == null && overlay == null) {
             delay(5000)
             visible = false
             lastMenu = null
@@ -167,7 +168,7 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
         if (!session.playing) visible = true
     }
     LaunchedEffect(visible, panel, marker, upcoming) {
-        if (panel == null && upcoming == null && !moreOpen) focus.requestFocusIfAttached()
+        if (panel == null && upcoming == null && overlay == null) focus.requestFocusIfAttached()
     }
     BackHandler {
         when {
@@ -220,7 +221,7 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
             session.ended -> Unit
             panel != null -> OptionsPanel(session, panel) { menu = null }
             visible && interfaceStyle() == InterfaceStyle.NEXT -> NextTransport(
-                session, focus, lastMenu, preview, moreOpen,
+                session, focus, lastMenu, preview, overlay,
                 skipLabel = skipLabel.takeIf { marker != null },
                 actions = TransportActions(
                     toggle = toggle,
@@ -229,7 +230,8 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
                         lastMenu = it
                         menu = it
                     },
-                    showMore = { moreOpen = it },
+                    overlay = { overlay = it },
+                    stop = exit,
                     skip = { marker?.let { session.seek(it.endMs) } },
                     next = next,
                 ),

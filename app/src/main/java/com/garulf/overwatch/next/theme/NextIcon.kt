@@ -68,6 +68,8 @@ internal enum class NextGlyph(private val codepoint: Int) {
     SLIDERS(0xE434),
     PAUSE(0xE39E),
     RESTART(0xE038),
+    STOP(0xE46C),
+    SKIP_BACK(0xE5A4),
     SKIP_FORWARD(0xE5A6),
     SUBTITLES(0xE1A4),
     BOOKMARK(0xE0EA),

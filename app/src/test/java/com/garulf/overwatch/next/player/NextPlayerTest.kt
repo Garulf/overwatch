@@ -52,10 +52,81 @@ class NextPlayerTest {
     fun theSeekBarHasFocusFirstAndScrubs() {
         val session = show(testMovie)
         compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        compose.onNodeWithText("0:10").assertExists()
+        compose.onNodeWithText("00:00:10").assertExists()
+        compose.onNodeWithText("+0:10").assertExists()
         compose.onNodeWithContentDescription("Seek, left or right. OK to play or pause.").assertIsFocused()
         compose.mainClock.advanceTimeBy(400)
         compose.runOnIdle { assertEquals(10_000L, session.position) }
+    }
+
+    @Test
+    fun downFromTheTimelineGoesToPlaybackThenStopExits() {
+        var stopped = false
+        show(testMovie) { stopped = true }
+        press(Key.DirectionUp)
+        press(Key.DirectionDown)
+        compose.onNodeWithContentDescription("Pause").assertIsFocused()
+        press(Key.DirectionRight)
+        compose.onNodeWithContentDescription("Stop").assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.runOnIdle { assertEquals(true, stopped) }
+    }
+
+    @Test
+    fun detailsPauseTheVideoAndBackRestoresPlaybackAndFocus() {
+        val session = show(testMovie)
+        compose.runOnIdle { session.reportReady(playing = true, positionMs = 8 * MINUTE) }
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        compose.onNodeWithText("Details").assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.mainClock.advanceTimeBy(8_000)
+        compose.onNodeWithText("Back to video").assertIsFocused()
+        compose.runOnIdle { assertEquals(false, session.player.playWhenReady) }
+        compose.onNodeWithText("Media details").performClick()
+        compose.onNodeWithText("Audio").assertExists()
+        back()
+        compose.onNodeWithText("Audio").assertDoesNotExist()
+        back()
+        compose.onNodeWithText("Details").assertIsFocused()
+        compose.runOnIdle {
+            assertEquals(true, session.player.playWhenReady)
+            assertEquals(8 * MINUTE, session.position)
+        }
+    }
+
+    @Test
+    fun detailsLeaveAPausedVideoPaused() {
+        val session = show(testMovie)
+        compose.runOnIdle { session.reportReady(playing = false, positionMs = MINUTE) }
+        compose.onNodeWithText("Details").performClick()
+        compose.onNodeWithText("Back to video").performClick()
+        compose.runOnIdle { assertEquals(false, session.player.playWhenReady) }
+    }
+
+    @Test
+    fun tracksShareOnePanelAndReturnToTheCaptionsButton() {
+        show(testMovie)
+        press(Key.DirectionUp)
+        val button = compose.onNodeWithContentDescription("Audio and subtitles")
+        button.performClick()
+        compose.onNodeWithText("English (AAC 5.1)").assertIsFocused()
+        press(Key.DirectionRight)
+        compose.onNodeWithText("Off").assertIsFocused()
+        back()
+        button.assertIsFocused()
+    }
+
+    @Test
+    fun chapterButtonsSeekToTheAdjacentBoundary() {
+        val session = show(testEpisode)
+        press(Key.DirectionUp)
+        compose.onNodeWithContentDescription("Next chapter").performClick()
+        compose.runOnIdle { assertEquals(9 * MINUTE, session.position) }
+        compose.onNodeWithContentDescription("Previous chapter").performClick()
+        compose.runOnIdle { assertEquals(0L, session.position) }
+        compose.runOnIdle { session.seek(34 * MINUTE) }
+        compose.onNodeWithContentDescription("Next chapter").assertDoesNotExist()
     }
 
     @Test
@@ -64,7 +135,7 @@ class NextPlayerTest {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
         compose.onNodeWithContentDescription("Speed").assertDoesNotExist()
         compose.onNodeWithContentDescription("More").performClick()
-        compose.onNodeWithText("Audio").assertIsFocused()
+        compose.onNodeWithText("Quality").assertIsFocused()
         compose.onNodeWithText("Speed").performClick()
         compose.onNodeWithText("Normal").assertIsFocused()
         compose.onNodeWithText("1.5×").performClick()
@@ -126,17 +197,19 @@ class NextPlayerTest {
         assertEquals("back", action)
     }
 
-    private fun show(dto: ItemDto): PlayerSession {
+    private fun show(dto: ItemDto, exit: () -> Unit = {}): PlayerSession {
         val opened = compose.runOnIdle { compose.activity.playerSession(dto, http = answeringHttp()) }
         session = opened
         compose.setContent {
             OverwatchTheme {
-                WithInterfaceStyle(InterfaceStyle.NEXT) { PlayerScreen(opened, null, {}, {}, {}, {}) }
+                WithInterfaceStyle(InterfaceStyle.NEXT) { PlayerScreen(opened, null, {}, {}, {}, exit) }
             }
         }
         compose.onNode(isFocused()).assertExists()
         return opened
     }
+
+    private fun press(key: Key) = compose.onRoot().performKeyInput { pressKey(key) }
 
     private fun back() = compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
 }
