@@ -1,6 +1,7 @@
 package com.garulf.overwatch.web
 
 import android.util.Log
+import com.garulf.overwatch.R
 import com.garulf.overwatch.backup.DecodeResult
 import com.garulf.overwatch.backup.ImportResult
 import com.garulf.overwatch.http.LocalHttpServer
@@ -71,6 +72,15 @@ private const val CODE_LOCKED = "Too many wrong codes. Show a new code on the TV
 private const val CODE_EXPIRED = "That code has expired. Show a new code on the TV."
 private const val UPLOAD_FIRST = "Upload a backup first."
 
+internal class WebFont(val file: String, val resource: Int)
+
+private val FONTS = listOf(
+    WebFont("atkinson_next_regular.ttf", R.font.atkinson_next_regular),
+    WebFont("atkinson_next_medium.ttf", R.font.atkinson_next_medium),
+    WebFont("bricolage_semibold.ttf", R.font.bricolage_semibold),
+    WebFont("bricolage_extrabold.ttf", R.font.bricolage_extrabold),
+).associateBy { "/fonts/${it.file}" }
+
 private val PAGES = mapOf("/" to "index.html", "/pair" to "index.html", "/app.js" to "app.js", "/app.css" to "app.css")
 private val PAGE_HEADERS = mapOf(
     "X-Content-Type-Options" to "nosniff",
@@ -113,6 +123,7 @@ internal class WebControlServer(
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
     private val requestDeadlineMs: Long = 20_000,
+    private val readFont: (WebFont) -> ByteArray? = { null },
 ) {
     private val server = LocalHttpServer(::route, requestDeadlineMs = requestDeadlineMs)
     private val handlerBudgetMs = (requestDeadlineMs - REPLY_MARGIN_MS).coerceAtLeast(requestDeadlineMs / 2)
@@ -181,6 +192,12 @@ internal class WebControlServer(
 
     private suspend fun apiRoute(exchange: Exchange, phone: PairedPhone): Response {
         val request = exchange.request
+        if (request.method == GET) {
+            FONTS[request.path]?.let { font ->
+                val bytes = readFont(font) ?: return errorResponse(404, NOT_FOUND)
+                return Response(200, bytes, "font/ttf", PAGE_HEADERS)
+            }
+        }
         return when (request.method to request.path) {
             GET to "/api/state" -> state(request, phone)
             POST to "/api/remote" -> context.remote(exchange.json())?.let { jsonResponse(200, it) }

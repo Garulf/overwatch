@@ -59,6 +59,7 @@ import kotlinx.serialization.json.long
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -202,6 +203,7 @@ class WebControlServerTest {
         return WebControlServer(
             registry, pairings, WebGuard(pairings::verify) { null }, unlocks, context, assets::get, scope,
             requestDeadlineMs = requestDeadlineMs,
+            readFont = { font -> File("src/main/res/font/${font.file}").readBytes() },
         ).also { servers += it }
     }
 
@@ -282,6 +284,21 @@ class WebControlServerTest {
         assertEquals("go()", script.body)
         assertEquals("text/javascript; charset=utf-8", script.headers["Content-Type"])
         assertEquals(404, http.get("/app.css").code)
+    }
+
+    @Test
+    fun onlyPairedPhonesCanReadTheRemoteFonts() {
+        assertEquals(401, http.get("/fonts/atkinson_next_regular.ttf").code)
+        http.pair(pairings)
+        val fonts = listOf("atkinson_next_regular", "atkinson_next_medium", "bricolage_semibold", "bricolage_extrabold")
+        for (name in fonts) {
+            val reply = http.get("/fonts/$name.ttf")
+            assertEquals(200, reply.code)
+            assertEquals("font/ttf", reply.headers["Content-Type"])
+            assertArrayEquals(File("src/main/res/font/$name.ttf").readBytes(), reply.bytes)
+        }
+        assertEquals(404, http.get("/fonts/phosphor_bold.ttf").code)
+        assertEquals(404, http.post("/fonts/atkinson_next_regular.ttf", "").code)
     }
 
     @Test

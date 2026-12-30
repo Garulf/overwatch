@@ -283,12 +283,20 @@ internal class LocalHttpServer(
 
     class Response(
         val status: Int,
-        val body: String,
-        val contentType: String = "text/plain; charset=utf-8",
+        private val payload: ByteArray,
+        val contentType: String,
         val extraHeaders: Map<String, String> = emptyMap(),
     ) {
+        constructor(
+            status: Int,
+            body: String,
+            contentType: String = "text/plain; charset=utf-8",
+            extraHeaders: Map<String, String> = emptyMap(),
+        ) : this(status, body.encodeToByteArray(), contentType, extraHeaders)
+
+        val body: String get() = payload.decodeToString()
+
         fun toBytes(): ByteArray {
-            val payload = body.toByteArray(Charsets.UTF_8)
             val head = buildString {
                 append("HTTP/1.1 $status ${reason(status)}\r\n")
                 append("Content-Type: $contentType\r\n")

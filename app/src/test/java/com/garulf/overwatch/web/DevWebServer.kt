@@ -261,7 +261,10 @@ internal class DevWebServer(private val flags: Set<String>, private val dir: Fil
             launch = {},
             version = "dev",
         )
-        WebControlServer(registry, pairings, WebGuard(pairings::verify) { null }, unlocks, context, ::asset, scope)
+        WebControlServer(
+            registry, pairings, WebGuard(pairings::verify) { null }, unlocks, context, ::asset, scope,
+            readFont = { font -> File("src/main/res/font/${font.file}").readBytes() },
+        )
     }
 
     private fun asset(name: String): String? = File("src/main/assets/web/$name").takeIf { it.isFile }?.readText()

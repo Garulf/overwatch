@@ -15,7 +15,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.junit.Assert.assertEquals
 
-class HttpReply(val code: Int, val body: String, val headers: okhttp3.Headers) {
+class HttpReply(val code: Int, val bytes: ByteArray, val headers: okhttp3.Headers) {
+    val body: String get() = bytes.decodeToString()
     val json: JsonObject get() = Json.parseToJsonElement(body).jsonObject
 }
 
@@ -53,7 +54,7 @@ class WebHttp(private val port: Int) {
     private fun Request.Builder.withCookie() = apply { cookie?.let { header("Cookie", it) } }
 
     private fun run(request: Request): HttpReply =
-        client.newCall(request).execute().use { HttpReply(it.code, it.body.string(), it.headers) }
+        client.newCall(request).execute().use { HttpReply(it.code, it.body.bytes(), it.headers) }
 }
 
 class EventReader(private val call: Call) : AutoCloseable {
