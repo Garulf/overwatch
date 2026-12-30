@@ -157,11 +157,15 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
     val panel = menu
     val toggle = { session.player.playWhenReady = !session.player.playWhenReady }
 
-    LaunchedEffect(visible, interaction, panel, overlay, session.playing) {
-        if (session.playing && visible && panel == null && overlay == null) {
+    fun canAutoHide() = visible && session.playing && menu == null && overlay == null
+    if (canAutoHide()) {
+        val lastInteraction = interaction
+        LaunchedEffect(lastInteraction) {
             delay(5000)
-            visible = false
-            lastMenu = null
+            if (canAutoHide() && lastInteraction == interaction) {
+                visible = false
+                lastMenu = null
+            }
         }
     }
     LaunchedEffect(session.playing) {

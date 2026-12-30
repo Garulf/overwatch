@@ -80,6 +80,7 @@ class NextPlayerTest {
         press(Key.DirectionUp)
         compose.onNodeWithText("Details").assertIsFocused()
         press(Key.DirectionCenter)
+        compose.onNodeWithText("Back to video").assertIsFocused()
         compose.mainClock.advanceTimeBy(8_000)
         compose.onNodeWithText("Back to video").assertIsFocused()
         compose.runOnIdle { assertEquals(false, session.player.playWhenReady) }
@@ -160,9 +161,11 @@ class NextPlayerTest {
         show(testMovie)
         compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
         compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Quality").assertIsFocused()
         compose.mainClock.advanceTimeBy(8_000)
         compose.onNodeWithText("Speed").assertExists()
         back()
+        compose.onNodeWithContentDescription("More").assertIsFocused()
         compose.mainClock.advanceTimeBy(8_000)
         compose.onNodeWithContentDescription("More").assertDoesNotExist()
     }
