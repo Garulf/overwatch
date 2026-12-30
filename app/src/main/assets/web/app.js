@@ -102,7 +102,10 @@ function tvName() {
 
 function setOffline(on) {
   S.offline = on;
-  if (on) renderTargets([]);
+  if (on) {
+    cancelPresses();
+    renderTargets([]);
+  }
   const banner = $("offline");
   banner.hidden = !on;
   banner.textContent = on ? "Lost connection to " + tvName() + ". Retrying..." : "";
@@ -381,8 +384,20 @@ function lockIcon(unlocked) {
 
 /* ---------- page chrome ---------- */
 
+function renderViewer() {
+  const { active, people } = S.state;
+  const profiles = S.entries.get("profiles.list")?.value;
+  const isActive = (person) => person.id === active;
+  const profile = profiles?.find(isActive) || people.find(isActive);
+  $("app").dataset.accent = profile?.accent || "BLUE";
+  $("watching").textContent = profile?.name || "";
+  if (profile) $("viewer").replaceChildren(avatarCircle(profile), $("watching"));
+  $("viewer").hidden = S.view === "settings" || !profile;
+}
+
 function renderHeader(state) {
   $("tv-name").textContent = state.tv;
+  if ($("tv-target").options.length) $("tv-target").options[0].textContent = state.tv;
   const select = $("editing-for");
   select.replaceChildren(
     ...state.people.map((person) =>
@@ -426,7 +441,6 @@ function applyState(state) {
   if (first || S.open.size === 0) S.open = loadOpenSet(state);
   $("pairing").hidden = true;
   $("app").hidden = false;
-  renderHeader(state);
   S.entries.clear();
   S.dependents.clear();
   for (const cat of state.categories) {
@@ -436,6 +450,7 @@ function applyState(state) {
       if (parent) S.dependents.set(parent, (S.dependents.get(parent) || []).concat(entry.id));
     }
   }
+  renderHeader(state);
   S.signature = signature(state);
   if (S.signature !== previous || first) buildCategories(state);
   else refreshAll();
@@ -511,6 +526,7 @@ function refreshEntry(id) {
   const node = S.nodes.get(id);
   const entry = S.entries.get(id);
   if (!node || !entry) return;
+  if (id === "profiles.list" && S.state) renderViewer();
   if (isEditing(node)) {
     node.dataset.stale = "1";
   } else {
@@ -2041,10 +2057,8 @@ function showTitle(item, cover) {
     play.disabled = false;
   } }, label + " on " + tvName());
   const queue = h("button", { class: "btn", onclick: () => {
-    if (!videoQueue.some((queued) => queued.key === item.key)) videoQueue.push(item);
-    renderQueue();
     dialog.close();
-    toast("Added to Up next in Remote");
+    addToQueue(item);
   } }, "Add to queue");
   dialog.replaceChildren(...[
     cover.querySelector("img")?.cloneNode(), h("h2", { id: "detail-title" }, item.title),
@@ -2058,12 +2072,16 @@ function showTitle(item, cover) {
 
 async function playTitle(item, note) {
   const person = S.state.active;
+  const remote = note === $("send-note");
+  const generation = remote ? ++sendGeneration : null;
+  note.classList.remove("error");
   note.textContent = "Sending to " + tvName() + "...";
   const reply = await quietly(() => call("/api/remote", "POST", {
     action: "play", person, shelf: item.kind, key: item.key, show: item.show, season: item.season,
   }));
   if (person !== S.state?.active) return false;
   const started = !!reply?.data?.sent;
+  if (remote && generation !== sendGeneration) return started;
   note.classList.toggle("error", !started);
   note.textContent = started ? "Sent to " + tvName() : !reply?.ok
     ? "Open Overwatch on the TV, close any dialogs and try again."
@@ -2088,12 +2106,11 @@ function renderTargets(tvs) {
 }
 
 function renderView() {
-  const { active, people, ownerHasPin } = S.state;
+  const { ownerHasPin } = S.state;
   for (const view of ["library", "remote", "settings"]) {
     $("show-" + view).setAttribute("aria-pressed", String(S.view === view));
   }
-  $("watching").textContent = people.find((p) => p.id === active)?.name || "";
-  $("watching").hidden = S.view === "settings";
+  renderViewer();
   $("lock-button").hidden = S.view !== "settings" || !ownerHasPin;
   $("editing").hidden = S.view !== "settings";
   $("categories").hidden = S.view !== "settings";
@@ -2103,11 +2120,11 @@ function renderView() {
 }
 
 function switchView(view) {
-  pressGeneration++;
+  cancelPresses();
   S.view = view;
   renderView();
   window.scrollTo(0, 0);
-  if (view === "remote") $("show-remote").blur();
+  if (view === "remote") $("remote").focus({ preventScroll: true });
   quietly(refetchState);
 }
 
@@ -2116,99 +2133,208 @@ const shortcuts = new Map([
   ["Enter", "OK"], ["Escape", "BACK"], [" ", "PLAY_PAUSE"],
 ]);
 
-let pendingPress = Promise.resolve();
+let pendingPress;
 let pressGeneration = 0;
+let hold;
 
-function pressButton(button) {
-  if (!S.state || S.view !== "remote" || S.offline || !$("sheet").hidden) return;
+function canPress() {
+  return S.state && S.view === "remote" && !S.offline && !document.hidden && $("sheet").hidden && !$("details").open;
+}
+
+function stopHold() {
+  clearTimeout(hold?.timer);
+  hold = null;
+}
+
+function cancelPresses() {
+  stopHold();
+  pressGeneration++;
+}
+
+function pressButton(button, repeat = false) {
+  if (!canPress() || (repeat && pendingPress)) return;
   const person = S.state.active;
   const generation = pressGeneration;
   const expires = performance.now() + 750;
   button.classList.add("pressed");
   setTimeout(() => button.classList.remove("pressed"), 130);
-  pendingPress = pendingPress.then(async () => {
-    if (generation !== pressGeneration || !S.state || S.view !== "remote" || S.offline || document.hidden ||
-        performance.now() > expires || !$("sheet").hidden) return;
+  const press = Promise.resolve(pendingPress).then(async () => {
+    if (generation !== pressGeneration || !canPress() || performance.now() > expires) return;
     const response = await quietly(() => call("/api/remote", "POST", { action: "press", key: button.dataset.key, person }));
     if (generation !== pressGeneration || !response) return;
     const note = $("remote-note");
     note.classList.toggle("error", !response.ok);
-    note.textContent = response.ok ? "Keep Overwatch open on the TV." : "Open Overwatch and close any dialogs on the TV.";
-    if (!response.ok) {
-      pressGeneration++;
+    if (response.ok) {
+      if (note.textContent) note.textContent = "";
+    } else {
+      note.textContent = "Open Overwatch and close any dialogs on the TV.";
+      cancelPresses();
       await quietly(refetchState);
     }
+  }).finally(() => {
+    if (pendingPress === press) pendingPress = null;
+  });
+  pendingPress = press;
+}
+
+function bindControl(button) {
+  const repeatable = ["UP", "DOWN", "LEFT", "RIGHT", "VOLUME_UP", "VOLUME_DOWN"].includes(button.dataset.key);
+  let tap = true;
+  button.addEventListener("click", (event) => {
+    if (event.detail) {
+      button.blur();
+      if (!tap) return;
+    }
+    pressButton(button);
+  });
+  if (!repeatable) return;
+  button.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    tap = false;
+    stopHold();
+    if (!canPress()) return;
+    button.setPointerCapture(event.pointerId);
+    function repeat() {
+      if (!canPress()) return stopHold();
+      hold.repeated = true;
+      pressButton(button, true);
+      hold.timer = setTimeout(repeat, 150);
+    }
+    hold = { pointer: event.pointerId, timer: setTimeout(repeat, 400) };
+  });
+  button.addEventListener("pointermove", (event) => {
+    if (hold?.pointer !== event.pointerId) return;
+    if (!button.contains(document.elementFromPoint(event.clientX, event.clientY))) stopHold();
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    button.addEventListener(type, (event) => {
+      if (hold?.pointer !== event.pointerId) return;
+      tap = type === "pointerup" && !hold.repeated;
+      stopHold();
+    });
+  }
+  button.addEventListener("contextmenu", (event) => {
+    if (hold) event.preventDefault();
   });
 }
 
 function remoteShortcut(event) {
-  if (!S.state || S.view !== "remote" || !$("sheet").hidden || event.defaultPrevented || event.isComposing ||
+  if (!canPress() || event.defaultPrevented || event.isComposing ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
       event.target.closest("input, textarea, select, [contenteditable], #send-form, #send-results, #send-queue")) return;
   const key = shortcuts.get(event.key);
   if (!key || (event.target.closest("button") && ["Enter", " "].includes(event.key))) return;
   event.preventDefault();
   if (!event.repeat || event.key.startsWith("Arrow")) {
-    pressButton($("controls").querySelector('[data-key="' + key + '"]'));
+    pressButton($("controls").querySelector('[data-key="' + key + '"]'), event.repeat);
   }
 }
 
-const videoQueue = [];
+const resultKinds = {
+  APP: "App", MOVIE: "Movie", SHOW: "TV show", EPISODE: "Episode", GAME: "Game", VIDEO: "YouTube",
+};
+const queuedKeys = new Set();
+let sendGeneration = 0;
+
+function resetResults() {
+  sendGeneration++;
+  $("send-results").replaceChildren();
+  $("send-note").textContent = "";
+  $("send-note").classList.remove("error");
+}
 
 function clearRemote() {
-  pressGeneration++;
+  cancelPresses();
   resetLibrary();
-  videoQueue.length = 0;
-  $("send-results").replaceChildren();
+  resetResults();
+  queuedKeys.clear();
   $("send-queue").replaceChildren();
   $("send-text").value = "";
-  $("send-note").textContent = "";
+  $("remote-note").textContent = "";
+  $("remote-note").classList.remove("error");
 }
 
 async function sendToTv(action, text, key) {
+  if (!canPress()) return;
+  const note = $("send-note");
+  note.classList.remove("error");
+  if (action === "search") {
+    resetResults();
+    if (!text.trim()) {
+      note.textContent = "Enter a title to search.";
+      $("send-text").focus();
+      return;
+    }
+  }
+  const generation = ++sendGeneration;
   const person = S.state.active;
+  note.textContent = action === "search" ? "Searching..." : "Sending to " + tvName() + "...";
   const response = await quietly(() => call("/api/remote", "POST", { action, text, key, person }));
-  if (!response || !S.state || person !== S.state.active) return false;
+  if (generation !== sendGeneration || person !== S.state?.active) return;
+  if (!response) {
+    note.textContent = "";
+    return;
+  }
   if (!response.ok) {
-    $("send-note").textContent = action === "type"
+    note.classList.add("error");
+    note.textContent = action === "type"
       ? "Select an ordinary text field in Overwatch settings first."
       : "Open Overwatch, close any dialogs and try again.";
-    return false;
+    return;
   }
-  $("send-note").textContent = action === "search" ? "" : "Sent to TV";
-  if (action === "search") {
-    const results = response.data.results;
-    if (!results.length) $("send-note").textContent = "No matching titles.";
-    $("send-results").replaceChildren(...results.map((item) =>
-      h("div", { class: "send-row" },
-        h("button", { class: "btn", onclick: () => item.kind === "SHOW"
-          ? sendToTv("open", text, item.key) : playTitle(item, $("send-note")) }, item.title + " · " + item.kind),
-        ["VIDEO", "MOVIE", "EPISODE"].includes(item.kind) && h("button", { class: "btn", onclick: () => {
-          if (!videoQueue.some((queued) => queued.key === item.key)) videoQueue.push({ ...item, text });
-          renderQueue();
-        } }, "+ Queue"),
-      ),
-    ));
+  if (action !== "search") {
+    note.textContent = "Sent to " + tvName();
+    return;
   }
-  return true;
+  const results = response.data.results;
+  note.textContent = results.length ? results.length + (results.length === 1 ? " result" : " results") : "No matching titles.";
+  $("send-results").replaceChildren(...results.map((item) =>
+    h("div", { class: "send-row" },
+      h("button", { class: "btn", onclick: (event) => startTitle(event.currentTarget, item, text) },
+        item.title, h("span", { class: "result-kind" }, resultKinds[item.kind] || item.kind)),
+      ["VIDEO", "MOVIE", "EPISODE"].includes(item.kind) &&
+        h("button", { class: "btn", "aria-label": "Queue " + item.title, onclick: () => addToQueue(item) }, "+ Queue"),
+    ),
+  ));
 }
 
-function renderQueue() {
-  $("send-queue").replaceChildren();
-  if (!videoQueue.length) return;
-  $("send-queue").append(h("h3", {}, "Up next"), ...videoQueue.map((item) => {
-    const remove = () => {
-      const index = videoQueue.indexOf(item);
-      if (index >= 0) videoQueue.splice(index, 1);
-      renderQueue();
-    };
-    return h("div", { class: "send-row" },
-      h("button", { class: "btn primary", onclick: async () => {
-        if (await playTitle(item, $("send-note"))) remove();
-      } }, item.title),
-      h("button", { class: "btn", onclick: remove }, "Remove"),
-    );
-  }));
+async function startTitle(button, item, text) {
+  if (!canPress() || button.getAttribute("aria-disabled") === "true") return;
+  button.setAttribute("aria-disabled", "true");
+  try {
+    if (item.kind === "SHOW") await sendToTv("open", text, item.key);
+    else return await playTitle(item, $("send-note"));
+  } finally {
+    button.removeAttribute("aria-disabled");
+  }
+}
+
+function addToQueue(item) {
+  if (queuedKeys.has(item.key)) return toast("Already in Up next");
+  const queue = $("send-queue");
+  if (!queuedKeys.size) queue.append(h("h3", {}, "Up next"));
+  queuedKeys.add(item.key);
+  const row = h("div", { class: "send-row" },
+    h("button", { class: "btn primary", "aria-label": "Play " + item.title, onclick: async (event) => {
+      if (await startTitle(event.currentTarget, item)) remove();
+    } }, item.title),
+    h("button", { class: "btn", "aria-label": "Remove " + item.title + " from Up next", onclick: () => {
+      remove();
+      toast("Removed from Up next");
+    } }, "Remove"),
+  );
+  queue.append(row);
+  toast("Added to Up next in Remote");
+
+  function remove() {
+    if (row.parentElement !== queue) return;
+    const action = Array.from(row.children).indexOf(document.activeElement);
+    const next = row.nextElementSibling || row.previousElementSibling;
+    queuedKeys.delete(item.key);
+    row.remove();
+    if (!queuedKeys.size) queue.replaceChildren();
+    if (action >= 0) (next?.children[action] || $("send-text")).focus();
+  }
 }
 
 function bindRemote() {
@@ -2223,12 +2349,14 @@ function bindRemote() {
     $("show-" + view).addEventListener("click", () => switchView(view));
   }
   for (const button of $("controls").querySelectorAll("[data-key]")) {
-    button.addEventListener("click", (event) => {
-      if (event.detail) button.blur();
-      pressButton(button);
-    });
+    bindControl(button);
   }
+  window.addEventListener("blur", cancelPresses);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cancelPresses();
+  });
   document.addEventListener("keydown", remoteShortcut);
+  $("send-text").addEventListener("input", resetResults);
   $("send-form").addEventListener("submit", (event) => {
     event.preventDefault();
     sendToTv("search", $("send-text").value);
