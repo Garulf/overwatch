@@ -162,6 +162,27 @@ class GameViewModelTest {
     }
 
     @Test
+    fun directPlayUsesTheSavedLaunchOption() = runTest {
+        defaults.set(profile.value, "steam:440", GameOption.STEAM_LINK)
+        assertNull(viewModel().playWhenReady())
+        assertEquals(listOf<LaunchIntent>(LaunchIntent.SteamLink), starter.started)
+    }
+
+    @Test
+    fun directPlayReportsAGameThatLeftTheLibrary() = runTest {
+        assertEquals(GAME_GONE_MESSAGE, viewModel(key = "steam:999").playWhenReady())
+        assertTrue(starter.started.isEmpty())
+    }
+
+    @Test
+    fun directPlayExplainsWhyTheGameCannotStream() = runTest {
+        moonlight = false
+        steamLink = false
+        assertEquals("Install Moonlight on this TV to stream it.", viewModel().playWhenReady())
+        assertTrue(starter.started.isEmpty())
+    }
+
+    @Test
     fun pickPersistsDefault() = runTest {
         val viewModel = viewModel()
         viewModel.await { it.model != null }

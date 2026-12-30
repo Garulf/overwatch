@@ -11,6 +11,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,6 +24,11 @@ import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import com.garulf.overwatch.apps.LaunchableApp
 import com.garulf.overwatch.data.LaunchStat
+import com.garulf.overwatch.games.GameEntry
+import com.garulf.overwatch.games.steamEntry
+import com.garulf.overwatch.games.ui.LocalTileOptions
+import com.garulf.overwatch.games.ui.TileAction
+import com.garulf.overwatch.games.ui.TileOptions
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.home.band.BandRowKind
@@ -79,6 +85,8 @@ class NextHomeFocusTest {
     private val stats = apps.mapIndexed { index, app -> LaunchStat("owner", app.itemKey, NOW - (index + 1) * 3_600_000L, 1) }
     private val arrival = plexItem("new").copy(title = "Arrival", art = "/art/new", addedAt = NOW - DAY)
     private val recent = MutableStateFlow(listOf(arrival))
+    private val tileOptions = TileOptions()
+    private val games = MutableStateFlow(emptyList<GameEntry>())
     private val openedPages = mutableListOf<Page>()
     private val launched = mutableListOf<String>()
     private val resumed = mutableListOf<String>()
@@ -150,6 +158,38 @@ class NextHomeFocusTest {
         settle()
         compose.onNodeWithTag(FEATURED_TAG).assertDoesNotExist()
         card(RECENT_ROW, "app:pkg.alpha").assertIsFocused()
+    }
+
+    @Test
+    fun featuredGameOpensItsPageWithoutStartingPlay() {
+        val game = steamEntry(620, "Portal 2", lastPlayedAt = NOW)
+        games.value = listOf(game)
+        recent.value = emptyList()
+        render(featured = true)
+        compose.onNodeWithTag(FEATURED_TAG).assertIsFocused()
+        primary().assertDoesNotExist()
+        press(Key.DirectionCenter)
+        assertEquals(listOf<Page>(Page.Game(game.key)), openedPages)
+        assertTrue(tileOptions.action == null)
+    }
+
+    @Test
+    fun gameHeroPlaysDirectlyAndOpensTheGamePageOnDetails() {
+        val game = steamEntry(620, "Portal 2", lastPlayedAt = NOW)
+        games.value = listOf(game)
+        recent.value = emptyList()
+        render()
+        primary().assertIsFocused().assertTextEquals("Play")
+        press(Key.DirectionCenter)
+        assertEquals(TileAction.PLAY, tileOptions.action)
+        assertEquals(game.key, tileOptions.item?.key)
+        assertTrue(openedPages.isEmpty())
+
+        compose.runOnIdle { tileOptions.close() }
+        press(Key.DirectionRight)
+        compose.onNodeWithText("Details").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(listOf<Page>(Page.Game(game.key)), openedPages)
     }
 
     @Test
@@ -356,7 +396,10 @@ class NextHomeFocusTest {
         val viewModel = viewModel(recent, themed, watching)
         compose.setContent {
             OverwatchTheme {
-                CompositionLocalProvider(LocalDisplay provides DisplaySettings(featuredRow = featured)) {
+                CompositionLocalProvider(
+                    LocalDisplay provides DisplaySettings(featuredRow = featured),
+                    LocalTileOptions provides tileOptions,
+                ) {
                     NextHomeScreen(
                         viewModel = viewModel,
                         network = MutableStateFlow(NetworkKind.WIFI),
@@ -386,7 +429,7 @@ class NextHomeFocusTest {
         zone = { ZoneOffset.UTC },
         openPage = { openedPages += it },
         now = { NOW },
-        games = flowOf(emptyList()),
+        games = games,
         videos = flowOf(emptyList()),
         computeDispatcher = Dispatchers.Unconfined,
         recent = recent,

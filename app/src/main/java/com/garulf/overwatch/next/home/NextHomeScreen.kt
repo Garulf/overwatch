@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
 import com.garulf.overwatch.apps.ui.AppRecovery
+import com.garulf.overwatch.games.ui.LocalTileOptions
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.MessageBar
 import com.garulf.overwatch.home.NetworkKind
@@ -150,6 +151,7 @@ private fun NextHomeContent(
     val rowsFocus = rememberNextRowsFocus()
     val featuredRow = LocalDisplay.current.featuredRow
     val heroFocus = remember { HeroFocus() }
+    val tileOptions = LocalTileOptions.current
     val barFocus = remember { NextBarFocus() }
     var focusRequests by remember { mutableIntStateOf(0) }
     var overlayOpener by remember { mutableStateOf<FocusRequester?>(null) }
@@ -393,7 +395,10 @@ private fun NextHomeContent(
                 above = { barFocus.destination() },
                 below = { rowsFocus.destination(rows.firstOrNull()) },
                 actions = HeroActions(
-                    play = { viewModel.playPlex(it) {} },
+                    play = { shown ->
+                        if (shown.game != null) tileOptions.play(shown.game)
+                        else viewModel.playPlex(requireNotNull(shown.item)) {}
+                    },
                     details = { shown -> if (shown.item != null) viewModel.details(shown.item) else entryActions.open(shown.entry) },
                 ),
                 imageLoader = imageLoader,
