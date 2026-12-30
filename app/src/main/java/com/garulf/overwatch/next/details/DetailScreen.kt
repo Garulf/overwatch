@@ -6,7 +6,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -20,15 +24,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import com.garulf.overwatch.home.MessageBar
@@ -55,7 +62,8 @@ private const val MENU_FADE_MS = 200
 private const val LOADING_DELAY_MS = 600L
 private val HEADER_LIFT = 210.dp
 private val PILLS_Y = 293.dp
-private val PILLS_CENTRE = 311.dp
+private val PILLS_CENTRE = PILLS_Y + 18.dp
+private val PANEL_BOTTOM = PILLS_Y - 12.dp
 private val ROWS_Y = 356.dp
 private val EPISODE_INFO_Y = 300.dp
 private val MENU_WIDTH = 280.dp
@@ -194,7 +202,17 @@ private fun DetailBody(
             loader = sceneLoader,
             lowEffects = lowEffects,
         )
+        if (content.scene != null) DetailShade()
         if (rows.isNotEmpty()) {
+            if (away) {
+                BasicText(
+                    content.title,
+                    style = NextType.title.copy(color = LocalNextTokens.current.screen),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = SAFE_X, vertical = 38.dp).graphicsLayer { alpha = 1f - presence },
+                )
+            }
             NextRows(
                 rows = rows,
                 focus = rowsFocus,
@@ -207,9 +225,14 @@ private fun DetailBody(
             FocusedEpisode(shown = away && focusedRow == rows.lastIndex, entry = { rowsFocus.entry(rows) })
         }
         Box(leaving.fillMaxSize()) {
-            DetailHeader(content, imageLoader, fading.offset(x = SAFE_X, y = HEADER_TOP))
+            if (presence > 0f) DetailHeader(content, imageLoader, fading.offset(x = SAFE_X, y = HEADER_TOP))
             if (panelOpen && content.panel != null) {
-                DetailPanelView(content.panel, fading.align(Alignment.TopEnd).offset(x = -SAFE_X, y = PANEL_TOP))
+                Box(
+                    fading.fillMaxWidth().height(PANEL_BOTTOM).padding(end = SAFE_X),
+                    contentAlignment = Alignment.BottomEnd,
+                ) {
+                    DetailPanelView(content.panel)
+                }
             }
             DetailPills(
                 pills = pills,
@@ -258,6 +281,23 @@ private fun DetailBody(
             )
         }
     }
+}
+
+@Composable
+private fun DetailShade() {
+    val tokens = LocalNextTokens.current
+    val wash = tokens.room.copy(alpha = if (tokens.light) 0.85f else 0.70f)
+    val clear = wash.copy(alpha = 0f)
+    Spacer(
+        Modifier.fillMaxSize().drawWithCache {
+            val text = Brush.horizontalGradient(0.52f to wash.copy(alpha = wash.alpha * 0.65f), 0.73f to clear)
+            val rows = Brush.verticalGradient(0.59f to clear, 0.72f to wash.copy(alpha = wash.alpha * 0.35f), 0.87f to wash)
+            onDrawBehind {
+                drawRect(text)
+                drawRect(rows)
+            }
+        },
+    )
 }
 
 private fun DetailContent.allPills(): List<DetailAction> = pills + listOfNotNull(

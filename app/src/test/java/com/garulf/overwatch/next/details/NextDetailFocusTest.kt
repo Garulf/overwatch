@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -86,6 +87,7 @@ class NextDetailFocusTest {
         press(Key.DirectionDown)
         card("related:0", "21").assertIsFocused()
         assertEquals(88.dp, rowTop("related:0"))
+        text("Arrival").assertIsDisplayed()
         press(Key.DirectionUp, times = 2)
         pill(PLAY_KEY).assertIsFocused()
         assertEquals(356.dp, rowTop("people"))
@@ -130,7 +132,8 @@ class NextDetailFocusTest {
         showFilm()
         press(Key.DirectionRight, times = 2)
         press(Key.DirectionCenter)
-        compose.onNodeWithTag(DETAIL_PANEL_TAG).assertExists()
+        val panel = compose.onNodeWithTag(DETAIL_PANEL_TAG).assertIsDisplayed()
+        assertEquals(pill(PANEL_KEY).getBoundsInRoot().top - 12.dp, panel.getBoundsInRoot().bottom)
         back()
         compose.onNodeWithTag(DETAIL_PANEL_TAG).assertDoesNotExist()
         pill(PANEL_KEY).assertIsFocused()

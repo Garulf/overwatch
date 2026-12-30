@@ -29,7 +29,7 @@ data class PlexPart(
     val tracks: List<PlexTrack>,
 )
 
-data class PlexVersion(val index: Int, val label: String, val parts: List<PlexPart>)
+data class PlexVersion(val index: Int, val label: String, val parts: List<PlexPart>, val video: String? = null)
 
 class PlexTranscode internal constructor(val url: String, private val stopSession: suspend () -> Unit) {
     suspend fun stop() = stopSession()
@@ -166,9 +166,10 @@ private fun MediaDto.playableVersion(index: Int, base: HttpUrl): PlexVersion? {
         val tracks = part.streams.mapNotNull { it.playableTrack(base) }
         PlexPart(partIndex, part.id, url, part.duration?.takeIf { it > 0 }, tracks)
     }
-    val label = listOfNotNull(videoBadge(), videoCodec?.uppercase(), audioCodec?.uppercase(), bitrate?.let { "$it kbps" })
+    val video = videoBadge()
+    val label = listOfNotNull(video, videoCodec?.uppercase(), audioCodec?.uppercase(), bitrate?.let { "$it kbps" })
         .joinToString(" · ").ifEmpty { "Version ${index + 1}" }
-    return PlexVersion(index, label, mediaParts)
+    return PlexVersion(index, label, mediaParts, video)
 }
 
 private fun StreamDto.playableTrack(base: HttpUrl): PlexTrack? {

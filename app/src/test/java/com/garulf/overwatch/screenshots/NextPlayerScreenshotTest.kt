@@ -54,7 +54,14 @@ class NextPlayerScreenshotTest {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
         capture("next-player")
         compose.runOnIdle { session.reportReady(playing = false, positionMs = 24 * MINUTE) }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         capture("next-player-paused")
+        compose.onNodeWithText("Details").performClick()
+        capture("next-player-details")
+        compose.onNodeWithText("Back to video").performClick()
+        compose.onNodeWithContentDescription("Audio and subtitles").performClick()
+        capture("next-player-tracks")
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithContentDescription("More").performClick()
         capture("next-player-more")
         compose.onNodeWithText("Speed").performClick()

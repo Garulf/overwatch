@@ -50,9 +50,17 @@ internal fun richFacts(
         item.runtime,
         score?.let { String.format(Locale.US, "%.1f/10", it.value) },
         certificate?.let { "Rated $it" },
-        resolutionLabel(resolution ?: item.resolution),
-        rich?.audio?.let { channels.find(it)?.value },
-    )
+    ) + streamFacts(resolution ?: item.resolution, rich?.video, rich?.audio)
+}
+
+internal fun streamFacts(resolution: String?, video: String?, audio: String?): List<String> {
+    val picture = video?.split(" · ") ?: listOfNotNull(resolutionLabel(resolution))
+    val sound = when {
+        audio == null -> null
+        audio.contains("Atmos", ignoreCase = true) -> "Atmos"
+        else -> channels.find(audio)?.value
+    }
+    return picture + listOfNotNull(sound)
 }
 
 private fun resolutionLabel(resolution: String?): String? = when {
@@ -74,8 +82,13 @@ internal fun FactsRow(facts: List<String>, modifier: Modifier = Modifier, asides
 
 /** A plot that fades out at its foot, from [fadeFrom] of its height, when it is too long for [maxLines]. */
 @Composable
-internal fun PlotText(text: String, maxLines: Int, fadeFrom: Float, modifier: Modifier = Modifier) {
-    val ink = LocalNextTokens.current.screen
+internal fun PlotText(
+    text: String,
+    maxLines: Int,
+    fadeFrom: Float,
+    modifier: Modifier = Modifier,
+    ink: Color = LocalNextTokens.current.screen,
+) {
     var cut by remember(text) { mutableStateOf(false) }
     val style = if (cut) {
         NextType.body.copy(brush = Brush.verticalGradient(fadeFrom to ink, 0.95f to Color.Transparent))

@@ -16,8 +16,10 @@ import com.garulf.overwatch.next.stage.NextSceneLoader
 import com.garulf.overwatch.next.ui.episodeLabel
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
+import com.garulf.overwatch.plex.PlexDetail
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.PlexRichDetail
 import com.garulf.overwatch.plex.displayItem
 import com.garulf.overwatch.plex.play.PlayAction
 import com.garulf.overwatch.plex.play.PlayOption
@@ -105,29 +107,44 @@ private fun plexScene(item: PlexItem) = widePath(item)?.let { ImageBackdrop(Plex
 private fun watched(item: PlexItem) = listOfNotNull(watchState(item)?.label)
 
 private fun titleContent(state: DetailsUiState, item: PlexItem, hasShow: Boolean, commands: DetailCommands): DetailContent {
-    val episode = item.kind == PlexKind.EPISODE
     val streams = state.detail?.streams.orEmpty()
     val controls = state.model?.let { playControls(it, item.viewOffsetMs, streams, commands) } ?: PlayControls()
     val startsAt = if (state.model?.default == PlayOption.FROM_START) 0L else item.viewOffsetMs
     val goToShow = DetailAction(PlayAction.GO_TO_SHOW.name, "Go to show") { commands.act(PlayAction.GO_TO_SHOW) }
-    return DetailContent(
-        title = item.grandparentTitle?.takeIf { episode } ?: item.title,
-        logo = plexLogo(state.detail?.clearLogo),
-        scene = plexScene(item),
-        subtitle = item.episodeLabel,
-        facts = titleFacts(item, state.detail, state.rich),
-        asides = watched(item),
-        plot = item.summary,
-        genres = state.rich?.genres.orEmpty(),
-        settled = state.detail != null,
-        ready = state.model != null,
-        pills = controls.pills,
-        more = controls.more + listOfNotNull(goToShow.takeIf { hasShow }),
-        panel = mediaPanel(state.rich, streams),
+    return mediaContent(
+        item, state.detail, state.rich,
+        controls = PlayControls(controls.pills, controls.more + listOfNotNull(goToShow.takeIf { hasShow })),
         rows = state.sections.cardRows(),
-        showing = startsAt?.let { Showing(item.durationMs, it) },
+        ready = state.model != null,
+        showing = Showing(item.durationMs, startsAt),
     )
 }
+
+internal fun mediaContent(
+    item: PlexItem,
+    detail: PlexDetail?,
+    rich: PlexRichDetail?,
+    controls: PlayControls,
+    rows: List<DetailCardRow>,
+    ready: Boolean,
+    showing: Showing,
+) = DetailContent(
+    title = item.grandparentTitle?.takeIf { item.kind == PlexKind.EPISODE } ?: item.title,
+    logo = plexLogo(detail?.clearLogo),
+    scene = plexScene(item),
+    subtitle = item.episodeLabel,
+    facts = titleFacts(item, detail, rich),
+    asides = watched(item),
+    plot = item.summary,
+    genres = rich?.genres.orEmpty(),
+    settled = detail != null,
+    ready = ready,
+    pills = controls.pills,
+    more = controls.more,
+    panel = mediaPanel(rich, detail?.streams.orEmpty()),
+    rows = rows,
+    showing = showing,
+)
 
 internal fun showContent(state: ShowUiState, commands: DetailCommands, shuffle: () -> Unit, retry: () -> Unit): DetailContent? {
     val show = state.show?.takeUnless { state.notFound } ?: return null

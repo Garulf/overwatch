@@ -1,6 +1,7 @@
 package com.garulf.overwatch.next.player
 
 import android.view.KeyEvent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -28,12 +28,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -43,42 +45,42 @@ import com.garulf.overwatch.home.rememberMinuteTick
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextGlyph
 import com.garulf.overwatch.next.theme.NextIcon
+import com.garulf.overwatch.next.theme.NextMotion
 import com.garulf.overwatch.next.theme.NextType
 import com.garulf.overwatch.next.theme.SAFE_X
-import com.garulf.overwatch.next.ui.FactsRow
 import com.garulf.overwatch.next.ui.LogoTitle
 import com.garulf.overwatch.next.ui.NextClock
 import com.garulf.overwatch.next.ui.NextMenu
 import com.garulf.overwatch.next.ui.NextPill
 import com.garulf.overwatch.next.ui.PlotText
 import com.garulf.overwatch.next.ui.episodeLabel
-import com.garulf.overwatch.next.ui.episodeNumber
-import com.garulf.overwatch.next.ui.mediaFacts
+import com.garulf.overwatch.next.ui.streamFacts
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.displayItem
-import com.garulf.overwatch.plex.play.finishTime
 import com.garulf.overwatch.plex.player.BedtimeStatus
 import com.garulf.overwatch.plex.player.PlayerMenu
 import com.garulf.overwatch.plex.player.PlayerSession
 import com.garulf.overwatch.plex.player.SeekPreview
+import com.garulf.overwatch.plex.player.isStream
 import com.garulf.overwatch.plex.player.menus
 import com.garulf.overwatch.plex.player.playbackTime
-import com.garulf.overwatch.plex.player.playingNow
 import com.garulf.overwatch.plex.player.seekKeys
+import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
 
 private const val DISC_ALPHA = 0.14f
-private const val PLOT_LINES = 2
+private const val PLOT_LINES = 3
 private val BUTTON = 36.dp
 private val PLAY_BUTTON = 44.dp
-private val BUTTONS_BOTTOM = 34.dp
+private val BUTTONS_BOTTOM = 36.dp
 private val BAR = 3.dp
 private val CHAPTER_GAP = 2.dp
 private val KNOB = 5.dp
-private val directMenus = listOf(PlayerMenu.SUBTITLES, PlayerMenu.CHAPTERS)
+
+internal enum class NextOverlay { MORE, DETAILS }
 
 /** Where the player's panels sit: over the buttons that open them. */
 internal val PLAYER_PANEL_BOTTOM = BUTTONS_BOTTOM + PLAY_BUTTON + 12.dp
@@ -87,7 +89,8 @@ internal class TransportActions(
     val toggle: () -> Unit,
     val step: (KeyEvent) -> Unit,
     val open: (PlayerMenu) -> Unit,
-    val showMore: (Boolean) -> Unit,
+    val overlay: (NextOverlay?) -> Unit,
+    val stop: () -> Unit,
     val skip: () -> Unit,
     val next: () -> Unit,
 )
@@ -99,45 +102,95 @@ internal fun NextTransport(
     focus: FocusRequester,
     lastMenu: PlayerMenu?,
     preview: SeekPreview?,
-    moreOpen: Boolean,
+    overlay: NextOverlay?,
     skipLabel: String?,
     actions: TransportActions,
     imageLoader: ImageLoader?,
 ) {
     val menus = session.menus()
-    val (direct, more) = menus.partition { it in directMenus }
+    val tracks = menus.firstOrNull { it.isStream }
+    val direct = listOfNotNull(tracks, PlayerMenu.CHAPTERS.takeIf { it in menus })
+    val more = menus.filterNot { it.isStream || it == PlayerMenu.CHAPTERS }
     val returnTo = lastMenu?.takeIf { it in menus }
     val moreFocus = remember { FocusRequester() }
-    var returnToMore by remember { mutableStateOf(false) }
+    val detailsFocus = remember { FocusRequester() }
+    val playFocus = remember { FocusRequester() }
+    var restore by remember { mutableStateOf<FocusRequester?>(null) }
+    var resume by remember { mutableStateOf(false) }
+    if (overlay == NextOverlay.DETAILS) {
+        NextPlayerDetails(session, imageLoader) {
+            if (resume) session.player.play()
+            actions.overlay(null)
+            restore = detailsFocus
+        }
+        return
+    }
+    val moreOpen = overlay == NextOverlay.MORE
     val now by rememberMinuteTick()
-    LaunchedEffect(returnToMore) {
-        if (returnToMore) moreFocus.requestFocusIfAttached()
-        returnToMore = false
+    LaunchedEffect(restore) {
+        restore?.requestFocusIfAttached()
+        restore = null
     }
     Box(Modifier.fillMaxSize().playerShade()) {
         NextClock(now, Modifier.align(Alignment.TopEnd).padding(top = 38.dp, end = SAFE_X))
         Column(Modifier.align(Alignment.BottomStart).padding(start = SAFE_X, end = SAFE_X, bottom = BUTTONS_BOTTOM)) {
-            NowPlaying(session, preview, imageLoader)
-            if (skipLabel != null) NextPill(skipLabel, actions.skip, Modifier.padding(top = 14.dp))
-            NextSeekBar(session, preview, actions, Modifier.padding(top = 14.dp).then(if (returnTo == null) Modifier.focusRequester(focus) else Modifier))
+            NowPlaying(session, imageLoader)
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val glass = Color.White.copy(alpha = DISC_ALPHA)
+                NextPill(
+                    "Details",
+                    onClick = {
+                        resume = session.player.playWhenReady
+                        session.player.pause()
+                        actions.overlay(NextOverlay.DETAILS)
+                    },
+                    modifier = Modifier.focusRequester(detailsFocus),
+                    background = glass,
+                )
+                if (skipLabel != null) NextPill(skipLabel, actions.skip, background = glass)
+                session.next?.let {
+                    val label = if (it.kind == PlexKind.EPISODE) "Next episode" else "Next movie"
+                    NextPill(label, actions.next, background = glass)
+                }
+            }
+            NextSeekBar(
+                session, preview, actions,
+                Modifier.padding(top = 14.dp)
+                    .then(if (returnTo == null) Modifier.focusRequester(focus) else Modifier)
+                    .focusProperties {
+                        up = detailsFocus
+                        down = playFocus
+                    },
+            )
             Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp).height(PLAY_BUTTON).focusGroup(),
+                Modifier.fillMaxWidth().padding(top = 5.dp).height(PLAY_BUTTON).focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val playing = session.playing
-                RoundButton(if (playing) NextGlyph.PAUSE else NextGlyph.PLAY, if (playing) "Pause" else "Play", actions.toggle, size = PLAY_BUTTON)
-                RoundButton(NextGlyph.RESTART, "Start over", { session.seek(0) })
-                if (session.next != null) RoundButton(NextGlyph.SKIP_FORWARD, "Next episode", actions.next)
+                RoundButton(
+                    if (playing) NextGlyph.PAUSE else NextGlyph.PLAY,
+                    if (playing) "Pause" else "Play",
+                    actions.toggle,
+                    Modifier.focusRequester(playFocus),
+                    size = PLAY_BUTTON,
+                )
+                RoundButton(NextGlyph.STOP, "Stop", actions.stop)
+                ChapterButtons(session)
                 Spacer(Modifier.weight(1f))
                 direct.forEach { menu ->
-                    RoundButton(menu.glyph, menu.label, { actions.open(menu) }, if (menu == returnTo) Modifier.focusRequester(focus) else Modifier)
+                    RoundButton(
+                        if (menu == tracks) NextGlyph.SUBTITLES else NextGlyph.BOOKMARK,
+                        if (menu == tracks && menus.count { it.isStream } > 1) "Audio and subtitles" else menu.label,
+                        { actions.open(menu) },
+                        if (menu == returnTo) Modifier.focusRequester(focus) else Modifier,
+                    )
                 }
                 if (more.isNotEmpty()) {
                     RoundButton(
                         NextGlyph.MORE_VERTICAL,
                         "More",
-                        { actions.showMore(true) },
+                        { actions.overlay(NextOverlay.MORE) },
                         Modifier.focusRequester(moreFocus).then(if (returnTo in more) Modifier.focusRequester(focus) else Modifier),
                         lit = moreOpen,
                     )
@@ -149,12 +202,12 @@ internal fun NextTransport(
                 items = more,
                 label = { it.label },
                 onChoose = {
-                    actions.showMore(false)
+                    actions.overlay(null)
                     actions.open(it)
                 },
                 onDismiss = {
-                    actions.showMore(false)
-                    returnToMore = true
+                    actions.overlay(null)
+                    restore = moreFocus
                 },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = SAFE_X, bottom = PLAYER_PANEL_BOTTOM),
             )
@@ -163,30 +216,53 @@ internal fun NextTransport(
 }
 
 @Composable
-private fun NowPlaying(session: PlayerSession, preview: SeekPreview?, imageLoader: ImageLoader?) {
-    val item = session.media.item
-    val shown = item.displayItem()
-    val title = if (item.kind == PlexKind.EPISODE) item.grandparentTitle ?: item.title else item.title
-    val end = finishTime(session.duration, preview?.target(session.duration) ?: session.position, session.speed)
-    if (imageLoader == null) {
-        BasicText(title, style = NextType.title.copy(color = LocalNextTokens.current.screen), maxLines = 1)
+private fun ChapterButtons(session: PlayerSession) {
+    val chapters = session.media.chapters
+    if (chapters.isEmpty()) {
+        RoundButton(NextGlyph.RESTART, "Start over", { session.seek(0) })
+        return
+    }
+    val previous = remember { FocusRequester() }
+    RoundButton(NextGlyph.SKIP_BACK, "Previous chapter", {
+        session.seek(chapters.lastOrNull { it.startMs < session.position }?.startMs ?: 0L)
+    }, Modifier.focusRequester(previous))
+    val remaining = chapters.asSequence()
+        .filter { it.startMs > session.position && (session.duration <= 0 || it.startMs < session.duration) }
+        .take(2).toList()
+    if (remaining.isNotEmpty()) {
+        RoundButton(NextGlyph.SKIP_FORWARD, "Next chapter", {
+            if (remaining.size == 1) previous.requestFocusIfAttached()
+            session.seek(remaining.first().startMs)
+        })
+    }
+}
+
+@Composable
+private fun NowPlaying(session: PlayerSession, imageLoader: ImageLoader?) {
+    val shown = session.media.item.displayItem()
+    val tokens = LocalNextTokens.current
+    val title = shown.grandparentTitle?.takeIf { shown.kind == PlexKind.EPISODE } ?: shown.title
+    val logo = session.media.detail.clearLogo
+    if (imageLoader == null || logo == null) {
+        BasicText(title, style = NextType.title.copy(color = tokens.screen), maxLines = 2, modifier = Modifier.width(500.dp))
     } else {
-        Box(Modifier.width(260.dp).height(64.dp), contentAlignment = Alignment.BottomStart) {
-            LogoTitle(title, session.media.detail.clearLogo?.let { PlexArt(it, PlexArtSizes.LOGO) }, NextType.title, imageLoader)
+        Box(Modifier.size(280.dp, 75.dp), contentAlignment = Alignment.BottomStart) {
+            LogoTitle(title, PlexArt(logo, PlexArtSizes.LOGO), NextType.title, imageLoader)
         }
     }
-    shown.episodeLabel?.let {
-        BasicText(it, style = NextType.item.copy(color = LocalNextTokens.current.screen), maxLines = 1, modifier = Modifier.padding(top = 10.dp))
+    val episode = shown.episodeLabel
+    val facts = if (episode != null) listOf(episode) else {
+        listOfNotNull(shown.year?.toString()) + streamFacts(shown.resolution, session.version.video, session.audioLabel)
     }
-    FactsRow(
-        facts = mediaFacts(shown, session.media.detail) - setOfNotNull(shown.episodeNumber),
-        asides = listOfNotNull(session.playingNow, session.version.label.takeIf { session.media.versions.size > 1 }, end?.let { "Ends at $it" }),
-        modifier = Modifier.padding(top = 10.dp),
-    )
+    if (facts.isNotEmpty()) {
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            facts.forEach { BasicText(it, style = NextType.item.copy(color = tokens.screen), maxLines = 1) }
+        }
+    }
     BedtimeStatus(session)
     val plot = shown.summary
     if (!session.playing && !plot.isNullOrBlank()) {
-        PlotText(plot, PLOT_LINES, fadeFrom = 0.5f, modifier = Modifier.width(380.dp).padding(top = 8.dp))
+        PlotText(plot, PLOT_LINES, fadeFrom = 0.5f, modifier = Modifier.width(380.dp).padding(top = 8.dp), ink = tokens.dim)
     }
 }
 
@@ -200,18 +276,31 @@ private fun NextSeekBar(session: PlayerSession, preview: SeekPreview?, actions: 
     val chapters = remember(session.media.chapters, session.duration) { chapterStarts(session.media.chapters.map { it.startMs }, session.duration) }
     Column(modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.seekKeys(actions.step, actions.toggle)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            BasicText(playbackTime(position), style = NextType.clock.copy(color = if (preview == null) tokens.screen else accent))
-            BasicText("−${playbackTime(left)}", style = NextType.clock.copy(color = tokens.dim))
+            BasicText(playerTime(position), style = NextType.clock.copy(color = if (preview == null) tokens.screen else accent))
+            BasicText("−${playerTime(left)}", style = NextType.clock.copy(color = tokens.dim))
+        }
+        if (preview != null) {
+            val delta = position - preview.origin
+            val sign = if (delta < 0) "−" else "+"
+            BasicText(sign + playbackTime(kotlin.math.abs(delta)), style = NextType.clock.copy(color = accent))
         }
         Spacer(
             Modifier.fillMaxWidth().padding(top = 4.dp).height(KNOB * 2).drawBehind {
-                val progress = if (session.duration > 0) (position.toFloat() / session.duration).coerceIn(0f, 1f) else 0f
-                drawChapters(chapters, 1f, tokens.screen.copy(alpha = 0.25f))
-                drawChapters(chapters, progress, accent)
+                fun fraction(ms: Long) = if (session.duration > 0) (ms.toFloat() / session.duration).coerceIn(0f, 1f) else 0f
+                val progress = fraction(position)
+                val origin = preview?.let { fraction(it.origin) } ?: progress
+                drawChapters(chapters, 1f, tokens.track)
+                if (preview != null) drawChapters(chapters, maxOf(origin, progress), accent.copy(alpha = 0.45f))
+                drawChapters(chapters, minOf(origin, progress), accent)
                 drawCircle(if (focused) tokens.screen else accent, (if (focused) KNOB else BAR).toPx(), Offset(size.width * progress, center.y))
             },
         )
     }
+}
+
+internal fun playerTime(ms: Long): String {
+    val time = playbackTime(ms)
+    return if (ms < 3_600_000) "00:" + time.padStart(5, '0') else time.padStart(8, '0')
 }
 
 /** Each chapter's start as a share of the whole, from 0. */
@@ -242,6 +331,8 @@ private fun RoundButton(
     val tokens = LocalNextTokens.current
     var focused by remember { mutableStateOf(false) }
     val accented = focused || lit
+    val lowEffects = LocalLowEffects.current
+    val scale by animateFloatAsState(if (focused && !lowEffects) 1.08f else 1f, NextMotion.focus(lowEffects), label = "transportFocus")
     Box(
         modifier
             .size(size)
@@ -250,18 +341,19 @@ private fun RoundButton(
             .clickable(interactionSource = null, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        val disc = if (focused) size + 4.dp else size
         Box(
-            Modifier.requiredSize(disc).background(if (accented) LocalAccent.current else tokens.screen.copy(alpha = DISC_ALPHA), CircleShape),
+            Modifier.fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .background(if (accented) LocalAccent.current else Color.White.copy(alpha = DISC_ALPHA), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            NextIcon(glyph, if (accented) tokens.room else tokens.screen, size = if (size == PLAY_BUTTON) 22.dp else 17.dp)
+            NextIcon(glyph, if (accented) tokens.room else tokens.screen, size = if (size == PLAY_BUTTON) 20.dp else 16.dp, filled = accented)
         }
     }
 }
-
-private val PlayerMenu.glyph: NextGlyph
-    get() = if (this == PlayerMenu.SUBTITLES) NextGlyph.SUBTITLES else NextGlyph.BOOKMARK
 
 private fun Modifier.playerShade(): Modifier = drawBehind {
     val foot = 270.dp.toPx()
