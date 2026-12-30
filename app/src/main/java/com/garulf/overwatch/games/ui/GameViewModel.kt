@@ -234,6 +234,14 @@ class GameViewModel(
             GameUiState(null, null, HostState.Checking, NO_HOST_NAME, null, waking = false, message = null, showProperties = false),
         )
 
+    internal suspend fun playWhenReady(): String? {
+        val ready = state.first { it.model != null || it.message != null }
+        val model = ready.model ?: return ready.message
+        if (!model.ui.enabled) return model.how
+        play()
+        return awaitAction()
+    }
+
     fun play() {
         val current = state.value
         val entry = current.entry ?: return
