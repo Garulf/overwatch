@@ -72,6 +72,7 @@ private val LABEL_SLIDE = 8.dp
 private val ROW_HEIGHT = 30.dp
 private val MARK_HEIGHT = 36.dp
 private val ROW_SPACING = 2.dp
+private const val ROOMY_ROWS = 13
 private val RAIL_TOP = 30.dp
 private val MARK_GAP = 5.dp
 private val DIVIDER_HEIGHT = 12.dp
@@ -146,6 +147,7 @@ internal fun NextRail(
                 .background(tokens.seat, RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)),
         )
         val rows = sections + actions
+        val spacing = rowSpacing(rows.size)
         val keys = listOf(RAIL_HOME) + rows.map { it.key }
         val scope = RailScope(focus, enabled, { open }, onLeave, keys)
         Column(
@@ -153,17 +155,17 @@ internal fun NextRail(
                 .padding(top = RAIL_TOP)
                 .onFocusChanged { focus.hasFocus = it.hasFocus }
                 .focusGroup(),
-            verticalArrangement = Arrangement.spacedBy(ROW_SPACING),
+            verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
             scope.HomeRow(onHome)
-            Spacer(Modifier.height(MARK_GAP - ROW_SPACING))
+            Spacer(Modifier.height(MARK_GAP - spacing))
             sections.forEach { key(it.key) { scope.Row(it) } }
             Box(Modifier.height(DIVIDER_HEIGHT).padding(start = GLYPH_X), contentAlignment = Alignment.CenterStart) {
                 Spacer(Modifier.size(16.dp, 1.dp).background(tokens.line))
             }
             actions.forEach { key(it.key) { scope.Row(it) } }
         }
-        if (menuRow != null) RailMenu(menuRow, actionCenter(sections.size, actions.indexOf(menuRow)), focus)
+        if (menuRow != null) RailMenu(menuRow, actionCenter(sections.size, actions.indexOf(menuRow), spacing), focus)
     }
 }
 
@@ -196,9 +198,12 @@ private fun RailMenu(row: RailRow, center: Dp, focus: NextRailFocus) {
     }
 }
 
-private fun actionCenter(sections: Int, index: Int): Dp =
-    RAIL_TOP + MARK_HEIGHT + MARK_GAP + ROW_SPACING + (ROW_HEIGHT + ROW_SPACING) * (sections + index) +
-        DIVIDER_HEIGHT + ROW_SPACING + ROW_HEIGHT / 2
+/** Closes the gaps when every section and action together would come too near the foot of the screen. */
+private fun rowSpacing(rows: Int): Dp = if (rows > ROOMY_ROWS) 0.dp else ROW_SPACING
+
+private fun actionCenter(sections: Int, index: Int, spacing: Dp): Dp =
+    RAIL_TOP + MARK_HEIGHT + MARK_GAP + spacing + (ROW_HEIGHT + spacing) * (sections + index) +
+        DIVIDER_HEIGHT + spacing + ROW_HEIGHT / 2
 
 /** Centres a menu on its row, moved as far as it takes to stay on the screen. */
 internal fun menuTop(center: Dp, options: Int, limit: Dp): Dp {

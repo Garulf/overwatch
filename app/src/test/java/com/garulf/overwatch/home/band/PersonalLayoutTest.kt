@@ -30,6 +30,16 @@ class PersonalLayoutTest {
     }
 
     @Test
+    fun musicStaysOutOfTheMenuUntilItIsConnected() {
+        val saved = listOf("HOME", "MUSIC", "GAMES")
+        assertFalse(MenuItem.MUSIC in PersonalLayout(menu = saved).ordered)
+        val shown = PersonalLayout(menu = saved, music = true)
+        assertEquals(MenuItem.MUSIC, shown.visible[1])
+        assertEquals(MenuItem.HOME, shown.copy(start = "MUSIC").landing)
+        assertFalse("music" in kotlinx.serialization.json.Json.encodeToString(PersonalLayout(music = true)))
+    }
+
+    @Test
     fun camerasJoinAnOlderMenuAfterYouTube() {
         val saved = listOf("GAMES", "YOUTUBE", "HOME", "MOVIES", "TV_SHOWS", "APPS", "HOUSEHOLD", "SETTINGS", "POWER")
         val menu = PersonalLayout(menu = saved, cameras = true).ordered.map { it.name }

@@ -38,6 +38,8 @@ import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.settings.ui.BackupActions
 import com.garulf.overwatch.settings.ui.FRIGATE_CONNECT
 import com.garulf.overwatch.settings.ui.FRIGATE_USER
+import com.garulf.overwatch.settings.ui.MUSIC_CONNECT
+import com.garulf.overwatch.settings.ui.MUSIC_USER
 import com.garulf.overwatch.settings.ui.NotificationActions
 import com.garulf.overwatch.settings.ui.ProfilesActions
 import com.garulf.overwatch.settings.ui.SettingsActions
@@ -279,6 +281,15 @@ class SettingsScreenshotTest {
         compose.onNodeWithContentDescription(FRIGATE_USER).performTextInput("viewer")
         settle()
         capture("settings-frigate-login")
+    }
+
+    @Test
+    fun musicLogin() {
+        show(SettingsCategory.INTEGRATIONS)
+        press(MUSIC_CONNECT)
+        compose.onNodeWithContentDescription(MUSIC_USER).performTextInput("tv")
+        settle()
+        capture("settings-music-login")
     }
 
     private fun show(

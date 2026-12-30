@@ -18,6 +18,7 @@ import com.garulf.overwatch.settings.ui.FrigateActions
 import com.garulf.overwatch.settings.ui.HomeAssistantActions
 import com.garulf.overwatch.settings.ui.HomeRowsActions
 import com.garulf.overwatch.settings.ui.MoonlightActions
+import com.garulf.overwatch.settings.ui.MusicActions
 import com.garulf.overwatch.settings.ui.NotificationActions
 import com.garulf.overwatch.settings.ui.PeerSignOut
 import com.garulf.overwatch.settings.ui.PlexActions
@@ -110,6 +111,11 @@ internal fun AppContainer.settingsActions(
             disconnect = container.homeAssistant::disconnect,
         ),
         frigate = container.frigateActions(),
+        music = MusicActions(
+            address = container.music.address,
+            connect = container.music::connect,
+            disconnect = container.music::disconnect,
+        ),
         notifications = NotificationActions(
             access = container.notificationAccess.enabled,
             openAccess = { hooks.openSettings(container.notificationAccess.settingsIntent()) },

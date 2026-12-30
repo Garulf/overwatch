@@ -18,6 +18,7 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.ui.FrigateActions
+import com.garulf.overwatch.settings.ui.MusicActions
 import com.garulf.overwatch.settings.ui.GridActions
 import com.garulf.overwatch.settings.ui.HomeAssistantActions
 import com.garulf.overwatch.settings.ui.PlexActions
@@ -65,6 +66,10 @@ class WebSecretsTest {
     private val homeToken = "HACONTROL321"
     private val homeUrl = "https://ha.example"
     private val homeAddress = MutableStateFlow<String?>(null)
+    private val musicUrl = "http://10.77.88.99:8095"
+    private val musicUser = "MUSICUSER33"
+    private val musicPassword = "MUSICPASS44"
+    private val musicAddress = MutableStateFlow<String?>(null)
     private val frigateUrl = "https://10.44.55.66:8971"
     private val frigateUser = "FRIGATEUSER11"
     private val frigatePassword = "FRIGATEPASS22"
@@ -138,6 +143,14 @@ class WebSecretsTest {
                 null
             },
         ),
+        music = MusicActions(
+            address = musicAddress,
+            connect = { url, _, password ->
+                held["music"] = password
+                musicAddress.value = url
+                null
+            },
+        ),
         frigate = FrigateActions(
             details = frigateDetails,
             connect = { url, _, password, _ ->
@@ -203,6 +216,8 @@ class WebSecretsTest {
             seen += http.post("/api/set", """{"id":"homeAssistant.connection","value":$home}""").body
             val login = """{"address":"$frigateUrl","user":"$frigateUser","password":"$frigatePassword"}"""
             seen += http.post("/api/action", """{"id":"frigate.connection","action":"connect","args":$login}""").body
+            val music = """{"address":"$musicUrl","user":"$musicUser","password":"$musicPassword"}"""
+            seen += http.post("/api/action", """{"id":"music.connection","action":"connect","args":$music}""").body
             seen += http.post("/api/set", """{"id":"notifications.doorbellCamera","value":"$doorbellUrl"}""").body
             val client = """{"clientId":"123-abc.apps.googleusercontent.com","clientSecret":"$youtubeSecret"}"""
             seen += http.post("/api/set", """{"id":"youtube.client","value":$client}""").body
@@ -233,8 +248,10 @@ class WebSecretsTest {
         assertEquals(gridKey, held["grid"])
         assertEquals(homeToken, held["home"])
         assertEquals(frigatePassword, held["frigate"])
+        assertEquals(musicPassword, held["music"])
         val secrets = listOf(
             plexToken, steamKey, gridKey, youtubeSecret, homeUrl, homeToken, frigateUrl, frigateUser, frigatePassword, doorbellUrl,
+            musicUrl, musicUser, musicPassword,
             receiverToken, pinHash, phoneToken,
         )
         secrets.forEach { secret ->

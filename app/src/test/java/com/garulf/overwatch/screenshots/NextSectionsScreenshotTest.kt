@@ -20,8 +20,18 @@ import com.garulf.overwatch.games.ui.FakeSteam
 import com.garulf.overwatch.games.ui.GamesViewModel
 import com.garulf.overwatch.games.ui.RecordingStarter
 import com.garulf.overwatch.gamestream.HostState
+import com.garulf.overwatch.music.FakeMusicLibrary
+import com.garulf.overwatch.music.MusicKind
+import com.garulf.overwatch.music.MusicPicture
+import com.garulf.overwatch.music.MusicSession
+import com.garulf.overwatch.music.MusicShelf
+import com.garulf.overwatch.music.MusicStarter
+import com.garulf.overwatch.music.MusicViewModel
+import com.garulf.overwatch.music.musicItem
 import com.garulf.overwatch.next.apps.NextAppsScreen
 import com.garulf.overwatch.next.games.NextGamesScreen
+import com.garulf.overwatch.next.music.NextMusicScreen
+import com.garulf.overwatch.next.section.SectionShell
 import com.garulf.overwatch.next.stage.NextSceneLoader
 import com.garulf.overwatch.next.youtube.NextYouTubeScreen
 import com.garulf.overwatch.plex.ui.useRemoteInput
@@ -56,6 +66,7 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val DAY = 86_400_000L
 private const val LOAD_MS = 300L
+private const val COVER = "http://covers.test/"
 
 @OptIn(ExperimentalTestApi::class)
 @Category(ScreenshotTest::class)
@@ -90,6 +101,7 @@ class NextSectionsScreenshotTest {
             )
         }.toMap(),
         banners = apps.withIndex().associate { (i, app) -> app.packageName to FakeArt(palette[i % palette.size], app.label.uppercase()) },
+        covers = (0..8).associate { "$COVER$it" to FakeArt(palette[it % palette.size], "ALBUM $it") },
         youtube = videos.withIndex().associate { (i, video) -> video.videoId to FakeArt(palette[i % palette.size], "VIDEO $i") },
     )
 
@@ -131,6 +143,24 @@ class NextSectionsScreenshotTest {
     fun youtube() {
         youtube(FakeYouTube(videos))
         capture("next-youtube")
+    }
+
+    @Test
+    fun music() {
+        val names = listOf("Night Drive", "Paper Boats", "Salt and Light", "The Long Way Home", "Harbour", "Low Season", "Glasshouse", "Second Summer", "Tidelines")
+        val albums = names.mapIndexed { i, name -> musicItem(MusicKind.ALBUM, "$i", name, "Test Artist $i", MusicPicture("$COVER$i", sized = false)) }
+        val songs = (1..9).map { musicItem(MusicKind.SONG, "s$it", "Track number $it", "Test Artist 1", number = it) }
+        val library = FakeMusicLibrary(mapOf(MusicShelf.ALBUMS.name to albums, albums[1].uri to songs))
+        val session = MutableStateFlow<MusicSession?>(MusicSession(library, "http://10.0.0.5:8095/", "tv", openApp = true))
+        val model = MusicViewModel(session, MusicStarter({ true }), { null }, { null })
+        show { images, scenes -> NextMusicScreen(model, images, SectionShell(overlayOpen = false, onEvent = {}, scenes), canOpenApp = true) }
+        press(Key.DirectionRight)
+        capture("next-music")
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        capture("next-music-album")
+        press(Key.DirectionLeft)
+        capture("next-music-rail")
     }
 
     @Test

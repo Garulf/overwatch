@@ -1701,6 +1701,58 @@ flows["frigate.connection"] = function (entry) {
   return flowShell(entry, parts);
 };
 
+const MUSIC_FIELDS = [
+  { name: "address", label: "Music Assistant address including protocol and port", type: "url", autocomplete: "off" },
+  { name: "user", label: "Username, or empty to use a token", type: "text", autocomplete: "username" },
+  { name: "password", label: "Password or long-lived token", type: "password", autocomplete: "current-password" },
+];
+
+function musicForm(entry, connected) {
+  const inputs = MUSIC_FIELDS.map((field) =>
+    draftInput(entry, field.name, { type: field.type, name: field.name, autocomplete: field.autocomplete }));
+  const connect = button(connected ? "Change connection" : "Connect", async () => {
+    const login = Object.fromEntries(MUSIC_FIELDS.map((field, index) => [field.name, inputs[index].value]));
+    if (!login.address.trim() || !login.password) return setNote(entry.id, "Enter the address and password.", "error");
+    connect.textContent = "Connecting...";
+    const result = await act(entry, "connect", login);
+    if (!result.ok) return;
+    if (document.activeElement) document.activeElement.blur();
+    MUSIC_FIELDS.forEach((field) => clearDraft(entry, field.name));
+    entry.value = Object.assign({}, entry.value, { connected: true });
+    refreshEntry(entry.id);
+    setNote(entry.id, "Connected.", "ok");
+  }, { primary: true });
+  return h(
+    "form",
+    { class: "field-stack", novalidate: true, onsubmit: (event) => { event.preventDefault(); if (!connect.disabled) connect.click(); } },
+    MUSIC_FIELDS.map((field, index) => h("label", { class: "field-stack" }, field.label, inputs[index])),
+    h("div", { class: "btn-row" }, connect),
+    h("div", { class: "note" }, WIFI_NOTE),
+    h("button", { type: "submit", hidden: true, tabindex: "-1" }),
+  );
+}
+
+flows["music.connection"] = function (entry) {
+  const value = entry.value || {};
+  const parts = [statusLine("Status: ", h("strong", null, value.connected ? "Connected" : "Not connected"))];
+  if (entry.readOnly) return flowShell(entry, parts);
+  parts.push(musicForm(entry, value.connected));
+  if (value.connected) {
+    parts.push(
+      h("div", { class: "btn-row" }, actionButton(entry, "Disconnect", "disconnect", {}, {
+        danger: true,
+        confirm: "Tap again to disconnect",
+        after: () => {
+          entry.value = Object.assign({}, entry.value, { connected: false });
+          refreshEntry(entry.id);
+        },
+      })),
+      h("div", { class: "note" }, "Disconnecting removes the login from this TV and hides Music."),
+    );
+  }
+  return flowShell(entry, parts);
+};
+
 flows["weather.location"] = function (entry) {
   const value = entry.value || {};
   const local = S.local[entry.id] || {};

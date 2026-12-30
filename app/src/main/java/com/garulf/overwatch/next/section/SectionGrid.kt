@@ -49,6 +49,7 @@ private val ROW_HEIGHT = 36.dp
 internal enum class SectionLayout(val columns: Int, val shape: NextShape?, val pitch: Dp, val width: Dp, val foot: Dp) {
     POSTERS(4, NextShape.POSTER, 222.dp, 504.dp, 68.dp),
     PICTURES(2, NextShape.WIDE, 188.dp, 504.dp, 129.dp),
+    SQUARES(4, NextShape.SQUARE, 166.dp, 504.dp, 178.dp),
     BANNERS(4, NextShape.BANNER, 148.dp, 816.dp, 51.dp),
     ROWS(1, null, 38.dp, 529.dp, 36.dp);
 

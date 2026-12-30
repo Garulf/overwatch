@@ -82,6 +82,7 @@ internal enum class Setting(
     HA(INTEGRATIONS, "Home Assistant", "ha connect devices scenes quick access"),
     FAVORITES(INTEGRATIONS, "Quick Access favorites", "home assistant pins", fallback = "Home Assistant"),
     RECEIVER(INTEGRATIONS, "Receive status indicators", "perch home assistant receiver"),
+    MUSIC(INTEGRATIONS, MUSIC_TITLE, "songs albums artists playlists radio library"),
     FRIGATE(INTEGRATIONS, FRIGATE_TITLE, "nvr video security overview stream"),
     INTERFACE(DISPLAY, INTERFACE_STYLE_TITLE, "next big picture theme skin look kodi"),
     COLOR_MODE(DISPLAY, COLOR_MODE_TITLE, "light dark day night sunrise sunset theme next", fallback = INTERFACE_STYLE_TITLE),

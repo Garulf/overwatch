@@ -426,4 +426,4 @@ private fun statusReceiverEntry() = integration(
 
 fun integrationEntries(): List<SettingEntry> =
     listOf(weatherLocationEntry(), plexEntry(), plexPlayerEntry()) + steamEntries() + steamGridEntry() +
-        moonlightEntries() + streamingEntries() + youtubeEntries() + homeAssistantEntry() + frigateEntry() + statusReceiverEntry()
+        moonlightEntries() + streamingEntries() + youtubeEntries() + homeAssistantEntry() + musicEntry() + frigateEntry() + statusReceiverEntry()

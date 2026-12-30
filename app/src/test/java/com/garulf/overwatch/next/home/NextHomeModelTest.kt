@@ -165,7 +165,7 @@ class NextHomeModelTest {
     fun theBarNamesFourSectionsAndPowerIsUnderMore() {
         val (shown, more) = barSections(MenuItem.entries)
         assertEquals(listOf(MenuItem.GAMES, MenuItem.MOVIES, MenuItem.TV_SHOWS, MenuItem.YOUTUBE), shown)
-        assertEquals(listOf(MenuItem.CAMERAS, MenuItem.APPS, MenuItem.HOUSEHOLD, MenuItem.POWER), more)
+        assertEquals(listOf(MenuItem.MUSIC, MenuItem.CAMERAS, MenuItem.APPS, MenuItem.HOUSEHOLD, MenuItem.POWER), more)
         assertFalse(MenuItem.SETTINGS in shown + more)
     }
 
