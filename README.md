@@ -109,6 +109,10 @@ Search for a title, then choose an image for the portrait **Cover** or wide **He
 
 Connect your Plex server in **Settings > Integrations > Plex**. By default, Overwatch shows the poster grid and opens the Plex app for playback. Turn on **Settings > Integrations > Use built-in Plex client** to browse and watch in Overwatch. The choice applies to this TV and is included in backups. People with their own Android user follow the main user's choice and see it as **Set on the main user**.
 
+To send a movie or episode to this TV, turn on **Advertise as Plex player** under the built-in client switch. Keep Overwatch open and choose **Overwatch (TV name)** in the player list of a Plex Companion controller on the same network. Select a title from the TV's connected server. Overwatch plays it as the active profile's Plex user. You can pause, resume, seek and stop from the controller.
+
+Use this only on a trusted home network. Other devices there can see playback progress and control the player without pairing. The TV leaves the list when you switch apps. Apps that only offer Chromecast or AirPlay won't list Overwatch through Plex Companion.
+
 With the built-in client on, **Movies** and **TV Shows** each have five tabs. Press Left or Right across the tabs, then Down to browse.
 
 - **Recommended** opens with Continue Watching and suggestions from your Plex server. Move between titles to see artwork, a description and how much is left to watch.

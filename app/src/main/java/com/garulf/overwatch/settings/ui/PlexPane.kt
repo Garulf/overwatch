@@ -2,6 +2,7 @@ package com.garulf.overwatch.settings.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalContext
+import com.garulf.overwatch.plex.companion.ADVERTISE_PLAYER
 import com.garulf.overwatch.plex.player.SKIP_INTROS
 import com.garulf.overwatch.plex.player.SKIP_CREDITS
 import com.garulf.overwatch.plex.player.playbackPreferences
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 
 internal const val PLEX_LINK_URL = "https://plex.tv/link"
+internal const val PLEX_RECEIVER_LABEL = "Advertise as Plex player"
 internal const val PLEX_PLAYER_LABEL = "Use built-in Plex client"
 internal const val PLEX_PLAYER_DESCRIPTION = "Browse and watch in Overwatch. Turn off for the original grid and Plex app playback."
 
@@ -133,6 +135,15 @@ internal fun PlexIntegration(actions: PlexActions, builtInPlayer: Boolean = fals
     }
     if (builtInPlayer) {
         val preferences = LocalContext.current.playbackPreferences()
+        var advertised by remember { mutableStateOf(preferences.getBoolean(ADVERTISE_PLAYER, false)) }
+        ToggleRow(
+            PLEX_RECEIVER_LABEL,
+            "Let devices on your home network see and control Plex playback while Overwatch is open.",
+            on = advertised,
+        ) {
+            preferences.edit().putBoolean(ADVERTISE_PLAYER, it).apply()
+            advertised = it
+        }
         for ((key, label) in listOf(SKIP_INTROS to "Skip intros automatically", SKIP_CREDITS to "Skip credits automatically")) {
             var enabled by remember(key) { mutableStateOf(preferences.getBoolean(key, false)) }
             ToggleRow(label, "When Plex provides a marker", on = enabled) {

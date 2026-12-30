@@ -19,6 +19,7 @@ import com.garulf.overwatch.OverwatchApp
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexViewer
+import com.garulf.overwatch.plex.companion.PlaybackCommand
 import com.garulf.overwatch.plex.play.HandoffResult
 import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.profile.ProfileId
@@ -221,6 +222,7 @@ class PlexPlayerActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        app.plexCompanion.resume(this)
         app.phoneAccess.playerPress = phonePress
     }
 
@@ -245,7 +247,25 @@ class PlexPlayerActivity : ComponentActivity() {
         return true
     }
 
+    internal fun control(expected: PlexViewer, command: PlaybackCommand): Boolean {
+        if (stopped || !::viewer.isInitialized || viewer != expected) return false
+        val current = session ?: return false
+        when (command) {
+            is PlaybackCommand.Open -> return false
+            is PlaybackCommand.Seek -> current.seek(command.offset)
+            PlaybackCommand.Action.PLAY -> current.player.play()
+            PlaybackCommand.Action.PAUSE -> current.player.pause()
+            PlaybackCommand.Action.FORWARD -> current.seek(current.position + 30_000L)
+            PlaybackCommand.Action.BACK -> current.seek(current.position - 10_000L)
+            PlaybackCommand.Action.PREVIOUS -> current.seek(0)
+            PlaybackCommand.Action.NEXT -> next()
+            PlaybackCommand.Action.STOP -> exitPlayer()
+        }
+        return true
+    }
+
     override fun onPause() {
+        app.plexCompanion.pause(this)
         if (app.phoneAccess.playerPress === phonePress) app.phoneAccess.playerPress = null
         if (isFinishing) releasePlayer() else session?.player?.pause()
         super.onPause()

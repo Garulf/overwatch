@@ -62,6 +62,7 @@ class SettingsSearchTest {
         assertEquals(Setting.CONTROLLERS, findSettings("pair controller").single())
         assertEquals(Setting.STORAGE, findSettings("cache").single())
         assertEquals(Setting.PLAYER, findSettings("hallmark holiday").single())
+        assertEquals(Setting.PLEX_RECEIVER, findSettings("plex receiver").single())
         assertTrue(findSettings("  ").isEmpty())
         assertTrue(findSettings("nothing-matches").isEmpty())
     }

@@ -65,12 +65,12 @@ internal class LocalHttpServer(
     }
 
     @Synchronized
-    fun start(port: Int = 0): Int {
+    fun start(port: Int = 0, address: InetAddress? = null): Int {
         check(socket == null && !stopped) { "already started" }
         val bound = ServerSocket()
         try {
             bound.reuseAddress = true
-            bound.bind(InetSocketAddress(port))
+            bound.bind(InetSocketAddress(address, port))
         } catch (e: IOException) {
             bound.close()
             throw e

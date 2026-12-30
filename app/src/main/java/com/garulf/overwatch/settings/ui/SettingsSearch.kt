@@ -49,6 +49,7 @@ internal enum class Setting(
     STEAM_ID(INTEGRATIONS, "SteamID64", "steam id account", "Steam"),
     PLEX(INTEGRATIONS, "Plex", "server sign in movies shows"),
     PLAYER(INTEGRATIONS, PLEX_PLAYER_LABEL, "playback movies channels hallmark holiday commercials"),
+    PLEX_RECEIVER(INTEGRATIONS, PLEX_RECEIVER_LABEL, "plex companion cast receiver remote playback", fallback = PLEX_PLAYER_LABEL),
     INTRO(INTEGRATIONS, "Skip intros automatically", "plex playback", fallback = PLEX_PLAYER_LABEL),
     CREDITS(INTEGRATIONS, "Skip credits automatically", "plex playback", fallback = PLEX_PLAYER_LABEL),
     YOUTUBE(INTEGRATIONS, "YouTube", "videos channels"),
