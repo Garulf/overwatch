@@ -553,7 +553,7 @@ class AppContainer(val context: Context) {
     val backupManager by lazy {
         BackupManager(
             profileImportAllowed = { managedUsers.linked.value.isEmpty() && !managedUsers.secondary },
-            mainUserLock = { managedUsers.secondary && pairedTvs.mainSettings.value },
+            mainUserLock = { managedUsers.secondary },
             service = BackupService(
                 settingsStore, secretStore, database.appPrefDao(), playDefaults, profileEraser, deviceName, Instant::now, artMatches,
                 remotes = if (managedUsers.secondary) null else remoteControls,
@@ -572,7 +572,7 @@ class AppContainer(val context: Context) {
 
     private val httpClient by lazy { OkHttpClient() }
 
-    private val updateStore by lazy { UpdateStore(context.updatesDataStore) }
+    internal val updateStore by lazy { UpdateStore(context.updatesDataStore) }
 
     val updatePrefs: StateFlow<UpdatePrefs> by lazy {
         updateStore.prefs.stateIn(applicationScope, SharingStarted.Eagerly, UpdatePrefs())
@@ -1334,7 +1334,7 @@ class AppContainer(val context: Context) {
             launchStats = database.launchDao().observe(profile.value),
             appPrefs = prefDao.observe(profile.value),
             storedOrder = settingsStore.settings.map { it.appsOrder },
-            saveOrder = settingsStore::setAppsOrder,
+            saveOrder = { order -> if (!managedUsers.secondary) settingsStore.setAppsOrder(order) },
             savePrefs = prefDao::upsertAll,
             launchApp = { appLauncher.launch(it, profile) },
             profileId = profile.value,

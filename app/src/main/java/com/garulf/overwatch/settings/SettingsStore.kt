@@ -105,14 +105,18 @@ class SettingsStore(
     private val defaultUnit: TemperatureUnit,
     private val readRetryDelayMs: Long = 1_000,
 ) {
-    private val readable: Flow<Preferences> = dataStore.data.retryWhen { cause, _ ->
+    private fun readablePreferences(fallback: Boolean) = dataStore.data.retryWhen { cause, _ ->
         if (cause !is IOException) throw cause
-        emit(emptyPreferences())
+        if (fallback) emit(emptyPreferences())
         delay(readRetryDelayMs)
         true
     }
 
+    private val readable = readablePreferences(fallback = true)
     val settings: Flow<LauncherSettings> = readable.map(::readSettings)
+    internal val settingsForUsers = readablePreferences(fallback = false).map { prefs ->
+        MainSettings(readSettings(prefs), prefs[SettingsKeys.TV_SYNC_ENABLED] ?: true)
+    }
 
     val tvSyncEnabled: Flow<Boolean> = readable.map { it[SettingsKeys.TV_SYNC_ENABLED] ?: true }.distinctUntilChanged()
 
@@ -417,30 +421,62 @@ class SettingsStore(
         }
     }
 
+    private fun MutablePreferences.writeHouse(updated: HouseSettings) {
+        if (updated.location == null) remove(SettingsKeys.LOCATION_JSON)
+        else this[SettingsKeys.LOCATION_JSON] = Json.encodeToString(GeoLocation.serializer(), updated.location)
+        this[SettingsKeys.TEMPERATURE_UNIT] = updated.unit.name
+        this[SettingsKeys.APPS_ORDER] = updated.appsOrder.name
+        this[SettingsKeys.UI_SOUNDS] = updated.uiSounds
+        this[SettingsKeys.NAVIGATION_SOUNDS] = updated.navigationSounds
+        this[SettingsKeys.SHOW_TOASTS] = updated.showToasts
+        writeMutedFamilies(NoticeFamily.entries.toSet() - updated.noticeFamilies)
+        this[SettingsKeys.STATUS_BAR] = Json.encodeToString(StatusSettings.serializer(), updated.statusBar)
+        this[SettingsKeys.PICKER_RULE] = updated.pickerRule.name
+        this[SettingsKeys.RECENT_PORTRAITS] = updated.recentPortraits
+        this[SettingsKeys.STREAMING_JSON] = Json.encodeToString(StreamingSettings.serializer(), updated.streaming)
+    }
+
+    internal suspend fun followMainUser(main: MainSettings) {
+        dataStore.edit { prefs ->
+            val current = readSettings(prefs)
+            val display = main.display
+            val house = main.house
+            if ((prefs[SettingsKeys.TV_SYNC_ENABLED] ?: true) != main.tvSyncEnabled) {
+                prefs[SettingsKeys.TV_SYNC_ENABLED] = main.tvSyncEnabled
+            }
+            if (display != current.display) {
+                prefs.writeDisplay(display.uiScale, display.screenSize)
+                prefs[SettingsKeys.AUTO_UI_SCALE] = display.autoUiScale
+                prefs[SettingsKeys.AUTO_SCREEN_SIZE] = display.autoScreenSize
+                prefs[SettingsKeys.INTERFACE_STYLE] = display.interfaceStyle.name
+                prefs[SettingsKeys.COLOR_MODE] = display.colorMode.name
+                prefs[SettingsKeys.FEATURED_ROW] = display.featuredRow
+            }
+            if (main.lowEffects != current.lowEffects) prefs[SettingsKeys.LOW_EFFECTS] = main.lowEffects
+            if (main.plexPlayer != current.builtInPlexPlayer) prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = main.plexPlayer
+            if (house != null && house != current.houseSettings()) {
+                prefs.writeHouse(house)
+                prefs[SettingsKeys.LOCKED_AREAS] = encodeLockedAreas(house.lockedAreas)
+                if (house.gameHostAddress != current.gameHost?.address) {
+                    prefs.writeGameHost(house.gameHostAddress?.let { GameHostConfig(it) })
+                }
+            }
+        }
+    }
+
     internal suspend fun applySync(expected: LauncherSettings, updated: LauncherSettings, beforeWrite: () -> Unit = {}) {
         if (expected == updated) return
         dataStore.edit { prefs ->
             check(readSettings(prefs) == expected)
             beforeWrite()
-            if (updated.location == null) prefs.remove(SettingsKeys.LOCATION_JSON)
-            else prefs[SettingsKeys.LOCATION_JSON] = Json.encodeToString(GeoLocation.serializer(), updated.location)
-            prefs[SettingsKeys.TEMPERATURE_UNIT] = updated.unit.name
-            prefs[SettingsKeys.APPS_ORDER] = updated.appsOrder.name
-            prefs[SettingsKeys.UI_SOUNDS] = updated.uiSounds
-            prefs[SettingsKeys.NAVIGATION_SOUNDS] = updated.navigationSounds
-            prefs[SettingsKeys.SHOW_TOASTS] = updated.showToasts
-            prefs.writeMutedFamilies(NoticeFamily.entries.toSet() - updated.noticeFamilies)
+            prefs.writeHouse(updated.houseSettings())
             prefs.writeGameHost(updated.gameHost)
             prefs.writePlexServer(updated.plexServer)
             prefs.writeSteamIds(updated.steamIds)
             prefs.writeYouTubeChannels(updated.youtubeChannels)
             prefs.writeChannelLists(SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON, updated.youtubeAccountChannels)
             prefs[SettingsKeys.PROFILES_JSON] = Json.encodeToString(profilesSerializer, updated.profiles.map { it.toStored() })
-            prefs[SettingsKeys.STATUS_BAR] = Json.encodeToString(StatusSettings.serializer(), updated.statusBar)
-            prefs[SettingsKeys.PICKER_RULE] = updated.pickerRule.name
             prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = updated.builtInPlexPlayer
-            prefs[SettingsKeys.RECENT_PORTRAITS] = updated.recentPortraits
-            prefs[SettingsKeys.STREAMING_JSON] = Json.encodeToString(StreamingSettings.serializer(), updated.streaming)
             prefs.writeLocks(updated.locks)
         }
     }

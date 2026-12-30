@@ -41,7 +41,11 @@ import com.garulf.overwatch.remote.RemoteBindings
 import com.garulf.overwatch.remote.RemoteButton
 import com.garulf.overwatch.remote.RemoteKey
 import com.garulf.overwatch.remote.RemoteModel
+import com.garulf.overwatch.gamestream.GameHostConfig
+import com.garulf.overwatch.settings.ColorMode
 import com.garulf.overwatch.settings.GeoLocation
+import com.garulf.overwatch.settings.InterfaceStyle
+import com.garulf.overwatch.shelf.AppOrder
 import com.garulf.overwatch.settings.PlexSecrets
 import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.SettingsKeys
@@ -57,6 +61,7 @@ import com.garulf.overwatch.sync.Kind
 import com.garulf.overwatch.sync.MAIN_USER
 import com.garulf.overwatch.sync.ManagedPoll
 import com.garulf.overwatch.sync.ManagedView
+import com.garulf.overwatch.sync.PlaybackSettings
 import com.garulf.overwatch.sync.PairingUi
 import com.garulf.overwatch.sync.Plan
 import com.garulf.overwatch.sync.Routed
@@ -132,6 +137,10 @@ class SyncDataTest {
             settings, secrets, apps, defaults, artwork, watchLater, launches, videos, { journal }, { journal = it }, FakePlex, google,
             remotes = this, updates = updates, held = held,
         )
+
+        suspend fun mainReply() = ManagedView().withMainSettings(
+            settings.settingsForUsers.first(), true, updates.prefs.first(), PlaybackSettings(false, true, false),
+        ).fitted().second
 
         suspend fun send(peer: Tv) = sync.export(peer.name, setOf(owner), true)
 
@@ -248,7 +257,7 @@ class SyncDataTest {
         assertFalse(payload.contains("private-grid-key"))
         assertFalse(payload.contains("app:owner"))
         assertFalse(payload.contains("app:unlinked"))
-        assertFalse(a.sync.exportHouse().contains(cdn))
+        assertFalse(a.mainReply().contains(cdn))
         assertFalse(a.journal!!.contains(cdn))
         b.sync.receive(a.name, payload, mapOf(other.value to baby.value), false, SyncPreference.REMOTE)
         val received = b.artwork.observe(other).first()
@@ -556,7 +565,7 @@ class SyncDataTest {
         suspend fun receive(raw: String) = b.sync.receive(a.name, raw, mapOf(other.value to baby.value), false)
         val first = send()
         assertFalse("Private" in first)
-        assertFalse(clip.title in a.sync.exportHouse())
+        assertFalse(clip.title in a.mainReply())
         assertFalse(clip.title in a.journal!!)
         assertTrue(receive(first).isEmpty())
         val video = b.videos.observe(other).first().single()
@@ -1527,17 +1536,81 @@ class SyncDataTest {
     }
 
     @Test
-    fun houseExportCarriesSettingsButNoGrants() = test { a, b ->
+    fun separateUserFollowsMainSettingsWithoutPairingAndKeepsPersonalData() = test { a, b ->
         a.signIn("grant-owner")
         a.secrets.setGridApiKey(GridKey("house-grid"))
+        a.updatePin(pin)
+        a.settings.setTvSyncEnabled(false)
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "Private name") }
+        a.settings.setCanChangeSettings(baby, true)
+        a.settings.setCanViewCameras(baby, true)
+        a.settings.setSteamId(OWNER_SEED.id, "76561198000000001")
+        a.settings.setInterfaceStyle(InterfaceStyle.NEXT)
+        a.settings.setColorMode(ColorMode.SUN)
+        a.settings.setFeaturedRow(true)
+        a.settings.setAutoUiScale(false)
+        a.settings.setAutoScreenSize(false)
+        a.settings.setUiScale(110)
+        a.settings.setScreenSize(90)
+        a.settings.setLowEffects(true)
+        a.settings.setLocation(GeoLocation("London", null, "GB", 51.5, -0.1))
+        a.settings.setUnit(TemperatureUnit.CELSIUS)
+        a.settings.setAppsOrder(AppOrder.MOST_USED)
         a.settings.setBuiltInPlexPlayer(true)
-        val house = a.sync.exportHouse()
-        assertFalse(house.contains("grant-owner"))
-        assertFalse(house.contains("house-grid"))
-        assertFalse(house.contains("\"$STEAM\""))
-        b.sync.receive(MAIN_USER, house, emptyMap(), true)
-        assertTrue(b.settings.settings.first().builtInPlexPlayer)
+        a.settings.setRecentPortraits(true)
+        a.settings.setShowToasts(false)
+        a.settings.setNoticeFamily(NoticeFamily.APPS, false)
+        a.settings.setNavigationSounds(false)
+        a.settings.setUiSounds(false)
+        a.settings.setPickerRule(PickerRule.EVERY_WAKE)
+        a.settings.setAreaLocked(SettingsArea.DISPLAY, true)
+        a.settings.updateStatusBar { it.copy(enabled = true, opacity = 50) }
+        a.settings.updateStreaming { it.copy(client = StreamClient.OVERWATCH) }
+        a.settings.updateGameHost { GameHostConfig("main-pc", uniqueId = "host-id") }
+        a.updates.setChannel(UpdateChannel.BETA)
+        a.updates.setAutoInstall(false)
+        a.updates.setInterval(UpdateInterval.HOURS_3)
+        b.settings.setSteamId(OWNER_SEED.id, "76561198000000002")
+        b.settings.updateProfiles { listOf(OWNER_SEED.copy(name = "Local")) }
+        val personal = b.settings.settings.first()
+        val reply = a.mainReply()
+        for (privateValue in listOf("grant-owner", "house-grid", pin, "Private name", baby.value, "76561198000000001", "host-id")) {
+            assertFalse(privateValue in reply)
+        }
+        val received = Json.decodeFromString<ManagedView>(reply)
+        assertFalse(received.enabled)
+        b.settings.followMainUser(requireNotNull(received.settings))
+        b.updates.followMainUser(requireNotNull(received.updates))
+        assertEquals(a.settings.settingsForUsers.first(), b.settings.settingsForUsers.first())
+        assertEquals(a.updates.prefs.first(), b.updates.prefs.first())
+        val after = b.settings.settings.first()
+        assertEquals(personal.profiles, after.profiles)
+        assertEquals(personal.steamIds, after.steamIds)
+        assertTrue(after.locks.allowed.isEmpty() && after.locks.cameraViewers.isEmpty())
         assertNull(b.secrets.gridApiKey.first())
+        assertNull(a.journal)
+        assertNull(b.journal)
+
+        val defaults = Tv("reset").settings.settingsForUsers.first()
+        b.settings.followMainUser(defaults)
+        assertEquals(defaults, b.settings.settingsForUsers.first())
+        assertEquals(personal, b.settings.settings.first())
+    }
+
+    @Test
+    fun deferredHouseLeavesLocalSettingsAndLearnedPcDetailsIntact() = test { a, b ->
+        val pc = GameHostConfig("gaming-pc", name = "Local PC", uniqueId = "local-id")
+        b.settings.updateGameHost { pc }
+        b.settings.setShowToasts(false)
+        a.settings.updateGameHost { GameHostConfig(pc.address) }
+        a.settings.setInterfaceStyle(InterfaceStyle.NEXT)
+        val main = a.settings.settingsForUsers.first()
+        b.settings.followMainUser(main.copy(house = null))
+        assertFalse(b.settings.settings.first().showToasts)
+        assertEquals(InterfaceStyle.NEXT, b.settings.settings.first().display.interfaceStyle)
+        b.settings.followMainUser(main)
+        assertTrue(b.settings.settings.first().showToasts)
+        assertEquals(pc, b.settings.settings.first().gameHost)
     }
 
     @Test

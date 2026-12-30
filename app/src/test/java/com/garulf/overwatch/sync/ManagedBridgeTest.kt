@@ -1,6 +1,12 @@
 package com.garulf.overwatch.sync
 
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.settings.InterfaceStyle
+import com.garulf.overwatch.settings.LauncherSettings
+import com.garulf.overwatch.settings.MainSettings
+import com.garulf.overwatch.settings.TemperatureUnit
+import com.garulf.overwatch.update.UpdatePrefs
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
@@ -74,17 +80,41 @@ class ManagedBridgeTest {
     @Test fun viewWithoutHeldOrHouseDecodesFromTheOldShape() {
         val view = Json.decodeFromString<ManagedView>("{\"enabled\":true}")
         assertNull(view.held)
-        assertNull(view.house)
-        assertFalse(view.mainSettings)
-        assertNull(view.plexPlayer)
+        assertNull(view.settings)
+        assertNull(view.player)
     }
 
-    @Test fun theMainPlexPlayerChoiceSurvivesTrimmingAnOversizedReply() {
-        val view = connected.copy(held = "h".repeat(200_000), house = "x".repeat(200_000), plexPlayer = true)
+    private val main = MainSettings(
+        LauncherSettings(
+            null, TemperatureUnit.CELSIUS, lowEffects = true, builtInPlexPlayer = true,
+            display = DisplaySettings(interfaceStyle = InterfaceStyle.NEXT, featuredRow = true),
+        ),
+        tvSyncEnabled = false,
+    )
+
+    private fun withHouseSize(size: Int) = main.copy(house = requireNotNull(main.house).copy(gameHostAddress = "x".repeat(size)))
+
+    @Test fun thePickerGetsTheMainDisplayWhileHouseSettingsWaitForUnlock() {
+        val player = PlaybackSettings(advertise = true, intros = true, credits = false)
+        val locked = ManagedView().withMainSettings(main, false, UpdatePrefs(), player)
+        assertEquals(main.copy(house = null), locked.settings)
+        assertNull(locked.player)
+        assertNull(locked.updates)
+
+        val ready = ManagedView().withMainSettings(main, true, UpdatePrefs(), player)
+        val received = Json.decodeFromString<ManagedView>(ready.fitted().second)
+        assertFalse(received.enabled)
+        assertEquals(main, received.settings)
+        assertEquals(player, received.player)
+        assertEquals(UpdatePrefs(), received.updates)
+        assertTrue(received.routes.isEmpty())
+    }
+
+    @Test fun theMainDisplayAndPlexChoiceSurviveTrimmingAnOversizedReply() {
+        val view = connected.copy(held = "h".repeat(200_000), settings = withHouseSize(200_000))
         val (sent, text) = view.fitted()
         assertNull(sent.held)
-        assertNull(sent.house)
-        assertEquals(true, sent.plexPlayer)
+        assertEquals(main.copy(house = null), sent.settings)
         assertTrue(text.length <= BINDER_LIMIT)
     }
 
@@ -192,16 +222,16 @@ class ManagedBridgeTest {
 
     @Test fun aReplyTooBigForOneBinderCallDefersHouseThenHeld() {
         val incoming = listOf(frame.copyRaw("r".repeat(60_000)))
-        val (both, bothText) = connected.copy(incoming = incoming, held = "h".repeat(50_000), house = "x".repeat(100_000)).fitted()
-        assertNull(both.house)
+        val (both, bothText) = connected.copy(incoming = incoming, held = "h".repeat(50_000), settings = withHouseSize(100_000)).fitted()
+        assertNull(both.settings?.house)
         assertEquals(50_000, both.held?.length)
         assertTrue(bothText.length <= BINDER_LIMIT)
-        val (big, bigText) = connected.copy(incoming = incoming, held = "h".repeat(150_000), house = "x".repeat(10_000)).fitted()
+        val (big, bigText) = connected.copy(incoming = incoming, held = "h".repeat(150_000), settings = withHouseSize(10_000)).fitted()
         assertNull(big.held)
-        assertEquals(10_000, big.house?.length)
+        assertEquals(10_000, big.settings?.house?.gameHostAddress?.length)
         assertEquals(incoming.single().raw, big.incoming.single().raw)
         assertTrue(bigText.length <= BINDER_LIMIT)
-        val small = connected.copy(held = "h", house = "x")
+        val small = connected.copy(held = "h", settings = main)
         assertEquals(small, small.fitted().first)
     }
 

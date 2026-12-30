@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -41,6 +43,7 @@ import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.PinCheck
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shell.MenuItem
@@ -125,6 +128,26 @@ class SettingsBigPictureTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun managedDisplayShowsMainUserChoicesWithoutScaleSliders() {
+        val actions = SettingsActions(
+            setUnit = {}, setLocation = {}, setLowEffects = {}, searchPlaces = { emptyList() },
+            unhide = {}, launchSettings = {}, openMenu = {},
+        )
+        val next = DisplaySettings(interfaceStyle = InterfaceStyle.NEXT, autoUiScale = false, autoScreenSize = false)
+        compose.setContent {
+            OverwatchTheme {
+                CompositionLocalProvider(LocalMainUserLock provides true) {
+                    Column { DisplayPane(next, actions, lowEffects = false, deviceUnlocked = true) }
+                }
+            }
+        }
+        assertEquals(5, compose.onAllNodesWithText(SET_ON_MAIN_USER).fetchSemanticsNodes().size)
+        compose.onNodeWithText("UI Scale").assertDoesNotExist()
+        compose.onNodeWithText("Image Scale").assertDoesNotExist()
+        compose.onNodeWithText("Android screensaver settings").assertExists()
     }
 
     /** A remote never puts the TV in touch mode, and Compose only focuses clickables outside it. */

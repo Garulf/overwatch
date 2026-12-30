@@ -4,8 +4,10 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.os.UserManager
 import com.garulf.overwatch.AppContainer
+import com.garulf.overwatch.plex.player.playbackPreferences
 import com.garulf.overwatch.profile.PickerPerson
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.settings.MainSettings
 import com.garulf.overwatch.sync.data.SharedAccess
 import com.garulf.overwatch.sync.data.SyncChoice
 import com.garulf.overwatch.sync.data.SyncConflict
@@ -16,6 +18,7 @@ import com.garulf.overwatch.sync.lan.LanMessage
 import com.garulf.overwatch.sync.lan.LanPeer
 import com.garulf.overwatch.sync.lan.PeerLan
 import com.garulf.overwatch.sync.media.MediaHandoff
+import com.garulf.overwatch.update.UpdatePrefs
 import com.garulf.overwatch.web.PhoneAccessAddress
 import com.garulf.overwatch.web.PhoneAccessStatus
 import com.garulf.overwatch.web.phoneAddress
@@ -26,7 +29,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -97,10 +99,6 @@ internal class PairedTvs(private val app: AppContainer) {
     private val power = requireNotNull(context.getSystemService(PowerManager::class.java))
     private val localRooms = MutableStateFlow<Map<ProfileId, List<String>>>(emptyMap())
     val rooms = localRooms.asStateFlow()
-    private val localMainSettings = MutableStateFlow(false)
-    val mainSettings: StateFlow<Boolean> = localMainSettings.asStateFlow()
-    private val localMainPlexPlayer = MutableStateFlow(false)
-    val mainPlexPlayer: StateFlow<Boolean> = localMainPlexPlayer.asStateFlow()
     private val localState = MutableStateFlow(PairingUi())
     val state = localState.asStateFlow()
     val lan = PeerLan(context, app.deviceName, scope)
@@ -119,11 +117,9 @@ internal class PairedTvs(private val app: AppContainer) {
     private val syncOn = app.settingsStore.tvSyncEnabled.stateIn(app.appScope, SharingStarted.Eagerly, false)
     private val bridge = ManagedBridge()
     private val secondary: ManagedEndpoint by lazy {
-        ManagedEndpoint(app, scope, data, media, localRooms, localMainSettings, localMainPlexPlayer)
+        ManagedEndpoint(app, scope, data, media, localRooms)
     }
     private val heldReplies = ConcurrentHashMap<String, String>()
-    @Volatile private var houseCache: String? = null
-    private var houseAt = 0L
     private var managing = false
     private var viewer: String? = null
     private var playbackPeers = emptyMap<String, String>()
@@ -135,11 +131,13 @@ internal class PairedTvs(private val app: AppContainer) {
         else readyLocal() == person
     }
 
-    private val builtInPlex = app.settingsStore.settings.map { it.builtInPlexPlayer }
-        .stateIn<Boolean?>(app.appScope, SharingStarted.Eagerly, null)
+    private val mainSettings = app.settingsStore.settingsForUsers
+        .stateIn<MainSettings?>(scope, SharingStarted.Eagerly, null)
+
+    private val mainUpdates = app.updateStore.prefs.stateIn<UpdatePrefs?>(scope, SharingStarted.Eagerly, null)
 
     val media: MediaHandoff = MediaHandoff(
-        context, app.appScope, ::canControl, app.builtInPlayer, { builtInPlex.value == true },
+        context, app.appScope, ::canControl, app.builtInPlayer, { mainSettings.value?.plexPlayer == true },
     ) { peer, payload ->
         scope.launch {
             if (app.managedUsers.secondary) secondary.send(peer, payload)
@@ -481,7 +479,6 @@ internal class PairedTvs(private val app: AppContainer) {
             directoryAt = now + if (managing) 3_000 else HEARTBEAT_MS
         }
         if (syncOn.value) edits.withLock { replan(peers, now) }
-        refreshHouse(now)
         for (peer in peers) {
             val approved = state.value.approvals[peer.id]
             if (approved != null && approved.pairing == peer.pairingId && now >= (pendingAt[peer.id] ?: 0)) {
@@ -510,22 +507,6 @@ internal class PairedTvs(private val app: AppContainer) {
         for (peer in peers) {
             val link = state.value.links[peer.id]?.takeIf { it.pairing == peer.pairingId } ?: continue
             send(peer.id, Packet(Kind.RETRY, link.plan.id))
-        }
-    }
-
-    private suspend fun refreshHouse(now: Long) {
-        if (state.value.links.isEmpty() || !syncOn.value) {
-            houseCache = null
-            return
-        }
-        if (now < houseAt) return
-        houseAt = now + HEARTBEAT_MS
-        houseCache = try {
-            data.exportHouse()
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (_: Exception) {
-            null
         }
     }
 
@@ -868,9 +849,10 @@ internal class PairedTvs(private val app: AppContainer) {
         val cameras = if (poll.ready) app.frigate.grantFor(caller, app.cameraPeople.value, poll.rejectedCameraToken) else null
         val held = if (enabled) heldReplies.remove(caller.value) else null
         val (sent, reply) = result.copy(
-            enabled = enabled, authorized = authorized, buttons = buttons,
-            held = held, house = houseCache.takeIf { enabled }, mainSettings = enabled,
-            plexPlayer = builtInPlex.value, cameras = cameras,
+            enabled = enabled, authorized = authorized, buttons = buttons, held = held, cameras = cameras,
+        ).withMainSettings(
+            mainSettings.value, poll.ready, mainUpdates.value,
+            PlaybackSettings(context.playbackPreferences()),
         ).fitted()
         if (held != null && sent.held == null) heldReplies.putIfAbsent(caller.value, held)
         return reply

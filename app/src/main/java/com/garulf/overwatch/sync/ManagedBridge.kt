@@ -1,25 +1,31 @@
 package com.garulf.overwatch.sync
 
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.PowerManager
 import android.os.SystemClock
 import android.os.UserManager
 import com.garulf.overwatch.AppContainer
 import com.garulf.overwatch.cameras.CameraGrant
+import com.garulf.overwatch.plex.companion.ADVERTISE_PLAYER
+import com.garulf.overwatch.plex.player.SKIP_CREDITS
+import com.garulf.overwatch.plex.player.SKIP_INTROS
+import com.garulf.overwatch.plex.player.playbackPreferences
 import com.garulf.overwatch.profile.ManagedPickerClient
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.remote.ManagedRemote
 import com.garulf.overwatch.remote.PersonalEdit
+import com.garulf.overwatch.settings.MainSettings
 import com.garulf.overwatch.sync.data.SyncData
 import com.garulf.overwatch.sync.data.SyncPage
 import com.garulf.overwatch.sync.media.MediaHandoff
+import com.garulf.overwatch.update.UpdatePrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -41,6 +47,21 @@ internal class ManagedPoll(
 )
 
 @Serializable
+internal data class PlaybackSettings(val advertise: Boolean, val intros: Boolean, val credits: Boolean) {
+    constructor(prefs: SharedPreferences) : this(
+        prefs.getBoolean(ADVERTISE_PLAYER, false),
+        prefs.getBoolean(SKIP_INTROS, false),
+        prefs.getBoolean(SKIP_CREDITS, false),
+    )
+
+    fun applyTo(prefs: SharedPreferences) {
+        if (this == PlaybackSettings(prefs)) return
+        prefs.edit().putBoolean(ADVERTISE_PLAYER, advertise)
+            .putBoolean(SKIP_INTROS, intros).putBoolean(SKIP_CREDITS, credits).apply()
+    }
+}
+
+@Serializable
 internal data class ManagedView(
     val enabled: Boolean = false,
     val authorized: Set<String> = emptySet(),
@@ -51,11 +72,22 @@ internal data class ManagedView(
     val incoming: List<Routed> = emptyList(),
     val buttons: ManagedRemote? = null,
     val held: String? = null,
-    val house: String? = null,
-    val mainSettings: Boolean = false,
-    val plexPlayer: Boolean? = null,
+    val settings: MainSettings? = null,
+    val updates: UpdatePrefs? = null,
+    val player: PlaybackSettings? = null,
     val cameras: CameraGrant? = null,
 ) {
+    fun withMainSettings(
+        main: MainSettings?,
+        ready: Boolean,
+        updates: UpdatePrefs?,
+        player: PlaybackSettings,
+    ): ManagedView = if (ready) {
+        copy(settings = main, updates = updates, player = player)
+    } else {
+        copy(settings = main?.copy(house = null), updates = null, player = null)
+    }
+
     fun accepts(message: Routed): Boolean =
         message.raw.length <= BINDER_LIMIT && message.peer in peers &&
             message.route.isNotBlank() && routes[message.peer] == message.route &&
@@ -76,9 +108,12 @@ internal fun <T> firstFitting(choices: List<T>, limit: Int = BINDER_LIMIT, encod
     return last to encode(last)
 }
 
-internal fun ManagedView.fitted(limit: Int = BINDER_LIMIT): Pair<ManagedView, String> = firstFitting(
-    listOf(this, copy(house = null), copy(held = null), copy(held = null, house = null)), limit,
-) { Json.encodeToString(it) }
+internal fun ManagedView.fitted(limit: Int = BINDER_LIMIT): Pair<ManagedView, String> {
+    val smaller = copy(settings = settings?.copy(house = null))
+    return firstFitting(listOf(this, smaller, copy(held = null), smaller.copy(held = null)), limit) {
+        Json.encodeToString(it)
+    }
+}
 
 internal fun ManagedPoll.fitted(limit: Int = BINDER_LIMIT): Pair<ManagedPoll, String> = firstFitting(
     listOf(this, ManagedPoll(ready, outgoing, buttons, null, rejectedCameraToken)), limit,
@@ -199,8 +234,6 @@ internal class ManagedEndpoint(
     private val data: SyncData,
     private val media: MediaHandoff,
     private val rooms: MutableStateFlow<Map<ProfileId, List<String>>>,
-    private val mainSettings: MutableStateFlow<Boolean>,
-    private val mainPlexPlayer: MutableStateFlow<Boolean>,
 ) {
     private val client = ManagedPickerClient(app.context)
     private val power = requireNotNull(app.context.getSystemService(PowerManager::class.java))
@@ -209,8 +242,8 @@ internal class ManagedEndpoint(
     private val outgoing = ManagedOutbox()
     private val imports = mutableMapOf<String, Job>()
     private val exports = mutableMapOf<String, Job>()
-    private val mainJobs = mutableMapOf<String, Job>()
-    private var appliedHouse: String? = null
+    private var heldJob: Job? = null
+    private var applied: MainSettings? = null
     private var nextHold = 0L
     private var retryHold: Int? = null
     private val knownRoutes = mutableMapOf<String, String>()
@@ -231,7 +264,8 @@ internal class ManagedEndpoint(
                     } catch (_: Exception) {
                         clear()
                     }
-                    delay(if (outgoing.view.enabled || app.cameraAccess.inUse) 700 else 5_000)
+                    val waitingForSettings = applied?.house == null && app.profileSession.managedReady.value && foreground()
+                    delay(if (waitingForSettings || outgoing.view.enabled || app.cameraAccess.inUse) 700 else 5_000)
                 }
             } finally {
                 leave()
@@ -240,6 +274,7 @@ internal class ManagedEndpoint(
     }
 
     private fun leave() {
+        applied = null
         app.grantedCameras.drop()
         clear()
     }
@@ -280,7 +315,7 @@ internal class ManagedEndpoint(
         val ready = app.profileSession.managedReady.value
         if (!ready && service.active) clear(ManagedView(enabled = true, rooms = outgoing.view.rooms))
         val edit = if (ready) app.remoteControls.pendingEdit() else null
-        val snapshot = if (ready) personal() else null
+        val snapshot = if (ready && outgoing.view.enabled) personal() else null
         val (sent, request) = ManagedPoll(ready, if (ready) outgoing.next() else emptyList(), edit, snapshot?.payload, app.grantedCameras.rejected()).fitted()
         retryHold = if (sent.personal == null) snapshot?.offset else null
         if (retryHold != null) nextHold = 0
@@ -289,9 +324,8 @@ internal class ManagedEndpoint(
         } else client.exchange(request)
         val result = Json.decodeFromString<ManagedView>(reply)
         if (!foreground()) return leave()
-        mainSettings.value = result.mainSettings
         app.grantedCameras.receive(result.cameras.takeIf { app.profileSession.managedReady.value }, app.cameraAccess.inUse)
-        followMainPlexPlayer(result.plexPlayer)
+        followMainUser(result)
         if (ready && app.profileSession.managedReady.value && result.buttons != null) {
             app.remoteControls.receiveManaged(result.buttons, edit)
         } else {
@@ -301,7 +335,7 @@ internal class ManagedEndpoint(
         if (!ready || !app.profileSession.managedReady.value) {
             return clear(ManagedView(enabled = true, rooms = result.rooms))
         }
-        receiveFromMain(result)
+        result.held?.let(::receiveHeld)
         if (!service.active) {
             app.markPeerSyncUsed()
             if (!foreground() || !app.profileSession.managedReady.value) return clear()
@@ -338,33 +372,25 @@ internal class ManagedEndpoint(
             .takeIf { it.payload.length <= BINDER_LIMIT }
     }
 
-    // Unlike the other house settings, this follows the main user even when no other TV is paired.
-    private suspend fun followMainPlexPlayer(choice: Boolean?) {
-        mainPlexPlayer.value = choice != null
-        if (choice != null && app.settingsStore.settings.first().builtInPlexPlayer != choice) {
-            app.settingsStore.setBuiltInPlexPlayer(choice)
+    private suspend fun followMainUser(result: ManagedView) {
+        val main = result.settings ?: return
+        val ready = app.profileSession.managedReady.value
+        val next = if (ready) main else main.copy(house = null)
+        if (next != applied) {
+            app.settingsStore.followMainUser(next)
+            applied = next
         }
+        if (!ready) return
+        result.player?.applyTo(app.context.playbackPreferences())
+        result.updates?.let { app.updateStore.followMainUser(it) }
     }
 
-    private fun receiveFromMain(result: ManagedView) {
-        result.held?.let { held ->
-            fromMain("held") { data.receive(MAIN_USER, held, mapOf(local to local), false, personalOnly = true) }
-        }
-        val house = result.house
-        if (house != null && house != appliedHouse) {
-            fromMain("house") {
-                app.syncActivity.track { data.receive(MAIN_USER, house, emptyMap(), true) }
-                appliedHouse = house
-            }
-        }
-    }
-
-    private fun fromMain(name: String, block: suspend () -> Unit) {
-        if (mainJobs[name]?.isActive == true) return
-        mainJobs[name] = scope.launch {
+    private fun receiveHeld(held: String) {
+        if (heldJob?.isActive == true) return
+        heldJob = scope.launch {
             if (!foreground() || !app.profileSession.managedReady.value) return@launch
             try {
-                block()
+                data.receive(MAIN_USER, held, mapOf(local to local), false, personalOnly = true)
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {

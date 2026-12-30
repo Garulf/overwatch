@@ -119,7 +119,6 @@ import com.garulf.overwatch.shell.ShellViewModel
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.SettingsHooks
-import com.garulf.overwatch.settings.ui.LocalMainPlexPlayer
 import com.garulf.overwatch.settings.ui.LocalMainUserLock
 import com.garulf.overwatch.settings.ui.LocalPairedTvs
 import com.garulf.overwatch.settings.ui.LocalPhoneAccess
@@ -281,8 +280,6 @@ class MainActivity : ComponentActivity() {
             val display by remember { container.settingsStore.settings.map { it.display } }
                 .collectAsStateWithLifecycle(DisplaySettings())
             val secondaryCopy = remember { container.managedUsers.secondary }
-            val mainSettings by container.pairedTvs.mainSettings.collectAsStateWithLifecycle()
-            val mainPlexPlayer by container.pairedTvs.mainPlexPlayer.collectAsStateWithLifecycle()
             LauncherDisplay(display, light = lightMode(display, container.weatherRepository.state)) {
                 OverwatchTheme {
                     CompositionLocalProvider(
@@ -292,8 +289,7 @@ class MainActivity : ComponentActivity() {
                         LocalPhoneAccess provides phoneAccessControls,
                         LocalRemoteControls provides container.remoteControls,
                         LocalPairedTvs provides container,
-                        LocalMainUserLock provides (secondaryCopy && mainSettings),
-                        LocalMainPlexPlayer provides (secondaryCopy && mainPlexPlayer),
+                        LocalMainUserLock provides secondaryCopy,
                         LocalModalTracker provides modalTracker,
                     ) {
                         Box(Modifier.fillMaxSize().uiSoundKeys(), propagateMinConstraints = true) {

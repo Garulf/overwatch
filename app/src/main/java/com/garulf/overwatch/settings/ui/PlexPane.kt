@@ -125,7 +125,7 @@ internal fun PlexIntegration(actions: PlexActions, builtInPlayer: Boolean = fals
         },
     )
     if (panelOpen) SignInPanel(state, actions, onCancel = closePanel)
-    MainUserRow(PLEX_PLAYER_LABEL, locked = LocalMainPlexPlayer.current) {
+    MainUserRow(PLEX_PLAYER_LABEL) {
         ToggleRow(
             title = PLEX_PLAYER_LABEL,
             subtitle = PLEX_PLAYER_DESCRIPTION,
@@ -135,20 +135,24 @@ internal fun PlexIntegration(actions: PlexActions, builtInPlayer: Boolean = fals
     }
     if (builtInPlayer) {
         val preferences = LocalContext.current.playbackPreferences()
-        var advertised by remember { mutableStateOf(preferences.getBoolean(ADVERTISE_PLAYER, false)) }
-        ToggleRow(
-            PLEX_RECEIVER_LABEL,
-            "Let devices on your home network see and control Plex playback while Overwatch is open.",
-            on = advertised,
-        ) {
-            preferences.edit().putBoolean(ADVERTISE_PLAYER, it).apply()
-            advertised = it
+        MainUserRow(PLEX_RECEIVER_LABEL) {
+            var advertised by remember { mutableStateOf(preferences.getBoolean(ADVERTISE_PLAYER, false)) }
+            ToggleRow(
+                PLEX_RECEIVER_LABEL,
+                "Let devices on your home network see and control Plex playback while Overwatch is open.",
+                on = advertised,
+            ) {
+                preferences.edit().putBoolean(ADVERTISE_PLAYER, it).apply()
+                advertised = it
+            }
         }
         for ((key, label) in listOf(SKIP_INTROS to "Skip intros automatically", SKIP_CREDITS to "Skip credits automatically")) {
-            var enabled by remember(key) { mutableStateOf(preferences.getBoolean(key, false)) }
-            ToggleRow(label, "When Plex provides a marker", on = enabled) {
-                preferences.edit().putBoolean(key, it).apply()
-                enabled = it
+            MainUserRow(label) {
+                var enabled by remember(key) { mutableStateOf(preferences.getBoolean(key, false)) }
+                ToggleRow(label, "When Plex provides a marker", on = enabled) {
+                    preferences.edit().putBoolean(key, it).apply()
+                    enabled = it
+                }
             }
         }
     }

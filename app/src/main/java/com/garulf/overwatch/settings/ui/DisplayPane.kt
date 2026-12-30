@@ -67,28 +67,34 @@ internal const val FEATURED_ROW_SUBTITLE = "Replace the slideshow timer on Next 
 internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions, lowEffects: Boolean, deviceUnlocked: Boolean) {
     Column(Modifier.padding(horizontal = paneSidePadding())) {
         SectionHeader("Interface", first = true)
-        ValueRow(
-            title = INTERFACE_STYLE_TITLE,
-            options = InterfaceStyle.entries,
-            current = display.interfaceStyle,
-            label = { it.label },
-            onPick = actions.setInterfaceStyle,
-        )
-        if (display.interfaceStyle == InterfaceStyle.NEXT) {
+        MainUserRow(INTERFACE_STYLE_TITLE) {
             ValueRow(
-                title = COLOR_MODE_TITLE,
-                options = ColorMode.entries,
-                current = display.colorMode,
+                title = INTERFACE_STYLE_TITLE,
+                options = InterfaceStyle.entries,
+                current = display.interfaceStyle,
                 label = { it.label },
-                onPick = actions.setColorMode,
-                subtitle = "Light by Day is light from sunrise to sunset at your weather location.",
+                onPick = actions.setInterfaceStyle,
             )
-            ToggleRow(
-                title = FEATURED_ROW_TITLE,
-                subtitle = FEATURED_ROW_SUBTITLE,
-                on = display.featuredRow,
-                onToggle = actions.setFeaturedRow,
-            )
+        }
+        if (display.interfaceStyle == InterfaceStyle.NEXT) {
+            MainUserRow(COLOR_MODE_TITLE) {
+                ValueRow(
+                    title = COLOR_MODE_TITLE,
+                    options = ColorMode.entries,
+                    current = display.colorMode,
+                    label = { it.label },
+                    onPick = actions.setColorMode,
+                    subtitle = "Light by Day is light from sunrise to sunset at your weather location.",
+                )
+            }
+            MainUserRow(FEATURED_ROW_TITLE) {
+                ToggleRow(
+                    title = FEATURED_ROW_TITLE,
+                    subtitle = FEATURED_ROW_SUBTITLE,
+                    on = display.featuredRow,
+                    onToggle = actions.setFeaturedRow,
+                )
+            }
         }
         SectionHeader("Display scaling")
     }
@@ -96,14 +102,18 @@ internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions, low
         Resolution("${mode.physicalWidth}×${mode.physicalHeight}@${mode.refreshRate.roundToInt()}")
         Divider()
     }
-    AutomaticScale("Automatically Scale User Interface", display.autoUiScale, actions.setAutoUiScale)
-    if (!display.autoUiScale) {
-        ScaleSlider("UI Scale", "MORE CONTENT", "LARGER TEXT", DisplaySettings.uiScales, display.uiScale, actions.setUiScale)
+    MainUserRow("Automatically Scale User Interface") {
+        AutomaticScale("Automatically Scale User Interface", display.autoUiScale, actions.setAutoUiScale)
+        if (!display.autoUiScale) {
+            ScaleSlider("UI Scale", "MORE CONTENT", "LARGER TEXT", DisplaySettings.uiScales, display.uiScale, actions.setUiScale)
+        }
     }
     Divider()
-    AutomaticScale("Automatically Scale Image", display.autoScreenSize, actions.setAutoScreenSize)
-    if (!display.autoScreenSize) {
-        ScaleSlider("Image Scale", "SMALLER", "LARGER", DisplaySettings.screenSizes, display.screenSize, actions.setScreenSize)
+    MainUserRow("Automatically Scale Image") {
+        AutomaticScale("Automatically Scale Image", display.autoScreenSize, actions.setAutoScreenSize)
+        if (!display.autoScreenSize) {
+            ScaleSlider("Image Scale", "SMALLER", "LARGER", DisplaySettings.screenSizes, display.screenSize, actions.setScreenSize)
+        }
     }
     Divider()
     Column(Modifier.padding(horizontal = paneSidePadding())) {

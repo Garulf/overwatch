@@ -329,6 +329,10 @@ class SettingsStoreTest {
         val settings = withTimeout(5_000) { emitted.await() }
         assertEquals(LauncherSettings(null, TemperatureUnit.CELSIUS, false, AppOrder.A_TO_Z), settings.first())
         assertTrue(settings.last().lowEffects)
+
+        reads = 0
+        val shared = withTimeout(5_000) { store.settingsForUsers.first() }
+        assertTrue(shared.lowEffects)
     }
 
     @Test
