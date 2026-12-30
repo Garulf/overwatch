@@ -28,6 +28,8 @@ import com.garulf.overwatch.update.UpdateInterval
 import com.garulf.overwatch.update.UpdatePrefs
 import com.garulf.overwatch.watchlater.SavedTitle
 import com.garulf.overwatch.youtube.api.YouTubeDataApi
+import com.garulf.overwatch.youtube.history.RecentVideo
+import com.garulf.overwatch.youtube.history.decodeRecentVideos
 import com.garulf.overwatch.youtube.oauth.GoogleAuthApi
 import com.garulf.overwatch.youtube.oauth.TokenRefresh
 import java.io.IOException
@@ -48,6 +50,7 @@ internal class SyncApply(
     var updates: UpdatePrefs? = local.updates
         private set
     val watchLater = mutableMapOf<String, MutableMap<String, SavedTitle?>>()
+    val recentVideos = mutableMapOf<String, MutableMap<String, List<RecentVideo>>>()
     val launches = mutableMapOf<String, MutableMap<String, Long>>()
     val apps = mutableMapOf<String, List<AppPref>>()
     val defaults = mutableMapOf<String, List<PlayDefaultEntity>>()
@@ -136,6 +139,10 @@ internal class SyncApply(
                 key.startsWith(WATCH_LATER) -> {
                     val changes = watchLater.getOrPut(group) { mutableMapOf() }
                     changes[key.removePrefix(WATCH_LATER)] = value?.let { Json.decodeFromString<SavedTitle>(it) }
+                }
+                key.startsWith(RECENT_VIDEOS) -> {
+                    val sources = recentVideos.getOrPut(group) { mutableMapOf() }
+                    sources[key.removePrefix(RECENT_VIDEOS)] = decodeRecentVideos(requireNotNull(value))
                 }
                 key.startsWith(LAUNCH) ->
                     launches.getOrPut(group) { mutableMapOf() }[key.substringAfterLast("/")] = requireNotNull(value).toLong()

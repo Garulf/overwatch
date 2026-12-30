@@ -49,7 +49,7 @@ internal fun YouTubeTvRows(actions: YouTubeTvActions) {
     )
     ToggleRow(
         title = "YouTube history",
-        subtitle = "Save progress for videos this profile watches on this TV, including videos started in YouTube.",
+        subtitle = "Save progress for videos watched in YouTube. Paired TVs share recent titles and progress with this profile.",
         on = history.enabled,
     ) { enabled ->
         if (!enabled && history.entries.isNotEmpty()) disabling = true else actions.setHistory(enabled)
@@ -84,7 +84,7 @@ internal fun YouTubeTvRows(actions: YouTubeTvActions) {
     if (clearing || disabling) {
         ConfirmDialog(
             title = if (disabling) "Turn off history and clear progress?" else "Clear YouTube history?",
-            prompt = "Overwatch will clear this profile's saved progress and turn off YouTube app progress. Your YouTube account history stays the same.",
+            prompt = "Overwatch will clear saved progress here, withdraw this TV's recent videos from paired TVs and turn off YouTube app progress. Your YouTube account history stays the same.",
             confirmLabel = if (disabling) "Turn off and clear" else "Clear",
             onConfirm = {
                 if (disabling) actions.setHistory(false) else actions.clearHistory()

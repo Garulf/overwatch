@@ -11,6 +11,7 @@ import com.garulf.overwatch.plex.ui.isNewEpisode
 import com.garulf.overwatch.sync.media.ResumeCard
 import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.history.HistoryState
+import com.garulf.overwatch.youtube.history.RecentVideo
 import com.garulf.overwatch.youtube.itemKey
 import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
 
@@ -37,7 +38,7 @@ data class VideoShelfEntry(
     override val lastUsedAt: Long,
     val source: Source = Source.UPLOAD,
 ) : ShelfItem {
-    enum class Source { UPLOAD, HISTORY, PREVIEW }
+    enum class Source { UPLOAD, HISTORY, PREVIEW, PAIRED }
 
     override val itemKey: String = video.itemKey
 }
@@ -144,6 +145,7 @@ fun videoShelfEntries(
     perChannel: Int = 2,
     previews: List<YouTubeVideo> = emptyList(),
     history: HistoryState = HistoryState(),
+    paired: List<RecentVideo> = emptyList(),
     include: (VideoShelfEntry) -> Boolean = { true },
 ): List<VideoShelfEntry> {
     val launchedAt = stats.associate { it.itemKey to it.lastLaunchedAt }
@@ -152,16 +154,19 @@ fun videoShelfEntries(
         .filter { it.watchedAt > 0 && now - it.watchedAt <= VIDEO_LAUNCH_WINDOW_MS }
         .associateBy { it.video.videoId }
     val suggestions = previews.associateBy { it.videoId }
+    val remote = paired.filter { now - it.at <= VIDEO_LAUNCH_WINDOW_MS }.associateBy { it.id }
     val perChannelCount = HashMap<String, Int>()
-    return (uploads.keys + watched.keys + suggestions.keys)
+    return (uploads.keys + watched.keys + suggestions.keys + remote.keys)
         .mapNotNull { id ->
             val upload = uploads[id]
             val saved = watched[id]
-            val video = upload ?: saved?.video ?: suggestions.getValue(id)
+            val synced = remote[id]
+            val video = upload ?: saved?.video ?: suggestions[id] ?: checkNotNull(synced).video
             val launched = launchedAt[video.itemKey]?.takeIf { it > 0 && now - it <= VIDEO_LAUNCH_WINDOW_MS }
-            val used = listOfNotNull(launched, saved?.watchedAt).maxOrNull() ?: return@mapNotNull null
+            val used = listOfNotNull(launched, saved?.watchedAt, synced?.at).maxOrNull() ?: return@mapNotNull null
             val source = when {
                 upload != null -> VideoShelfEntry.Source.UPLOAD
+                synced != null && synced.at > (saved?.watchedAt ?: 0) -> VideoShelfEntry.Source.PAIRED
                 saved != null -> VideoShelfEntry.Source.HISTORY
                 else -> VideoShelfEntry.Source.PREVIEW
             }

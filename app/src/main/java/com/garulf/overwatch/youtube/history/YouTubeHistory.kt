@@ -28,13 +28,15 @@ private const val FORMAT_VERSION = 2
 internal const val MAX_PLAYBACK_MS = 7 * 24 * 60 * 60_000L
 private val videoIdPattern = Regex("[A-Za-z0-9_-]{11}")
 
+internal fun canResumeVideo(positionMs: Long, durationMs: Long) = positionMs >= 5_000 && durationMs - positionMs > 5_000
+
 data class HistoryEntry(
     val video: YouTubeVideo,
     val positionMs: Long,
     val durationMs: Long,
     val watchedAt: Long,
 ) {
-    val canResume: Boolean get() = positionMs >= 5_000 && durationMs - positionMs > 5_000
+    val canResume: Boolean get() = canResumeVideo(positionMs, durationMs)
 
     internal fun valid() = videoIdPattern.matches(video.videoId) && video.title.isNotBlank() &&
         video.title.length <= 1_024 && video.channelTitle.orEmpty().length <= 512 &&

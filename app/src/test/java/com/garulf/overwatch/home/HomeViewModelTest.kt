@@ -24,6 +24,7 @@ import com.garulf.overwatch.youtube.YouTubeRecommendations
 import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.history.HistoryEntry
 import com.garulf.overwatch.youtube.history.HistoryState
+import com.garulf.overwatch.youtube.history.RecentVideo
 import com.garulf.overwatch.youtube.itemKey
 import com.garulf.overwatch.youtube.play.VideoLaunch
 import com.garulf.overwatch.youtube.play.YOUTUBE_TV_PACKAGE
@@ -99,6 +100,7 @@ class HomeViewModelTest {
     private val played = mutableListOf<String>()
     private val resumed = mutableListOf<Pair<String, Long>>()
     private val history = MutableStateFlow(HistoryState())
+    private val paired = MutableStateFlow(emptyList<RecentVideo>())
     private val previews = MutableStateFlow(YouTubeRecommendations())
 
     private val preferences = MutableStateFlow(RecentPreferences())
@@ -132,6 +134,7 @@ class HomeViewModelTest {
         },
         playVideo = { played += it.videoId; if (videoThrows) error("intent failed"); videoLaunch },
         history = history,
+        pairedVideos = paired,
         recommendations = previews,
         resumeVideo = { video, position -> resumed += video.videoId to position; videoLaunch },
         computeDispatcher = Dispatchers.Unconfined,
@@ -585,6 +588,59 @@ class HomeViewModelTest {
     }
 
     private val upload = YouTubeVideo("v0000000001", ChannelId("UC0000000000000000000001"), "Test Channel One", "First", 900L)
+
+    @Test
+    fun pairedVideoWithoutLocalMetadataResumesUntilHiddenOrRemoved() = runTest {
+        apps.value = listOf(youtube)
+        stats.value = listOf(LaunchStat("owner", youtube.itemKey, 500, 1))
+        val vm = subscribed(viewModel())
+        val remote = RecentVideo(upload.videoId, "From another TV", 800, positionMs = 12_000, durationMs = 60_000)
+        paired.value = listOf(remote)
+        runCurrent()
+        val card = vm.state.value.shelf!!.single() as VideoShelfEntry
+        assertEquals("From another TV", card.video.title)
+        assertEquals(VideoShelfEntry.Source.PAIRED, card.source)
+        vm.open(card)
+        runCurrent()
+        assertEquals(listOf(upload.videoId to 12_000L), resumed)
+        prefs.value = listOf(AppPref("owner", youtube.packageName, false, true, 0))
+        runCurrent()
+        assertTrue(labelsOf(vm)!!.isEmpty())
+        vm.open(card)
+        runCurrent()
+        prefs.value = emptyList()
+        paired.value = emptyList()
+        runCurrent()
+        assertEquals(listOf("YouTube"), labelsOf(vm))
+        vm.open(card)
+        runCurrent()
+        assertEquals(1, resumed.size)
+        assertTrue(played.isEmpty())
+    }
+
+    @Test
+    fun recentUsesNewestProgressAndFinishedPlaybackDoesNotResumeAnOlderPosition() = runTest {
+        videoList.value = listOf(upload)
+        val vm = subscribed(viewModel())
+        val remote = RecentVideo(upload.videoId, "Remote", 800, positionMs = 15_000, durationMs = 60_000)
+        paired.value = listOf(remote)
+        history.value = HistoryState(true, listOf(HistoryEntry(upload, 20_000, 60_000, 900)))
+        runCurrent()
+        val card = vm.state.value.shelf!!.filterIsInstance<VideoShelfEntry>().single()
+        assertEquals(upload, card.video)
+        vm.open(card)
+        runCurrent()
+        paired.value = listOf(remote.copy(at = 950))
+        runCurrent()
+        vm.open(card)
+        runCurrent()
+        paired.value = listOf(remote.copy(at = 990, positionMs = 59_000))
+        runCurrent()
+        vm.open(card)
+        runCurrent()
+        assertEquals(listOf(upload.videoId to 20_000L, upload.videoId to 15_000L), resumed)
+        assertEquals(listOf(upload.videoId), played)
+    }
 
     @Test
     fun watchingReplacesTheAppInRecentAndClearingHistoryRestoresIt() = runTest {

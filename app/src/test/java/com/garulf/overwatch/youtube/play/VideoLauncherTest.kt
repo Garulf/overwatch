@@ -65,6 +65,28 @@ class VideoLauncherTest {
     }
 
     @Test
+    fun onlySuccessfulFreshStartsPublishATitleWithoutResettingResumeProgress() = runTest {
+        val titles = mutableListOf<YouTubeVideo>()
+        var start = VideoStart.NONE
+        val launcher = VideoLauncher(
+            starter = { start },
+            recorder = { _, _, _ -> },
+            clock = { now },
+            recordRecent = { profile, item, at ->
+                assertEquals(OWNER_PROFILE, profile)
+                assertEquals(now.toEpochMilli(), at)
+                titles += item
+            },
+        )
+        launcher.play(video, OWNER_PROFILE)
+        start = VideoStart.APP
+        launcher.play(video, OWNER_PROFILE, 18_000)
+        assertTrue(titles.isEmpty())
+        launcher.play(video, OWNER_PROFILE)
+        assertEquals(listOf(video), titles)
+    }
+
+    @Test
     fun recorderFailureStillStarted() = runTest {
         assertEquals(VideoLaunch.Started, launcher(VideoStart.APP, fail = true).play(video, OWNER_PROFILE))
     }

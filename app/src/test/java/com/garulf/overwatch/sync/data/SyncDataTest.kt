@@ -16,6 +16,11 @@ import com.garulf.overwatch.games.ArtworkSlot
 import com.garulf.overwatch.games.ArtworkStore
 import com.garulf.overwatch.games.GridKey
 import com.garulf.overwatch.games.GridKind
+import com.garulf.overwatch.youtube.ChannelId
+import com.garulf.overwatch.youtube.YouTubeVideo
+import com.garulf.overwatch.youtube.history.HistoryEntry
+import com.garulf.overwatch.youtube.history.RecentVideoStore
+import com.garulf.overwatch.youtube.history.YouTubeHistory
 import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.plex.PlexConnection
 import com.garulf.overwatch.plex.PlexHomeUser
@@ -106,6 +111,9 @@ class SyncDataTest {
         val artwork = ArtworkStore(library)
         val watchLater = WatchLaterStore(library)
         val launches = FakeLaunchDao()
+        val history = YouTubeHistory(folder.root.resolve("$name-history"))
+        var now = 100_000L
+        val videos = RecentVideoStore(library, history) { now }
         val updates = UpdateStore(dataStore(folder.root, "$name-updates"))
         var remotes = RemoteBindings()
         var journal: String? = null
@@ -121,7 +129,7 @@ class SyncDataTest {
         }
 
         fun newSync(google: GoogleAuthApi? = FakeGoogle) = SyncData(
-            settings, secrets, apps, defaults, artwork, watchLater, launches, { journal }, { journal = it }, FakePlex, google,
+            settings, secrets, apps, defaults, artwork, watchLater, launches, videos, { journal }, { journal = it }, FakePlex, google,
             remotes = this, updates = updates, held = held,
         )
 
@@ -533,6 +541,100 @@ class SyncDataTest {
         val packet = SyncPacket(SCHEMA, mapOf(owner to mapOf(WATCH_LATER + key to fake)), emptySet(), false)
         b.receive(a, Json.encodeToString(packet), SyncPreference.REMOTE)
         assertEquals(mapOf(key to SavedTitle("Original", 1)), b.watchLater.observe(OWNER_SEED.id).first())
+    }
+
+    private val clip = YouTubeVideo("aBCdEf01234", ChannelId(""), "Channel", "A video", 0)
+
+    @Test
+    fun confirmedYouTubeProgressReachesOnlyTheLinkedShelfAndClearingSurvivesReplay() = test { a, b ->
+        a.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
+        b.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "A") }
+        a.history.setEnabled(baby, true)
+        a.history.record(baby, HistoryEntry(clip, 18_000, 90_000, 80_000))
+        a.videos.launched(OWNER_SEED.id, clip.copy(title = "Private"), 99_000)
+        suspend fun send() = a.sync.export(b.name, setOf(baby.value), false)
+        suspend fun receive(raw: String) = b.sync.receive(a.name, raw, mapOf(other.value to baby.value), false)
+        val first = send()
+        assertFalse("Private" in first)
+        assertFalse(clip.title in a.sync.exportHouse())
+        assertFalse(clip.title in a.journal!!)
+        assertTrue(receive(first).isEmpty())
+        val video = b.videos.observe(other).first().single()
+        assertEquals(clip.title, video.title)
+        assertEquals(18_000L, video.positionMs)
+        assertTrue(b.videos.observe(OWNER_SEED.id).first().isEmpty())
+        assertTrue(b.history.current(other).entries.isEmpty())
+        assertFalse(b.history.current(other).enabled)
+        assertTrue(b.launches.rows.value.isEmpty())
+        assertFalse(clip.title in b.sync.export("another", setOf(other.value), false))
+
+        a.history.record(baby, HistoryEntry(clip, 42_000, 90_000, 90_000))
+        receive(send())
+        b.sync = b.newSync()
+        receive(first)
+        assertEquals(42_000L, b.videos.observe(other).first().single().positionMs)
+        a.history.clear(baby)
+        receive(send())
+        receive(first)
+        assertTrue(b.videos.observe(other).first().isEmpty())
+    }
+
+    @Test
+    fun youtubeLaunchesAndProgressCrossTheSeparateUserBridge() = test { separate, main ->
+        main.settings.updateProfiles { it + OWNER_SEED.copy(id = baby, name = "A") }
+        val peer = Tv("third")
+        peer.settings.updateProfiles { it + OWNER_SEED.copy(id = other, name = "A") }
+        suspend fun exchange() = main.sync.holdPersonal(
+            baby.value, separate.sync.export(MAIN_USER, setOf(owner), false, personalOnly = true),
+        )
+        val linked = mapOf(baby.value to other.value)
+        separate.videos.launched(OWNER_SEED.id, clip, 50_000)
+        exchange()
+        val sent = main.sync.export(peer.name, linked.keys, false, linked.keys)
+        peer.sync.receive(main.name, sent, mapOf(other.value to baby.value), false)
+        assertEquals(clip.videoId, peer.videos.observe(other).first().single().id)
+        peer.history.setEnabled(other, true)
+        peer.history.record(other, HistoryEntry(clip, 30_000, 80_000, 60_000))
+        val reply = peer.sync.export(main.name, setOf(other.value), false)
+        main.sync.receive(peer.name, reply, linked, false, managedIds = linked.keys)
+        separate.sync.receive(MAIN_USER, exchange(), mapOf(owner to owner), false, personalOnly = true)
+        assertEquals(30_000L, separate.videos.observe(OWNER_SEED.id).first().single().positionMs)
+        assertTrue(main.videos.observe(baby).first().isEmpty())
+        main.sync.forgetLibrary(baby)
+        assertTrue(main.held.fields(baby.value).isEmpty())
+        peer.sync.forgetLibrary(other)
+        assertTrue(peer.videos.observe(other).first().isEmpty())
+    }
+
+    @Test
+    fun recentYouTubeSyncLimitsTheWindowAndRejectsInvalidSnapshots() = test { a, b ->
+        repeat(12) { i ->
+            a.videos.launched(OWNER_SEED.id, clip.copy(videoId = i.toString().padStart(11, '0')), 50_000L + i)
+        }
+        val sent = a.send(b)
+        b.receive(a, sent)
+        val list = b.videos.observe(OWNER_SEED.id).first()
+        assertEquals(10, list.size)
+        assertEquals(50_011L, list.first().at)
+        val packet = Json.decodeFromString<SyncPacket>(sent)
+        val (key, field) = packet.groups.getValue(owner).entries.single { it.key.startsWith(RECENT_VIDEOS) }
+        assertTrue(validDynamic(key, field.value, null))
+        val invalid = listOf(
+            """[{"id":"../bad","at":1,"title":"Video"}]""",
+            """[{"id":"aBCdEf01234","at":1,"title":"https://example.org"}]""",
+            """[{"id":"aBCdEf01234","at":1,"title":"Title","durationMs":42,"positionMs":43}]""",
+            "null",
+        )
+        for (raw in invalid) assertFalse(validDynamic(key, raw, null))
+        b.videos.clear(OWNER_SEED.id)
+        a.now += 100
+        b.now = a.now
+        a.videos.launched(OWNER_SEED.id, clip, a.now)
+        b.receive(a, a.send(b))
+        assertEquals(clip.videoId, b.videos.observe(OWNER_SEED.id).first().single().id)
+        a.now += 8 * 24 * 60 * 60_000L
+        b.receive(a, a.send(b))
+        assertTrue(b.videos.observe(OWNER_SEED.id).first().isEmpty())
     }
 
     @Test

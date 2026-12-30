@@ -226,6 +226,7 @@ import com.garulf.overwatch.youtube.YouTubeListings
 import com.garulf.overwatch.youtube.canReadTvListings
 import com.garulf.overwatch.youtube.history.YouTubeHistory
 import com.garulf.overwatch.youtube.history.YouTubePlaybackMonitor
+import com.garulf.overwatch.youtube.history.RecentVideoStore
 import com.garulf.overwatch.youtube.history.YouTubeWatchNext
 import com.garulf.overwatch.youtube.history.queryYouTubeWatchNext
 import com.garulf.overwatch.youtube.queryYouTubeChannels
@@ -454,7 +455,7 @@ class AppContainer(val context: Context) {
     internal val syncData: SyncData by lazy {
         SyncData(
             settingsStore, secretStore, database.appPrefDao(), playDefaults, artworkStore, watchLaterStore,
-            database.launchDao(), ProtectedFile(context, "sync-revisions"), plexTv, googleAuth, youtubeData, remoteControls,
+            database.launchDao(), recentVideos, ProtectedFile(context, "sync-revisions"), plexTv, googleAuth, youtubeData, remoteControls,
             updates = updateStore, held = HeldPeople(ProtectedFile(context, "held")),
         )
     }
@@ -790,6 +791,7 @@ class AppContainer(val context: Context) {
             query = context::queryYouTubeWatchNext,
         )
     }
+    private val recentVideos by lazy { RecentVideoStore(context.libraryPreferences, youtubeHistory) }
     internal val youtubeHistory by lazy {
         YouTubeHistory(File(context.noBackupFilesDir, "youtube-history"), applicationScope)
     }
@@ -864,6 +866,7 @@ class AppContainer(val context: Context) {
     internal suspend fun setYouTubeHistory(profile: ProfileId, enabled: Boolean) {
         if (!enabled) {
             youtubePlayback.stop()
+            recentVideos.clear(profile)
             youtubeWatchNext.setEnabled(profile, false)
         }
         youtubeHistory.setEnabled(profile, enabled)
@@ -873,6 +876,7 @@ class AppContainer(val context: Context) {
         youtubePlayback.stop()
         youtubeWatchNext.setEnabled(profile, false)
         youtubeHistory.clear(profile)
+        recentVideos.clear(profile)
     }
 
     private val youtubeHttp by lazy { youtubeHttpClient() }
@@ -953,6 +957,7 @@ class AppContainer(val context: Context) {
                     syncData.forgetLibrary(id)
                 } else {
                     watchLaterStore.forget(id)
+                    recentVideos.forget(id)
                     artworkStore.forget(id)
                 }
             },
@@ -1105,6 +1110,7 @@ class AppContainer(val context: Context) {
             elapsed = SystemClock::elapsedRealtime,
             onYouTubeStart = youtubePlayback::launched,
             stopTracking = youtubePlayback::stop,
+            recordRecent = recentVideos::launched,
             recorder = database.launchDao()::recordLaunch,
             clock = Instant::now,
         )
@@ -1489,6 +1495,7 @@ class AppContainer(val context: Context) {
             videos = youtubeRepository.videos(profile),
             refreshYouTube = { youtubeRepository.refresh(profile) },
             history = youtubeHistory.observe(profile),
+            pairedVideos = recentVideos.observe(profile),
             resumeVideo = { video, position -> videoLauncher.play(video, profile, position) },
             recommendations = youtubeListings.observe(profile),
             playVideo = { videoLauncher.play(it, profile) },
