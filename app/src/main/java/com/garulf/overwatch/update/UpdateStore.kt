@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
 
 data class Rejection(val code: Int, val error: UpdateError)
 
@@ -26,6 +27,7 @@ enum class UpdateInterval(val minutes: Long, val label: String) {
     HOURS_24(1440, "24 hours"),
 }
 
+@Serializable
 data class UpdatePrefs(
     val channel: UpdateChannel = UpdateChannel.STABLE,
     val autoInstall: Boolean = true,
@@ -58,10 +60,15 @@ class UpdateStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[INTERVAL_MINUTES] = interval.minutes }
     }
 
+    internal suspend fun followMainUser(main: UpdatePrefs) {
+        applySync(prefs.first(), main)
+    }
+
     internal suspend fun applySync(expected: UpdatePrefs, updated: UpdatePrefs) {
         if (expected == updated) return
         dataStore.edit { prefs ->
             check(prefs.toPrefs() == expected)
+            if (updated.channel != expected.channel) prefs[CHANNEL] = updated.channel.name
             prefs[AUTO_INSTALL] = updated.autoInstall
             prefs[INTERVAL_MINUTES] = updated.interval.minutes
         }

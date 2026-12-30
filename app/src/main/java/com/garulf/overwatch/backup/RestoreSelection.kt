@@ -70,7 +70,7 @@ internal fun BackupFile.restoreOptions(
         else -> "$matches matching profiles"
     }
     val blocked = when {
-        mainUserLock -> "Import shared settings on the main Android user while TV sync is on."
+        mainUserLock -> "Import shared settings on the main Android user."
         else -> access.locked(SettingsArea.BACKUP)
     }
     val unavailable = when {

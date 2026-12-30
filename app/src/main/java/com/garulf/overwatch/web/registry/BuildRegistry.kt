@@ -17,6 +17,7 @@ fun buildRegistry(
     isAppInFront: () -> Boolean,
     launch: (Intent) -> Unit,
     version: String = BuildConfig.VERSION_NAME,
+    managedSecondary: Boolean = false,
 ): SettingsRegistry {
     val openOnTv: OpenOnTv = { intent ->
         when {
@@ -25,15 +26,22 @@ fun buildRegistry(
             else -> ActionResult.Invalid(COULD_NOT_OPEN)
         }
     }
-    return SettingsRegistry(
-        simpleEntries(version) +
-            statusEntries(openOnTv) +
-            integrationEntries() +
-            profileEntries(hiddenApps, unhide) +
-            deviceEntries(openOnTv) +
-            backupEntries() +
-            updateEntries(),
-    )
+    val entries = simpleEntries(version) +
+        statusEntries(openOnTv) +
+        integrationEntries() +
+        profileEntries(hiddenApps, unhide) +
+        deviceEntries(openOnTv) +
+        backupEntries() +
+        updateEntries()
+    return SettingsRegistry(if (managedSecondary) entries.filterNot { it.setOnMainUser() } else entries)
+}
+
+private fun SettingEntry.setOnMainUser(): Boolean = when {
+    id.startsWith("display.") || id.startsWith("weather.") || id.startsWith("stream.") -> true
+    id.startsWith("statusBar.") -> kind != Kind.OnTv
+    id.startsWith("appearance.") -> scope == Scope.DEVICE
+    id.startsWith("notifications.") -> kind != Kind.OnTv
+    else -> id in setOf("apps.order", "profiles.pickerRule", "moonlight.host", "moonlight.streamClient", "plex.builtInPlayer")
 }
 
 private fun launched(launch: (Intent) -> Unit, intent: Intent): Boolean = try {

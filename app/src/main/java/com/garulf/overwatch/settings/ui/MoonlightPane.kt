@@ -185,17 +185,19 @@ internal fun MoonlightIntegration(actions: MoonlightActions) {
         openSetting(Setting.CONTROLLERS, Setting.MOONLIGHT.title)
     }
 
-    SettingRow(
-        title = "Gaming PC",
-        value = config?.address ?: "Not set",
-        modifier = Modifier.focusRequester(addressRow),
-        onClick = {
-            adding = false
-            editingAddress = true
-        },
-    )
+    MainUserRow("Gaming PC") {
+        SettingRow(
+            title = "Gaming PC",
+            value = config?.address ?: "Not set",
+            modifier = Modifier.focusRequester(addressRow),
+            onClick = {
+                adding = false
+                editingAddress = true
+            },
+        )
+    }
     val savedHosts by actions.savedHosts.collectAsState(emptyList())
-    if (!panelOpen) {
+    if (!panelOpen && !LocalMainUserLock.current) {
         if (paired) SettingRow("Add another PC", "Keep the current pairing on this TV") {
             adding = true
             editingAddress = true

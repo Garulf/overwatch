@@ -40,6 +40,7 @@ fun QuickAccessHost(
 ) {
     val context = LocalContext.current
     val settings = container.settingsStore
+    val secondary = remember(container) { container.managedUsers.secondary }
     val weather by container.weatherRepository.state.collectAsStateWithLifecycle()
     val lowEffects by remember { settings.settings.map { it.lowEffects } }.collectAsStateWithLifecycle(false)
     val notices by container.notificationCenter.notices.collectAsStateWithLifecycle()
@@ -92,7 +93,7 @@ fun QuickAccessHost(
             devices = container.accessories.devices,
             uiSounds = uiSounds,
             ownerLocked = access.isLocked(SettingsArea.DEVICE),
-            appearanceLocked = access.isLocked(SettingsArea.APPEARANCE),
+            appearanceLocked = secondary || access.isLocked(SettingsArea.APPEARANCE),
             availableLinks = links,
             statusBarHidden = paused.takeIf { status.enabled },
         ),

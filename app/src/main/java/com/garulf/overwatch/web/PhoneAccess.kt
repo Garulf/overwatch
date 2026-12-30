@@ -81,6 +81,7 @@ internal class PhoneAccess(private val container: AppContainer) {
 
     private val registry by lazy {
         buildRegistry(
+            managedSecondary = container.managedUsers.secondary,
             hiddenApps = { person -> container.hiddenApps(person) },
             unhide = { person, packageName -> container.unhide(person, packageName) },
             isAppInFront = { appInFront },

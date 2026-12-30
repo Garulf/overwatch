@@ -16,6 +16,18 @@ class RegistryParityTest {
     private val registry = buildRegistry({ flowOf(emptyList()) }, { _, _ -> }, { true }, {})
     private val covered: Set<String> = registry.entries.flatMap { it.covers }.toSet()
 
+    @Test
+    fun separateAndroidUserCanOnlyEditLocalSettingsFromThePhone() {
+        val secondary = buildRegistry({ flowOf(emptyList()) }, { _, _ -> }, { true }, {}, managedSecondary = true)
+        for (id in listOf("display.interfaceStyle", "appearance.lowEffects", "weather.location", "plex.builtInPlayer",
+            "moonlight.host", "statusBar.enabled", "profiles.pickerRule", "notifications.showToasts", "apps.order")) {
+            assertTrue(id, registry.entry(id) != null && secondary.entry(id) == null)
+        }
+        for (id in listOf("appearance.accent", "plex.account", "moonlight.pairing", "notifications.access", "statusBar.overlayAccess")) {
+            assertTrue(id, secondary.entry(id) != null)
+        }
+    }
+
     private fun isCovered(path: String, keys: Set<String>): Boolean =
         keys.any { key -> path == key || path.startsWith("$key.") }
 

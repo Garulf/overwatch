@@ -17,7 +17,6 @@ import com.garulf.overwatch.settings.SettingsStore
 import com.garulf.overwatch.settings.SyncSecrets
 import com.garulf.overwatch.sync.BINDER_LIMIT
 import com.garulf.overwatch.sync.HeldPeople
-import com.garulf.overwatch.sync.MAIN_USER
 import com.garulf.overwatch.sync.ProtectedFile
 import com.garulf.overwatch.update.UpdateStore
 import com.garulf.overwatch.watchlater.WatchLaterStore
@@ -167,15 +166,6 @@ internal class SyncData(
         heldReplies.next(person, response).payload.also { require(it.length <= BINDER_LIMIT) }
     }
 
-    suspend fun exportHouse(): String = update { journal ->
-        val local = readProjection(journal)
-        val values = local.groups(emptySet(), true, emptySet(), false).getValue(SHARED).filterKeys { !isGrant(it) }
-        val fields = journal.capture(SHARED, values, local.settings.plexServer?.machineId)
-        Json.encodeToString(SyncPacket(SCHEMA, mapOf(SHARED to fields), journal.retired, false)).also {
-            require(it.length <= BINDER_LIMIT)
-        }
-    }
-
     private suspend fun readProjection(journal: Journal, personalIds: Set<String> = emptySet()): Projection {
         val current = secrets.secretsForSync()
         val retiredIds = current.youtubeAccounts.filterValues { it.refreshToken?.let(::digest) in journal.retired }.keys
@@ -286,9 +276,7 @@ internal class SyncData(
                     names += ProfileName(id, checkNotNull(current), incoming, preference)
                     continue
                 }
-                val merged = if (peer == MAIN_USER && links.isEmpty() && id == SHARED && !isGrant(key)) {
-                    incoming
-                } else reconciliation.merge(key, current, incoming)
+                val merged = reconciliation.merge(key, current, incoming)
                 if (current != null && isGrant(key)) beforeGrant[key] = current
                 val changed = current?.value != merged.value
                 if (changed) changes += key

@@ -44,6 +44,7 @@ enum class ColorMode(val label: String) {
     SUN("Light by Day"),
 }
 
+@Serializable
 data class DisplaySettings(
     val uiScale: Int = 100,
     val screenSize: Int = 100,
