@@ -194,14 +194,14 @@ internal class TransferEngine(
         val localTrack = local?.offer?.track
         val active = live.entries.sortedByDescending { it.value.seen }.firstNotNullOfOrNull { (peer, observed) ->
             val offer = observed.offer
-            val label = players.label(offer.track)
-            if (label == null || offer.reference == dismissed || localTrack?.matches(offer.track) == true) null
-            else offer.card(label, peers[peer] ?: return@firstNotNullOfOrNull null, true, person, players.resumes(offer))
+            val player = players.target(offer.track)
+            if (player == null || offer.reference == dismissed || localTrack?.matches(offer.track) == true) null
+            else offer.card(player, peers[peer] ?: return@firstNotNullOfOrNull null, true, person, players.resumes(offer))
         }
         currentCard.value = active ?: saved?.let {
             val offer = it.offer
             if (offer.reference == dismissed || localTrack?.matches(offer.track) == true) return@let null
-            players.label(offer.track)?.let { name -> offer.card(name, it.room, false, person, players.resumes(offer)) }
+            players.target(offer.track)?.let { player -> offer.card(player, it.room, false, person, players.resumes(offer)) }
         }
     }
 
@@ -213,7 +213,7 @@ internal class TransferEngine(
                 if (offer == null) {
                     live.remove(peer)
                     if (saved?.peer == peer && saved?.offer?.reference == packet.finished) remember(null)
-                } else if (offer.valid() && !offer.finished && players.label(offer.track) != null) {
+                } else if (offer.valid() && !offer.finished && players.target(offer.track) != null) {
                     live[peer] = Live(now(), offer)
                     if (offer.reference != dismissed) remember(Bookmark(peer, peers.getValue(peer), offer))
                 }

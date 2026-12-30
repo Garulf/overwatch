@@ -120,7 +120,8 @@ internal fun ResumeCapsule(
                 modifier = Modifier.fillMaxSize(),
             )
             video != null -> VideoThumb(video, ThumbKind.WIDE, card.title, imageLoader, Modifier.fillMaxSize())
-            else -> HeroAppArt(entry.app, style.tint, imageLoader)
+            entry.app != null -> HeroAppArt(entry.app, style.tint, imageLoader)
+            else -> Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(OverwatchColors.Card, style.tint))))
         }
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(style.height * 0.52f).background(titleShade))
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 12.dp)) {

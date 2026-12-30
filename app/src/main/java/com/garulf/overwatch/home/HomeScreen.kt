@@ -494,7 +494,7 @@ internal fun selectionRemoved(shelf: List<ShelfItem>, key: String?): Boolean =
     key != null && shelf.none { it.itemKey == key }
 
 private fun backdropSourceOf(item: ShelfItem, hostId: String): BackdropSource? = when (item) {
-    is ResumeShelfEntry -> item.matched?.let { backdropSourceOf(it, hostId) } ?: AppBackdrop(item.app)
+    is ResumeShelfEntry -> item.matched?.let { backdropSourceOf(it, hostId) } ?: item.app?.let(::AppBackdrop)
     is ShelfEntry -> AppBackdrop(item.app)
     is MediaShelfEntry -> widePath(item.item)?.let { ImageBackdrop(PlexArt(it, PlexArtSizes.WIDE)) }
     is GameShelfEntry -> gameBackdrop(item.entry, hostId)

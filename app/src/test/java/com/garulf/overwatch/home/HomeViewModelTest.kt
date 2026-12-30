@@ -17,6 +17,7 @@ import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ResumeShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.withResumeCard
+import com.garulf.overwatch.sync.media.BUILT_IN_PLEX
 import com.garulf.overwatch.sync.media.ResumeCard
 import com.garulf.overwatch.shelf.VideoShelfEntry
 import com.garulf.overwatch.youtube.ChannelId
@@ -370,6 +371,31 @@ class HomeViewModelTest {
         assertEquals(offer, selected)
         assertEquals(0, launched)
         assertEquals(emptyList<Page>(), openedPages)
+    }
+
+    @Test
+    fun builtInResumeNeedsNeitherAnInstalledPlexAppNorACachedTitle() = runTest {
+        apps.value = listOf(termux)
+        val vm = subscribed(viewModel())
+        val offer = resumeCard().copy(app = "Overwatch", action = "Resume here", packageName = BUILT_IN_PLEX)
+        val state = vm.state.value
+        val shelf = checkNotNull(state.shelf)
+        assertEquals(shelf, shelf.withResumeCard(offer, "another", state.visibleApps))
+        val entry = shelf.withResumeCard(offer, "owner", state.visibleApps).first() as ResumeShelfEntry
+        assertNull(entry.app)
+        assertNull(entry.matched)
+        assertEquals("Playing in Bedroom", entry.location)
+        var selected: ResumeCard? = null
+        vm.open(entry, resumeHere = { selected = it })
+        assertEquals(offer, selected)
+
+        continueItems.tryEmit(listOf(plexItem("9").copy(lastViewedAt = 5_000)))
+        runCurrent()
+        val updated = checkNotNull(vm.state.value.shelf).withResumeCard(offer.copy(live = false), "owner", state.visibleApps)
+        assertEquals(listOf("plex:9", termux.itemKey), updated.map { it.itemKey })
+        val bookmark = updated.first() as ResumeShelfEntry
+        assertTrue(bookmark.matched is MediaShelfEntry)
+        assertEquals("Last watched in Bedroom", bookmark.location)
     }
 
     @Test

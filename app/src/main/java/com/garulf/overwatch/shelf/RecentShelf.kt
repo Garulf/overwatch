@@ -8,6 +8,7 @@ import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.itemKey
 import com.garulf.overwatch.plex.ui.isNewEpisode
+import com.garulf.overwatch.sync.media.BUILT_IN_PLEX
 import com.garulf.overwatch.sync.media.ResumeCard
 import com.garulf.overwatch.youtube.YouTubeVideo
 import com.garulf.overwatch.youtube.history.HistoryState
@@ -44,7 +45,7 @@ data class VideoShelfEntry(
 
 internal data class ResumeShelfEntry(
     val card: ResumeCard,
-    val app: LaunchableApp,
+    val app: LaunchableApp?,
     val matched: ShelfItem?,
 ) : ShelfItem {
     override val itemKey = card.itemKey ?: "resume:${card.id}"
@@ -66,7 +67,8 @@ internal fun List<ShelfItem>.withResumeCard(
     visibleApps: List<ShelfEntry>,
 ): List<ShelfItem> {
     if (card == null || card.viewer != viewer) return this
-    val app = visibleApps.firstOrNull { it.app.packageName == card.packageName }?.app ?: return this
+    val app = if (card.packageName == BUILT_IN_PLEX) null
+    else visibleApps.firstOrNull { it.app.packageName == card.packageName }?.app ?: return this
     val match = firstOrNull { it.itemKey == card.itemKey }
     return listOf(ResumeShelfEntry(card, app, match)) + filterNot { it.itemKey == card.itemKey }
 }

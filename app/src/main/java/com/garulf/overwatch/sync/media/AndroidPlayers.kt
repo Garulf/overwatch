@@ -51,7 +51,7 @@ private fun PlaybackState.positionMs(durationMs: Long?): Long? {
 private fun localSession(controller: MediaController) =
     controller.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL
 
-private const val BUILT_IN_LABEL = "Overwatch"
+private val builtInPlayer = LocalPlayer(BUILT_IN_PLEX, "Overwatch")
 
 private data class PlayerInfo(val label: String, val signer: String, val service: ComponentName?)
 private class Watch(val controller: MediaController, val callback: MediaController.Callback)
@@ -234,20 +234,20 @@ internal class AndroidPlayers(
         }.getOrNull()
     }
 
-    override fun label(track: Track): String? {
-        if (track.packageName in PLEX_TRACKS) return plexLabel(track)
+    override fun target(track: Track): LocalPlayer? {
+        if (track.packageName in PLEX_TRACKS) return plexPlayer(track)
         val info = info(track.packageName) ?: return null
         if (info.signer != track.signer) return null
         if (track.packageName != YOUTUBE_TV_PACKAGE && info.service == null) return null
-        return info.label
+        return LocalPlayer(track.packageName, info.label)
     }
 
-    private fun plexLabel(track: Track): String? {
+    private fun plexPlayer(track: Track): LocalPlayer? {
         if (plex?.matches(viewer ?: return null, track) != true) return null
-        if (builtInTarget()) return BUILT_IN_LABEL
+        if (builtInTarget()) return builtInPlayer
         val info = info(PLEX_PACKAGE) ?: return null
         if (track.packageName == PLEX_PACKAGE && info.signer != track.signer) return null
-        return info.label
+        return LocalPlayer(PLEX_PACKAGE, info.label)
     }
 
     override fun resumes(offer: Offer) = resumesHere(offer, builtInTarget())
@@ -255,7 +255,7 @@ internal class AndroidPlayers(
     override fun open(offer: Offer, valid: () -> Boolean, started: (Boolean) -> Unit) {
         val track = offer.track
         known.remove(if (track.packageName in PLEX_TRACKS) PLEX_PACKAGE else track.packageName)
-        if (label(track) == null) return started(false)
+        if (target(track) == null) return started(false)
         val intent = when (track.packageName) {
             YOUTUBE_TV_PACKAGE -> view(watchUrl(track.id, if (offer.canResume) checkNotNull(offer.positionMs) else 0L), track.packageName)
             in PLEX_TRACKS -> plexIntent(offer) ?: return started(false)
