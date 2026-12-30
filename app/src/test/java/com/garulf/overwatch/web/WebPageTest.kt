@@ -39,6 +39,19 @@ class WebPageTest {
     }
 
     @Test
+    fun remoteButtonsHaveAccessibleNames() {
+        val buttons = Regex("""<button\b([^>]*data-key="([A-Z_]+)"[^>]*)>(.*?)</button>""", RegexOption.DOT_MATCHES_ALL)
+        val controls = buttons.findAll(text("index.html")).toList()
+        assertEquals(phoneButtons.size, controls.size)
+        for (button in controls) {
+            val (attributes, key, contents) = button.destructured
+            val label = Regex("""aria-label="([^"]+)"""").find(attributes)?.groupValues?.get(1)
+            val visibleText = contents.replace(Regex("<[^>]+>"), "")
+            assertTrue("Missing accessible name for $key", !label.isNullOrBlank() || visibleText.isNotBlank())
+        }
+    }
+
+    @Test
     fun everyKindHasARenderer() {
         val script = text("app.js")
         kinds.forEach { kind ->

@@ -169,7 +169,10 @@ internal class PhoneAccess(private val container: AppContainer) {
     }
 
     private fun newServer(): PortServer {
-        val server = WebControlServer(registry, pairings, guard, unlocks, webContext, ::asset, serverScope)
+        val server = WebControlServer(
+            registry, pairings, guard, unlocks, webContext, ::asset, serverScope,
+            readFont = { font -> context.resources.openRawResource(font.resource).use { it.readBytes() } },
+        )
         return object : PortServer {
             override fun start(preferredPort: Int, attempts: Int) = server.start(preferredPort, attempts)
             override fun stop() = server.stop()
