@@ -39,6 +39,7 @@ import com.garulf.overwatch.update.UpdateInterval
 import com.garulf.overwatch.update.UpdatePrefs
 import com.garulf.overwatch.watchlater.SavedTitle
 import com.garulf.overwatch.watchlater.validWatchKey
+import com.garulf.overwatch.youtube.history.decodeRecentVideos
 import com.garulf.overwatch.youtube.sanitizeChannels
 import com.garulf.overwatch.youtube.oauth.GoogleOAuthClient
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
@@ -51,6 +52,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 internal const val WATCH_LATER = "watchLater/"
+internal const val RECENT_VIDEOS = "recentYoutube/"
 internal const val LAUNCH = "launch/"
 internal const val MAX_SYNCED_LAUNCHES = 200
 private const val LATEST_TIME = 253402300799999L
@@ -95,12 +97,14 @@ internal val PER_TV_UPDATE_PREFS: Set<String> = setOf("channel")
 
 private val packageId = Regex("[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)*")
 private val hostAppId = Regex("[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?::[0-9]+)?")
+private val videoSource = Regex("recentYoutube/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}")
 private val videoId = Regex("[A-Za-z0-9_-]{11}")
 private val enumName = Regex("[A-Z][A-Z0-9_]{0,63}")
 private val lenient = Json { ignoreUnknownKeys = true }
 
 private val personalKeys = setOf(STEAM_ID, CHANNELS, ORDER, PLEX_USER, YOUTUBE)
-internal fun isLibraryKey(key: String) = key.startsWith(ARTWORK) || key.startsWith(WATCH_LATER) || key.startsWith(LAUNCH)
+internal fun isLibraryKey(key: String) = key.startsWith(ARTWORK) || key.startsWith(WATCH_LATER) ||
+    key.startsWith(LAUNCH) || key.startsWith(RECENT_VIDEOS)
 internal fun isDynamicKey(key: String) = key.startsWith(APP) || key.startsWith(DEFAULT) || isLibraryKey(key)
 internal fun isPersonalKey(key: String): Boolean = key in personalKeys || isDynamicKey(key)
 
@@ -268,6 +272,9 @@ private fun validArtworkItem(item: String): Boolean {
 }
 
 internal fun validDynamic(key: String, value: String?, machine: String?): Boolean {
+    if (key.startsWith(RECENT_VIDEOS)) {
+        return value != null && videoSource.matches(key) && runCatching { decodeRecentVideos(value) }.isSuccess
+    }
     if (key.startsWith(WATCH_LATER)) {
         if (!validWatchKey(key.removePrefix(WATCH_LATER))) return false
         if (value == null) return true

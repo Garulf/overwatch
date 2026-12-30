@@ -22,6 +22,7 @@ import com.garulf.overwatch.sync.ProtectedFile
 import com.garulf.overwatch.update.UpdateStore
 import com.garulf.overwatch.watchlater.WatchLaterStore
 import com.garulf.overwatch.youtube.api.YouTubeDataApi
+import com.garulf.overwatch.youtube.history.RecentVideoStore
 import com.garulf.overwatch.youtube.oauth.GoogleAuthApi
 import com.garulf.overwatch.youtube.oauth.YouTubeAccount
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,9 @@ internal fun SyncSecrets.sharedAccess() = listOfNotNull(
     gridKey?.let { SharedAccess("SteamGridDB", digest(it)) },
 )
 
+private fun Field.validVideoSource(key: String, origin: String) =
+    !key.startsWith(RECENT_VIDEOS) || version.writer != origin && version.seen.size == 1 && key == RECENT_VIDEOS + version.writer
+
 internal class SyncData(
     private val settings: SettingsStore,
     private val secrets: SecretStore,
@@ -52,6 +56,7 @@ internal class SyncData(
     private val artwork: ArtworkStore,
     private val watchLater: WatchLaterStore,
     private val launches: LaunchDao,
+    private val recentVideos: RecentVideoStore,
     private val read: () -> String?,
     private val write: (String) -> Unit,
     private val plex: PlexTvApi? = null,
@@ -69,6 +74,7 @@ internal class SyncData(
         artwork: ArtworkStore,
         watchLater: WatchLaterStore,
         launches: LaunchDao,
+        recentVideos: RecentVideoStore,
         file: ProtectedFile,
         plex: PlexTvApi? = null,
         google: GoogleAuthApi? = null,
@@ -76,7 +82,7 @@ internal class SyncData(
         remotes: RemoteBindingStore? = null,
         updates: UpdateStore? = null,
         held: HeldPeople? = null,
-    ) : this(settings, secrets, appPrefs, defaults, artwork, watchLater, launches, file::read, file::write, plex, google, youtube, remotes, updates, held)
+    ) : this(settings, secrets, appPrefs, defaults, artwork, watchLater, launches, recentVideos, file::read, file::write, plex, google, youtube, remotes, updates, held)
 
     private val serial = Mutex()
     private val exports = LibraryPages()
@@ -113,7 +119,13 @@ internal class SyncData(
         val local = readProjection(journal, localIds - managedIds)
         val groups = local.groups(localIds, shareSettings, managedIds, personalOnly)
         val send = groups.mapValues { (id, fields) ->
-            journal.capture(id, fields, local.settings.plexServer?.machineId).filterKeys { key ->
+            val values = if (id == SHARED || id in managedIds) fields else {
+                val videos = recentVideos.snapshot(ProfileId(id))
+                val key = RECENT_VIDEOS + journal.origin
+                if (videos.isEmpty() && key !in journal.records[id].orEmpty()) fields
+                else fields + (key to Json.encodeToString(videos))
+            }
+            journal.capture(id, values, local.settings.plexServer?.machineId).filterKeys { key ->
                 val record = journal.records.getValue(id).getValue(key)
                 !record.suppressed && (record.from == null || record.from == peer)
             } + if (id in managedIds) heldFields(id, peer, journal) else emptyMap<String, Field>()
@@ -134,7 +146,7 @@ internal class SyncData(
         machine: String?,
         journal: Journal,
     ): Map<String, Field> = remote.filter { (key, incoming) ->
-        if (!isPersonalKey(key)) return@filter false
+        if (!isPersonalKey(key) || !incoming.validVideoSource(key, journal.origin)) return@filter false
         if (isDynamicKey(key) && !validDynamic(key, incoming.value, machine)) return@filter false
         verifyField(key, incoming.value)
         !(isGrant(key) && (incoming.value == null || grantId(key, incoming.value) in journal.retired))
@@ -262,12 +274,13 @@ internal class SyncData(
                 if (isDynamicKey(key)) {
                     if (id == SHARED || separate || !validDynamic(key, incoming.value, machine)) continue
                 } else if (key !in values) continue
-                if (!understood(key, incoming.value)) continue
+                if (!incoming.validVideoSource(key, journal.origin) || !understood(key, incoming.value)) continue
                 verifyField(key, incoming.value)
                 if (isGrant(key) && incoming.value == null) continue
                 if (isGrant(key) && grantId(key, incoming.value) in journal.retired) continue
                 val previous = journal.records[id]?.get(key)
                 if (previous?.suppressed == true) continue
+                if (key.startsWith(RECENT_VIDEOS) && previous?.version?.includes(incoming.version) == true) continue
                 val current = fields[key]
                 if (key == NAME) {
                     names += ProfileName(id, checkNotNull(current), incoming, preference)
@@ -338,6 +351,11 @@ internal class SyncData(
             beforeCommit()
             watchLater.applySync(ProfileId(id), before.watchLater.getValue(id), changes)
         }
+        for ((id, sources) in patch.recentVideos) {
+            check(settings.settingsForSync().profiles.any { it.id.value == id })
+            beforeCommit()
+            recentVideos.receive(ProfileId(id), sources)
+        }
         for ((id, times) in patch.launches) {
             check(settings.settingsForSync().profiles.any { it.id.value == id })
             beforeCommit()
@@ -360,6 +378,7 @@ internal class SyncData(
 
     suspend fun forgetLibrary(id: ProfileId) = update { journal ->
         watchLater.forget(id)
+        recentVideos.forget(id)
         artwork.forget(id)
         journal.records[id.value]?.keys?.removeAll(::isLibraryKey)
         held?.forgetPerson(id.value)
