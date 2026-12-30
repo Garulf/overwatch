@@ -5,6 +5,7 @@
 const S = {
   state: null,
   view: "library",
+  scrollPositions: {},
   tvs: [],
   entries: new Map(),
   nodes: new Map(),
@@ -101,6 +102,7 @@ function tvName() {
 }
 
 function setOffline(on) {
+  $("connecting").hidden = true;
   S.offline = on;
   if (on) {
     cancelPresses();
@@ -201,11 +203,15 @@ async function reconnectLoop() {
 
 async function loadState() {
   const reply = await call(stateUrl());
-  if (reply.status === 404) {
+  if (reply.status === 404 && S.person) {
     S.person = null;
     return loadState();
   }
-  if (!reply.ok) throw new Error(errorText(reply));
+  if (!reply.ok) {
+    goOffline();
+    $("offline").textContent = errorText(reply) + " Retrying...";
+    return;
+  }
   applyState(reply.data);
   return reply.data;
 }
@@ -293,41 +299,51 @@ function applyValues(values) {
 /* ---------- pairing ---------- */
 
 function showPairing(message) {
+  $("sheet").close();
   clearRemote();
   renderTargets([]);
   closeEvents();
   $("app").hidden = true;
   $("pairing").hidden = false;
-  $("offline").hidden = true;
+  setOffline(false);
   S.state = null;
+  document.title = "Pair your TV · Overwatch";
   $("pair-message").textContent = message || "";
   $("pair-message").className = "message error";
   const input = $("pair-code");
   input.value = "";
+  input.removeAttribute("aria-invalid");
   input.focus();
 }
 
+function codeError(input, message, text) {
+  message.className = "message error";
+  message.textContent = text;
+  input.setAttribute("aria-invalid", "true");
+  input.focus();
+  input.select();
+}
+
 async function submitPairing() {
+  if ($("pair-submit").disabled) return;
   const input = $("pair-code");
   const message = $("pair-message");
   const code = input.value.trim();
   if (!/^\d{6}$/.test(code)) {
-    message.className = "message error";
-    message.textContent = "The code is 6 digits.";
-    return;
+    return codeError(input, message, "Enter all six digits shown on the TV.");
   }
   $("pair-submit").disabled = true;
   message.className = "message";
   message.textContent = "Pairing...";
   const reply = await quietly(() => call("/api/pair", "POST", { code }));
   $("pair-submit").disabled = false;
-  if (!reply) return;
-  if (!reply.ok) {
-    message.className = "message error";
-    message.textContent = errorText(reply);
+  if (!reply) {
+    message.textContent = "";
     return;
   }
-  history.replaceState(null, "", location.pathname);
+  if (!reply.ok) return codeError(input, message, errorText(reply));
+  input.value = "";
+  if (hashCode()) history.replaceState(null, "", location.pathname);
   await start();
 }
 
@@ -339,31 +355,29 @@ function hashCode() {
 /* ---------- unlocking ---------- */
 
 function openPin() {
-  if (!S.state || !S.state.ownerHasPin) return;
+  if (!S.state?.ownerHasPin || $("sheet").open) return;
   $("pin-input").value = "";
+  $("pin-input").removeAttribute("aria-invalid");
   $("pin-message").textContent = "";
-  $("sheet").hidden = false;
-  $("pin-input").focus();
-}
-
-function closePin() {
-  $("sheet").hidden = true;
+  $("sheet").showModal();
 }
 
 async function submitPin() {
-  const pin = $("pin-input").value.trim();
+  const input = $("pin-input");
   const message = $("pin-message");
-  if (!pin) return;
+  if ($("pin-submit").disabled) return;
+  const pin = input.value.trim();
+  if (!pin) return codeError(input, message, "Enter the owner PIN.");
   $("pin-submit").disabled = true;
+  message.className = "message";
+  message.textContent = "Unlocking...";
   const reply = await quietly(() => call("/api/unlock", "POST", { pin }));
   $("pin-submit").disabled = false;
-  if (!reply) return;
-  if (!reply.ok) {
-    message.className = "message error";
-    message.textContent = errorText(reply);
+  if (!reply || !reply.ok) {
+    if ($("sheet").open) codeError(input, message, reply ? errorText(reply) : "Check your connection and try again.");
     return;
   }
-  closePin();
+  $("sheet").close();
   await refetchState();
 }
 
@@ -439,6 +453,7 @@ function applyState(state) {
   const previous = S.signature;
   S.state = state;
   if (first || S.open.size === 0) S.open = loadOpenSet(state);
+  $("connecting").hidden = true;
   $("pairing").hidden = true;
   $("app").hidden = false;
   S.entries.clear();
@@ -457,25 +472,39 @@ function applyState(state) {
   updateChrome();
 }
 
+const categoryIcons = {
+  profiles: "M15 20a7 7 0 0 0-14 0M12 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM16 4a4 4 0 0 1 0 8m1 2a7 7 0 0 1 6 6",
+  home_rows: "M3 4h18v6H3ZM3 15h8v5H3Zm12 0h6v5h-6Z",
+  integrations: "m10 13 4-4m-6 1-3 3a5 5 0 0 0 7 7l3-3m1-3 3-3a5 5 0 0 0-7-7L9 7",
+  display: "M2 4h20v13H2ZM8 21h8m-4 0v-4",
+  appearance: "M12 22a10 10 0 1 1 10-10c0 3-2 4-4 4h-3a2 2 0 0 0-2 3c1 2 0 3-1 3ZM7 10h.2M12 7h.2M17 10h.2",
+  notifications: "M5 10a7 7 0 0 1 14 0c0 4 2 6 2 7H3c0-1 2-3 2-7Zm5 10q2 3 4 0",
+  backup: "M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2",
+  device: "M6 2h12v20H6Zm5 16h2",
+  system: "M3 7h4m5 0h9M3 17h9m5 0h4M12 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z",
+  about: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 8h.1M11 12h1v5h1",
+};
+
 function buildCategories(state) {
   S.nodes.clear();
-  $("categories").replaceChildren(...state.categories.map(buildCategory));
-  renderPhones();
+  $("category-nav").replaceChildren(...state.categories.map((cat) => {
+    const icon = h("span", { "aria-hidden": "true" });
+    const path = categoryIcons[cat.id] || categoryIcons.system;
+    icon.innerHTML = `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>`;
+    return h("button", {
+      type: "button", id: "nav-" + cat.id, "aria-controls": "cat-" + cat.id,
+      onclick: () => openCategory(cat.id),
+    }, icon, cat.label, lockIcon(false));
+  }));
+  $("category-panels").replaceChildren(...state.categories.map(buildCategory));
 }
 
 function buildCategory(cat) {
-  const open = S.open.has(cat.id);
-  const head = h(
-    "button",
-    { class: "cat-head", type: "button", "aria-expanded": String(open), "aria-controls": "cat-" + cat.id, onclick: () => toggleCategory(cat.id) },
-    h("span", { class: "grow" }, cat.label),
-    h("span", { class: "tag", "data-tag": cat.id }),
-    h("span", { class: "chev", "aria-hidden": "true" }),
-  );
   const note = h(
     "div",
-    { class: "lock-note", "data-note": cat.id, hidden: true },
-    h("span", null, "Unlock with the owner PIN to change these settings."),
+    { class: "lock-note", hidden: true },
+    lockIcon(false),
+    h("span", null, "Use the owner PIN to make changes."),
     h("button", { class: "btn small", type: "button", onclick: openPin }, "Unlock"),
   );
   const nodes = cat.entries.map((entry) => {
@@ -485,29 +514,69 @@ function buildCategory(cat) {
     return node;
   });
   const extra = cat.id === "device" ? h("div", { class: "entry", id: "phones" }) : null;
-  const body = h("div", { class: "cat-body", id: "cat-" + cat.id }, note, nodes, extra);
-  return h("section", { class: "cat" + (open ? " open" : ""), "data-cat": cat.id }, head, body);
+  return h("section", { class: "cat", id: "cat-" + cat.id, "aria-labelledby": "heading-" + cat.id },
+    h("h3", { id: "heading-" + cat.id }, cat.label), note, nodes, extra);
 }
 
-function toggleCategory(id) {
-  const section = document.querySelector('[data-cat="' + id + '"]');
-  const open = !section.classList.contains("open");
-  section.classList.toggle("open", open);
-  section.querySelector(".cat-head").setAttribute("aria-expanded", String(open));
-  if (open) S.open.add(id);
-  else S.open.delete(id);
-  remember(OPEN_KEY, [...S.open].join(","));
+function openCategory(id) {
+  S.open = new Set([id]);
+  remember(OPEN_KEY, id);
+  $("settings-query").value = "";
+  filterSettings();
+  $("nav-" + id).scrollIntoView({ block: "nearest", inline: "nearest" });
+  window.scrollTo(0, 0);
+}
+
+function filterSettings() {
+  if (!S.state) return;
+  const terms = $("settings-query").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const { categories, ownerHasPin, unlocked } = S.state;
+  const selected = categories.some((cat) => S.open.has(cat.id)) ? S.open : new Set([categories[0]?.id]);
+  let count = 0;
+  for (const cat of categories) {
+    const section = $("cat-" + cat.id);
+    const nav = $("nav-" + cat.id);
+    const matches = (label) => {
+      const text = (cat.label + " " + label).toLowerCase();
+      return terms.every((term) => text.includes(term));
+    };
+    const results = new Set();
+    for (const entry of cat.entries) {
+      if (matches(labelOf(entry) + " " + (entry.subtitle || ""))) {
+        results.add(entry.id);
+        if (entry.autoId) results.add(entry.autoId);
+      }
+    }
+    let found = 0;
+    let locked = false;
+    let visibleLock = false;
+    for (const entry of cat.entries) {
+      const node = S.nodes.get(entry.id);
+      const match = results.has(entry.id);
+      node.toggleAttribute("data-filtered", !match);
+      const needsPin = ownerHasPin && !unlocked && entry.readOnly;
+      if (needsPin) locked = true;
+      if (match && !node.hidden) {
+        found++;
+        if (needsPin) visibleLock = true;
+      }
+    }
+    if (cat.id === "device") {
+      $("phones").hidden = !matches("Phones with access");
+      if (!$("phones").hidden) found++;
+    }
+    section.hidden = terms.length ? !found : !selected.has(cat.id);
+    nav.setAttribute("aria-pressed", String(!terms.length && !section.hidden));
+    nav.lastElementChild.hidden = !locked || !section.hidden;
+    section.querySelector(".lock-note").hidden = !visibleLock;
+    count += found;
+  }
+  $("settings-matches").textContent = !terms.length ? "" : count === 0 ? "No matching settings. Try another search."
+    : count === 1 ? "1 matching setting" : count + " matching settings";
 }
 
 function updateChrome() {
-  const state = S.state;
-  for (const cat of state.categories) {
-    const locked = state.ownerHasPin && !state.unlocked && cat.entries.some((entry) => S.entries.get(entry.id).readOnly);
-    const note = document.querySelector('[data-note="' + cat.id + '"]');
-    const tag = document.querySelector('[data-tag="' + cat.id + '"]');
-    if (note) note.hidden = !locked;
-    if (tag) tag.textContent = locked ? "Locked" : "";
-  }
+  filterSettings();
   renderPhones();
 }
 
@@ -536,6 +605,7 @@ function refreshEntry(id) {
     const other = S.nodes.get(dependent);
     if (other && !isEditing(other)) fill(other, S.entries.get(dependent));
   }
+  if (id === STREAM_CLIENT && $("settings-query").value) filterSettings();
 }
 
 function settleStale(event) {
@@ -587,6 +657,7 @@ function personName() {
 
 function head(entry, control) {
   const labelLine = h("div", { class: "label" }, labelOf(entry));
+  if (entry.readOnly && S.state.ownerHasPin) labelLine.append(" ", h("span", { class: "pill" }, "Locked"));
   if (entry.scope === "person") labelLine.append(" ", h("span", { class: "pill" }, "For " + personName()));
   return h(
     "div",
@@ -1423,7 +1494,7 @@ lists["backup.files"] = function (entry) {
 renderers.list = function (entry) {
   const render = lists[entry.id];
   const body = render ? render(entry) : h("div", { class: "empty" }, "Use the TV for this one.");
-  return [head(entry), body];
+  return entry.id === "profiles.list" ? body : [head(entry), body];
 };
 
 /* flows */
@@ -1944,17 +2015,22 @@ async function loadCovers() {
     const response = await quietly(() => call("/api/remote", "POST", { action: "art", person, key: cover.dataset.key }));
     loadingArt--;
     if (response?.ok && cover.isConnected && person === S.state?.active) {
-      cover.append(h("img", { alt: "", src: "data:image/jpeg;base64," + response.data.jpeg }));
+      const image = h("img", { alt: "", src: "data:image/jpeg;base64," + response.data.jpeg });
+      cover.replaceChildren(image);
+      const detail = $("details").querySelector(".cover");
+      if (detail?.dataset.key === cover.dataset.key) detail.replaceChildren(image.cloneNode());
     }
   }
 }
 
 function resetLibrary() {
   libraryPage = null;
+  railSizes.disconnect();
   visibleArt.disconnect();
   artQueue.length = 0;
   $("collections").replaceChildren();
   $("crumbs").replaceChildren();
+  $("library-status").textContent = "";
   $("filter").value = "";
   $("details").close();
   $("details").replaceChildren();
@@ -1968,27 +2044,38 @@ function bindLibrary() {
     event.preventDefault();
     browse(libraryPage?.shelf, libraryPage?.parents);
   });
-  $("filter").addEventListener("search", () => {
+  $("filter").addEventListener("input", () => {
     if (!$("filter").value && libraryPage?.text) browse(libraryPage.shelf, libraryPage.parents);
   });
 }
 
-function browse(shelf = "", parents = []) {
-  const page = { shelf, parents, person: S.state.active, text: $("filter").value.trim() };
+function browse(shelf = "", parents = [], offset = 0) {
+  const page = { shelf, parents, offset, person: S.state.active, text: $("filter").value.trim() };
   libraryPage = page;
+  railSizes.disconnect();
   visibleArt.disconnect();
   artQueue.length = 0;
+  if ($("collections").contains(document.activeElement) || $("crumbs").contains(document.activeElement)) {
+    $("collections").focus({ preventScroll: true });
+  }
   $("collections").replaceChildren();
+  $("library-status").textContent = "";
   $("crumbs").replaceChildren(...parents.map((parent, index) =>
-    h("button", { onclick: () => browse(parent.kind, parents.slice(0, index)) }, "‹ " + parent.title)));
+    h("button", { onclick: () => {
+      $("filter").value = parent.text;
+      browse(parent.shelf, parents.slice(0, index), parent.offset);
+    } }, "‹ ", parent.title)));
   for (const button of $("shelves").children) {
-    button.setAttribute("aria-pressed", String(button.dataset.shelf === (parents.length ? "SHOW" : shelf)));
+    const current = button.dataset.shelf === (parents.length ? "SHOW" : shelf);
+    button.setAttribute("aria-pressed", String(current));
+    if (current) button.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
   const shelves = shelf ? [shelf] : Object.keys(libraries);
   const jobs = shelves.map((kind) => {
-    const group = h("section", { class: "collection" }, h("p", {}, "Loading " + (libraries[kind] || "titles") + "..."));
+    const name = libraries[kind] || (kind === "SEASON" ? "Seasons" : "Episodes");
+    const group = h("section", { class: "collection", "aria-label": name, "data-kind": kind });
     $("collections").append(group);
-    return () => loadShelf(page, group, kind);
+    return () => loadShelf(page, group, kind, name);
   });
   async function nextShelf() {
     while (jobs.length && libraryPage === page) await jobs.shift()();
@@ -1998,52 +2085,89 @@ function browse(shelf = "", parents = []) {
   window.scrollTo(0, 0);
 }
 
-async function loadShelf(page, group, kind, offset = 0) {
-  const { parents, person, text, shelf } = page;
+const railSizes = new ResizeObserver((entries) => {
+  for (const entry of entries) updateRail(entry.target);
+});
+
+function updateRail(grid) {
+  const controls = grid.parentElement?.querySelector(".rail-controls");
+  if (!controls) return;
+  const end = grid.scrollWidth - grid.clientWidth;
+  controls.hidden = end <= 1;
+  controls.firstElementChild.disabled = grid.scrollLeft <= 1;
+  controls.lastElementChild.disabled = grid.scrollLeft >= end - 1;
+}
+
+function addRailControls(heading, grid, name) {
+  const arrow = (direction, label) => h("button", {
+    "aria-label": label + " " + name,
+    onclick: () => grid.scrollBy({ left: direction * grid.clientWidth }),
+  });
+  heading.append(h("div", { class: "rail-controls", hidden: true }, arrow(-1, "Previous"), arrow(1, "More")));
+  grid.addEventListener("scroll", () => updateRail(grid));
+  railSizes.observe(grid);
+}
+
+async function loadShelf(page, group, kind, name) {
+  const { parents, person, text, shelf, offset } = page;
   const path = { show: parents[0]?.key, season: parents[1]?.key };
+  const count = h("span", { role: "status" }, "Loading...");
+  const heading = h("div", { class: "collection-head" }, h("h3", {}, name, count));
+  const portraits = ["MOVIE", "SHOW", "GAME", "SEASON"].includes(kind);
+  const grid = h("div", { class: "tiles" + (portraits ? " portraits" : "") + (shelf ? "" : " strip") });
+  group.replaceChildren(heading);
   const response = await quietly(() => call("/api/remote", "POST", {
     action: "browse", person, shelf: kind, ...path, text, offset, limit: shelf ? 36 : 10,
   }));
   if (page !== libraryPage) return;
-  const name = libraries[kind] || (kind === "SEASON" ? "Seasons" : "Episodes");
   if (!response?.ok) {
-    group.replaceChildren(h("p", {}, "Couldn’t load " + name + ". Open Overwatch and select a profile."),
-      h("button", { class: "btn", onclick: () => loadShelf(page, group, kind) }, "Retry"));
+    count.remove();
+    group.append(h("div", { class: "collection-error" },
+      h("p", { role: "status" }, "Open Overwatch and select a profile to load " + name + "."),
+      h("button", { class: "btn", onclick: () => loadShelf(page, group, kind, name) }, "Retry")));
     return;
   }
   const { items, total } = response.data;
-  const portraits = ["MOVIE", "SHOW", "GAME", "SEASON"].includes(kind);
-  const heading = h("div", { class: "collection-head" }, h("h2", {}, name, h("span", {}, total)));
-  if (!shelf && total) heading.append(h("button", { onclick: () => browse(kind) }, "View all ›"));
-  for (const old of group.querySelectorAll(".cover")) visibleArt.unobserve(old);
-  const grid = h("div", { class: "tiles" + (portraits ? " portraits" : "") + (shelf ? "" : " strip") });
-  group.replaceChildren(heading, grid);
-  if (!total) {
-    group.append(h("p", {}, text ? "No matches." : "No titles available for this profile."));
+  if (!total && !shelf) {
+    group.remove();
+    if (!$("collections").childElementCount) {
+      $("library-status").textContent = text ? "No matches for “" + text + "”." : "No titles available for this profile.";
+    }
     return;
   }
+  count.textContent = total;
+  if (!shelf) heading.append(h("button", { "aria-label": "View all " + name, onclick: () => browse(kind) }, "View all ›"));
+  if (!items.length) {
+    group.append(h("p", { class: "muted", role: "status" }, offset ? "This page is no longer available."
+      : text ? "No matches for “" + text + "”." : "No titles available for this profile."));
+    if (offset) group.append(h("button", { class: "btn", onclick: () => browse(kind, parents) }, "First page"));
+    return;
+  }
+  group.append(grid);
   for (const item of items) {
-    const cover = h("span", { class: "cover", "data-key": item.key }, item.title.slice(0, 1));
+    const cover = h("span", { class: "cover", "data-key": item.key, "aria-hidden": "true" }, Array.from(item.title)[0]);
     const open = () => {
       if (kind === "SHOW" || kind === "SEASON") {
         $("filter").value = "";
-        browse(kind === "SHOW" ? "SEASON" : "EPISODE", [...parents, item]);
+        const parent = { title: item.title, key: item.key, shelf, text, offset };
+        browse(kind === "SHOW" ? "SEASON" : "EPISODE", [...parents, parent]);
       } else showTitle({ ...item, ...path }, cover);
     };
     grid.append(h("button", { class: "tile", onclick: open, title: item.title },
-      cover, h("strong", {}, item.title), item.subtitle && h("small", {}, item.subtitle)));
+      cover, item.resume && h("span", { class: "resume" }, "Resume"),
+      h("strong", {}, item.title), item.subtitle && h("small", {}, item.subtitle)));
     visibleArt.observe(cover);
   }
-  if (!shelf) return;
-  function jump(to) {
-    loadShelf(page, group, kind, to);
-    window.scrollTo(0, 0);
-  }
-  if (offset || offset + items.length < total) {
-    group.append(h("div", { class: "collection-head" },
-      h("button", { disabled: !offset, onclick: () => jump(offset - 36) }, "‹ Previous"),
-      h("span", {}, (offset + 1) + "–" + (offset + items.length) + " of " + total),
-      h("button", { disabled: offset + items.length >= total, onclick: () => jump(offset + 36) }, "Next ›")));
+  if (!shelf) addRailControls(heading, grid, name);
+  if (shelf && (offset || offset + items.length < total)) {
+    function jump(to) {
+      $("filter").value = text;
+      browse(kind, parents, to);
+    }
+    group.append(h("nav", { class: "paging", "aria-label": name + " pages" },
+      h("button", { class: "btn", disabled: !offset, onclick: () => jump(offset - 36) }, "Previous"),
+      h("span", { role: "status" }, (offset + 1) + "–" + (offset + items.length) + " of " + total),
+      h("button", { class: "btn", disabled: offset + items.length >= total, onclick: () => jump(offset + 36) }, "Next")));
   }
 }
 
@@ -2060,14 +2184,19 @@ function showTitle(item, cover) {
     dialog.close();
     addToQueue(item);
   } }, "Add to queue");
-  dialog.replaceChildren(...[
-    cover.querySelector("img")?.cloneNode(), h("h2", { id: "detail-title" }, item.title),
-    item.subtitle && h("p", { class: "muted" }, item.subtitle),
-    item.description && h("p", { class: "description" }, item.description),
-    play, ["MOVIE", "VIDEO", "EPISODE"].includes(item.kind) && queue,
-    h("button", { class: "btn", onclick: () => dialog.close() }, "Close"), note,
-  ].filter(Boolean));
+  const portrait = cover.closest(".portraits");
+  dialog.replaceChildren(
+    h("div", { class: portrait ? "detail-art portraits" : "detail-art" }, cover.cloneNode(true)),
+    h("div", { class: "detail-info" },
+      h("p", { class: "muted" }, [resultKinds[item.kind], item.subtitle].filter(Boolean).join(" · ")),
+      h("h2", { id: "detail-title" }, item.title)),
+    h("div", { class: "detail-actions" }, play, ["MOVIE", "VIDEO", "EPISODE"].includes(item.kind) && queue),
+    note,
+    item.description ? h("p", { class: "description" }, item.description) : "",
+    h("button", { class: "detail-close", "aria-label": "Close", onclick: () => dialog.close() }, "×"),
+  );
   dialog.showModal();
+  dialog.scrollTop = 0;
 }
 
 async function playTitle(item, note) {
@@ -2110,6 +2239,7 @@ function renderView() {
   for (const view of ["library", "remote", "settings"]) {
     $("show-" + view).setAttribute("aria-pressed", String(S.view === view));
   }
+  document.title = $("show-" + S.view).textContent.trim() + " · " + tvName() + " · Overwatch";
   renderViewer();
   $("lock-button").hidden = S.view !== "settings" || !ownerHasPin;
   $("editing").hidden = S.view !== "settings";
@@ -2121,9 +2251,10 @@ function renderView() {
 
 function switchView(view) {
   cancelPresses();
+  S.scrollPositions[S.view] = view === S.view ? 0 : window.scrollY;
   S.view = view;
   renderView();
-  window.scrollTo(0, 0);
+  window.scrollTo(0, view === "remote" ? 0 : S.scrollPositions[view] || 0);
   if (view === "remote") $("remote").focus({ preventScroll: true });
   quietly(refetchState);
 }
@@ -2138,7 +2269,7 @@ let pressGeneration = 0;
 let hold;
 
 function canPress() {
-  return S.state && S.view === "remote" && !S.offline && !document.hidden && $("sheet").hidden && !$("details").open;
+  return S.state && S.view === "remote" && !S.offline && !document.hidden && !$("sheet").open && !$("details").open;
 }
 
 function stopHold() {
@@ -2244,6 +2375,7 @@ function resetResults() {
 }
 
 function clearRemote() {
+  S.scrollPositions = {};
   cancelPresses();
   resetLibrary();
   resetResults();
@@ -2378,20 +2510,35 @@ async function boot() {
     event.preventDefault();
     submitPairing();
   });
-  $("pair-code").addEventListener("input", (event) => {
-    event.target.value = event.target.value.replace(/\D/g, "").slice(0, 6);
-  });
+  for (const name of ["pair", "pin"]) {
+    const input = name === "pair" ? $("pair-code") : $("pin-input");
+    input.addEventListener("input", () => {
+      input.value = input.value.replace(/\D/g, "");
+      if (input.hasAttribute("aria-invalid")) {
+        input.removeAttribute("aria-invalid");
+        $(name + "-message").textContent = "";
+      }
+    });
+  }
   $("pin-form").addEventListener("submit", (event) => {
     event.preventDefault();
     submitPin();
   });
-  $("pin-cancel").addEventListener("click", closePin);
-  $("sheet-backdrop").addEventListener("click", closePin);
+  const sheet = $("sheet");
+  $("pin-cancel").addEventListener("click", () => sheet.close());
+  sheet.addEventListener("click", (event) => {
+    if (event.target === sheet) sheet.close();
+  });
+  sheet.addEventListener("close", () => { $("pin-input").value = ""; });
   $("lock-button").addEventListener("click", toggleLock);
   $("editing-for").addEventListener("change", async (event) => {
     S.person = event.target.value === S.state.active ? null : event.target.value;
     await refetchState();
     connectEvents();
+  });
+  $("settings-query").addEventListener("input", () => {
+    filterSettings();
+    window.scrollTo(0, 0);
   });
   $("categories").addEventListener("focusout", settleStale);
   document.addEventListener("visibilitychange", () => {
@@ -2422,7 +2569,4 @@ window.addEventListener("pagehide", () => {
     headers: { "X-Overwatch": "1" },
     credentials: "same-origin",
   }).catch(() => {});
-});
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !$("sheet").hidden) closePin();
 });
