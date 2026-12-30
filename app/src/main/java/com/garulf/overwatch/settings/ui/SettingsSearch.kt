@@ -133,6 +133,8 @@ internal enum class Setting(
     VERSION(ABOUT, "Overwatch", "version"),
 }
 
+private val shortcuts = listOf(Setting.WIFI, Setting.INTERFACE, Setting.PLEX, Setting.HIDDEN_APPS, Setting.UPDATES)
+
 private val separators = Regex("[^a-z0-9]+")
 private val whitespace = Regex("\\s+")
 private fun normalized(text: String) = text.lowercase().replace(separators, "")
@@ -169,7 +171,8 @@ internal fun SettingsSearch(
     val activityAvailable = actions.profiles.activity != null
     val owner = actions.profiles.active.isOwner
     val results = remember(query, actions.profiles.managedSecondary, actions.updates.mainUser, deviceUnlocked, activityAvailable, owner) {
-        findSettings(query).filter {
+        val entries = if (query.isBlank()) shortcuts else findSettings(query)
+        entries.filter {
             when {
                 it == Setting.STORAGE -> owner && actions.updates.mainUser
                 it == Setting.ACTIVITY -> activityAvailable
@@ -189,17 +192,17 @@ internal fun SettingsSearch(
         modifier = Modifier,
         placeholder = "Find a setting",
     )
-    when {
-        query.isBlank() -> InfoRow("Search by name or feature", "Try remote, Plex or backup.")
-        results.isEmpty() -> InfoRow("No matching settings", "Try a shorter name or another keyword.")
-        else -> results.forEach { entry ->
-            key(entry) {
-                SettingRow(
-                    title = entry.title,
-                    subtitle = listOfNotNull(entry.category.label, entry.expand).joinToString("  ›  "),
-                    value = if (locked(entry)) "Owner PIN" else "Go to setting",
-                ) { open(entry, entry.title) }
-            }
+    if (query.isBlank()) SectionHeader("Shortcuts")
+    if (results.isEmpty()) {
+        InfoRow("No matching settings", "Try a shorter name or another keyword.")
+    }
+    results.forEach { entry ->
+        key(entry) {
+            SettingRow(
+                title = entry.title,
+                subtitle = listOfNotNull(entry.category.label, entry.expand).joinToString("  ›  "),
+                value = if (locked(entry)) "Owner PIN" else null,
+            ) { open(entry, entry.title) }
         }
     }
 }

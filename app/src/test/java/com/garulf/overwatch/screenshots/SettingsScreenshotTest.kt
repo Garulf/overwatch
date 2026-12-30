@@ -101,6 +101,7 @@ class SettingsScreenshotTest {
     @Test
     fun searchResults() {
         show(SettingsCategory.SEARCH)
+        capture("settings-shortcuts")
         compose.onNode(hasSetTextAction()).performTextInput("Plex")
         settle()
         compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }

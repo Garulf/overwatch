@@ -7,13 +7,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -39,6 +43,7 @@ import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -74,6 +79,20 @@ class NextSettingsTest {
         assertEquals(0, menuOpens)
         press(Key.DirectionDown)
         category("Appearance").assertIsFocused()
+    }
+
+    @Test
+    fun allCategoriesFitAtLargeScaleAndDownSkipsTheGroupHeadings() {
+        display = display.copy(autoUiScale = false, uiScale = 110)
+        showSettings(SettingsCategory.SEARCH)
+        val screen = compose.onRoot().getUnclippedBoundsInRoot()
+        val about = row("About").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("About ends at ${about.bottom}, screen ends at ${screen.bottom}", about.bottom <= screen.bottom)
+        for (item in SettingsCategory.entries) {
+            if (item != SettingsCategory.SEARCH) press(Key.DirectionDown)
+            category(item.label).assertIsFocused().assertIsSelected()
+        }
+        row("Search settings").assertIsDisplayed()
     }
 
     @Test

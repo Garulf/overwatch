@@ -170,7 +170,8 @@ internal fun Modifier.settingsFieldFill(focused: Boolean): Modifier =
 internal fun FieldDecoration(placeholder: String?, empty: Boolean, inner: @Composable () -> Unit) {
     Box(Modifier.padding(horizontal = 12.dp, vertical = 7.5.dp)) {
         if (empty && placeholder != null) {
-            Text(placeholder, color = FieldPlaceholder, fontSize = 12.sp, lineHeight = 15.sp, fontStyle = FontStyle.Italic)
+            val color = if (interfaceStyle() == InterfaceStyle.NEXT) LocalInk.current.idle else FieldPlaceholder
+            Text(placeholder, color = color, fontSize = 12.sp, lineHeight = 15.sp, fontStyle = FontStyle.Italic)
         }
         inner()
     }

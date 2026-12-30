@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
@@ -24,6 +25,7 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.garulf.overwatch.update.ui.UpdateActions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -73,6 +75,7 @@ class SettingsSearchTest {
         initial: SettingsCategory = SettingsCategory.SEARCH,
         health: HealthActions = HealthActions(),
         hiddenApps: List<HiddenApp> = emptyList(),
+        mainUser: Boolean = false,
     ) {
         val decor = compose.activity.window.decorView
         val info = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
@@ -83,6 +86,7 @@ class SettingsSearchTest {
             setUnit = {}, setLocation = {}, setLowEffects = {}, searchPlaces = { emptyList() },
             unhide = { hidden.value = hidden.value - it }, launchSettings = { launchedSettings += it.action }, openMenu = {},
             health = health,
+            updates = UpdateActions.Unavailable.copy(mainUser = mainUser),
             profiles = ProfilesActions.Unavailable.copy(
                 profiles = flowOf(listOf(OWNER_SEED.copy(pinHash = "hash"), child)),
                 active = if (locked) child.id else OWNER_SEED.id,
@@ -110,6 +114,40 @@ class SettingsSearchTest {
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNode(hasSetTextAction() and hasText(query)).assertExists()
         compose.onNodeWithText(title).assertIsFocused()
+    }
+
+    @Test
+    fun downFromEmptySearchOpensAShortcutAndBackRestoresItWithoutLaunching() {
+        render(mainUser = true)
+        compose.onNodeWithText("Software Updates").assertExists()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onNode(hasSetTextAction()).assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        val wifi = compose.onNodeWithText("Wi-Fi")
+        wifi.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNodeWithText("TV shortcuts").assertExists()
+        wifi.assertIsFocused()
+        compose.runOnIdle {
+            assertTrue(launchedSettings.isEmpty())
+            compose.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        compose.onNodeWithText("Shortcuts").assertExists()
+        wifi.assertIsFocused()
+    }
+
+    @Test
+    fun clearingSearchRestoresOnlyAvailableShortcutsAndKeepsTheOwnerGate() {
+        render(locked = true)
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextInput("steam")
+        compose.onNodeWithText("Shortcuts").assertDoesNotExist()
+        compose.onNodeWithText("Wi-Fi").assertDoesNotExist()
+        field.performTextClearance()
+        compose.onNodeWithText("Shortcuts").assertExists()
+        compose.onNodeWithText("Software Updates").assertDoesNotExist()
+        compose.onNode(hasText("Wi-Fi") and hasText("Owner PIN")).performClick()
+        compose.onNodeWithText(UNLOCK_ROW).assertIsFocused()
+        compose.onNodeWithText("TV shortcuts").assertDoesNotExist()
+        compose.runOnIdle { assertTrue(launchedSettings.isEmpty()) }
     }
 
     @Test
