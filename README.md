@@ -411,9 +411,9 @@ Anyone else who opens a locked group sees **Ask the owner to unlock**. The owner
 
 Browse and control Overwatch from a phone or computer on your home network. On the TV, open **Settings > Device > Phone access**. Scan the QR code or open the address in a browser and enter the six-digit code within five minutes. Bookmark the address to return.
 
-- **Library** opens first. Browse apps, movies, TV shows, games and YouTube for the active profile. Choose **View all** or search by title. Open a show to pick a season and episode. Choose a title, check the TV name on the button, then open, play or resume it. Keep Overwatch in front on the TV when starting playback. PC streaming needs an available gaming PC.
+- **Library** opens first. Browse apps, movies, TV shows, games and YouTube for the active profile. Swipe across a row or use its arrows on a computer. Choose **View all** or search by title. Open a show to pick a season and episode. Use the show or season name above the results to go back. Choose a title, check the TV name on the button, then open, play or resume it. Keep Overwatch in front on the TV when starting playback. PC streaming needs an available gaming PC.
 - **Remote** has a D-pad, Home, Back, Menu, Quick Access, playback and volume buttons. Hold a direction or the volume plus or minus button to repeat. On a computer, use the arrow keys to move, Enter to select, Escape to go back and Space to play or pause. The remote controls Overwatch and the built-in Plex player. Use the physical remote in other apps or for prompts on the TV.
-- **Settings** lets you edit a profile's settings. Locked sections ask for the owner PIN. Actions that open Android settings need Overwatch in front.
+- **Settings** lets you choose a profile under **Editing for**. Pick a category or use **Search settings** to find a control across categories. Locked sections ask for the owner PIN. Actions that open Android settings need Overwatch in front.
 
 To switch TVs, [pair the TVs](#pair-two-tvs), leave sync on and enable **Phone access** on each one. Choose the TV name at the top of the page. Each TV opens its own library and asks you to pair the browser the first time. If a TV is unavailable, check that it's awake, online, updated and showing a profile. Open **Phone access** on that TV to show a pairing code.
 

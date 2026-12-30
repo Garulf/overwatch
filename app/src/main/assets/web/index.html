@@ -11,18 +11,48 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+<div id="connecting" class="connecting" role="status"><span class="brand">Connecting to TV...</span></div>
 <div id="offline" class="offline" role="status" hidden></div>
 
-<section id="pairing" class="pairing" hidden>
-  <div class="pairing-card">
-    <h1>Overwatch</h1>
-    <p class="muted">On the TV, open Settings, then Device, then Phone access. Type the 6-digit code here.</p>
-    <form id="pair-form" autocomplete="off">
-      <label for="pair-code" class="field-label">Pairing code</label>
-      <input id="pair-code" class="code-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="000000" aria-describedby="pair-message">
-      <button id="pair-submit" class="btn primary" type="submit">Pair this browser</button>
-      <p id="pair-message" class="message" role="status"></p>
-    </form>
+<section id="pairing" class="pairing" aria-labelledby="pair-title" hidden>
+  <div class="pairing-content">
+    <svg class="pair-art" viewBox="0 0 380 264" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="dusk" x2="0" y2="1">
+          <stop stop-color="#162553"/><stop offset=".66" stop-color="#326eaf"/><stop offset="1" stop-color="#7dcaff"/>
+        </linearGradient>
+        <linearGradient id="frame" x2=".5" y2="1">
+          <stop stop-color="#98b2ce"/><stop offset="1" stop-color="#39455d"/>
+        </linearGradient>
+        <clipPath id="screen"><rect x="22" y="26" width="302" height="170" rx="6"/></clipPath>
+      </defs>
+      <path d="M76 196 56 220M269 196l20 24" stroke="#7386a7" stroke-width="6" stroke-linecap="round"/>
+      <rect x="15" y="19" width="316" height="184" rx="12" fill="#10121c" stroke="url(#frame)" stroke-width="3"/>
+      <g clip-path="url(#screen)">
+        <path fill="url(#dusk)" d="M22 26h302v170H22z"/>
+        <circle cx="237" cy="110" r="39" fill="#bdeeff"/>
+        <path fill="#387ab6" d="m22 145 68-57 47 43 33-20 54 37 54-35 46 21v62H22z"/>
+        <path fill="#214b89" d="m22 118 62 33 50-25 44 25 74-23 72 29v39H22z"/>
+        <path fill="#142951" d="m22 155 62 19 75-19 42 14 83-36 40 26v37H22z"/>
+        <path fill="#0c1938" d="m22 167 95 20 100-13 107-39v61H22z"/>
+        <path d="M54 54h.1m77 16h.1m62-21h.1m93 16h.1M172 90h.1" stroke="#c5eaff" stroke-width="3" stroke-linecap="round"/>
+      </g>
+      <rect x="264" y="94" width="88" height="156" rx="16" fill="#10121c" stroke="url(#frame)" stroke-width="3"/>
+      <rect x="271" y="101" width="74" height="142" rx="10" fill="#1e2331"/>
+      <path d="M298 108h20M296 235h24" stroke="#8695af" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="308" cy="171" r="18" stroke="currentColor" stroke-width="8"/>
+    </svg>
+    <div class="pairing-card">
+      <span class="brand">Overwatch</span>
+      <h1 id="pair-title">Pair with your TV</h1>
+      <p class="muted">On your TV, open <strong>Settings › Device › Phone access</strong> to find your six-digit code.</p>
+      <form id="pair-form" autocomplete="off">
+        <label for="pair-code" class="field-label">Pairing code</label>
+        <input id="pair-code" class="code-input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000" aria-describedby="pair-message">
+        <button id="pair-submit" class="btn primary" type="submit">Pair this browser</button>
+        <p id="pair-message" class="message" role="status"></p>
+      </form>
+    </div>
   </div>
 </section>
 
@@ -44,20 +74,20 @@
         <div id="viewer"><span id="watching"></span></div>
         <button id="lock-button" class="lock" type="button" hidden></button>
       </div>
-      <label id="editing" class="editing" for="editing-for" hidden>
-        <span>Editing for</span>
-        <select id="editing-for"></select>
-      </label>
     </div>
   </header>
-  <section id="library" aria-label="Library">
-    <form id="filter-form" role="search">
-      <input id="filter" type="search" maxlength="256" placeholder="Find a title" aria-label="Find a title">
-      <button class="btn" type="submit">Search</button>
-    </form>
+  <section id="library" aria-labelledby="library-heading">
+    <div class="library-head">
+      <h2 id="library-heading">Library</h2>
+      <form id="filter-form" role="search">
+        <input id="filter" type="search" maxlength="256" placeholder="Find a title" aria-label="Find a title" enterkeyhint="search">
+        <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button>
+      </form>
+    </div>
     <div class="shelves" id="shelves" role="group" aria-label="Libraries"></div>
-    <div id="crumbs"></div>
-    <div id="collections" aria-live="polite"></div>
+    <nav id="crumbs" aria-label="TV show"></nav>
+    <p id="library-status" role="status"></p>
+    <div id="collections" tabindex="-1"></div>
   </section>
   <dialog id="details" aria-labelledby="detail-title"></dialog>
   <section id="remote" class="remote" aria-label="Remote control" tabindex="-1">
@@ -110,21 +140,39 @@
       </section>
     </div>
   </section>
-  <main id="categories"></main>
-</div>
-
-<div id="sheet" class="sheet" hidden>
-  <div class="sheet-backdrop" id="sheet-backdrop"></div>
-  <form id="pin-form" class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="pin-title" autocomplete="off">
-    <h2 id="pin-title">Enter the owner PIN</h2>
-    <p class="muted">Unlocks the owner settings on this phone until it sits idle for 10 minutes.</p>
-    <input id="pin-input" class="code-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" aria-label="Owner PIN" aria-describedby="pin-message">
-    <p id="pin-message" class="message" role="status"></p>
-    <div class="sheet-actions">
-      <button id="pin-cancel" class="btn" type="button">Cancel</button>
-      <button id="pin-submit" class="btn primary" type="submit">Unlock</button>
+  <main id="categories" aria-labelledby="settings-title">
+    <div class="settings-heading">
+      <h2 id="settings-title">Settings</h2>
+      <label id="editing" class="editing" for="editing-for" hidden>
+        <span>Editing for</span>
+        <select id="editing-for"></select>
+      </label>
     </div>
-  </form>
+    <div class="settings-nav">
+      <label class="settings-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="settings-query" type="search" aria-label="Search settings" placeholder="Search settings" autocomplete="off" maxlength="128">
+      </label>
+      <nav id="category-nav" aria-label="Settings categories"></nav>
+    </div>
+    <div class="settings-content">
+      <p id="settings-matches" role="status"></p>
+      <div id="category-panels"></div>
+    </div>
+  </main>
+  <dialog id="sheet" aria-labelledby="pin-title" aria-describedby="pin-help">
+    <form id="pin-form" autocomplete="off">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3m-4 4v2"/></svg>
+      <h2 id="pin-title">Enter the owner PIN</h2>
+      <p class="muted" id="pin-help">Owner settings lock again after 10 minutes of inactivity.</p>
+      <input id="pin-input" class="code-input" type="password" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="Owner PIN" aria-describedby="pin-message" autofocus>
+      <p id="pin-message" class="message" role="status"></p>
+      <div class="sheet-actions">
+        <button id="pin-cancel" class="btn" type="button">Cancel</button>
+        <button id="pin-submit" class="btn primary" type="submit">Unlock</button>
+      </div>
+    </form>
+  </dialog>
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
