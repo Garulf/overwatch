@@ -1468,6 +1468,7 @@ class AppContainer(val context: Context) {
             appDiscoveryIssue = appRepository.discoveryIssue,
             loadDetail = { item -> (plexRepository.refreshItem(item.ratingKey, profile) as? ItemRefresh.Ok)?.detail },
             continueWatching = plexRepository.continueWatching(profile),
+            refreshContinue = { maxAgeMs -> plexRepository.refreshContinue(profile, maxAgeMs) },
             refreshPlex = { force ->
                 if (force) playbackSync.awaitStop()
                 if (force) plexRepository.refreshContinue(profile, maxAgeMs = 0)

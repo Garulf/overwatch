@@ -23,9 +23,11 @@ import com.garulf.overwatch.home.band.recommendedCards
 import com.garulf.overwatch.home.band.whatsNewCards
 import com.garulf.overwatch.home.themes.ThemeOptions
 import com.garulf.overwatch.home.themes.ThemedRows
+import com.garulf.overwatch.plex.CONTINUE_MAX_AGE_MS
 import com.garulf.overwatch.plex.PlexDetail
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.forDisplay
+import com.garulf.overwatch.plex.play.PLEX_PACKAGE
 import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.LibraryAccess
 import com.garulf.overwatch.home.band.shortcutCards
@@ -122,6 +124,38 @@ private fun periodicTick(periodMs: Long): Flow<Unit> = flow {
     }
 }
 
+private fun Flow<List<LaunchStat>>.watchPlexLaunches(refresh: suspend (Long) -> Unit): Flow<List<LaunchStat>> = channelFlow {
+    var previous: Map<String, LaunchStat>? = null
+    var pending: Job? = null
+    collect { stats ->
+        send(stats)
+        val before = previous
+        val plex = stats.filter { it.itemKey.startsWith("plex:") || it.itemKey == "app:$PLEX_PACKAGE" }
+            .associateBy { it.itemKey }
+        previous = plex
+        if (before == null) return@collect
+        // Only launches on this TV increment the count.
+        val remoteLaunch = plex.values.any { item ->
+            val old = before[item.itemKey]
+            item.lastLaunchedAt > (old?.lastLaunchedAt ?: 0L) && item.launchCount == (old?.launchCount ?: 0)
+        }
+        if (!remoteLaunch) return@collect
+        pending?.cancel()
+        pending = launch {
+            delay(1_000)
+            try {
+                refresh(0)
+                // Plex can publish the first progress update after the launch has already synced.
+                delay(CONTINUE_MAX_AGE_MS)
+                refresh(CONTINUE_MAX_AGE_MS)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w("HomeViewModel", "Continue Watching refresh failed (${e::class.java.simpleName})")
+            }
+        }
+    }
+}
+
 const val APP_NOT_INSTALLED_MESSAGE = "That app is no longer installed."
 
 class HomeViewModel(
@@ -168,6 +202,7 @@ class HomeViewModel(
     val appDiscoveryIssue: StateFlow<AppDiscoveryIssue?> = MutableStateFlow(null),
     private val loadDetail: suspend (PlexItem) -> PlexDetail? = { null },
     private val themed: ThemedRows? = null,
+    refreshContinue: suspend (maxAgeMs: Long) -> Unit = {},
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
 
@@ -229,7 +264,7 @@ class HomeViewModel(
     private val shelf: Flow<Shelf?> =
         combine(
             apps,
-            launchStats,
+            launchStats.watchPlexLaunches(refreshContinue),
             appPrefs,
             combine(continueWatching, homeRows.map { it.layout.hideSpoilers }.distinctUntilChanged()) { items, hide ->
                 if (hide) items.map { it.forDisplay(true) } else items
