@@ -23,7 +23,7 @@ import com.garulf.overwatch.next.theme.NextLight
 import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.InterfaceStyle
 
-private val LocalDisplay = staticCompositionLocalOf { DisplaySettings() }
+internal val LocalDisplay = staticCompositionLocalOf { DisplaySettings() }
 
 /** [light] turns Next's pages light. The other interface has one look and never passes it. */
 @Composable

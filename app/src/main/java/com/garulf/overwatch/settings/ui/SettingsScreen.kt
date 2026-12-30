@@ -149,6 +149,7 @@ data class SettingsActions(
     val setUiScale: (Int) -> Unit = {},
     val setInterfaceStyle: (InterfaceStyle) -> Unit = {},
     val setColorMode: (ColorMode) -> Unit = {},
+    val setFeaturedRow: (Boolean) -> Unit = {},
     val setScreenSize: (Int) -> Unit = {},
     val setUiSounds: (Boolean) -> Unit = {},
     val setRecentPortraits: (Boolean) -> Unit = {},

@@ -62,7 +62,7 @@ internal fun NextEntryCard(
     entry: NextEntry,
     shape: NextShape,
     focused: Boolean,
-    actions: EntryActions,
+    actions: EntryActions?,
     imageLoader: ImageLoader,
     modifier: Modifier = Modifier,
 ) {
@@ -72,7 +72,7 @@ internal fun NextEntryCard(
         subtitle = entry.subtitle,
         focused = focused,
         progress = entry.progress,
-        modifier = modifier.entryClicks(entry, actions),
+        modifier = if (actions == null) modifier else modifier.entryClicks(entry, actions),
     ) {
         when (entry) {
             is NextEntry.Recent -> ShelfArt(entry.item, entry.title, imageLoader)

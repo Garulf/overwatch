@@ -3,6 +3,7 @@ package com.garulf.overwatch.screenshots
 import android.app.Application
 import android.content.Context
 import android.view.View
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -31,11 +32,13 @@ import com.garulf.overwatch.plex.RatingSource
 import com.garulf.overwatch.plex.plexItem
 import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.OWNER_SEED
+import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.steam.SteamArt
 import com.garulf.overwatch.steam.SteamArtKind
+import com.garulf.overwatch.ui.LocalDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.weather.CurrentWeather
 import com.garulf.overwatch.weather.Forecast
@@ -117,6 +120,13 @@ class NextHomeScreenshotTest {
     fun hero() {
         render(watching = listOf(quietShips.copy(lastViewedAt = NOW - HOUR, viewOffsetMs = 10 * 60_000L)))
         capture("next-home-hero")
+    }
+
+    @Test
+    fun featuredRow() {
+        render(featured = true)
+        press(Key.DirectionRight)
+        capture("next-home-featured")
     }
 
     @Test
@@ -210,6 +220,7 @@ class NextHomeScreenshotTest {
         lowEffects: Boolean = false,
         themed: ThemedRows? = null,
         appsOnly: Boolean = false,
+        featured: Boolean = false,
     ) {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -218,18 +229,20 @@ class NextHomeScreenshotTest {
         val viewModel = viewModel(recent, watching, unwatched, lowEffects, themed, appsOnly)
         compose.setContent {
             OverwatchTheme {
-                modes.Page {
-                    NextHomeScreen(
-                        viewModel = viewModel,
-                        network = MutableStateFlow(NetworkKind.WIFI),
-                        imageLoader = imageLoader,
-                        sceneLoader = sceneLoader,
-                        overlayOpen = false,
-                        onShellEvent = {},
-                        profile = OWNER_SEED,
-                        onOpenProfiles = {},
-                        noticeCount = 2,
-                    )
+                CompositionLocalProvider(LocalDisplay provides DisplaySettings(featuredRow = featured)) {
+                    modes.Page {
+                        NextHomeScreen(
+                            viewModel = viewModel,
+                            network = MutableStateFlow(NetworkKind.WIFI),
+                            imageLoader = imageLoader,
+                            sceneLoader = sceneLoader,
+                            overlayOpen = false,
+                            onShellEvent = {},
+                            profile = OWNER_SEED,
+                            onOpenProfiles = {},
+                            noticeCount = 2,
+                        )
+                    }
                 }
             }
         }

@@ -286,6 +286,7 @@ class BackupServiceTest {
         Pair(SettingsKeys.SCREEN_SIZE, 96),
         Pair(SettingsKeys.INTERFACE_STYLE, "NEXT"),
         Pair(SettingsKeys.COLOR_MODE, "LIGHT"),
+        Pair(SettingsKeys.FEATURED_ROW, true),
         Pair(SettingsKeys.APPS_ORDER, AppOrder.MOST_USED.name),
         Pair(SettingsKeys.BUILT_IN_PLEX_PLAYER, true),
         Pair(SettingsKeys.PLEX_SERVER_JSON, Json.encodeToString(PlexServerConfig.serializer(), server)),

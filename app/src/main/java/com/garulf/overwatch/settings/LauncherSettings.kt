@@ -51,6 +51,7 @@ data class DisplaySettings(
     val autoScreenSize: Boolean = true,
     val interfaceStyle: InterfaceStyle = InterfaceStyle.BIG_PICTURE,
     val colorMode: ColorMode = ColorMode.DARK,
+    val featuredRow: Boolean = false,
 ) {
     val uiFactor: Float get() = if (autoUiScale) 1f else uiScale / 100f
     val screenFraction: Float get() = if (autoScreenSize) 1f else screenSize / 100f

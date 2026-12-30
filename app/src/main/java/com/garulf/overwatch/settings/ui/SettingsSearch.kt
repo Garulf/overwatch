@@ -87,6 +87,7 @@ internal enum class Setting(
     FRIGATE(INTEGRATIONS, FRIGATE_TITLE, "nvr video security overview stream"),
     INTERFACE(DISPLAY, INTERFACE_STYLE_TITLE, "next big picture theme skin look kodi"),
     COLOR_MODE(DISPLAY, COLOR_MODE_TITLE, "light dark day night sunrise sunset theme next", fallback = INTERFACE_STYLE_TITLE),
+    FEATURED_ROW(DISPLAY, FEATURED_ROW_TITLE, "next home hero slideshow pause slides", fallback = INTERFACE_STYLE_TITLE),
     UI_SCALE(DISPLAY, "Automatically Scale User Interface", "ui scale font larger text"),
     IMAGE_SCALE(DISPLAY, "Automatically Scale Image", "screen size overscan"),
     AMBIENT(DISPLAY, AMBIENT_PREVIEW_TITLE, "screensaver scenes gentle motion plex artwork"),

@@ -34,6 +34,7 @@ import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.ui.COLOR_MODE_TITLE
+import com.garulf.overwatch.settings.ui.FEATURED_ROW_TITLE
 import com.garulf.overwatch.settings.ui.INTERFACE_STYLE_TITLE
 import com.garulf.overwatch.settings.ui.ProfilesActions
 import com.garulf.overwatch.settings.ui.SettingsActions
@@ -125,6 +126,18 @@ class NextSettingsTest {
     }
 
     @Test
+    fun featuredRowIsOptionalAndOnlyShownInNext() {
+        showSettings(SettingsCategory.DISPLAY)
+        row(FEATURED_ROW_TITLE).requestFocus()
+        press(Key.DirectionCenter)
+        assertEquals(true, display.featuredRow)
+        row(FEATURED_ROW_TITLE).assertIsFocused()
+        display = display.copy(interfaceStyle = InterfaceStyle.BIG_PICTURE)
+        settle()
+        row(FEATURED_ROW_TITLE).assertDoesNotExist()
+    }
+
+    @Test
     fun theRemoteWorksTheScaleSlider() {
         display = display.copy(autoUiScale = false)
         showSettings(SettingsCategory.DISPLAY)
@@ -169,6 +182,7 @@ class NextSettingsTest {
             setUiScale = { display = display.copy(uiScale = it) },
             setInterfaceStyle = { display = display.copy(interfaceStyle = it) },
             setColorMode = { display = display.copy(colorMode = it) },
+            setFeaturedRow = { display = display.copy(featuredRow = it) },
             profiles = ProfilesActions.Unavailable.copy(profiles = flowOf(listOf(OWNER_SEED))),
         )
         compose.setContent {

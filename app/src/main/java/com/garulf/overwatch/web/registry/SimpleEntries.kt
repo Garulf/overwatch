@@ -10,6 +10,8 @@ import com.garulf.overwatch.settings.LauncherSettings
 import com.garulf.overwatch.settings.SettingsArea
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.settings.ui.COLOR_MODE_TITLE
+import com.garulf.overwatch.settings.ui.FEATURED_ROW_SUBTITLE
+import com.garulf.overwatch.settings.ui.FEATURED_ROW_TITLE
 import com.garulf.overwatch.settings.ui.INTERFACE_STYLE_TITLE
 import com.garulf.overwatch.settings.ui.RECENT_PORTRAITS_SUBTITLE
 import com.garulf.overwatch.settings.ui.RECENT_PORTRAITS_TITLE
@@ -95,6 +97,13 @@ private fun displayEntries() = listOf(
         covers = setOf("setColorMode", "settings.display.colorMode"),
         read = { ctx -> ctx.settings.json { JsonPrimitive(it.display.colorMode.name) } },
         write = choiceWrite(colorModes) { ctx, choice -> ctx.actions.setColorMode(ColorMode.valueOf(choice)) },
+    ),
+    toggleEntry(
+        "display.featuredRow", SettingsCategory.DISPLAY, FEATURED_ROW_TITLE,
+        covers = setOf("setFeaturedRow", "settings.display.featuredRow"),
+        subtitle = FEATURED_ROW_SUBTITLE,
+        read = { it.display.featuredRow },
+        write = { ctx, on -> ctx.actions.setFeaturedRow(on) },
     ),
     toggleEntry(
         "display.autoUiScale", SettingsCategory.DISPLAY, "Automatically scale user interface",
