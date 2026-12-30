@@ -419,7 +419,7 @@ The owner decides which settings everyone else can change. Set a PIN on the owne
 2. Turn on each group you want to keep to yourself: Home rows, Integrations, Display, Appearance, Notifications, Backup, Device or Software updates. Home rows, Integrations, Backup, Device and Software updates start locked.
 3. To trust someone with locked settings, select them under **People on this TV** and turn on **Can change locked settings**.
 
-Anyone else who opens a locked group sees **Ask the owner to unlock**. The owner's PIN opens it until they leave Settings. Each person can still change their own avatar, accent color and PIN. Adding people, the picker rule and these permissions always need the owner. The hold-Home panel follows the same locks, and the phone page asks for the owner PIN on a locked group. A person with their own Android user runs a separate copy of Overwatch. While **Sync with paired TVs** is on and the TV has a paired TV, that copy takes the house settings from the main user and shows them as **Set on the main user**, where the locks above apply. Their own avatar, accent color, PIN and pinned apps stay theirs.
+Anyone else who opens a locked group sees **Ask the owner to unlock**. The owner's PIN opens it until they leave Settings. Each person can still change their own avatar, accent color and PIN. Adding people, the picker rule and these permissions always need the owner. The hold-Home panel follows the same locks, and the phone page asks for the owner PIN on a locked group.
 
 ## Phone access
 
@@ -456,6 +456,10 @@ Turn off **Sync with paired TVs** to pause sync and keep the pairing. Paired TVs
 
 Profiles normally share the apps on the TV. On a dedicated Android TV, Overwatch can give each person their own Android user with separate YouTube history, app storage and sign-ins. This changes the whole Android session. A launcher PIN protects the picker only.
 
+Change shared settings on the main Android user. Everyone on this TV follows those choices, even when no other TV is paired or **Sync with paired TVs** is off. This includes the interface style, color mode, Featured row, scaling, effects, sounds, weather, notifications, status bar, Plex player options and game streaming. Other users see **Set on the main user** beside these settings.
+
+Each person keeps their own avatar, accent, PIN, Home rows, pinned apps, accounts and history. Android permissions and app sign-ins still need to be set up separately.
+
 ### Enroll the TV
 
 Use a TV with no accounts, extra users or existing management. Back up the TV first. Removing the last Google TV profile can factory reset some devices. Keep a working copy of the signed APK and a way to administer the TV. Device Owner grants persistent management privileges and can prevent uninstallation.
@@ -473,7 +477,7 @@ The profile admin is separate from the optional Sleep admin. Enrollment leaves t
 
 1. Open **Settings > Profiles** as the owner. Select another person or add one, then choose **Separate app sign-ins > Create user**.
 2. Wait for the new user to finish setting up. Open the profile picker from the avatar, select that person and enter their PIN if prompted.
-3. Sign into apps inside the new user. Existing launcher preferences and credentials stay with the original Android user. Some apps may need installing again.
+3. Sign into apps inside the new user. Overwatch applies the main user’s shared settings when you switch to the new user. Some apps may need installing again.
 4. Select the avatar or **Settings > Profiles > Switch person** to open the picker in your current session. Back or selecting yourself closes it. Android switches only after you choose someone else and enter their PIN if required. To add a person, use the main user’s picker.
 
 ### Plex in a separate Android user
@@ -492,7 +496,7 @@ Profile links are local to the TV. Overwatch blocks profile-replacing imports wh
 
 Preview the backup on the TV or a paired phone. Choose a full import or select just the categories you need, such as appearance, integrations, remote buttons, Home and apps, notifications or profiles. The preview shows which categories are available and who they affect.
 
-Selective imports keep your sign-ins and existing profile list. On a TV with separate Android users, you can import eligible shared settings while keeping personal data in place. An undo backup records the selected categories. Undo cannot recover deleted profiles’ history, artwork, game lists or sign-ins.
+Selective imports keep your sign-ins and existing profile list. On a TV with separate Android users, import shared settings on the main Android user. Personal data stays in place. An undo backup records the selected categories. Undo cannot recover deleted profiles’ history, artwork, game lists or sign-ins.
 
 The owner can open **Settings > Backup > Manage storage** to see free space, artwork cache size, downloaded updates and backup files. Confirm each cleanup separately. Deleting a backup is permanent. Downloads cannot be cleared during an update.
 
