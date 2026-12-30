@@ -73,6 +73,7 @@ import com.garulf.overwatch.R
 import com.garulf.overwatch.next.settings.NextCategoryHeading
 import com.garulf.overwatch.next.settings.NextCategoryItem
 import com.garulf.overwatch.next.settings.NextSettingsFrame
+import com.garulf.overwatch.next.settings.nextCategoryListHeight
 import com.garulf.overwatch.profile.AccentColor
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.Profile
@@ -115,7 +116,11 @@ private val PaneSidePadding = 27.dp
 private val NextRowsGutter = 16.dp
 private val PaneBottomPadding = 15.dp
 private val AccentDotSize = 9.dp
-private val NextCategoryHeight = 32.dp
+private val categoryHeadings = mapOf(
+    SettingsCategory.SEARCH to "Overview",
+    SettingsCategory.HOME_ROWS to "Launcher",
+    SettingsCategory.BACKUP to "This TV",
+)
 
 /** The space beside a pane's rows. Next's rows bring their own, so their pane only leaves room for the scroll bar. */
 @Composable
@@ -411,23 +416,21 @@ private fun CategoryColumn(
             .focusGroup(),
     ) {
         LaunchedEffect(selectedItem) { selectedItem.requestFocusIfAttached() }
-        val itemHeight = when {
-            next -> NextCategoryHeight
-            maxHeight >= 480.dp -> 31.dp
-            else -> 27.dp
-        }
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            SettingsCategory.entries.forEach { category ->
-                when (category) {
-                    SettingsCategory.SEARCH -> CategoryHeading("Overview", first = true)
-                    SettingsCategory.HOME_ROWS -> CategoryHeading("Launcher")
-                    SettingsCategory.BACKUP -> CategoryHeading("This TV")
-                    else -> Unit
-                }
+        val scroll = rememberScrollState()
+        val list = Modifier.scrollIndicator(scroll, endInset = 2.dp).verticalScroll(scroll)
+        val categories = SettingsCategory.entries
+        val bounds = if (next) {
+            list.height(nextCategoryListHeight(maxHeight, categories.size, categoryHeadings.size))
+        } else list
+        val itemHeight = if (maxHeight >= 480.dp) 31.dp else 27.dp
+        Column(bounds) {
+            val item = if (next) Modifier.weight(1f) else Modifier.height(itemHeight)
+            categories.forEach { category ->
+                categoryHeadings[category]?.let { CategoryHeading(it, first = category == categories.first()) }
                 val requester = if (selected == category) Modifier.focusRequester(selectedItem) else Modifier
                 CategoryItem(
                     category, selected == category, onSelect = { onSelect(category) },
-                    onClick = onEnterRows, modifier = requester.height(itemHeight),
+                    onClick = onEnterRows, modifier = requester.then(item),
                 )
             }
         }
@@ -470,7 +473,7 @@ private fun CategoryItem(
             }
         }
         .clickable(interactionSource = null, indication = null, onClick = onClick)
-    if (interfaceStyle() == InterfaceStyle.NEXT) return NextCategoryItem(category.label, focused, selected, press)
+    if (interfaceStyle() == InterfaceStyle.NEXT) return NextCategoryItem(category, focused, selected, press)
     val instant = LocalLowEffects.current
     val scale by animateFloatAsState(
         targetValue = if (focused || selected) CATEGORY_SCALE else 1f,
