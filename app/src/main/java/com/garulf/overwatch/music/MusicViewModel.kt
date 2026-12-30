@@ -42,6 +42,7 @@ internal class MusicViewModel(
     private val behind = ArrayDeque<MusicView>()
     private var library: MusicLibrary? = null
     private var loading: Job? = null
+    private var starting: Job? = null
     private var waiting: MusicPlay? = null
 
     init {
@@ -58,6 +59,7 @@ internal class MusicViewModel(
         seen.clear()
         abouts.clear()
         behind.clear()
+        starting?.cancel()
         waiting = null
         ui.update { MusicUiState(player = it.player, openApp = it.openApp) }
         if (next == null) return
@@ -154,7 +156,8 @@ internal class MusicViewModel(
     private fun start(play: MusicPlay) {
         val now = session.value ?: return
         waiting = null
-        viewModelScope.launch {
+        starting?.cancel()
+        starting = viewModelScope.launch {
             try {
                 val players = now.library.players()
                 ui.update { it.copy(players = players) }
