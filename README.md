@@ -81,11 +81,13 @@ With Next on, **Color Mode** in the same place picks a dark or a light look. **L
 
 Turn on **Settings > Display > Featured row** to replace the slideshow timer with thumbnails. Next Home opens on **Featured** in the spot where **Continue Watching** usually appears. Press **Left** or **Right** to pause rotation and choose a slide. Press **OK** to open it, **Up** for the slideshow buttons, or **Down** for your regular rows. Rotation resumes when you leave Featured and the slideshow is visible.
 
-In Next, press **Up** from the slideshow buttons to reach the top bar. Sections that don't fit are under **More**. Select the weather there for a full page with the next 24 hours and ten days. Move along a strip to read the details of that hour or day. In the video player, subtitles and chapters have their own buttons, and audio, quality, version, speed and bedtime are under **More**. Next doesn't show the button hints along the bottom of the screen.
+In Next, press **Up** from the slideshow buttons to reach the top bar. Sections that don't fit are under **More**. Select the weather there for a full page with the next 24 hours and ten days. Move along a strip to read the details of that hour or day. Next doesn't show the button hints along the bottom of the screen.
+
+In the built-in Plex player, press **Up** from the timeline for **Details**. The video pauses while you read. **Back to video** returns to the same spot and leaves a paused video paused. Press **Down** from the timeline for playback controls. The captions button puts audio and subtitles side by side when both are available. The bookmark button lists chapters. **More** has quality, version, speed and bedtime.
 
 Every section but Home has a menu down the left side in Next. Press **Left** from the first column to reach it. It has the other sections, search, and whatever filters, sort order and actions the page offers, such as **Wake PC**.
 
-On a film or episode page in Next, **Media details** shows the picture, sound and subtitle formats. **More** has the audio and subtitle choices, the watched mark and **Go to show**. Press **Down** for the cast and related titles, and **Back** to return to the play button. Game pages work the same way. **Stop** appears beside **Resume** while the game is running on your PC, and **More** has the other ways to stream it.
+On a film or episode page in Next, **Media details** shows the picture, sound and subtitle formats. **More** has the audio and subtitle choices, the watched mark and **Go to show**. Press **Down** for the cast and related titles. The title stays above the posters as you browse. **Back** returns to the last button you used. Game pages work the same way. **Stop** appears beside **Resume** while the game is running on your PC, and **More** has the other ways to stream it.
 
 In Movies and TV Shows, press **Left** from the first column to open the rail. It switches sections, searches, picks a shelf or collection, sorts, filters and changes between a grid and a list. Hold **Up** or **Down** to jump by letter when titles are sorted by name.
 
