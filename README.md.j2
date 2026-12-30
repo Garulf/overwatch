@@ -225,11 +225,13 @@ Open **Settings > Integrations > YouTube** on the TV. Turn on **YouTube recommen
 - **History** saves up to 100 videos per profile on this TV. Turn on **YouTube history** and allow notification access to track videos you start in Overwatch or YouTube. Overwatch checks the player, saved videos, channel uploads and enabled TV listings. It checks again once playback advances if it couldn’t identify the video at first.
 - **Recent** on Home shows the video you watched. Selecting an unfinished video there or in **Continue Watching** opens YouTube at the saved position if the app honors the timestamp. A pinned YouTube shortcut stays in place.
 
+[Paired TVs](#pair-two-tvs) share up to ten recent YouTube titles per TV from the last seven days with the same linked profile. You can open a video from **Recent** even if YouTube never recommended it on that TV. To share resume positions and videos started inside YouTube, turn on **YouTube history** and allow notification access on the TV where you watch. Overwatch can share progress only when it identifies the video.
+
 **YouTube app progress** adds unfinished videos from Android TV’s Watch Next to **History** and **Continue Watching**. Turn it on under **YouTube history** and allow TV listings. These entries are labeled **YouTube app** and can be shared across profiles using the same Android user. Overwatch displays them while available without copying them to local history. YouTube may share none of them. The app does not expose your full account history.
 
 **YouTube video lookup** requires a separate sign-in in Overwatch. When local matching fails, this option sends the video title and channel to the YouTube Data API. Overwatch saves a link only if a single video matches the title, channel and duration. Unidentified videos stay out of History.
 
-All four options start off. **Clear YouTube history** removes local progress and turns off **YouTube app progress**. Turning off history also disables lookup. These actions leave your YouTube account history unchanged.
+All four options start off. **Clear YouTube history** removes saved progress on this TV and turns off **YouTube app progress**. At the next sync, paired TVs drop the recent videos shared by this TV. Their own activity stays intact. Turning off history also disables lookup. These actions leave your YouTube account history unchanged.
 
 ## Music
 
@@ -440,7 +442,7 @@ Update Overwatch on both TVs and connect them to the same home network. Both nee
 
 Everyone syncs. The owner syncs with the owner, other people match by name, and anyone missing on one TV is added there. People added, renamed or changed later follow without another approval. A TV holds six people at most, and the paired TV's row lists anyone who doesn't fit.
 
-Shared settings, linked profile changes, Watch Later, custom artwork and the last-opened times behind Recent sync between TVs. An app or game appears in Recent only on TVs that have it, and YouTube watch history stays on the TV that recorded it. Screen size, Low effects, Home row layout, Recent preferences, items removed from Recent, launch counts, local activity totals, Quick Access pins and scene shortcuts stay on each TV. So do the update channel, Home Assistant, Music Assistant, phone access and game-streaming pairing. Deleting a person removes them from the paired TVs too, and the confirmation names those TVs first.
+Shared settings, linked profile changes, Watch Later, custom artwork and the last-opened times behind Recent sync between TVs. An app or game appears in Recent only on TVs that have it. [YouTube](#youtube) shares recent titles and resume positions. The full History list and Android TV’s Watch Next entries stay on the TV that recorded them. Screen size, Low effects, Home row layout, Recent preferences, items removed from Recent, launch counts, local activity totals, Quick Access pins and scene shortcuts stay on each TV. So do the update channel, Home Assistant, Music Assistant, phone access and game-streaming pairing. Deleting a person removes them from the paired TVs too, and the confirmation names those TVs first.
 
 **Resume** works across TVs for the Plex app, YouTube TV and the built-in Plex player. The Plex app and YouTube TV need notification access in each Android user. A person with their own Android user syncs even when they use only one TV at a time.
 
