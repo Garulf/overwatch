@@ -50,9 +50,17 @@ internal fun richFacts(
         item.runtime,
         score?.let { String.format(Locale.US, "%.1f/10", it.value) },
         certificate?.let { "Rated $it" },
-        resolutionLabel(resolution ?: item.resolution),
-        rich?.audio?.let { channels.find(it)?.value },
-    )
+    ) + streamFacts(resolution ?: item.resolution, rich?.video, rich?.audio)
+}
+
+internal fun streamFacts(resolution: String?, video: String?, audio: String?): List<String> {
+    val picture = video?.split(" · ") ?: listOfNotNull(resolutionLabel(resolution))
+    val sound = when {
+        audio == null -> null
+        audio.contains("Atmos", ignoreCase = true) -> "Atmos"
+        else -> channels.find(audio)?.value
+    }
+    return picture + listOfNotNull(sound)
 }
 
 private fun resolutionLabel(resolution: String?): String? = when {

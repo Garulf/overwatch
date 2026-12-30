@@ -81,7 +81,7 @@ internal data class DetailCardRow(
 ) : CardRow<DetailCard>
 
 /** How long something runs and where it would start, for the time it would end. */
-internal data class Showing(val durationMs: Long?, val fromMs: Long)
+internal data class Showing(val durationMs: Long?, val fromMs: Long, val speed: Float = 1f)
 
 /** Everything a page about one title puts on screen. */
 internal data class DetailContent(

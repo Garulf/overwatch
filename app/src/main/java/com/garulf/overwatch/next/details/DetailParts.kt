@@ -54,7 +54,6 @@ internal const val DETAIL_PANEL_TAG = "next-detail-panel"
 internal fun nextPillTag(key: String) = "next-pill-$key"
 
 internal val HEADER_TOP = 19.dp
-internal val PANEL_TOP = 74.5.dp
 private val HEADER_HEIGHT = 258.dp
 private val TITLE_WIDTH = 500.dp
 private val LOGO_WIDTH = 350.dp
@@ -67,7 +66,7 @@ private const val LOGO_WAIT_MS = 1_500L
 @Composable
 internal fun DetailHeader(content: DetailContent, imageLoader: ImageLoader, modifier: Modifier = Modifier) {
     Column(modifier.height(HEADER_HEIGHT), verticalArrangement = Arrangement.Bottom) {
-        SettledTitle(content, imageLoader)
+        SettledTitle(content, imageLoader, Modifier.weight(1f, fill = false))
         if (content.subtitle != null) {
             BasicText(
                 content.subtitle,
@@ -77,11 +76,10 @@ internal fun DetailHeader(content: DetailContent, imageLoader: ImageLoader, modi
                 modifier = Modifier.padding(top = 10.dp).width(TITLE_WIDTH),
             )
         }
-        FactsRow(
-            facts = content.facts,
-            modifier = Modifier.padding(top = 10.dp),
-            asides = content.asides + listOfNotNull(content.showing?.let { endsAt(it) }),
-        )
+        val asides = content.asides + listOfNotNull(content.showing?.let { endsAt(it) })
+        if (content.facts.isNotEmpty() || asides.isNotEmpty()) {
+            FactsRow(content.facts, Modifier.padding(top = 10.dp).width(TITLE_WIDTH), asides)
+        }
         content.plot?.takeIf { it.isNotBlank() }?.let {
             PlotText(it, maxLines = 4, fadeFrom = 0.6f, modifier = Modifier.padding(top = 10.dp).width(PLOT_WIDTH))
         }
@@ -98,11 +96,11 @@ internal fun DetailHeader(content: DetailContent, imageLoader: ImageLoader, modi
 }
 
 @Composable
-private fun endsAt(showing: Showing): String? = finishTime(showing.durationMs, showing.fromMs)?.let { "Ends at $it" }
+private fun endsAt(showing: Showing): String? = finishTime(showing.durationMs, showing.fromMs, showing.speed)?.let { "Ends at $it" }
 
 /** Waits a moment for the logo, so it never replaces a title that is already being read. */
 @Composable
-private fun SettledTitle(content: DetailContent, imageLoader: ImageLoader) {
+private fun SettledTitle(content: DetailContent, imageLoader: ImageLoader, modifier: Modifier) {
     var waited by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(LOGO_WAIT_MS)
@@ -110,7 +108,7 @@ private fun SettledTitle(content: DetailContent, imageLoader: ImageLoader) {
     }
     val settled = content.settled || waited
     val shown by animateFloatAsState(if (settled) 1f else 0f, NextMotion.focus(LocalLowEffects.current), label = "detailTitle")
-    Box(Modifier.graphicsLayer { alpha = shown }, contentAlignment = Alignment.BottomStart) {
+    Box(modifier.graphicsLayer { alpha = shown }, contentAlignment = Alignment.BottomStart) {
         val space = if (content.logo == null) Modifier.width(TITLE_WIDTH) else Modifier.size(LOGO_WIDTH, LOGO_HEIGHT)
         LogoTitle(content.title, content.logo, NextType.hero, imageLoader, space)
     }

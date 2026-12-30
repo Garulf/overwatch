@@ -102,6 +102,13 @@ class DetailModelTest {
     }
 
     @Test
+    fun theHeaderShowsTheDynamicRangeAndAtmosOnce() {
+        val item = film.copy(resolution = "4k")
+        val rich = PlexRichDetail(video = "4K · Dolby Vision", audio = "English (TrueHD Atmos 7.1)")
+        assertEquals(listOf("2016", "1 h 56 m", "4K", "Dolby Vision", "Atmos"), titleFacts(item, plexDetail(item), rich))
+    }
+
+    @Test
     fun theMediaPanelPutsWhatIsPlayingFirst() {
         val panel = mediaPanel(
             PlexRichDetail(video = "4K · HDR10", audio = "French"),
