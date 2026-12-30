@@ -34,8 +34,10 @@ import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextType
 import com.garulf.overwatch.next.theme.SAFE_X
 import com.garulf.overwatch.next.ui.NextShape
+import com.garulf.overwatch.next.ui.ROW_HEADING_HEIGHT
 
 internal const val FEATURED_TAG = "next-featured"
+private val FOCUS_PADDING = 12.dp
 
 /** One focus target lets the highlight follow the slideshow without moving Android focus. */
 @Composable
@@ -60,16 +62,17 @@ internal fun FeaturedRow(
     BasicText(
         "Featured",
         style = NextType.row.copy(color = LocalNextTokens.current.screen),
-        modifier = Modifier.padding(start = SAFE_X, top = 18.dp),
+        maxLines = 1,
+        modifier = Modifier.padding(horizontal = SAFE_X).height(ROW_HEADING_HEIGHT - FOCUS_PADDING),
     )
     LazyRow(
         state = list,
-        contentPadding = PaddingValues(horizontal = SAFE_X, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = SAFE_X, vertical = FOCUS_PADDING),
         horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
         userScrollEnabled = false,
         modifier = modifier
             .fillMaxWidth()
-            .height(NextShape.THUMBNAIL.height + 24.dp)
+            .height(NextShape.THUMBNAIL.height + FOCUS_PADDING * 2)
             .testTag(FEATURED_TAG)
             .semantics { contentDescription = "${slides[index].title}, ${index + 1} of ${slides.size}" }
             .onFocusChanged {

@@ -61,7 +61,7 @@ import kotlin.math.roundToInt
 internal const val INTERFACE_STYLE_TITLE = "Interface Style"
 internal const val COLOR_MODE_TITLE = "Color Mode"
 internal const val FEATURED_ROW_TITLE = "Featured row"
-internal const val FEATURED_ROW_SUBTITLE = "Replace the buttons on Next Home with a row of slides. Press Left or Right to choose a slide and stop rotation."
+internal const val FEATURED_ROW_SUBTITLE = "Replace the slideshow timer on Next Home with a row of thumbnails. Press Left or Right to choose a slide and pause rotation."
 
 @Composable
 internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions, lowEffects: Boolean, deviceUnlocked: Boolean) {

@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import com.garulf.overwatch.next.theme.LocalNextTokens
@@ -56,6 +57,7 @@ import com.garulf.overwatch.ui.theme.LocalAccent
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal const val HERO_TAG = "next-hero"
+internal const val HERO_DOTS_TAG = "next-hero-dots"
 internal const val HERO_PRIMARY_TAG = "next-hero-primary"
 
 private val HERO_TOP = 98.dp
@@ -68,6 +70,7 @@ private const val DETAIL_WAIT_MS = 1_500L
 
 internal class HeroFocus {
     val primary = FocusRequester()
+    val featured = FocusRequester()
 }
 
 internal class HeroActions(val play: (HeroSlide) -> Unit, val details: (HeroSlide) -> Unit)
@@ -82,6 +85,7 @@ internal fun NextHero(
     shown: Boolean,
     running: Boolean,
     onFinished: () -> Unit,
+    restingY: Dp,
     onSelect: ((HeroSlide) -> Unit)?,
     loadDetail: suspend (PlexItem) -> PlexDetail?,
     focus: HeroFocus,
@@ -104,21 +108,23 @@ internal fun NextHero(
                 alpha = presence
                 translationY = if (lowEffects) 0f else -HERO_LIFT.toPx() * (1f - presence)
             }
-            .testTag(HERO_TAG),
+            .testTag(HERO_TAG)
+            .focusGroup(),
     ) {
         val index = slides.indexOfFirst { it.key == current.key }
         var browsing by remember(onSelect != null) { mutableStateOf(false) }
-        Column(Modifier.padding(start = SAFE_X)) {
+        val progress = rememberSlideTimer(current.key, running && slides.size > 1 && !browsing, onFinished)
+        val header = if (onSelect != null) Modifier.height(restingY - HERO_TOP) else Modifier
+        Column(header.padding(start = SAFE_X)) {
             key(current.key) {
                 SlideText(current, info?.takeIf { it.slide.key == current.key }, imageLoader)
             }
+            Spacer(Modifier.height(16.dp))
+            HeroButtons(current, focus, above, { if (onSelect != null) focus.featured else below() }, actions)
             if (onSelect == null) {
-                Spacer(Modifier.height(16.dp))
-                HeroButtons(current, focus, above, below, actions)
+                Spacer(Modifier.height(18.dp))
+                HeroDots(slides.size, index, progress)
             }
-            Spacer(Modifier.height(18.dp))
-            val progress = rememberSlideTimer(current.key, running && slides.size > 1 && !browsing, onFinished)
-            HeroDots(slides.size, index, progress)
         }
         if (onSelect != null) {
             FeaturedRow(
@@ -131,8 +137,8 @@ internal fun NextHero(
                 },
                 onLeave = { browsing = false },
                 onOpen = { actions.details(current) },
-                modifier = Modifier.focusRequester(focus.primary).focusProperties {
-                    up = above() ?: FocusRequester.Cancel
+                modifier = Modifier.focusRequester(focus.featured).focusProperties {
+                    up = focus.primary
                     down = below() ?: FocusRequester.Cancel
                 },
             )
@@ -214,7 +220,7 @@ private fun rememberSlideTimer(slide: String, running: Boolean, onFinished: () -
 
 @Composable
 private fun HeroDots(count: Int, current: Int, progress: FloatState) {
-    Row(Modifier.height(3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    Row(Modifier.height(3.dp).testTag(HERO_DOTS_TAG), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         if (count < 2) return@Row
         repeat(count) { index -> HeroDot(progress.takeIf { index == current }) }
     }
