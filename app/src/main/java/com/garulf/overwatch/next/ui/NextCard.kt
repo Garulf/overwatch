@@ -81,7 +81,7 @@ internal fun NextCard(
                 if (progress > 0f) CardProgress(progress, Modifier.align(Alignment.BottomCenter))
             }
         }
-        AnimatedVisibility(focused || labelled, enter = fadeIn(NextMotion.focus(lowEffects)), exit = fadeOut(NextMotion.focus(lowEffects))) {
+        AnimatedVisibility((focused && shape != NextShape.THUMBNAIL) || labelled, enter = fadeIn(NextMotion.focus(lowEffects)), exit = fadeOut(NextMotion.focus(lowEffects))) {
             CardLabel(title, subtitle, shape.labelWidth, lit = focused, Modifier.graphicsLayer { translationY = LABEL_DROP.toPx() * if (labelled) focus else 1f })
         }
     }

@@ -51,6 +51,7 @@ object SettingsKeys {
     val SCREEN_SIZE = intPreferencesKey("screen_size")
     val INTERFACE_STYLE = stringPreferencesKey("interface_style")
     val COLOR_MODE = stringPreferencesKey("color_mode")
+    val FEATURED_ROW = booleanPreferencesKey("featured_row")
 
     val APPS_ORDER = stringPreferencesKey("apps_order")
 
@@ -82,7 +83,7 @@ object SettingsKeys {
         LOCATION_JSON, TEMPERATURE_UNIT, LOW_EFFECTS, APPS_ORDER, PLEX_SERVER_JSON, BUILT_IN_PLEX_PLAYER, STEAM_IDS_JSON, GAME_HOST_JSON,
         YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
         SHOW_TOASTS, MUTED_NOTICE_FAMILIES, STATUS_BAR, UI_SCALE, SCREEN_SIZE, AUTO_UI_SCALE, AUTO_SCREEN_SIZE, INTERFACE_STYLE,
-        COLOR_MODE, RECENT_PORTRAITS, LOCKED_AREAS, ALLOWED_PEOPLE_JSON, CAMERA_VIEWERS_JSON, STREAMING_JSON, TV_SYNC_ENABLED,
+        COLOR_MODE, FEATURED_ROW, RECENT_PORTRAITS, LOCKED_AREAS, ALLOWED_PEOPLE_JSON, CAMERA_VIEWERS_JSON, STREAMING_JSON, TV_SYNC_ENABLED,
     )
 }
 
@@ -169,6 +170,7 @@ class SettingsStore(
                 screenSize = prefs[SettingsKeys.SCREEN_SIZE]?.takeIf { it in DisplaySettings.screenSizes } ?: 100,
                 interfaceStyle = prefs[SettingsKeys.INTERFACE_STYLE]?.let(::decodeInterfaceStyle) ?: InterfaceStyle.BIG_PICTURE,
                 colorMode = prefs[SettingsKeys.COLOR_MODE]?.let(::decodeColorMode) ?: ColorMode.DARK,
+                featuredRow = prefs[SettingsKeys.FEATURED_ROW] ?: false,
             ),
             appsOrder = prefs[SettingsKeys.APPS_ORDER]?.let(::decodeAppOrder) ?: AppOrder.A_TO_Z,
             plexServer = prefs[SettingsKeys.PLEX_SERVER_JSON]?.let(::decodePlexServer),
@@ -344,6 +346,10 @@ class SettingsStore(
         dataStore.edit { it[SettingsKeys.COLOR_MODE] = mode.name }
     }
 
+    suspend fun setFeaturedRow(enabled: Boolean) {
+        dataStore.edit { it[SettingsKeys.FEATURED_ROW] = enabled }
+    }
+
     suspend fun setLowEffects(enabled: Boolean) {
         dataStore.edit { it[SettingsKeys.LOW_EFFECTS] = enabled }
     }
@@ -461,6 +467,7 @@ class SettingsStore(
         autoScreenSize: Boolean? = null,
         interfaceStyle: InterfaceStyle? = null,
         colorMode: ColorMode? = null,
+        featuredRow: Boolean? = null,
         statusBar: StatusSettings? = null,
         builtInPlexPlayer: Boolean? = null,
         recentPortraits: Boolean? = null,
@@ -492,6 +499,7 @@ class SettingsStore(
                 if (autoScreenSize != null) prefs[SettingsKeys.AUTO_SCREEN_SIZE] = autoScreenSize
                 if (interfaceStyle != null) prefs[SettingsKeys.INTERFACE_STYLE] = interfaceStyle.name
                 if (colorMode != null) prefs[SettingsKeys.COLOR_MODE] = colorMode.name
+                if (featuredRow != null) prefs[SettingsKeys.FEATURED_ROW] = featuredRow
                 if (recentPortraits != null) prefs[SettingsKeys.RECENT_PORTRAITS] = recentPortraits
                 if (uiSounds != null) prefs[SettingsKeys.UI_SOUNDS] = uiSounds
                 if (navigationSounds != null) prefs[SettingsKeys.NAVIGATION_SOUNDS] = navigationSounds

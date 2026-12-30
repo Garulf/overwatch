@@ -60,6 +60,8 @@ import kotlin.math.roundToInt
 
 internal const val INTERFACE_STYLE_TITLE = "Interface Style"
 internal const val COLOR_MODE_TITLE = "Color Mode"
+internal const val FEATURED_ROW_TITLE = "Featured row"
+internal const val FEATURED_ROW_SUBTITLE = "Replace the buttons on Next Home with a row of slides. Press Left or Right to choose a slide and stop rotation."
 
 @Composable
 internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions, lowEffects: Boolean, deviceUnlocked: Boolean) {
@@ -80,6 +82,12 @@ internal fun DisplayPane(display: DisplaySettings, actions: SettingsActions, low
                 label = { it.label },
                 onPick = actions.setColorMode,
                 subtitle = "Light by Day is light from sunrise to sunset at your weather location.",
+            )
+            ToggleRow(
+                title = FEATURED_ROW_TITLE,
+                subtitle = FEATURED_ROW_SUBTITLE,
+                on = display.featuredRow,
+                onToggle = actions.setFeaturedRow,
             )
         }
         SectionHeader("Display scaling")

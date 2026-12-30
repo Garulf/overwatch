@@ -2,12 +2,14 @@ package com.garulf.overwatch.next.home
 
 import android.app.Application
 import android.view.View
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -36,11 +38,13 @@ import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexViewer
 import com.garulf.overwatch.plex.plexItem
 import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.settings.DisplaySettings
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
 import com.garulf.overwatch.shell.MenuItem
 import com.garulf.overwatch.shell.Page
 import com.garulf.overwatch.shell.ShellEvent
+import com.garulf.overwatch.ui.LocalDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.weather.WeatherState
 import java.time.Instant
@@ -99,6 +103,53 @@ class NextHomeFocusTest {
         compose.onNodeWithText("Details").assertExists()
         press(Key.DirectionCenter)
         assertEquals(listOf<Page>(Page.Details("new")), openedPages)
+    }
+
+    @Test
+    fun featuredRowFollowsTheTimerUntilTheViewerChoosesASlide() {
+        compose.mainClock.autoAdvance = false
+        render(featured = true, watching = listOf(started))
+        val row = compose.onNodeWithTag(FEATURED_TAG)
+        primary().assertDoesNotExist()
+        row.assertIsFocused().assertContentDescriptionEquals("Dune, 1 of 2")
+        compose.mainClock.advanceTimeBy(9_500)
+        row.assertIsFocused().assertContentDescriptionEquals("Arrival, 2 of 2")
+        press(Key.DirectionLeft)
+        compose.mainClock.advanceTimeBy(10_000)
+        row.assertIsFocused().assertContentDescriptionEquals("Dune, 1 of 2")
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(listOf<Page>(Page.Details("new")), openedPages)
+        assertTrue(resumed.isEmpty())
+    }
+
+    @Test
+    fun featuredRowHandsFocusToTheBarAndRowsAndResumesAfterReturning() {
+        compose.mainClock.autoAdvance = false
+        render(featured = true, watching = listOf(started))
+        val row = compose.onNodeWithTag(FEATURED_TAG)
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        card(CONTINUE_ROW, "plex:started").assertIsFocused()
+        press(Key.DirectionUp)
+        row.assertIsFocused().assertContentDescriptionEquals("Arrival, 2 of 2")
+        compose.mainClock.advanceTimeBy(9_500)
+        row.assertContentDescriptionEquals("Dune, 1 of 2")
+        press(Key.DirectionUp)
+        section(MenuItem.GAMES).assertIsFocused()
+        press(Key.DirectionDown)
+        row.assertIsFocused()
+    }
+
+    @Test
+    fun featuredRowHandlesOneSlideAndFallsBackToHomeWhenItDisappears() {
+        render(featured = true)
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(FEATURED_TAG).assertIsFocused().assertContentDescriptionEquals("Arrival, 1 of 1")
+        recent.value = emptyList()
+        settle()
+        compose.onNodeWithTag(FEATURED_TAG).assertDoesNotExist()
+        card(RECENT_ROW, "app:pkg.alpha").assertIsFocused()
     }
 
     @Test
@@ -294,30 +345,37 @@ class NextHomeFocusTest {
         compose.waitForIdle()
     }
 
-    private fun render(themed: ThemedRows? = null) {
+    private val started = plexItem("started").copy(
+        title = "Dune", art = "/art/started", lastViewedAt = NOW - HOUR, viewOffsetMs = 60_000L,
+    )
+
+    private fun render(themed: ThemedRows? = null, featured: Boolean = false, watching: List<PlexItem> = emptyList()) {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val imageLoader = ImageLoader.Builder(context).build()
         val sceneLoader = NextSceneLoader(context, imageLoader, worker = Dispatchers.Unconfined)
-        val viewModel = viewModel(recent, themed)
+        val viewModel = viewModel(recent, themed, watching)
         compose.setContent {
             OverwatchTheme {
-                NextHomeScreen(
-                    viewModel = viewModel,
-                    network = MutableStateFlow(NetworkKind.WIFI),
-                    imageLoader = imageLoader,
-                    sceneLoader = sceneLoader,
-                    overlayOpen = overlayOpen,
-                    onShellEvent = { shellEvents += it },
-                    profile = null,
-                    onOpenProfiles = {},
-                    recentRequests = homePresses,
-                )
+                CompositionLocalProvider(LocalDisplay provides DisplaySettings(featuredRow = featured)) {
+                    NextHomeScreen(
+                        viewModel = viewModel,
+                        network = MutableStateFlow(NetworkKind.WIFI),
+                        imageLoader = imageLoader,
+                        sceneLoader = sceneLoader,
+                        overlayOpen = overlayOpen,
+                        onShellEvent = { shellEvents += it },
+                        profile = null,
+                        onOpenProfiles = {},
+                        recentRequests = homePresses,
+                    )
+                }
             }
         }
         settle()
     }
 
-    private fun viewModel(recent: MutableStateFlow<List<PlexItem>>, themed: ThemedRows?) = HomeViewModel(
+    private fun viewModel(recent: MutableStateFlow<List<PlexItem>>, themed: ThemedRows?, watching: List<PlexItem>) = HomeViewModel(
+        continueWatching = flowOf(watching),
         apps = MutableStateFlow(apps),
         launchStats = flowOf(stats),
         appPrefs = flowOf(emptyList()),

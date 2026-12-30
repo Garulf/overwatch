@@ -88,6 +88,7 @@ class BackupService internal constructor(
                 autoScreenSize = current.display.autoScreenSize,
                 interfaceStyle = current.display.interfaceStyle.name,
                 colorMode = current.display.colorMode.name,
+                featuredRow = current.display.featuredRow,
                 mutedNotices = (NoticeFamily.entries - current.noticeFamilies).map { it.name },
                 lockedAreas = current.locks.locked.map { it.name }.sorted(),
                 tvSyncEnabled = settings.tvSyncEnabled.first(),
@@ -187,6 +188,7 @@ class BackupService internal constructor(
                 autoScreenSize = autoScreenSize,
                 interfaceStyle = interfaceStyle?.let(::decodeInterfaceStyle),
                 colorMode = colorMode?.let(::decodeColorMode),
+                featuredRow = featuredRow,
                 noticeFamilies = if (mutedNotices == null && !full) current.noticeFamilies else {
                     NoticeFamily.entries.toSet() - decodeMutedFamilies(mutedNotices.orEmpty().joinToString(","))
                 },

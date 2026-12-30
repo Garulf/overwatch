@@ -227,6 +227,7 @@ internal class DevWebServer(private val flags: Set<String>, private val dir: Fil
         profiles = profileActions,
         setInterfaceStyle = { style -> settings.update { it.copy(display = it.display.copy(interfaceStyle = style)) } },
         setColorMode = { mode -> settings.update { it.copy(display = it.display.copy(colorMode = mode)) } },
+        setFeaturedRow = { enabled -> settings.update { it.copy(display = it.display.copy(featuredRow = enabled)) } },
         setAutoUiScale = { on -> settings.update { it.copy(display = it.display.copy(autoUiScale = on)) } },
         setAutoScreenSize = { on -> settings.update { it.copy(display = it.display.copy(autoScreenSize = on)) } },
         setUiScale = { value -> settings.update { it.copy(display = it.display.copy(uiScale = value)) } },

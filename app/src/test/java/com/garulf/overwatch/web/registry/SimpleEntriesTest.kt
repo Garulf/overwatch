@@ -74,6 +74,7 @@ class SimpleEntriesTest {
         setUiSounds = { calls += "uiSounds=$it" },
         setInterfaceStyle = { calls += "interfaceStyle=$it" },
         setColorMode = { calls += "colorMode=$it" },
+        setFeaturedRow = { calls += "featuredRow=$it" },
         setAppsOrder = { calls += "appsOrder=$it" },
         profiles = ProfilesActions.Unavailable.copy(
             profiles = flowOf(listOf(OWNER_SEED, kid)),
@@ -93,6 +94,14 @@ class SimpleEntriesTest {
         assertEquals(listOf("lowEffects=true"), calls)
         assertTrue(lowEffects.write!!(context(), JsonPrimitive("yes")) is WriteResult.Invalid)
         assertEquals(1, calls.size)
+    }
+
+    @Test
+    fun featuredRowStartsOffAndCanBeEnabledFromThePhone() = runBlocking {
+        val featured = entry("display.featuredRow")
+        assertFalse(featured.read(context()).first().jsonPrimitive.boolean)
+        assertEquals(WriteResult.Ok, featured.write!!(context(), JsonPrimitive(true)))
+        assertEquals(listOf("featuredRow=true"), calls)
     }
 
     @Test

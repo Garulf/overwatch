@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -22,9 +23,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +82,7 @@ internal fun NextHero(
     shown: Boolean,
     running: Boolean,
     onFinished: () -> Unit,
+    onSelect: ((HeroSlide) -> Unit)?,
     loadDetail: suspend (PlexItem) -> PlexDetail?,
     focus: HeroFocus,
     above: () -> FocusRequester?,
@@ -95,20 +99,44 @@ internal fun NextHero(
     }
     Column(
         modifier
-            .offset(x = SAFE_X, y = HERO_TOP)
+            .offset(y = HERO_TOP)
             .graphicsLayer {
                 alpha = presence
                 translationY = if (lowEffects) 0f else -HERO_LIFT.toPx() * (1f - presence)
             }
             .testTag(HERO_TAG),
     ) {
-        key(current.key) {
-            SlideText(current, info?.takeIf { it.slide.key == current.key }, imageLoader)
+        val index = slides.indexOfFirst { it.key == current.key }
+        var browsing by remember(onSelect != null) { mutableStateOf(false) }
+        Column(Modifier.padding(start = SAFE_X)) {
+            key(current.key) {
+                SlideText(current, info?.takeIf { it.slide.key == current.key }, imageLoader)
+            }
+            if (onSelect == null) {
+                Spacer(Modifier.height(16.dp))
+                HeroButtons(current, focus, above, below, actions)
+            }
+            Spacer(Modifier.height(18.dp))
+            val progress = rememberSlideTimer(current.key, running && slides.size > 1 && !browsing, onFinished)
+            HeroDots(slides.size, index, progress)
         }
-        Spacer(Modifier.height(16.dp))
-        HeroButtons(current, focus, above, below, actions)
-        Spacer(Modifier.height(18.dp))
-        HeroDots(slides.size, slides.indexOfFirst { it.key == current.key }, rememberSlideTimer(current.key, running, onFinished))
+        if (onSelect != null) {
+            FeaturedRow(
+                slides = slides,
+                index = index,
+                imageLoader = imageLoader,
+                onSelect = {
+                    browsing = true
+                    onSelect(it)
+                },
+                onLeave = { browsing = false },
+                onOpen = { actions.details(current) },
+                modifier = Modifier.focusRequester(focus.primary).focusProperties {
+                    up = above() ?: FocusRequester.Cancel
+                    down = below() ?: FocusRequester.Cancel
+                },
+            )
+        }
     }
 }
 
