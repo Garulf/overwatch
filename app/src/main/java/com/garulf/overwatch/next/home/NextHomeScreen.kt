@@ -72,7 +72,6 @@ private const val BAND_WAIT_MS = 1_000L
 private const val FOCUS_ATTEMPTS = 3
 private val RESTING_ROWS_Y = 380.dp
 private val ROW_PEEK = 160.dp
-private val BELOW_FEATURED_Y = 455.dp
 private val MENU_TOP = 78.dp
 
 /** Opens the movie night or game night dialog for a section, from wherever sections are listed. */
@@ -151,6 +150,7 @@ private fun NextHomeContent(
     val rowsFocus = rememberNextRowsFocus()
     val featuredRow = LocalDisplay.current.featuredRow
     val heroFocus = remember { HeroFocus() }
+    val heroLanding = if (featuredRow) heroFocus.featured else heroFocus.primary
     val tileOptions = LocalTileOptions.current
     val barFocus = remember { NextBarFocus() }
     var focusRequests by remember { mutableIntStateOf(0) }
@@ -175,11 +175,11 @@ private fun NextHomeContent(
         if (recovery != null) return recoveryFocus.requestFocusIfAttached()
         val preferred = when (zone) {
             NextZone.BAR -> barFocus.destination()
-            NextZone.HERO -> heroFocus.primary.takeIf { slide != null }
+            NextZone.HERO -> heroLanding.takeIf { slide != null }
             NextZone.ROWS -> rowsDestination()
         }
         return preferred?.requestFocusIfAttached() == true ||
-            (slide != null && heroFocus.primary.requestFocusIfAttached()) ||
+            (slide != null && heroLanding.requestFocusIfAttached()) ||
             rowsDestination()?.requestFocusIfAttached() == true
     }
 
@@ -218,7 +218,7 @@ private fun NextHomeContent(
             focusRequests++
         }
     }
-    LaunchedEffect(ready, slide == null, featuredRow, !featuredRow && slide?.canPlay == true) {
+    LaunchedEffect(ready, slide == null, featuredRow, slide?.canPlay == true) {
         if (!ready || zone != NextZone.HERO) return@LaunchedEffect
         if (slide == null) zone = NextZone.ROWS
         focusRequests++
@@ -333,7 +333,7 @@ private fun NextHomeContent(
     val (shownSections, moreSections) = remember(visibleSections) { barSections(visibleSections) }
 
     val screen = launcherScreenSize()
-    val restingY = maxOf(if (featuredRow) BELOW_FEATURED_Y else RESTING_ROWS_Y, screen.height - ROW_PEEK)
+    val restingY = maxOf(RESTING_ROWS_Y, screen.height - ROW_PEEK)
     var homeX by remember { mutableFloatStateOf(0f) }
     var moreX by remember { mutableFloatStateOf(0f) }
 
@@ -370,8 +370,12 @@ private fun NextHomeContent(
             NextRows(
                 rows = rows,
                 focus = rowsFocus,
-                restingY = restingY.takeIf { heroShown },
-                up = { if (slide != null) heroFocus.primary else barFocus.destination() },
+                restingY = when {
+                    !heroShown -> null
+                    featuredRow -> screen.height
+                    else -> restingY
+                },
+                up = { if (slide != null) heroLanding else barFocus.destination() },
                 modifier = Modifier.onFocusChanged {
                     if (it.hasFocus) {
                         zone = NextZone.ROWS
@@ -389,6 +393,7 @@ private fun NextHomeContent(
                 shown = heroShown,
                 running = heroShown && !overlayOpen && !moreOpen && optionsKey == null && windowFocused,
                 onFinished = { slideKey = nextSlide(slides, slide).key },
+                restingY = restingY,
                 onSelect = if (featuredRow) { selected -> slideKey = selected.key } else null,
                 loadDetail = viewModel::featuredDetail,
                 focus = heroFocus,

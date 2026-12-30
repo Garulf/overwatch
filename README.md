@@ -79,9 +79,9 @@ These controls stay on this TV and apply to shared Android sign-ins. Apps keep t
 
 With Next on, **Color Mode** in the same place picks a dark or a light look. **Light by Day** is light from sunrise to sunset at your weather location, or from 7 AM to 7 PM without one. Videos and full-screen cameras stay dark.
 
-To choose a slide in Next, turn on **Settings > Display > Featured row**. Home opens with the current slide highlighted in a row of thumbnails. Press **Left** or **Right** to choose a slide and hold it on screen. Press **OK** to open the highlighted item. Automatic rotation resumes when you leave the row and the slideshow is visible. Leave **Featured row** off to keep the usual Play and Details buttons.
+Turn on **Settings > Display > Featured row** to replace the slideshow timer with thumbnails. Next Home opens on **Featured** in the spot where **Continue Watching** usually appears. Press **Left** or **Right** to pause rotation and choose a slide. Press **OK** to open it, **Up** for the slideshow buttons, or **Down** for your regular rows. Rotation resumes when you leave Featured and the slideshow is visible.
 
-In Next, press **Up** from the slideshow to reach the bar and **Down** to reach your rows. Sections that don't fit are under **More**. Select the weather there for a full page with the next 24 hours and ten days. Move along a strip to read the details of that hour or day. In the video player, subtitles and chapters have their own buttons, and audio, quality, version, speed and bedtime are under **More**. Next doesn't show the button hints along the bottom of the screen.
+In Next, press **Up** from the slideshow buttons to reach the top bar. Sections that don't fit are under **More**. Select the weather there for a full page with the next 24 hours and ten days. Move along a strip to read the details of that hour or day. In the video player, subtitles and chapters have their own buttons, and audio, quality, version, speed and bedtime are under **More**. Next doesn't show the button hints along the bottom of the screen.
 
 Every section but Home has a menu down the left side in Next. Press **Left** from the first column to reach it. It has the other sections, search, and whatever filters, sort order and actions the page offers, such as **Wake PC**.
 

@@ -10,7 +10,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -114,11 +116,23 @@ class NextHomeFocusTest {
     }
 
     @Test
+    fun defaultSlideshowShowsTheTimerAboveContinueWatching() {
+        render(watching = listOf(started))
+        compose.onNodeWithTag(HERO_DOTS_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(FEATURED_TAG).assertDoesNotExist()
+        assertEquals(380.dp, rowTop(CONTINUE_ROW))
+    }
+
+    @Test
     fun featuredRowFollowsTheTimerUntilTheViewerChoosesASlide() {
         compose.mainClock.autoAdvance = false
         render(featured = true, watching = listOf(started))
         val row = compose.onNodeWithTag(FEATURED_TAG)
-        primary().assertDoesNotExist()
+        compose.onNodeWithTag(HERO_DOTS_TAG).assertDoesNotExist()
+        primary().assertIsDisplayed()
+        compose.onNodeWithText("Details").assertIsDisplayed()
+        assertEquals(380.dp, compose.onNodeWithText("Featured").getBoundsInRoot().top)
+        compose.onNodeWithTag(nextRowTag(CONTINUE_ROW)).assertIsNotDisplayed()
         row.assertIsFocused().assertContentDescriptionEquals("Dune, 1 of 2")
         compose.mainClock.advanceTimeBy(9_500)
         row.assertIsFocused().assertContentDescriptionEquals("Arrival, 2 of 2")
@@ -132,7 +146,7 @@ class NextHomeFocusTest {
     }
 
     @Test
-    fun featuredRowHandsFocusToTheBarAndRowsAndResumesAfterReturning() {
+    fun featuredRowHandsFocusToTheButtonsAndRowsAndResumesAfterReturning() {
         compose.mainClock.autoAdvance = false
         render(featured = true, watching = listOf(started))
         val row = compose.onNodeWithTag(FEATURED_TAG)
@@ -144,9 +158,25 @@ class NextHomeFocusTest {
         compose.mainClock.advanceTimeBy(9_500)
         row.assertContentDescriptionEquals("Dune, 1 of 2")
         press(Key.DirectionUp)
+        primary().assertIsFocused()
+        press(Key.DirectionUp)
         section(MenuItem.GAMES).assertIsFocused()
         press(Key.DirectionDown)
+        primary().assertIsFocused()
+        press(Key.DirectionRight)
+        compose.onNodeWithText("Details").assertIsFocused()
+        press(Key.DirectionDown)
         row.assertIsFocused()
+    }
+
+    @Test
+    fun playUsesTheSlideChosenInFeatured() {
+        render(featured = true, watching = listOf(started))
+        press(Key.DirectionRight)
+        press(Key.DirectionUp)
+        primary().assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("new"), resumed)
     }
 
     @Test
@@ -167,7 +197,7 @@ class NextHomeFocusTest {
         recent.value = emptyList()
         render(featured = true)
         compose.onNodeWithTag(FEATURED_TAG).assertIsFocused()
-        primary().assertDoesNotExist()
+        primary().assertIsDisplayed().assertTextEquals("Play")
         press(Key.DirectionCenter)
         assertEquals(listOf<Page>(Page.Game(game.key)), openedPages)
         assertTrue(tileOptions.action == null)
