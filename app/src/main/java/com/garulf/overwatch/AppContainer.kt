@@ -167,6 +167,7 @@ import com.garulf.overwatch.plex.ui.SeasonViewModel
 import com.garulf.overwatch.plex.ui.ShowViewModel
 import com.garulf.overwatch.plex.play.PlayDefaultStore
 import com.garulf.overwatch.plex.play.PlexHandoff
+import com.garulf.overwatch.plex.companion.PlexCompanion
 import com.garulf.overwatch.plex.player.BuiltInPlayer
 import com.garulf.overwatch.plex.player.COMMERCIALS
 import com.garulf.overwatch.plex.player.channelIntent
@@ -1112,6 +1113,7 @@ class AppContainer(val context: Context) {
     internal val playbackSync = PlaybackSync(applicationScope)
     internal val tonight = com.garulf.overwatch.plex.player.TonightQueue()
     internal val builtInPlayer = BuiltInPlayer()
+    internal val plexCompanion by lazy { PlexCompanion(this, ::activeMediaProfile) }
     internal var playbackHost: MainActivity? = null
 
     val plexHandoff by lazy {
@@ -1272,6 +1274,7 @@ class AppContainer(val context: Context) {
     internal val accessories by lazy { AccessoryMonitor(context, applicationScope) }
 
     fun startBackgroundWork() {
+        plexCompanion.start()
         applicationScope.launch(Dispatchers.Default) {
             appRepository.watchPackages(context)
             postOwnEvents()
