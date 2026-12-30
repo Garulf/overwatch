@@ -93,6 +93,10 @@ import com.garulf.overwatch.gamestream.WakeOnLan
 import com.garulf.overwatch.gamestream.newClientIdentity
 import com.garulf.overwatch.cameras.CameraAccess
 import com.garulf.overwatch.cameras.FrigateRuntime
+import com.garulf.overwatch.music.MusicRuntime
+import com.garulf.overwatch.music.MusicStarter
+import com.garulf.overwatch.music.MusicViewModel
+import com.garulf.overwatch.status.MUSIC_ASSISTANT
 import com.garulf.overwatch.cameras.GrantedCameras
 import com.garulf.overwatch.cameras.mainUserAccess
 import com.garulf.overwatch.cameras.peopleWithCameras
@@ -293,6 +297,7 @@ private val Context.settingsDataStore by preferencesDataStore(name = "settings",
 private val Context.secretsDataStore by preferencesDataStore(name = "secrets", corruptionHandler = resetOnCorruption())
 private val Context.homeAssistantDataStore by preferencesDataStore(name = "home_assistant", corruptionHandler = resetOnCorruption())
 private val Context.frigateDataStore by preferencesDataStore(name = "frigate", corruptionHandler = resetOnCorruption())
+private val Context.musicDataStore by preferencesDataStore(name = "music", corruptionHandler = resetOnCorruption())
 private val Context.deviceIdentityDataStore by preferencesDataStore(name = "device_identity", corruptionHandler = resetOnCorruption())
 private val Context.plexStateDataStore by preferencesDataStore(name = "plex_state", corruptionHandler = resetOnCorruption())
 private val Context.gameStreamPairingDataStore by preferencesDataStore(name = "gamestream_pairing", corruptionHandler = resetOnCorruption())
@@ -419,6 +424,9 @@ class AppContainer(val context: Context) {
     val secretStore = SecretStore(secretPrefs)
     internal val homeAssistant by lazy { HomeAssistantRuntime.local(applicationScope, context.homeAssistantDataStore) }
     internal val frigate by lazy { FrigateRuntime.local(applicationScope, context.frigateDataStore) }
+    internal val music by lazy { MusicRuntime.local(applicationScope, context.musicDataStore) }
+    private val musicApp by lazy { launchSounds.wrap(PackageManagerIntentStarter(context)) }
+    internal val hasMusicApp get() = context.packageManager.getLeanbackLaunchIntentForPackage(MUSIC_ASSISTANT) != null
     internal val grantedCameras by lazy { GrantedCameras(applicationScope) }
     internal val cameraPeople: StateFlow<Set<ProfileId>> by lazy {
         combine(settingsStore.profiles, settingsStore.locks, ::peopleWithCameras)
@@ -1369,6 +1377,10 @@ class AppContainer(val context: Context) {
 
     fun householdViewModelFactory(profile: ProfileId) = HouseholdViewModel.Factory {
         HouseholdViewModel(profile = profile, repository = householdRepository)
+    }
+
+    internal fun musicViewModelFactory() = MusicViewModel.Factory {
+        MusicViewModel(music.session, MusicStarter({ musicApp.start(MUSIC_ASSISTANT) }), music::choosePlayer, music::setOpenApp)
     }
 
     fun youtubeViewModelFactory(profile: ProfileId) = YouTubeViewModel.Factory {

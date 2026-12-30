@@ -12,6 +12,7 @@ internal val MenuItem.glyph: NextGlyph
         MenuItem.MOVIES -> NextGlyph.MOVIES
         MenuItem.TV_SHOWS -> NextGlyph.TV_SHOWS
         MenuItem.YOUTUBE -> NextGlyph.YOUTUBE
+        MenuItem.MUSIC -> NextGlyph.MUSIC
         MenuItem.CAMERAS -> NextGlyph.CAMERAS
         MenuItem.HOUSEHOLD -> NextGlyph.HOUSEHOLD
         MenuItem.SETTINGS, MenuItem.POWER -> NextGlyph.SETTINGS

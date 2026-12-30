@@ -28,6 +28,7 @@ import com.garulf.overwatch.next.games.NextGamesScreen
 import com.garulf.overwatch.next.stage.AccentStage
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.accent
+import com.garulf.overwatch.next.music.NextMusicScreen
 import com.garulf.overwatch.next.youtube.NextYouTubeScreen
 import com.garulf.overwatch.power.PowerMenu
 import com.garulf.overwatch.quick.DeviceVolume
@@ -372,6 +373,7 @@ class MainActivity : ComponentActivity() {
                         .collectAsStateWithLifecycle(initialValue = null)
                     val layout = rows?.layout
                     val camerasOpen = container.cameraAccess.current.collectAsState().value != null
+                    val musicOpen = container.music.session.collectAsState().value != null && interfaceStyle() == InterfaceStyle.NEXT
                     var started by androidx.compose.runtime.saveable.rememberSaveable(profile.value) { mutableStateOf(false) }
                     LaunchedEffect(layout != null, pickerOpen) {
                         if (!started && !pickerOpen && layout != null) {
@@ -401,7 +403,7 @@ class MainActivity : ComponentActivity() {
                         .collectAsStateWithLifecycle(emptyMap())
                     CompositionLocalProvider(
                         com.garulf.overwatch.home.band.LocalLayout provides
-                            (layout ?: com.garulf.overwatch.home.band.PersonalLayout(hideSpoilers = true)).copy(cameras = camerasOpen),
+                            (layout ?: com.garulf.overwatch.home.band.PersonalLayout(hideSpoilers = true)).copy(cameras = camerasOpen, music = musicOpen),
                         com.garulf.overwatch.plex.ui.LocalMediaMenu provides mediaMenu,
                         com.garulf.overwatch.home.band.LocalHomeEditor provides editor,
                         LocalTileOptions provides tileOptions,
@@ -594,6 +596,10 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(cameras == null, shellState.section) {
             if (cameras == null && shellState.section == Section.CAMERAS) shell.dispatch(ShellEvent.HomeIntent)
         }
+        val music = container.music.session.collectAsState().value != null && interfaceStyle() == InterfaceStyle.NEXT
+        LaunchedEffect(music, shellState.section) {
+            if (!music && shellState.section == Section.MUSIC) shell.dispatch(ShellEvent.HomeIntent)
+        }
         LaunchedEffect(shellState.pages, shellState.searchOrigin) {
             pageStores.retain(shellState.pages + shellState.searchOrigin)
         }
@@ -759,6 +765,14 @@ class MainActivity : ComponentActivity() {
                         overlayOpen = overlayOpen,
                         onOpenMenu = { shell.dispatch(ShellEvent.OpenMenu) },
                         onPickProfile = { id -> openProfiles(id) },
+                    )
+                },
+                music = { overlayOpen ->
+                    if (music) NextMusicScreen(
+                        viewModel = viewModel(key = "music", factory = container.musicViewModelFactory()),
+                        imageLoader = container.imageLoader,
+                        shell = SectionShell(overlayOpen, shell::dispatch, container.nextSceneLoader),
+                        canOpenApp = remember { container.hasMusicApp },
                     )
                 },
                 cameras = { overlayOpen ->

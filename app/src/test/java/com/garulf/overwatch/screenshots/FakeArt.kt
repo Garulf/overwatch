@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.Typeface
 import coil3.ImageLoader
+import coil3.Uri
 import coil3.asImage
 import coil3.decode.DataSource
 import coil3.fetch.FetchResult
@@ -35,6 +36,7 @@ class FakeArtBook(
     val youtube: Map<String, FakeArt> = emptyMap(),
     val host: Map<String, FakeArt> = emptyMap(),
     val grid: Map<String, FakeArt> = emptyMap(),
+    val covers: Map<String, FakeArt> = emptyMap(),
 )
 
 fun fakeImageLoader(context: Context, book: FakeArtBook): ImageLoader =
@@ -47,6 +49,7 @@ fun fakeImageLoader(context: Context, book: FakeArtBook): ImageLoader =
             add(YouTubeThumbFetcherFactory(book), YouTubeThumb::class)
             add(HostArtFetcherFactory(book), HostAppArt::class)
             add(GridArtFetcherFactory(book), SteamGridArt::class)
+            add(CoverFetcherFactory(book), Uri::class)
         }
         .build()
 
@@ -101,6 +104,11 @@ private class YouTubeThumbFetcherFactory(private val book: FakeArtBook) : Fetche
         val art = book.youtube[data.videoId] ?: throw NoSuchElementException("No art for ${data.videoId}")
         result(draw(art, data.kind.decode.width, data.kind.decode.height))
     }
+}
+
+private class CoverFetcherFactory(private val book: FakeArtBook) : Fetcher.Factory<Uri> {
+    override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? =
+        book.covers[data.toString()]?.let { art -> Fetcher { result(draw(art, 512, 512)) } }
 }
 
 private fun result(bitmap: Bitmap): FetchResult =

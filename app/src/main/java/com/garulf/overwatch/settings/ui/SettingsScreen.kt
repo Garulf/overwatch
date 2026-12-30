@@ -154,6 +154,7 @@ data class SettingsActions(
     val homeKeyConnected: StateFlow<Boolean> = MutableStateFlow(false),
     val homeAssistant: HomeAssistantActions = HomeAssistantActions(),
     val frigate: FrigateActions = FrigateActions(),
+    val music: MusicActions = MusicActions(),
     val health: HealthActions = HealthActions(),
     val homeRows: HomeRowsActions = HomeRowsActions(),
 )
@@ -673,6 +674,8 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
     SectionHeader("Home Assistant")
     HomeAssistantIntegration(actions.homeAssistant)
     StatusIntegration()
+    SectionHeader("Music")
+    MusicIntegration(actions.music)
     SectionHeader("Cameras")
     FrigateIntegration(actions.frigate, active)
 }
