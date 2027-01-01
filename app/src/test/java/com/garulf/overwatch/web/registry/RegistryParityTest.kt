@@ -20,7 +20,7 @@ class RegistryParityTest {
     fun separateAndroidUserCanOnlyEditLocalSettingsFromThePhone() {
         val secondary = buildRegistry({ flowOf(emptyList()) }, { _, _ -> }, { true }, {}, managedSecondary = true)
         for (id in listOf("display.interfaceStyle", "appearance.lowEffects", "weather.location", "plex.builtInPlayer", "plex.liveTv",
-            "moonlight.host", "statusBar.enabled", "profiles.pickerRule", "notifications.showToasts", "apps.order")) {
+            "plex.liveFree", "plex.liveTuner", "moonlight.host", "statusBar.enabled", "profiles.pickerRule", "notifications.showToasts", "apps.order")) {
             assertTrue(id, registry.entry(id) != null && secondary.entry(id) == null)
         }
         for (id in listOf("appearance.accent", "plex.account", "moonlight.pairing", "notifications.access", "statusBar.overlayAccess")) {
@@ -55,6 +55,8 @@ class RegistryParityTest {
         "plexServer" to "plex.account",
         "builtInPlexPlayer" to "plex.builtInPlayer",
         "liveTv" to "plex.liveTv",
+        "liveFree" to "plex.liveFree",
+        "liveTuner" to "plex.liveTuner",
         "steamIds" to "steam.id",
         "gameHost" to "moonlight.host",
         "youtubeChannels" to "youtube.channels",

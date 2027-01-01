@@ -16,10 +16,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -36,8 +33,6 @@ internal const val LIVE_NOT_LINKED = "Link a Plex user to this profile to watch 
 
 private const val AT_ONCE = 4
 private const val ONE_BY_ONE = 12
-private const val MILLISECONDS_FROM = 100_000_000_000L
-private val CHANNEL_LINKS = listOf("channelGridKey", "gridKey", "channelIdentifier", "channelID", "id", "key")
 
 /** Plex's free streaming channels. The service is not documented, so anything missing or odd is skipped. */
 internal class FreeChannels(
@@ -147,31 +142,3 @@ private fun JsonObject.toChannel(): LiveChannel? {
     val title = text("title") ?: text("callSign") ?: return null
     return LiveChannel(LiveOrigin.FREE, key, stream, title, text("vcn"), text("thumb"))
 }
-
-private fun JsonObject.isProtected() = text("drm").let { it == "true" || it == "1" }
-
-/** Each time this programme is on, with the entry that says so. */
-private fun JsonObject.airings(): List<Pair<JsonObject, Programme>> = objects("Media").mapNotNull { media ->
-    val start = media.time("beginsAt") ?: return@mapNotNull null
-    val end = media.time("endsAt") ?: return@mapNotNull null
-    val title = text("title") ?: text("grandparentTitle") ?: return@mapNotNull null
-    if (end <= start) return@mapNotNull null
-    media to Programme(title, text("grandparentTitle"), text("summary"), start, end, text("art") ?: text("thumb") ?: text("grandparentArt"))
-}
-
-private fun JsonObject.channelIn(ids: Map<String, String>, media: JsonObject): String? =
-    (listOf(media) + objects("Channel")).firstNotNullOfOrNull { place ->
-        CHANNEL_LINKS.firstNotNullOfOrNull { name -> place.text(name)?.let(ids::get) }
-    }
-
-private fun List<Programme>.within(fromMs: Long, untilMs: Long): List<Programme> =
-    filter { it.endMs > fromMs && it.startMs < untilMs }.distinctBy { it.startMs }.sortedBy { it.startMs }
-
-private fun JsonObject.obj(name: String): JsonObject? = this[name] as? JsonObject
-
-private fun JsonObject.objects(name: String): List<JsonObject> = (this[name] as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty()
-
-private fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-
-/** Plex gives seconds in some places and milliseconds in others. */
-private fun JsonObject.time(name: String): Long? = text(name)?.toLongOrNull()?.let { if (it >= MILLISECONDS_FROM) it else it * 1000 }

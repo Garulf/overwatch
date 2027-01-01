@@ -37,8 +37,11 @@ internal data class MainSettings(
     val plexPlayer: Boolean,
     val tvSyncEnabled: Boolean,
     val house: HouseSettings?,
+    val liveFree: Boolean = true,
+    val liveTuner: Boolean = true,
 ) {
     constructor(settings: LauncherSettings, tvSyncEnabled: Boolean) : this(
         settings.display, settings.lowEffects, settings.builtInPlexPlayer, tvSyncEnabled, settings.houseSettings(),
+        settings.liveFree, settings.liveTuner,
     )
 }

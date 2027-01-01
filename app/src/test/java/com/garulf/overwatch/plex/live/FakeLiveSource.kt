@@ -23,7 +23,7 @@ internal class FakeLiveSource(
         return value
     }
 
-    override suspend fun categories() = answer("categories", listOf(LiveCategory("news", "News")))
+    override suspend fun categories() = answer("categories", listOf(LiveCategory("news", "News", origin)))
 
     override suspend fun channels(category: LiveCategory?) =
         answer("channels ${category?.id}", if (category == null) lineup else lineup.take(1))

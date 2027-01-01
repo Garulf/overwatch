@@ -57,6 +57,8 @@ data class LauncherSection(
     val statusBar: StatusSettings? = null,
     val builtInPlexPlayer: Boolean? = null,
     val liveTv: Boolean? = null,
+    val liveFree: Boolean? = null,
+    val liveTuner: Boolean? = null,
     val recentPortraits: Boolean? = null,
     val lockedAreas: List<String>? = null,
     val streaming: StreamingSettings? = null,

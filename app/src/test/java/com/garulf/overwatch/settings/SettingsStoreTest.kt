@@ -345,11 +345,11 @@ class SettingsStoreTest {
                 "youtube_account_channels_json",
                 "status_bar", "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size", "interface_style", "color_mode", "featured_row",
                 "recent_portraits", "locked_areas", "allowed_people_json", "camera_viewers_json", "streaming_json", "tv_sync_enabled",
-                "live_tv", "live_viewers_json",
+                "live_tv", "live_free", "live_tuner", "live_viewers_json",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertEquals(32, SettingsKeys.all.size)
+        assertEquals(34, SettingsKeys.all.size)
     }
 
     @Test

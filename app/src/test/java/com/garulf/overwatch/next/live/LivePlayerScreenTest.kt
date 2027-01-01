@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import com.garulf.overwatch.plex.live.FakeLiveSource
 import com.garulf.overwatch.plex.live.LIVE_HOUR
 import com.garulf.overwatch.plex.live.LiveGuide
+import com.garulf.overwatch.plex.live.LiveReleases
 import com.garulf.overwatch.plex.live.LiveStream
 import com.garulf.overwatch.plex.live.guideStart
 import com.garulf.overwatch.plex.live.liveChannel
@@ -136,7 +137,7 @@ class LivePlayerScreenTest {
             val timer = SleepTimer(activity.lifecycleScope, MutableStateFlow(OWNER_PROFILE), PowerController({ true }, {}))
             session = LiveSession(
                 activity, LiveTurn(OWNER_PROFILE, channels, channels[0]), LiveGuide(listOf(source)),
-                activity.lifecycleScope, activity.lifecycleScope, timer, exit = { left++ },
+                activity.lifecycleScope, LiveReleases(activity.lifecycleScope), timer, exit = { left++ },
             ).also { it.start() }
         }
         compose.mainClock.autoAdvance = false

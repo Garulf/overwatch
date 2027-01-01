@@ -5,6 +5,10 @@ import com.garulf.overwatch.settings.displayLabel
 import com.garulf.overwatch.settings.ui.HOME_ASSISTANT_ACCESS
 import com.garulf.overwatch.settings.ui.HOME_ASSISTANT_NETWORK
 import com.garulf.overwatch.settings.ui.LIVE_TV_DESCRIPTION
+import com.garulf.overwatch.settings.ui.LIVE_FREE_DESCRIPTION
+import com.garulf.overwatch.settings.ui.LIVE_FREE_LABEL
+import com.garulf.overwatch.settings.ui.LIVE_TUNER_DESCRIPTION
+import com.garulf.overwatch.settings.ui.LIVE_TUNER_LABEL
 import com.garulf.overwatch.settings.ui.LIVE_TV_LABEL
 import com.garulf.overwatch.settings.ui.PLEX_PLAYER_DESCRIPTION
 import com.garulf.overwatch.settings.ui.PLEX_PLAYER_LABEL
@@ -179,6 +183,28 @@ private fun liveTvEntry() = integration(
     covers = setOf("plex.setLiveTv", "settings.liveTv"),
     read = { ctx -> ctx.settings.json { JsonPrimitive(it.liveTv) } },
     write = toggleWrite { ctx, on -> ctx.actions.plex.setLiveTv(on) },
+)
+
+private fun liveFreeEntry() = integration(
+    id = "plex.liveFree",
+    label = LIVE_FREE_LABEL,
+    subtitle = LIVE_FREE_DESCRIPTION,
+    kind = Kind.Toggle,
+    gate = Gate.OWNER,
+    covers = setOf("plex.setLiveFree", "settings.liveFree"),
+    read = { ctx -> ctx.settings.json { JsonPrimitive(it.liveFree) } },
+    write = toggleWrite { ctx, on -> ctx.actions.plex.setLiveFree(on) },
+)
+
+private fun liveTunerEntry() = integration(
+    id = "plex.liveTuner",
+    label = LIVE_TUNER_LABEL,
+    subtitle = LIVE_TUNER_DESCRIPTION,
+    kind = Kind.Toggle,
+    gate = Gate.OWNER,
+    covers = setOf("plex.setLiveTuner", "plex.checkTuner", "settings.liveTuner"),
+    read = { ctx -> ctx.settings.json { JsonPrimitive(it.liveTuner) } },
+    write = toggleWrite { ctx, on -> ctx.actions.plex.setLiveTuner(on) },
 )
 
 private fun steamEntries() = listOf(
@@ -438,5 +464,5 @@ private fun statusReceiverEntry() = integration(
 )
 
 fun integrationEntries(): List<SettingEntry> =
-    listOf(weatherLocationEntry(), plexEntry(), plexPlayerEntry(), liveTvEntry()) + steamEntries() + steamGridEntry() +
+    listOf(weatherLocationEntry(), plexEntry(), plexPlayerEntry(), liveTvEntry(), liveFreeEntry(), liveTunerEntry()) + steamEntries() + steamGridEntry() +
         moonlightEntries() + streamingEntries() + youtubeEntries() + homeAssistantEntry() + musicEntry() + frigateEntry() + statusReceiverEntry()

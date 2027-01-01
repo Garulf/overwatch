@@ -41,7 +41,10 @@ private fun SettingEntry.setOnMainUser(): Boolean = when {
     id.startsWith("statusBar.") -> kind != Kind.OnTv
     id.startsWith("appearance.") -> scope == Scope.DEVICE
     id.startsWith("notifications.") -> kind != Kind.OnTv
-    else -> id in setOf("apps.order", "profiles.pickerRule", "moonlight.host", "moonlight.streamClient", "plex.builtInPlayer", "plex.liveTv")
+    else -> id in setOf(
+        "apps.order", "profiles.pickerRule", "moonlight.host", "moonlight.streamClient", "plex.builtInPlayer",
+        "plex.liveTv", "plex.liveFree", "plex.liveTuner",
+    )
 }
 
 private fun launched(launch: (Intent) -> Unit, intent: Intent): Boolean = try {

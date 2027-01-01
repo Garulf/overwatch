@@ -25,6 +25,8 @@ import com.garulf.overwatch.activity.WatchTimer
 import com.garulf.overwatch.plex.live.GUIDE_SPAN_MS
 import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.LiveGuide
+import com.garulf.overwatch.plex.live.LiveReleases
+import com.garulf.overwatch.plex.live.LiveState
 import com.garulf.overwatch.plex.live.LiveStream
 import com.garulf.overwatch.plex.live.Programme
 import com.garulf.overwatch.plex.live.guideStart
@@ -41,6 +43,7 @@ internal const val LIVE_ENDED = "This channel stopped."
 
 private const val TICK_MS = 500L
 private const val TICKS_PER_SAMPLE = 120
+private const val TICKS_PER_REPORT = 20
 private const val BEHIND_MS = 20_000L
 
 /** A way to hear or read the channel. */
@@ -53,7 +56,7 @@ internal class LiveSession(
     private val turn: LiveTurn,
     private val guide: LiveGuide,
     private val scope: CoroutineScope,
-    releases: CoroutineScope,
+    releases: LiveReleases,
     val sleepTimer: SleepTimer,
     private val watchTimer: WatchTimer? = null,
     private val exit: () -> Unit,
@@ -76,6 +79,9 @@ internal class LiveSession(
     private var ticking: Job? = null
     private var loaded = false
     private var covered = false
+    private var stream: LiveStream? = null
+    private var title = ""
+    private var ticksToReport = 0
     private var closed = false
 
     var playing by mutableStateOf(true)
@@ -99,6 +105,7 @@ internal class LiveSession(
             while (isActive) {
                 delay(TICK_MS)
                 behind = isBehind()
+                report()
                 if (++ticks % TICKS_PER_SAMPLE == 0) watchTimer?.sample(profile, sessionId, player.isPlaying)
             }
         }
@@ -110,18 +117,41 @@ internal class LiveSession(
     }
 
     override fun play(channel: LiveChannel, stream: LiveStream) {
-        val item = MediaItem.Builder().setUri(stream.url).setMimeType(MimeTypes.APPLICATION_M3U8)
-            .setMediaMetadata(MediaMetadata.Builder().setTitle(channel.title).build())
+        this.stream = stream
+        title = channel.title
+        ticksToReport = 0
+        player.playWhenReady = !covered
+        open(stream, stream.url)
+    }
+
+    private fun open(stream: LiveStream, url: String) {
+        val item = MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build())
             .build()
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().build()
         player.setMediaSource(DefaultMediaSourceFactory(OkHttpDataSource.Factory(stream.http)).createMediaSource(item))
-        player.playWhenReady = !covered
         player.prepare()
         loaded = true
     }
 
+    /** Falls back to the version made by the server. Returns false when there is none or it is already playing. */
+    private fun convert(): Boolean {
+        val current = stream ?: return false
+        val url = current.convert?.invoke() ?: return false
+        stream = null
+        open(current, url)
+        return true
+    }
+
+    private fun report() {
+        if (!loaded || --ticksToReport > 0) return
+        ticksToReport = TICKS_PER_REPORT
+        dial.report(if (!playing) LiveState.PAUSED else if (player.playbackState == Player.STATE_BUFFERING) LiveState.BUFFERING else LiveState.PLAYING)
+    }
+
     override fun clear() {
         loaded = false
+        stream = null
         behind = false
         player.stop()
         player.clearMediaItems()
@@ -172,6 +202,8 @@ internal class LiveSession(
 
     override fun onTracksChanged(tracks: Tracks) {
         this.tracks = tracks
+        val unplayable = listOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO).any { tracks.containsType(it) && !tracks.isTypeSupported(it) }
+        if (!closed && unplayable) convert()
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -183,7 +215,7 @@ internal class LiveSession(
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             player.seekToDefaultPosition()
             player.prepare()
-        } else {
+        } else if (!convert()) {
             dial.failed(LIVE_UNPLAYABLE)
         }
     }

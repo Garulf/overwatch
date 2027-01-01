@@ -68,6 +68,8 @@ private fun fieldTitle(key: String) = when (key) {
     ALLOW_REMOTE_OVERRIDES -> "Personal remote buttons"
     BUILT_IN_PLEX_PLAYER -> "Built-in Plex player"
     LIVE_TV -> "Live TV"
+    LIVE_FREE -> "Free live channels"
+    LIVE_TUNER -> "Live TV tuner"
     RECENT_PORTRAITS -> "Recent portraits"
     UPDATE_AUTO_INSTALL -> "Automatic updates"
     APPS_ORDER -> "App order"

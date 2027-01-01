@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -37,7 +38,11 @@ internal const val PLEX_RECEIVER_LABEL = "Advertise as Plex player"
 internal const val PLEX_PLAYER_LABEL = "Use built-in Plex client"
 internal const val LIVE_TV_LABEL = "Live TV"
 internal const val LIVE_TV_DESCRIPTION =
-    "Plex's free live channels, in the Next interface. Choose who else can watch in Profiles."
+    "Live channels in the Next interface. Choose who else can watch in Profiles."
+internal const val LIVE_FREE_LABEL = "Free channels"
+internal const val LIVE_FREE_DESCRIPTION = "Channels Plex streams over the internet. They need no tuner."
+internal const val LIVE_TUNER_LABEL = "My tuner"
+internal const val LIVE_TUNER_DESCRIPTION = "Channels from the tuner on your Plex server."
 internal const val PLEX_PLAYER_DESCRIPTION = "Browse and watch in Overwatch. Turn off for the original grid and Plex app playback."
 
 data class PlexActions(
@@ -50,6 +55,9 @@ data class PlexActions(
     val signOut: () -> Unit,
     val setBuiltInPlayer: (Boolean) -> Unit = {},
     val setLiveTv: (Boolean) -> Unit = {},
+    val setLiveFree: (Boolean) -> Unit = {},
+    val setLiveTuner: (Boolean) -> Unit = {},
+    val checkTuner: suspend () -> String = { LIVE_TUNER_DESCRIPTION },
 ) {
     companion object {
         val Unavailable = PlexActions(
@@ -73,9 +81,11 @@ internal fun plexSubtitle(status: PlexStatus, serverName: String?): String = whe
     PlexStatus.NotLinked -> ""
 }
 
-/** [liveTv] is null for anyone but the owner, who alone decides about Live TV. */
+internal data class LiveSwitches(val on: Boolean, val free: Boolean, val tuner: Boolean)
+
+/** [live] is null for anyone but the owner, who alone decides about Live TV. */
 @Composable
-internal fun PlexIntegration(actions: PlexActions, builtInPlayer: Boolean = false, liveTv: Boolean? = null) {
+internal fun PlexIntegration(actions: PlexActions, builtInPlayer: Boolean = false, live: LiveSwitches? = null) {
     val status by actions.status.collectAsState()
     val serverName by actions.serverName.collectAsState(null)
     val state by actions.state.collectAsState()
@@ -138,11 +148,7 @@ internal fun PlexIntegration(actions: PlexActions, builtInPlayer: Boolean = fals
             onToggle = actions.setBuiltInPlayer,
         )
     }
-    if (liveTv != null) {
-        MainUserRow(LIVE_TV_LABEL) {
-            ToggleRow(LIVE_TV_LABEL, LIVE_TV_DESCRIPTION, on = liveTv, onToggle = actions.setLiveTv)
-        }
-    }
+    if (live != null) LiveRows(live, actions)
     if (builtInPlayer) {
         val preferences = LocalContext.current.playbackPreferences()
         MainUserRow(PLEX_RECEIVER_LABEL) {
@@ -211,4 +217,19 @@ private fun SignOutConfirm(onConfirm: () -> Unit, onCancel: () -> Unit) {
         onConfirm = onConfirm,
         onCancel = onCancel,
     )
+}
+
+@Composable
+private fun LiveRows(live: LiveSwitches, actions: PlexActions) {
+    MainUserRow(LIVE_TV_LABEL) {
+        ToggleRow(LIVE_TV_LABEL, LIVE_TV_DESCRIPTION, on = live.on, onToggle = actions.setLiveTv)
+    }
+    if (!live.on) return
+    MainUserRow(LIVE_FREE_LABEL) {
+        ToggleRow(LIVE_FREE_LABEL, LIVE_FREE_DESCRIPTION, on = live.free, onToggle = actions.setLiveFree)
+    }
+    MainUserRow(LIVE_TUNER_LABEL) {
+        val found by produceState(LIVE_TUNER_DESCRIPTION, live.tuner) { value = if (live.tuner) actions.checkTuner() else LIVE_TUNER_DESCRIPTION }
+        ToggleRow(LIVE_TUNER_LABEL, found, on = live.tuner, onToggle = actions.setLiveTuner)
+    }
 }

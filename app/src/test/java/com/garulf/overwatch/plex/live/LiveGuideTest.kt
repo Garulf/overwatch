@@ -7,12 +7,14 @@ import org.junit.Test
 
 class LiveGuideTest {
     private var now = LIVE_NOON
+    private var on = LiveOrigin.entries.toSet()
+    private var person: String? = "someone"
     private val a = liveChannel("a")
     private val b = liveChannel("b")
     private val antenna = liveChannel("7.1", LiveOrigin.TUNER)
     private val free = FakeLiveSource(lineup = listOf(a, b), schedule = mapOf(a.id to listOf(programme("One", now, now + LIVE_HOUR))))
     private val tuner = FakeLiveSource(LiveOrigin.TUNER, listOf(antenna))
-    private val guide = LiveGuide(listOf(free, tuner)) { now }
+    private val guide = LiveGuide(listOf(free, tuner), { on }, { person }) { now }
 
     @Test
     fun oneBrokenSourceLeavesTheOther() = runTest {
@@ -22,6 +24,40 @@ class LiveGuideTest {
         assertEquals("No tuner", found.problem)
         tuner.problem = null
         assertEquals(Loaded(listOf(a, b, antenna)), guide.channels())
+    }
+
+    @Test
+    fun aSourceThatIsTurnedOffIsNotAsked() = runTest {
+        on = setOf(LiveOrigin.TUNER)
+        assertEquals(listOf(antenna), guide.channels().value)
+        assertEquals(emptyList<String>(), free.calls)
+        on = setOf(LiveOrigin.FREE, LiveOrigin.TUNER)
+        assertEquals(listOf(a, b, antenna), guide.channels().value)
+    }
+
+    @Test
+    fun aCategoryIsOnlyAskedOfItsOwnSource() = runTest {
+        assertEquals(listOf(antenna), guide.channels(LiveCategory("tuner", "My tuner", LiveOrigin.TUNER)).value)
+        assertEquals(emptyList<String>(), free.calls)
+    }
+
+    @Test
+    fun anEmptyLineupIsAskedForAgain() = runTest {
+        tuner.lineup = emptyList()
+        guide.channels()
+        tuner.lineup = listOf(antenna)
+        assertEquals(listOf(a, b, antenna), guide.channels().value)
+    }
+
+    @Test
+    fun anotherPlexUserNeverSeesWhatTheLastOneHad() = runTest {
+        guide.channels()
+        guide.programmes(listOf(a), now, now + LIVE_HOUR)
+        person = "someone else"
+        free.lineup = listOf(b)
+        free.schedule = emptyMap()
+        assertEquals(listOf(b, antenna), guide.channels().value)
+        assertEquals(emptyMap<String, List<Programme>>(), guide.programmes(listOf(a), now, now + LIVE_HOUR).value)
     }
 
     @Test

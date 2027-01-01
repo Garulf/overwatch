@@ -73,6 +73,8 @@ internal class SyncApply(
             key == PICKER_RULE -> settings.copy(pickerRule = PickerRule.valueOf(requireNotNull(value)))
             key == BUILT_IN_PLEX_PLAYER -> settings.copy(builtInPlexPlayer = value.toBoolean())
             key == LIVE_TV -> settings.copy(liveTv = value.toBoolean())
+            key == LIVE_FREE -> settings.copy(liveFree = value.toBoolean())
+            key == LIVE_TUNER -> settings.copy(liveTuner = value.toBoolean())
             key == RECENT_PORTRAITS -> settings.copy(recentPortraits = value.toBoolean())
             key == STREAMING -> settings.copy(streaming = decodeStreaming(requireNotNull(value)))
             key == LOCKED_AREAS -> settings.copy(locks = settings.locks.copy(locked = decodeLockedAreas(value)))
