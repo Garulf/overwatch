@@ -131,7 +131,7 @@ class NextLiveScreenTest {
         show()
         openGuide()
         press(Key.DirectionLeft)
-        rail("LIVE_TV").assertIsFocused()
+        rail("browse").assertIsFocused()
         press(Key.DirectionRight)
         row(a).assertIsFocused()
     }

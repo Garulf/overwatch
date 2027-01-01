@@ -289,6 +289,8 @@ class BackupServiceTest {
         Pair(SettingsKeys.FEATURED_ROW, true),
         Pair(SettingsKeys.APPS_ORDER, AppOrder.MOST_USED.name),
         Pair(SettingsKeys.BUILT_IN_PLEX_PLAYER, true),
+        Pair(SettingsKeys.LIVE_TV, true),
+        Pair(SettingsKeys.LIVE_VIEWERS_JSON, Json.encodeToString(ListSerializer(String.serializer()), listOf(person))),
         Pair(SettingsKeys.PLEX_SERVER_JSON, Json.encodeToString(PlexServerConfig.serializer(), server)),
         Pair(SettingsKeys.STEAM_IDS_JSON, Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), mapOf("owner" to steamId))),
         Pair(SettingsKeys.GAME_HOST_JSON, Json.encodeToString(GameHostConfig.serializer(), gameHost)),

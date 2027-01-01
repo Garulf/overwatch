@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -235,7 +236,7 @@ private fun TimelineRow(
             }
             .combinedClickable(interactionSource = null, indication = null, onClick = onPick, onLongClick = onHold)
             .fillMaxWidth()
-            .height(if (!focused) ROW else if (reading) READING_ROW else OPEN_ROW)
+            .then(if (focused && reading) Modifier.heightIn(OPEN_ROW, READING_ROW) else Modifier.height(if (focused) OPEN_ROW else ROW))
             .background(if (focused) tokens.seat else tokens.seat.copy(alpha = 0f), RoundedCornerShape(9.dp)),
     ) {
         Row(Modifier.height(ROW), verticalAlignment = Alignment.CenterVertically) {
@@ -250,7 +251,8 @@ private fun TimelineRow(
                 day.filter { it.endMs > start && it.startMs < start + WINDOW_MS }.forEach { slot ->
                     SlotCell(slot, start, lit = focused && slot == picked)
                 }
-                if (nowMs in start until start + WINDOW_MS) {
+                val underCursor = focused && nowMs in picked
+                if (nowMs in start until start + WINDOW_MS && !underCursor) {
                     Spacer(Modifier.offset(x = across(nowMs, start)).width(2.dp).fillMaxHeight().background(LocalAccent.current))
                 }
             }
@@ -290,7 +292,7 @@ private fun About(slot: Slot, lines: Int) {
     val tokens = LocalNextTokens.current
     val programme = slot.programme
     val clockTime = rememberClockTime()
-    Column(Modifier.padding(start = NAME, end = 16.dp, top = 6.dp)) {
+    Column(Modifier.padding(start = NAME, end = 16.dp, top = 6.dp, bottom = 12.dp)) {
         val line = if (programme == null) NO_SCHEDULE else listOfNotNull(programme.times(clockTime), programme.detail).joinToString("  ")
         BasicText(line, style = NextType.action.copy(color = tokens.screen), maxLines = 1, overflow = TextOverflow.Ellipsis)
         programme?.summary?.let {

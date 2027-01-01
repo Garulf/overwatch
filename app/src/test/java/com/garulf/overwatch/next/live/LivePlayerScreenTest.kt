@@ -64,6 +64,7 @@ class LivePlayerScreenTest {
         compose.onNodeWithText("Morning").assertExists()
         compose.onNodeWithText("Channel a").assertExists()
         compose.mainClock.advanceTimeBy(4_500)
+        settle()
         compose.onNodeWithText("Morning").assertDoesNotExist()
     }
 
@@ -140,5 +141,8 @@ class LivePlayerScreenTest {
         settle()
     }
 
-    private fun settle() = compose.mainClock.advanceTimeBy(200)
+    private fun settle() = repeat(4) {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(50)
+    }
 }

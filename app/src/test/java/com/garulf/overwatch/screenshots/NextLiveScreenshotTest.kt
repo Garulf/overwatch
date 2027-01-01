@@ -114,10 +114,16 @@ class NextLiveScreenshotTest {
         compose.setContent {
             OverwatchTheme { modes.Page { WithInterfaceStyle(InterfaceStyle.NEXT) { LivePlayerScreen(session!!, loader, exit = {}) } } }
         }
-        compose.mainClock.advanceTimeBy(300)
+        repeat(3) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(100)
+        }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-strip.png")
         compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        compose.mainClock.advanceTimeBy(600)
+        repeat(6) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(100)
+        }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-controls.png")
     }
 
