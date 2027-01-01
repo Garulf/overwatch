@@ -92,12 +92,25 @@
   <dialog id="details" aria-labelledby="detail-title"></dialog>
   <section id="remote" class="remote" aria-label="Remote control" tabindex="-1">
     <div id="controls">
-      <div class="dpad" role="group" aria-label="Directional pad">
-        <button data-key="UP" aria-label="Up" aria-keyshortcuts="ArrowUp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg></button>
-        <button data-key="LEFT" aria-label="Left" aria-keyshortcuts="ArrowLeft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-        <button data-key="OK" aria-keyshortcuts="Enter">OK</button>
-        <button data-key="RIGHT" aria-label="Right" aria-keyshortcuts="ArrowRight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
-        <button data-key="DOWN" aria-label="Down" aria-keyshortcuts="ArrowDown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button>
+      <div class="pad">
+        <div id="pad-mode" class="seg" role="radiogroup" aria-label="Move with" hidden>
+          <button type="button" role="radio" data-mode="buttons" aria-checked="true">Buttons</button>
+          <button type="button" role="radio" data-mode="swipe" aria-checked="false">Swipe</button>
+        </div>
+        <div id="dpad" class="dpad" role="group" aria-label="Directional pad">
+          <button data-key="UP" aria-label="Up" aria-keyshortcuts="ArrowUp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg></button>
+          <button data-key="LEFT" aria-label="Left" aria-keyshortcuts="ArrowLeft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+          <button data-key="OK" aria-keyshortcuts="Enter">OK</button>
+          <button data-key="RIGHT" aria-label="Right" aria-keyshortcuts="ArrowRight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+          <button data-key="DOWN" aria-label="Down" aria-keyshortcuts="ArrowDown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button>
+        </div>
+        <div id="swipe-pad" class="swipe-pad" role="group" aria-label="Swipe pad" hidden>
+          <svg class="up" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg>
+          <svg class="left" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+          <p>Swipe to move<br>Tap for OK</p>
+          <svg class="right" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+          <svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
+        </div>
       </div>
       <div class="shortcuts" role="group" aria-label="Navigation">
         <button data-key="BACK" aria-keyshortcuts="Escape"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-7 7 7 7M2 12h13a6 6 0 0 1 6 6"/></svg>Back</button>
@@ -116,7 +129,7 @@
         <button data-key="VOLUME_UP" aria-label="Volume up" title="Volume up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg></button>
       </div>
       <p class="note" id="remote-note" role="status"></p>
-      <p class="note hold-hint">Hold a direction or volume button to repeat.</p>
+      <p class="note hold-hint" id="hold-hint">Hold a direction or volume button to repeat.</p>
     </div>
     <div class="remote-tools">
       <section class="send-card" aria-labelledby="send-heading">

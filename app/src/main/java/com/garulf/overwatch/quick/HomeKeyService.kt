@@ -70,6 +70,7 @@ class HomeKeyService : AccessibilityService() {
     private var overlay: QuickOverlayWindow? = null
     private var switcherShowing = false
     private var kidsTimer: Job? = null
+    private val phonePress: (RemoteAction) -> Boolean = ::pressFromPhone
 
     private val routes = QuickAccessRoutes(
         launchSettings = { intent ->
@@ -85,6 +86,7 @@ class HomeKeyService : AccessibilityService() {
         super.onServiceConnected()
         onSystemActionsChanged()
         container.homeKeyConnected.value = true
+        container.phoneAccess.homeButtonPress = phonePress
         kidsTimer?.cancel()
         kidsTimer = container.appScope.launch {
             val power = getSystemService(PowerManager::class.java)
@@ -162,6 +164,18 @@ class HomeKeyService : AccessibilityService() {
             action == RemoteAction.PROFILES || action.shellEvent() != null -> handOff(RemoteShortcut(binding))
             else -> container.runDeviceAction(binding)
         }
+    }
+
+    private fun pressFromPhone(action: RemoteAction): Boolean {
+        val global = action.globalAction
+        when {
+            global != null -> return global in controls.systemActions.value && performGlobalAction(global)
+            action == RemoteAction.HOME -> goHome()
+            action == RemoteAction.QUICK -> onHold()
+            action == RemoteAction.MENU -> handOff(LauncherRequest.Menu)
+            else -> return false
+        }
+        return true
     }
 
     private fun onHold() {
@@ -254,6 +268,7 @@ class HomeKeyService : AccessibilityService() {
         presses.clear()
         controls.systemActions.value = emptySet()
         container.homeKeyConnected.value = false
+        if (container.phoneAccess.homeButtonPress === phonePress) container.phoneAccess.homeButtonPress = null
         handler.removeCallbacksAndMessages(null)
         closeOverlay()
         super.onDestroy()

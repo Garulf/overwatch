@@ -79,17 +79,17 @@ function h(tag, props, ...kids) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function remember(key, value) {
+function remember(key, value, storage = "sessionStorage") {
   try {
-    sessionStorage.setItem(key, value);
+    window[storage].setItem(key, value);
   } catch (_) {
     /* storage can be blocked */
   }
 }
 
-function recall(key) {
+function recall(key, storage = "sessionStorage") {
   try {
-    return sessionStorage.getItem(key);
+    return window[storage].getItem(key);
   } catch (_) {
     return null;
   }
@@ -2294,11 +2294,12 @@ function pressButton(button, repeat = false) {
     const response = await quietly(() => call("/api/remote", "POST", { action: "press", key: button.dataset.key, person }));
     if (generation !== pressGeneration || !response) return;
     const note = $("remote-note");
-    note.classList.toggle("error", !response.ok);
-    if (response.ok) {
+    const sent = response.ok && response.data.sent;
+    note.classList.toggle("error", !sent);
+    if (sent) {
       if (note.textContent) note.textContent = "";
     } else {
-      note.textContent = "Open Overwatch and close any dialogs on the TV.";
+      note.textContent = response.data?.help || "Wake the TV and close any dialogs, then try again.";
       cancelPresses();
       await quietly(refetchState);
     }
@@ -2306,6 +2307,15 @@ function pressButton(button, repeat = false) {
     if (pendingPress === press) pendingPress = null;
   });
   pendingPress = press;
+}
+
+function repeatWhileHeld(button) {
+  hold.timer = setTimeout(function repeat() {
+    if (!canPress()) return stopHold();
+    hold.repeated = true;
+    pressButton(button, true);
+    hold.timer = setTimeout(repeat, 150);
+  }, 400);
 }
 
 function bindControl(button) {
@@ -2325,13 +2335,8 @@ function bindControl(button) {
     stopHold();
     if (!canPress()) return;
     button.setPointerCapture(event.pointerId);
-    function repeat() {
-      if (!canPress()) return stopHold();
-      hold.repeated = true;
-      pressButton(button, true);
-      hold.timer = setTimeout(repeat, 150);
-    }
-    hold = { pointer: event.pointerId, timer: setTimeout(repeat, 400) };
+    hold = { pointer: event.pointerId };
+    repeatWhileHeld(button);
   });
   button.addEventListener("pointermove", (event) => {
     if (hold?.pointer !== event.pointerId) return;
@@ -2349,6 +2354,85 @@ function bindControl(button) {
   });
 }
 
+const SWIPE_DISTANCE = 36;
+const TAP_DISTANCE = 12;
+const REST_DISTANCE = 4;
+const touchScreen = window.matchMedia("(any-pointer: coarse)");
+
+function renderPad() {
+  const swipe = touchScreen.matches && recall("pad", "localStorage") === "swipe";
+  $("pad-mode").hidden = !touchScreen.matches;
+  for (const option of $("pad-mode").children) {
+    option.setAttribute("aria-checked", String((option.dataset.mode === "swipe") === swipe));
+  }
+  $("dpad").hidden = swipe;
+  $("swipe-pad").hidden = !swipe;
+  $("hold-hint").textContent = swipe
+    ? "Keep your finger down after a swipe to repeat."
+    : "Hold a direction or volume button to repeat.";
+}
+
+function remoteButton(key) {
+  return $("controls").querySelector('[data-key="' + key + '"]');
+}
+
+function swipeDirection(dx, dy) {
+  if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? "RIGHT" : "LEFT";
+  return dy > 0 ? "DOWN" : "UP";
+}
+
+function followSwipe(event) {
+  if (hold?.pointer !== event.pointerId) return;
+  const dx = event.clientX - hold.x;
+  const dy = event.clientY - hold.y;
+  const distance = Math.max(Math.abs(dx), Math.abs(dy));
+  if (distance > TAP_DISTANCE) hold.moved = true;
+  const direction = swipeDirection(dx, dy);
+  const turned = direction !== hold.direction;
+  if (distance < (turned ? SWIPE_DISTANCE : REST_DISTANCE)) return;
+  hold.x = event.clientX;
+  hold.y = event.clientY;
+  if (!turned && hold.repeated) return;
+  clearTimeout(hold.timer);
+  hold.repeated = false;
+  if (turned) {
+    hold.direction = direction;
+    navigator.vibrate?.(10);
+    pressButton(remoteButton(direction));
+  }
+  repeatWhileHeld(remoteButton(direction));
+}
+
+function bindSwipePad() {
+  const pad = $("swipe-pad");
+  pad.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    stopHold();
+    if (!canPress()) return;
+    pad.setPointerCapture(event.pointerId);
+    hold = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
+  });
+  pad.addEventListener("pointermove", followSwipe);
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    pad.addEventListener(type, (event) => {
+      if (hold?.pointer !== event.pointerId) return;
+      const tapped = type === "pointerup" && !hold.moved;
+      stopHold();
+      if (tapped) pressButton(remoteButton("OK"));
+    });
+  }
+  pad.addEventListener("contextmenu", (event) => event.preventDefault());
+  for (const option of $("pad-mode").children) {
+    option.addEventListener("click", () => {
+      cancelPresses();
+      remember("pad", option.dataset.mode, "localStorage");
+      renderPad();
+    });
+  }
+  touchScreen.addEventListener("change", renderPad);
+  renderPad();
+}
+
 function remoteShortcut(event) {
   if (!canPress() || event.defaultPrevented || event.isComposing ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
@@ -2357,7 +2441,7 @@ function remoteShortcut(event) {
   if (!key || (event.target.closest("button") && ["Enter", " "].includes(event.key))) return;
   event.preventDefault();
   if (!event.repeat || event.key.startsWith("Arrow")) {
-    pressButton($("controls").querySelector('[data-key="' + key + '"]'), event.repeat);
+    pressButton(remoteButton(key), event.repeat);
   }
 }
 
@@ -2483,6 +2567,7 @@ function bindRemote() {
   for (const button of $("controls").querySelectorAll("[data-key]")) {
     bindControl(button);
   }
+  bindSwipePad();
   window.addEventListener("blur", cancelPresses);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) cancelPresses();

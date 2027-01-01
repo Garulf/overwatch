@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 sealed interface LauncherRequest {
     data object Switcher : LauncherRequest
     data object QuickSettings : LauncherRequest
+    data object Menu : LauncherRequest
     data class Settings(val category: SettingsCategory) : LauncherRequest
     data class OpenNotice(val key: String) : LauncherRequest
     data class OpenPage(val page: Page) : LauncherRequest

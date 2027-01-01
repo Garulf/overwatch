@@ -9,6 +9,7 @@ import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.quick.launchSettings
 import com.garulf.overwatch.remote.RemoteAction
+import com.garulf.overwatch.remote.sendAudioCommand
 import com.garulf.overwatch.settings.SettingsHooks
 import com.garulf.overwatch.settings.hiddenApps
 import com.garulf.overwatch.settings.settingsActions
@@ -74,9 +75,16 @@ internal class PhoneAccess(private val container: AppContainer) {
     private val settings by lazy { container.settingsStore.settings.sharedForWeb(container.appScope) }
     internal var remote: PhoneRemote? = null
     internal var playerPress: ((ProfileId, RemoteAction) -> Boolean)? = null
+    internal var homeButtonPress: ((RemoteAction) -> Boolean)? = null
     internal var textField: ((String) -> Unit)? = null
     private val personal = container.profileSession.personal
     private val activeProfile = personal.filterNotNull()
+    private val otherApps = OtherAppsRemote(
+        viewer = { personal.value },
+        available = { !appInFront && container.tvState().let { it.screenOn && it.systemUserForeground } },
+        audio = context::sendAudioCommand,
+        homeButton = { homeButtonPress },
+    )
     private val statusControls by lazy { StatusRuntimeControls(container.statusRuntime) }
 
     private val registry by lazy {
@@ -105,7 +113,7 @@ internal class PhoneAccess(private val container: AppContainer) {
             ).distinctUntilChanged(),
             remote = { body ->
                 kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
-                    remote?.handle(body)
+                    remote?.handle(body) ?: otherApps.handle(body)
                 }
             },
             activeProfile = activeProfile,
