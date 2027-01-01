@@ -194,6 +194,7 @@ internal class DevWebServer(private val flags: Set<String>, private val dir: Fil
             choose = {},
             signOut = {},
             setBuiltInPlayer = { on -> settings.update { it.copy(builtInPlexPlayer = on) } },
+            setLiveTv = { on -> settings.update { it.copy(liveTv = on) } },
         ),
         steam = SteamActions(
             status = MutableStateFlow(SteamStatus.Ready),

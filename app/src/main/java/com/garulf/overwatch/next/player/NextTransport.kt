@@ -74,8 +74,8 @@ import com.garulf.overwatch.ui.theme.LocalAccent
 private const val DISC_ALPHA = 0.14f
 private const val PLOT_LINES = 3
 private val BUTTON = 36.dp
-private val PLAY_BUTTON = 44.dp
-private val BUTTONS_BOTTOM = 36.dp
+internal val PLAY_BUTTON = 44.dp
+internal val BUTTONS_BOTTOM = 36.dp
 private val BAR = 3.dp
 private val CHAPTER_GAP = 2.dp
 private val KNOB = 5.dp
@@ -320,7 +320,7 @@ private fun DrawScope.drawChapters(starts: List<Float>, until: Float, color: Col
 }
 
 @Composable
-private fun RoundButton(
+internal fun RoundButton(
     glyph: NextGlyph,
     label: String,
     onClick: () -> Unit,
@@ -355,7 +355,7 @@ private fun RoundButton(
     }
 }
 
-private fun Modifier.playerShade(): Modifier = drawBehind {
+internal fun Modifier.playerShade(): Modifier = drawBehind {
     val foot = 270.dp.toPx()
     drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)), size.height - foot, size.height))
     drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent), 0f, 90.dp.toPx()))

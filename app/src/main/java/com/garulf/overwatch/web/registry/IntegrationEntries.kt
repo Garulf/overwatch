@@ -4,6 +4,8 @@ import com.garulf.overwatch.settings.GeoLocation
 import com.garulf.overwatch.settings.displayLabel
 import com.garulf.overwatch.settings.ui.HOME_ASSISTANT_ACCESS
 import com.garulf.overwatch.settings.ui.HOME_ASSISTANT_NETWORK
+import com.garulf.overwatch.settings.ui.LIVE_TV_DESCRIPTION
+import com.garulf.overwatch.settings.ui.LIVE_TV_LABEL
 import com.garulf.overwatch.settings.ui.PLEX_PLAYER_DESCRIPTION
 import com.garulf.overwatch.settings.ui.PLEX_PLAYER_LABEL
 import com.garulf.overwatch.settings.ui.STREAM_CLIENT_LABEL
@@ -166,6 +168,17 @@ private fun plexPlayerEntry() = integration(
     covers = setOf("plex.setBuiltInPlayer", "settings.builtInPlexPlayer"),
     read = { ctx -> ctx.settings.json { JsonPrimitive(it.builtInPlexPlayer) } },
     write = toggleWrite { ctx, on -> ctx.actions.plex.setBuiltInPlayer(on) },
+)
+
+private fun liveTvEntry() = integration(
+    id = "plex.liveTv",
+    label = LIVE_TV_LABEL,
+    subtitle = LIVE_TV_DESCRIPTION,
+    kind = Kind.Toggle,
+    gate = Gate.OWNER,
+    covers = setOf("plex.setLiveTv", "settings.liveTv"),
+    read = { ctx -> ctx.settings.json { JsonPrimitive(it.liveTv) } },
+    write = toggleWrite { ctx, on -> ctx.actions.plex.setLiveTv(on) },
 )
 
 private fun steamEntries() = listOf(
@@ -425,5 +438,5 @@ private fun statusReceiverEntry() = integration(
 )
 
 fun integrationEntries(): List<SettingEntry> =
-    listOf(weatherLocationEntry(), plexEntry(), plexPlayerEntry()) + steamEntries() + steamGridEntry() +
+    listOf(weatherLocationEntry(), plexEntry(), plexPlayerEntry(), liveTvEntry()) + steamEntries() + steamGridEntry() +
         moonlightEntries() + streamingEntries() + youtubeEntries() + homeAssistantEntry() + musicEntry() + frigateEntry() + statusReceiverEntry()

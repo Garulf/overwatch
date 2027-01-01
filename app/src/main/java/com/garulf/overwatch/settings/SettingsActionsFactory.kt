@@ -141,6 +141,7 @@ internal fun AppContainer.settingsActions(
             choose = container.plexSignIn::choose,
             signOut = container::signOutOfPlex,
             setBuiltInPlayer = { on -> savePreference("Plex") { container.settingsStore.setBuiltInPlexPlayer(on) } },
+            setLiveTv = { on -> savePreference("Live TV") { container.settingsStore.setLiveTv(on) } },
         ),
         steam = SteamActions(
             status = container.steamRepository.status(profile),
@@ -317,6 +318,7 @@ internal fun AppContainer.profilesActions(profile: ProfileId, hooks: SettingsHoo
         setAreaLocked = { area, locked -> scope.launch { store.setAreaLocked(area, locked) } },
         setCanChangeSettings = { id, allowed -> scope.launch { store.setCanChangeSettings(id, allowed) } },
         setCanViewCameras = { id, allowed -> scope.launch { store.setCanViewCameras(id, allowed) } },
+        setCanWatchLive = { id, allowed -> scope.launch { store.setCanWatchLive(id, allowed) } },
         pairedTvs = { id -> if (users.secondary) emptyList() else pairedTvs.linkedTvNames(id) },
     )
 }

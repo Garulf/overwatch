@@ -1,0 +1,132 @@
+package com.garulf.overwatch.plex.live.player
+
+import com.garulf.overwatch.plex.live.LiveChannel
+import com.garulf.overwatch.plex.live.LiveFailure
+import com.garulf.overwatch.plex.live.LiveStream
+import com.garulf.overwatch.plex.live.liveChannel
+import com.garulf.overwatch.profile.ProfileId
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LiveDialTest {
+    private val channels = listOf("a", "b", "c").map { liveChannel(it) }
+    private val turn = LiveTurn(ProfileId("owner"), channels, channels[0])
+    private val events = mutableListOf<String>()
+    private val http = OkHttpClient()
+    private var problem: String? = null
+
+    private val screen = object : LiveScreen {
+        override fun play(channel: LiveChannel, stream: LiveStream) {
+            events += "play ${channel.key}"
+        }
+
+        override fun clear() {
+            events += "clear"
+        }
+    }
+
+    private fun TestScope.dial() = LiveDial(turn, this, this, screen) { channel ->
+        events += "tune ${channel.key}"
+        problem?.let { throw LiveFailure(it) }
+        LiveStream("https://example.test/", http) {
+            delay(1_000)
+            events += "released ${channel.key}"
+        }
+    }
+
+    @Test
+    fun runningThroughChannelsTunesOnlyTheLastOne() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        dial.step(1)
+        advanceTimeBy(CHANNEL_WAIT_MS - 1)
+        dial.step(1)
+        advanceUntilIdle()
+        assertEquals(listOf("tune a", "play a", "clear", "released a", "tune c", "play c"), events)
+        assertEquals(channels[2], turn.channel)
+    }
+
+    @Test
+    fun theListGoesRound() = runTest {
+        val dial = dial()
+        dial.step(-1)
+        assertEquals(channels[2], dial.channel)
+        dial.step(1)
+        assertEquals(channels[0], dial.channel)
+        dial.close()
+    }
+
+    @Test
+    fun comingBackToTheSameChannelLeavesItPlaying() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        dial.step(1)
+        dial.step(-1)
+        advanceUntilIdle()
+        assertEquals(listOf("tune a", "play a"), events)
+    }
+
+    @Test
+    fun closingGivesTheStreamBackOnce() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        dial.step(1)
+        dial.close()
+        dial.close()
+        dial.start()
+        advanceUntilIdle()
+        assertEquals(listOf("tune a", "play a", "clear", "released a"), events)
+    }
+
+    @Test
+    fun aBrokenStreamIsGivenBackAndCanBeTriedAgain() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        dial.failed("It broke.")
+        assertEquals("It broke.", dial.failure)
+        dial.start()
+        assertNull(dial.failure)
+        advanceUntilIdle()
+        assertEquals(listOf("tune a", "play a", "clear", "released a", "tune a", "play a"), events)
+    }
+
+    @Test
+    fun theOldChannelBreakingWhileChangingLeavesNoErrorOnTheNewOne() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        dial.step(1)
+        dial.failed("It broke.")
+        advanceUntilIdle()
+        assertNull(dial.failure)
+        assertEquals("play b", events.last())
+    }
+
+    @Test
+    fun aChannelThatWillNotTuneSaysWhyAndTheNextOneStillWorks() = runTest {
+        val dial = dial()
+        problem = "All tuners are in use."
+        dial.start()
+        runCurrent()
+        assertEquals("All tuners are in use.", dial.failure)
+        problem = null
+        dial.step(1)
+        advanceUntilIdle()
+        assertNull(dial.failure)
+        assertEquals(listOf("tune a", "tune b", "play b"), events)
+    }
+}

@@ -82,6 +82,7 @@ class ManagedBridgeTest {
         assertNull(view.held)
         assertNull(view.settings)
         assertNull(view.player)
+        assertFalse(view.liveTv)
     }
 
     private val main = MainSettings(

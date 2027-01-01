@@ -28,6 +28,7 @@ import com.garulf.overwatch.next.games.NextGamesScreen
 import com.garulf.overwatch.next.stage.AccentStage
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.accent
+import com.garulf.overwatch.next.live.NextLiveScreen
 import com.garulf.overwatch.next.music.NextMusicScreen
 import com.garulf.overwatch.next.youtube.NextYouTubeScreen
 import com.garulf.overwatch.power.PowerMenu
@@ -100,6 +101,8 @@ import com.garulf.overwatch.household.ui.HouseholdViewModel
 import com.garulf.overwatch.next.household.NextHouseholdScreen
 import com.garulf.overwatch.next.section.RailPage
 import com.garulf.overwatch.next.section.SectionShell
+import com.garulf.overwatch.plex.live.player.LiveTurn
+import com.garulf.overwatch.plex.live.player.startLivePlayer
 import com.garulf.overwatch.plex.ui.DetailsPage
 import com.garulf.overwatch.plex.ui.DetailsViewModel
 import com.garulf.overwatch.plex.ui.SeasonPage
@@ -370,6 +373,7 @@ class MainActivity : ComponentActivity() {
                     val layout = rows?.layout
                     val camerasOpen = container.cameraAccess.current.collectAsState().value != null
                     val musicOpen = container.music.session.collectAsState().value != null && interfaceStyle() == InterfaceStyle.NEXT
+                    val liveOpen = container.liveAllowed.collectAsState().value && interfaceStyle() == InterfaceStyle.NEXT
                     var started by androidx.compose.runtime.saveable.rememberSaveable(profile.value) { mutableStateOf(false) }
                     LaunchedEffect(layout != null, pickerOpen) {
                         if (!started && !pickerOpen && layout != null) {
@@ -399,7 +403,9 @@ class MainActivity : ComponentActivity() {
                         .collectAsStateWithLifecycle(emptyMap())
                     CompositionLocalProvider(
                         com.garulf.overwatch.home.band.LocalLayout provides
-                            (layout ?: com.garulf.overwatch.home.band.PersonalLayout(hideSpoilers = true)).copy(cameras = camerasOpen, music = musicOpen),
+                            (layout ?: com.garulf.overwatch.home.band.PersonalLayout(hideSpoilers = true)).copy(
+                                cameras = camerasOpen, music = musicOpen, liveTv = liveOpen,
+                            ),
                         com.garulf.overwatch.plex.ui.LocalMediaMenu provides mediaMenu,
                         com.garulf.overwatch.home.band.LocalHomeEditor provides editor,
                         LocalTileOptions provides tileOptions,
@@ -598,6 +604,10 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(music, shellState.section) {
             if (!music && shellState.section == Section.MUSIC) shell.dispatch(ShellEvent.HomeIntent)
         }
+        val liveTv = container.liveAllowed.collectAsState().value && interfaceStyle() == InterfaceStyle.NEXT
+        LaunchedEffect(liveTv, shellState.section) {
+            if (!liveTv && shellState.section == Section.LIVE_TV) shell.dispatch(ShellEvent.HomeIntent)
+        }
         LaunchedEffect(shellState.pages, shellState.searchOrigin) {
             pageStores.retain(shellState.pages + shellState.searchOrigin)
         }
@@ -771,6 +781,18 @@ class MainActivity : ComponentActivity() {
                         imageLoader = container.imageLoader,
                         shell = SectionShell(overlayOpen, shell::dispatch, container.nextSceneLoader),
                         canOpenApp = remember { container.hasMusicApp },
+                    )
+                },
+                liveTv = { overlayOpen ->
+                    if (liveTv) NextLiveScreen(
+                        viewModel = viewModel(key = "live", factory = container.liveViewModelFactory(profile)),
+                        imageLoader = container.imageLoader,
+                        shell = SectionShell(overlayOpen, shell::dispatch, container.nextSceneLoader),
+                        onWatch = { channel, channels ->
+                            container.liveTurn = LiveTurn(profile, channels, channel)
+                            startLivePlayer()
+                        },
+                        lastWatched = { container.liveTurn?.takeIf { it.profile == profile }?.channel?.id.also { container.liveTurn = null } },
                     )
                 },
                 cameras = { overlayOpen ->

@@ -1,0 +1,178 @@
+package com.garulf.overwatch.screenshots
+
+import android.app.Application
+import android.content.Context
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import com.garulf.overwatch.next.live.LivePlayerScreen
+import com.garulf.overwatch.next.live.NextLiveScreen
+import com.garulf.overwatch.next.section.SectionShell
+import com.garulf.overwatch.next.stage.NextSceneLoader
+import com.garulf.overwatch.next.ui.nextRailTag
+import com.garulf.overwatch.plex.live.FakeLiveSource
+import com.garulf.overwatch.plex.live.HALF_HOUR_MS
+import com.garulf.overwatch.plex.live.LiveChannel
+import com.garulf.overwatch.plex.live.LiveFavorites
+import com.garulf.overwatch.plex.live.LiveGuide
+import com.garulf.overwatch.plex.live.LiveOrigin
+import com.garulf.overwatch.plex.live.LiveViewModel
+import com.garulf.overwatch.plex.live.Programme
+import com.garulf.overwatch.plex.live.guideStart
+import com.garulf.overwatch.plex.live.player.LiveSession
+import com.garulf.overwatch.plex.live.player.LiveTurn
+import com.garulf.overwatch.power.PowerController
+import com.garulf.overwatch.power.SleepTimer
+import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.settings.InterfaceStyle
+import com.garulf.overwatch.ui.WithInterfaceStyle
+import com.garulf.overwatch.ui.theme.OverwatchTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.experimental.categories.Category
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@OptIn(ExperimentalTestApi::class)
+@Category(ScreenshotTest::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class NextLiveScreenshotTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val start = guideStart(System.currentTimeMillis())
+    private val palette = listOf(0xFF4FB8D8, 0xFF8A6A3C, 0xFF2E6E5A, 0xFFC9A227, 0xFF7A3C4F, 0xFF3C4F7A, 0xFF5C4A8C, 0xFF6B5A44).map { it.toInt() }
+    private val names = listOf(
+        "Test News", "Retro Movies", "Cooking All Day", "Mystery Hour", "Space and Science", "Classic Comedy", "Nature Live", "Kids Corner",
+        "World Football", "Game Shows", "Westerns", "Quiet Piano",
+    )
+    private val channels = names.mapIndexed { i, name -> LiveChannel(LiveOrigin.FREE, "$i", "/$i.m3u8", name, number = "${101 + i}") }
+    private val source = FakeLiveSource(
+        lineup = channels,
+        schedule = channels.dropLast(1).withIndex().associate { (i, channel) -> channel.id to day(i) },
+    )
+    private val art = FakeArtBook(covers = channels.indices.associate { picture(it) to FakeArt(palette[it % palette.size], names[it].uppercase()) })
+    private val loader = fakeImageLoader(ApplicationProvider.getApplicationContext(), art)
+    private var model: LiveViewModel? = null
+    private var session: LiveSession? = null
+
+    @After
+    fun close() = compose.runOnUiThread {
+        model?.viewModelScope?.cancel()
+        session?.close() ?: Unit
+    }
+
+    @Test
+    fun onNow() {
+        page()
+        modes.capture("next-live-on-now")
+    }
+
+    @Test
+    fun guide() {
+        page()
+        compose.onNodeWithTag(nextRailTag("browse")).requestFocus()
+        settle()
+        listOf(Key.DirectionCenter, Key.DirectionDown, Key.DirectionCenter, Key.DirectionDown, Key.DirectionDown).forEach(::press)
+        modes.capture("next-live-guide")
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        modes.capture("next-live-guide-details")
+    }
+
+    @Test
+    fun watching() {
+        leaveTouchMode()
+        compose.runOnUiThread {
+            val activity = compose.activity
+            val timer = SleepTimer(activity.lifecycleScope, MutableStateFlow(OWNER_PROFILE), PowerController({ true }, {}))
+            session = LiveSession(
+                activity, LiveTurn(OWNER_PROFILE, channels, channels[1]), LiveGuide(listOf(source)),
+                activity.lifecycleScope, activity.lifecycleScope, timer, exit = {},
+            ).also { it.start() }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            OverwatchTheme { modes.Page { WithInterfaceStyle(InterfaceStyle.NEXT) { LivePlayerScreen(session!!, loader, exit = {}) } } }
+        }
+        repeat(3) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(100)
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-strip.png")
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        repeat(6) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(100)
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-controls.png")
+    }
+
+    private fun page() {
+        leaveTouchMode()
+        val store = compose.activity.getSharedPreferences("live_pictures", Context.MODE_PRIVATE)
+        val live = LiveViewModel(LiveGuide(listOf(source)), LiveFavorites(store, OWNER_PROFILE), MutableStateFlow(true))
+        model = live
+        val scenes = NextSceneLoader(ApplicationProvider.getApplicationContext(), loader, worker = Dispatchers.Unconfined)
+        compose.setContent {
+            OverwatchTheme {
+                modes.Page { NextLiveScreen(live, loader, SectionShell(overlayOpen = false, onEvent = {}, scenes), onWatch = { _, _ -> }) }
+            }
+        }
+        settle()
+    }
+
+    private fun day(channel: Int): List<Programme> {
+        val length = (2 + channel % 3) * HALF_HOUR_MS
+        return (0 until 12).map { i ->
+            val from = start + i * length
+            Programme(
+                title = "Part ${i + 1}", show = "${names[channel]} ${i + 1}",
+                summary = "An evening with ${names[channel]}. The programme looks back at the week, meets three guests and ends with " +
+                    "a long walk along the coast. It was first shown last spring and has been on every month since then.",
+                startMs = from, endMs = from + length, picture = picture(channel),
+            )
+        }
+    }
+
+    private fun picture(channel: Int) = "https://example.test/$channel.jpg"
+
+    private fun press(key: Key) {
+        compose.onNode(isFocused()).performKeyInput { pressKey(key) }
+        settle()
+    }
+
+    private fun leaveTouchMode() {
+        val decor = compose.activity.window.decorView
+        val attachInfo = View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }.get(decor)
+        attachInfo.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(attachInfo, false)
+    }
+
+    private fun settle() = repeat(6) {
+        compose.mainClock.advanceTimeBy(250)
+        compose.waitForIdle()
+    }
+
+    private val modes = BothModes(settle = ::settle) { name ->
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+}

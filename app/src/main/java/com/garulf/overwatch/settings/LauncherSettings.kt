@@ -82,6 +82,7 @@ data class LauncherSettings(
     val statusBar: StatusSettings = StatusSettings(),
     val display: DisplaySettings = DisplaySettings(),
     val builtInPlexPlayer: Boolean = false,
+    val liveTv: Boolean = false,
     val recentPortraits: Boolean = false,
     val locks: SettingsLocks = SettingsLocks(),
     val streaming: StreamingSettings = StreamingSettings(),

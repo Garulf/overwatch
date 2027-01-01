@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -344,10 +345,11 @@ class SettingsStoreTest {
                 "youtube_account_channels_json",
                 "status_bar", "show_toasts", "muted_notice_families", "ui_scale", "screen_size", "auto_ui_scale", "auto_screen_size", "interface_style", "color_mode", "featured_row",
                 "recent_portraits", "locked_areas", "allowed_people_json", "camera_viewers_json", "streaming_json", "tv_sync_enabled",
+                "live_tv", "live_viewers_json",
             ),
             SettingsKeys.all.map { it.name }.toSet(),
         )
-        assertEquals(30, SettingsKeys.all.size)
+        assertEquals(32, SettingsKeys.all.size)
     }
 
     @Test
@@ -383,6 +385,20 @@ class SettingsStoreTest {
         store.setCanChangeSettings(kid.id, true)
         store.forgetProfile(kid.id)
         assertEquals(emptySet<ProfileId>(), store.settings.first().locks.allowed)
+    }
+
+    @Test
+    fun liveTvIsOffAndItsViewersLeaveWithThePerson() = runBlocking {
+        assertFalse(store().settings.first().liveTv)
+        store().setLiveTv(true)
+        store().setCanWatchLive(kid.id, true)
+        store().setCanWatchLive(ProfileId("owner"), true)
+        val saved = store().settings.first()
+        assertTrue(saved.liveTv)
+        assertEquals(setOf(kid.id), saved.locks.liveViewers)
+        assertEquals(emptySet<ProfileId>(), saved.locks.cameraViewers)
+        store().forgetProfile(kid.id)
+        assertEquals(emptySet<ProfileId>(), store().settings.first().locks.liveViewers)
     }
 
     @Test

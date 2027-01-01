@@ -85,7 +85,7 @@ These controls stay on this TV and apply to shared Android sign-ins. Apps keep t
 
 ## Choose an interface
 
-**Settings > Display > Interface Style** switches this TV between two looks. **Big Picture** is the default. **Next** follows the design of [Next](https://github.com/iSimonWeb/kodi-skin-next), a Kodi skin by iSimonWeb. It opens on a slideshow with the first item from each of your Home rows, puts the sections in a bar along the top and lights the screen from the artwork. Your Home rows work in both. Next covers Home, Search, Movies, TV Shows, Games, Apps, YouTube, Music, Cameras, Household, the pages for films, shows, seasons, episodes and games, the video player, Settings, Quick Access, the power menu and the profile picker with its PIN pad. Guest and kids sessions, game streaming and the screensaver look the same in both.
+**Settings > Display > Interface Style** switches this TV between two looks. **Big Picture** is the default. **Next** follows the design of [Next](https://github.com/iSimonWeb/kodi-skin-next), a Kodi skin by iSimonWeb. It opens on a slideshow with the first item from each of your Home rows, puts the sections in a bar along the top and lights the screen from the artwork. Your Home rows work in both. Next covers Home, Search, Movies, TV Shows, Games, Apps, YouTube, Live TV, Music, Cameras, Household, the pages for films, shows, seasons, episodes and games, the video player, Settings, Quick Access, the power menu and the profile picker with its PIN pad. Guest and kids sessions, game streaming and the screensaver look the same in both.
 
 With Next on, **Color Mode** in the same place picks a dark or a light look. **Light by Day** is light from sunrise to sunset at your weather location, or from 7 AM to 7 PM without one. Videos and full-screen cameras stay dark.
 
@@ -236,6 +236,16 @@ Open **Settings > Integrations > YouTube** on the TV. Turn on **YouTube recommen
 **YouTube video lookup** requires a separate sign-in in Overwatch. When local matching fails, this option sends the video title and channel to the YouTube Data API. Overwatch saves a link only if a single video matches the title, channel and duration. Unidentified videos stay out of History.
 
 All four options start off. **Clear YouTube history** removes saved progress on this TV and turns off **YouTube app progress**. At the next sync, paired TVs drop the recent videos shared by this TV. Their own activity stays intact. Turning off history also disables lookup. These actions leave your YouTube account history unchanged.
+
+## Live TV
+
+Next can show the free live channels that Plex streams over the internet. **Live TV** appears after **TV Shows** once it is on. It needs the [Next interface](#choose-an-interface) and a Plex sign-in. Your own antenna or tuner isn't supported yet.
+
+Turn it on with the owner's profile under **Settings > Integrations > Plex > Live TV**. Only the owner can watch at first. For someone else, open **Settings > Profiles**, pick the person and turn on **Can watch Live TV**. They also need a linked Plex user. Turning either one off stops a channel they are watching. Guests and kids profiles never have access.
+
+The page opens on what is on now. The menu down the left side has the **Guide** for the next 24 hours, your **Favorites** and Plex's categories. Press **OK** on a channel to watch it, or hold **OK** to add it to your favorites. In the guide, press **Left** or **Right** to move through the day. **OK** on a later programme shows its whole description.
+
+While you watch, press **Up** or **Down** to change channel. Press **OK** to pause, pick audio and subtitles or stop. **Back to live** appears after a pause. Overwatch leaves out channels with copy protection. Plex doesn't document this service, so channels can change or stop working without notice.
 
 ## Music
 

@@ -25,6 +25,7 @@ val TV_ONLY_ACTIONS: Map<String, String> = mapOf(
     "profiles.setAreaLocked" to SETTINGS_LOCKS,
     "profiles.setCanChangeSettings" to SETTINGS_LOCKS,
     "profiles.setCanViewCameras" to SETTINGS_LOCKS,
+    "profiles.setCanWatchLive" to SETTINGS_LOCKS,
     "profiles.pairedTvs" to "the TV's delete confirmation names the paired TVs",
     "backup.showMessage" to PAGE_SHOWS_RESULTS,
     "backup.copy.showMessage" to PAGE_SHOWS_RESULTS,

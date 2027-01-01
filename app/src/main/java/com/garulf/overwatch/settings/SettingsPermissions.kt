@@ -27,6 +27,7 @@ data class SettingsLocks(
     val locked: Set<SettingsArea> = DEFAULT_LOCKED_AREAS,
     val allowed: Set<ProfileId> = emptySet(),
     val cameraViewers: Set<ProfileId> = emptySet(),
+    val liveViewers: Set<ProfileId> = emptySet(),
 ) {
     fun isAllowed(person: ProfileId): Boolean = person.isOwner || person in allowed
 }

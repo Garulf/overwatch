@@ -31,6 +31,13 @@ data class PlexAccount(
     fun userTokenFor(profile: ProfileId): String? =
         if (links[profile.value]?.admin == false) storedTokens(profile)?.userToken else null
 
+    /** The plex.tv token this person signs in with, for services that are not on the server. */
+    fun accountTokenFor(profile: ProfileId): String? = when {
+        !isLinked(profile) -> null
+        links[profile.value]?.admin == false -> userTokenFor(profile)
+        else -> secrets.accountToken
+    }
+
     fun tokenFor(profile: ProfileId): String? {
         if (!isLinked(profile)) return null
         return if (links[profile.value]?.admin == false) storedTokens(profile)?.serverToken else secrets.serverToken

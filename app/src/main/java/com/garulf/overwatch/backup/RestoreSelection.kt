@@ -83,6 +83,7 @@ internal fun BackupFile.restoreOptions(
     val integrations = buildList {
         add("Weather")
         if (launcher.builtInPlexPlayer != null) add("Plex player")
+        if (launcher.liveTv != null) add("Live TV")
         if (schemaVersion >= 3) add("gaming PC")
         if (launcher.streaming != null) add("streaming")
         if (!separate && schemaVersion >= 3) {

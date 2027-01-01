@@ -669,7 +669,7 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
         modifier = Modifier.padding(start = noteInset(), bottom = 4.dp),
     )
     SteamIntegration(actions.steam)
-    PlexIntegration(actions.plex, settings.builtInPlexPlayer)
+    PlexIntegration(actions.plex, settings.builtInPlexPlayer, settings.liveTv.takeIf { active.id.isOwner })
     YouTubeIntegration(actions.youtube)
     SectionHeader("PC gaming")
     MoonlightIntegration(actions.moonlight)
