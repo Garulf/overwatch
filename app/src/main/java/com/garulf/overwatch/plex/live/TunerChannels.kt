@@ -69,15 +69,14 @@ internal class TunerChannels(
         val body = ask { it.grid(fromMs / 1000, untilMs / 1000) } ?: return emptyMap()
         val keys = channels.associate { it.key to it.id }
         val numbers = channels.mapNotNull { channel -> channel.number?.let { it to channel.id } }.toMap()
-        return container(body).objects("Metadata")
+        val found = container(body).objects("Metadata")
             .flatMap { item ->
                 item.airings { PlexArt(it, PlexArtSizes.EPISODE) }.mapNotNull { (media, programme) ->
                     (item.channelIn(keys, media) ?: media.text("channelVcn")?.let(numbers::get))?.to(programme)
                 }
             }
             .groupBy({ it.first }, { it.second })
-            .mapValues { (_, found) -> found.within(fromMs, untilMs) }
-            .filterValues { it.isNotEmpty() }
+        return channels.associate { it.id to found[it.id].orEmpty().within(fromMs, untilMs) }
     }
 
     override suspend fun tune(channel: LiveChannel): LiveStream {

@@ -8,8 +8,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -61,13 +64,50 @@ class LiveViewModelTest {
     }
 
     @Test
-    fun theNextProgrammeTakesOverWithoutAReload() {
+    fun theNextProgrammeTakesOverWithoutAReload() = runTest {
+        model.fill(a)
         val state = model.state.value
         assertEquals("One", state.nowOn(a, LIVE_NOON)?.title)
         assertEquals("Two", state.nextOn(a, LIVE_NOON)?.title)
         assertEquals("Two", state.nowOn(a, LIVE_NOON + LIVE_HOUR)?.title)
         assertNull(state.nextOn(a, LIVE_NOON + LIVE_HOUR))
         assertNull(state.nowOn(b, LIVE_NOON))
+    }
+
+    @Test
+    fun onlyChannelsOnTheScreenLoadTheirSchedule() = runTest {
+        assertTrue(model.state.value.schedule.isEmpty())
+        assertTrue(source.calls.none { it.startsWith("programmes") })
+        val passing = launch { model.fill(a) }
+        runCurrent()
+        passing.cancel()
+        model.fill(b)
+        assertEquals(mapOf(b.id to emptyList<Programme>()), model.state.value.schedule)
+        assertEquals(1, source.calls.count { it.startsWith("programmes") })
+    }
+
+    @Test
+    fun aScheduleIsTriedAgainBeforeGivingUp() = runTest {
+        model.onOpen()
+        source.problem = "Offline"
+        model.fill(a)
+        assertEquals(2, source.calls.count { it.startsWith("programmes") })
+        assertEquals(emptyList<Programme>(), model.state.value.schedule[a.id])
+        assertNull(model.state.value.failure)
+        source.problem = null
+        model.fill(a)
+        assertEquals(2, model.state.value.schedule[a.id]?.size)
+    }
+
+    @Test
+    fun aTunerLoadsItsWholeGuideAtOnce() = runTest {
+        val seven = liveChannel("7.1", LiveOrigin.TUNER)
+        val nine = liveChannel("9.1", LiveOrigin.TUNER)
+        val tuner = FakeLiveSource(LiveOrigin.TUNER, listOf(seven, nine))
+        val own = LiveViewModel(LiveGuide(listOf(tuner)) { LIVE_NOON }, LiveFavorites(store, me), allowed) { LIVE_NOON }
+        assertEquals(setOf(seven.id, nine.id), own.state.value.schedule.keys)
+        assertEquals(listOf("programmes 2"), tuner.calls.filter { it.startsWith("programmes") })
+        own.viewModelScope.cancel()
     }
 
     @Test

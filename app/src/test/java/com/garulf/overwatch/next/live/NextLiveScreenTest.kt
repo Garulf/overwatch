@@ -81,6 +81,7 @@ class NextLiveScreenTest {
     @Test
     fun onNowShowsWhatIsOnAndPlaysIt() {
         show()
+        openOnNow()
         row(a).assertIsFocused()
         assertTrue(compose.onAllNodesWithText("Morning").fetchSemanticsNodes().isNotEmpty())
         press(Key.DirectionRight)
@@ -89,9 +90,8 @@ class NextLiveScreenTest {
     }
 
     @Test
-    fun theGuideKeepsTheTimeOfDayBetweenChannels() {
+    fun theGuideOpensFirstAndKeepsTheTimeOfDayBetweenChannels() {
         show()
-        openGuide()
         row(a).assertIsFocused()
         press(Key.DirectionRight)
         compose.onNodeWithText("About Later").assertExists()
@@ -105,10 +105,10 @@ class NextLiveScreenTest {
     @Test
     fun onlyWhatIsOnNowPlaysFromTheGuide() {
         show()
-        openGuide()
         press(Key.DirectionRight)
         press(Key.DirectionCenter)
         assertTrue(watched.isEmpty())
+        compose.onNodeWithText("Later starts at", substring = true).assertExists()
         press(Key.DirectionLeft)
         press(Key.DirectionCenter)
         assertEquals(a, watched.single().first)
@@ -117,7 +117,6 @@ class NextLiveScreenTest {
     @Test
     fun aChannelWithoutAScheduleStillPlays() {
         show()
-        openGuide()
         press(Key.DirectionDown)
         press(Key.DirectionDown)
         row(c).assertIsFocused()
@@ -129,9 +128,8 @@ class NextLiveScreenTest {
     @Test
     fun leftFromTheFirstProgrammeReachesTheRail() {
         show()
-        openGuide()
         press(Key.DirectionLeft)
-        rail("browse").assertIsFocused()
+        rail("LIVE_TV").assertIsFocused()
         press(Key.DirectionRight)
         row(a).assertIsFocused()
     }
@@ -139,7 +137,7 @@ class NextLiveScreenTest {
     @Test
     fun holdingOkKeepsAFavoriteAndDoesNotPlay() {
         show()
-        press(Key.DirectionRight)
+        press(Key.DirectionDown)
         compose.onNode(isFocused()).performKeyInput {
             keyDown(Key.DirectionCenter)
             advanceEventTime(ViewConfiguration.getLongPressTimeout() + 200L)
@@ -156,7 +154,6 @@ class NextLiveScreenTest {
     @Test
     fun comingBackFromThePlayerLandsOnTheLastChannel() {
         show()
-        openGuide()
         press(Key.DirectionCenter)
         left = c.id
         compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
@@ -197,7 +194,7 @@ class NextLiveScreenTest {
 
     private fun rail(key: String) = compose.onNodeWithTag(nextRailTag(key))
 
-    private fun openGuide() = choose("browse", steps = 1)
+    private fun openOnNow() = choose("browse", steps = 1)
 
     private fun choose(row: String, steps: Int) {
         rail(row).requestFocus()

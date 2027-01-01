@@ -40,19 +40,21 @@ internal class LiveGuide(
         lineups.orAsk("${source.origin}/${category?.id.orEmpty()}") { source.channels(category) }
     }
 
-    /** Programmes for [channels] by id. Only channels whose schedule is missing or old are asked for again. */
+    /**
+     * Programmes for [channels] by id. Only channels whose schedule is missing or old are asked for again, and a
+     * channel that isn't in the answer could not be loaded.
+     */
     suspend fun programmes(channels: List<LiveChannel>, fromMs: Long, untilMs: Long): Loaded<Map<String, List<Programme>>> {
         val person = account()
         val due = channels.filter { schedules.fresh(it.id, SCHEDULE_MAX_AGE_MS, person) == null }
         val asked = merge { source ->
             val own = due.filter { it.origin == source.origin }
             if (own.isEmpty()) return@merge emptyList()
-            val found = source.programmes(own, fromMs, untilMs)
-            own.forEach { schedules[it.id] = Kept(found[it.id].orEmpty(), clock(), person) }
+            source.programmes(own, fromMs, untilMs).forEach { (id, found) -> schedules[id] = Kept(found, clock(), person) }
             emptyList<Unit>()
         }
         val known = channels.mapNotNull { channel -> schedules[channel.id]?.takeIf { it.account == person }?.let { channel.id to it.value } }
-        return Loaded(known.filter { it.second.isNotEmpty() }.toMap(), asked.problem)
+        return Loaded(known.toMap(), asked.problem)
     }
 
     suspend fun tune(channel: LiveChannel): LiveStream =

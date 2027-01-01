@@ -11,7 +11,7 @@ import com.garulf.overwatch.plex.live.LiveView
 
 internal fun liveRows(state: LiveUiState, links: RailLinks, show: (LiveView) -> Unit): List<RailRow> {
     fun option(view: LiveView) = RailOption(view.title, checked = view == state.view) { show(view) }
-    val views = listOf(LiveView.OnNow, LiveView.Guide, LiveView.Favorites)
+    val views = listOf(LiveView.Guide, LiveView.OnNow, LiveView.Favorites)
     val categories = state.categories.map(LiveView::InCategory)
     return listOfNotNull(
         searchRow(links),

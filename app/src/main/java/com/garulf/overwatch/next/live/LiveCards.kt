@@ -1,6 +1,7 @@
 package com.garulf.overwatch.next.live
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import coil3.ImageLoader
 import com.garulf.overwatch.next.section.SectionInfo
@@ -11,26 +12,30 @@ import com.garulf.overwatch.next.ui.NextShape
 import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.LiveUiState
 import com.garulf.overwatch.plex.live.Programme
+import com.garulf.overwatch.plex.live.guideStart
 
-/** A channel with what is on it at the moment. */
+/** A channel with what is on it at the moment. [loading] is true until its schedule is known. */
 internal data class LiveTile(
     val channel: LiveChannel,
     val now: Programme?,
     val next: Programme?,
     val favorite: Boolean,
+    val loading: Boolean = false,
 ) : CardEntry {
     override val key get() = channel.id
+    val unknown get() = if (loading) LOADING_SCHEDULE else NO_SCHEDULE
 }
 
 internal fun LiveUiState.tiles(nowMs: Long): List<LiveTile>? =
-    channels?.map { LiveTile(it, nowOn(it, nowMs), nextOn(it, nowMs), it.id in favorites) }
+    channels?.map { LiveTile(it, nowOn(it, nowMs), nextOn(it, nowMs), it.id in favorites, it.id !in schedule) }
 
 @Composable
-internal fun LiveCard(tile: LiveTile, nowMs: Long, focused: Boolean, imageLoader: ImageLoader, modifier: Modifier) {
+internal fun LiveCard(tile: LiveTile, nowMs: Long, focused: Boolean, imageLoader: ImageLoader, modifier: Modifier, fill: suspend (LiveChannel) -> Unit) {
+    LaunchedEffect(tile.key, guideStart(nowMs)) { fill(tile.channel) }
     NextCard(
         shape = NextShape.WIDE,
         title = tile.now?.heading ?: tile.channel.title,
-        subtitle = if (tile.now == null) NO_SCHEDULE else tile.channel.title,
+        subtitle = if (tile.now == null) tile.unknown else tile.channel.title,
         focused = focused,
         modifier = modifier,
         progress = tile.now?.progress(nowMs) ?: 0f,
@@ -48,7 +53,7 @@ internal fun LiveInfo(tile: LiveTile, imageLoader: ImageLoader) {
 }
 
 internal fun about(tile: LiveTile, clockTime: (Long) -> String): String {
-    val now = tile.now ?: return NO_SCHEDULE
+    val now = tile.now ?: return tile.unknown
     val next = tile.next?.let { "Next at ${clockTime(it.startMs)}: ${it.heading}" }
     return listOfNotNull(now.times(clockTime), now.detail, now.summary, next).joinToString("\n")
 }

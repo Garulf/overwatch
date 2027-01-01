@@ -9,6 +9,7 @@ import com.garulf.overwatch.plex.live.Programme
 import java.util.Date
 
 internal const val NO_SCHEDULE = "No schedule"
+internal const val LOADING_SCHEDULE = "Loading…"
 
 /** Writes a time of day the way this TV is set to. */
 @Composable
