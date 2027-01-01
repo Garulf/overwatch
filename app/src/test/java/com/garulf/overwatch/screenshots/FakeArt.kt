@@ -26,7 +26,7 @@ import com.garulf.overwatch.youtube.YouTubeThumb
 import kotlinx.coroutines.Dispatchers
 
 /** Art drawn in code: a solid block with a darker band and a caption, so renders need no network. */
-data class FakeArt(val color: Int, val caption: String, val colorBottom: Int? = null)
+data class FakeArt(val color: Int, val caption: String, val colorBottom: Int? = null, val ink: Int = 0xFFFFFFFF.toInt())
 
 class FakeArtBook(
     val banners: Map<String, FakeArt> = emptyMap(),
@@ -129,7 +129,7 @@ private fun draw(art: FakeArt, width: Int, height: Int): Bitmap {
         canvas.drawRect(0f, height * 0.62f, width.toFloat(), height * 0.82f, band)
     }
     val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFFFFFFF.toInt()
+        color = art.ink
         typeface = Typeface.DEFAULT_BOLD
         textSize = if (transparent) height * 0.45f else minOf(width, height) * 0.14f
         textAlign = if (art.color ushr 24 == 0) Paint.Align.LEFT else Paint.Align.CENTER

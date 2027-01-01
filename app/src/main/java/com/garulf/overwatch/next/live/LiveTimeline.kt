@@ -50,13 +50,12 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
-import coil3.compose.AsyncImage
 import com.garulf.overwatch.next.section.CONTENT_X
 import com.garulf.overwatch.next.section.CardPlace
 import com.garulf.overwatch.next.section.SectionNav
@@ -65,6 +64,7 @@ import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextType
 import com.garulf.overwatch.next.theme.SAFE_X
 import com.garulf.overwatch.next.ui.CardPicture
+import com.garulf.overwatch.next.ui.LogoTile
 import com.garulf.overwatch.plex.live.HALF_HOUR_MS
 import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.LiveUiState
@@ -79,11 +79,9 @@ private const val ABOUT_LINES = 3
 private const val LATER_ALPHA = 0.55f
 private val TOP = 80.dp
 private val PREVIEW = 130.dp
-private val PICTURE_WIDTH = 208.dp
-private val PICTURE_HEIGHT = 117.dp
+private val PICTURE = DpSize(208.dp, 117.dp)
 private val ROW = 46.dp
-private val LOGO_WIDTH = 52.dp
-private val LOGO_HEIGHT = 30.dp
+private val LOGO = DpSize(60.dp, 34.dp)
 private val NAME = 176.dp
 private val TIMELINE = 648.dp
 private val GAP = 2.dp
@@ -229,12 +227,12 @@ private fun Preview(tile: LiveTile, programme: Programme?, nowMs: Long, imageLoa
                 BasicText(it, style = NextType.body.copy(color = tokens.dim), maxLines = ABOUT_LINES, overflow = TextOverflow.Ellipsis)
             }
         }
-        Box(Modifier.size(PICTURE_WIDTH, PICTURE_HEIGHT).clip(RoundedCornerShape(9.dp)).background(tokens.line)) {
-            val picture = programme?.picture
-            if (picture != null) {
-                CardPicture(picture, programme?.heading.orEmpty(), imageLoader)
+        Box(Modifier.size(PICTURE).clip(RoundedCornerShape(9.dp)).background(tokens.line)) {
+            val logo = tile.channel.logo
+            if (programme?.picture == null && logo != null) {
+                LogoTile(logo, PICTURE, imageLoader, Modifier.fillMaxSize())
             } else {
-                ChannelLogo(tile, imageLoader, Modifier.fillMaxSize().padding(24.dp))
+                CardPicture(programme?.picture, programme?.heading ?: tile.channel.title, imageLoader)
             }
             if (programme != null && programme.isOn(nowMs)) {
                 Spacer(
@@ -243,11 +241,6 @@ private fun Preview(tile: LiveTile, programme: Programme?, nowMs: Long, imageLoa
             }
         }
     }
-}
-
-@Composable
-private fun ChannelLogo(tile: LiveTile, imageLoader: ImageLoader, modifier: Modifier) {
-    AsyncImage(tile.channel.logo, contentDescription = null, imageLoader = imageLoader, contentScale = ContentScale.Fit, modifier = modifier)
 }
 
 @Composable
@@ -328,7 +321,7 @@ private fun across(ms: Long, start: Long) = TIMELINE * ((ms - start).toFloat() /
 private fun ChannelCell(tile: LiveTile, focused: Boolean, imageLoader: ImageLoader) {
     val tokens = LocalNextTokens.current
     Row(Modifier.width(NAME).padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        if (tile.channel.logo != null) ChannelLogo(tile, imageLoader, Modifier.size(LOGO_WIDTH, LOGO_HEIGHT))
+        tile.channel.logo?.let { LogoTile(it, LOGO, imageLoader, Modifier.size(LOGO).clip(RoundedCornerShape(6.dp))) }
         Column(Modifier.weight(1f)) {
             val color = if (focused || tile.favorite) tokens.screen else tokens.dim
             tile.channel.number?.let { BasicText(it, style = NextType.meta.copy(color = tokens.dim), maxLines = 1) }
