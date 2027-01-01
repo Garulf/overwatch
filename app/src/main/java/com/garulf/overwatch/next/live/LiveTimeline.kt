@@ -36,10 +36,15 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -48,6 +53,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
@@ -81,6 +87,8 @@ private val LOGO_HEIGHT = 30.dp
 private val NAME = 176.dp
 private val TIMELINE = 648.dp
 private val GAP = 2.dp
+private val CELL_INSET = 3.dp
+private val NOW_LINE = 2.dp
 
 /** A stretch of one channel's day. [programme] is null where Plex has no schedule. */
 internal data class Slot(val startMs: Long, val endMs: Long, val programme: Programme?) {
@@ -307,11 +315,7 @@ private fun TimelineRow(
             ChannelCell(tile, focused, imageLoader)
             Box(Modifier.width(TIMELINE).fillMaxHeight()) {
                 day.filter { it.endMs > start && it.startMs < start + WINDOW_MS }.forEach { slot ->
-                    SlotCell(slot, start, onNow = nowMs in slot, lit = focused && slot == picked, unknown = tile.unknown)
-                }
-                val underCursor = focused && nowMs in picked
-                if (nowMs in start until start + WINDOW_MS && !underCursor) {
-                    Spacer(Modifier.offset(x = across(nowMs, start)).width(2.dp).fillMaxHeight().background(LocalAccent.current))
+                    SlotCell(slot, start, nowMs, lit = focused && slot == picked, unknown = tile.unknown)
                 }
             }
         }
@@ -338,19 +342,31 @@ private fun ChannelCell(tile: LiveTile, focused: Boolean, imageLoader: ImageLoad
     }
 }
 
+/** Runs through the gaps between the rows. The picked programme has the accent as its background, so there it is [onAccent]. */
+private fun DrawScope.nowLine(x: Dp, accent: Color, onAccent: Color?) {
+    val inset = CELL_INSET.toPx()
+    val width = NOW_LINE.toPx()
+    drawRect(accent, Offset(x.toPx(), -inset), Size(width, size.height + 2 * inset))
+    if (onAccent != null) drawRect(onAccent, Offset(x.toPx(), 0f), Size(width, size.height))
+}
+
 @Composable
-private fun SlotCell(slot: Slot, start: Long, onNow: Boolean, lit: Boolean, unknown: String) {
+private fun SlotCell(slot: Slot, start: Long, nowMs: Long, lit: Boolean, unknown: String) {
     val tokens = LocalNextTokens.current
     val clockTime = rememberClockTime()
     val left = across(maxOf(slot.startMs, start), start)
     val right = across(minOf(slot.endMs, start + WINDOW_MS), start)
+    val accent = LocalAccent.current
+    val onNow = nowMs in slot
+    val line = if (onNow && nowMs >= start) across(nowMs, start) - left else null
     Box(
         Modifier
             .offset(x = left)
             .width((right - left - GAP).coerceAtLeast(GAP))
             .fillMaxHeight()
-            .padding(vertical = 3.dp)
-            .background(if (lit) LocalAccent.current else if (onNow) tokens.line else tokens.line.copy(alpha = LATER_ALPHA), RoundedCornerShape(6.dp))
+            .padding(vertical = CELL_INSET)
+            .background(if (lit) accent else if (onNow) tokens.line else tokens.line.copy(alpha = LATER_ALPHA), RoundedCornerShape(6.dp))
+            .drawBehind { if (line != null) nowLine(line, accent, onAccent = tokens.room.takeIf { lit }) }
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
