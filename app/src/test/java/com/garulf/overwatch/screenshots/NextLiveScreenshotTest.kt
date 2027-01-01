@@ -73,7 +73,7 @@ class NextLiveScreenshotTest {
     )
     private val art = FakeArtBook(
         covers = channels.indices.associate { picture(it) to FakeArt(palette[it % palette.size], names[it].uppercase()) } +
-            channels.indices.associate { logo(it) to FakeArt(palette[(it + 3) % palette.size], names[it].take(1)) },
+            channels.indices.associate { logo(it) to logoArt(it) },
     )
     private val loader = fakeImageLoader(ApplicationProvider.getApplicationContext(), art)
     private var model: LiveViewModel? = null
@@ -153,9 +153,15 @@ class NextLiveScreenshotTest {
                 title = "Part ${i + 1}", show = "${names[channel]} ${i + 1}",
                 summary = "An evening with ${names[channel]}. The programme looks back at the week, meets three guests and ends with " +
                     "a long walk along the coast. It was first shown last spring and has been on every month since then.",
-                startMs = from, endMs = from + length, picture = picture(channel),
+                startMs = from, endMs = from + length, picture = picture(channel).takeIf { channel != 1 },
             )
         }
+    }
+
+    private fun logoArt(channel: Int) = when (channel % 4) {
+        1 -> FakeArt(0, names[channel].substringBefore(' '), ink = 0xFF101014.toInt())
+        3 -> FakeArt(palette[channel % palette.size], names[channel].take(1))
+        else -> FakeArt(0, names[channel].substringBefore(' '))
     }
 
     private fun logo(channel: Int) = "https://example.test/logo-$channel.png"

@@ -1,18 +1,23 @@
 package com.garulf.overwatch.next.live
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.DpSize
 import coil3.ImageLoader
 import com.garulf.overwatch.next.section.SectionInfo
 import com.garulf.overwatch.next.ui.CardEntry
 import com.garulf.overwatch.next.ui.CardPicture
+import com.garulf.overwatch.next.ui.LogoTile
 import com.garulf.overwatch.next.ui.NextCard
 import com.garulf.overwatch.next.ui.NextShape
 import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.LiveUiState
 import com.garulf.overwatch.plex.live.Programme
 import com.garulf.overwatch.plex.live.guideStart
+
+private val CARD = DpSize(NextShape.WIDE.width, NextShape.WIDE.height)
 
 /** A channel with what is on it at the moment. [loading] is true until its schedule is known. */
 internal data class LiveTile(
@@ -41,7 +46,12 @@ internal fun LiveCard(tile: LiveTile, nowMs: Long, focused: Boolean, imageLoader
         progress = tile.now?.progress(nowMs) ?: 0f,
         labelled = true,
     ) {
-        CardPicture(tile.now?.picture ?: tile.channel.logo, tile.channel.title, imageLoader)
+        val logo = tile.channel.logo
+        if (tile.now?.picture == null && logo != null) {
+            LogoTile(logo, CARD, imageLoader, Modifier.fillMaxSize())
+        } else {
+            CardPicture(tile.now?.picture, tile.channel.title, imageLoader)
+        }
     }
 }
 

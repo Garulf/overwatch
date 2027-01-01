@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,22 +29,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import coil3.ImageLoader
-import coil3.compose.AsyncImage
 import com.garulf.overwatch.home.rememberMinuteTick
 import com.garulf.overwatch.next.player.BUTTONS_BOTTOM
 import com.garulf.overwatch.next.player.NextPlayerColumn
@@ -55,6 +56,7 @@ import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextGlyph
 import com.garulf.overwatch.next.theme.NextType
 import com.garulf.overwatch.next.theme.SAFE_X
+import com.garulf.overwatch.next.ui.LogoTile
 import com.garulf.overwatch.next.ui.NextClock
 import com.garulf.overwatch.next.ui.NextListRow
 import com.garulf.overwatch.next.ui.NextPill
@@ -71,8 +73,7 @@ import kotlinx.coroutines.delay
 private const val STRIP_MS = 4_000L
 private const val CONTROLS_MS = 5_000L
 private const val GLASS_ALPHA = 0.14f
-private val LOGO_WIDTH = 96.dp
-private val LOGO_HEIGHT = 54.dp
+private val LOGO = DpSize(96.dp, 54.dp)
 private val PROGRESS = 3.dp
 
 private enum class LivePanel { NONE, STRIP, CONTROLS, TRACKS }
@@ -186,9 +187,8 @@ private fun NowPlaying(session: LiveSession, imageLoader: ImageLoader?, buttons:
         NextClock(tick, Modifier.align(Alignment.TopEnd).padding(top = 38.dp, end = SAFE_X))
         Column(Modifier.align(Alignment.BottomStart).padding(start = SAFE_X, end = SAFE_X, bottom = BUTTONS_BOTTOM)) {
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (channel.logo != null && imageLoader != null) {
-                    AsyncImage(channel.logo, null, imageLoader, Modifier.size(LOGO_WIDTH, LOGO_HEIGHT), contentScale = ContentScale.Fit)
-                }
+                val logo = channel.logo
+                if (logo != null && imageLoader != null) LogoTile(logo, LOGO, imageLoader, Modifier.size(LOGO).clip(RoundedCornerShape(9.dp)))
                 Column(Modifier.weight(1f)) {
                     Line(listOfNotNull(channel.number, channel.title).joinToString("  "), NextType.item.copy(color = tokens.dim))
                     Line(current?.heading ?: NO_SCHEDULE, NextType.title.copy(color = tokens.screen))
