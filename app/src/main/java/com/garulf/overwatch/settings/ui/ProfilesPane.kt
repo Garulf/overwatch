@@ -49,6 +49,8 @@ internal const val CAN_CHANGE_TITLE = "Can change locked settings"
 internal const val CAN_CHANGE_SUBTITLE = "Without the owner's PIN. Adding people and these permissions stay with the owner."
 internal const val CAN_VIEW_CAMERAS_TITLE = "Can view cameras"
 internal const val CAN_VIEW_CAMERAS_SUBTITLE = "Live cameras and recent clips from Frigate."
+internal const val CAN_WATCH_LIVE_TITLE = "Can watch Live TV"
+internal const val CAN_WATCH_LIVE_SUBTITLE = "Live channels from Plex. Live TV also has to be on in Integrations."
 internal const val CAMERAS_NEED_PIN = "Set a PIN on the owner's profile before sharing cameras."
 private const val NAME_HINT = "Up to 20 letters. Each person needs a different name."
 private const val PICKER_NOTE =
@@ -398,6 +400,12 @@ private fun ProfileEditor(profile: Profile, unlocked: Boolean, actions: Profiles
         } else {
             InfoRow(CAN_VIEW_CAMERAS_TITLE, CAMERAS_NEED_PIN)
         }
+        ToggleRow(
+            title = CAN_WATCH_LIVE_TITLE,
+            subtitle = CAN_WATCH_LIVE_SUBTITLE,
+            on = profile.id in locks.liveViewers,
+            onToggle = { actions.setCanWatchLive(profile.id, it) },
+        )
     }
     if (unlocked) {
         val users = actions.androidUsers

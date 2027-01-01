@@ -35,6 +35,9 @@ import kotlinx.coroutines.flow.flowOf
 internal const val PLEX_LINK_URL = "https://plex.tv/link"
 internal const val PLEX_RECEIVER_LABEL = "Advertise as Plex player"
 internal const val PLEX_PLAYER_LABEL = "Use built-in Plex client"
+internal const val LIVE_TV_LABEL = "Live TV"
+internal const val LIVE_TV_DESCRIPTION =
+    "Plex's free live channels, in the Next interface. Choose who else can watch in Profiles."
 internal const val PLEX_PLAYER_DESCRIPTION = "Browse and watch in Overwatch. Turn off for the original grid and Plex app playback."
 
 data class PlexActions(
@@ -46,6 +49,7 @@ data class PlexActions(
     val choose: (String) -> Unit,
     val signOut: () -> Unit,
     val setBuiltInPlayer: (Boolean) -> Unit = {},
+    val setLiveTv: (Boolean) -> Unit = {},
 ) {
     companion object {
         val Unavailable = PlexActions(
@@ -69,8 +73,9 @@ internal fun plexSubtitle(status: PlexStatus, serverName: String?): String = whe
     PlexStatus.NotLinked -> ""
 }
 
+/** [liveTv] is null for anyone but the owner, who alone decides about Live TV. */
 @Composable
-internal fun PlexIntegration(actions: PlexActions, builtInPlayer: Boolean = false) {
+internal fun PlexIntegration(actions: PlexActions, builtInPlayer: Boolean = false, liveTv: Boolean? = null) {
     val status by actions.status.collectAsState()
     val serverName by actions.serverName.collectAsState(null)
     val state by actions.state.collectAsState()
@@ -132,6 +137,11 @@ internal fun PlexIntegration(actions: PlexActions, builtInPlayer: Boolean = fals
             on = builtInPlayer,
             onToggle = actions.setBuiltInPlayer,
         )
+    }
+    if (liveTv != null) {
+        MainUserRow(LIVE_TV_LABEL) {
+            ToggleRow(LIVE_TV_LABEL, LIVE_TV_DESCRIPTION, on = liveTv, onToggle = actions.setLiveTv)
+        }
     }
     if (builtInPlayer) {
         val preferences = LocalContext.current.playbackPreferences()

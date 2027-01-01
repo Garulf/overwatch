@@ -57,6 +57,7 @@ object SettingsKeys {
 
     val PLEX_SERVER_JSON = stringPreferencesKey("plex_server_json")
     val BUILT_IN_PLEX_PLAYER = booleanPreferencesKey("built_in_plex_player")
+    val LIVE_TV = booleanPreferencesKey("live_tv")
 
     val STEAM_IDS_JSON = stringPreferencesKey("steam_ids_json")
     val GAME_HOST_JSON = stringPreferencesKey("game_host_json")
@@ -76,6 +77,7 @@ object SettingsKeys {
     val LOCKED_AREAS = stringPreferencesKey("locked_areas")
     val ALLOWED_PEOPLE_JSON = stringPreferencesKey("allowed_people_json")
     val CAMERA_VIEWERS_JSON = stringPreferencesKey("camera_viewers_json")
+    val LIVE_VIEWERS_JSON = stringPreferencesKey("live_viewers_json")
 
     val TV_SYNC_ENABLED = booleanPreferencesKey("tv_sync_enabled")
 
@@ -84,6 +86,7 @@ object SettingsKeys {
         YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
         SHOW_TOASTS, MUTED_NOTICE_FAMILIES, STATUS_BAR, UI_SCALE, SCREEN_SIZE, AUTO_UI_SCALE, AUTO_SCREEN_SIZE, INTERFACE_STYLE,
         COLOR_MODE, FEATURED_ROW, RECENT_PORTRAITS, LOCKED_AREAS, ALLOWED_PEOPLE_JSON, CAMERA_VIEWERS_JSON, STREAMING_JSON, TV_SYNC_ENABLED,
+        LIVE_TV, LIVE_VIEWERS_JSON,
     )
 }
 
@@ -179,6 +182,7 @@ class SettingsStore(
             appsOrder = prefs[SettingsKeys.APPS_ORDER]?.let(::decodeAppOrder) ?: AppOrder.A_TO_Z,
             plexServer = prefs[SettingsKeys.PLEX_SERVER_JSON]?.let(::decodePlexServer),
             builtInPlexPlayer = prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] ?: false,
+            liveTv = prefs[SettingsKeys.LIVE_TV] ?: false,
             steamIds = prefs[SettingsKeys.STEAM_IDS_JSON]?.let(::decodeSteamIds).orEmpty(),
             gameHost = prefs[SettingsKeys.GAME_HOST_JSON]?.let(::decodeGameHost),
             streaming = prefs[SettingsKeys.STREAMING_JSON]?.let(::decodeStreaming) ?: StreamingSettings(),
@@ -197,6 +201,7 @@ class SettingsStore(
         locked = decodeLockedAreas(this[SettingsKeys.LOCKED_AREAS]),
         allowed = readPeople(SettingsKeys.ALLOWED_PEOPLE_JSON),
         cameraViewers = readPeople(SettingsKeys.CAMERA_VIEWERS_JSON),
+        liveViewers = readPeople(SettingsKeys.LIVE_VIEWERS_JSON),
     )
 
     private fun Preferences.readPeople(key: Preferences.Key<String>): Set<ProfileId> =
@@ -214,6 +219,7 @@ class SettingsStore(
         this[SettingsKeys.LOCKED_AREAS] = encodeLockedAreas(locks.locked)
         writePeople(SettingsKeys.ALLOWED_PEOPLE_JSON, locks.allowed)
         writePeople(SettingsKeys.CAMERA_VIEWERS_JSON, locks.cameraViewers)
+        writePeople(SettingsKeys.LIVE_VIEWERS_JSON, locks.liveViewers)
     }
 
     suspend fun setAreaLocked(area: SettingsArea, locked: Boolean) {
@@ -228,6 +234,9 @@ class SettingsStore(
 
     suspend fun setCanViewCameras(person: ProfileId, allowed: Boolean) =
         setPermission(SettingsKeys.CAMERA_VIEWERS_JSON, person, allowed)
+
+    suspend fun setCanWatchLive(person: ProfileId, allowed: Boolean) =
+        setPermission(SettingsKeys.LIVE_VIEWERS_JSON, person, allowed)
 
     private suspend fun setPermission(key: Preferences.Key<String>, person: ProfileId, allowed: Boolean) {
         dataStore.edit { prefs ->
@@ -265,7 +274,7 @@ class SettingsStore(
                 SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON,
                 prefs[SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON]?.let(::decodeYouTubeChannels).orEmpty() - id.value,
             )
-            for (key in listOf(SettingsKeys.ALLOWED_PEOPLE_JSON, SettingsKeys.CAMERA_VIEWERS_JSON)) {
+            for (key in listOf(SettingsKeys.ALLOWED_PEOPLE_JSON, SettingsKeys.CAMERA_VIEWERS_JSON, SettingsKeys.LIVE_VIEWERS_JSON)) {
                 prefs.writePeople(key, prefs.readPeople(key) - id)
             }
         }
@@ -378,6 +387,10 @@ class SettingsStore(
         dataStore.edit { it[SettingsKeys.BUILT_IN_PLEX_PLAYER] = enabled }
     }
 
+    suspend fun setLiveTv(enabled: Boolean) {
+        dataStore.edit { it[SettingsKeys.LIVE_TV] = enabled }
+    }
+
     suspend fun updateStreaming(transform: (StreamingSettings) -> StreamingSettings) {
         dataStore.edit { prefs ->
             val current = prefs[SettingsKeys.STREAMING_JSON]?.let(::decodeStreaming) ?: StreamingSettings()
@@ -477,6 +490,7 @@ class SettingsStore(
             prefs.writeChannelLists(SettingsKeys.YOUTUBE_ACCOUNT_CHANNELS_JSON, updated.youtubeAccountChannels)
             prefs[SettingsKeys.PROFILES_JSON] = Json.encodeToString(profilesSerializer, updated.profiles.map { it.toStored() })
             prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = updated.builtInPlexPlayer
+            prefs[SettingsKeys.LIVE_TV] = updated.liveTv
             prefs.writeLocks(updated.locks)
         }
     }
@@ -506,6 +520,7 @@ class SettingsStore(
         featuredRow: Boolean? = null,
         statusBar: StatusSettings? = null,
         builtInPlexPlayer: Boolean? = null,
+        liveTv: Boolean? = null,
         recentPortraits: Boolean? = null,
         streaming: StreamingSettings? = null,
         tvSyncEnabled: Boolean? = null,
@@ -520,6 +535,7 @@ class SettingsStore(
                 }
                 prefs[SettingsKeys.TEMPERATURE_UNIT] = unit.name
                 if (builtInPlexPlayer != null) prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = builtInPlexPlayer
+                if (liveTv != null) prefs[SettingsKeys.LIVE_TV] = liveTv
                 if (streaming != null) prefs[SettingsKeys.STREAMING_JSON] = Json.encodeToString(StreamingSettings.serializer(), streaming)
                 if (steamIds != null) prefs.writeSteamIds(steamIds)
                 if (youtubeChannels != null) prefs.writeYouTubeChannels(youtubeChannels)

@@ -148,7 +148,7 @@ internal fun reconcile(
             else -> return null
         }
         key == LOCKED_AREAS -> encodeLockedAreas(decodeLockedAreas(local.value) + decodeLockedAreas(remote.value))
-        key == CAN_CHANGE_SETTINGS || key == CAN_VIEW_CAMERAS -> return null
+        key == CAN_CHANGE_SETTINGS || key == CAN_VIEW_CAMERAS || key == CAN_WATCH_LIVE -> return null
         key.startsWith(WATCH_LATER) -> concurrentSave(local.value, remote.value)
         key.startsWith(APP) && (local.value == HIDDEN || remote.value == HIDDEN) -> HIDDEN
         local.untouchedDefault(key) -> remote.value
@@ -219,6 +219,7 @@ private val defaults: Map<String, String> = mapOf(
     STATUS_BAR to Json.encodeToString(StatusSettings.serializer(), StatusSettings()),
     PICKER_RULE to PickerRule.AFTER_30_MIN.name,
     BUILT_IN_PLEX_PLAYER to "false",
+    LIVE_TV to "false",
     RECENT_PORTRAITS to "false",
     NAME to OWNER_SEED.name,
     ACCENT to OWNER_SEED.accent.name,

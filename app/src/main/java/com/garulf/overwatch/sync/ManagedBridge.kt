@@ -76,6 +76,7 @@ internal data class ManagedView(
     val updates: UpdatePrefs? = null,
     val player: PlaybackSettings? = null,
     val cameras: CameraGrant? = null,
+    val liveTv: Boolean = false,
 ) {
     fun withMainSettings(
         main: MainSettings?,
@@ -276,6 +277,7 @@ internal class ManagedEndpoint(
     private fun leave() {
         applied = null
         app.grantedCameras.drop()
+        app.liveGrant.drop()
         clear()
     }
 
@@ -325,6 +327,7 @@ internal class ManagedEndpoint(
         val result = Json.decodeFromString<ManagedView>(reply)
         if (!foreground()) return leave()
         app.grantedCameras.receive(result.cameras.takeIf { app.profileSession.managedReady.value }, app.cameraAccess.inUse)
+        app.liveGrant.receive(result.liveTv && app.profileSession.managedReady.value)
         followMainUser(result)
         if (ready && app.profileSession.managedReady.value && result.buttons != null) {
             app.remoteControls.receiveManaged(result.buttons, edit)

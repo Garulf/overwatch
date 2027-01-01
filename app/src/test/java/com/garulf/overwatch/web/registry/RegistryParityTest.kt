@@ -54,6 +54,7 @@ class RegistryParityTest {
         "appsOrder" to "apps.order",
         "plexServer" to "plex.account",
         "builtInPlexPlayer" to "plex.builtInPlayer",
+        "liveTv" to "plex.liveTv",
         "steamIds" to "steam.id",
         "gameHost" to "moonlight.host",
         "youtubeChannels" to "youtube.channels",

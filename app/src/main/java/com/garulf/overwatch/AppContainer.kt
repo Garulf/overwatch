@@ -99,6 +99,8 @@ import com.garulf.overwatch.music.MusicViewModel
 import com.garulf.overwatch.status.MUSIC_ASSISTANT
 import com.garulf.overwatch.cameras.GrantedCameras
 import com.garulf.overwatch.cameras.mainUserAccess
+import com.garulf.overwatch.plex.live.LiveGrant
+import com.garulf.overwatch.plex.live.peopleWithLiveTv
 import com.garulf.overwatch.cameras.peopleWithCameras
 import com.garulf.overwatch.ha.HomeAssistantRuntime
 import com.garulf.overwatch.home.BackdropArtLoader
@@ -440,6 +442,21 @@ class AppContainer(val context: Context) {
         } else {
             CameraAccess(frigate.session, mainUserAccess(mediaViewer, cameraPeople), applicationScope)
         }
+    }
+    internal val liveGrant by lazy { LiveGrant(applicationScope) }
+    internal val livePeople: StateFlow<Set<ProfileId>> by lazy {
+        settingsStore.settings.map { peopleWithLiveTv(it.profiles, it.locks, it.liveTv) }
+            .stateIn(applicationScope, SharingStarted.Eagerly, emptySet())
+    }
+
+    /** Whether the person watching now may use Live TV. Linked Android users only know what the main user told them. */
+    internal val liveAllowed: StateFlow<Boolean> by lazy {
+        val allowed = if (managedUsers.secondary) {
+            combine(liveGrant.allowed, mediaViewer) { granted, viewer -> granted && viewer != null }
+        } else {
+            mainUserAccess(mediaViewer, livePeople)
+        }
+        allowed.stateIn(applicationScope, SharingStarted.Eagerly, false)
     }
     private val syncPrefs by lazy { context.getSharedPreferences("paired_tv_state", Context.MODE_PRIVATE) }
     internal fun hasUsedPeerSync() = syncPrefs.getBoolean("used", false)

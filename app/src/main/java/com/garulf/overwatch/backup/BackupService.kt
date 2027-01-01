@@ -80,6 +80,7 @@ class BackupService internal constructor(
                 showToasts = current.showToasts,
                 statusBar = current.statusBar,
                 builtInPlexPlayer = current.builtInPlexPlayer,
+                liveTv = current.liveTv,
                 recentPortraits = current.recentPortraits,
                 streaming = current.streaming,
                 uiScale = current.display.uiScale,
@@ -109,6 +110,7 @@ class BackupService internal constructor(
                     current.youtubeAccountChannels[id].orEmpty(),
                     canChangeSettings = profile.id in current.locks.allowed,
                     canViewCameras = profile.id in current.locks.cameraViewers,
+                    canWatchLive = profile.id in current.locks.liveViewers,
                 )
             },
             integrations = IntegrationsSection(current.plexServer, current.gameHost),
@@ -179,6 +181,7 @@ class BackupService internal constructor(
                 showToasts = showToasts ?: if (full) true else current.showToasts,
                 statusBar = statusBar,
                 builtInPlexPlayer = builtInPlexPlayer,
+                liveTv = liveTv,
                 recentPortraits = recentPortraits,
                 streaming = streaming,
                 tvSyncEnabled = tvSyncEnabled,
@@ -206,6 +209,7 @@ class BackupService internal constructor(
                         decodeLockedAreas(names.joinToString(",")),
                         allowed = permitted(current.locks.allowed) { it.canChangeSettings },
                         cameraViewers = permitted(current.locks.cameraViewers) { it.canViewCameras },
+                        liveViewers = permitted(current.locks.liveViewers) { it.canWatchLive },
                     ),
                 )
             }

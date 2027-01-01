@@ -83,13 +83,15 @@ internal const val STREAMING = "streaming"
 internal const val LOCKED_AREAS = "lockedAreas"
 internal const val CAN_CHANGE_SETTINGS = "canChangeSettings"
 internal const val CAN_VIEW_CAMERAS = "canViewCameras"
+internal const val CAN_WATCH_LIVE = "canWatchLive"
+internal const val LIVE_TV = "liveTv"
 internal const val UPDATE_AUTO_INSTALL = "autoInstall"
 internal const val UPDATE_INTERVAL = "updateInterval"
 
 internal val SYNCED_SETTINGS: Set<String> = setOf(
     "location", "unit", "appsOrder", "plexServer", "steamIds", "gameHost", "youtubeChannels", "profiles", "pickerRule",
     "uiSounds", "navigationSounds", "youtubeAccountChannels", "showToasts", "noticeFamilies", "statusBar",
-    "builtInPlexPlayer", "recentPortraits", "locks", "streaming",
+    "builtInPlexPlayer", "liveTv", "recentPortraits", "locks", "streaming",
 )
 internal val PER_TV_SETTINGS: Set<String> = setOf("display", "lowEffects")
 internal val SYNCED_UPDATE_PREFS: Set<String> = setOf("autoInstall", "interval")
@@ -152,6 +154,7 @@ internal class Projection(
                     if (!person.id.isOwner) {
                         put(CAN_CHANGE_SETTINGS, (person.id in settings.locks.allowed).toString())
                         put(CAN_VIEW_CAMERAS, (person.id in settings.locks.cameraViewers).toString())
+                        put(CAN_WATCH_LIVE, (person.id in settings.locks.liveViewers).toString())
                     }
                     if (!person.id.isOwner && remotes != null) {
                         put(REMOTE_OVERRIDES, encodeBindings(remotes.overrides[id].orEmpty()))
@@ -202,6 +205,7 @@ internal class Projection(
             put(STATUS_BAR, Json.encodeToString(StatusSettings.serializer(), settings.statusBar))
             put(PICKER_RULE, settings.pickerRule.name)
             put(BUILT_IN_PLEX_PLAYER, settings.builtInPlexPlayer.toString())
+            put(LIVE_TV, settings.liveTv.toString())
             put(RECENT_PORTRAITS, settings.recentPortraits.toString())
             put(STREAMING, Json.encodeToString(StreamingSettings.serializer(), settings.streaming))
             put(LOCKED_AREAS, encodeLockedAreas(settings.locks.locked))
@@ -319,6 +323,7 @@ internal fun verifyField(key: String, value: String?) {
         key == APPS_ORDER -> AppOrder.valueOf(requireNotNull(value))
         key == SOUNDS || key == NAVIGATION || key == TOASTS || key == ALLOW_REMOTE_OVERRIDES ||
             key == BUILT_IN_PLEX_PLAYER || key == RECENT_PORTRAITS || key == CAN_CHANGE_SETTINGS || key == CAN_VIEW_CAMERAS ||
+            key == CAN_WATCH_LIVE || key == LIVE_TV ||
             key == UPDATE_AUTO_INSTALL || key.startsWith(NOTICE) -> requireNotNull(value).toBooleanStrict()
         key == PICKER_RULE -> PickerRule.valueOf(requireNotNull(value))
         key == LOCKED_AREAS -> verifyLockedAreas(requireNotNull(value))

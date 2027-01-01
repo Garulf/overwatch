@@ -850,6 +850,7 @@ internal class PairedTvs(private val app: AppContainer) {
         val held = if (enabled) heldReplies.remove(caller.value) else null
         val (sent, reply) = result.copy(
             enabled = enabled, authorized = authorized, buttons = buttons, held = held, cameras = cameras,
+            liveTv = poll.ready && caller in app.livePeople.value,
         ).withMainSettings(
             mainSettings.value, poll.ready, mainUpdates.value,
             PlaybackSettings(context.playbackPreferences()),

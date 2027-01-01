@@ -36,6 +36,7 @@ class SettingsLocksTest {
     private val areaChanges = mutableListOf<Pair<SettingsArea, Boolean>>()
     private val permissionChanges = mutableListOf<Pair<ProfileId, Boolean>>()
     private val cameraChanges = mutableListOf<Pair<ProfileId, Boolean>>()
+    private val liveChanges = mutableListOf<Pair<ProfileId, Boolean>>()
 
     private fun render(active: Profile, locks: SettingsLocks, category: SettingsCategory, owner: Profile = this.owner) {
         val actions = SettingsActions(
@@ -48,6 +49,7 @@ class SettingsLocksTest {
                 setAreaLocked = { area, locked -> areaChanges += area to locked },
                 setCanChangeSettings = { id, allowed -> permissionChanges += id to allowed },
                 setCanViewCameras = { id, allowed -> cameraChanges += id to allowed },
+                setCanWatchLive = { id, allowed -> liveChanges += id to allowed },
             ),
         )
         compose.setContent {
@@ -151,6 +153,36 @@ class SettingsLocksTest {
         compose.onNodeWithText("Test Kid").performClick()
         compose.waitForIdle()
         compose.onNodeWithText(CAMERAS_NEED_PIN).performScrollTo().assertExists()
+    }
+
+    @Test
+    fun ownerTurnsLiveTvOnAndOffForAPerson() {
+        render(owner, SettingsLocks(liveViewers = setOf(kid.id)), SettingsCategory.PROFILES)
+        compose.onNodeWithText("Test Kid").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(CAN_WATCH_LIVE_TITLE).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(kid.id to false), liveChanges)
+        assertTrue(cameraChanges.isEmpty())
+    }
+
+    @Test
+    fun liveTvNeedsNoOwnerPin() {
+        val open = owner.copy(pinHash = null)
+        render(open, SettingsLocks(), SettingsCategory.PROFILES, open)
+        compose.onNodeWithText("Test Kid").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(CAN_WATCH_LIVE_TITLE).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(kid.id to true), liveChanges)
+    }
+
+    @Test
+    fun aPersonCannotGiveThemselvesLiveTv() {
+        render(kid, SettingsLocks(allowed = setOf(kid.id)), SettingsCategory.PROFILES)
+        compose.onNodeWithText("Test Kid").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(CAN_WATCH_LIVE_TITLE).assertDoesNotExist()
     }
 
     @Test
