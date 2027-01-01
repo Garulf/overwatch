@@ -58,6 +58,8 @@ object SettingsKeys {
     val PLEX_SERVER_JSON = stringPreferencesKey("plex_server_json")
     val BUILT_IN_PLEX_PLAYER = booleanPreferencesKey("built_in_plex_player")
     val LIVE_TV = booleanPreferencesKey("live_tv")
+    val LIVE_FREE = booleanPreferencesKey("live_free")
+    val LIVE_TUNER = booleanPreferencesKey("live_tuner")
 
     val STEAM_IDS_JSON = stringPreferencesKey("steam_ids_json")
     val GAME_HOST_JSON = stringPreferencesKey("game_host_json")
@@ -86,7 +88,7 @@ object SettingsKeys {
         YOUTUBE_CHANNELS_JSON, PROFILES_JSON, PICKER_RULE, UI_SOUNDS, NAVIGATION_SOUNDS, YOUTUBE_ACCOUNT_CHANNELS_JSON,
         SHOW_TOASTS, MUTED_NOTICE_FAMILIES, STATUS_BAR, UI_SCALE, SCREEN_SIZE, AUTO_UI_SCALE, AUTO_SCREEN_SIZE, INTERFACE_STYLE,
         COLOR_MODE, FEATURED_ROW, RECENT_PORTRAITS, LOCKED_AREAS, ALLOWED_PEOPLE_JSON, CAMERA_VIEWERS_JSON, STREAMING_JSON, TV_SYNC_ENABLED,
-        LIVE_TV, LIVE_VIEWERS_JSON,
+        LIVE_TV, LIVE_FREE, LIVE_TUNER, LIVE_VIEWERS_JSON,
     )
 }
 
@@ -183,6 +185,8 @@ class SettingsStore(
             plexServer = prefs[SettingsKeys.PLEX_SERVER_JSON]?.let(::decodePlexServer),
             builtInPlexPlayer = prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] ?: false,
             liveTv = prefs[SettingsKeys.LIVE_TV] ?: false,
+            liveFree = prefs[SettingsKeys.LIVE_FREE] ?: true,
+            liveTuner = prefs[SettingsKeys.LIVE_TUNER] ?: true,
             steamIds = prefs[SettingsKeys.STEAM_IDS_JSON]?.let(::decodeSteamIds).orEmpty(),
             gameHost = prefs[SettingsKeys.GAME_HOST_JSON]?.let(::decodeGameHost),
             streaming = prefs[SettingsKeys.STREAMING_JSON]?.let(::decodeStreaming) ?: StreamingSettings(),
@@ -391,6 +395,14 @@ class SettingsStore(
         dataStore.edit { it[SettingsKeys.LIVE_TV] = enabled }
     }
 
+    suspend fun setLiveFree(enabled: Boolean) {
+        dataStore.edit { it[SettingsKeys.LIVE_FREE] = enabled }
+    }
+
+    suspend fun setLiveTuner(enabled: Boolean) {
+        dataStore.edit { it[SettingsKeys.LIVE_TUNER] = enabled }
+    }
+
     suspend fun updateStreaming(transform: (StreamingSettings) -> StreamingSettings) {
         dataStore.edit { prefs ->
             val current = prefs[SettingsKeys.STREAMING_JSON]?.let(::decodeStreaming) ?: StreamingSettings()
@@ -467,6 +479,8 @@ class SettingsStore(
             }
             if (main.lowEffects != current.lowEffects) prefs[SettingsKeys.LOW_EFFECTS] = main.lowEffects
             if (main.plexPlayer != current.builtInPlexPlayer) prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = main.plexPlayer
+            if (main.liveFree != current.liveFree) prefs[SettingsKeys.LIVE_FREE] = main.liveFree
+            if (main.liveTuner != current.liveTuner) prefs[SettingsKeys.LIVE_TUNER] = main.liveTuner
             if (house != null && house != current.houseSettings()) {
                 prefs.writeHouse(house)
                 prefs[SettingsKeys.LOCKED_AREAS] = encodeLockedAreas(house.lockedAreas)
@@ -491,6 +505,8 @@ class SettingsStore(
             prefs[SettingsKeys.PROFILES_JSON] = Json.encodeToString(profilesSerializer, updated.profiles.map { it.toStored() })
             prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = updated.builtInPlexPlayer
             prefs[SettingsKeys.LIVE_TV] = updated.liveTv
+            prefs[SettingsKeys.LIVE_FREE] = updated.liveFree
+            prefs[SettingsKeys.LIVE_TUNER] = updated.liveTuner
             prefs.writeLocks(updated.locks)
         }
     }
@@ -521,6 +537,8 @@ class SettingsStore(
         statusBar: StatusSettings? = null,
         builtInPlexPlayer: Boolean? = null,
         liveTv: Boolean? = null,
+        liveFree: Boolean? = null,
+        liveTuner: Boolean? = null,
         recentPortraits: Boolean? = null,
         streaming: StreamingSettings? = null,
         tvSyncEnabled: Boolean? = null,
@@ -536,6 +554,8 @@ class SettingsStore(
                 prefs[SettingsKeys.TEMPERATURE_UNIT] = unit.name
                 if (builtInPlexPlayer != null) prefs[SettingsKeys.BUILT_IN_PLEX_PLAYER] = builtInPlexPlayer
                 if (liveTv != null) prefs[SettingsKeys.LIVE_TV] = liveTv
+                if (liveFree != null) prefs[SettingsKeys.LIVE_FREE] = liveFree
+                if (liveTuner != null) prefs[SettingsKeys.LIVE_TUNER] = liveTuner
                 if (streaming != null) prefs[SettingsKeys.STREAMING_JSON] = Json.encodeToString(StreamingSettings.serializer(), streaming)
                 if (steamIds != null) prefs.writeSteamIds(steamIds)
                 if (youtubeChannels != null) prefs.writeYouTubeChannels(youtubeChannels)

@@ -130,6 +130,7 @@ internal fun OkHttpClient.playbackClient(
 private fun HttpUrl.isPlaybackUrl(base: HttpUrl): Boolean {
     if (scheme != base.scheme || host != base.host || port != base.port) return false
     return encodedPath.startsWith("/library/parts/") || encodedPath.startsWith("/library/streams/") ||
+        encodedPath.startsWith("${base.encodedPath.trimEnd('/')}/livetv/sessions/") ||
         encodedPath.startsWith("${base.encodedPath.trimEnd('/')}/video/:/transcode/universal/")
 }
 

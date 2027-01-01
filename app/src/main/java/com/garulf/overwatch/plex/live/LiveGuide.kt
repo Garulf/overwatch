@@ -15,50 +15,60 @@ internal data class Loaded<T>(val value: T, val problem: String? = null)
 
 /**
  * One list of channels over every source. A source that fails never hides the others.
+ * What was loaded for one [account] is never shown to the next.
  * [work] is where the answers are read, which takes long enough for a day of programmes to hold up the screen.
  */
 internal class LiveGuide(
     private val sources: List<LiveSource>,
+    private val enabled: suspend () -> Set<LiveOrigin> = { LiveOrigin.entries.toSet() },
+    private val account: suspend () -> Any? = { null },
     private val work: CoroutineContext = EmptyCoroutineContext,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private class Kept<T>(val value: T, val at: Long)
+    private class Kept<T>(val value: T, val at: Long, val account: Any?)
 
     private val lineups = ConcurrentHashMap<String, Kept<List<LiveChannel>>>()
     private val categories = ConcurrentHashMap<LiveOrigin, Kept<List<LiveCategory>>>()
     private val schedules = ConcurrentHashMap<String, Kept<List<Programme>>>()
 
     suspend fun categories(): Loaded<List<LiveCategory>> = merge { source ->
-        categories.fresh(source.origin, LINEUP_MAX_AGE_MS) ?: source.categories().also { categories[source.origin] = Kept(it, clock()) }
+        categories.orAsk(source.origin) { source.categories() }
     }
 
     suspend fun channels(category: LiveCategory? = null): Loaded<List<LiveChannel>> = merge { source ->
-        val key = "${source.origin}/${category?.id.orEmpty()}"
-        lineups.fresh(key, LINEUP_MAX_AGE_MS) ?: source.channels(category).also { lineups[key] = Kept(it, clock()) }
+        if (category != null && category.origin != source.origin) return@merge emptyList()
+        lineups.orAsk("${source.origin}/${category?.id.orEmpty()}") { source.channels(category) }
     }
 
     /** Programmes for [channels] by id. Only channels whose schedule is missing or old are asked for again. */
     suspend fun programmes(channels: List<LiveChannel>, fromMs: Long, untilMs: Long): Loaded<Map<String, List<Programme>>> {
-        val due = channels.filter { schedules.fresh(it.id, SCHEDULE_MAX_AGE_MS) == null }
+        val person = account()
+        val due = channels.filter { schedules.fresh(it.id, SCHEDULE_MAX_AGE_MS, person) == null }
         val asked = merge { source ->
             val own = due.filter { it.origin == source.origin }
             if (own.isEmpty()) return@merge emptyList()
             val found = source.programmes(own, fromMs, untilMs)
-            own.forEach { schedules[it.id] = Kept(found[it.id].orEmpty(), clock()) }
+            own.forEach { schedules[it.id] = Kept(found[it.id].orEmpty(), clock(), person) }
             emptyList<Unit>()
         }
-        val known = channels.mapNotNull { channel -> schedules[channel.id]?.value?.takeIf { it.isNotEmpty() }?.let { channel.id to it } }
-        return Loaded(known.toMap(), asked.problem)
+        val known = channels.mapNotNull { channel -> schedules[channel.id]?.takeIf { it.account == person }?.let { channel.id to it.value } }
+        return Loaded(known.filter { it.second.isNotEmpty() }.toMap(), asked.problem)
     }
 
     suspend fun tune(channel: LiveChannel): LiveStream =
         sources.firstOrNull { it.origin == channel.origin }?.tune(channel) ?: throw LiveFailure(LIVE_UNREACHABLE)
 
-    private fun <K : Any, T> ConcurrentHashMap<K, Kept<T>>.fresh(key: K, maxAge: Long): T? =
-        get(key)?.takeIf { clock() - it.at in 0 until maxAge }?.value
+    private fun <K : Any, T> ConcurrentHashMap<K, Kept<T>>.fresh(key: K, maxAge: Long, person: Any?): T? =
+        get(key)?.takeIf { it.account == person && clock() - it.at in 0 until maxAge }?.value
+
+    private suspend fun <K : Any, T> ConcurrentHashMap<K, Kept<List<T>>>.orAsk(key: K, ask: suspend () -> List<T>): List<T> {
+        val person = account()
+        return fresh(key, LINEUP_MAX_AGE_MS, person) ?: ask().also { if (it.isNotEmpty()) put(key, Kept(it, clock(), person)) }
+    }
 
     private suspend fun <T> merge(ask: suspend (LiveSource) -> List<T>): Loaded<List<T>> = withContext(work) {
-        val answers = sources.map { source -> async { answer(source, ask) } }.awaitAll()
+        val wanted = enabled()
+        val answers = sources.filter { it.origin in wanted }.map { source -> async { answer(source, ask) } }.awaitAll()
         Loaded(answers.flatMap { it.value }, answers.firstNotNullOfOrNull { it.problem })
     }
 

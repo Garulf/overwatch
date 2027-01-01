@@ -220,6 +220,8 @@ private val defaults: Map<String, String> = mapOf(
     PICKER_RULE to PickerRule.AFTER_30_MIN.name,
     BUILT_IN_PLEX_PLAYER to "false",
     LIVE_TV to "false",
+    LIVE_FREE to "true",
+    LIVE_TUNER to "true",
     RECENT_PORTRAITS to "false",
     NAME to OWNER_SEED.name,
     ACCENT to OWNER_SEED.accent.name,

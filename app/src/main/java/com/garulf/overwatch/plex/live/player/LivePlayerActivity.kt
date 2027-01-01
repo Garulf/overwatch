@@ -46,7 +46,7 @@ class LivePlayerActivity : ComponentActivity() {
         window.decorView.windowInsetsController?.hide(WindowInsets.Type.systemBars())
         val guide = app.liveGuide(turn.profile)
         val watching = LiveSession(
-            this, turn, guide, lifecycleScope, app.appScope, app.sleepTimer, app.watchTimer, exit = ::leave,
+            this, turn, guide, lifecycleScope, app.liveReleases, app.sleepTimer, app.watchTimer, exit = ::leave,
             tune = { channel -> if (mayWatch(turn.profile)) guide.tune(channel) else throw LiveFailure(LIVE_NOT_ALLOWED) },
         )
         session = watching

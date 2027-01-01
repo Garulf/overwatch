@@ -85,13 +85,15 @@ internal const val CAN_CHANGE_SETTINGS = "canChangeSettings"
 internal const val CAN_VIEW_CAMERAS = "canViewCameras"
 internal const val CAN_WATCH_LIVE = "canWatchLive"
 internal const val LIVE_TV = "liveTv"
+internal const val LIVE_FREE = "liveFree"
+internal const val LIVE_TUNER = "liveTuner"
 internal const val UPDATE_AUTO_INSTALL = "autoInstall"
 internal const val UPDATE_INTERVAL = "updateInterval"
 
 internal val SYNCED_SETTINGS: Set<String> = setOf(
     "location", "unit", "appsOrder", "plexServer", "steamIds", "gameHost", "youtubeChannels", "profiles", "pickerRule",
     "uiSounds", "navigationSounds", "youtubeAccountChannels", "showToasts", "noticeFamilies", "statusBar",
-    "builtInPlexPlayer", "liveTv", "recentPortraits", "locks", "streaming",
+    "builtInPlexPlayer", "liveTv", "liveFree", "liveTuner", "recentPortraits", "locks", "streaming",
 )
 internal val PER_TV_SETTINGS: Set<String> = setOf("display", "lowEffects")
 internal val SYNCED_UPDATE_PREFS: Set<String> = setOf("autoInstall", "interval")
@@ -206,6 +208,8 @@ internal class Projection(
             put(PICKER_RULE, settings.pickerRule.name)
             put(BUILT_IN_PLEX_PLAYER, settings.builtInPlexPlayer.toString())
             put(LIVE_TV, settings.liveTv.toString())
+            put(LIVE_FREE, settings.liveFree.toString())
+            put(LIVE_TUNER, settings.liveTuner.toString())
             put(RECENT_PORTRAITS, settings.recentPortraits.toString())
             put(STREAMING, Json.encodeToString(StreamingSettings.serializer(), settings.streaming))
             put(LOCKED_AREAS, encodeLockedAreas(settings.locks.locked))
@@ -323,7 +327,7 @@ internal fun verifyField(key: String, value: String?) {
         key == APPS_ORDER -> AppOrder.valueOf(requireNotNull(value))
         key == SOUNDS || key == NAVIGATION || key == TOASTS || key == ALLOW_REMOTE_OVERRIDES ||
             key == BUILT_IN_PLEX_PLAYER || key == RECENT_PORTRAITS || key == CAN_CHANGE_SETTINGS || key == CAN_VIEW_CAMERAS ||
-            key == CAN_WATCH_LIVE || key == LIVE_TV ||
+            key == CAN_WATCH_LIVE || key == LIVE_TV || key == LIVE_FREE || key == LIVE_TUNER ||
             key == UPDATE_AUTO_INSTALL || key.startsWith(NOTICE) -> requireNotNull(value).toBooleanStrict()
         key == PICKER_RULE -> PickerRule.valueOf(requireNotNull(value))
         key == LOCKED_AREAS -> verifyLockedAreas(requireNotNull(value))

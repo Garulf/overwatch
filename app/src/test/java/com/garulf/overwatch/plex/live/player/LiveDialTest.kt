@@ -2,6 +2,7 @@ package com.garulf.overwatch.plex.live.player
 
 import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.LiveFailure
+import com.garulf.overwatch.plex.live.LiveReleases
 import com.garulf.overwatch.plex.live.LiveStream
 import com.garulf.overwatch.plex.live.liveChannel
 import com.garulf.overwatch.profile.ProfileId
@@ -35,7 +36,7 @@ class LiveDialTest {
         }
     }
 
-    private fun TestScope.dial() = LiveDial(turn, this, this, screen) { channel ->
+    private fun TestScope.dial() = LiveDial(turn, this, LiveReleases(this), screen) { channel ->
         events += "tune ${channel.key}"
         problem?.let { throw LiveFailure(it) }
         LiveStream("https://example.test/", http) {

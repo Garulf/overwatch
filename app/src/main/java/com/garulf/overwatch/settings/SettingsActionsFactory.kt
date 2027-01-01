@@ -142,6 +142,9 @@ internal fun AppContainer.settingsActions(
             signOut = container::signOutOfPlex,
             setBuiltInPlayer = { on -> savePreference("Plex") { container.settingsStore.setBuiltInPlexPlayer(on) } },
             setLiveTv = { on -> savePreference("Live TV") { container.settingsStore.setLiveTv(on) } },
+            setLiveFree = { on -> savePreference("Live TV") { container.settingsStore.setLiveFree(on) } },
+            setLiveTuner = { on -> savePreference("Live TV") { container.settingsStore.setLiveTuner(on) } },
+            checkTuner = { container.tunerStatus(profile) },
         ),
         steam = SteamActions(
             status = container.steamRepository.status(profile),

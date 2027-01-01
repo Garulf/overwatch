@@ -229,13 +229,13 @@ All four options start off. **Clear YouTube history** removes saved progress on 
 
 ## Live TV
 
-Next can show the free live channels that Plex streams over the internet. **Live TV** appears after **TV Shows** once it is on. It needs the [Next interface](#choose-an-interface) and a Plex sign-in. Your own antenna or tuner isn't supported yet.
+Next can show live channels from two places in one guide: the free ones that Plex streams over the internet, and those of a tuner connected to your own Plex Media Server. **Live TV** appears after **TV Shows** once it is on. It needs the [Next interface](#choose-an-interface) and a Plex sign-in.
 
-Turn it on with the owner's profile under **Settings > Integrations > Plex > Live TV**. Only the owner can watch at first. For someone else, open **Settings > Profiles**, pick the person and turn on **Can watch Live TV**. They also need a linked Plex user. Turning either one off stops a channel they are watching. Guests and kids profiles never have access.
+Turn it on with the owner's profile under **Settings > Integrations > Live TV**. **Free channels** and **My tuner** below it choose where channels come from. **My tuner** says whether Overwatch found one. Set up the tuner and its guide in Plex first, which needs Plex Pass. Only the owner can watch at first. For someone else, open **Settings > Profiles**, pick the person and turn on **Can watch Live TV**. They also need a linked Plex user. Turning either one off stops a channel they are watching. Guests and kids profiles never have access.
 
 The page opens on what is on now. The menu down the left side has the **Guide** for the next 24 hours, your **Favorites** and Plex's categories. Press **OK** on a channel to watch it, or hold **OK** to add it to your favorites. In the guide, press **Left** or **Right** to move through the day. **OK** on a later programme shows its whole description.
 
-While you watch, press **Up** or **Down** to change channel. Press **OK** to pause, pick audio and subtitles or stop. **Back to live** appears after a pause. Overwatch leaves out channels with copy protection. Plex doesn't document this service, so channels can change or stop working without notice.
+While you watch, press **Up** or **Down** to change channel. Press **OK** to pause, pick audio and subtitles or stop. **Back to live** appears after a pause. Overwatch leaves out channels with copy protection. A tuner channel takes about five seconds to start and uses one tuner until you leave it or change channel. If the TV can't play the broadcast, your Plex server converts it. Plex doesn't document the free service, so those channels can change or stop working without notice.
 
 ## Music
 

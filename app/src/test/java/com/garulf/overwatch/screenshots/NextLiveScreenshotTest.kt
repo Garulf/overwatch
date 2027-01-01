@@ -26,6 +26,7 @@ import com.garulf.overwatch.plex.live.HALF_HOUR_MS
 import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.LiveFavorites
 import com.garulf.overwatch.plex.live.LiveGuide
+import com.garulf.overwatch.plex.live.LiveReleases
 import com.garulf.overwatch.plex.live.LiveOrigin
 import com.garulf.overwatch.plex.live.LiveViewModel
 import com.garulf.overwatch.plex.live.Programme
@@ -107,7 +108,7 @@ class NextLiveScreenshotTest {
             val timer = SleepTimer(activity.lifecycleScope, MutableStateFlow(OWNER_PROFILE), PowerController({ true }, {}))
             session = LiveSession(
                 activity, LiveTurn(OWNER_PROFILE, channels, channels[1]), LiveGuide(listOf(source)),
-                activity.lifecycleScope, activity.lifecycleScope, timer, exit = {},
+                activity.lifecycleScope, LiveReleases(activity.lifecycleScope), timer, exit = {},
             ).also { it.start() }
         }
         compose.mainClock.autoAdvance = false

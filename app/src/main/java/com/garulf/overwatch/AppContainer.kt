@@ -100,10 +100,15 @@ import com.garulf.overwatch.status.MUSIC_ASSISTANT
 import com.garulf.overwatch.cameras.GrantedCameras
 import com.garulf.overwatch.cameras.mainUserAccess
 import com.garulf.overwatch.plex.live.FreeChannels
+import com.garulf.overwatch.plex.live.LIVE_NOT_LINKED
+import com.garulf.overwatch.plex.live.LiveFailure
 import com.garulf.overwatch.plex.live.LiveFavorites
 import com.garulf.overwatch.plex.live.LiveGrant
 import com.garulf.overwatch.plex.live.LiveGuide
+import com.garulf.overwatch.plex.live.LiveOrigin
+import com.garulf.overwatch.plex.live.LiveReleases
 import com.garulf.overwatch.plex.live.LiveViewModel
+import com.garulf.overwatch.plex.live.TunerChannels
 import com.garulf.overwatch.plex.live.peopleWithLiveTv
 import com.garulf.overwatch.plex.live.player.LiveTurn
 import com.garulf.overwatch.cameras.peopleWithCameras
@@ -1422,7 +1427,28 @@ class AppContainer(val context: Context) {
 
     /** What live channels [profile] has, shared by the Live TV page and its player. */
     internal fun liveGuide(profile: ProfileId): LiveGuide = liveGuides.getOrPut(profile) {
-        LiveGuide(listOf(FreeChannels(token = { plexAccountSource.first()?.accountTokenFor(profile) }, headers = plexHeaders)), Dispatchers.Default)
+        LiveGuide(
+            listOf(tunerChannels(profile), FreeChannels(token = { plexAccountSource.first()?.accountTokenFor(profile) }, headers = plexHeaders)),
+            enabled = {
+                val settings = settingsStore.settings.first()
+                setOfNotNull(LiveOrigin.FREE.takeIf { settings.liveFree }, LiveOrigin.TUNER.takeIf { settings.liveTuner })
+            },
+            account = { plexRepository.viewer(profile).first() },
+            work = Dispatchers.Default,
+        )
+    }
+
+    internal val liveReleases = LiveReleases(applicationScope)
+
+    private fun tunerChannels(profile: ProfileId) = TunerChannels(liveReleases, account = { plexRepository.viewer(profile).first() }) {
+        val viewer = plexRepository.viewer(profile).first() ?: throw LiveFailure(LIVE_NOT_LINKED)
+        plexRepository.browse(viewer) { it.liveTv() }
+    }
+
+    internal suspend fun tunerStatus(profile: ProfileId): String = try {
+        tunerChannels(profile).status()
+    } catch (problem: LiveFailure) {
+        problem.reason
     }
 
     /** What the live player plays, and afterwards the channel it was left on. */

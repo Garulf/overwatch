@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.LiveFailure
+import com.garulf.overwatch.plex.live.LiveReleases
+import com.garulf.overwatch.plex.live.LiveState
 import com.garulf.overwatch.plex.live.LiveStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -23,12 +25,12 @@ internal interface LiveScreen {
 
 /**
  * Changes channels. Only the channel it comes to rest on is tuned, and the stream before it has always been given
- * back by then. [releases] has to outlive the player, because closing it gives a stream back too.
+ * back by then.
  */
 internal class LiveDial(
     private val turn: LiveTurn,
     private val scope: CoroutineScope,
-    private val releases: CoroutineScope,
+    private val releases: LiveReleases,
     private val screen: LiveScreen,
     private val tune: suspend (LiveChannel) -> LiveStream,
 ) {
@@ -40,6 +42,7 @@ internal class LiveDial(
     private var stream: LiveStream? = null
     private var changing: Job? = null
     private var releasing: Job? = null
+    private var reporting: Job? = null
     private var closed = false
 
     fun start() = change(waitMs = 0)
@@ -54,6 +57,12 @@ internal class LiveDial(
         if (closed) return
         letGo()
         failure = reason
+    }
+
+    fun report(state: LiveState) {
+        val playing = stream ?: return
+        if (reporting?.isActive == true) return
+        reporting = scope.launch { playing.report(state) }
     }
 
     fun close() {
@@ -90,7 +99,9 @@ internal class LiveDial(
         tuned = null
         val old = stream ?: return
         stream = null
+        // A report that arrives after the stop could take the tuner again.
+        reporting?.cancel()
         screen.clear()
-        releasing = releases.launch { withTimeoutOrNull(RELEASE_LIMIT_MS) { old.release() } }
+        releasing = releases.add { withTimeoutOrNull(RELEASE_LIMIT_MS) { old.release() } }
     }
 }

@@ -3,6 +3,7 @@ package com.garulf.overwatch.plex
 import android.util.Log
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -11,6 +12,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -39,6 +45,7 @@ interface PlexServerApi {
     suspend fun relatedHubs(ratingKey: String, count: Int = RELATED_COUNT): List<PlexHub>
     suspend fun hubItems(key: String): List<PlexItem>
     suspend fun sectionFiltered(sectionKey: String, filter: String, kind: PlexKind): List<PlexItem>
+    suspend fun liveTv(): PlexLiveLookup = PlexLiveLookup(null)
 }
 
 internal const val RECENT_EPISODES_PAGE_SIZE = 100
@@ -46,6 +53,7 @@ internal const val RECENT_MOVIES_PAGE_SIZE = 40
 internal const val RECENTLY_PLAYED_LIMIT = 100
 internal const val UNWATCHED_PAGE_SIZE = 60
 internal const val FILTERED_PAGE_SIZE = 24
+private const val TUNE_TIMEOUT_S = 30L
 private const val LIBRARY_IDENTIFIER = "com.plexapp.plugins.library"
 
 class PlexServerClient(
@@ -202,6 +210,32 @@ class PlexServerClient(
         return parsing { parsePlexItems(body) }
     }
 
+    /** Looks where people without admin rights may look too. The recorder list itself is for admins only. */
+    override suspend fun liveTv(): PlexLiveLookup {
+        val body = try {
+            fetchOrNull("media/providers")
+        } catch (refusal: PlexRefusedException) {
+            if (refusal.code == 403) return PlexLiveLookup(null, refused = true)
+            throw refusal
+        }
+        val guide = body?.let { parsing { liveGuideName(it) } }
+        return PlexLiveLookup(guide?.let { PlexLiveTv(this, it) })
+    }
+
+    internal suspend fun live(path: String, query: Map<String, String> = emptyMap()): String = fetch(path, query)
+
+    internal suspend fun tune(recorder: String, channel: String, sessionId: String): String {
+        require('/' !in channel) { "Unexpected channel" }
+        val builder = request("livetv/dvrs/$recorder/channels/$channel/tune").header(SESSION_HEADER, sessionId).post(EMPTY)
+        val patient = http.newBuilder().readTimeout(TUNE_TIMEOUT_S, TimeUnit.SECONDS).build()
+        return checkNotNull(execute(builder, allowNotFound = false, client = patient))
+    }
+
+    internal suspend fun livePlayer(sessionId: String): PlexLivePlayer {
+        val about = headers()
+        return PlexLivePlayer(http.playbackClient(base, about, token, sessionId), base, about.clientId)
+    }
+
     /** Hub keys come from the server; only paths on this server may receive the token header. */
     private fun sameServerUrl(key: String): HttpUrl? {
         if (!key.startsWith("/") || key.startsWith("//")) return null
@@ -236,10 +270,14 @@ class PlexServerClient(
     private suspend fun fetchOrNull(path: String, query: Map<String, String> = emptyMap()): String? =
         execute(request(path, query), allowNotFound = true)
 
-    private suspend fun execute(builder: Request.Builder, allowNotFound: Boolean): String? = coroutineScope {
+    private suspend fun execute(
+        builder: Request.Builder,
+        allowNotFound: Boolean,
+        client: OkHttpClient = http,
+    ): String? = coroutineScope {
         val request = builder.build()
         Log.d("PlexServer", "${request.method} ${request.url.encodedPath}")
-        val call = http.newCall(request)
+        val call = client.newCall(request)
         val cancelWhenAbandoned = launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 awaitCancellation()
@@ -271,4 +309,12 @@ class PlexServerClient(
     } catch (e: SerializationException) {
         throw IOException("Plex server sent an unreadable response")
     }
+}
+
+private val LIVE_GUIDE = Regex("""tv\.plex\.providers\.epg\.[\w.]+:\d+""")
+
+private fun liveGuideName(body: String): String? {
+    val container = (Json.parseToJsonElement(body) as? JsonObject)?.get("MediaContainer") as? JsonObject
+    return (container?.get("MediaProvider") as? JsonArray).orEmpty()
+        .firstNotNullOfOrNull { ((it as? JsonObject)?.get("identifier") as? JsonPrimitive)?.contentOrNull?.takeIf(LIVE_GUIDE::matches) }
 }
