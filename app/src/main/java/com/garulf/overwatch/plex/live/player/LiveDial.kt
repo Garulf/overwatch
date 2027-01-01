@@ -78,6 +78,7 @@ internal class LiveDial(
                 stream = found
                 tuned = wanted
                 turn.channel = wanted
+                failure = null
                 screen.play(wanted, found)
             } catch (problem: LiveFailure) {
                 failure = problem.reason

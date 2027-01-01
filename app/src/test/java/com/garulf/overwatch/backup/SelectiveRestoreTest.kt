@@ -316,6 +316,19 @@ class SelectiveRestoreTest {
     }
 
     @Test
+    fun onlyTheOwnerCanRestoreTheLiveTvSwitch() = runBlocking {
+        seed()
+        store.setLiveTv(true)
+        val saved = service.snapshot(false)
+        store.setLiveTv(false)
+        val integrations = RestoreSelection.Only(setOf(RestoreCategory.INTEGRATIONS))
+        service.apply(saved, integrations, personalOnly = kid.id.value)
+        assertFalse(store.settings.first().liveTv)
+        service.apply(saved, integrations)
+        assertTrue(store.settings.first().liveTv)
+    }
+
+    @Test
     fun cameraAccessReturnsWithProfilesOnly() = runBlocking {
         seed()
         store.setCanViewCameras(kid.id, true)

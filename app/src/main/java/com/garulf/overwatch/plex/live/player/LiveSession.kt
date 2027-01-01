@@ -75,6 +75,7 @@ internal class LiveSession(
     private val window = Timeline.Window()
     private var ticking: Job? = null
     private var loaded = false
+    private var covered = false
     private var closed = false
 
     var playing by mutableStateOf(true)
@@ -114,7 +115,7 @@ internal class LiveSession(
             .build()
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().build()
         player.setMediaSource(DefaultMediaSourceFactory(OkHttpDataSource.Factory(stream.http)).createMediaSource(item))
-        player.playWhenReady = true
+        player.playWhenReady = !covered
         player.prepare()
         loaded = true
     }
@@ -124,6 +125,16 @@ internal class LiveSession(
         behind = false
         player.stop()
         player.clearMediaItems()
+    }
+
+    /** Something else is in front. A channel that is still being tuned stays silent until the person plays it. */
+    fun cover() {
+        covered = true
+        player.pause()
+    }
+
+    fun uncover() {
+        covered = false
     }
 
     fun toggle() {

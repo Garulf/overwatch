@@ -159,7 +159,7 @@ private fun LiveVideo(session: LiveSession) {
         modifier = Modifier.fillMaxSize(),
         onReset = null,
         onRelease = { it.player = null },
-        update = { it.keepScreenOn = session.playing },
+        update = { it.keepScreenOn = session.playing && session.dial.failure == null },
     )
 }
 

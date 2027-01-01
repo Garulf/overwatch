@@ -105,6 +105,18 @@ class LiveDialTest {
     }
 
     @Test
+    fun theOldChannelBreakingWhileChangingLeavesNoErrorOnTheNewOne() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        dial.step(1)
+        dial.failed("It broke.")
+        advanceUntilIdle()
+        assertNull(dial.failure)
+        assertEquals("play b", events.last())
+    }
+
+    @Test
     fun aChannelThatWillNotTuneSaysWhyAndTheNextOneStillWorks() = runTest {
         val dial = dial()
         problem = "All tuners are in use."

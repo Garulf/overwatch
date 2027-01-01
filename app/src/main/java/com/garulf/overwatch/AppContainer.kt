@@ -301,6 +301,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.garulf.overwatch.update.isSystemUser
 import com.garulf.overwatch.update.pending
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings", corruptionHandler = resetOnCorruption())
@@ -455,14 +456,16 @@ class AppContainer(val context: Context) {
             .stateIn(applicationScope, SharingStarted.Eagerly, emptySet())
     }
 
-    /** Whether the person watching now may use Live TV. Linked Android users only know what the main user told them. */
+    /** Whether the person watching now may use Live TV and is signed in to Plex. Linked Android users only know what the main user told them. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     internal val liveAllowed: StateFlow<Boolean> by lazy {
         val allowed = if (managedUsers.secondary) {
             combine(liveGrant.allowed, mediaViewer) { granted, viewer -> granted && viewer != null }
         } else {
             mainUserAccess(mediaViewer, livePeople)
         }
-        allowed.stateIn(applicationScope, SharingStarted.Eagerly, false)
+        val signedIn = mediaViewer.flatMapLatest { person -> person?.let(plexRepository::viewer) ?: flowOf(null) }.map { it != null }
+        combine(allowed, signedIn) { may, can -> may && can }.stateIn(applicationScope, SharingStarted.Eagerly, false)
     }
     private val syncPrefs by lazy { context.getSharedPreferences("paired_tv_state", Context.MODE_PRIVATE) }
     internal fun hasUsedPeerSync() = syncPrefs.getBoolean("used", false)
@@ -1419,7 +1422,7 @@ class AppContainer(val context: Context) {
 
     /** What live channels [profile] has, shared by the Live TV page and its player. */
     internal fun liveGuide(profile: ProfileId): LiveGuide = liveGuides.getOrPut(profile) {
-        LiveGuide(listOf(FreeChannels(token = { plexAccountSource.first()?.accountTokenFor(profile) }, headers = plexHeaders)))
+        LiveGuide(listOf(FreeChannels(token = { plexAccountSource.first()?.accountTokenFor(profile) }, headers = plexHeaders)), Dispatchers.Default)
     }
 
     /** What the live player plays, and afterwards the channel it was left on. */

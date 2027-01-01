@@ -77,6 +77,7 @@ internal fun NextLiveScreen(
 
     val show = { next: LiveView ->
         if (next == state.view) {
+            if (state.failure != null) viewModel.onOpen()
             nav.focusContent()
         } else {
             places.at(next.title).startOver()

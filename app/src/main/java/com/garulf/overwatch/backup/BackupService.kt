@@ -181,7 +181,7 @@ class BackupService internal constructor(
                 showToasts = showToasts ?: if (full) true else current.showToasts,
                 statusBar = statusBar,
                 builtInPlexPlayer = builtInPlexPlayer,
-                liveTv = liveTv,
+                liveTv = liveTv.takeIf { personalOnly == null },
                 recentPortraits = recentPortraits,
                 streaming = streaming,
                 tvSyncEnabled = tvSyncEnabled,

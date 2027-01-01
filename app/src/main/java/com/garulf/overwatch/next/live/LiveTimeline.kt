@@ -98,6 +98,13 @@ internal fun windowFor(cursorMs: Long, current: Long, fromMs: Long, untilMs: Lon
     else -> current
 }.coerceIn(fromMs, maxOf(fromMs, untilMs - WINDOW_MS))
 
+/** The time the guide is on: the one that was [picked], or now when nothing is picked or it has left the guide. */
+internal fun cursorTime(picked: Long?, nowMs: Long, fromMs: Long, untilMs: Long): Long =
+    (picked?.takeIf { it >= fromMs } ?: nowMs).coerceIn(fromMs, untilMs - 1)
+
+/** What to pick to be on [slot]. On what is on now nothing is picked, so the guide moves along with the clock. */
+internal fun pickOf(slot: Slot, nowMs: Long): Long? = slot.startMs.takeUnless { nowMs in slot }
+
 /**
  * Every channel's day, one thin row each. The focused row opens to tell about the programme under the cursor.
  * OK on a later programme opens the row further, for the whole description.
@@ -116,15 +123,20 @@ internal fun LiveTimeline(
     onWatch: (LiveTile) -> Unit,
     onHold: (LiveTile) -> Unit,
 ) {
-    var cursor by rememberSaveable { mutableLongStateOf(nowMs) }
+    var picked by rememberSaveable { mutableStateOf<Long?>(null) }
+    var seenMs by rememberSaveable { mutableLongStateOf(nowMs) }
     var window by rememberSaveable { mutableLongStateOf(fromMs) }
     var reading by remember { mutableStateOf(false) }
-    val at = cursor.coerceIn(fromMs, untilMs - 1)
+    val at = cursorTime(picked, nowMs, fromMs, untilMs)
     val start = windowFor(at, window, fromMs, untilMs)
     val list = rememberLazyListState()
     val entries by rememberUpdatedState(tiles)
     val target = { place.entryIn(entries) }
     SideEffect { nav.target = target }
+    LaunchedEffect(nowMs) {
+        if (picked?.let { it in seenMs..nowMs } == true) picked = null
+        seenMs = nowMs
+    }
 
     LaunchedEffect(nav.cards.waiting, overlayOpen, tiles) {
         if (!nav.cards.waiting || overlayOpen) return@LaunchedEffect
@@ -164,8 +176,8 @@ internal fun LiveTimeline(
                         val next = day.getOrNull(day.indexOf(slot) + if (forward) 1 else -1)
                         when {
                             next != null -> {
-                                cursor = next.startMs
-                                window = windowFor(next.startMs, start, fromMs, untilMs)
+                                picked = pickOf(next, nowMs)
+                                window = windowFor(cursorTime(picked, nowMs, fromMs, untilMs), start, fromMs, untilMs)
                             }
                             !forward -> nav.focusRail()
                         }

@@ -84,11 +84,12 @@ class LivePlayerActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         app.phoneAccess.playerPress = phonePress
+        session?.uncover()
     }
 
     override fun onPause() {
         if (app.phoneAccess.playerPress === phonePress) app.phoneAccess.playerPress = null
-        if (isFinishing) stopWatching() else session?.player?.pause()
+        if (isFinishing) stopWatching() else session?.cover()
         super.onPause()
     }
 

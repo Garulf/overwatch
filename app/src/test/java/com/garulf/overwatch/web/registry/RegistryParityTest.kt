@@ -19,7 +19,7 @@ class RegistryParityTest {
     @Test
     fun separateAndroidUserCanOnlyEditLocalSettingsFromThePhone() {
         val secondary = buildRegistry({ flowOf(emptyList()) }, { _, _ -> }, { true }, {}, managedSecondary = true)
-        for (id in listOf("display.interfaceStyle", "appearance.lowEffects", "weather.location", "plex.builtInPlayer",
+        for (id in listOf("display.interfaceStyle", "appearance.lowEffects", "weather.location", "plex.builtInPlayer", "plex.liveTv",
             "moonlight.host", "statusBar.enabled", "profiles.pickerRule", "notifications.showToasts", "apps.order")) {
             assertTrue(id, registry.entry(id) != null && secondary.entry(id) == null)
         }

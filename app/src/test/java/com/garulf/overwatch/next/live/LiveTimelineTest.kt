@@ -42,6 +42,18 @@ class LiveTimelineTest {
     }
 
     @Test
+    fun theGuideStaysOnNowUntilAnotherTimeIsPicked() {
+        val now = from + 25 * 60_000L
+        assertEquals(now, cursorTime(null, now, from, until))
+        val playing = Slot(from, from + LIVE_HOUR, null)
+        val later = Slot(from + LIVE_HOUR, from + 2 * LIVE_HOUR, null)
+        assertEquals(null, pickOf(playing, now))
+        assertEquals(later.startMs, cursorTime(pickOf(later, now), now, from, until))
+        val muchLater = from + 5 * LIVE_HOUR
+        assertEquals(muchLater + 1, cursorTime(later.startMs, muchLater + 1, muchLater, until))
+    }
+
+    @Test
     fun theWindowFollowsTheCursorAndStaysInsideTheDay() {
         assertEquals(from, windowFor(from + LIVE_HOUR, from, from, until))
         assertEquals(from + 4 * LIVE_HOUR, windowFor(from + 4 * LIVE_HOUR + 1, from, from, until))

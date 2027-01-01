@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import com.garulf.overwatch.plex.live.FakeLiveSource
 import com.garulf.overwatch.plex.live.LIVE_HOUR
 import com.garulf.overwatch.plex.live.LiveGuide
+import com.garulf.overwatch.plex.live.LiveStream
 import com.garulf.overwatch.plex.live.guideStart
 import com.garulf.overwatch.plex.live.liveChannel
 import com.garulf.overwatch.plex.live.player.LiveSession
@@ -28,8 +29,11 @@ import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.WithInterfaceStyle
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import kotlinx.coroutines.flow.MutableStateFlow
+import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -111,6 +115,19 @@ class LivePlayerScreenTest {
         press(Key.DirectionCenter)
         compose.onNodeWithText("Could not reach it.").assertDoesNotExist()
         compose.runOnIdle { assertEquals(channels[1], session!!.dial.channel) }
+    }
+
+    @Test
+    fun aChannelTunedBehindSomethingElseWaits() {
+        show()
+        compose.runOnUiThread {
+            session!!.cover()
+            session!!.play(channels[1], LiveStream("https://example.test/b", OkHttpClient()))
+            assertFalse(session!!.player.playWhenReady)
+            session!!.uncover()
+            session!!.play(channels[1], LiveStream("https://example.test/b", OkHttpClient()))
+            assertTrue(session!!.player.playWhenReady)
+        }
     }
 
     private fun show() {
