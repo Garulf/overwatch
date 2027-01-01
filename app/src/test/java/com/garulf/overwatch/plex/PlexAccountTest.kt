@@ -39,6 +39,15 @@ class PlexAccountTest {
     )
 
     @Test
+    fun everyoneReachesPlexAsThemselves() {
+        assertEquals("test-account-token", account.accountTokenFor(OWNER_PROFILE))
+        assertEquals("test-account-token", linked(adminLink).accountTokenFor(kid))
+        assertEquals("test-user-token", linked(kidLink, kidTokens).accountTokenFor(kid))
+        assertNull(linked(kidLink).accountTokenFor(kid))
+        assertNull(account.accountTokenFor(kid))
+    }
+
+    @Test
     fun ownerWithoutLinkUsesAccount() {
         assertEquals("test-server-token", account.tokenFor(OWNER_PROFILE))
         assertFalse(account.usesProfileToken(OWNER_PROFILE))
