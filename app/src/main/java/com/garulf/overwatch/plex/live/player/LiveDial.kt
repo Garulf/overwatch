@@ -8,6 +8,7 @@ import com.garulf.overwatch.plex.live.LiveFailure
 import com.garulf.overwatch.plex.live.LiveReleases
 import com.garulf.overwatch.plex.live.LiveState
 import com.garulf.overwatch.plex.live.LiveStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -15,7 +16,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal const val CHANNEL_WAIT_MS = 400L
-private const val RELEASE_LIMIT_MS = 5_000L
 
 /** Where a tuned stream ends up. */
 internal interface LiveScreen {
@@ -79,7 +79,16 @@ internal class LiveDial(
         if (closed) return
         closed = true
         changing?.cancel()
+        turn.takeOpening()?.giveBack()
         letGo()
+    }
+
+    /** Stops like [close], but the stream isn't given back because something else goes on with it. */
+    fun leave() {
+        if (closed) return
+        closed = true
+        changing?.cancel()
+        forget()
     }
 
     private fun change(waitMs: Long) {
@@ -93,7 +102,7 @@ internal class LiveDial(
             letGo()
             releasing?.join()
             try {
-                val found = tune(wanted)
+                val found = open(wanted)
                 stream = found
                 tuned = wanted
                 turn.channel = wanted
@@ -105,13 +114,33 @@ internal class LiveDial(
         }
     }
 
-    private fun letGo() {
+    /** Goes on with what was begun before this player opened, if it is the same channel. */
+    private suspend fun open(wanted: LiveChannel): LiveStream {
+        val begun = turn.takeOpening() ?: return tune(wanted)
+        if (begun.channel != wanted) {
+            begun.giveBack()
+            return tune(wanted)
+        }
+        return try {
+            begun.stream()
+        } catch (stop: CancellationException) {
+            begun.giveBack()
+            throw stop
+        }
+    }
+
+    private fun forget(): LiveStream? {
         tuned = null
-        val old = stream ?: return
+        val old = stream ?: return null
         stream = null
         // A report that arrives after the stop could take the tuner again.
         reporting?.cancel()
         screen.clear()
+        return old
+    }
+
+    private fun letGo() {
+        val old = forget() ?: return
         releasing = releases.add { withTimeoutOrNull(RELEASE_LIMIT_MS) { old.release() } }
     }
 }

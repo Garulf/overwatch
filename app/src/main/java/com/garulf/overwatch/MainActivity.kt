@@ -787,18 +787,20 @@ class MainActivity : ComponentActivity() {
                 },
                 liveTv = { overlayOpen ->
                     val previewScope = rememberCoroutineScope()
+                    val preview = remember(profile) {
+                        LivePreview(this@MainActivity, profile, previewScope, container.liveReleases) { container.tuneLive(profile, it) }
+                    }
                     if (liveTv) NextLiveScreen(
                         viewModel = viewModel(key = "live", factory = container.liveViewModelFactory(profile)),
                         imageLoader = container.imageLoader,
                         shell = SectionShell(overlayOpen, shell::dispatch, container.nextSceneLoader),
                         onWatch = { channel, list ->
-                            container.liveTurn = LiveTurn(profile, list, channel)
-                            startLivePlayer()
+                            val turn = LiveTurn(profile, list, channel, preview.handOver(channel))
+                            container.liveTurn = turn
+                            if (!startLivePlayer()) turn.takeOpening()?.giveBack()
                         },
                         lastWatched = { container.liveTurn?.takeIf { it.profile == profile }?.channel?.id.also { container.liveTurn = null } },
-                        preview = remember(profile) {
-                            LivePreview(this@MainActivity, profile, previewScope, container.liveReleases) { container.tuneLive(profile, it) }
-                        },
+                        preview = preview,
                     )
                 },
                 cameras = { overlayOpen ->
