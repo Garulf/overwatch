@@ -13,6 +13,8 @@ internal val phoneButtons = setOf(
     RemoteAction.VOLUME_DOWN, RemoteAction.MUTE, RemoteAction.VOLUME_UP,
 )
 
+internal fun phoneButton(name: String?): RemoteAction? = phoneButtons.firstOrNull { it.name == name }
+
 internal class PhoneRemote(
     private val profile: ProfileId,
     private val active: () -> Boolean,
@@ -34,8 +36,7 @@ internal class PhoneRemote(
         }
         if (action == "press") {
             if (!canBrowse() || blocked()) return null
-            val key = body.text("key") ?: return null
-            val button = phoneButtons.firstOrNull { it.name == key } ?: return null
+            val button = phoneButton(body.text("key")) ?: return null
             val accepted = if (active()) press(button) else playerPress(button)
             if (!accepted) return null
             return buildJsonObject { put("sent", true) }

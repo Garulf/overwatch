@@ -698,6 +698,39 @@ label.toggle-line { cursor: pointer; }
   box-shadow: 0 0 0 7px var(--bg), 0 0 0 8px #ffffff0c;
 }
 
+.pad { min-width: 0; display: grid; gap: var(--space); }
+#pad-mode { width: min(100%, 260px); margin: auto; background: var(--panel); }
+#controls #pad-mode button { border-radius: 11px; touch-action: manipulation; }
+#controls #pad-mode button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
+.swipe-pad {
+  height: clamp(208px, 38vh, 348px);
+  height: clamp(208px, 38svh, 348px);
+  padding: 14px;
+  display: grid;
+  grid-template: "up up up" auto "left hint right" 1fr "down down down" auto / auto 1fr auto;
+  place-items: center;
+  border-radius: 28px;
+  color: var(--muted);
+  background: linear-gradient(165deg, #313440, var(--panel) 85%);
+  box-shadow: inset 0 1px 1px #ffffff2b, inset 0 -2px 2px #0004, 0 10px 26px #0004;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.swipe-pad p { grid-area: hint; margin: 0; }
+.swipe-pad svg { width: 30px; height: 30px; }
+.swipe-pad .up { grid-area: up; }
+.swipe-pad .down { grid-area: down; }
+.swipe-pad .left { grid-area: left; }
+.swipe-pad .right { grid-area: right; }
+.pad:has([data-key="UP"].pressed) .up,
+.pad:has([data-key="DOWN"].pressed) .down,
+.pad:has([data-key="LEFT"].pressed) .left,
+.pad:has([data-key="RIGHT"].pressed) .right,
+.pad:has([data-key="OK"].pressed) .swipe-pad p { color: var(--accent); }
+
 .shortcuts, .media, .volume { display: grid; grid-template-columns: repeat(3, 1fr); }
 .shortcuts { grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .shortcuts button { flex-direction: column; border-radius: 14px; min-height: 66px; font-size: 14px; }
@@ -779,7 +812,9 @@ label.toggle-line { cursor: pointer; }
   .views { grid-area: auto; }
   .remote { max-width: 760px; grid-template-columns: 1fr; gap: 24px; }
   #controls { grid-template-columns: minmax(0, 1fr) minmax(256px, 1fr); align-items: center; }
-  .dpad { grid-row: span 3; width: min(94%, clamp(188px, 60svh, 288px)); }
+  .pad { grid-row: span 3; }
+  .dpad { width: min(94%, clamp(188px, 60svh, 288px)); }
+  .swipe-pad { height: clamp(168px, 52svh, 288px); }
   #controls p { grid-column: 1 / -1; }
   .key-guide { display: none; }
 }

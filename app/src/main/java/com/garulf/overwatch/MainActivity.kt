@@ -967,6 +967,7 @@ class MainActivity : ComponentActivity() {
         when (request) {
             LauncherRequest.Switcher -> if (!modalTracker.anyOpen) switcherProfile = profile
             LauncherRequest.QuickSettings -> viewModel.dispatch(ShellEvent.OpenQuickAccess(QuickTab.QUICK_SETTINGS))
+            LauncherRequest.Menu -> if (!modalTracker.anyOpen) viewModel.dispatch(ShellEvent.OpenMenu)
             is RemoteShortcut -> if (!modalTracker.anyOpen) runRemoteAction(request.binding)
             is LauncherRequest.Settings -> openSettingsCategory(request.category)
             is LauncherRequest.OpenPage -> {
