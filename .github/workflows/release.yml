@@ -28,12 +28,24 @@ jobs:
       created: ${{ steps.release.outputs.release_created }}
       version: ${{ steps.release.outputs.version }}
     steps:
+      # GitHub holds pull_request runs on github-actions[bot] pull requests
+      # until someone approves them. Pull requests opened as the release app
+      # run CI like any other.
+      - id: app-token
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
       - id: release
         uses: googleapis/release-please-action@v5
-      # Pull requests opened with GITHUB_TOKEN do not trigger CI, so the
-      # required checks would never report on the release pull request.
+        with:
+          token: ${{ steps.app-token.outputs.token || github.token }}
       - name: Run CI on the release pull request
-        if: steps.release.outputs.prs_created == 'true'
+        if: steps.release.outputs.prs_created == 'true' && steps.app-token.outputs.token == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_BRANCH"
