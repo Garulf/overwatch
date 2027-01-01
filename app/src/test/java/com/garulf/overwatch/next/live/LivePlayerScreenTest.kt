@@ -1,0 +1,144 @@
+package com.garulf.overwatch.next.live
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.lifecycle.lifecycleScope
+import com.garulf.overwatch.plex.live.FakeLiveSource
+import com.garulf.overwatch.plex.live.LIVE_HOUR
+import com.garulf.overwatch.plex.live.LiveGuide
+import com.garulf.overwatch.plex.live.guideStart
+import com.garulf.overwatch.plex.live.liveChannel
+import com.garulf.overwatch.plex.live.player.LiveSession
+import com.garulf.overwatch.plex.live.player.LiveTurn
+import com.garulf.overwatch.plex.live.programme
+import com.garulf.overwatch.plex.ui.useRemoteInput
+import com.garulf.overwatch.power.PowerController
+import com.garulf.overwatch.power.SleepTimer
+import com.garulf.overwatch.profile.OWNER_PROFILE
+import com.garulf.overwatch.settings.InterfaceStyle
+import com.garulf.overwatch.ui.WithInterfaceStyle
+import com.garulf.overwatch.ui.theme.OverwatchTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class LivePlayerScreenTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val start = guideStart(System.currentTimeMillis())
+    private val channels = listOf("a", "b").map { liveChannel(it) }
+    private val source = FakeLiveSource(
+        lineup = channels,
+        schedule = mapOf(channels[0].id to listOf(programme("Morning", start, start + LIVE_HOUR), programme("Later", start + LIVE_HOUR, start + 2 * LIVE_HOUR))),
+    )
+    private var session: LiveSession? = null
+    private var left = 0
+
+    @Before
+    fun remote() = compose.activity.useRemoteInput()
+
+    @After
+    fun close() = compose.runOnIdle { session?.close() ?: Unit }
+
+    @Test
+    fun theStripSaysWhatIsOnAndHides() {
+        show()
+        compose.onNodeWithText("Morning").assertExists()
+        compose.onNodeWithText("Channel a").assertExists()
+        compose.mainClock.advanceTimeBy(4_500)
+        compose.onNodeWithText("Morning").assertDoesNotExist()
+    }
+
+    @Test
+    fun upChangesTheChannelAndShowsTheStripAgain() {
+        show()
+        compose.mainClock.advanceTimeBy(4_500)
+        press(Key.DirectionUp)
+        compose.onNodeWithText("Channel b").assertExists()
+        compose.onNodeWithText(NO_SCHEDULE).assertExists()
+        compose.runOnIdle { assertEquals(channels[1], session!!.dial.channel) }
+    }
+
+    @Test
+    fun okOpensTheControlsAndBackClosesThemBeforeLeaving() {
+        show()
+        press(Key.DirectionCenter)
+        compose.onNodeWithContentDescription("Pause").assertIsFocused()
+        back()
+        compose.onNodeWithContentDescription("Pause").assertDoesNotExist()
+        assertEquals(0, left)
+        back()
+        assertEquals(1, left)
+    }
+
+    @Test
+    fun stopLeaves() {
+        show()
+        press(Key.DirectionCenter)
+        press(Key.DirectionRight)
+        compose.onNodeWithContentDescription("Stop").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(1, left)
+    }
+
+    @Test
+    fun aChannelThatWillNotPlayOffersAnotherTryAndTheNextChannel() {
+        source.problem = "Could not reach it."
+        show()
+        compose.onNodeWithText("Could not reach it.").assertExists()
+        compose.onNodeWithText("Try again").assertIsFocused()
+        press(Key.DirectionRight)
+        source.problem = null
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Could not reach it.").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(channels[1], session!!.dial.channel) }
+    }
+
+    private fun show() {
+        compose.runOnUiThread {
+            val activity = compose.activity
+            val timer = SleepTimer(activity.lifecycleScope, MutableStateFlow(OWNER_PROFILE), PowerController({ true }, {}))
+            session = LiveSession(
+                activity, LiveTurn(OWNER_PROFILE, channels, channels[0]), LiveGuide(listOf(source)),
+                activity.lifecycleScope, activity.lifecycleScope, timer, exit = { left++ },
+            ).also { it.start() }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            OverwatchTheme {
+                WithInterfaceStyle(InterfaceStyle.NEXT) { LivePlayerScreen(session!!, imageLoader = null, exit = { left++ }) }
+            }
+        }
+        settle()
+    }
+
+    private fun press(key: Key) {
+        compose.onRoot().performKeyInput { pressKey(key) }
+        settle()
+    }
+
+    private fun back() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+    }
+
+    private fun settle() = compose.mainClock.advanceTimeBy(200)
+}

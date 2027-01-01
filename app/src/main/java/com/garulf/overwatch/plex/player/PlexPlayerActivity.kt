@@ -24,7 +24,7 @@ import com.garulf.overwatch.plex.play.HandoffResult
 import com.garulf.overwatch.plex.play.PlayOption
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.remote.RemoteAction
-import com.garulf.overwatch.remote.sendAudioCommand
+import com.garulf.overwatch.remote.pressInPlayer
 import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.shelf.startedWithoutError
 import com.garulf.overwatch.ui.WithInterfaceStyle
@@ -230,21 +230,7 @@ class PlexPlayerActivity : ComponentActivity() {
         if (!hasWindowFocus() || isFinishing || !::viewer.isInitialized || viewer.profile != profile ||
             app.mediaViewer.value != profile || session == null
         ) return false
-        val code = when (action) {
-            RemoteAction.BACK -> {
-                onBackPressedDispatcher.onBackPressed()
-                return true
-            }
-            RemoteAction.VOLUME_DOWN, RemoteAction.VOLUME_UP, RemoteAction.MUTE -> return sendAudioCommand(action)
-            RemoteAction.PLAY_PAUSE -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-            RemoteAction.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
-            RemoteAction.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
-            else -> action.keyCode ?: return false
-        }
-        val down = KeyEvent(KeyEvent.ACTION_DOWN, code)
-        dispatchKeyEvent(down)
-        dispatchKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP))
-        return true
+        return pressInPlayer(action)
     }
 
     internal fun control(expected: PlexViewer, command: PlaybackCommand): Boolean {

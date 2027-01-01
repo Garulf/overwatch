@@ -1,0 +1,219 @@
+package com.garulf.overwatch.next.live
+
+import android.app.Application
+import android.content.Context
+import android.view.ViewConfiguration
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.viewModelScope
+import coil3.ImageLoader
+import com.garulf.overwatch.next.section.SectionShell
+import com.garulf.overwatch.next.section.sectionCardTag
+import com.garulf.overwatch.next.stage.NextSceneLoader
+import com.garulf.overwatch.next.ui.nextRailTag
+import com.garulf.overwatch.plex.live.FakeLiveSource
+import com.garulf.overwatch.plex.live.HALF_HOUR_MS
+import com.garulf.overwatch.plex.live.LIVE_HOUR
+import com.garulf.overwatch.plex.live.LiveChannel
+import com.garulf.overwatch.plex.live.LiveFavorites
+import com.garulf.overwatch.plex.live.LiveGuide
+import com.garulf.overwatch.plex.live.LiveViewModel
+import com.garulf.overwatch.plex.live.guideStart
+import com.garulf.overwatch.plex.live.liveChannel
+import com.garulf.overwatch.plex.live.programme
+import com.garulf.overwatch.plex.ui.useRemoteInput
+import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.ui.theme.OverwatchTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class NextLiveScreenTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val start = guideStart(System.currentTimeMillis())
+    private val a = liveChannel("a")
+    private val b = liveChannel("b")
+    private val c = liveChannel("c")
+    private val source = FakeLiveSource(
+        lineup = listOf(a, b, c),
+        schedule = mapOf(
+            a.id to listOf(programme("Morning", start, start + LIVE_HOUR), programme("Later", start + LIVE_HOUR, start + 2 * LIVE_HOUR)),
+            b.id to listOf(
+                programme("Short", start, start + LIVE_HOUR),
+                programme("Match", start + LIVE_HOUR, start + 2 * LIVE_HOUR + HALF_HOUR_MS),
+            ),
+        ),
+    )
+    private val watched = mutableListOf<Pair<LiveChannel, List<LiveChannel>>>()
+    private var left: String? = null
+    private var model: LiveViewModel? = null
+
+    @Before
+    fun remote() = compose.activity.useRemoteInput()
+
+    @After
+    fun clear() = compose.runOnUiThread { model?.viewModelScope?.cancel() ?: Unit }
+
+    @Test
+    fun onNowShowsWhatIsOnAndPlaysIt() {
+        show()
+        row(a).assertIsFocused()
+        assertTrue(compose.onAllNodesWithText("Morning").fetchSemanticsNodes().isNotEmpty())
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(listOf(b to listOf(a, b, c)), watched)
+    }
+
+    @Test
+    fun theGuideKeepsTheTimeOfDayBetweenChannels() {
+        show()
+        openGuide()
+        row(a).assertIsFocused()
+        press(Key.DirectionRight)
+        compose.onNodeWithText("About Later").assertExists()
+        press(Key.DirectionDown)
+        row(b).assertIsFocused()
+        compose.onNodeWithText("About Match").assertExists()
+        press(Key.DirectionUp)
+        compose.onNodeWithText("About Later").assertExists()
+    }
+
+    @Test
+    fun onlyWhatIsOnNowPlaysFromTheGuide() {
+        show()
+        openGuide()
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertTrue(watched.isEmpty())
+        press(Key.DirectionLeft)
+        press(Key.DirectionCenter)
+        assertEquals(a, watched.single().first)
+    }
+
+    @Test
+    fun aChannelWithoutAScheduleStillPlays() {
+        show()
+        openGuide()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        row(c).assertIsFocused()
+        assertTrue(compose.onAllNodesWithText(NO_SCHEDULE).fetchSemanticsNodes().isNotEmpty())
+        press(Key.DirectionCenter)
+        assertEquals(c, watched.single().first)
+    }
+
+    @Test
+    fun leftFromTheFirstProgrammeReachesTheRail() {
+        show()
+        openGuide()
+        press(Key.DirectionLeft)
+        rail("LIVE_TV").assertIsFocused()
+        press(Key.DirectionRight)
+        row(a).assertIsFocused()
+    }
+
+    @Test
+    fun holdingOkKeepsAFavoriteAndDoesNotPlay() {
+        show()
+        press(Key.DirectionRight)
+        compose.onNode(isFocused()).performKeyInput {
+            keyDown(Key.DirectionCenter)
+            advanceEventTime(ViewConfiguration.getLongPressTimeout() + 200L)
+            keyUp(Key.DirectionCenter)
+        }
+        settle()
+        assertEquals(setOf(b.id), model!!.state.value.favorites)
+        assertTrue(watched.isEmpty())
+        choose("browse", steps = 2)
+        row(b).assertIsFocused()
+        row(a).assertDoesNotExist()
+    }
+
+    @Test
+    fun comingBackFromThePlayerLandsOnTheLastChannel() {
+        show()
+        openGuide()
+        press(Key.DirectionCenter)
+        left = c.id
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        settle()
+        row(c).assertIsFocused()
+    }
+
+    @Test
+    fun aFailureLeavesTheRailInReach() {
+        source.problem = "Could not reach it."
+        show()
+        compose.onNodeWithText("Could not reach it.").assertExists()
+        press(Key.DirectionLeft)
+        rail("LIVE_TV").assertIsFocused()
+    }
+
+    private fun show() {
+        val images = ImageLoader.Builder(compose.activity).build()
+        val scenes = NextSceneLoader(compose.activity, images, worker = Dispatchers.Unconfined)
+        val store = compose.activity.getSharedPreferences("live_screen_test", Context.MODE_PRIVATE)
+        store.edit().clear().commit()
+        val live = LiveViewModel(LiveGuide(listOf(source)), LiveFavorites(store, ProfileId("owner")), MutableStateFlow(true))
+        model = live
+        compose.setContent {
+            OverwatchTheme {
+                NextLiveScreen(
+                    live, images, SectionShell(overlayOpen = false, onEvent = {}, scenes),
+                    onWatch = { channel, channels -> watched += channel to channels },
+                    lastWatched = { left.also { left = null } },
+                )
+            }
+        }
+        settle()
+    }
+
+    private fun row(channel: LiveChannel) = compose.onNodeWithTag(sectionCardTag(channel.id))
+
+    private fun rail(key: String) = compose.onNodeWithTag(nextRailTag(key))
+
+    private fun openGuide() = choose("browse", steps = 1)
+
+    private fun choose(row: String, steps: Int) {
+        rail(row).requestFocus()
+        settle()
+        press(Key.DirectionCenter)
+        repeat(steps) { press(Key.DirectionDown) }
+        press(Key.DirectionCenter)
+    }
+
+    private fun press(key: Key) {
+        compose.onNode(isFocused()).performKeyInput { pressKey(key) }
+        settle()
+    }
+
+    private fun settle() = repeat(4) {
+        compose.mainClock.advanceTimeBy(250)
+        compose.waitForIdle()
+    }
+}

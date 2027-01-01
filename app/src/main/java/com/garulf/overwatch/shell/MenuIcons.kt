@@ -45,6 +45,11 @@ private val youtubeIcon = lineIcon {
     fill("M10 8.75l5.5 3.25-5.5 3.25z", Color.White)
 }
 
+private val liveTvIcon = lineIcon {
+    line("M4 10h16v10H4z")
+    line("M9 6.5a4.5 4.5 0 0 1 6 0M6.5 4a8 8 0 0 1 11 0")
+}
+
 private val musicIcon = lineIcon {
     line("M9 17V5.5l11-2V15")
     line(circle(6.5f, 17f, 2.5f))
@@ -90,6 +95,7 @@ val MenuItem.icon: ImageVector
         MenuItem.MOVIES -> moviesIcon
         MenuItem.TV_SHOWS -> tvShowsIcon
         MenuItem.YOUTUBE -> youtubeIcon
+        MenuItem.LIVE_TV -> liveTvIcon
         MenuItem.MUSIC -> musicIcon
         MenuItem.CAMERAS -> camerasIcon
         MenuItem.APPS -> appsIcon

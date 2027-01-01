@@ -31,6 +31,7 @@ import okhttp3.Response
 internal const val LIVE_UNREACHABLE = "Couldn't reach Plex's live channels."
 internal const val LIVE_REFUSED = "Plex didn't accept this sign-in for its live channels."
 internal const val LIVE_UNREADABLE = "Plex's live channels sent an answer Overwatch can't read."
+internal const val LIVE_NOT_ALLOWED = "Live TV is turned off for this profile."
 internal const val LIVE_NOT_LINKED = "Link a Plex user to this profile to watch live channels."
 
 private const val AT_ONCE = 4

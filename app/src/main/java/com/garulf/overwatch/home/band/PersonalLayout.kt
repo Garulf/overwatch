@@ -18,8 +18,16 @@ data class PersonalLayout(
     val themedCollections: Boolean = true,
     @Transient val cameras: Boolean = false,
     @Transient val music: Boolean = false,
+    @Transient val liveTv: Boolean = false,
 ) {
-    val ordered get() = arranged().filter { (it != MenuItem.CAMERAS || cameras) && (it != MenuItem.MUSIC || music) }
+    val ordered get() = arranged().filter {
+        when (it) {
+            MenuItem.CAMERAS -> cameras
+            MenuItem.MUSIC -> music
+            MenuItem.LIVE_TV -> liveTv
+            else -> true
+        }
+    }
     val visible get() = ordered.filter { it.required || it.name !in hidden }
     val landing get() = visible.firstOrNull { it.name == start && it.canStart } ?: MenuItem.HOME
 
@@ -44,6 +52,6 @@ data class PersonalLayout(
 
 internal val MenuItem.required get() = this == MenuItem.HOME || this == MenuItem.SETTINGS || this == MenuItem.POWER
 internal val MenuItem.canStart
-    get() = this != MenuItem.SETTINGS && this != MenuItem.POWER && this != MenuItem.CAMERAS && this != MenuItem.MUSIC
+    get() = this !in setOf(MenuItem.SETTINGS, MenuItem.POWER, MenuItem.CAMERAS, MenuItem.MUSIC, MenuItem.LIVE_TV)
 
 internal val LocalLayout = compositionLocalOf { PersonalLayout() }

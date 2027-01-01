@@ -99,8 +99,13 @@ import com.garulf.overwatch.music.MusicViewModel
 import com.garulf.overwatch.status.MUSIC_ASSISTANT
 import com.garulf.overwatch.cameras.GrantedCameras
 import com.garulf.overwatch.cameras.mainUserAccess
+import com.garulf.overwatch.plex.live.FreeChannels
+import com.garulf.overwatch.plex.live.LiveFavorites
 import com.garulf.overwatch.plex.live.LiveGrant
+import com.garulf.overwatch.plex.live.LiveGuide
+import com.garulf.overwatch.plex.live.LiveViewModel
 import com.garulf.overwatch.plex.live.peopleWithLiveTv
+import com.garulf.overwatch.plex.live.player.LiveTurn
 import com.garulf.overwatch.cameras.peopleWithCameras
 import com.garulf.overwatch.ha.HomeAssistantRuntime
 import com.garulf.overwatch.home.BackdropArtLoader
@@ -273,6 +278,7 @@ import android.provider.Settings
 import java.io.File
 import java.io.IOException
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.time.ZoneId
 import java.util.Locale
@@ -1407,6 +1413,24 @@ class AppContainer(val context: Context) {
 
     internal fun musicViewModelFactory() = MusicViewModel.Factory {
         MusicViewModel(music.session, MusicStarter({ musicApp.start(MUSIC_ASSISTANT) }), music::choosePlayer, music::setOpenApp)
+    }
+
+    private val liveGuides = ConcurrentHashMap<ProfileId, LiveGuide>()
+
+    /** What live channels [profile] has, shared by the Live TV page and its player. */
+    internal fun liveGuide(profile: ProfileId): LiveGuide = liveGuides.getOrPut(profile) {
+        LiveGuide(listOf(FreeChannels(token = { plexAccountSource.first()?.accountTokenFor(profile) }, headers = plexHeaders)))
+    }
+
+    /** What the live player plays, and afterwards the channel it was left on. */
+    internal var liveTurn: LiveTurn? = null
+
+    internal fun liveViewModelFactory(profile: ProfileId) = LiveViewModel.Factory {
+        LiveViewModel(
+            liveGuide(profile),
+            LiveFavorites(context.getSharedPreferences("live_favorites", Context.MODE_PRIVATE), profile),
+            liveAllowed,
+        )
     }
 
     fun youtubeViewModelFactory(profile: ProfileId) = YouTubeViewModel.Factory {

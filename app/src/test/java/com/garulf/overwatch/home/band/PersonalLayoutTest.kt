@@ -30,6 +30,16 @@ class PersonalLayoutTest {
     }
 
     @Test
+    fun liveTvStaysOutOfTheMenuWithoutPermission() {
+        val saved = listOf("HOME", "LIVE_TV", "GAMES")
+        assertFalse(MenuItem.LIVE_TV in PersonalLayout(menu = saved).ordered)
+        val shown = PersonalLayout(menu = saved, liveTv = true)
+        assertEquals(MenuItem.LIVE_TV, shown.visible[1])
+        assertEquals(MenuItem.HOME, shown.copy(start = "LIVE_TV").landing)
+        assertFalse("liveTv" in kotlinx.serialization.json.Json.encodeToString(shown))
+    }
+
+    @Test
     fun musicStaysOutOfTheMenuUntilItIsConnected() {
         val saved = listOf("HOME", "MUSIC", "GAMES")
         assertFalse(MenuItem.MUSIC in PersonalLayout(menu = saved).ordered)

@@ -34,6 +34,7 @@ internal enum class NextGlyph(private val codepoint: Int) {
     TV_SHOWS(0xE754),
     GAMES(0xE26E),
     YOUTUBE(0xE4FC),
+    LIVE_TV(0xE740),
     MUSIC(0xE340),
     SHUFFLE(0xE422),
     SPEAKER(0xE44A),

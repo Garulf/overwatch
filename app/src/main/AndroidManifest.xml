@@ -115,6 +115,12 @@
             android:screenOrientation="landscape" />
 
         <activity
+            android:name=".plex.live.player.LivePlayerActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation|uiMode|density"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
             android:name=".cameras.ui.CameraActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation|uiMode|density"
             android:exported="false"

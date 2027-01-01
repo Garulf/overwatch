@@ -72,6 +72,7 @@ fun ShellScreen(
     household: @Composable (overlayOpen: Boolean) -> Unit = {},
     cameras: @Composable (overlayOpen: Boolean) -> Unit = {},
     music: @Composable (overlayOpen: Boolean) -> Unit = {},
+    liveTv: @Composable (overlayOpen: Boolean) -> Unit = {},
     pickerOpen: Boolean = false,
     settingsBadge: Boolean = false,
     nightDialog: (@Composable (item: MenuItem, onDismiss: () -> Unit) -> Unit)? = null,
@@ -149,7 +150,7 @@ fun ShellScreen(
                                     LocalLowEffects provides lowEffects,
                                     LocalNightRequest provides if (nightDialog == null || pickerOpen) null else ({ night = it }),
                                 ) {
-                                    SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library, games, youtube, household, cameras, music)
+                                    SectionContent(state.section, overlayOpen, openMenu, home, apps, settings, library, games, youtube, household, cameras, music, liveTv)
                                 }
                             }
                         } else {
@@ -249,6 +250,7 @@ private fun SectionContent(
     household: @Composable (overlayOpen: Boolean) -> Unit,
     cameras: @Composable (overlayOpen: Boolean) -> Unit,
     music: @Composable (overlayOpen: Boolean) -> Unit,
+    liveTv: @Composable (overlayOpen: Boolean) -> Unit,
 ) {
     when (section) {
         Section.HOME -> home(overlayOpen)
@@ -261,5 +263,6 @@ private fun SectionContent(
         Section.HOUSEHOLD -> household(overlayOpen)
         Section.CAMERAS -> cameras(overlayOpen)
         Section.MUSIC -> music(overlayOpen)
+        Section.LIVE_TV -> liveTv(overlayOpen)
     }
 }

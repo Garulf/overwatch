@@ -5,6 +5,7 @@ enum class MenuItem(val label: String) {
     GAMES("Games"),
     MOVIES("Movies"),
     TV_SHOWS("TV Shows"),
+    LIVE_TV("Live TV"),
     YOUTUBE("YouTube"),
     MUSIC("Music"),
     CAMERAS("Cameras"),
@@ -14,7 +15,7 @@ enum class MenuItem(val label: String) {
     POWER("Power"),
 }
 
-enum class Section { HOME, GAMES, MOVIES, TV_SHOWS, YOUTUBE, MUSIC, CAMERAS, APPS, HOUSEHOLD, SETTINGS }
+enum class Section { HOME, GAMES, MOVIES, TV_SHOWS, LIVE_TV, YOUTUBE, MUSIC, CAMERAS, APPS, HOUSEHOLD, SETTINGS }
 
 enum class QuickTab { NOTIFICATIONS, QUICK_SETTINGS, WEATHER, HOME_ASSISTANT }
 
@@ -61,6 +62,7 @@ fun MenuItem.toSection(): Section? = when (this) {
     MenuItem.MOVIES -> Section.MOVIES
     MenuItem.TV_SHOWS -> Section.TV_SHOWS
     MenuItem.YOUTUBE -> Section.YOUTUBE
+    MenuItem.LIVE_TV -> Section.LIVE_TV
     MenuItem.MUSIC -> Section.MUSIC
     MenuItem.CAMERAS -> Section.CAMERAS
     MenuItem.APPS -> Section.APPS
@@ -75,6 +77,7 @@ fun Section.toMenuItem(): MenuItem = when (this) {
     Section.MOVIES -> MenuItem.MOVIES
     Section.TV_SHOWS -> MenuItem.TV_SHOWS
     Section.YOUTUBE -> MenuItem.YOUTUBE
+    Section.LIVE_TV -> MenuItem.LIVE_TV
     Section.MUSIC -> MenuItem.MUSIC
     Section.CAMERAS -> MenuItem.CAMERAS
     Section.APPS -> MenuItem.APPS

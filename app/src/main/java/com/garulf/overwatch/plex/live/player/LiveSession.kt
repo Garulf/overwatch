@@ -1,0 +1,199 @@
+package com.garulf.overwatch.plex.live.player
+
+import android.content.Context
+import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaSession
+import androidx.media3.ui.DefaultTrackNameProvider
+import com.garulf.overwatch.activity.WatchTimer
+import com.garulf.overwatch.plex.live.GUIDE_SPAN_MS
+import com.garulf.overwatch.plex.live.LiveChannel
+import com.garulf.overwatch.plex.live.LiveGuide
+import com.garulf.overwatch.plex.live.LiveStream
+import com.garulf.overwatch.plex.live.Programme
+import com.garulf.overwatch.plex.live.guideStart
+import com.garulf.overwatch.power.SleepTimer
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+internal const val LIVE_UNPLAYABLE = "Couldn't play this channel."
+internal const val LIVE_ENDED = "This channel stopped."
+
+private const val TICK_MS = 500L
+private const val TICKS_PER_SAMPLE = 120
+private const val BEHIND_MS = 20_000L
+
+/** A way to hear or read the channel. */
+internal class TrackChoice(val label: String, val selected: Boolean, val choose: () -> Unit)
+
+/** Plays live channels for as long as its page is open. Nothing about it is kept as watch progress. */
+@OptIn(UnstableApi::class)
+internal class LiveSession(
+    context: Context,
+    private val turn: LiveTurn,
+    private val guide: LiveGuide,
+    private val scope: CoroutineScope,
+    releases: CoroutineScope,
+    val sleepTimer: SleepTimer,
+    private val watchTimer: WatchTimer? = null,
+    private val exit: () -> Unit,
+    tune: suspend (LiveChannel) -> LiveStream = guide::tune,
+) : Player.Listener, LiveScreen {
+    val player: ExoPlayer = ExoPlayer.Builder(context)
+        .setAudioAttributes(
+            AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+            true,
+        )
+        .setHandleAudioBecomingNoisy(true)
+        .build()
+    val dial = LiveDial(turn, scope, releases, this, tune)
+    val profile get() = turn.profile
+
+    private val sessionId = UUID.randomUUID().toString()
+    private val session = MediaSession.Builder(context, player).setId(sessionId).build()
+    private val names = DefaultTrackNameProvider(context.resources)
+    private val window = Timeline.Window()
+    private var ticking: Job? = null
+    private var loaded = false
+    private var closed = false
+
+    var playing by mutableStateOf(true)
+        private set
+    var behind by mutableStateOf(false)
+        private set
+    private var tracks by mutableStateOf(Tracks.EMPTY)
+    val audio: List<TrackChoice> get() = choices(C.TRACK_TYPE_AUDIO)
+    val subtitles: List<TrackChoice>
+        get() {
+            val found = choices(C.TRACK_TYPE_TEXT)
+            if (found.isEmpty()) return found
+            return listOf(TrackChoice("Off", found.none { it.selected }, ::hideSubtitles)) + found
+        }
+
+    fun start() {
+        player.addListener(this)
+        dial.start()
+        ticking = scope.launch {
+            var ticks = 0
+            while (isActive) {
+                delay(TICK_MS)
+                behind = isBehind()
+                if (++ticks % TICKS_PER_SAMPLE == 0) watchTimer?.sample(profile, sessionId, player.isPlaying)
+            }
+        }
+    }
+
+    suspend fun programmes(channel: LiveChannel, nowMs: Long): List<Programme> {
+        val from = guideStart(nowMs)
+        return guide.programmes(listOf(channel), from, from + GUIDE_SPAN_MS).value[channel.id].orEmpty()
+    }
+
+    override fun play(channel: LiveChannel, stream: LiveStream) {
+        val item = MediaItem.Builder().setUri(stream.url).setMimeType(MimeTypes.APPLICATION_M3U8)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(channel.title).build())
+            .build()
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().build()
+        player.setMediaSource(DefaultMediaSourceFactory(OkHttpDataSource.Factory(stream.http)).createMediaSource(item))
+        player.playWhenReady = true
+        player.prepare()
+        loaded = true
+    }
+
+    override fun clear() {
+        loaded = false
+        behind = false
+        player.stop()
+        player.clearMediaItems()
+    }
+
+    fun toggle() {
+        player.playWhenReady = !player.playWhenReady
+    }
+
+    fun backToLive() {
+        player.seekToDefaultPosition()
+        player.play()
+    }
+
+    private fun isBehind(): Boolean {
+        val timeline = player.currentTimeline
+        if (!loaded || timeline.isEmpty || !player.isCurrentMediaItemLive) return false
+        return timeline.getWindow(player.currentMediaItemIndex, window).defaultPositionMs - player.currentPosition > BEHIND_MS
+    }
+
+    private fun choices(type: @C.TrackType Int): List<TrackChoice> = tracks.groups.filter { it.type == type }.flatMap { group ->
+        (0 until group.length).filter { group.isTrackSupported(it) }.map { index ->
+            TrackChoice(names.getTrackName(group.getTrackFormat(index)), group.isTrackSelected(index)) {
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(type, false)
+                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index))
+                    .build()
+            }
+        }
+    }
+
+    private fun hideSubtitles() {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .build()
+    }
+
+    override fun onTracksChanged(tracks: Tracks) {
+        this.tracks = tracks
+    }
+
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+        if (!closed) watchTimer?.sample(profile, sessionId, isPlaying)
+    }
+
+    override fun onPlayerError(error: PlaybackException) {
+        if (closed) return
+        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+            player.seekToDefaultPosition()
+            player.prepare()
+        } else {
+            dial.failed(LIVE_UNPLAYABLE)
+        }
+    }
+
+    override fun onEvents(player: Player, events: Player.Events) {
+        if (closed) return
+        playing = player.playWhenReady && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        if (!loaded) return
+        when (player.playbackState) {
+            Player.STATE_ENDED -> dial.failed(LIVE_ENDED)
+            Player.STATE_IDLE -> if (player.playerError == null) exit()
+        }
+    }
+
+    fun close() {
+        if (closed) return
+        closed = true
+        watchTimer?.sample(profile, sessionId, false)
+        ticking?.cancel()
+        dial.close()
+        session.release()
+        player.release()
+    }
+}
