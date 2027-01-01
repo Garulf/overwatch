@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.view.ViewConfiguration
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -28,9 +30,12 @@ import com.garulf.overwatch.plex.live.LIVE_HOUR
 import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.LiveFavorites
 import com.garulf.overwatch.plex.live.LiveGuide
+import com.garulf.overwatch.plex.live.LiveReleases
 import com.garulf.overwatch.plex.live.LiveViewModel
 import com.garulf.overwatch.plex.live.guideStart
 import com.garulf.overwatch.plex.live.liveChannel
+import com.garulf.overwatch.plex.live.player.LivePreview
+import com.garulf.overwatch.plex.live.player.PREVIEW_WAIT_MS
 import com.garulf.overwatch.plex.live.programme
 import com.garulf.overwatch.plex.ui.useRemoteInput
 import com.garulf.overwatch.profile.ProfileId
@@ -40,6 +45,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -71,6 +78,7 @@ class NextLiveScreenTest {
     private val watched = mutableListOf<Pair<LiveChannel, List<LiveChannel>>>()
     private var left: String? = null
     private var model: LiveViewModel? = null
+    private var preview: LivePreview? = null
 
     @Before
     fun remote() = compose.activity.useRemoteInput()
@@ -163,6 +171,43 @@ class NextLiveScreenTest {
     }
 
     @Test
+    fun theHighlightedChannelPlaysOnceTheGuideRestsOnIt() {
+        show()
+        waitForPreview()
+        assertEquals(listOf("tune a"), tunes())
+        press(Key.DirectionDown)
+        waitForPreview()
+        assertEquals(listOf("tune a", "tune b"), tunes())
+    }
+
+    @Test
+    fun aLaterProgrammeOnlyShowsItsArtwork() {
+        show()
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        waitForPreview()
+        assertFalse("tune b" in tunes())
+        press(Key.DirectionLeft)
+        waitForPreview()
+        assertEquals("tune b", tunes().last())
+    }
+
+    @Test
+    fun thePreviewStopsBeforeSomethingElseIsInFrontAndReturnsAfterwards() {
+        show()
+        waitForPreview()
+        compose.runOnUiThread {
+            preview!!.onRenderedFirstFrame()
+            assertEquals(a, preview!!.visible)
+        }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        assertNull(preview!!.visible)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        waitForPreview()
+        assertEquals(listOf("tune a", "tune a"), tunes())
+    }
+
+    @Test
     fun aFailureLeavesTheRailInReach() {
         source.problem = "Could not reach it."
         show()
@@ -179,14 +224,24 @@ class NextLiveScreenTest {
         val live = LiveViewModel(LiveGuide(listOf(source)), LiveFavorites(store, ProfileId("owner")), MutableStateFlow(true))
         model = live
         compose.setContent {
+            val scope = rememberCoroutineScope()
+            val player = remember { LivePreview(compose.activity, ProfileId("owner"), scope, LiveReleases(scope), source::tune).also { preview = it } }
             OverwatchTheme {
                 NextLiveScreen(
                     live, images, SectionShell(overlayOpen = false, onEvent = {}, scenes),
                     onWatch = { channel, channels -> watched += channel to channels },
                     lastWatched = { left.also { left = null } },
+                    preview = player,
                 )
             }
         }
+        settle()
+    }
+
+    private fun tunes() = source.calls.filter { it.startsWith("tune") }
+
+    private fun waitForPreview() {
+        compose.mainClock.advanceTimeBy(PREVIEW_WAIT_MS)
         settle()
     }
 

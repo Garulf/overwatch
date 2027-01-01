@@ -37,6 +37,7 @@ import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.LiveView
 import com.garulf.overwatch.plex.live.LiveViewModel
 import com.garulf.overwatch.plex.live.guideStart
+import com.garulf.overwatch.plex.live.player.LivePreview
 import com.garulf.overwatch.shell.MenuItem
 import kotlinx.coroutines.delay
 
@@ -44,7 +45,7 @@ private const val NOTE_MS = 4_000L
 
 /**
  * Live channels: a guide to the coming hours, or what is on now as cards. [onWatch] gets the list to change channels in,
- * and [lastWatched] is the channel it ended on, once.
+ * and [lastWatched] is the channel it ended on, once. [preview] plays the channel the guide is on.
  */
 @Composable
 internal fun NextLiveScreen(
@@ -53,6 +54,7 @@ internal fun NextLiveScreen(
     shell: SectionShell,
     onWatch: (LiveChannel, List<LiveChannel>) -> Unit,
     lastWatched: () -> String? = { null },
+    preview: LivePreview? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val tick by rememberMinuteTick()
@@ -118,7 +120,7 @@ internal fun NextLiveScreen(
                     val from = guideStart(now)
                     key(state.view) {
                         LiveTimeline(
-                            state, tiles, from, from + GUIDE_SPAN_MS, now, nav, places.at(view.place), overlayOpen, imageLoader,
+                            state, tiles, from, from + GUIDE_SPAN_MS, now, nav, places.at(view.place), overlayOpen, imageLoader, preview,
                             fill = viewModel::fill,
                             onWatch = { watch(it.channel) },
                             onLater = { message = "${it.heading} starts at ${clockTime(it.startMs)}" },

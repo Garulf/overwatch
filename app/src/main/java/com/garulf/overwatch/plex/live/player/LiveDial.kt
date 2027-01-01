@@ -45,7 +45,7 @@ internal class LiveDial(
     private var reporting: Job? = null
     private var closed = false
 
-    fun start() = change(waitMs = 0)
+    fun start(waitMs: Long = 0) = change(waitMs)
 
     fun step(by: Int) {
         if (turn.channels.isEmpty()) return

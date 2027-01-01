@@ -13,8 +13,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.garulf.overwatch.OverwatchApp
 import com.garulf.overwatch.next.live.LivePlayerScreen
-import com.garulf.overwatch.plex.live.LIVE_NOT_ALLOWED
-import com.garulf.overwatch.plex.live.LiveFailure
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.remote.RemoteAction
 import com.garulf.overwatch.remote.pressInPlayer
@@ -38,7 +36,7 @@ class LivePlayerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val turn = app.liveTurn
-        if (savedInstanceState != null || turn == null || !mayWatch(turn.profile)) {
+        if (savedInstanceState != null || turn == null || !app.mayWatchLive(turn.profile)) {
             finish()
             return
         }
@@ -47,12 +45,12 @@ class LivePlayerActivity : ComponentActivity() {
         val guide = app.liveGuide(turn.profile)
         val watching = LiveSession(
             this, turn, guide, lifecycleScope, app.liveReleases, app.sleepTimer, app.watchTimer, exit = ::leave,
-            tune = { channel -> if (mayWatch(turn.profile)) guide.tune(channel) else throw LiveFailure(LIVE_NOT_ALLOWED) },
+            tune = { channel -> app.tuneLive(turn.profile, channel) },
         )
         session = watching
         watching.start()
         lifecycleScope.launch {
-            combine(app.mediaViewer, app.liveAllowed) { _, _ -> mayWatch(turn.profile) }.collect { allowed -> if (!allowed) leave() }
+            combine(app.mediaViewer, app.liveAllowed) { _, _ -> app.mayWatchLive(turn.profile) }.collect { allowed -> if (!allowed) leave() }
         }
         setContent {
             val profiles by app.settingsStore.profiles.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -65,8 +63,6 @@ class LivePlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun mayWatch(profile: ProfileId) = app.liveAllowed.value && app.mediaViewer.value == profile
-
     private fun stopWatching() {
         session?.close()
         session = null
@@ -78,7 +74,7 @@ class LivePlayerActivity : ComponentActivity() {
     }
 
     private val phonePress: (ProfileId, RemoteAction) -> Boolean = { profile, action ->
-        hasWindowFocus() && !isFinishing && session?.profile == profile && mayWatch(profile) && pressInPlayer(action)
+        hasWindowFocus() && !isFinishing && session?.profile == profile && app.mayWatchLive(profile) && pressInPlayer(action)
     }
 
     override fun onResume() {

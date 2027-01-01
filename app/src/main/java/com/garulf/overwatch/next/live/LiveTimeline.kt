@@ -1,5 +1,8 @@
 package com.garulf.overwatch.next.live
 
+import android.view.TextureView
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,17 +48,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import coil3.ImageLoader
+import com.garulf.overwatch.cameras.ui.VideoScreen
 import com.garulf.overwatch.next.section.CONTENT_X
 import com.garulf.overwatch.next.section.CardPlace
 import com.garulf.overwatch.next.section.SectionNav
@@ -69,11 +76,13 @@ import com.garulf.overwatch.plex.live.HALF_HOUR_MS
 import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.LiveUiState
 import com.garulf.overwatch.plex.live.Programme
+import com.garulf.overwatch.plex.live.player.LivePreview
 import com.garulf.overwatch.ui.theme.LocalAccent
 
 /** How much of the guide fits beside the channel names at once. */
 internal const val WINDOW_MS = 6 * HALF_HOUR_MS
 
+private const val FADE_MS = 300
 private const val FOCUS_ATTEMPTS = 20
 private const val ABOUT_LINES = 3
 private const val LATER_ALPHA = 0.55f
@@ -124,7 +133,7 @@ internal fun pickOf(slot: Slot, nowMs: Long): Long? = slot.startMs.takeUnless { 
 /**
  * A TV guide: the picked programme on top, the hours under it and a row for each channel.
  * A row is a single focus target and the cursor is a time, so moving between channels stays at the same hour.
- * [fill] loads the schedule of a row that is on the screen.
+ * [fill] loads the schedule of a row that is on the screen, and [preview] plays the channel while the cursor is on now.
  */
 @Composable
 internal fun LiveTimeline(
@@ -137,6 +146,7 @@ internal fun LiveTimeline(
     place: CardPlace,
     overlayOpen: Boolean,
     imageLoader: ImageLoader,
+    preview: LivePreview?,
     fill: suspend (LiveChannel) -> Unit,
     onWatch: (LiveTile) -> Unit,
     onLater: (Programme) -> Unit,
@@ -166,9 +176,15 @@ internal fun LiveTimeline(
         }
     }
 
+    val highlighted = place.entryIn(tiles)?.channel?.takeIf { picked == null && !overlayOpen }
+    LifecycleResumeEffect(preview, highlighted) {
+        preview?.show(highlighted)
+        onPauseOrDispose { preview?.stop() }
+    }
+
     Column(Modifier.padding(start = CONTENT_X, end = SAFE_X, top = TOP)) {
         place.entryIn(tiles)?.let { tile ->
-            Preview(tile, state.schedule[tile.key].orEmpty().firstOrNull { it.isOn(at) }, nowMs, imageLoader)
+            Preview(tile, state.schedule[tile.key].orEmpty().firstOrNull { it.isOn(at) }, nowMs, imageLoader, preview)
         }
         Hours(start)
         LazyColumn(state = list, contentPadding = PaddingValues(bottom = ROW), modifier = Modifier.fillMaxSize()) {
@@ -210,7 +226,7 @@ internal fun LiveTimeline(
 
 /** What the picked programme is about. Without one it is about the channel. */
 @Composable
-private fun Preview(tile: LiveTile, programme: Programme?, nowMs: Long, imageLoader: ImageLoader) {
+private fun Preview(tile: LiveTile, programme: Programme?, nowMs: Long, imageLoader: ImageLoader, preview: LivePreview?) {
     val tokens = LocalNextTokens.current
     val clockTime = rememberClockTime()
     val channel = listOfNotNull(tile.channel.number, tile.channel.title, "Favorite".takeIf { tile.favorite }).joinToString("  ")
@@ -234,6 +250,7 @@ private fun Preview(tile: LiveTile, programme: Programme?, nowMs: Long, imageLoa
             } else {
                 CardPicture(programme?.picture, programme?.heading ?: tile.channel.title, imageLoader)
             }
+            if (preview != null) PreviewVideo(preview)
             if (programme != null && programme.isOn(nowMs)) {
                 Spacer(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth(programme.progress(nowMs)).height(3.dp).background(LocalAccent.current),
@@ -241,6 +258,20 @@ private fun Preview(tile: LiveTile, programme: Programme?, nowMs: Long, imageLoa
             }
         }
     }
+}
+
+/** Lies over the artwork and can't be seen until there is a frame to show. */
+@Composable
+private fun PreviewVideo(preview: LivePreview) {
+    val context = LocalContext.current
+    val screen = remember(preview) { VideoScreen(TextureView(context)) }
+    DisposableEffect(preview, screen) {
+        preview.open(screen)
+        onDispose(preview::close)
+    }
+    val visible = preview.visible != null
+    val fade by animateFloatAsState(if (visible) 1f else 0f, tween(FADE_MS), label = "preview")
+    screen.Picture(Modifier.fillMaxSize().graphicsLayer { alpha = if (visible) fade else 0f }.background(Color.Black))
 }
 
 @Composable
