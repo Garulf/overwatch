@@ -108,26 +108,42 @@ class FreeChannelsTest {
             }
         }
         val found = source.programmes(listOf(channel("a"), channel("b")), NOON, NOON + 3 * HOUR)
-        assertEquals(setOf("FREE:a"), found.keys)
+        assertEquals(emptyList<Programme>(), found["FREE:b"])
         assertEquals(
             listOf(Programme("Pilot", "Show", "First", NOON, NOON + HOUR), Programme("Later", null, null, NOON + HOUR, NOON + 2 * HOUR)),
             found.getValue("FREE:a"),
         )
     }
 
+    /** Plex refuses a request for the guide of every channel, so there must be one for each. */
     @Test
-    fun aLongListIsAskedInOneGo() = runTest {
-        answer = {
-            json(
-                """{"MediaContainer":{"Metadata":[
-                {"title":"One","Media":[{"channelIdentifier":"c3","beginsAt":${NOON / 1000},"endsAt":${(NOON + HOUR) / 1000}}]},
-                {"title":"Two","Channel":[{"gridKey":"c4"}],"Media":[{"beginsAt":${NOON / 1000},"endsAt":${(NOON + HOUR) / 1000}}]},
-                {"title":"Unknown","Media":[{"channelIdentifier":"zz","beginsAt":${NOON / 1000},"endsAt":${(NOON + HOUR) / 1000}}]}]}}""",
-            )
+    fun aLongListIsAlsoAskedOneByOne() = runTest {
+        answer = { request ->
+            when (request.requestUrl!!.queryParameter("channelGridKey")) {
+                null -> MockResponse().setResponseCode(400)
+                "c3" -> MockResponse().setResponseCode(404)
+                "c4" -> MockResponse().setResponseCode(500)
+                else -> json("""{"MediaContainer":{"Metadata":[{"title":"One","Media":[{"beginsAt":${NOON / 1000},"endsAt":${(NOON + HOUR) / 1000}}]}]}}""")
+            }
         }
         val found = source.programmes(List(20) { channel("c$it") }, NOON, NOON + HOUR)
-        assertEquals(mapOf("FREE:c3" to "One", "FREE:c4" to "Two"), found.mapValues { it.value.single().title })
-        assertEquals((NOON / 1000).toString(), asked.single().requestUrl!!.queryParameter("beginningAt"))
+        assertEquals("One", found.getValue("FREE:c0").single().title)
+        assertEquals("No schedule on Plex", emptyList<Programme>(), found["FREE:c3"])
+        assertNull("Could not be loaded", found["FREE:c4"])
+        assertEquals(20, asked.size)
+    }
+
+    @Test
+    fun aScheduleThatCannotBeLoadedSaysWhy() = runTest {
+        answer = { MockResponse().setResponseCode(500) }
+        assertEquals(LIVE_UNREACHABLE, reasonOf { source.programmes(listOf(channel("a")), NOON, NOON + HOUR) })
+    }
+
+    @Test
+    fun aWindowOverMidnightAsksForBothDays() = runTest {
+        answer = { json("""{"MediaContainer":{}}""") }
+        source.programmes(listOf(channel("a")), NOON, NOON + 13 * HOUR)
+        assertEquals(2, asked.map { it.requestUrl!!.queryParameter("date") }.toSet().size)
     }
 
     @Test

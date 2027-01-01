@@ -66,12 +66,15 @@ class NextLiveScreenshotTest {
         "Test News", "Retro Movies", "Cooking All Day", "Mystery Hour", "Space and Science", "Classic Comedy", "Nature Live", "Kids Corner",
         "World Football", "Game Shows", "Westerns", "Quiet Piano",
     )
-    private val channels = names.mapIndexed { i, name -> LiveChannel(LiveOrigin.FREE, "$i", "/$i.m3u8", name, number = "${101 + i}") }
+    private val channels = names.mapIndexed { i, name -> LiveChannel(LiveOrigin.FREE, "$i", "/$i.m3u8", name, number = "${101 + i}".takeIf { i % 4 != 3 }, logo = logo(i)) }
     private val source = FakeLiveSource(
         lineup = channels,
         schedule = channels.dropLast(1).withIndex().associate { (i, channel) -> channel.id to day(i) },
     )
-    private val art = FakeArtBook(covers = channels.indices.associate { picture(it) to FakeArt(palette[it % palette.size], names[it].uppercase()) })
+    private val art = FakeArtBook(
+        covers = channels.indices.associate { picture(it) to FakeArt(palette[it % palette.size], names[it].uppercase()) } +
+            channels.indices.associate { logo(it) to FakeArt(palette[(it + 3) % palette.size], names[it].take(1)) },
+    )
     private val loader = fakeImageLoader(ApplicationProvider.getApplicationContext(), art)
     private var model: LiveViewModel? = null
     private var session: LiveSession? = null
@@ -85,18 +88,18 @@ class NextLiveScreenshotTest {
     @Test
     fun onNow() {
         page()
+        compose.onNodeWithTag(nextRailTag("browse")).requestFocus()
+        settle()
+        listOf(Key.DirectionCenter, Key.DirectionDown, Key.DirectionCenter).forEach(::press)
         modes.capture("next-live-on-now")
     }
 
     @Test
     fun guide() {
         page()
-        compose.onNodeWithTag(nextRailTag("browse")).requestFocus()
-        settle()
-        listOf(Key.DirectionCenter, Key.DirectionDown, Key.DirectionCenter, Key.DirectionDown, Key.DirectionDown).forEach(::press)
+        listOf(Key.DirectionDown, Key.DirectionDown).forEach(::press)
         modes.capture("next-live-guide")
         press(Key.DirectionRight)
-        press(Key.DirectionCenter)
         modes.capture("next-live-guide-details")
     }
 
@@ -154,6 +157,8 @@ class NextLiveScreenshotTest {
             )
         }
     }
+
+    private fun logo(channel: Int) = "https://example.test/logo-$channel.png"
 
     private fun picture(channel: Int) = "https://example.test/$channel.jpg"
 

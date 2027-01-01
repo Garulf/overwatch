@@ -57,7 +57,7 @@ class LiveGuideTest {
         free.lineup = listOf(b)
         free.schedule = emptyMap()
         assertEquals(listOf(b, antenna), guide.channels().value)
-        assertEquals(emptyMap<String, List<Programme>>(), guide.programmes(listOf(a), now, now + LIVE_HOUR).value)
+        assertEquals(mapOf(a.id to emptyList<Programme>()), guide.programmes(listOf(a), now, now + LIVE_HOUR).value)
     }
 
     @Test

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -42,7 +43,7 @@ import kotlinx.coroutines.delay
 private const val NOTE_MS = 4_000L
 
 /**
- * Live channels: what is on now as cards, or the coming day as a guide. [onWatch] gets the list to change channels in,
+ * Live channels: a guide to the coming hours, or what is on now as cards. [onWatch] gets the list to change channels in,
  * and [lastWatched] is the channel it ended on, once.
  */
 @Composable
@@ -68,6 +69,7 @@ internal fun NextLiveScreen(
         }
         onPauseOrDispose {}
     }
+    val clockTime = rememberClockTime()
     var message by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(message) {
         if (message == null) return@LaunchedEffect
@@ -91,7 +93,7 @@ internal fun NextLiveScreen(
         viewModel.toggleFavorite(tile.channel)
     }
     val watch = { channel: LiveChannel -> onWatch(channel, state.channels.orEmpty()) }
-    BackHandler(enabled = !shell.overlayOpen && !nav.rail.open && state.view != LiveView.OnNow) { show(LiveView.OnNow) }
+    BackHandler(enabled = !shell.overlayOpen && !nav.rail.open && state.view != LiveView.Guide) { show(LiveView.Guide) }
 
     val overlayOpen by rememberUpdatedState(shell.overlayOpen)
     val rows = liveRows(state, nav.links(shell.onEvent), show)
@@ -105,7 +107,7 @@ internal fun NextLiveScreen(
     )
     val note = message ?: state.failure.takeUnless { tiles.isNullOrEmpty() }
     NextScreen {
-        if (state.view == LiveView.Guide) {
+        if (state.view != LiveView.OnNow) {
             SectionFrame(MenuItem.LIVE_TV, nav, shell, rows, art = { null }) {
                 SectionHeader(MenuItem.LIVE_TV.nextLabel, view, note)
                 FocusAnchor(nav.cards, onLeft = { nav.focusRail() })
@@ -114,11 +116,15 @@ internal fun NextLiveScreen(
                     PageMessage(view.message)
                 } else {
                     val from = guideStart(now)
-                    LiveTimeline(
-                        state, tiles, from, from + GUIDE_SPAN_MS, now, nav, places.at(view.place), overlayOpen,
-                        onWatch = { watch(it.channel) },
-                        onHold = favorite,
-                    )
+                    key(state.view) {
+                        LiveTimeline(
+                            state, tiles, from, from + GUIDE_SPAN_MS, now, nav, places.at(view.place), overlayOpen, imageLoader,
+                            fill = viewModel::fill,
+                            onWatch = { watch(it.channel) },
+                            onLater = { message = "${it.heading} starts at ${clockTime(it.startMs)}" },
+                            onHold = favorite,
+                        )
+                    }
                 }
                 LaunchedEffect(Unit) {
                     withFrameNanos {}
@@ -148,7 +154,7 @@ internal fun NextLiveScreen(
                             onLongClick = { favorite(tile) },
                         )
                     },
-                    card = { tile, _, focused, modifier -> LiveCard(tile, now, focused, imageLoader, modifier) },
+                    card = { tile, _, focused, modifier -> LiveCard(tile, now, focused, imageLoader, modifier, viewModel::fill) },
                     info = { LiveInfo(it, imageLoader) },
                 ),
             )

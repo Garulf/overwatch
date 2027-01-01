@@ -9,7 +9,10 @@ internal interface LiveSource {
     /** All channels, or those of one [category]. */
     suspend fun channels(category: LiveCategory? = null): List<LiveChannel>
 
-    /** Programmes by [LiveChannel.id], in order. Channels without a schedule are left out. */
+    /**
+     * Programmes by [LiveChannel.id], in order. A channel without a schedule has an empty list, and one whose schedule
+     * could not be loaded is left out.
+     */
     suspend fun programmes(channels: List<LiveChannel>, fromMs: Long, untilMs: Long): Map<String, List<Programme>>
 
     suspend fun tune(channel: LiveChannel): LiveStream

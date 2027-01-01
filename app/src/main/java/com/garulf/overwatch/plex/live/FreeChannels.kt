@@ -31,8 +31,8 @@ internal const val LIVE_UNREADABLE = "Plex's live channels sent an answer Overwa
 internal const val LIVE_NOT_ALLOWED = "Live TV is turned off for this profile."
 internal const val LIVE_NOT_LINKED = "Link a Plex user to this profile to watch live channels."
 
-private const val AT_ONCE = 4
-private const val ONE_BY_ONE = 12
+private const val AT_ONCE = 6
+private val NOTHING_ON = JsonObject(mapOf("MediaContainer" to JsonObject(emptyMap())))
 
 /** Plex's free streaming channels. The service is not documented, so anything missing or odd is skipped. */
 internal class FreeChannels(
@@ -42,6 +42,7 @@ internal class FreeChannels(
     http: OkHttpClient = OkHttpClient(),
 ) : LiveSource {
     private val api = http.newBuilder().plexApiDefaults().build()
+    private val schedules = Semaphore(AT_ONCE)
     private val media = http.newBuilder().readTimeout(20, TimeUnit.SECONDS).build()
 
     override val origin = LiveOrigin.FREE
@@ -61,28 +62,29 @@ internal class FreeChannels(
         return container(url("lineups/plex/channels", query)).objects("Channel").mapNotNull { it.toChannel() }.distinctBy { it.id }
     }
 
-    override suspend fun programmes(channels: List<LiveChannel>, fromMs: Long, untilMs: Long): Map<String, List<Programme>> {
-        if (channels.size <= ONE_BY_ONE) return oneByOne(channels, fromMs, untilMs)
-        val window = mapOf("beginningAt" to (fromMs / 1000).toString(), "endingAt" to (untilMs / 1000).toString())
-        val ids = channels.associate { it.key to it.id }
-        return container(url("grid", window)).objects("Metadata")
-            .flatMap { item -> item.airings().mapNotNull { (media, programme) -> item.channelIn(ids, media)?.to(programme) } }
-            .groupBy({ it.first }, { it.second })
-            .mapValues { (_, found) -> found.within(fromMs, untilMs) }
-            .filterValues { it.isNotEmpty() }
+    override suspend fun programmes(channels: List<LiveChannel>, fromMs: Long, untilMs: Long): Map<String, List<Programme>> = coroutineScope {
+        val dates = listOf(fromMs, untilMs - 1).map { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString() }.distinct()
+        val answers = channels.map { channel ->
+            async {
+                try {
+                    Result.success(channel.id to airings(channel, dates).within(fromMs, untilMs))
+                } catch (failure: LiveFailure) {
+                    Result.failure(failure)
+                }
+            }
+        }.awaitAll()
+        if (answers.isNotEmpty() && answers.all { it.isFailure }) answers.first().getOrThrow()
+        answers.mapNotNull { it.getOrNull() }.toMap()
     }
 
-    private suspend fun oneByOne(channels: List<LiveChannel>, fromMs: Long, untilMs: Long) = coroutineScope {
-        val limit = Semaphore(AT_ONCE)
-        val dates = listOf(fromMs, untilMs - 1).map { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString() }.distinct()
-        channels.map { channel ->
+    /** Plex answers for one channel and one day in UTC at a time. */
+    private suspend fun airings(channel: LiveChannel, dates: List<String>): List<Programme> = coroutineScope {
+        dates.map { date ->
             async {
-                channel.id to dates.flatMap { date ->
-                    val query = mapOf("channelGridKey" to channel.key, "date" to date)
-                    limit.withPermit { container(url("grid", query)) }.objects("Metadata").flatMap { it.airings() }.map { it.second }
-                }.within(fromMs, untilMs)
+                val page = url("grid", mapOf("channelGridKey" to channel.key, "date" to date))
+                schedules.withPermit { container(page, whenMissing = NOTHING_ON) }.objects("Metadata").flatMap { it.airings() }.map { it.second }
             }
-        }.awaitAll().toMap().filterValues { it.isNotEmpty() }
+        }.awaitAll().flatten()
     }
 
     override suspend fun tune(channel: LiveChannel): LiveStream {
@@ -99,10 +101,10 @@ internal class FreeChannels(
     private fun url(path: String, query: Map<String, String> = emptyMap()): HttpUrl =
         base.newBuilder().addPathSegments(path).apply { query.forEach { (name, value) -> addQueryParameter(name, value) } }.build()
 
-    private suspend fun container(url: HttpUrl): JsonObject =
-        fetch(url).obj("MediaContainer") ?: throw LiveFailure(LIVE_UNREADABLE)
+    private suspend fun container(url: HttpUrl, whenMissing: JsonObject? = null): JsonObject =
+        fetch(url, whenMissing).obj("MediaContainer") ?: throw LiveFailure(LIVE_UNREADABLE)
 
-    private suspend fun fetch(url: HttpUrl): JsonObject {
+    private suspend fun fetch(url: HttpUrl, whenMissing: JsonObject? = null): JsonObject {
         val own = token() ?: throw LiveFailure(LIVE_NOT_LINKED)
         val request = headers().applyTo(Request.Builder().url(url), own).build()
         val (code, body) = try {
@@ -111,6 +113,7 @@ internal class FreeChannels(
             throw LiveFailure(LIVE_UNREACHABLE, failure)
         }
         if (code == 401 || code == 403) throw LiveFailure(LIVE_REFUSED)
+        if (code == 404 && whenMissing != null) return whenMissing
         if (code !in 200..299) throw LiveFailure(LIVE_UNREACHABLE)
         return try {
             Json.parseToJsonElement(body) as? JsonObject
