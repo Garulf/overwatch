@@ -2,6 +2,7 @@ package com.garulf.overwatch.plex.live
 
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
+import com.garulf.overwatch.profile.isOwner
 import com.garulf.overwatch.settings.SettingsLocks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
