@@ -101,6 +101,7 @@ import com.garulf.overwatch.household.ui.HouseholdViewModel
 import com.garulf.overwatch.next.household.NextHouseholdScreen
 import com.garulf.overwatch.next.section.RailPage
 import com.garulf.overwatch.next.section.SectionShell
+import com.garulf.overwatch.plex.live.player.LivePreview
 import com.garulf.overwatch.plex.live.player.LiveTurn
 import com.garulf.overwatch.plex.live.player.startLivePlayer
 import com.garulf.overwatch.plex.ui.DetailsPage
@@ -143,6 +144,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
@@ -784,6 +786,7 @@ class MainActivity : ComponentActivity() {
                     )
                 },
                 liveTv = { overlayOpen ->
+                    val previewScope = rememberCoroutineScope()
                     if (liveTv) NextLiveScreen(
                         viewModel = viewModel(key = "live", factory = container.liveViewModelFactory(profile)),
                         imageLoader = container.imageLoader,
@@ -793,6 +796,9 @@ class MainActivity : ComponentActivity() {
                             startLivePlayer()
                         },
                         lastWatched = { container.liveTurn?.takeIf { it.profile == profile }?.channel?.id.also { container.liveTurn = null } },
+                        preview = remember(profile) {
+                            LivePreview(this@MainActivity, profile, previewScope, container.liveReleases) { container.tuneLive(profile, it) }
+                        },
                     )
                 },
                 cameras = { overlayOpen ->

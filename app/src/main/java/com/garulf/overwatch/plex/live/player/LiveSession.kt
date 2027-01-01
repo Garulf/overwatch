@@ -19,6 +19,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.DefaultTrackNameProvider
 import com.garulf.overwatch.activity.WatchTimer
@@ -48,6 +49,15 @@ private const val BEHIND_MS = 20_000L
 
 /** A way to hear or read the channel. */
 internal class TrackChoice(val label: String, val selected: Boolean, val choose: () -> Unit)
+
+/** What a player needs to play this stream from [url], which is its own address or the converted one. */
+@OptIn(UnstableApi::class)
+internal fun LiveStream.source(url: String, title: String): MediaSource {
+    val item = MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8)
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build())
+        .build()
+    return DefaultMediaSourceFactory(OkHttpDataSource.Factory(http)).createMediaSource(item)
+}
 
 /** Plays live channels for as long as its page is open. Nothing about it is kept as watch progress. */
 @OptIn(UnstableApi::class)
@@ -125,11 +135,8 @@ internal class LiveSession(
     }
 
     private fun open(stream: LiveStream, url: String) {
-        val item = MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8)
-            .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build())
-            .build()
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().build()
-        player.setMediaSource(DefaultMediaSourceFactory(OkHttpDataSource.Factory(stream.http)).createMediaSource(item))
+        player.setMediaSource(stream.source(url, title))
         player.prepare()
         loaded = true
     }

@@ -100,13 +100,16 @@ import com.garulf.overwatch.status.MUSIC_ASSISTANT
 import com.garulf.overwatch.cameras.GrantedCameras
 import com.garulf.overwatch.cameras.mainUserAccess
 import com.garulf.overwatch.plex.live.FreeChannels
+import com.garulf.overwatch.plex.live.LIVE_NOT_ALLOWED
 import com.garulf.overwatch.plex.live.LIVE_NOT_LINKED
+import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.LiveFailure
 import com.garulf.overwatch.plex.live.LiveFavorites
 import com.garulf.overwatch.plex.live.LiveGrant
 import com.garulf.overwatch.plex.live.LiveGuide
 import com.garulf.overwatch.plex.live.LiveOrigin
 import com.garulf.overwatch.plex.live.LiveReleases
+import com.garulf.overwatch.plex.live.LiveStream
 import com.garulf.overwatch.plex.live.LiveViewModel
 import com.garulf.overwatch.plex.live.TunerChannels
 import com.garulf.overwatch.plex.live.peopleWithLiveTv
@@ -1439,6 +1442,11 @@ class AppContainer(val context: Context) {
     }
 
     internal val liveReleases = LiveReleases(applicationScope)
+
+    internal fun mayWatchLive(profile: ProfileId) = liveAllowed.value && mediaViewer.value == profile
+
+    internal suspend fun tuneLive(profile: ProfileId, channel: LiveChannel): LiveStream =
+        if (mayWatchLive(profile)) liveGuide(profile).tune(channel) else throw LiveFailure(LIVE_NOT_ALLOWED)
 
     private fun tunerChannels(profile: ProfileId) = TunerChannels(liveReleases, account = { plexRepository.viewer(profile).first() }) {
         val viewer = plexRepository.viewer(profile).first() ?: throw LiveFailure(LIVE_NOT_LINKED)

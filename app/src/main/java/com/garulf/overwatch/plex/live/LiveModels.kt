@@ -3,8 +3,11 @@ package com.garulf.overwatch.plex.live
 import java.io.IOException
 import okhttp3.OkHttpClient
 
-/** [together] is true when one answer has the programmes of every channel. Otherwise each channel costs a request. */
-internal enum class LiveOrigin(val together: Boolean) { FREE(false), TUNER(true) }
+/**
+ * [together] is true when one answer has the programmes of every channel. Otherwise each channel costs a request.
+ * [usesTuner] is true when a channel that plays takes one of the few tuners there are.
+ */
+internal enum class LiveOrigin(val together: Boolean, val usesTuner: Boolean) { FREE(false, false), TUNER(true, true) }
 
 internal data class LiveCategory(val id: String, val title: String, val origin: LiveOrigin = LiveOrigin.FREE)
 

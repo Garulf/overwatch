@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isFocused
@@ -31,6 +33,7 @@ import com.garulf.overwatch.plex.live.LiveOrigin
 import com.garulf.overwatch.plex.live.LiveViewModel
 import com.garulf.overwatch.plex.live.Programme
 import com.garulf.overwatch.plex.live.guideStart
+import com.garulf.overwatch.plex.live.player.LivePreview
 import com.garulf.overwatch.plex.live.player.LiveSession
 import com.garulf.overwatch.plex.live.player.LiveTurn
 import com.garulf.overwatch.power.PowerController
@@ -138,8 +141,12 @@ class NextLiveScreenshotTest {
         model = live
         val scenes = NextSceneLoader(ApplicationProvider.getApplicationContext(), loader, worker = Dispatchers.Unconfined)
         compose.setContent {
+            val scope = rememberCoroutineScope()
+            val preview = remember { LivePreview(compose.activity, OWNER_PROFILE, scope, LiveReleases(scope), source::tune) }
             OverwatchTheme {
-                modes.Page { NextLiveScreen(live, loader, SectionShell(overlayOpen = false, onEvent = {}, scenes), onWatch = { _, _ -> }) }
+                modes.Page {
+                    NextLiveScreen(live, loader, SectionShell(overlayOpen = false, onEvent = {}, scenes), onWatch = { _, _ -> }, preview = preview)
+                }
             }
         }
         settle()
