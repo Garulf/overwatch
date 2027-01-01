@@ -38,6 +38,8 @@ internal class LiveDial(
         private set
     var failure by mutableStateOf<String?>(null)
         private set
+    var channels = turn.list.channels
+        private set
     private var tuned: LiveChannel? = null
     private var stream: LiveStream? = null
     private var changing: Job? = null
@@ -48,9 +50,17 @@ internal class LiveDial(
     fun start(waitMs: Long = 0) = change(waitMs)
 
     fun step(by: Int) {
-        if (turn.channels.isEmpty()) return
-        channel = turn.channels[(turn.channels.indexOf(channel) + by).mod(turn.channels.size)]
+        if (channels.isEmpty()) return
+        channel = channels[(channels.indexOf(channel) + by).mod(channels.size)]
         change(CHANNEL_WAIT_MS)
+    }
+
+    /** Goes straight to [wanted], and changes channels [among] these from then on. */
+    fun tune(wanted: LiveChannel, among: List<LiveChannel>) {
+        channels = among
+        if (wanted == channel && failure == null) return
+        channel = wanted
+        change(waitMs = 0)
     }
 
     fun failed(reason: String) {

@@ -1462,10 +1462,12 @@ class AppContainer(val context: Context) {
     /** What the live player plays, and afterwards the channel it was left on. */
     internal var liveTurn: LiveTurn? = null
 
+    internal fun liveFavorites(profile: ProfileId) = LiveFavorites(context.getSharedPreferences("live_favorites", Context.MODE_PRIVATE), profile)
+
     internal fun liveViewModelFactory(profile: ProfileId) = LiveViewModel.Factory {
         LiveViewModel(
             liveGuide(profile),
-            LiveFavorites(context.getSharedPreferences("live_favorites", Context.MODE_PRIVATE), profile),
+            liveFavorites(profile),
             liveAllowed,
         )
     }

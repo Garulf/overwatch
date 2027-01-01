@@ -671,7 +671,7 @@ private fun IntegrationsPane(settings: LauncherSettings, actions: SettingsAction
     SteamIntegration(actions.steam)
     PlexIntegration(
         actions.plex, settings.builtInPlexPlayer,
-        LiveSwitches(settings.liveTv, settings.liveFree, settings.liveTuner).takeIf { active.id.isOwner },
+        LiveSwitches(settings.liveTv, settings.liveFree, settings.liveTuner, settings.liveChangeOnRest).takeIf { active.id.isOwner },
     )
     YouTubeIntegration(actions.youtube)
     SectionHeader("PC gaming")

@@ -37,6 +37,7 @@ import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.LiveView
 import com.garulf.overwatch.plex.live.LiveViewModel
 import com.garulf.overwatch.plex.live.guideStart
+import com.garulf.overwatch.plex.live.player.LiveList
 import com.garulf.overwatch.plex.live.player.LivePreview
 import com.garulf.overwatch.shell.MenuItem
 import kotlinx.coroutines.delay
@@ -52,7 +53,7 @@ internal fun NextLiveScreen(
     viewModel: LiveViewModel,
     imageLoader: ImageLoader,
     shell: SectionShell,
-    onWatch: (LiveChannel, List<LiveChannel>) -> Unit,
+    onWatch: (LiveChannel, LiveList) -> Unit,
     lastWatched: () -> String? = { null },
     preview: LivePreview? = null,
 ) {
@@ -94,7 +95,7 @@ internal fun NextLiveScreen(
         message = if (tile.favorite) "Removed from favorites" else "Added to favorites"
         viewModel.toggleFavorite(tile.channel)
     }
-    val watch = { channel: LiveChannel -> onWatch(channel, state.channels.orEmpty()) }
+    val watch = { channel: LiveChannel -> onWatch(channel, LiveList(state.view.listTitle, state.channels.orEmpty())) }
     BackHandler(enabled = !shell.overlayOpen && !nav.rail.open && state.view != LiveView.Guide) { show(LiveView.Guide) }
 
     val overlayOpen by rememberUpdatedState(shell.overlayOpen)

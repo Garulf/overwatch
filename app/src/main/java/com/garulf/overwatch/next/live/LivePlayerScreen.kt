@@ -4,6 +4,10 @@ import android.view.KeyEvent
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -30,14 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -54,6 +54,7 @@ import com.garulf.overwatch.next.player.RoundButton
 import com.garulf.overwatch.next.player.playerShade
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextGlyph
+import com.garulf.overwatch.next.theme.NextMotion
 import com.garulf.overwatch.next.theme.NextType
 import com.garulf.overwatch.next.theme.SAFE_X
 import com.garulf.overwatch.next.ui.LogoTile
@@ -66,39 +67,102 @@ import com.garulf.overwatch.plex.live.Programme
 import com.garulf.overwatch.plex.live.guideStart
 import com.garulf.overwatch.plex.live.player.LiveSession
 import com.garulf.overwatch.plex.live.player.TrackChoice
+import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
 import kotlinx.coroutines.delay
 
 private const val STRIP_MS = 4_000L
 private const val CONTROLS_MS = 5_000L
+private const val CHANNELS_MS = 8_000L
+private const val REST_MS = 700L
+private const val LIST_SLIDE = 24
 private const val GLASS_ALPHA = 0.14f
 private val LOGO = DpSize(96.dp, 54.dp)
-private val PROGRESS = 3.dp
 
-private enum class LivePanel { NONE, STRIP, CONTROLS, TRACKS }
+private val OK_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
-/** A live channel over the whole screen. Up and Down change channel, and OK opens the controls. */
+private enum class LivePanel { NONE, STRIP, CHANNELS, CONTROLS, TRACKS }
+
+/**
+ * A live channel over the whole screen. Up and Down open the list of channels, and OK opens the controls.
+ * A channel picked in the list plays on OK, or with [changeOnRest] as soon as the list stops on it.
+ */
 @Composable
-internal fun LivePlayerScreen(session: LiveSession, imageLoader: ImageLoader?, exit: () -> Unit) {
+internal fun LivePlayerScreen(session: LiveSession, imageLoader: ImageLoader?, changeOnRest: Boolean = false, exit: () -> Unit) {
+    val dial = session.dial
     var panel by remember { mutableStateOf(LivePanel.STRIP) }
     var touched by remember { mutableIntStateOf(0) }
+    var lists by remember { mutableStateOf(listOf(session.opened)) }
+    var browser by remember { mutableStateOf<ChannelBrowser?>(null) }
+    var restedOn by remember { mutableStateOf<LiveChannel?>(null) }
     val video = remember { FocusRequester() }
-    val failure = session.dial.failure
     val open = panel == LivePanel.CONTROLS || panel == LivePanel.TRACKS
+    val browsing = panel == LivePanel.CHANNELS
+    val failure = dial.failure.takeUnless { browsing }
 
-    LaunchedEffect(session.dial.channel) { if (!open) panel = LivePanel.STRIP }
-    LaunchedEffect(panel, session.dial.channel, session.playing, touched) {
+    LaunchedEffect(session) { lists = session.lists() }
+    LaunchedEffect(lists) { browser?.lists = lists }
+    LaunchedEffect(dial.channel) { if (!open && !(browsing && dial.channel == restedOn)) panel = LivePanel.STRIP }
+    LaunchedEffect(panel, dial.channel, session.playing, touched) {
         when {
             panel == LivePanel.STRIP -> delay(STRIP_MS)
+            panel == LivePanel.CHANNELS -> delay(CHANNELS_MS)
             panel == LivePanel.CONTROLS && session.playing -> delay(CONTROLS_MS)
             else -> return@LaunchedEffect
         }
         panel = LivePanel.NONE
     }
+    LaunchedEffect(browsing, changeOnRest, browser?.steps) {
+        val resting = browser?.takeIf { changeOnRest && browsing && it.steps > 0 } ?: return@LaunchedEffect
+        delay(REST_MS)
+        restedOn = resting.selected
+        dial.tune(resting.selected, resting.list.channels)
+    }
     LaunchedEffect(open, failure) { if (!open && failure == null) video.requestFocusIfAttached() }
+
+    fun browse() {
+        browser = ChannelBrowser(lists, dial.channels, dial.channel)
+        restedOn = null
+        panel = LivePanel.CHANNELS
+    }
+
+    fun pick(from: ChannelBrowser) {
+        panel = if (from.selected == dial.channel && dial.failure == null) LivePanel.NONE else LivePanel.STRIP
+        dial.tune(from.selected, from.list.channels)
+    }
+
+    fun browseWith(key: KeyEvent, channels: ChannelBrowser): Boolean {
+        val first = key.repeatCount == 0
+        when (key.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> channels.step(-1)
+            KeyEvent.KEYCODE_DPAD_DOWN -> channels.step(1)
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (first) channels.turn(-1)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (first) channels.turn(1)
+            in OK_KEYS -> if (first) pick(channels)
+            else -> return false
+        }
+        return true
+    }
+
+    fun watchWith(key: KeyEvent): Boolean {
+        when (key.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> browse()
+            else -> {
+                if (failure != null) return false
+                when (key.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> panel = LivePanel.STRIP
+                    KeyEvent.KEYCODE_MENU, in OK_KEYS -> if (key.repeatCount == 0) panel = LivePanel.CONTROLS
+                    else -> return false
+                }
+            }
+        }
+        return true
+    }
+
     BackHandler {
         when {
+            browsing -> panel = LivePanel.NONE
             failure != null -> exit()
             panel == LivePanel.TRACKS -> panel = LivePanel.CONTROLS
             panel == LivePanel.CONTROLS -> panel = LivePanel.NONE
@@ -111,34 +175,34 @@ internal fun LivePlayerScreen(session: LiveSession, imageLoader: ImageLoader?, e
                 val key = event.nativeKeyEvent
                 if (key.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
                 touched++
-                if (open && failure == null) return@onPreviewKeyEvent false
-                when (key.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP -> session.dial.step(1)
-                    KeyEvent.KEYCODE_DPAD_DOWN -> session.dial.step(-1)
-                    else -> {
-                        if (failure != null) return@onPreviewKeyEvent false
-                        panel = when (key.keyCode) {
-                            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> LivePanel.STRIP
-                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_MENU -> LivePanel.CONTROLS
-                            else -> return@onPreviewKeyEvent false
-                        }
-                    }
+                val channels = browser
+                when {
+                    browsing && channels != null -> browseWith(key, channels)
+                    open && failure == null -> false
+                    else -> watchWith(key)
                 }
-                true
             },
         ) {
             LiveVideo(session)
             Box(Modifier.size(1.dp).focusRequester(video).focusable())
             when {
                 failure != null -> {
-                    LiveProblem(failure, retry = session.dial::start, next = { session.dial.step(1) }, exit)
+                    LiveProblem(failure, retry = dial::start, next = { dial.step(1) }, exit)
                     NowPlaying(session, imageLoader)
                 }
-                panel == LivePanel.NONE -> Unit
+                panel == LivePanel.NONE || browsing -> Unit
                 panel == LivePanel.TRACKS -> TrackPanel(session) { panel = LivePanel.CONTROLS }
                 else -> NowPlaying(session, imageLoader) {
                     if (panel == LivePanel.CONTROLS) Controls(session, tracks = { panel = LivePanel.TRACKS }, exit)
                 }
+            }
+            val instant = LocalLowEffects.current
+            AnimatedVisibility(
+                browsing,
+                enter = fadeIn(NextMotion.focus(instant)) + slideInHorizontally(NextMotion.focus(instant)) { -it / LIST_SLIDE },
+                exit = fadeOut(NextMotion.focus(instant)),
+            ) {
+                browser?.let { LiveChannelList(it, session, imageLoader) }
             }
         }
     }
@@ -168,7 +232,7 @@ private fun LiveVideo(session: LiveSession) {
 @Composable
 private fun programmesOn(session: LiveSession, channel: LiveChannel, nowMs: Long): List<Programme> {
     val found by produceState(channel.id to emptyList<Programme>(), channel, guideStart(nowMs)) {
-        value = channel.id to session.programmes(channel, nowMs)
+        value = channel.id to session.programmes(listOf(channel), nowMs).getValue(channel.id)
     }
     return found.takeIf { it.first == channel.id }?.second.orEmpty()
 }
@@ -206,27 +270,10 @@ private fun NowPlaying(session: LiveSession, imageLoader: ImageLoader?, buttons:
 }
 
 @Composable
-private fun Line(text: String, style: TextStyle) {
-    BasicText(text, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-}
-
-@Composable
 private fun SleepStatus(session: LiveSession) {
     val countdown by session.sleepTimer.countdown.collectAsStateWithLifecycle()
     val minutes = countdown?.takeIf { it.profile == session.profile }?.minutesLeft ?: return
     Line("Sleep in $minutes min", NextType.action.copy(color = LocalAccent.current))
-}
-
-@Composable
-private fun ProgrammeProgress(progress: Float) {
-    val track = LocalNextTokens.current.track
-    val accent = LocalAccent.current
-    Spacer(
-        Modifier.padding(top = 14.dp).fillMaxWidth().height(PROGRESS).drawBehind {
-            drawLine(track, Offset(0f, center.y), Offset(size.width, center.y), size.height)
-            drawLine(accent, Offset(0f, center.y), Offset(size.width * progress, center.y), size.height)
-        },
-    )
 }
 
 @Composable

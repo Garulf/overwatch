@@ -222,6 +222,7 @@ private val defaults: Map<String, String> = mapOf(
     LIVE_TV to "false",
     LIVE_FREE to "true",
     LIVE_TUNER to "true",
+    LIVE_CHANGE_ON_REST to "false",
     RECENT_PORTRAITS to "false",
     NAME to OWNER_SEED.name,
     ACCENT to OWNER_SEED.accent.name,

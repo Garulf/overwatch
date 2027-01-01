@@ -75,6 +75,7 @@ internal class SyncApply(
             key == LIVE_TV -> settings.copy(liveTv = value.toBoolean())
             key == LIVE_FREE -> settings.copy(liveFree = value.toBoolean())
             key == LIVE_TUNER -> settings.copy(liveTuner = value.toBoolean())
+            key == LIVE_CHANGE_ON_REST -> settings.copy(liveChangeOnRest = value.toBoolean())
             key == RECENT_PORTRAITS -> settings.copy(recentPortraits = value.toBoolean())
             key == STREAMING -> settings.copy(streaming = decodeStreaming(requireNotNull(value)))
             key == LOCKED_AREAS -> settings.copy(locks = settings.locks.copy(locked = decodeLockedAreas(value)))

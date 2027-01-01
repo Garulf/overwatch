@@ -1,6 +1,7 @@
 package com.garulf.overwatch.next.live
 
 import android.app.Application
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -14,11 +15,15 @@ import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.lifecycleScope
 import com.garulf.overwatch.plex.live.FakeLiveSource
 import com.garulf.overwatch.plex.live.LIVE_HOUR
+import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.LiveGuide
 import com.garulf.overwatch.plex.live.LiveReleases
 import com.garulf.overwatch.plex.live.LiveStream
 import com.garulf.overwatch.plex.live.guideStart
 import com.garulf.overwatch.plex.live.liveChannel
+import com.garulf.overwatch.plex.live.player.ALL_CHANNELS
+import com.garulf.overwatch.plex.live.player.FAVORITE_CHANNELS
+import com.garulf.overwatch.plex.live.player.LiveList
 import com.garulf.overwatch.plex.live.player.LiveSession
 import com.garulf.overwatch.plex.live.player.LiveTurn
 import com.garulf.overwatch.plex.live.programme
@@ -49,12 +54,13 @@ class LivePlayerScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val start = guideStart(System.currentTimeMillis())
-    private val channels = listOf("a", "b").map { liveChannel(it) }
+    private val channels = listOf("a", "b", "c").map { liveChannel(it) }
     private val source = FakeLiveSource(
         lineup = channels,
         schedule = mapOf(channels[0].id to listOf(programme("Morning", start, start + LIVE_HOUR), programme("Later", start + LIVE_HOUR, start + 2 * LIVE_HOUR))),
     )
     private var session: LiveSession? = null
+    private var favorites = emptySet<String>()
     private var left = 0
 
     @Before
@@ -74,13 +80,106 @@ class LivePlayerScreenTest {
     }
 
     @Test
-    fun upChangesTheChannelAndShowsTheStripAgain() {
+    fun theListOpensOnTheChannelThatIsOnAndOnlyOkChangesIt() {
         show()
-        compose.mainClock.advanceTimeBy(4_500)
-        press(Key.DirectionUp)
+        press(Key.DirectionDown)
+        listIsOpen(true)
+        press(Key.DirectionDown)
+        compose.mainClock.advanceTimeBy(2_000)
+        assertOn(channels[0])
+        press(Key.DirectionCenter)
+        listIsOpen(false)
+        assertOn(channels[1])
         compose.onNodeWithText("Channel b").assertExists()
-        compose.onNodeWithText(NO_SCHEDULE).assertExists()
-        compose.runOnIdle { assertEquals(channels[1], session!!.dial.channel) }
+    }
+
+    @Test
+    fun upGoesBackwardsAndRoundTheEnd() {
+        show()
+        repeat(2) { press(Key.DirectionUp) }
+        press(Key.DirectionCenter)
+        assertOn(channels[2])
+    }
+
+    @Test
+    fun backClosesTheListAndLeavesTheChannelAlone() {
+        show()
+        repeat(2) { press(Key.DirectionDown) }
+        back()
+        listIsOpen(false)
+        assertOn(channels[0])
+        assertEquals(0, left)
+    }
+
+    @Test
+    fun aListLeftAloneCloses() {
+        show()
+        repeat(2) { press(Key.DirectionDown) }
+        compose.mainClock.advanceTimeBy(8_500)
+        listIsOpen(false)
+        assertOn(channels[0])
+    }
+
+    @Test
+    fun withTheOptionOnTheChannelChangesWhereTheListStops() {
+        show(changeOnRest = true)
+        press(Key.DirectionDown)
+        compose.mainClock.advanceTimeBy(1_000)
+        assertOn(channels[0])
+        repeat(2) { press(Key.DirectionDown) }
+        assertOn(channels[0])
+        compose.mainClock.advanceTimeBy(1_000)
+        listIsOpen(true)
+        assertOn(channels[2])
+    }
+
+    @Test
+    fun favoritesAreOneListAwayAndLookingAtThemChangesNothing() {
+        favorites = setOf(channels[2].id)
+        show(changeOnRest = true)
+        repeat(2) { press(Key.DirectionDown) }
+        press(Key.DirectionRight)
+        compose.onNodeWithText(FAVORITE_CHANNELS).assertExists()
+        compose.mainClock.advanceTimeBy(1_000)
+        assertOn(channels[0])
+        press(Key.DirectionCenter)
+        assertOn(channels[2])
+        compose.runOnIdle { assertEquals(listOf(channels[2]), session!!.dial.channels) }
+    }
+
+    @Test
+    fun holdingOkOnAChannelDoesNotOpenTheControls() {
+        show()
+        repeat(2) { press(Key.DirectionDown) }
+        compose.runOnUiThread {
+            repeat(3) { compose.activity.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, it)) }
+        }
+        settle()
+        assertOn(channels[1])
+        compose.onNodeWithContentDescription("Pause").assertDoesNotExist()
+    }
+
+    @Test
+    fun aChannelKeyClosesTheList() {
+        show()
+        press(Key.DirectionDown)
+        compose.runOnUiThread { session!!.dial.step(1) }
+        settle()
+        listIsOpen(false)
+        assertOn(channels[1])
+    }
+
+    @Test
+    fun aChannelThatBreaksWhileLookingAroundDoesNotCoverTheList() {
+        show()
+        repeat(2) { press(Key.DirectionDown) }
+        compose.runOnUiThread { session!!.dial.failed("It broke.") }
+        settle()
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+        press(Key.DirectionUp)
+        compose.onNodeWithText("It broke.").assertExists()
+        back()
+        compose.onNodeWithText("Try again").assertIsFocused()
     }
 
     @Test
@@ -131,22 +230,30 @@ class LivePlayerScreenTest {
         }
     }
 
-    private fun show() {
+    private fun show(changeOnRest: Boolean = false) {
         compose.runOnUiThread {
             val activity = compose.activity
             val timer = SleepTimer(activity.lifecycleScope, MutableStateFlow(OWNER_PROFILE), PowerController({ true }, {}))
             session = LiveSession(
-                activity, LiveTurn(OWNER_PROFILE, channels, channels[0]), LiveGuide(listOf(source)),
-                activity.lifecycleScope, LiveReleases(activity.lifecycleScope), timer, exit = { left++ },
+                activity, LiveTurn(OWNER_PROFILE, LiveList(ALL_CHANNELS, channels), channels[0]), LiveGuide(listOf(source)),
+                activity.lifecycleScope, LiveReleases(activity.lifecycleScope), timer, favorites = favorites, exit = { left++ },
             ).also { it.start() }
         }
         compose.mainClock.autoAdvance = false
         compose.setContent {
             OverwatchTheme {
-                WithInterfaceStyle(InterfaceStyle.NEXT) { LivePlayerScreen(session!!, imageLoader = null, exit = { left++ }) }
+                WithInterfaceStyle(InterfaceStyle.NEXT) { LivePlayerScreen(session!!, imageLoader = null, changeOnRest, exit = { left++ }) }
             }
         }
         settle()
+    }
+
+    private fun assertOn(channel: LiveChannel) = compose.runOnIdle { assertEquals(channel, session!!.dial.channel) }
+
+    private fun listIsOpen(open: Boolean) {
+        repeat(3) { settle() }
+        val title = compose.onNodeWithText(ALL_CHANNELS)
+        if (open) title.assertExists() else title.assertDoesNotExist()
     }
 
     private fun press(key: Key) {

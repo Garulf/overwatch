@@ -144,6 +144,7 @@ internal fun AppContainer.settingsActions(
             setLiveTv = { on -> savePreference("Live TV") { container.settingsStore.setLiveTv(on) } },
             setLiveFree = { on -> savePreference("Live TV") { container.settingsStore.setLiveFree(on) } },
             setLiveTuner = { on -> savePreference("Live TV") { container.settingsStore.setLiveTuner(on) } },
+            setLiveChangeOnRest = { on -> savePreference("Live TV") { container.settingsStore.setLiveChangeOnRest(on) } },
             checkTuner = { container.tunerStatus(profile) },
         ),
         steam = SteamActions(

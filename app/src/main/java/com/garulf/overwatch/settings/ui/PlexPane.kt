@@ -43,6 +43,8 @@ internal const val LIVE_FREE_LABEL = "Free channels"
 internal const val LIVE_FREE_DESCRIPTION = "Channels Plex streams over the internet. They need no tuner."
 internal const val LIVE_TUNER_LABEL = "My tuner"
 internal const val LIVE_TUNER_DESCRIPTION = "Channels from the tuner on your Plex server."
+internal const val LIVE_REST_LABEL = "Change channels without OK"
+internal const val LIVE_REST_DESCRIPTION = "Switches as soon as you stop on a channel in the list over live TV."
 internal const val PLEX_PLAYER_DESCRIPTION = "Browse and watch in Overwatch. Turn off for the original grid and Plex app playback."
 
 data class PlexActions(
@@ -57,6 +59,7 @@ data class PlexActions(
     val setLiveTv: (Boolean) -> Unit = {},
     val setLiveFree: (Boolean) -> Unit = {},
     val setLiveTuner: (Boolean) -> Unit = {},
+    val setLiveChangeOnRest: (Boolean) -> Unit = {},
     val checkTuner: suspend () -> String = { LIVE_TUNER_DESCRIPTION },
 ) {
     companion object {
@@ -81,7 +84,7 @@ internal fun plexSubtitle(status: PlexStatus, serverName: String?): String = whe
     PlexStatus.NotLinked -> ""
 }
 
-internal data class LiveSwitches(val on: Boolean, val free: Boolean, val tuner: Boolean)
+internal data class LiveSwitches(val on: Boolean, val free: Boolean, val tuner: Boolean, val changeOnRest: Boolean)
 
 /** [live] is null for anyone but the owner, who alone decides about Live TV. */
 @Composable
@@ -231,5 +234,8 @@ private fun LiveRows(live: LiveSwitches, actions: PlexActions) {
     MainUserRow(LIVE_TUNER_LABEL) {
         val found by produceState(LIVE_TUNER_DESCRIPTION, live.tuner) { value = if (live.tuner) actions.checkTuner() else LIVE_TUNER_DESCRIPTION }
         ToggleRow(LIVE_TUNER_LABEL, found, on = live.tuner, onToggle = actions.setLiveTuner)
+    }
+    MainUserRow(LIVE_REST_LABEL) {
+        ToggleRow(LIVE_REST_LABEL, LIVE_REST_DESCRIPTION, on = live.changeOnRest, onToggle = actions.setLiveChangeOnRest)
     }
 }
