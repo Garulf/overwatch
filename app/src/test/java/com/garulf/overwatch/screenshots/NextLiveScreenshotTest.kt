@@ -33,6 +33,8 @@ import com.garulf.overwatch.plex.live.LiveOrigin
 import com.garulf.overwatch.plex.live.LiveViewModel
 import com.garulf.overwatch.plex.live.Programme
 import com.garulf.overwatch.plex.live.guideStart
+import com.garulf.overwatch.plex.live.player.ALL_CHANNELS
+import com.garulf.overwatch.plex.live.player.LiveList
 import com.garulf.overwatch.plex.live.player.LivePreview
 import com.garulf.overwatch.plex.live.player.LiveSession
 import com.garulf.overwatch.plex.live.player.LiveTurn
@@ -113,8 +115,9 @@ class NextLiveScreenshotTest {
             val activity = compose.activity
             val timer = SleepTimer(activity.lifecycleScope, MutableStateFlow(OWNER_PROFILE), PowerController({ true }, {}))
             session = LiveSession(
-                activity, LiveTurn(OWNER_PROFILE, channels, channels[1]), LiveGuide(listOf(source)),
-                activity.lifecycleScope, LiveReleases(activity.lifecycleScope), timer, exit = {},
+                activity, LiveTurn(OWNER_PROFILE, LiveList(ALL_CHANNELS, channels), channels[1]), LiveGuide(listOf(source)),
+                activity.lifecycleScope, LiveReleases(activity.lifecycleScope), timer,
+                favorites = setOf(channels[2].id, channels[6].id), exit = {},
             ).also { it.start() }
         }
         compose.mainClock.autoAdvance = false
@@ -126,12 +129,24 @@ class NextLiveScreenshotTest {
             compose.mainClock.advanceTimeBy(100)
         }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-strip.png")
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        repeat(6) {
+        repeat(3) { watch(Key.DirectionDown) }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-channels.png")
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.mainClock.advanceTimeBy(80)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-channels-moving.png")
+        watch(Key.DirectionRight)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-channels-favorites.png")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        watch(Key.DirectionCenter)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-controls.png")
+    }
+
+    private fun watch(key: Key) {
+        compose.onRoot().performKeyInput { pressKey(key) }
+        repeat(8) {
             compose.waitForIdle()
             compose.mainClock.advanceTimeBy(100)
         }
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-controls.png")
     }
 
     private fun page() {

@@ -21,7 +21,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveDialTest {
     private val channels = listOf("a", "b", "c").map { liveChannel(it) }
-    private val turn = LiveTurn(ProfileId("owner"), channels, channels[0])
+    private val turn = LiveTurn(ProfileId("owner"), LiveList(ALL_CHANNELS, channels), channels[0])
     private val events = mutableListOf<String>()
     private val http = OkHttpClient()
     private var problem: String? = null
@@ -66,6 +66,35 @@ class LiveDialTest {
         dial.step(1)
         assertEquals(channels[0], dial.channel)
         dial.close()
+    }
+
+    @Test
+    fun aPickedChannelIsTunedAtOnceAndTheListItCameFromIsUsedNext() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        dial.tune(channels[2], listOf(channels[0], channels[2]))
+        advanceTimeBy(1_001)
+        assertEquals(listOf("tune a", "play a", "clear", "released a", "tune c", "play c"), events)
+        dial.step(1)
+        assertEquals(channels[0], dial.channel)
+        dial.close()
+    }
+
+    @Test
+    fun pickingTheChannelThatIsOnLeavesItPlayingButTriesABrokenOneAgain() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        dial.tune(channels[0], channels)
+        advanceUntilIdle()
+        assertEquals(listOf("tune a", "play a"), events)
+        dial.failed("It broke.")
+        dial.tune(channels[0], channels)
+        advanceUntilIdle()
+        assertNull(dial.failure)
+        assertEquals("play a", events.last())
+        assertEquals(2, events.count { it == "tune a" })
     }
 
     @Test

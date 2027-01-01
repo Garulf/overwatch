@@ -54,7 +54,7 @@ internal class LivePreview(
         if (next == wanted) return
         stop()
         wanted = next ?: return
-        dial = LiveDial(LiveTurn(profile, emptyList(), next), scope, releases, this, tune).also { it.start(PREVIEW_WAIT_MS) }
+        dial = LiveDial(LiveTurn(profile, LiveList(ALL_CHANNELS, listOf(next)), next), scope, releases, this, tune).also { it.start(PREVIEW_WAIT_MS) }
     }
 
     /** Lets go of the stream and the decoder before it returns, so that the full screen player can have them. */

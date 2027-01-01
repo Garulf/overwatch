@@ -197,6 +197,7 @@ internal class DevWebServer(private val flags: Set<String>, private val dir: Fil
             setLiveTv = { on -> settings.update { it.copy(liveTv = on) } },
             setLiveFree = { on -> settings.update { it.copy(liveFree = on) } },
             setLiveTuner = { on -> settings.update { it.copy(liveTuner = on) } },
+            setLiveChangeOnRest = { on -> settings.update { it.copy(liveChangeOnRest = on) } },
         ),
         steam = SteamActions(
             status = MutableStateFlow(SteamStatus.Ready),

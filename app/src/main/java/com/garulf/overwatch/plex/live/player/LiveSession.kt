@@ -69,6 +69,7 @@ internal class LiveSession(
     releases: LiveReleases,
     val sleepTimer: SleepTimer,
     private val watchTimer: WatchTimer? = null,
+    val favorites: Set<String> = emptySet(),
     private val exit: () -> Unit,
     tune: suspend (LiveChannel) -> LiveStream = guide::tune,
 ) : Player.Listener, LiveScreen {
@@ -81,6 +82,7 @@ internal class LiveSession(
         .build()
     val dial = LiveDial(turn, scope, releases, this, tune)
     val profile get() = turn.profile
+    val opened get() = turn.list
 
     private val sessionId = UUID.randomUUID().toString()
     private val session = MediaSession.Builder(context, player).setId(sessionId).build()
@@ -121,9 +123,18 @@ internal class LiveSession(
         }
     }
 
-    suspend fun programmes(channel: LiveChannel, nowMs: Long): List<Programme> {
+    /** The lists to change channels in: the one this was started from, and the others that have channels. */
+    suspend fun lists(): List<LiveList> {
+        val all = guide.channels().value
+        val others = listOf(LiveList(ALL_CHANNELS, all), LiveList(FAVORITE_CHANNELS, all.filter { it.id in favorites }))
+        return (listOf(opened) + others.filter { it.channels.isNotEmpty() }).distinctBy { it.title }
+    }
+
+    /** What is on [channels] by id. A channel without a schedule has an empty one. */
+    suspend fun programmes(channels: List<LiveChannel>, nowMs: Long): Map<String, List<Programme>> {
         val from = guideStart(nowMs)
-        return guide.programmes(listOf(channel), from, from + GUIDE_SPAN_MS).value[channel.id].orEmpty()
+        val found = guide.programmes(channels, from, from + GUIDE_SPAN_MS).value
+        return channels.associate { it.id to found[it.id].orEmpty() }
     }
 
     override fun play(channel: LiveChannel, stream: LiveStream) {

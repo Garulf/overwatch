@@ -85,6 +85,7 @@ data class LauncherSettings(
     val liveTv: Boolean = false,
     val liveFree: Boolean = true,
     val liveTuner: Boolean = true,
+    val liveChangeOnRest: Boolean = false,
     val recentPortraits: Boolean = false,
     val locks: SettingsLocks = SettingsLocks(),
     val streaming: StreamingSettings = StreamingSettings(),

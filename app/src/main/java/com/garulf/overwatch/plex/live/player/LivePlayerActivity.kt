@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.garulf.overwatch.OverwatchApp
@@ -24,6 +25,7 @@ import com.garulf.overwatch.ui.theme.OverwatchColors
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.ui.theme.color
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Opens the channel the container's live turn is on. */
@@ -44,7 +46,8 @@ class LivePlayerActivity : ComponentActivity() {
         window.decorView.windowInsetsController?.hide(WindowInsets.Type.systemBars())
         val guide = app.liveGuide(turn.profile)
         val watching = LiveSession(
-            this, turn, guide, lifecycleScope, app.liveReleases, app.sleepTimer, app.watchTimer, exit = ::leave,
+            this, turn, guide, lifecycleScope, app.liveReleases, app.sleepTimer, app.watchTimer,
+            favorites = app.liveFavorites(turn.profile).ids.value, exit = ::leave,
             tune = { channel -> app.tuneLive(turn.profile, channel) },
         )
         session = watching
@@ -54,10 +57,11 @@ class LivePlayerActivity : ComponentActivity() {
         }
         setContent {
             val profiles by app.settingsStore.profiles.collectAsStateWithLifecycle(initialValue = emptyList())
+            val changeOnRest by remember { app.settingsStore.settings.map { it.liveChangeOnRest } }.collectAsStateWithLifecycle(initialValue = false)
             val accent = profiles.firstOrNull { it.id == turn.profile }?.accent?.color ?: OverwatchColors.Accent
             OverwatchTheme {
                 CompositionLocalProvider(LocalAccent provides accent) {
-                    WithInterfaceStyle(InterfaceStyle.NEXT) { LivePlayerScreen(watching, app.imageLoader, ::leave) }
+                    WithInterfaceStyle(InterfaceStyle.NEXT) { LivePlayerScreen(watching, app.imageLoader, changeOnRest, ::leave) }
                 }
             }
         }

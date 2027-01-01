@@ -70,6 +70,7 @@ private fun fieldTitle(key: String) = when (key) {
     LIVE_TV -> "Live TV"
     LIVE_FREE -> "Free live channels"
     LIVE_TUNER -> "Live TV tuner"
+    LIVE_CHANGE_ON_REST -> "Changing channels without OK"
     RECENT_PORTRAITS -> "Recent portraits"
     UPDATE_AUTO_INSTALL -> "Automatic updates"
     APPS_ORDER -> "App order"

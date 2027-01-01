@@ -43,7 +43,7 @@ private fun SettingEntry.setOnMainUser(): Boolean = when {
     id.startsWith("notifications.") -> kind != Kind.OnTv
     else -> id in setOf(
         "apps.order", "profiles.pickerRule", "moonlight.host", "moonlight.streamClient", "plex.builtInPlayer",
-        "plex.liveTv", "plex.liveFree", "plex.liveTuner",
+        "plex.liveTv", "plex.liveFree", "plex.liveTuner", "plex.liveChangeOnRest",
     )
 }
 

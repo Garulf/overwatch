@@ -791,8 +791,8 @@ class MainActivity : ComponentActivity() {
                         viewModel = viewModel(key = "live", factory = container.liveViewModelFactory(profile)),
                         imageLoader = container.imageLoader,
                         shell = SectionShell(overlayOpen, shell::dispatch, container.nextSceneLoader),
-                        onWatch = { channel, channels ->
-                            container.liveTurn = LiveTurn(profile, channels, channel)
+                        onWatch = { channel, list ->
+                            container.liveTurn = LiveTurn(profile, list, channel)
                             startLivePlayer()
                         },
                         lastWatched = { container.liveTurn?.takeIf { it.profile == profile }?.channel?.id.also { container.liveTurn = null } },

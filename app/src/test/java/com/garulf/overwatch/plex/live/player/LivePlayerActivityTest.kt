@@ -29,7 +29,7 @@ class LivePlayerActivityTest {
     @Test
     fun aPersonWithoutLiveTvCannotOpenIt() {
         val channel = liveChannel("a")
-        app.container.liveTurn = LiveTurn(ProfileId("owner"), listOf(channel), channel)
+        app.container.liveTurn = LiveTurn(ProfileId("owner"), LiveList(ALL_CHANNELS, listOf(channel)), channel)
         assertCloses()
     }
 

@@ -6,6 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.garulf.overwatch.plex.live.LiveView
 import com.garulf.overwatch.plex.live.Programme
+import com.garulf.overwatch.plex.live.player.ALL_CHANNELS
+import com.garulf.overwatch.plex.live.player.FAVORITE_CHANNELS
 import java.util.Date
 
 internal const val NO_SCHEDULE = "No schedule"
@@ -29,8 +31,15 @@ internal val LiveView.title: String
     get() = when (this) {
         LiveView.OnNow -> "On now"
         LiveView.Guide -> "Guide"
-        LiveView.Favorites -> "Favorites"
+        LiveView.Favorites -> FAVORITE_CHANNELS
         is LiveView.InCategory -> category.title
+    }
+
+/** What the channels of a view are called once one of them plays. */
+internal val LiveView.listTitle: String
+    get() = when (this) {
+        LiveView.Guide, LiveView.OnNow -> ALL_CHANNELS
+        LiveView.Favorites, is LiveView.InCategory -> title
     }
 
 internal fun emptyText(view: LiveView): String =

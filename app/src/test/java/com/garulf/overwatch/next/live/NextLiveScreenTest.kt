@@ -229,7 +229,7 @@ class NextLiveScreenTest {
             OverwatchTheme {
                 NextLiveScreen(
                     live, images, SectionShell(overlayOpen = false, onEvent = {}, scenes),
-                    onWatch = { channel, channels -> watched += channel to channels },
+                    onWatch = { channel, list -> watched += channel to list.channels },
                     lastWatched = { left.also { left = null } },
                     preview = player,
                 )
