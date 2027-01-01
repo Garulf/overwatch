@@ -3,8 +3,8 @@ package com.garulf.overwatch.next.live
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import coil3.ImageLoader
-import com.garulf.overwatch.next.section.CardEntry
 import com.garulf.overwatch.next.section.SectionInfo
+import com.garulf.overwatch.next.ui.CardEntry
 import com.garulf.overwatch.next.ui.CardPicture
 import com.garulf.overwatch.next.ui.NextCard
 import com.garulf.overwatch.next.ui.NextShape
