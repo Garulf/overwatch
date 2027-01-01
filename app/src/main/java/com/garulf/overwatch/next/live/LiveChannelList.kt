@@ -63,15 +63,16 @@ import kotlinx.coroutines.delay
 
 private const val SETTLE_MS = 150L
 private const val MINUTE_MS = 60_000L
-private const val REACH = 4
+private const val REACH_UP = 4
+private const val REACH_DOWN = 3
 private const val PLATE_ALPHA = 0.13f
 private const val SHADE_TURN = 0.62f
 private val SHADE = 640.dp
 private val WIDTH = 398.dp
 private val TITLES_TOP = 46.dp
-private val CARD_TOP = 236.dp
-private val CARD_HEIGHT = 138.dp
-private val CARD_SPACE = 146.dp
+private val CARD_TOP = 228.dp
+private val CARD_HEIGHT = 195.dp
+private val CARD_SPACE = 203.dp
 private val CARD_INSET = 16.dp
 private val ROW = 48.dp
 private val GLIDE = 24.dp
@@ -91,7 +92,8 @@ private fun cardAlpha(behind: Float): Float = (1f - abs(behind) * 2).coerceIn(0f
 /** Rows fade towards both ends, and where a card as visible as [card] takes their place. */
 private fun rowAlpha(away: Float, card: Float): Float {
     val distance = abs(away)
-    return ((REACH - distance) / (REACH - 1)).coerceIn(0f, 1f) * maxOf(distance.coerceAtMost(1f), 1f - card)
+    val reach = if (away < 0f) REACH_UP else REACH_DOWN
+    return ((reach - distance) / (reach - 1)).coerceIn(0f, 1f) * maxOf(distance.coerceAtMost(1f), 1f - card)
 }
 
 /** The channels of [browser] over the left of the picture. The selected one stays in place and the others glide past it. */
@@ -173,7 +175,7 @@ private fun ChannelWheel(
         Modifier.offset(SAFE_X - CARD_INSET, CARD_TOP).size(WIDTH + CARD_INSET * 2, CARD_HEIGHT)
             .background(LocalNextTokens.current.screen.copy(alpha = PLATE_ALPHA), RoundedCornerShape(12.dp)),
     )
-    for (place in middle - minOf(REACH, (size - 1) / 2)..middle + minOf(REACH, size / 2)) {
+    for (place in middle - minOf(REACH_UP, (size - 1) / 2)..middle + minOf(REACH_DOWN, size / 2)) {
         key(place) {
             val channel = browser.at(place)
             LaunchedEffect(channel.id, guideStart(nowMs)) { fill(channel) }
@@ -245,6 +247,13 @@ private fun ChannelCard(tile: LiveTile, problem: String?, nowMs: Long, imageLoad
                 Line(now.times(clockTime), NextType.action.copy(color = tokens.screen), Modifier.weight(1f))
                 Line("${minutesLeft(now, nowMs)} min left", NextType.action.copy(color = tokens.dim))
             }
+        }
+        now?.summary?.let {
+            BasicText(
+                it,
+                style = NextType.body.copy(color = tokens.screen), maxLines = ABOUT_LINES, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
         val last = problem ?: tile.next?.let { "Next at ${clockTime(it.startMs)}: ${it.heading}" }
         if (last != null) Line(last, NextType.action.copy(color = if (problem == null) tokens.dim else tokens.screen))
