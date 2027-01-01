@@ -9,6 +9,7 @@ import com.garulf.overwatch.games.steamEntry
 import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.settings.TemperatureUnit
 import com.garulf.overwatch.shelf.LaunchResult
+import com.garulf.overwatch.plex.CONTINUE_MAX_AGE_MS
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.plexItem
@@ -17,6 +18,7 @@ import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ResumeShelfEntry
 import com.garulf.overwatch.shelf.ShelfEntry
 import com.garulf.overwatch.shelf.withResumeCard
+import com.garulf.overwatch.sync.media.BUILT_IN_PLEX
 import com.garulf.overwatch.sync.media.ResumeCard
 import com.garulf.overwatch.shelf.VideoShelfEntry
 import com.garulf.overwatch.youtube.ChannelId
@@ -107,7 +109,10 @@ class HomeViewModelTest {
     private val plexStarts = mutableListOf<PlexItem>()
     private var canStartPlex = true
 
+    private var refreshContinue: suspend (Long) -> Unit = {}
+
     private fun viewModel() = HomeViewModel(
+        refreshContinue = refreshContinue,
         preferences = preferences,
         resumePlex = { plexStarts += it; canStartPlex },
         apps = apps,
@@ -321,6 +326,57 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun remotePlexLaunchRefreshesTheOpenShelfAndPicksUpDelayedProgress() = runTest {
+        val ages = mutableListOf<Long>()
+        refreshContinue = { age ->
+            ages += age
+            if (ages.size == 2) continueItems.emit(listOf(plexItem("9")))
+        }
+        stats.value += LaunchStat("owner", "plex:9", 10, 1)
+        val vm = subscribed(viewModel())
+        stats.value = stats.value.map { if (it.itemKey == "plex:9") it.copy(lastLaunchedAt = 100) else it }
+        runCurrent()
+        advanceTimeBy(1_001)
+        assertEquals(listOf(0L), ages)
+        assertEquals(listOf("Plex", "Termux"), labelsOf(vm))
+        advanceTimeBy(CONTINUE_MAX_AGE_MS)
+        runCurrent()
+        assertEquals(listOf(0L, CONTINUE_MAX_AGE_MS), ages)
+        assertEquals(listOf("m9", "Plex", "Termux"), labelsOf(vm))
+        assertEquals(0, plexRefreshes)
+    }
+
+    @Test
+    fun remoteAppAndTitleLaunchesInOneSyncTriggerOneRequest() = runTest {
+        val ages = mutableListOf<Long>()
+        refreshContinue = { ages += it }
+        subscribed(viewModel())
+        stats.value += LaunchStat("owner", "plex:10", 100, 0)
+        runCurrent()
+        advanceTimeBy(500)
+        stats.value = stats.value.map { if (it.itemKey == plex.itemKey) it.copy(lastLaunchedAt = 200) else it }
+        runCurrent()
+        advanceTimeBy(501)
+        assertTrue(ages.isEmpty())
+        advanceTimeBy(500)
+        assertEquals(listOf(0L), ages)
+    }
+
+    @Test
+    fun initialHistoryLocalPlayAndUnrelatedSyncDoNotRefetchPlex() = runTest {
+        val ages = mutableListOf<Long>()
+        refreshContinue = { ages += it }
+        stats.value += LaunchStat("owner", "plex:9", 10, 0)
+        subscribed(viewModel())
+        stats.value = stats.value.map { if (it.itemKey == "plex:9") it.copy(lastLaunchedAt = 100, launchCount = 1) else it }
+        runCurrent()
+        stats.value += LaunchStat("owner", "app:other", 200, 0)
+        runCurrent()
+        advanceTimeBy(2_000)
+        assertTrue(ages.isEmpty())
+    }
+
+    @Test
     fun resumeAfterHandoffForcesRefreshOnce() = runTest {
         val vm = viewModel()
         handoffPending = true
@@ -373,6 +429,31 @@ class HomeViewModelTest {
         assertEquals(offer, selected)
         assertEquals(0, launched)
         assertEquals(emptyList<Page>(), openedPages)
+    }
+
+    @Test
+    fun builtInResumeNeedsNeitherAnInstalledPlexAppNorACachedTitle() = runTest {
+        apps.value = listOf(termux)
+        val vm = subscribed(viewModel())
+        val offer = resumeCard().copy(app = "Overwatch", action = "Resume here", packageName = BUILT_IN_PLEX)
+        val state = vm.state.value
+        val shelf = checkNotNull(state.shelf)
+        assertEquals(shelf, shelf.withResumeCard(offer, "another", state.visibleApps))
+        val entry = shelf.withResumeCard(offer, "owner", state.visibleApps).first() as ResumeShelfEntry
+        assertNull(entry.app)
+        assertNull(entry.matched)
+        assertEquals("Playing in Bedroom", entry.location)
+        var selected: ResumeCard? = null
+        vm.open(entry, resumeHere = { selected = it })
+        assertEquals(offer, selected)
+
+        continueItems.tryEmit(listOf(plexItem("9").copy(lastViewedAt = 5_000)))
+        runCurrent()
+        val updated = checkNotNull(vm.state.value.shelf).withResumeCard(offer.copy(live = false), "owner", state.visibleApps)
+        assertEquals(listOf("plex:9", termux.itemKey), updated.map { it.itemKey })
+        val bookmark = updated.first() as ResumeShelfEntry
+        assertTrue(bookmark.matched is MediaShelfEntry)
+        assertEquals("Last watched in Bedroom", bookmark.location)
     }
 
     @Test

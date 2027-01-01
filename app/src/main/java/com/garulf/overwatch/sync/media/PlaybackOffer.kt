@@ -7,6 +7,8 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlinx.serialization.Serializable
 
+internal data class LocalPlayer(val packageName: String, val label: String)
+
 internal data class ResumeCard(
     val id: String,
     val title: String,
@@ -100,15 +102,15 @@ internal data class Offer(
     val canResume: Boolean get() = positionMs != null && track.durationMs != null &&
         track.packageName != PLEX_PACKAGE
 
-    fun card(app: String, room: String, live: Boolean, viewer: String, resumes: Boolean = canResume): ResumeCard {
+    fun card(player: LocalPlayer, room: String, live: Boolean, viewer: String, resumes: Boolean): ResumeCard {
         val detail = when {
             !live -> "Last watched in $room"
             !resumes || !canStop -> if (playing) "$room will keep playing" else "Paused in $room"
             else -> "Playback in $room will stop once this starts."
         }
         return ResumeCard(
-            reference, track.title, app, room, if (resumes) "Resume here" else "Open in $app", detail,
-            positionMs, track.durationMs, live, track.packageName, track.itemKey, viewer, playing,
+            reference, track.title, player.label, room, if (resumes) "Resume here" else "Open in ${player.label}", detail,
+            positionMs, track.durationMs, live, player.packageName, track.itemKey, viewer, playing,
         )
     }
 }
@@ -139,7 +141,7 @@ internal data class Playback(
 
 internal interface Players {
     fun canControl(viewer: String): Boolean
-    fun label(track: Track): String?
+    fun target(track: Track): LocalPlayer?
     fun sessions(): List<Playback>?
     fun open(offer: Offer, valid: () -> Boolean, started: (Boolean) -> Unit)
     fun resumes(offer: Offer): Boolean = offer.canResume

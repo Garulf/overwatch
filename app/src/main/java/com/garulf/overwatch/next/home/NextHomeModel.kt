@@ -254,7 +254,7 @@ internal fun entryArt(entry: NextEntry?, hostId: String): BackdropSource? = when
 }
 
 private fun shelfArt(item: ShelfItem, hostId: String): BackdropSource? = when (item) {
-    is ResumeShelfEntry -> item.matched?.let { shelfArt(it, hostId) } ?: AppBackdrop(item.app)
+    is ResumeShelfEntry -> item.matched?.let { shelfArt(it, hostId) } ?: item.app?.let(::AppBackdrop)
     is ShelfEntry -> AppBackdrop(item.app)
     is MediaShelfEntry -> widePath(item.item)?.let { ImageBackdrop(PlexArt(it, PlexArtSizes.HERO)) }
     is GameShelfEntry -> gameLight(item.entry, hostId)

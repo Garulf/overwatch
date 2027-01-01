@@ -113,7 +113,8 @@ private fun ShelfArt(item: ShelfItem, title: String, imageLoader: ImageLoader) {
             when {
                 item.matched != null -> ShelfArt(item.matched, title, imageLoader)
                 video != null -> CardPicture(YouTubeThumb(video, ThumbKind.WIDE), title, imageLoader)
-                else -> AppArt(item.app, imageLoader)
+                item.app != null -> AppArt(item.app, imageLoader)
+                else -> CardPicture(null, title, imageLoader)
             }
         }
     }

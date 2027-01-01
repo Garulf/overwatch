@@ -37,7 +37,8 @@ private class FakePlayer : Players {
     override fun resumes(offer: Offer) = resumeRule(offer)
     override fun canControl(viewer: String) = access && viewerReady(viewer)
     override fun matchesDestination(token: Any) = expected == null || token == expected
-    override fun label(track: Track) = if (installed) "New Player" else null
+    var localPlayer: LocalPlayer? = null
+    override fun target(track: Track) = if (installed) localPlayer ?: LocalPlayer(track.packageName, "New Player") else null
     override fun sessions(): List<Playback>? = current.takeIf { access }
     override fun open(offer: Offer, valid: () -> Boolean, started: (Boolean) -> Unit) {
         finishOpen = {
@@ -192,12 +193,33 @@ class TransferEngineTest {
     }
 
     @Test
+    fun builtInPlaybackUsesTheReceivingPlayerForLiveAndSavedCards() {
+        val track = episode.copy(packageName = BUILT_IN_PLEX, id = "405", server = "server", account = "c".repeat(64))
+        with(TVs(first.copy(track = track))) {
+            destination.localPlayer = LocalPlayer(PLEX_PACKAGE, "Plex")
+            destination.resumeRule = { resumesHere(it, builtIn = false) }
+            b.tick()
+            assertTrue(card.live)
+            assertEquals(PLEX_PACKAGE, card.packageName)
+            assertEquals("Open in Plex", card.action)
+            b.update("viewer", emptyMap(), true)
+            assertFalse(card.live)
+            assertEquals(PLEX_PACKAGE, card.packageName)
+            assertEquals("plex:405", card.itemKey)
+            assertEquals(track, saved()?.offer?.track)
+        }
+    }
+
+    @Test
     fun aPlexAppOfferResumesInTheBuiltInPlayerWithoutStoppingTheSource() {
         val app = episode.copy(packageName = PLEX_PACKAGE, id = "405", server = "server", account = "c".repeat(64))
         with(TVs(first.copy(track = app))) {
+            destination.localPlayer = LocalPlayer(BUILT_IN_PLEX, "Overwatch")
             destination.resumeRule = { resumesHere(it, builtIn = true) }
             b.tick()
             assertEquals("Resume here", card.action)
+            assertEquals(BUILT_IN_PLEX, card.packageName)
+            assertEquals("plex:405", card.itemKey)
             resume()
             play(second.copy(track = app.copy(packageName = BUILT_IN_PLEX, signer = "b".repeat(64))))
             deliver()
