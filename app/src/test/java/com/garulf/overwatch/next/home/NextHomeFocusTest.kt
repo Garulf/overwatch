@@ -1,6 +1,7 @@
 package com.garulf.overwatch.next.home
 
 import android.app.Application
+import android.os.Looper
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import com.garulf.overwatch.apps.LaunchableApp
@@ -34,6 +36,7 @@ import com.garulf.overwatch.games.ui.TileOptions
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.home.band.BandRowKind
+import com.garulf.overwatch.home.band.HomeRows
 import com.garulf.overwatch.home.themes.MOVIE_THEMES
 import com.garulf.overwatch.home.themes.RowSubject
 import com.garulf.overwatch.home.themes.ThemedRow
@@ -64,6 +67,7 @@ import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.weather.WeatherState
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -72,12 +76,15 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 private val NOW = Instant.parse("2026-12-10T15:00:00Z").toEpochMilli()
@@ -391,7 +398,10 @@ class NextHomeFocusTest {
     private val liveHistory by lazy { LiveHistory(liveStore, com.garulf.overwatch.profile.ProfileId("history")) }
     private val watchedLive = mutableListOf<String>()
 
-    private fun homeLive(): HomeLive {
+    private val homeRows = MutableStateFlow(HomeRows())
+    private lateinit var homeModel: HomeViewModel
+
+    private fun homeLive(load: Boolean = true): HomeLive {
         val at = System.currentTimeMillis()
         val source = FakeLiveSource(
             lineup = channels,
@@ -400,7 +410,7 @@ class NextHomeFocusTest {
             },
         )
         val model = LiveHomeViewModel(LiveGuide(listOf(source)), liveFavorites, liveHistory, liveAllowed)
-        runBlocking { withTimeoutOrNull(LOAD_MS) { model.keepFresh() } }
+        if (load) runBlocking { withTimeoutOrNull(LOAD_MS) { model.keepFresh() } }
         return HomeLive(
             model,
             watch = { channel, among -> watchedLive += "${channel.key} of ${among.size}" },
@@ -443,6 +453,34 @@ class NextHomeFocusTest {
         compose.onNodeWithTag(FEATURED_TAG).assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals(listOf("1 of 8"), watchedLive)
+    }
+
+    @Test
+    fun comingBackFromTheLivePlayerKeepsTheCard() {
+        render(live = homeLive())
+        press(Key.DirectionDown, times = 2)
+        press(Key.DirectionRight)
+        liveCard("2").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("2 of 8"), watchedLive)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.SECONDS)
+        assertFalse(homeModel.band.value.loaded)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        settle()
+        assertTrue(homeModel.band.value.loaded)
+        liveCard("2").assertIsFocused()
+    }
+
+    @Test
+    fun aHiddenLiveRowIsNotLoaded() {
+        val live = homeLive(load = false)
+        homeRows.value = HomeRows().show(BandRowKind.LIVE, false)
+        render(live = live)
+        assertNull(live.model.state.value.channels)
+        homeRows.value = HomeRows()
+        settle()
+        assertEquals(8, live.model.state.value.channels?.size)
     }
 
     @Test
@@ -552,7 +590,7 @@ class NextHomeFocusTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val imageLoader = ImageLoader.Builder(context).build()
         val sceneLoader = NextSceneLoader(context, imageLoader, worker = Dispatchers.Unconfined)
-        val viewModel = viewModel(recent, themed, watching, liveRow = live != null)
+        val viewModel = viewModel(recent, themed, watching, liveRow = live != null).also { homeModel = it }
         compose.setContent {
             OverwatchTheme {
                 CompositionLocalProvider(
@@ -584,6 +622,7 @@ class NextHomeFocusTest {
         liveRow: Boolean,
     ) = HomeViewModel(
         liveRow = flowOf(liveRow),
+        homeRows = homeRows,
         continueWatching = flowOf(watching),
         apps = MutableStateFlow(apps),
         launchStats = flowOf(stats),

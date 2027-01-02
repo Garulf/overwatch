@@ -38,7 +38,8 @@ class LiveHomeViewModelTest {
     private val favorites = LiveFavorites(store, ProfileId("favorites"))
     private val history = LiveHistory(store, ProfileId("history"))
     private var now = LIVE_NOON
-    private val model by lazy { LiveHomeViewModel(LiveGuide(sources) { now }, favorites, history, allowed) { now } }
+    private var enabled = LiveOrigin.entries.toSet()
+    private val model by lazy { LiveHomeViewModel(LiveGuide(sources, enabled = { enabled }) { now }, favorites, history, allowed) { now } }
 
     private fun TestScope.open() {
         backgroundScope.launch { model.keepFresh() }
@@ -118,6 +119,33 @@ class LiveHomeViewModelTest {
         advanceTimeBy(HOME_RETRY_MS + 1)
         runCurrent()
         assertEquals(HOME_CHANNELS, shown?.size)
+    }
+
+    @Test
+    fun aChannelWhoseProgrammesDidNotLoadIsTriedAgainSoon() = runTest {
+        source.unanswered = setOf(channels[2].id)
+        open()
+        assertEquals(HOME_CHANNELS, shown?.size)
+        assertNull(model.state.value.nowOn(channels[2], now))
+        source.unanswered = emptySet()
+        advanceTimeBy(HOME_RETRY_MS + 1)
+        runCurrent()
+        assertEquals("Now 3", model.state.value.nowOn(channels[2], now)?.title)
+        assertEquals("programmes 1", source.calls.last())
+    }
+
+    @Test
+    fun aSourceThatIsSwitchedOffGoesEvenWhileAnotherFails() = runTest {
+        sources += antenna
+        favorites.toggle(channels[0].id)
+        favorites.toggle(tuner.id)
+        open()
+        enabled = setOf(LiveOrigin.TUNER)
+        antenna.problem = LIVE_UNREACHABLE
+        now += LINEUP_MAX_AGE_MS
+        advanceTimeBy(HOME_RELOAD_MS + 1)
+        runCurrent()
+        assertEquals(listOf("t"), shown)
     }
 
     @Test

@@ -42,6 +42,8 @@ import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.home.RecentOptions
 import com.garulf.overwatch.home.RemoteStatus
 import com.garulf.overwatch.home.band.BandRowKind
+import com.garulf.overwatch.home.band.HomeBand
+import com.garulf.overwatch.home.band.LOADING_BAND
 import com.garulf.overwatch.home.band.LocalLayout
 import com.garulf.overwatch.home.rememberMinuteTick
 import com.garulf.overwatch.next.live.rememberClockTime
@@ -69,6 +71,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+
+/** The band is back to loading after a while out of sight. Until it has loaded again, the rows stay as they were left. */
+private class LastBand {
+    private var last = LOADING_BAND
+
+    fun after(latest: HomeBand): HomeBand {
+        if (latest.loaded) last = latest
+        return last
+    }
+}
 
 private enum class NextZone { BAR, HERO, ROWS }
 
@@ -128,7 +140,8 @@ private fun NextHomeContent(
     live: HomeLive?,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val band by viewModel.band.collectAsStateWithLifecycle()
+    val latestBand by viewModel.band.collectAsStateWithLifecycle()
+    val band = remember(viewModel) { LastBand() }.after(latestBand)
     val apps by viewModel.appsRow.collectAsStateWithLifecycle()
     val hostId by viewModel.hostId.collectAsStateWithLifecycle()
     val networkKind by network.collectAsStateWithLifecycle()
@@ -144,7 +157,7 @@ private fun NextHomeContent(
         state.shelf?.withResumeCard(offer?.takeUnless { "offer:${it.id}" in state.recent.dismissed }, profile?.id?.value, state.visibleApps)
     }
 
-    val liveNow = live?.let { rememberLiveNow(it, now.toEpochMilli()) }
+    val liveNow = live?.takeIf { band.rows.any { it.kind == BandRowKind.LIVE } }?.let { rememberLiveNow(it, now.toEpochMilli()) }
     val latestRows = remember(shelf, band, apps, now, liveNow) {
         shelf?.let { items -> nextRows(items, band, apps, liveNow) { viewModel.statLine(it, now) } }.orEmpty()
     }
@@ -177,7 +190,7 @@ private fun NextHomeContent(
 
     // A row that loads late must not change the slide someone is about to open.
     LaunchedEffect(ready, slide?.key) {
-        if (ready && slideKey == null) slideKey = slide?.key
+        if (ready && slides.none { it.key == slideKey }) slideKey = slide?.key
     }
 
     fun rowsDestination(): FocusRequester? = rowsFocus.destination(rows.getOrNull(rowsFocus.rowIndex(rows)))

@@ -55,7 +55,7 @@ internal class LiveHomeViewModel(
     private suspend fun load(liked: Set<String>, watched: List<String>): Boolean {
         val lineup = guide.channels()
         val complete = lineup.problem == null
-        val known = if (complete) lineup.value else (lineup.value + ui.value.channels.orEmpty()).distinctBy { it.id }
+        val known = lineup.value + ui.value.channels.orEmpty().filter { it.origin in lineup.failed }
         val chosen = homeChannels(known, liked, watched, complete)
         val from = guideStart(clock())
         val schedule = guide.programmes(chosen, from, from + GUIDE_SPAN_MS)
@@ -65,7 +65,7 @@ internal class LiveHomeViewModel(
                 schedule = chosen.associate { it.id to (schedule.value[it.id] ?: old.schedule[it.id].orEmpty()) },
             )
         }
-        return complete && schedule.problem == null
+        return complete && schedule.problem == null && chosen.all { it.id in schedule.value }
     }
 
     class Factory(private val create: () -> LiveHomeViewModel) : ViewModelProvider.Factory {
