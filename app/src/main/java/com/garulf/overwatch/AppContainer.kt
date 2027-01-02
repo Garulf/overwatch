@@ -107,6 +107,8 @@ import com.garulf.overwatch.plex.live.LiveFailure
 import com.garulf.overwatch.plex.live.LiveFavorites
 import com.garulf.overwatch.plex.live.LiveGrant
 import com.garulf.overwatch.plex.live.LiveGuide
+import com.garulf.overwatch.plex.live.LiveHistory
+import com.garulf.overwatch.plex.live.LiveHomeViewModel
 import com.garulf.overwatch.plex.live.LiveOrigin
 import com.garulf.overwatch.plex.live.LiveReleases
 import com.garulf.overwatch.plex.live.LiveStream
@@ -1004,6 +1006,7 @@ class AppContainer(val context: Context) {
                 youtubeListings.setEnabled(profile, false)
                 youtubeWatchNext.setEnabled(profile, false)
             },
+            forgetLive = ::forgetLive,
             pruneYouTube = youtubeRepository::pruneUnlisted,
             revokeYouTube = { token ->
                 if (!hasUsedPeerSync()) launchYouTubeAction("revoke a YouTube sign-in") { youtubeAuth.revoke(token) }
@@ -1462,7 +1465,27 @@ class AppContainer(val context: Context) {
     /** What the live player plays, and afterwards the channel it was left on. */
     internal var liveTurn: LiveTurn? = null
 
-    internal fun liveFavorites(profile: ProfileId) = LiveFavorites(context.getSharedPreferences("live_favorites", Context.MODE_PRIVATE), profile)
+    private val liveFavorites = ConcurrentHashMap<ProfileId, LiveFavorites>()
+    private val liveHistories = ConcurrentHashMap<ProfileId, LiveHistory>()
+
+    /** Shared by Home, the Live TV page and the player, so that each sees what another changes. */
+    internal fun liveFavorites(profile: ProfileId): LiveFavorites = liveFavorites.getOrPut(profile) {
+        LiveFavorites(context.getSharedPreferences("live_favorites", Context.MODE_PRIVATE), profile)
+    }
+
+    internal fun liveHistory(profile: ProfileId): LiveHistory = liveHistories.getOrPut(profile) {
+        LiveHistory(context.getSharedPreferences("live_history", Context.MODE_PRIVATE), profile)
+    }
+
+    private fun forgetLive(profile: ProfileId) {
+        liveFavorites(profile).forget()
+        liveHistory(profile).forget()
+        liveGuides.remove(profile)
+    }
+
+    internal fun liveHomeViewModelFactory(profile: ProfileId) = LiveHomeViewModel.Factory {
+        LiveHomeViewModel(liveGuide(profile), liveFavorites(profile), liveHistory(profile), liveAllowed)
+    }
 
     internal fun liveViewModelFactory(profile: ProfileId) = LiveViewModel.Factory {
         LiveViewModel(
