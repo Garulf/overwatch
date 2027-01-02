@@ -338,7 +338,7 @@ class LivePlayerScreenTest {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             OverwatchTheme {
-                WithInterfaceStyle(InterfaceStyle.NEXT) { LivePlayerScreen(session!!, imageLoader = null, changeOnRest, { now }, exit = { left++ }) }
+                WithInterfaceStyle(InterfaceStyle.NEXT) { LivePlayerScreen(session!!, imageLoader = null, changeOnRest, exit = { left++ }, clock = { now }) }
             }
         }
         settle()

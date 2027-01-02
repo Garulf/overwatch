@@ -95,8 +95,8 @@ internal fun LivePlayerScreen(
     session: LiveSession,
     imageLoader: ImageLoader?,
     changeOnRest: Boolean = false,
-    clock: () -> Long = System::currentTimeMillis,
     exit: () -> Unit,
+    clock: () -> Long = System::currentTimeMillis,
 ) {
     val dial = session.dial
     var panel by remember { mutableStateOf(LivePanel.STRIP) }
