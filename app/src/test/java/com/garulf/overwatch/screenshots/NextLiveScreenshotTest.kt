@@ -142,7 +142,10 @@ class NextLiveScreenshotTest {
             session!!.dial.played()
             session!!.dial.recover("It broke.")
         }
-        compose.mainClock.advanceTimeBy(100)
+        repeat(3) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(100)
+        }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-reconnecting.png")
     }
 

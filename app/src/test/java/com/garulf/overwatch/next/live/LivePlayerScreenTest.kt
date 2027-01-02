@@ -238,7 +238,8 @@ class LivePlayerScreenTest {
             session!!.dial.played()
             session!!.dial.recover("It broke.")
         }
-        compose.mainClock.advanceTimeBy(50)
+        settle()
+        compose.runOnIdle { assertTrue(session!!.reconnecting) }
         compose.onNodeWithText("Reconnecting").assertExists()
         compose.onNodeWithText("Try again").assertDoesNotExist()
     }
