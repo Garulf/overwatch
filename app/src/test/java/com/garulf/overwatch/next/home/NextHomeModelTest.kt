@@ -11,15 +11,21 @@ import com.garulf.overwatch.home.band.HomeBand
 import com.garulf.overwatch.home.band.ThemedRowId
 import com.garulf.overwatch.home.band.newPlexCard
 import com.garulf.overwatch.home.band.recommendedCards
+import com.garulf.overwatch.next.live.LiveTile
+import com.garulf.overwatch.next.live.NO_SCHEDULE
 import com.garulf.overwatch.next.ui.MarginSpec
 import com.garulf.overwatch.next.ui.NextShape
 import com.garulf.overwatch.next.ui.rowTop
+import com.garulf.overwatch.plex.PlexArt
+import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexDetail
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.PlexRating
 import com.garulf.overwatch.plex.PlexRichDetail
 import com.garulf.overwatch.plex.RatingSource
+import com.garulf.overwatch.plex.live.Programme
+import com.garulf.overwatch.plex.live.liveChannel
 import com.garulf.overwatch.plex.plexItem
 import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.shelf.MediaShelfEntry
@@ -87,6 +93,52 @@ class NextHomeModelTest {
         assertEquals("themed:heist", row.key)
         assertEquals("Heist Movies", row.heading)
         assertEquals(NextShape.POSTER, row.shape)
+    }
+
+    private val liveBand = HomeBand(listOf(BandRow(BandRowKind.LIVE, emptyList()), BandRow(BandRowKind.WHATS_NEW, listOf(newPlexCard(movie, "")))))
+
+    private fun tile(key: String, picture: Any? = null, scheduled: Boolean = true) = LiveTile(
+        liveChannel(key),
+        now = Programme("Part 1", "Show $key", "About $key", NOW - 10 * 60_000L, NOW + 30 * 60_000L - 1, picture).takeIf { scheduled },
+        next = null,
+        favorite = false,
+    )
+
+    private fun liveRows(vararg tiles: LiveTile) =
+        nextRows(emptyList(), liveBand, null, LiveNow(tiles.toList(), NOW) { "${(it - NOW + 1) / 60_000}" }) { "" }
+
+    @Test
+    fun theLiveRowSaysWhatIsOnAndEndsWithLiveTv() {
+        val row = liveRows(tile("a"), tile("b", scheduled = false)).first()
+        assertEquals("On now", row.heading)
+        assertEquals(listOf("Show a", "Channel b", "Live TV"), row.entries.map { it.title })
+        assertEquals(listOf("Channel a", NO_SCHEDULE, null), row.entries.map { it.subtitle })
+        assertEquals(0.25f, row.entries.first().progress, 0.01f)
+    }
+
+    @Test
+    fun withoutChannelsThereIsNoLiveRow() {
+        assertEquals(listOf("WHATS_NEW"), liveRows().map { it.key })
+        assertEquals(listOf("WHATS_NEW"), rows(emptyList(), liveBand).map { it.key })
+    }
+
+    @Test
+    fun theHeroOffersTheFirstChannelWithAPictureAndTheGuide() {
+        val slides = heroSlides(liveRows(tile("a"), tile("b", "https://example.test/b.jpg"), tile("c", "https://example.test/c.jpg")))
+        assertEquals(listOf("Show b", "Title m1"), slides.map { it.title })
+        val slide = slides.first()
+        assertTrue(slide.canPlay)
+        assertEquals("Watch" to "Guide", slide.playLabel to slide.detailsLabel)
+        assertEquals("Details", slides.last().detailsLabel)
+        assertEquals("About b", slide.summary)
+        assertEquals(listOf("Channel b", "-9 to 30", "30 min left"), slideFacts(slide, null))
+    }
+
+    @Test
+    fun aServerPictureIsAskedForInFullSize() {
+        val slide = heroSlides(liveRows(tile("a", PlexArt("/art/live", PlexArtSizes.EPISODE)))).first()
+        assertEquals(ImageBackdrop(PlexArt("/art/live", PlexArtSizes.HERO)), slide.art)
+        assertEquals(slide.art, entryArt(slide.entry, ""))
     }
 
     @Test

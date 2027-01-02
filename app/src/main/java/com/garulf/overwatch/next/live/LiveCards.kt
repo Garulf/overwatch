@@ -46,12 +46,18 @@ internal fun LiveCard(tile: LiveTile, nowMs: Long, focused: Boolean, imageLoader
         progress = tile.now?.progress(nowMs) ?: 0f,
         labelled = true,
     ) {
-        val logo = tile.channel.logo
-        if (tile.now?.picture == null && logo != null) {
-            LogoTile(logo, CARD, imageLoader, Modifier.fillMaxSize())
-        } else {
-            CardPicture(tile.now?.picture, tile.channel.title, imageLoader)
-        }
+        LiveArt(tile, CARD, imageLoader)
+    }
+}
+
+/** What is on, or the channel's logo while that has no picture. */
+@Composable
+internal fun LiveArt(tile: LiveTile, size: DpSize, imageLoader: ImageLoader) {
+    val logo = tile.channel.logo
+    if (tile.now?.picture == null && logo != null) {
+        LogoTile(logo, size, imageLoader, Modifier.fillMaxSize())
+    } else {
+        CardPicture(tile.now?.picture, tile.channel.title, imageLoader)
     }
 }
 

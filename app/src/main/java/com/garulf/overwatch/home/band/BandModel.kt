@@ -45,21 +45,26 @@ data class BandCard(
     val media: PlexItem? = null,
 )
 
-/** Apps loads its own tiles. All other rows need at least one card to appear. */
+private val LOAD_THEIR_OWN = setOf(BandRowKind.APPS, BandRowKind.LIVE)
+
+/** Apps and Live load their own tiles. All other rows need at least one card to appear. */
 data class HomeBand(
     val rows: List<BandRow>,
     val loaded: Boolean = true,
 ) {
     fun cards(kind: BandRowId): List<BandCard> = rows.firstOrNull { it.kind == kind }?.cards.orEmpty()
 
-    /** Puts one themed row after each row but Apps. Those left over follow the last of these rows. */
+    /** Puts one themed row after each row that doesn't load its own tiles. Those left over follow the last of these rows. */
     fun withThemed(themed: List<BandRow>): HomeBand {
-        val last = rows.indexOfLast { it.kind != BandRowKind.APPS }
-        if (last < 0) return copy(rows = themed + rows)
+        val last = rows.indexOfLast { it.kind !in LOAD_THEIR_OWN }
+        if (last < 0) {
+            val (live, others) = rows.partition { it.kind == BandRowKind.LIVE }
+            return copy(rows = live + themed + others)
+        }
         val waiting = ArrayDeque(themed)
         return copy(rows = rows.flatMapIndexed { index, row ->
             when {
-                row.kind == BandRowKind.APPS || waiting.isEmpty() -> listOf(row)
+                row.kind in LOAD_THEIR_OWN || waiting.isEmpty() -> listOf(row)
                 index == last -> listOf(row) + waiting
                 else -> listOf(row, waiting.removeFirst())
             }
@@ -216,6 +221,7 @@ fun homeBand(
     watchLater: List<BandCard> = emptyList(),
     settings: HomeRows = HomeRows(),
     extra: Map<BandRowKind, List<BandCard>> = emptyMap(),
+    live: Boolean = false,
 ): HomeBand =
     HomeBand(settings.order.mapNotNull { kind ->
         if (kind in settings.hidden) return@mapNotNull null
@@ -224,6 +230,7 @@ fun homeBand(
             BandRowKind.RECOMMENDED -> recommended
             BandRowKind.WATCH_LATER -> watchLater
             BandRowKind.APPS -> return@mapNotNull BandRow(kind, emptyList())
+            BandRowKind.LIVE -> return@mapNotNull if (live) BandRow(kind, emptyList()) else null
             else -> extra[kind].orEmpty()
         }
         if (cards.isEmpty()) null else BandRow(kind, cards, settings.heading(kind))

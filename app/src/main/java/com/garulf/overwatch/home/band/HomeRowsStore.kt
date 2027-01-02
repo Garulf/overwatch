@@ -28,7 +28,8 @@ internal class HomeRowsStore(private val data: DataStore<Preferences>) {
             BandRowKind.entries.firstOrNull { it.name == name }
         }
         val defaults = BandRowKind.standard
-        val order = if (saved == defaults - BandRowKind.WATCH_LATER) defaults else (saved + defaults).distinct()
+        val order = if (saved == defaults - setOf(BandRowKind.LIVE, BandRowKind.WATCH_LATER)) defaults
+        else ((listOf(BandRowKind.LIVE) - saved.toSet()) + saved + defaults).distinct()
         val hiddenNames = prefs[hidden(profile)].orEmpty()
         val disabledNames = prefs[disabled(profile)].orEmpty()
         return HomeRows(

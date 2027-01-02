@@ -5,6 +5,7 @@ import com.garulf.overwatch.profile.ProfileId
 
 internal const val ALL_CHANNELS = "All channels"
 internal const val FAVORITE_CHANNELS = "Favorites"
+internal const val ON_NOW_CHANNELS = "On now"
 
 /** Channels to change between, in order. */
 internal data class LiveList(val title: String, val channels: List<LiveChannel>)

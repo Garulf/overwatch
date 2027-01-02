@@ -78,6 +78,13 @@ internal class NextRowsFocus(row: String? = null) {
         return (next.getOrNull(shown.indexOf(current)) ?: next.lastOrNull())?.key
     }
 
+    /** The focused card when [next] puts it in another place of [row], where the list would scroll it out of sight. */
+    fun movedCard(row: String, shown: List<CardRow<*>>, next: List<CardRow<*>>): String? {
+        fun List<CardRow<*>>.place() = firstOrNull { it.key == row }?.entries?.indexOfFirst { it.key == card } ?: -1
+        val to = next.place()
+        return card?.takeIf { this.row == row && to >= 0 && to != shown.place() }
+    }
+
     fun moveTo(row: String) {
         if (this.row == row) return
         this.row = row

@@ -58,8 +58,10 @@ internal fun HomeRowsPane(
         requesters.getValue(row).requestFocusIfAttached()
         refocus = null
     }
+    val unlisted = if (LocalLayout.current.liveTv) emptySet() else setOf(BandRowKind.LIVE)
+    val listed = rows.order - unlisted
     SectionHeader("Below Recent", first = true)
-    rows.order.forEach { row ->
+    listed.forEach { row ->
         key(row) {
             SettingRow(
                 title = rows.heading(row),
@@ -69,7 +71,7 @@ internal fun HomeRowsPane(
             ) { editing = row }
         }
     }
-    HiddenAppsList(hiddenApps, imageLoader, onUnhide, requesters.getValue(rows.order.last()))
+    HiddenAppsList(hiddenApps, imageLoader, onUnhide, requesters.getValue(listed.last()))
     val library = LocalWatchLater.current?.libraryId
     val available = listOfNotNull(
         BandRowKind.SAVED_VIEW.takeIf { library != null }, BandRowKind.FINISH, BandRowKind.RELEASES, BandRowKind.REDISCOVER,
@@ -93,7 +95,7 @@ internal fun HomeRowsPane(
         actions.update { it.copy(layout = change(it.layout.copy(cameras = cameras))) }
     }
     editing?.let { row ->
-        HomeRowDialog(row, rows, actions) {
+        HomeRowDialog(row, rows, unlisted, actions) {
             editing = null
             refocus = row
         }
@@ -162,6 +164,7 @@ private fun PersonalSettings(layout: PersonalLayout, update: ((PersonalLayout) -
 
 private fun HomeRows.description(row: BandRowKind): String {
     when (row) {
+        BandRowKind.LIVE -> return "Your favorite channels, then the ones you watched last"
         BandRowKind.SHORTCUTS -> return "Pinned apps, PC games, Plex shows and YouTube channels"
         BandRowKind.SAVED_VIEW -> return if (layout.movies == null) "Unwatched Plex movies under 90 minutes" else "Saved Plex movie filters"
         BandRowKind.FINISH -> return "Plex titles with less than 30 minutes left"
@@ -180,24 +183,25 @@ private fun HomeRows.description(row: BandRowKind): String {
 }
 
 @Composable
-private fun HomeRowDialog(row: BandRowKind, rows: HomeRows, actions: HomeRowsActions, close: () -> Unit) {
+private fun HomeRowDialog(row: BandRowKind, rows: HomeRows, unlisted: Set<BandRowKind>, actions: HomeRowsActions, close: () -> Unit) {
     val first = remember { FocusRequester() }
-    val index = rows.order.indexOf(row)
+    val listed = rows.order - unlisted
+    val index = listed.indexOf(row)
     SettingsDialogFrame(rows.heading(row), close, listOf(FooterHint.back("Done"))) {
         LaunchedEffect(Unit) { first.requestFocusIfAttached() }
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())) {
             ToggleRow("Show on Home", on = row !in rows.hidden, modifier = Modifier.focusRequester(first)) { on ->
                 actions.update { it.show(row, on) }
             }
-            rows.order.getOrNull(index - 1)?.let { neighbor ->
+            listed.getOrNull(index - 1)?.let { neighbor ->
                 SettingRow("Move up", value = "Above ${neighbor.heading}") {
-                    actions.update { it.move(row, -1) }
+                    actions.update { it.move(row, -1, unlisted) }
                     close()
                 }
             }
-            rows.order.getOrNull(index + 1)?.let { neighbor ->
+            listed.getOrNull(index + 1)?.let { neighbor ->
                 SettingRow("Move down", value = "Below ${neighbor.heading}") {
-                    actions.update { it.move(row, 1) }
+                    actions.update { it.move(row, 1, unlisted) }
                     close()
                 }
             }
@@ -213,8 +217,10 @@ private fun HomeRowDialog(row: BandRowKind, rows: HomeRows, actions: HomeRowsAct
                     }
                     close()
                 }
-            } else SectionHeader("Content")
-            RowSource.entries.filter { it.row == row }.forEach { source ->
+            }
+            val sources = RowSource.entries.filter { it.row == row }
+            if (sources.isNotEmpty()) SectionHeader("Content")
+            sources.forEach { source ->
                 val detail = if (source == RowSource.UNPINNED_APPS) "Pinned apps and All apps always appear." else null
                 ToggleRow(source.label, detail, on = source !in rows.disabled) { on ->
                     actions.update { it.enable(source, on) }

@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.garulf.overwatch.home.band.BandRowKind.APPS
+import com.garulf.overwatch.home.band.BandRowKind.LIVE
 import com.garulf.overwatch.home.band.BandRowKind.RECOMMENDED
 import com.garulf.overwatch.home.band.BandRowKind.WATCH_LATER
 import com.garulf.overwatch.home.band.BandRowKind.WHATS_NEW
@@ -33,7 +34,7 @@ class HomeRowsStoreTest {
 
         val reopened = HomeRowsStore(data)
         val rows = HomeRows(
-            listOf(WHATS_NEW, RECOMMENDED, APPS, WATCH_LATER),
+            listOf(LIVE, WHATS_NEW, RECOMMENDED, APPS, WATCH_LATER),
             setOf(WHATS_NEW),
             setOf(RowSource.NEW_PLEX, RowSource.SAVED_PLEX),
         )
@@ -64,17 +65,34 @@ class HomeRowsStoreTest {
         val key = stringPreferencesKey("home_rows:kid")
         val store = HomeRowsStore(data)
         data.edit { it[key] = "WHATS_NEW,RECOMMENDED,APPS" }
-        assertEquals(listOf(WHATS_NEW, RECOMMENDED, WATCH_LATER, APPS), store.observe(kid).first().order)
+        assertEquals(listOf(LIVE, WHATS_NEW, RECOMMENDED, WATCH_LATER, APPS), store.observe(kid).first().order)
         data.edit { it[key] = "APPS,RECOMMENDED,WHATS_NEW" }
-        assertEquals(listOf(APPS, RECOMMENDED, WHATS_NEW, WATCH_LATER), store.observe(kid).first().order)
+        assertEquals(listOf(LIVE, APPS, RECOMMENDED, WHATS_NEW, WATCH_LATER), store.observe(kid).first().order)
     }
 
     @Test
     fun olderOrdersAppendMissingRowsAndIgnoreUnknownOrRepeatedNames() = runBlocking {
         data.edit { it[stringPreferencesKey("home_rows:kid")] = "RECOMMENDED,UNKNOWN,RECOMMENDED,WHATS_NEW" }
         val rows = HomeRowsStore(data).observe(kid).first()
-        assertEquals(listOf(RECOMMENDED, WHATS_NEW, WATCH_LATER, APPS), rows.order)
-        assertEquals(rows, rows.move(RECOMMENDED, -1))
+        assertEquals(listOf(LIVE, RECOMMENDED, WHATS_NEW, WATCH_LATER, APPS), rows.order)
+        assertEquals(rows, rows.move(LIVE, -1))
         assertEquals(rows, rows.move(APPS, 1))
+    }
+
+    @Test
+    fun aMovedLiveRowStaysWhereItWasPut() = runBlocking {
+        val store = HomeRowsStore(data)
+        store.update(kid) { it.move(LIVE, 2) }
+        assertEquals(listOf(WHATS_NEW, RECOMMENDED, LIVE, WATCH_LATER, APPS), HomeRowsStore(data).observe(kid).first().order)
+    }
+
+    @Test
+    fun movingSkipsTheRowsThatAreNotListed() {
+        val rows = HomeRows(listOf(WHATS_NEW, LIVE, RECOMMENDED))
+        val unlisted = setOf(LIVE)
+        assertEquals(listOf(RECOMMENDED, WHATS_NEW, LIVE), rows.move(RECOMMENDED, -1, unlisted).order)
+        assertEquals(listOf(LIVE, RECOMMENDED, WHATS_NEW), rows.move(WHATS_NEW, 1, unlisted).order)
+        assertEquals(rows, rows.move(WHATS_NEW, -1, unlisted))
+        assertEquals(rows, rows.move(LIVE, 1, unlisted))
     }
 }

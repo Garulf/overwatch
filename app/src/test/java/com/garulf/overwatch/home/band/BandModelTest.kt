@@ -309,6 +309,7 @@ class BandModelTest {
                 val hidden = kinds.filter { mask and (1 shl it.ordinal) != 0 }.toSet()
                 val rows = homeBand(
                     listOf(rowCard("new")), listOf(rowCard("pick")), listOf(rowCard("saved")), HomeRows(order, hidden),
+                    live = true,
                 )
                 assertEquals(order - hidden, rows.rows.map { it.kind })
             }
@@ -367,6 +368,14 @@ class BandModelTest {
         )
         assertEquals(listOf("WHATS_NEW", "themed:a", "RECOMMENDED", "APPS"), band.withThemed(themed("a")).names())
         assertEquals(band.names(), band.withThemed(emptyList()).names())
+    }
+
+    @Test
+    fun theLiveRowOnlyAppearsWithLiveTvAndThemedRowsStayBelowIt() {
+        assertEquals(listOf("WHATS_NEW", "APPS"), homeBand(listOf(rowCard("new")), emptyList()).names())
+        val band = homeBand(listOf(rowCard("new")), emptyList(), live = true)
+        assertEquals(listOf("LIVE", "WHATS_NEW", "themed:a", "APPS"), band.withThemed(themed("a")).names())
+        assertEquals(listOf("LIVE", "themed:a", "APPS"), homeBand(emptyList(), emptyList(), live = true).withThemed(themed("a")).names())
     }
 
     @Test

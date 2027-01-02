@@ -171,6 +171,7 @@ class HomeViewModel(
     val appDiscoveryIssue: StateFlow<AppDiscoveryIssue?> = MutableStateFlow(null),
     private val loadDetail: suspend (PlexItem) -> PlexDetail? = { null },
     private val themed: ThemedRows? = null,
+    liveRow: Flow<Boolean> = flowOf(false),
 ) : ViewModel() {
     private val message = TransientMessage(viewModelScope)
 
@@ -265,7 +266,7 @@ class HomeViewModel(
             )
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val band: StateFlow<HomeBand> = homeRows.flatMapLatest { rows ->
+    val band: StateFlow<HomeBand> = combine(homeRows, liveRow.distinctUntilChanged(), ::Pair).flatMapLatest { (rows, live) ->
         fun <T> source(option: RowSource, items: Flow<List<T>>): Flow<List<T>> =
             if (rows.includes(option)) items else flowOf(emptyList())
 
@@ -310,7 +311,7 @@ class HomeViewModel(
         val themedRows = themed?.observe(ThemeOptions(rows.layout.themes, rows.layout.themedCollections), bandTick)
             ?.catch { emit(emptyList()) } ?: flowOf(emptyList())
         combine(whatsNew, recommended, saved, extraRows, themedRows) { news, picks, titles, extra, movies ->
-            homeBand(news, picks, titles, rows, extra).withThemed(movies)
+            homeBand(news, picks, titles, rows, extra, live).withThemed(movies)
         }
     }.flowOn(computeDispatcher)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_SHARING_AFTER_MS, replayExpirationMillis = 0), LOADING_BAND)

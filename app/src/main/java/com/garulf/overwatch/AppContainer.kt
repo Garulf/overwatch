@@ -264,6 +264,7 @@ import com.garulf.overwatch.shelf.AppLauncher
 import com.garulf.overwatch.shelf.PackageManagerIntentStarter
 import com.garulf.overwatch.shelf.startedWithoutError
 import com.garulf.overwatch.settings.DeviceIdentity
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.SecretStore
 import com.garulf.overwatch.settings.SecretKeys
 import com.garulf.overwatch.settings.SettingsKeys
@@ -1552,6 +1553,9 @@ class AppContainer(val context: Context) {
         val saved = watchLater(profile)
         HomeViewModel(
             themed = themedRows(profile, saved),
+            liveRow = combine(liveAllowed, settingsStore.settings) { allowed, settings ->
+                allowed && settings.display.interfaceStyle == InterfaceStyle.NEXT
+            },
             watchLater = saved.cards,
             movies = plexRepository.library(PlexKind.MOVIE, profile),
             shows = plexRepository.library(PlexKind.SHOW, profile),

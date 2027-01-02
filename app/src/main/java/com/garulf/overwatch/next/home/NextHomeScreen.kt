@@ -30,7 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.ImageLoader
 import com.garulf.overwatch.apps.ui.AppRecovery
 import com.garulf.overwatch.games.ui.LocalTileOptions
@@ -42,6 +44,8 @@ import com.garulf.overwatch.home.RemoteStatus
 import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.LocalLayout
 import com.garulf.overwatch.home.rememberMinuteTick
+import com.garulf.overwatch.next.live.rememberClockTime
+import com.garulf.overwatch.next.live.tiles
 import com.garulf.overwatch.next.stage.LitStage
 import com.garulf.overwatch.next.stage.NextSceneLoader
 import com.garulf.overwatch.next.ui.NextMenu
@@ -78,7 +82,7 @@ private val MENU_TOP = 78.dp
 internal val LocalNightRequest = staticCompositionLocalOf<((MenuItem) -> Unit)?> { null }
 
 @Composable
-fun NextHomeScreen(
+internal fun NextHomeScreen(
     viewModel: HomeViewModel,
     network: StateFlow<NetworkKind>,
     imageLoader: ImageLoader,
@@ -94,11 +98,12 @@ fun NextHomeScreen(
     onUpdate: () -> Unit = {},
     recentRequests: Flow<Unit> = emptyFlow(),
     onContentFocused: () -> Unit = {},
+    live: HomeLive? = null,
 ) {
     NextScreen {
         NextHomeContent(
             viewModel, network, imageLoader, sceneLoader, overlayOpen, onShellEvent, profile, onOpenProfiles,
-            onReady, noticeCount, remote, updatePending, onUpdate, recentRequests, onContentFocused,
+            onReady, noticeCount, remote, updatePending, onUpdate, recentRequests, onContentFocused, live,
         )
     }
 }
@@ -120,6 +125,7 @@ private fun NextHomeContent(
     onUpdate: () -> Unit,
     recentRequests: Flow<Unit>,
     onContentFocused: () -> Unit,
+    live: HomeLive?,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val band by viewModel.band.collectAsStateWithLifecycle()
@@ -138,8 +144,9 @@ private fun NextHomeContent(
         state.shelf?.withResumeCard(offer?.takeUnless { "offer:${it.id}" in state.recent.dismissed }, profile?.id?.value, state.visibleApps)
     }
 
-    val latestRows = remember(shelf, band, apps, now) {
-        shelf?.let { items -> nextRows(items, band, apps) { viewModel.statLine(it, now) } }.orEmpty()
+    val liveNow = live?.let { rememberLiveNow(it, now.toEpochMilli()) }
+    val latestRows = remember(shelf, band, apps, now, liveNow) {
+        shelf?.let { items -> nextRows(items, band, apps, liveNow) { viewModel.statLine(it, now) } }.orEmpty()
     }
     var rows by remember { mutableStateOf(latestRows) }
     val slides = remember(latestRows) { heroSlides(latestRows) }
@@ -167,6 +174,11 @@ private fun NextHomeContent(
         bandWaited = true
     }
     val ready = recovery != null || (shelf != null && (band.loaded || bandWaited))
+
+    // A row that loads late must not change the slide someone is about to open.
+    LaunchedEffect(ready, slide?.key) {
+        if (ready && slideKey == null) slideKey = slide?.key
+    }
 
     fun rowsDestination(): FocusRequester? = rowsFocus.destination(rows.getOrNull(rowsFocus.rowIndex(rows)))
 
@@ -198,7 +210,12 @@ private fun NextHomeContent(
                 focusRequests++
             }
         }
+        val moved = rowsFocus.movedCard(BandRowKind.LIVE.name, rows, latestRows)
         rows = latestRows
+        if (moved == null || zone != NextZone.ROWS || overlayOpenNow) return@LaunchedEffect
+        withFrameNanos {}
+        latestRows.firstOrNull { it.key == BandRowKind.LIVE.name }?.let { rowsFocus.startAt(it, moved) }
+        focusRequests++
     }
 
     val currentOnReady by rememberUpdatedState(onReady)
@@ -315,6 +332,9 @@ private fun NextHomeContent(
         if (item == MenuItem.POWER) openOver("more", ShellEvent.Choose(item)) else onShellEvent(ShellEvent.Choose(item))
     }
     val currentOnShellEvent by rememberUpdatedState(onShellEvent)
+    val watchLive = { entry: NextEntry.Live -> live?.run { watch(entry.tile.channel, model.state.value.channels.orEmpty()) } ?: Unit }
+    val currentWatchLive by rememberUpdatedState(watchLive)
+    val currentLive by rememberUpdatedState(live)
     val entryActions = remember(viewModel, openShelfItem) {
         EntryActions(
             open = { entry ->
@@ -322,11 +342,14 @@ private fun NextHomeContent(
                     is NextEntry.Recent -> openShelfItem(entry.item)
                     is NextEntry.Band -> viewModel.open(entry.card)
                     is NextEntry.App -> viewModel.openApp(entry.app)
+                    is NextEntry.Live -> currentWatchLive(entry)
+                    NextEntry.LiveTv -> currentOnShellEvent(ShellEvent.Choose(MenuItem.LIVE_TV))
                     NextEntry.AllApps -> currentOnShellEvent(ShellEvent.Choose(MenuItem.APPS))
                 }
             },
             options = { optionsKey = it.itemKey },
             remove = viewModel::dismiss,
+            favorite = { currentLive?.toggleFavorite(it) },
         )
     }
     val visibleSections = LocalLayout.current.visible
@@ -401,10 +424,20 @@ private fun NextHomeContent(
                 below = { rowsFocus.destination(rows.firstOrNull()) },
                 actions = HeroActions(
                     play = { shown ->
-                        if (shown.game != null) tileOptions.play(shown.game)
-                        else viewModel.playPlex(requireNotNull(shown.item)) {}
+                        val channel = shown.live
+                        when {
+                            channel != null -> watchLive(channel)
+                            shown.game != null -> tileOptions.play(shown.game)
+                            else -> viewModel.playPlex(requireNotNull(shown.item)) {}
+                        }
                     },
-                    details = { shown -> if (shown.item != null) viewModel.details(shown.item) else entryActions.open(shown.entry) },
+                    details = { shown ->
+                        when {
+                            shown.item != null -> viewModel.details(shown.item)
+                            shown.live != null -> entryActions.open(NextEntry.LiveTv)
+                            else -> entryActions.open(shown.entry)
+                        }
+                    },
                 ),
                 imageLoader = imageLoader,
                 modifier = Modifier.onFocusChanged {
@@ -458,6 +491,18 @@ private fun NextHomeContent(
 
     val upcoming = slide?.let { nextSlide(slides, it) }
     LaunchedEffect(upcoming?.key) { upcoming?.item?.let { viewModel.featuredDetail(it) } }
+}
+
+/** Loads the live row for as long as Home can be seen. */
+@Composable
+private fun rememberLiveNow(live: HomeLive, nowMs: Long): LiveNow {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(live.model, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { live.model.keepFresh() }
+    }
+    val state by live.model.state.collectAsStateWithLifecycle()
+    val clockTime = rememberClockTime()
+    return remember(state, nowMs, clockTime) { LiveNow(state.tiles(nowMs).orEmpty(), nowMs, clockTime) }
 }
 
 private fun nextSlide(slides: List<HeroSlide>, current: HeroSlide): HeroSlide =
