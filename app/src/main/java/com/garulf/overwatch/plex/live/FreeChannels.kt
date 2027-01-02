@@ -125,7 +125,7 @@ internal class FreeChannels(
 
 private fun PlexHeaders.identity() = mapOf("X-Plex-Client-Identifier" to clientId, "X-Plex-Product" to "Overwatch")
 
-private suspend fun Call.answer(): Pair<Int, String> = suspendCancellableCoroutine { waiting ->
+internal suspend fun Call.answer(): Pair<Int, String> = suspendCancellableCoroutine { waiting ->
     waiting.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) = waiting.resumeWithException(e)

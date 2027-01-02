@@ -40,7 +40,7 @@ internal const val LIVE_TV_LABEL = "Live TV"
 internal const val LIVE_TV_DESCRIPTION =
     "Live channels in the Next interface. Choose who else can watch in Profiles."
 internal const val LIVE_FREE_LABEL = "Free channels"
-internal const val LIVE_FREE_DESCRIPTION = "Channels Plex streams over the internet. They need no tuner."
+internal const val LIVE_FREE_DESCRIPTION = "Philadelphia news and weather plus Plex's free channels. No tuner needed."
 internal const val LIVE_TUNER_LABEL = "My tuner"
 internal const val LIVE_TUNER_DESCRIPTION = "Channels from the tuner on your Plex server."
 internal const val LIVE_REST_LABEL = "Change channels without OK"
