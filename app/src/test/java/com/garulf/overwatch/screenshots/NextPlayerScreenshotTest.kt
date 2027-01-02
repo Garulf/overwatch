@@ -2,6 +2,11 @@ package com.garulf.overwatch.screenshots
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -46,6 +51,11 @@ class NextPlayerScreenshotTest {
         plex = mapOf("/logo" to FakeArt(0x00000000, "NORTHERN LIGHTS"), "/thumb" to FakeArt(0xFF2E5E6E.toInt(), "S1 E4")),
     )
 
+    private val upcoming = episodeItem("8", 1, 4).copy(
+        title = "The Crossing", grandparentTitle = "Northern Lights", thumb = "/thumb",
+        summary = "The ferry leaves without the keeper, and someone on the far shore answers the light.",
+    )
+
     @Before
     fun remote() = compose.activity.useRemoteInput()
 
@@ -83,15 +93,27 @@ class NextPlayerScreenshotTest {
     }
 
     @Test
-    fun upNext() {
-        val next = episodeItem("8", 1, 4).copy(title = "The Crossing", grandparentTitle = "Northern Lights", thumb = "/thumb")
+    fun upNextOverTheCredits() = playing(InterfaceStyle.NEXT) { session ->
+        compose.runOnIdle {
+            session.next = upcoming
+            session.reportReady(playing = true, positionMs = 45 * MINUTE)
+        }
+        capture("next-player-up-next")
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        capture("next-player-up-next-waiting")
+    }
+
+    @Test
+    fun upNextAfterTheEnd() {
         val loader = fakeImageLoader(compose.activity, art)
         compose.setContent {
             OverwatchTheme {
-                WithInterfaceStyle(InterfaceStyle.NEXT) { UpNext(next, {}, {}, watchCredits = {}, imageLoader = loader) }
+                WithInterfaceStyle(InterfaceStyle.NEXT) {
+                    Box(Modifier.fillMaxSize().background(Color.Black)) { UpNext(upcoming, {}, {}, imageLoader = loader) }
+                }
             }
         }
-        capture("next-player-up-next")
+        capture("next-player-up-next-ended")
     }
 
     @Test

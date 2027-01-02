@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import com.garulf.overwatch.next.player.NextUpNextCard
+import com.garulf.overwatch.next.player.NextUpNext
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.displayItem
 import androidx.compose.runtime.LaunchedEffect
@@ -124,7 +124,7 @@ internal fun UpNext(
         (watchCredits ?: exit)()
     }
     if (interfaceStyle() == InterfaceStyle.NEXT) {
-        NextUpNextCard(item, ended, countdown, leaveLabel, playNow, leave, play, imageLoader, modifier)
+        NextUpNext(item, ended, countdown, leaveLabel, playNow, leave, play, imageLoader, modifier)
         return
     }
     val background = Brush.horizontalGradient(listOf(OverwatchColors.Slate, OverwatchColors.Band))

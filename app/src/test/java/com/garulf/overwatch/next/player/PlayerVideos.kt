@@ -38,7 +38,7 @@ internal val testEpisode = ItemDto(
     index = 3,
     images = listOf(ImageDto("clearLogo", "/logo")),
     media = listOf(media),
-    markers = listOf(MarkerDto("intro", 2 * MINUTE, 3 * MINUTE)),
+    markers = listOf(MarkerDto("intro", 2 * MINUTE, 3 * MINUTE), MarkerDto("credits", 44 * MINUTE, 46 * MINUTE)),
     chapters = chapters,
 )
 

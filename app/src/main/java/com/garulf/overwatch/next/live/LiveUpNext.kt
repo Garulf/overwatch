@@ -5,18 +5,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
-import com.garulf.overwatch.next.player.UpNextFrame
-import com.garulf.overwatch.next.player.UpNextTitle
+import com.garulf.overwatch.next.player.UpNextOverlay
 import com.garulf.overwatch.plex.live.Programme
 import kotlinx.coroutines.delay
 
 private const val SECOND_MS = 1_000L
 private const val NOTICE_MS = 60_000L
 private const val RECHECK_MS = 60_000L
-private val WIDTH = 380.dp
 
 /** The programme that follows on a channel, known from a minute before it starts until it does. */
 internal class LiveUpNext(private val clock: () -> Long, private val load: suspend (nowMs: Long) -> List<Programme>) {
@@ -51,15 +47,14 @@ internal class LiveUpNext(private val clock: () -> Long, private val load: suspe
 }
 
 @Composable
-internal fun LiveUpNextCard(programme: Programme, upNext: LiveUpNext, imageLoader: ImageLoader?, modifier: Modifier = Modifier) {
+internal fun LiveUpNextNotice(programme: Programme, upNext: LiveUpNext, imageLoader: ImageLoader?) {
     val clockTime = rememberClockTime()
-    UpNextFrame(WIDTH, "Starts in ${upNext.seconds}s", { upNext.fraction }, modifier) {
-        UpNextTitle(
-            programme.picture,
-            above = programme.show.takeIf { programme.detail != null },
-            title = programme.detail ?: programme.heading,
-            facts = programme.times(clockTime),
-            imageLoader,
-        )
-    }
+    UpNextOverlay(
+        picture = programme.picture,
+        title = programme.heading,
+        facts = listOfNotNull(programme.times(clockTime), programme.detail),
+        timing = "Starts in ${upNext.seconds}s",
+        left = { upNext.fraction },
+        imageLoader,
+    )
 }
