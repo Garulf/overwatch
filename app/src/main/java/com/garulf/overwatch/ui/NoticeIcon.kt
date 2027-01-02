@@ -23,8 +23,10 @@ import androidx.compose.ui.unit.dp
 import com.garulf.overwatch.home.bellIcon
 import com.garulf.overwatch.home.fill
 import com.garulf.overwatch.home.stroke
+import com.garulf.overwatch.next.ui.NextNoticeIcon
 import com.garulf.overwatch.notify.Notice
 import com.garulf.overwatch.notify.NoticeFamily
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.theme.OverwatchColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,6 +37,10 @@ private const val ICON_PX = 96
 @Composable
 fun NoticeIcon(notice: Notice, modifier: Modifier = Modifier) {
     val icon = rememberAppIcon(notice.packageName)
+    if (interfaceStyle() == InterfaceStyle.NEXT) {
+        NextNoticeIcon(icon, notice.family, modifier)
+        return
+    }
     if (icon != null) {
         Image(icon, contentDescription = null, modifier = modifier)
         return

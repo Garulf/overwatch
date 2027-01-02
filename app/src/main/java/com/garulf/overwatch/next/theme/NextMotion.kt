@@ -10,6 +10,7 @@ internal object NextMotion {
 
     const val FOCUS_MS = 240
     const val SCROLL_MS = 300
+    const val NOTICE_MS = 220
     const val HANDOFF_MS = 450
     const val BIAS_MS = 400
     const val SLIDE_FADE_MS = 900
@@ -22,6 +23,8 @@ internal object NextMotion {
     fun <T> focus(instant: Boolean): TweenSpec<T> = tween(if (instant) 0 else FOCUS_MS, easing = cubicOut)
 
     fun <T> scroll(instant: Boolean): TweenSpec<T> = tween(if (instant) 0 else SCROLL_MS, easing = cubicOut)
+
+    fun <T> notice(instant: Boolean): TweenSpec<T> = tween(if (instant) 0 else NOTICE_MS, easing = cubicOut)
 
     fun <T> handoff(instant: Boolean): TweenSpec<T> = tween(if (instant) 0 else HANDOFF_MS, easing = cubicInOut)
 }

@@ -20,6 +20,9 @@ import com.garulf.overwatch.plex.ui.PLEX_UNREACHABLE_MESSAGE
 import com.garulf.overwatch.plex.ui.TITLE_GONE_MESSAGE
 import com.garulf.overwatch.profile.switchedMessage
 import com.garulf.overwatch.quick.SETTINGS_UNAVAILABLE_MESSAGE
+import com.garulf.overwatch.settings.DisplaySettings
+import com.garulf.overwatch.settings.InterfaceStyle
+import com.garulf.overwatch.ui.LauncherDisplay
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.youtube.play.YOUTUBE_NOT_INSTALLED_MESSAGE
 import com.garulf.overwatch.youtube.ui.YOUTUBE_OPEN_FAILED_MESSAGE
@@ -64,13 +67,25 @@ class ToastCopyTest {
     }
 
     @Test
+    fun everyFixedToastFitsTwoLinesInNext() {
+        val clipped = overflowing(fixedToasts, InterfaceStyle.NEXT)
+        assertTrue("notices cut off by the two-line clamp: $clipped", clipped.isEmpty())
+    }
+
+    @Test
     fun aToastTooLongForTwoLinesIsReportedAsOverflowing() {
         val long = "word ".repeat(40).trim()
         assertEquals(listOf(long), overflowing(listOf(long, "Short.")))
     }
 
-    private fun overflowing(messages: List<String>): List<String> {
-        compose.setContent { OverwatchTheme { Column(Modifier.verticalScroll(rememberScrollState())) { messages.forEach { ToastBar(it, Modifier) } } } }
+    private fun overflowing(messages: List<String>, style: InterfaceStyle = InterfaceStyle.BIG_PICTURE): List<String> {
+        compose.setContent {
+            OverwatchTheme {
+                LauncherDisplay(DisplaySettings(interfaceStyle = style)) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) { messages.forEach { ToastBar(it, Modifier) } }
+                }
+            }
+        }
         compose.waitForIdle()
         return messages.filter { message ->
             val layouts = mutableListOf<TextLayoutResult>()
