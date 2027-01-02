@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -30,11 +34,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
@@ -70,6 +78,10 @@ private const val SHADE_TURN = 0.62f
 private val SHADE = 640.dp
 private val WIDTH = 398.dp
 private val TITLES_TOP = 46.dp
+private val TITLES_WIDTH = 560.dp
+private val TITLES_FADE = 48.dp
+private val TITLE_BEFORE = 120.dp
+private val UNDERLINE_ROOM = 6.dp
 private val CARD_TOP = 228.dp
 private val CARD_HEIGHT = 195.dp
 private val CARD_SPACE = 203.dp
@@ -135,21 +147,44 @@ private fun Modifier.listShade(): Modifier = drawBehind {
     drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent), 0f, 90.dp.toPx()))
 }
 
+/** The names of the lists. There can be more than fit, so the row follows the current one and keeps the one before it in sight. */
 @Composable
 private fun ListTitles(browser: ChannelBrowser) {
     val tokens = LocalNextTokens.current
     val accent = LocalAccent.current
-    Row(Modifier.padding(start = SAFE_X, top = TITLES_TOP), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        browser.lists.forEach { list ->
-            val current = list.title == browser.list.title
+    val instant = LocalLowEffects.current
+    val before = with(LocalDensity.current) { TITLE_BEFORE.roundToPx() }
+    val current = browser.lists.indexOfFirst { it.title == browser.list.title }.coerceAtLeast(0)
+    val row = rememberLazyListState(initialFirstVisibleItemIndex = current)
+    LaunchedEffect(current, instant) {
+        if (instant) row.scrollToItem(current, -before) else row.animateScrollToItem(current, -before)
+    }
+    LazyRow(
+        Modifier.padding(top = TITLES_TOP).width(TITLES_WIDTH).titlesFade(),
+        state = row,
+        contentPadding = PaddingValues(start = SAFE_X, end = TITLES_FADE, bottom = UNDERLINE_ROOM),
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        userScrollEnabled = false,
+    ) {
+        itemsIndexed(browser.lists, key = { _, list -> list.title }) { index, list ->
             BasicText(
                 list.title,
-                style = NextType.row.copy(color = if (current) tokens.screen else tokens.dim),
+                style = NextType.row.copy(color = if (index == current) tokens.screen else tokens.dim),
                 maxLines = 1,
-                modifier = Modifier.drawBehind { if (current) drawRect(accent, Offset(0f, size.height + 3.dp.toPx()), Size(size.width, 2.dp.toPx())) },
+                modifier = Modifier.drawBehind { if (index == current) drawRect(accent, Offset(0f, size.height + 3.dp.toPx()), Size(size.width, 2.dp.toPx())) },
             )
         }
     }
+}
+
+private fun Modifier.titlesFade(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val start = SAFE_X.toPx() / size.width
+    val end = 1f - TITLES_FADE.toPx() / size.width
+    drawRect(
+        Brush.horizontalGradient(0f to Color.Transparent, start to Color.Black, end to Color.Black, 1f to Color.Transparent),
+        blendMode = BlendMode.DstIn,
+    )
 }
 
 @Composable

@@ -28,6 +28,7 @@ import com.garulf.overwatch.plex.PlexPerson
 import com.garulf.overwatch.plex.PlexRichDetail
 import com.garulf.overwatch.plex.live.FakeLiveSource
 import com.garulf.overwatch.plex.live.HALF_HOUR_MS
+import com.garulf.overwatch.plex.live.LiveCategory
 import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.LiveFavorites
 import com.garulf.overwatch.plex.live.LiveGuide
@@ -78,7 +79,10 @@ class NextLiveScreenshotTest {
     private val source = FakeLiveSource(
         lineup = channels,
         schedule = channels.dropLast(1).withIndex().associate { (i, channel) -> channel.id to day(i) },
-    )
+    ).apply {
+        genres = listOf("News", "Movies", "Crime", "Comedy", "Sports", "Food and Home", "Nature", "Kids", "Music").map { LiveCategory(it, it) }
+        channelsIn = { category -> channels.drop(genres.indexOf(category)).take(4) }
+    }
     private val art = FakeArtBook(
         covers = channels.indices.associate { picture(it) to FakeArt(palette[it % palette.size], names[it].uppercase()) } +
             channels.indices.associate { logo(it) to logoArt(it) },
@@ -122,6 +126,8 @@ class NextLiveScreenshotTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-channels-moving.png")
         watch(Key.DirectionRight)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-channels-favorites.png")
+        repeat(6) { watch(Key.DirectionRight) }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-channels-category.png")
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         settle()
         watch(Key.DirectionCenter)

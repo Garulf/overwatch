@@ -16,6 +16,8 @@ internal class FakeLiveSource(
 ) : LiveSource {
     var problem: String? = null
     var unanswered: Set<String> = emptySet()
+    var genres: List<LiveCategory> = listOf(LiveCategory("news", "News", origin))
+    var channelsIn: (LiveCategory) -> List<LiveChannel> = { lineup.take(1) }
     val calls = mutableListOf<String>()
 
     private fun <T> answer(call: String, value: T): T {
@@ -24,10 +26,10 @@ internal class FakeLiveSource(
         return value
     }
 
-    override suspend fun categories() = answer("categories", listOf(LiveCategory("news", "News", origin)))
+    override suspend fun categories() = answer("categories", genres)
 
     override suspend fun channels(category: LiveCategory?) =
-        answer("channels ${category?.id}", if (category == null) lineup else lineup.take(1))
+        answer("channels ${category?.id}", if (category == null) lineup else channelsIn(category))
 
     override suspend fun programmes(channels: List<LiveChannel>, fromMs: Long, untilMs: Long) =
         answer("programmes ${channels.size}", channels.filterNot { it.id in unanswered }.associate { it.id to schedule[it.id].orEmpty() })
