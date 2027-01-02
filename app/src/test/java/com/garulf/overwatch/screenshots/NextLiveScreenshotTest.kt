@@ -23,6 +23,9 @@ import com.garulf.overwatch.next.live.NextLiveScreen
 import com.garulf.overwatch.next.section.SectionShell
 import com.garulf.overwatch.next.stage.NextSceneLoader
 import com.garulf.overwatch.next.ui.nextRailTag
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.PlexPerson
+import com.garulf.overwatch.plex.PlexRichDetail
 import com.garulf.overwatch.plex.live.FakeLiveSource
 import com.garulf.overwatch.plex.live.HALF_HOUR_MS
 import com.garulf.overwatch.plex.live.LiveChannel
@@ -122,6 +125,12 @@ class NextLiveScreenshotTest {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         watch(Key.DirectionCenter)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-controls.png")
+        watch(Key.DirectionDown)
+        settle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-info.png")
+        watch(Key.DirectionDown)
+        settle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-info-others.png")
     }
 
     @Test
@@ -207,6 +216,11 @@ class NextLiveScreenshotTest {
                 summary = "An evening with ${names[channel]}. The programme looks back at the week, meets three guests and ends with " +
                     "a long walk along the coast. It was first shown last spring and has been on every month since then.",
                 startMs = from, endMs = from + length, picture = picture(channel).takeIf { channel != 1 },
+                kind = PlexKind.EPISODE,
+                rich = PlexRichDetail(
+                    contentRating = "TV-PG", releaseDate = "2019-05-03", genres = listOf("Talk", "Travel"),
+                    cast = listOf("Ada Vale", "Jonas Reed", "Mira Holt").map { PlexPerson(null, it, "Guest", null) },
+                ),
             )
         }
     }

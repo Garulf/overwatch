@@ -8,11 +8,17 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.lifecycleScope
+import com.garulf.overwatch.next.player.INFO_SHEET_TAG
+import com.garulf.overwatch.next.ui.nextCardTag
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.PlexPerson
+import com.garulf.overwatch.plex.PlexRichDetail
 import com.garulf.overwatch.plex.live.FakeLiveSource
 import com.garulf.overwatch.plex.live.LIVE_HOUR
 import com.garulf.overwatch.plex.live.LiveChannel
@@ -208,6 +214,59 @@ class LivePlayerScreenTest {
     }
 
     @Test
+    fun downFromTheControlsTellsAboutTheProgrammeAndWhatElseIsOn() {
+        val morning = programme("Morning", start, start + LIVE_HOUR).copy(
+            kind = PlexKind.EPISODE,
+            rich = PlexRichDetail(contentRating = "TV-G", releaseDate = "2019-05-03", cast = listOf(PlexPerson("1", "Ada Vale", "Host", null))),
+        )
+        source.schedule = mapOf(channels[0].id to listOf(morning), channels[2].id to listOf(programme("Harbor", start, start + LIVE_HOUR)))
+        show()
+        openInfo()
+        listOf("About Morning", "Aired 3 May 2019", "Rated TV-G").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithTag(nextCardTag("cast", "cast:0")).assertIsFocused()
+        compose.mainClock.advanceTimeBy(9_000)
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(nextCardTag("others", channels[1].id)).assertDoesNotExist()
+        compose.onNodeWithTag(nextCardTag("others", channels[2].id)).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertOn(channels[2])
+        compose.onNodeWithTag(INFO_SHEET_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun theInfoOfAChannelWithoutAScheduleClosesBackToTheControls() {
+        source.schedule = emptyMap()
+        show()
+        openInfo()
+        compose.onNodeWithText(NO_SCHEDULE).assertExists()
+        press(Key.DirectionUp)
+        compose.onNodeWithContentDescription("Pause").assertIsFocused()
+        press(Key.DirectionDown)
+        back()
+        compose.onNodeWithTag(INFO_SHEET_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pause").assertIsFocused()
+        assertEquals(0, left)
+    }
+
+    @Test
+    fun aChannelKeyKeepsTheInfoOpenOnTheNewChannel() {
+        source.schedule += channels[1].id to listOf(programme("Harbor", start, start + LIVE_HOUR))
+        show()
+        openInfo()
+        compose.onNodeWithText("About Morning").assertExists()
+        compose.runOnUiThread { session!!.dial.step(1) }
+        repeat(6) { settle() }
+        compose.onNodeWithText("About Harbor").assertExists()
+        compose.onNodeWithTag(nextCardTag("others", channels[0].id)).assertIsFocused()
+    }
+
+    @Test
+    fun theNearestChannelsComeAfterTheOneThatIsOn() {
+        assertEquals(listOf(channels[2], channels[0]), nearby(channels, channels[1]))
+        assertEquals(channels.take(2), nearby(channels.take(2), channels[2]))
+    }
+
+    @Test
     fun stopLeaves() {
         show()
         press(Key.DirectionCenter)
@@ -320,6 +379,13 @@ class LivePlayerScreenTest {
         afterTheStrip()
         assertOn(channels[1])
         upNextIsShown(false)
+    }
+
+    private fun openInfo() {
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        repeat(4) { settle() }
+        compose.onNodeWithTag(INFO_SHEET_TAG).assertExists()
     }
 
     private fun afterTheStrip() {
