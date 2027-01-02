@@ -6,7 +6,9 @@ import com.garulf.overwatch.plex.ItemDto
 import com.garulf.overwatch.plex.MarkerDto
 import com.garulf.overwatch.plex.MediaDto
 import com.garulf.overwatch.plex.PartDto
+import com.garulf.overwatch.plex.RatingDto
 import com.garulf.overwatch.plex.StreamDto
+import com.garulf.overwatch.plex.TagDto
 
 internal const val MINUTE = 60_000L
 
@@ -43,3 +45,13 @@ internal val testEpisode = ItemDto(
 )
 
 internal val testMovie = ItemDto("8", "movie", "Saltwater", year = 2021, duration = 100 * MINUTE, media = listOf(media))
+
+private val people = listOf("Ada Vale" to "The keeper", "Jonas Reed" to "Skipper", "Mira Holt" to "Tove", "Sam Okoro" to "Radio operator")
+    .map { (name, role) -> TagDto(tag = name, role = role) }
+
+internal val testMovieWithDetails = ItemDto(
+    "8", "movie", "Saltwater",
+    year = 2021, summary = "A keeper waits for a boat.", duration = 100 * MINUTE, media = listOf(media),
+    contentRating = "PG-13", originallyAvailableAt = "2021-03-14", roles = people,
+    genres = listOf(TagDto(tag = "Drama"), TagDto(tag = "Mystery")), ratings = listOf(RatingDto("imdb://image.rating", "audience", 8.1)),
+)

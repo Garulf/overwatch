@@ -78,6 +78,7 @@ internal fun PlayerScreen(
     external: () -> Unit,
     exit: () -> Unit,
     imageLoader: ImageLoader? = null,
+    library: PlayerLibrary? = null,
 ) {
     BackHandler(onBack = exit)
     InInterfaceStyle {
@@ -88,7 +89,7 @@ internal fun PlayerScreen(
                 session.failed -> PlayerError("Couldn't play this video.", session::retry, external, exit)
                 else -> key(session) {
                     if (!session.ended) VideoSurface(session)
-                    Controls(session, next, exit, imageLoader)
+                    Controls(session, next, exit, imageLoader, library)
                 }
             }
         }
@@ -116,7 +117,7 @@ private fun VideoSurface(session: PlayerSession) {
 }
 
 @Composable
-private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit, imageLoader: ImageLoader?) {
+private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit, imageLoader: ImageLoader?, library: PlayerLibrary?) {
     var visible by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<PlayerMenu?>(null) }
     var interaction by remember { mutableIntStateOf(0) }
@@ -239,6 +240,7 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
                     skip = { marker?.let { session.seek(it.endMs) } },
                     next = next,
                 ),
+                library = library,
                 imageLoader = imageLoader,
             )
             visible -> Transport(

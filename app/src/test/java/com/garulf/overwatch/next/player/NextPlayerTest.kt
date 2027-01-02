@@ -8,14 +8,22 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import com.garulf.overwatch.next.ui.nextCardTag
 import com.garulf.overwatch.plex.ItemDto
+import com.garulf.overwatch.plex.MORE_LIKE_THIS
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.RelatedRow
+import com.garulf.overwatch.plex.play.plexItem
+import com.garulf.overwatch.plex.player.PlayerLibrary
 import com.garulf.overwatch.plex.player.PlayerScreen
 import com.garulf.overwatch.plex.player.PlayerSession
+import com.garulf.overwatch.plex.player.TitleExtras
 import com.garulf.overwatch.plex.player.answeringHttp
 import com.garulf.overwatch.plex.player.playerSession
 import com.garulf.overwatch.plex.player.reportReady
@@ -23,6 +31,7 @@ import com.garulf.overwatch.plex.ui.useRemoteInput
 import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.WithInterfaceStyle
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -183,6 +192,73 @@ class NextPlayerTest {
     }
 
     @Test
+    fun downFromTheButtonsTellsAboutTheMovieWhileItPlays() {
+        val session = show(testMovieWithDetails)
+        compose.runOnIdle { session.reportReady(playing = true, positionMs = MINUTE) }
+        openInfo()
+        compose.onNodeWithTag(nextCardTag("people", "cast:0")).assertIsFocused()
+        listOf("Released 14 Mar 2021", "Rated PG-13", "IMDb 8.1", "A keeper waits for a boat.").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.mainClock.advanceTimeBy(8_000)
+        compose.onNodeWithTag(INFO_SHEET_TAG).assertExists()
+        compose.runOnIdle { assertEquals(true, session.player.playWhenReady) }
+        press(Key.DirectionUp)
+        compose.onNodeWithTag(INFO_SHEET_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pause").assertIsFocused()
+    }
+
+    @Test
+    fun aTitleNothingIsKnownAboutStillOpensAndCloses() {
+        show(testMovie)
+        openInfo()
+        compose.onNodeWithText("Saltwater").assertExists()
+        press(Key.DirectionDown)
+        back()
+        compose.onNodeWithTag(INFO_SHEET_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pause").assertIsFocused()
+    }
+
+    @Test
+    fun relatedTitlesThatArriveLateTakeFocusWhenThereIsNothingElse() {
+        val library = FakePlayerLibrary()
+        show(testMovie, library)
+        openInfo()
+        library.extras.value = TitleExtras(related = related)
+        compose.waitForIdle()
+        compose.onNodeWithTag(nextCardTag("related:0", "20")).assertIsFocused()
+    }
+
+    @Test
+    fun aRelatedTitlePlaysNextOrNow() {
+        val library = FakePlayerLibrary(TitleExtras(related = related))
+        show(testMovieWithDetails, library)
+        openInfo()
+        press(Key.DirectionDown)
+        val card = compose.onNodeWithTag(nextCardTag("related:0", "20"))
+        card.assertIsFocused()
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Play now").assertIsFocused()
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        card.assertIsFocused()
+        compose.onNodeWithText("Low Tide plays next.").assertExists()
+        press(Key.DirectionCenter)
+        press(Key.DirectionCenter)
+        compose.runOnIdle { assertEquals(listOf("next 20", "now 20"), library.calls) }
+    }
+
+    @Test
+    fun aFixedOrderOnlyOffersToPlayNow() {
+        val library = FakePlayerLibrary(TitleExtras(related = related), queues = false)
+        library.playable = false
+        show(testMovie, library)
+        openInfo()
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Play next").assertDoesNotExist()
+        press(Key.DirectionCenter)
+        compose.onNodeWithText("Couldn't play this title.").assertExists()
+    }
+
+    @Test
     fun aLoadErrorOffersEveryWayOut() {
         var action = ""
         compose.setContent {
@@ -200,12 +276,34 @@ class NextPlayerTest {
         assertEquals("back", action)
     }
 
-    private fun show(dto: ItemDto, exit: () -> Unit = {}): PlayerSession {
+    private class FakePlayerLibrary(known: TitleExtras = TitleExtras(), override val queues: Boolean = true) : PlayerLibrary {
+        val extras = MutableStateFlow(known)
+        val calls = mutableListOf<String>()
+        var playable = true
+
+        override fun extras(item: PlexItem) = extras
+
+        override suspend fun play(item: PlexItem) = playable.also { calls += "now ${item.ratingKey}" }
+
+        override suspend fun playNext(item: PlexItem) = playable.also { calls += "next ${item.ratingKey}" }
+    }
+
+    private val related = listOf(RelatedRow(MORE_LIKE_THIS, listOf(plexItem("20", title = "Low Tide"), plexItem("21", title = "Ebb"))))
+
+    private fun openInfo() {
+        press(Key.DirectionUp)
+        press(Key.DirectionDown)
+        compose.onNodeWithContentDescription("Pause").assertIsFocused()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(INFO_SHEET_TAG).assertExists()
+    }
+
+    private fun show(dto: ItemDto, library: PlayerLibrary? = null, exit: () -> Unit = {}): PlayerSession {
         val opened = compose.runOnIdle { compose.activity.playerSession(dto, http = answeringHttp()) }
         session = opened
         compose.setContent {
             OverwatchTheme {
-                WithInterfaceStyle(InterfaceStyle.NEXT) { PlayerScreen(opened, null, {}, {}, {}, exit) }
+                WithInterfaceStyle(InterfaceStyle.NEXT) { PlayerScreen(opened, null, {}, {}, {}, exit, library = library) }
             }
         }
         compose.onNode(isFocused()).assertExists()
