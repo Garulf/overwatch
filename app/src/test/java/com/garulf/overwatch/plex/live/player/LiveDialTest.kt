@@ -15,7 +15,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -179,5 +181,121 @@ class LiveDialTest {
         advanceUntilIdle()
         assertNull(dial.failure)
         assertEquals(listOf("tune a", "tune b", "play b"), events)
+    }
+
+    @Test
+    fun aChannelThatPlayedIsTunedAgainAfterItsStreamIsGivenBack() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        dial.played()
+        dial.recover("It broke.")
+        assertTrue(dial.recovering)
+        assertNull(dial.failure)
+        advanceUntilIdle()
+        assertEquals(listOf("tune a", "play a", "clear", "released a", "tune a", "play a"), events)
+        assertTrue(dial.recovering)
+        dial.played()
+        assertFalse(dial.recovering)
+    }
+
+    @Test
+    fun aLongOutageIsWaitedOutAndThenGivenUp() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        dial.played()
+        problem = "No network."
+        dial.recover("It broke.")
+        advanceTimeBy(RECOVERY_WAITS_MS.sum())
+        assertNull(dial.failure)
+        advanceUntilIdle()
+        assertEquals("No network.", dial.failure)
+        assertFalse(dial.recovering)
+        assertEquals(1 + RECOVERY_WAITS_MS.size, events.count { it == "tune a" })
+    }
+
+    @Test
+    fun anOutageThatEndsInTimeBringsTheChannelBack() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        dial.played()
+        problem = "No network."
+        dial.recover("It broke.")
+        advanceTimeBy(20_000)
+        problem = null
+        advanceUntilIdle()
+        assertNull(dial.failure)
+        assertEquals("play a", events.last())
+    }
+
+    @Test
+    fun aChannelThatNeverPlayedIsGivenUpSooner() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        repeat(OPENING_WAITS_MS.size) {
+            dial.recover("It broke.")
+            advanceUntilIdle()
+            assertNull(dial.failure)
+        }
+        dial.recover("It broke.")
+        assertEquals("It broke.", dial.failure)
+    }
+
+    @Test
+    fun onlyASteadyChannelGetsAllItsTriesBack() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        fun breakAndReturn() {
+            dial.played()
+            dial.recover("It broke.")
+            advanceUntilIdle()
+        }
+        repeat(RECOVERY_WAITS_MS.size) { breakAndReturn() }
+        dial.steady()
+        repeat(RECOVERY_WAITS_MS.size) { breakAndReturn() }
+        assertNull(dial.failure)
+        breakAndReturn()
+        assertEquals("It broke.", dial.failure)
+    }
+
+    @Test
+    fun changingChannelEndsTheRecovery() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        dial.played()
+        dial.recover("It broke.")
+        dial.step(1)
+        assertFalse(dial.recovering)
+        advanceUntilIdle()
+        assertEquals(listOf("tune a", "play a", "clear", "released a", "tune b", "play b"), events)
+    }
+
+    @Test
+    fun theOldChannelBreakingWhileChangingIsNotTunedAgain() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        dial.step(1)
+        dial.recover("It broke.")
+        assertFalse(dial.recovering)
+        advanceUntilIdle()
+        assertEquals(listOf("tune a", "play a", "clear", "released a", "tune b", "play b"), events)
+    }
+
+    @Test
+    fun closingEndsTheRecovery() = runTest {
+        val dial = dial()
+        dial.start()
+        runCurrent()
+        dial.played()
+        dial.recover("It broke.")
+        dial.close()
+        advanceUntilIdle()
+        assertEquals(1, events.count { it == "tune a" })
     }
 }

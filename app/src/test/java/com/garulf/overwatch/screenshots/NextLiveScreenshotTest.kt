@@ -135,6 +135,17 @@ class NextLiveScreenshotTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-up-next.png")
     }
 
+    @Test
+    fun reconnecting() {
+        player(channels[2])
+        compose.runOnUiThread {
+            session!!.dial.played()
+            session!!.dial.recover("It broke.")
+        }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-reconnecting.png")
+    }
+
     private fun player(channel: LiveChannel, clock: () -> Long = System::currentTimeMillis) {
         leaveTouchMode()
         compose.runOnUiThread {

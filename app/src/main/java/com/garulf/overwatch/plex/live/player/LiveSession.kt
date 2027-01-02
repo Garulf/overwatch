@@ -68,10 +68,14 @@ internal class LiveSession(
     private val names = DefaultTrackNameProvider(context.resources)
     private val window = Timeline.Window()
     private val watched = LiveWatched(onWatched)
+    private val health = LiveHealth()
     private var ticking: Job? = null
     private var loaded = false
     private var covered = false
     private var stream: LiveStream? = null
+    private var loadAgain: (() -> Unit)? = null
+    private var reloaded = false
+    private var endedBefore = false
     private var title = ""
     private var ticksToReport = 0
     private var closed = false
@@ -80,6 +84,8 @@ internal class LiveSession(
         private set
     var behind by mutableStateOf(false)
         private set
+    private var reloading by mutableStateOf(false)
+    val reconnecting get() = reloading || dial.recovering
     private var tracks by mutableStateOf(Tracks.EMPTY)
     val audio: List<TrackChoice> get() = choices(C.TRACK_TYPE_AUDIO)
     val subtitles: List<TrackChoice>
@@ -97,6 +103,7 @@ internal class LiveSession(
             while (isActive) {
                 delay(TICK_MS)
                 behind = isBehind()
+                checkUp()
                 report()
                 watched.tick(turn.channel, player.isPlaying, TICK_MS)
                 if (++ticks % TICKS_PER_SAMPLE == 0) watchTimer?.sample(profile, sessionId, player.isPlaying)
@@ -122,12 +129,22 @@ internal class LiveSession(
         this.stream = stream
         title = channel.title
         ticksToReport = 0
-        player.playWhenReady = !covered
+        if (!dial.recovering) {
+            player.playWhenReady = !covered
+            endedBefore = false
+        }
         open(stream, stream.url)
     }
 
     private fun open(stream: LiveStream, url: String) {
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverrides().build()
+        health.begin()
+        loadAgain = { load(stream, url) }
+        reloaded = false
+        load(stream, url)
+    }
+
+    private fun load(stream: LiveStream, url: String) {
         player.setMediaSource(stream.source(url, title))
         player.prepare()
         loaded = true
@@ -142,6 +159,44 @@ internal class LiveSession(
         return true
     }
 
+    /** Loads the same stream once more, which keeps the tuner. Returns false when that was already tried. */
+    private fun reload(): Boolean {
+        val again = loadAgain?.takeUnless { reloaded } ?: return false
+        reloaded = true
+        reloading = true
+        again()
+        return true
+    }
+
+    private fun checkUp() {
+        if (!loaded) return
+        val waiting = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
+        val playing = player.isPlaying && player.isCurrentMediaItemLive
+        when (health.tick(waiting, playing, player.totalBufferedDuration, TICK_MS)) {
+            LiveCondition.STALLED -> if (!health.played || !reload()) dial.recover(LIVE_ENDED)
+            LiveCondition.STEADY -> steady()
+            LiveCondition.FINE -> Unit
+        }
+    }
+
+    private fun steady() {
+        reloaded = false
+        endedBefore = false
+        dial.steady()
+    }
+
+    private fun ready() {
+        health.ready()
+        reloading = false
+        dial.played()
+    }
+
+    private fun ended() {
+        if (endedBefore) return dial.failed(LIVE_ENDED)
+        endedBefore = true
+        dial.recover(LIVE_ENDED)
+    }
+
     private fun report() {
         if (!loaded || --ticksToReport > 0) return
         ticksToReport = TICKS_PER_REPORT
@@ -151,6 +206,8 @@ internal class LiveSession(
     override fun clear() {
         loaded = false
         stream = null
+        loadAgain = null
+        reloading = false
         behind = false
         player.stop()
         player.clearMediaItems()
@@ -210,11 +267,15 @@ internal class LiveSession(
 
     override fun onPlayerError(error: PlaybackException) {
         if (closed) return
-        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-            player.seekToDefaultPosition()
-            player.prepare()
-        } else if (!convert()) {
-            dial.failed(LIVE_UNPLAYABLE)
+        when {
+            error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> {
+                player.seekToDefaultPosition()
+                player.prepare()
+            }
+            health.played && !error.isFinal() && reload() -> Unit
+            !(health.played && error.isDelivery()) && convert() -> Unit
+            error.isFinal() -> dial.failed(LIVE_UNPLAYABLE)
+            else -> dial.recover(LIVE_UNPLAYABLE)
         }
     }
 
@@ -223,7 +284,8 @@ internal class LiveSession(
         playing = player.playWhenReady && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
         if (!loaded) return
         when (player.playbackState) {
-            Player.STATE_ENDED -> dial.failed(LIVE_ENDED)
+            Player.STATE_READY -> ready()
+            Player.STATE_ENDED -> ended()
             Player.STATE_IDLE -> if (player.playerError == null) exit()
         }
     }

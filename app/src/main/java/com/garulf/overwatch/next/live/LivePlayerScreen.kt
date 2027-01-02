@@ -79,6 +79,7 @@ private const val CHANNELS_MS = 8_000L
 private const val REST_MS = 700L
 private const val LIST_SLIDE = 24
 private const val GLASS_ALPHA = 0.14f
+private val BELOW_SPINNER = 110.dp
 private val LOGO = DpSize(96.dp, 54.dp)
 
 private val OK_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
@@ -201,6 +202,7 @@ internal fun LivePlayerScreen(
         ) {
             LiveVideo(session)
             Box(Modifier.size(1.dp).focusRequester(video).focusable())
+            if (session.reconnecting && failure == null) Reconnecting(Modifier.align(Alignment.Center))
             when {
                 failure != null -> {
                     LiveProblem(failure, retry = dial::start, next = { dial.step(1) }, exit)
@@ -363,6 +365,11 @@ private fun TrackRows(choices: List<TrackChoice>, initialFocus: Boolean, close: 
             checked = choice.selected,
         )
     }
+}
+
+@Composable
+private fun Reconnecting(modifier: Modifier) {
+    BasicText("Reconnecting", modifier.padding(top = BELOW_SPINNER), style = NextType.row.copy(color = LocalNextTokens.current.screen))
 }
 
 @Composable
