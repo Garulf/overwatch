@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
@@ -100,48 +101,64 @@ internal fun NextUpNextCard(
     imageLoader: ImageLoader?,
     modifier: Modifier = Modifier,
 ) {
-    val tokens = LocalNextTokens.current
-    val accent = LocalAccent.current
     val shown = item.displayItem()
-    Column(
-        modifier
-            .padding(horizontal = SAFE_X, vertical = 34.dp)
-            .width(if (ended) 480.dp else 380.dp)
-            .clip(PANEL_SHAPE)
-            .background(tokens.seat),
+    UpNextFrame(
+        width = if (ended) 480.dp else 380.dp,
+        timing = if (countdown.active) "Playing in ${countdown.seconds}s" else null,
+        left = { if (countdown.active) countdown.fraction else 0f },
+        modifier,
     ) {
-        Spacer(
-            Modifier.fillMaxWidth().height(3.dp).drawBehind {
-                if (countdown.active) drawRect(accent, size = size.copy(width = size.width * countdown.fraction))
-            },
+        UpNextTitle(
+            (episodePath(shown) ?: shown.grandparentArt)?.let { PlexArt(it, PlexArtSizes.EPISODE) },
+            above = shown.grandparentTitle,
+            title = shown.title,
+            facts = listOfNotNull(shown.episodeNumber, shown.runtime).joinToString(" · "),
+            imageLoader,
         )
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                BasicText("Up next", style = NextType.row.copy(color = tokens.screen), modifier = Modifier.weight(1f))
-                if (countdown.active) {
-                    BasicText("Playing in ${countdown.seconds}s", style = NextType.meta.copy(color = tokens.dim, fontFeatureSettings = "tnum"))
-                }
-            }
-            UpNextVideo(shown, imageLoader)
-            if (ended) shown.summary?.takeIf(String::isNotBlank)?.let {
-                BasicText(it, style = NextType.body.copy(color = tokens.dim), maxLines = PLOT_LINES, overflow = TextOverflow.Ellipsis)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                NextPill("Play now", play, Modifier.focusRequester(focus))
-                NextPill(leaveLabel, leave, Modifier.onFocusChanged { if (it.isFocused) countdown.cancel() })
-            }
+        if (ended) shown.summary?.takeIf(String::isNotBlank)?.let {
+            BasicText(
+                it,
+                style = NextType.body.copy(color = LocalNextTokens.current.dim), maxLines = PLOT_LINES, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NextPill("Play now", play, Modifier.focusRequester(focus))
+            NextPill(leaveLabel, leave, Modifier.onFocusChanged { if (it.isFocused) countdown.cancel() })
         }
     }
 }
 
+/** The box around what is up next. [timing] says when it comes, and [left] is how much of the wait is left. */
 @Composable
-private fun UpNextVideo(item: PlexItem, imageLoader: ImageLoader?) {
+internal fun UpNextFrame(width: Dp, timing: String?, left: () -> Float, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val tokens = LocalNextTokens.current
+    val accent = LocalAccent.current
+    Column(
+        modifier
+            .padding(horizontal = SAFE_X, vertical = 34.dp)
+            .width(width)
+            .clip(PANEL_SHAPE)
+            .background(tokens.seat),
+    ) {
+        Spacer(Modifier.fillMaxWidth().height(3.dp).drawBehind { drawRect(accent, size = size.copy(width = size.width * left())) })
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                BasicText("Up next", style = NextType.row.copy(color = tokens.screen), modifier = Modifier.weight(1f))
+                if (timing != null) BasicText(timing, style = NextType.meta.copy(color = tokens.dim, fontFeatureSettings = "tnum"))
+            }
+            content()
+        }
+    }
+}
+
+/** [picture] is anything the image loader can show. */
+@Composable
+internal fun UpNextTitle(picture: Any?, above: String?, title: String, facts: String, imageLoader: ImageLoader?) {
     val tokens = LocalNextTokens.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        val art = episodePath(item) ?: item.grandparentArt
-        if (art != null && imageLoader != null) {
+        if (picture != null && imageLoader != null) {
             AsyncImage(
-                model = PlexArt(art, PlexArtSizes.EPISODE),
+                model = picture,
                 contentDescription = null,
                 imageLoader = imageLoader,
                 contentScale = ContentScale.Crop,
@@ -149,15 +166,11 @@ private fun UpNextVideo(item: PlexItem, imageLoader: ImageLoader?) {
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            item.grandparentTitle?.let {
+            above?.let {
                 BasicText(it, style = NextType.meta.copy(color = tokens.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            BasicText(item.title, style = NextType.item.copy(color = tokens.screen), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            BasicText(
-                listOfNotNull(item.episodeNumber, item.runtime).joinToString(" · "),
-                style = NextType.meta.copy(color = tokens.dim),
-                maxLines = 1,
-            )
+            BasicText(title, style = NextType.item.copy(color = tokens.screen), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            BasicText(facts, style = NextType.meta.copy(color = tokens.dim), maxLines = 1)
         }
     }
 }

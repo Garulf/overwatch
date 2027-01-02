@@ -110,24 +110,7 @@ class NextLiveScreenshotTest {
 
     @Test
     fun watching() {
-        leaveTouchMode()
-        compose.runOnUiThread {
-            val activity = compose.activity
-            val timer = SleepTimer(activity.lifecycleScope, MutableStateFlow(OWNER_PROFILE), PowerController({ true }, {}))
-            session = LiveSession(
-                activity, LiveTurn(OWNER_PROFILE, LiveList(ALL_CHANNELS, channels), channels[1]), LiveGuide(listOf(source)),
-                activity.lifecycleScope, LiveReleases(activity.lifecycleScope), timer,
-                favorites = setOf(channels[2].id, channels[6].id), exit = {},
-            ).also { it.start() }
-        }
-        compose.mainClock.autoAdvance = false
-        compose.setContent {
-            OverwatchTheme { modes.Page { WithInterfaceStyle(InterfaceStyle.NEXT) { LivePlayerScreen(session!!, loader, exit = {}) } } }
-        }
-        repeat(3) {
-            compose.waitForIdle()
-            compose.mainClock.advanceTimeBy(100)
-        }
+        player(channels[1])
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-strip.png")
         repeat(3) { watch(Key.DirectionDown) }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-channels.png")
@@ -139,6 +122,40 @@ class NextLiveScreenshotTest {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         watch(Key.DirectionCenter)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-controls.png")
+    }
+
+    @Test
+    fun upNext() {
+        player(channels[2], clock = { day(2)[1].startMs - 42_000 })
+        compose.mainClock.advanceTimeBy(5_000)
+        repeat(8) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(100)
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-up-next.png")
+    }
+
+    private fun player(channel: LiveChannel, clock: () -> Long = System::currentTimeMillis) {
+        leaveTouchMode()
+        compose.runOnUiThread {
+            val activity = compose.activity
+            val timer = SleepTimer(activity.lifecycleScope, MutableStateFlow(OWNER_PROFILE), PowerController({ true }, {}))
+            session = LiveSession(
+                activity, LiveTurn(OWNER_PROFILE, LiveList(ALL_CHANNELS, channels), channel), LiveGuide(listOf(source)),
+                activity.lifecycleScope, LiveReleases(activity.lifecycleScope), timer,
+                favorites = setOf(channels[2].id, channels[6].id), exit = {},
+            ).also { it.start() }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            OverwatchTheme {
+                modes.Page { WithInterfaceStyle(InterfaceStyle.NEXT) { LivePlayerScreen(session!!, loader, clock = clock, exit = {}) } }
+            }
+        }
+        repeat(3) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(100)
+        }
     }
 
     private fun watch(key: Key) {

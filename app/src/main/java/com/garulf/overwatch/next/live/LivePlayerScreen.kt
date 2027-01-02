@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -87,9 +88,16 @@ private enum class LivePanel { NONE, STRIP, CHANNELS, CONTROLS, TRACKS }
 /**
  * A live channel over the whole screen. Up and Down open the list of channels, and OK opens the controls.
  * A channel picked in the list plays on OK, or with [changeOnRest] as soon as the list stops on it.
+ * What follows on the channel is announced over the picture just before it starts.
  */
 @Composable
-internal fun LivePlayerScreen(session: LiveSession, imageLoader: ImageLoader?, changeOnRest: Boolean = false, exit: () -> Unit) {
+internal fun LivePlayerScreen(
+    session: LiveSession,
+    imageLoader: ImageLoader?,
+    changeOnRest: Boolean = false,
+    exit: () -> Unit,
+    clock: () -> Long = System::currentTimeMillis,
+) {
     val dial = session.dial
     var panel by remember { mutableStateOf(LivePanel.STRIP) }
     var touched by remember { mutableIntStateOf(0) }
@@ -100,8 +108,15 @@ internal fun LivePlayerScreen(session: LiveSession, imageLoader: ImageLoader?, c
     val open = panel == LivePanel.CONTROLS || panel == LivePanel.TRACKS
     val browsing = panel == LivePanel.CHANNELS
     val failure = dial.failure.takeUnless { browsing }
+    val upNext = remember(session, dial.channel) {
+        val channel = dial.channel
+        LiveUpNext(clock) { nowMs -> session.programmes(listOf(channel), nowMs).getValue(channel.id) }
+    }
+    val watchingLive = panel == LivePanel.NONE && dial.failure == null && session.playing && !session.behind
+    val announced = upNext.programme.takeIf { watchingLive }
 
     LaunchedEffect(session) { lists = session.lists() }
+    LaunchedEffect(upNext) { upNext.follow() }
     LaunchedEffect(lists) { browser?.lists = lists }
     LaunchedEffect(dial.channel) { if (!open && !(browsing && dial.channel == restedOn)) panel = LivePanel.STRIP }
     LaunchedEffect(panel, dial.channel, session.playing, touched) {
@@ -166,6 +181,7 @@ internal fun LivePlayerScreen(session: LiveSession, imageLoader: ImageLoader?, c
             failure != null -> exit()
             panel == LivePanel.TRACKS -> panel = LivePanel.CONTROLS
             panel == LivePanel.CONTROLS -> panel = LivePanel.NONE
+            announced != null -> upNext.hide()
             else -> exit()
         }
     }
@@ -197,6 +213,17 @@ internal fun LivePlayerScreen(session: LiveSession, imageLoader: ImageLoader?, c
                 }
             }
             val instant = LocalLowEffects.current
+            key(upNext) {
+                AnimatedVisibility(
+                    announced != null,
+                    Modifier.align(Alignment.BottomEnd),
+                    enter = fadeIn(NextMotion.focus(instant)),
+                    exit = fadeOut(NextMotion.focus(instant)),
+                ) {
+                    val programme = remember { announced }
+                    if (programme != null) LiveUpNextCard(programme, upNext, imageLoader)
+                }
+            }
             AnimatedVisibility(
                 browsing,
                 enter = fadeIn(NextMotion.focus(instant)) + slideInHorizontally(NextMotion.focus(instant)) { -it / LIST_SLIDE },

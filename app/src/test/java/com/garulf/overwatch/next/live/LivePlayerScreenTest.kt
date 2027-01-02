@@ -62,6 +62,7 @@ class LivePlayerScreenTest {
     private var session: LiveSession? = null
     private var favorites = emptySet<String>()
     private var left = 0
+    private var now = start
 
     @Before
     fun remote() = compose.activity.useRemoteInput()
@@ -242,6 +243,89 @@ class LivePlayerScreenTest {
         }
     }
 
+    @Test
+    fun theNextProgrammeIsAnnouncedInTheLastMinuteUntilItStarts() {
+        now = start + LIVE_HOUR - 90_000
+        show()
+        afterTheStrip()
+        upNextIsShown(false)
+        pass(30_000)
+        upNextIsShown(true)
+        compose.onNodeWithText("Later").assertExists()
+        compose.onNodeWithText("Starts in 60s").assertExists()
+        pass(20_000)
+        compose.onNodeWithText("Starts in 40s").assertExists()
+        pass(40_000)
+        upNextIsShown(false)
+    }
+
+    @Test
+    fun backHidesTheAnnouncementBeforeLeaving() {
+        now = start + LIVE_HOUR - 30_000
+        show()
+        afterTheStrip()
+        upNextIsShown(true)
+        back()
+        pass(5_000)
+        upNextIsShown(false)
+        assertEquals(0, left)
+        back()
+        assertEquals(1, left)
+    }
+
+    @Test
+    fun theAnnouncementLeavesTheRemoteAloneAndMakesRoomForPanels() {
+        now = start + LIVE_HOUR - 30_000
+        show()
+        afterTheStrip()
+        press(Key.DirectionDown)
+        listIsOpen(true)
+        upNextIsShown(false)
+        back()
+        upNextIsShown(true)
+        press(Key.DirectionCenter)
+        compose.onNodeWithContentDescription("Pause").assertIsFocused()
+        upNextIsShown(false)
+    }
+
+    @Test
+    fun nothingIsAnnouncedOnAPausedChannel() {
+        now = start + LIVE_HOUR - 30_000
+        show()
+        afterTheStrip()
+        upNextIsShown(true)
+        compose.runOnUiThread { session!!.toggle() }
+        upNextIsShown(false)
+    }
+
+    @Test
+    fun aChannelWithoutAScheduleAnnouncesNothing() {
+        now = start + LIVE_HOUR - 30_000
+        show()
+        compose.runOnUiThread { session!!.dial.step(1) }
+        afterTheStrip()
+        assertOn(channels[1])
+        upNextIsShown(false)
+    }
+
+    private fun afterTheStrip() {
+        compose.mainClock.advanceTimeBy(5_000)
+        settle()
+    }
+
+    /** Moves the time of day on and lets the page notice. */
+    private fun pass(ms: Long) {
+        now += ms
+        compose.mainClock.advanceTimeBy(60_000)
+        settle()
+    }
+
+    private fun upNextIsShown(shown: Boolean) {
+        repeat(3) { settle() }
+        val title = compose.onNodeWithText("Up next")
+        if (shown) title.assertExists() else title.assertDoesNotExist()
+    }
+
     private fun show(changeOnRest: Boolean = false) {
         compose.runOnUiThread {
             val activity = compose.activity
@@ -254,7 +338,7 @@ class LivePlayerScreenTest {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             OverwatchTheme {
-                WithInterfaceStyle(InterfaceStyle.NEXT) { LivePlayerScreen(session!!, imageLoader = null, changeOnRest, exit = { left++ }) }
+                WithInterfaceStyle(InterfaceStyle.NEXT) { LivePlayerScreen(session!!, imageLoader = null, changeOnRest, exit = { left++ }, clock = { now }) }
             }
         }
         settle()
