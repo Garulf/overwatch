@@ -17,6 +17,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 internal const val CHANNEL_WAIT_MS = 400L
 
+/** The pauses before each new try of a channel that played, and of one that never did. */
+internal val RECOVERY_WAITS_MS = listOf(1_000L, 2_000L, 5_000L, 10_000L, 15_000L, 30_000L, 30_000L, 30_000L)
+internal val OPENING_WAITS_MS = listOf(1_000L, 3_000L)
+
 /** Where a tuned stream ends up. */
 internal interface LiveScreen {
     fun play(channel: LiveChannel, stream: LiveStream)
@@ -38,8 +42,13 @@ internal class LiveDial(
         private set
     var failure by mutableStateOf<String?>(null)
         private set
+    /** True from when a broken channel is tuned again until it plays. */
+    var recovering by mutableStateOf(false)
+        private set
     var channels = turn.list.channels
         private set
+    private var hasPlayed = false
+    private var tries = 0
     private var tuned: LiveChannel? = null
     private var stream: LiveStream? = null
     private var changing: Job? = null
@@ -66,7 +75,26 @@ internal class LiveDial(
     fun failed(reason: String) {
         if (closed) return
         letGo()
+        recovering = false
         failure = reason
+    }
+
+    /** The stream broke, so the channel is tuned anew. Each try waits longer, and the last one fails with [reason]. */
+    fun recover(reason: String) {
+        if (closed || tuned == null) return
+        val changingAway = tuned != channel
+        letGo()
+        if (!changingAway) tryAgain(reason)
+    }
+
+    fun played() {
+        hasPlayed = true
+        recovering = false
+    }
+
+    /** The channel has played well for a while, so the next break starts with quick tries again. */
+    fun steady() {
+        tries = 0
     }
 
     fun report(state: LiveState) {
@@ -93,12 +121,29 @@ internal class LiveDial(
 
     private fun change(waitMs: Long) {
         if (closed) return
-        changing?.cancel()
         failure = null
+        recovering = false
+        tuneAfter(waitMs) {
+            hasPlayed = false
+            tries = 0
+        }
+    }
+
+    private fun tryAgain(reason: String) {
+        val waitMs = (if (hasPlayed) RECOVERY_WAITS_MS else OPENING_WAITS_MS).getOrNull(tries)
+        if (waitMs == null) return failed(reason)
+        tries++
+        recovering = true
+        tuneAfter(waitMs)
+    }
+
+    private fun tuneAfter(waitMs: Long, begin: () -> Unit = {}) {
+        changing?.cancel()
         val wanted = channel
         changing = scope.launch {
             delay(waitMs)
             if (wanted == tuned) return@launch
+            begin()
             letGo()
             releasing?.join()
             try {
@@ -109,7 +154,7 @@ internal class LiveDial(
                 failure = null
                 screen.play(wanted, found)
             } catch (problem: LiveFailure) {
-                failure = problem.reason
+                if (recovering) tryAgain(problem.reason) else failure = problem.reason
             }
         }
     }

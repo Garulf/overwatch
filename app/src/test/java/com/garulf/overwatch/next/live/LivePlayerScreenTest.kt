@@ -231,6 +231,20 @@ class LivePlayerScreenTest {
     }
 
     @Test
+    fun aBrokenChannelSaysItIsReconnectingInsteadOfAsking() {
+        show()
+        compose.onNodeWithText("Reconnecting").assertDoesNotExist()
+        compose.runOnUiThread {
+            session!!.dial.played()
+            session!!.dial.recover("It broke.")
+        }
+        settle()
+        compose.runOnIdle { assertTrue(session!!.reconnecting) }
+        compose.onNodeWithText("Reconnecting").assertExists()
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+    }
+
+    @Test
     fun aChannelTunedBehindSomethingElseWaits() {
         show()
         compose.runOnUiThread {

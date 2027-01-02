@@ -7,6 +7,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -32,6 +33,21 @@ internal fun LiveStream.source(url: String, title: String): MediaSource {
         .build()
     return DefaultMediaSourceFactory(OkHttpDataSource.Factory(http)).createMediaSource(item)
 }
+
+private val NETWORK_ERRORS = PlaybackException.ERROR_CODE_IO_UNSPECIFIED until PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+private val DRM_ERRORS = PlaybackException.ERROR_CODE_DRM_UNSPECIFIED..PlaybackException.ERROR_CODE_DRM_LICENSE_EXPIRED
+private val UNSUPPORTED_ERRORS = setOf(
+    PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+    PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+)
+
+/** Whether the video didn't arrive, which says nothing about whether this TV can play it. */
+internal fun PlaybackException.isDelivery(): Boolean = errorCode in NETWORK_ERRORS || errorCode == PlaybackException.ERROR_CODE_TIMEOUT
+
+/** Whether this TV can never play the stream, however often it tries. */
+internal fun PlaybackException.isFinal(): Boolean = errorCode in UNSUPPORTED_ERRORS || errorCode in DRM_ERRORS
 
 /** Whether this TV has no way to show the picture or play the sound. */
 internal fun Tracks.unplayable(): Boolean =
