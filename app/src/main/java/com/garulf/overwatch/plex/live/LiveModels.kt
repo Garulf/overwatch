@@ -9,7 +9,15 @@ import okhttp3.OkHttpClient
  * [together] is true when one answer has the programmes of every channel. Otherwise each channel costs a request.
  * [usesTuner] is true when a channel that plays takes one of the few tuners there are.
  */
-internal enum class LiveOrigin(val together: Boolean, val usesTuner: Boolean) { FREE(false, false), TUNER(true, true) }
+internal enum class LiveOrigin(val together: Boolean, val usesTuner: Boolean) { FREE(false, false), TUNER(true, true), LOCAL(true, false) }
+
+internal fun liveOrigins(free: Boolean, tuner: Boolean) = buildSet {
+    if (free) {
+        add(LiveOrigin.FREE)
+        add(LiveOrigin.LOCAL)
+    }
+    if (tuner) add(LiveOrigin.TUNER)
+}
 
 internal data class LiveCategory(val id: String, val title: String, val origin: LiveOrigin = LiveOrigin.FREE)
 

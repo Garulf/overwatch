@@ -109,11 +109,12 @@ import com.garulf.overwatch.plex.live.LiveGrant
 import com.garulf.overwatch.plex.live.LiveGuide
 import com.garulf.overwatch.plex.live.LiveHistory
 import com.garulf.overwatch.plex.live.LiveHomeViewModel
-import com.garulf.overwatch.plex.live.LiveOrigin
 import com.garulf.overwatch.plex.live.LiveReleases
 import com.garulf.overwatch.plex.live.LiveStream
 import com.garulf.overwatch.plex.live.LiveViewModel
+import com.garulf.overwatch.plex.live.PhiladelphiaChannels
 import com.garulf.overwatch.plex.live.TunerChannels
+import com.garulf.overwatch.plex.live.liveOrigins
 import com.garulf.overwatch.plex.live.peopleWithLiveTv
 import com.garulf.overwatch.plex.live.player.LiveTurn
 import com.garulf.overwatch.cameras.peopleWithCameras
@@ -1435,10 +1436,14 @@ class AppContainer(val context: Context) {
     /** What live channels [profile] has, shared by the Live TV page and its player. */
     internal fun liveGuide(profile: ProfileId): LiveGuide = liveGuides.getOrPut(profile) {
         LiveGuide(
-            listOf(tunerChannels(profile), FreeChannels(token = { plexAccountSource.first()?.accountTokenFor(profile) }, headers = plexHeaders)),
+            listOf(
+                tunerChannels(profile),
+                PhiladelphiaChannels(),
+                FreeChannels(token = { plexAccountSource.first()?.accountTokenFor(profile) }, headers = plexHeaders),
+            ),
             enabled = {
                 val settings = settingsStore.settings.first()
-                setOfNotNull(LiveOrigin.FREE.takeIf { settings.liveFree }, LiveOrigin.TUNER.takeIf { settings.liveTuner })
+                liveOrigins(settings.liveFree, settings.liveTuner)
             },
             account = { plexRepository.viewer(profile).first() },
             work = Dispatchers.Default,
