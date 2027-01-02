@@ -94,6 +94,20 @@ class FreeChannelsTest {
     }
 
     @Test
+    fun placeholderNumbersAreLeftOut() = runTest {
+        answer = {
+            json(
+                """{"MediaContainer":{"Channel":[
+                {"gridKey":"a","title":"Alpha","vcn":"000","key":"/a.m3u8"},
+                {"gridKey":"b","title":"Bravo","vcn":"0","key":"/b.m3u8"},
+                {"gridKey":"c","title":"Charlie","vcn":"100","key":"/c.m3u8"},
+                {"gridKey":"d","title":"Delta","key":"/d.m3u8"}]}}""",
+            )
+        }
+        assertEquals(listOf(null, null, "100", null), source.channels(null).map { it.number })
+    }
+
+    @Test
     fun aFewChannelsAreAskedOneByOne() = runTest {
         answer = { request ->
             when (request.requestUrl!!.queryParameter("channelGridKey")) {

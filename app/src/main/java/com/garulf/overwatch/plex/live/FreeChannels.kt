@@ -143,5 +143,8 @@ private fun JsonObject.toChannel(): LiveChannel? {
     val key = text("gridKey") ?: text("id") ?: return null
     val stream = media.flatMap { it.objects("Part") }.firstNotNullOfOrNull { it.text("key") } ?: text("key") ?: return null
     val title = text("title") ?: text("callSign") ?: return null
-    return LiveChannel(LiveOrigin.FREE, key, stream, title, text("vcn"), text("thumb"))
+    return LiveChannel(LiveOrigin.FREE, key, stream, title, channelNumber(), text("thumb"))
 }
+
+/** Plex gives free channels without a number of their own "000". */
+private fun JsonObject.channelNumber(): String? = text("vcn")?.takeIf { number -> number.any { it in '1'..'9' } }
