@@ -264,7 +264,10 @@ private fun Preview(tile: LiveTile, programme: Programme?, nowMs: Long, imageLoa
 @Composable
 private fun PreviewVideo(preview: LivePreview) {
     val context = LocalContext.current
-    val screen = remember(preview) { VideoScreen(TextureView(context)) }
+    val video = remember(preview) { TextureView(context) }
+    val screen = remember(video) { VideoScreen(video) }
+    val running = preview.running
+    SideEffect { video.keepScreenOn = running }
     DisposableEffect(preview, screen) {
         preview.open(screen)
         onDispose(preview::close)

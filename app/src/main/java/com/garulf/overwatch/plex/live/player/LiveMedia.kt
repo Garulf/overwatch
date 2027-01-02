@@ -7,6 +7,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -32,6 +33,10 @@ internal fun LiveStream.source(url: String, title: String): MediaSource {
         .build()
     return DefaultMediaSourceFactory(OkHttpDataSource.Factory(http)).createMediaSource(item)
 }
+
+/** Whether it plays, or will as soon as it has loaded. */
+internal val Player.isOn: Boolean
+    get() = playWhenReady && playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
 
 /** Whether this TV has no way to show the picture or play the sound. */
 internal fun Tracks.unplayable(): Boolean =

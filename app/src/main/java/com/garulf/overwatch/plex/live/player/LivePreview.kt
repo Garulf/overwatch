@@ -57,6 +57,10 @@ internal class LivePreview(
     var visible by mutableStateOf<LiveChannel?>(null)
         private set
 
+    /** Whether a channel is playing, which can be heard before there is anything to see. */
+    var running by mutableStateOf(false)
+        private set
+
     /** Plays on [screen] until it is closed. */
     fun open(screen: VideoScreen) {
         this.screen = screen
@@ -139,6 +143,7 @@ internal class LivePreview(
         stream = null
         opening = null
         visible = null
+        running = false
         player?.stop()
         player?.clearMediaItems()
     }
@@ -159,6 +164,10 @@ internal class LivePreview(
         stream = null
         load(current, url)
         return true
+    }
+
+    override fun onEvents(player: Player, events: Player.Events) {
+        running = playing != null && player.isOn
     }
 
     override fun onRenderedFirstFrame() {

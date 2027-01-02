@@ -217,7 +217,7 @@ internal class LiveSession(
 
     override fun onEvents(player: Player, events: Player.Events) {
         if (closed) return
-        playing = player.playWhenReady && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        playing = player.isOn
         if (!loaded) return
         when (player.playbackState) {
             Player.STATE_ENDED -> dial.failed(LIVE_ENDED)

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.PlaybackException
 import coil3.ImageLoader
 import com.garulf.overwatch.next.section.SectionShell
 import com.garulf.overwatch.next.section.sectionCardTag
@@ -33,6 +34,7 @@ import com.garulf.overwatch.plex.live.LiveGuide
 import com.garulf.overwatch.plex.live.LiveReleases
 import com.garulf.overwatch.plex.live.LiveViewModel
 import com.garulf.overwatch.plex.live.guideStart
+import com.garulf.overwatch.plex.live.holdsScreenOn
 import com.garulf.overwatch.plex.live.liveChannel
 import com.garulf.overwatch.plex.live.player.LivePreview
 import com.garulf.overwatch.plex.live.player.PREVIEW_WAIT_MS
@@ -208,6 +210,21 @@ class NextLiveScreenTest {
     }
 
     @Test
+    fun theScreensaverStaysAwayOnlyWhileThePreviewPlays() {
+        show()
+        waitForPreview()
+        assertTrue(holdsScreenOn())
+        press(Key.DirectionRight)
+        assertFalse(holdsScreenOn())
+        press(Key.DirectionLeft)
+        waitForPreview()
+        assertTrue(holdsScreenOn())
+        compose.runOnUiThread { preview!!.onPlayerError(PlaybackException(null, null, PlaybackException.ERROR_CODE_DECODING_FAILED)) }
+        settle()
+        assertFalse(holdsScreenOn())
+    }
+
+    @Test
     fun aFailureLeavesTheRailInReach() {
         source.problem = "Could not reach it."
         show()
@@ -237,6 +254,8 @@ class NextLiveScreenTest {
         }
         settle()
     }
+
+    private fun holdsScreenOn() = compose.runOnIdle { compose.activity.holdsScreenOn() }
 
     private fun tunes() = source.calls.filter { it.startsWith("tune") }
 

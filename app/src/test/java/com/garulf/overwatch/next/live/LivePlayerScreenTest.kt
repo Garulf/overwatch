@@ -20,6 +20,7 @@ import com.garulf.overwatch.plex.live.LiveGuide
 import com.garulf.overwatch.plex.live.LiveReleases
 import com.garulf.overwatch.plex.live.LiveStream
 import com.garulf.overwatch.plex.live.guideStart
+import com.garulf.overwatch.plex.live.holdsScreenOn
 import com.garulf.overwatch.plex.live.liveChannel
 import com.garulf.overwatch.plex.live.player.ALL_CHANNELS
 import com.garulf.overwatch.plex.live.player.FAVORITE_CHANNELS
@@ -208,6 +209,24 @@ class LivePlayerScreenTest {
     }
 
     @Test
+    fun theScreensaverStaysAwayUntilTheChannelIsPausedOrBreaks() {
+        show()
+        assertTrue(holdsScreenOn())
+        compose.runOnUiThread { session!!.dial.step(1) }
+        afterTheStrip()
+        assertTrue(holdsScreenOn())
+        compose.runOnUiThread { session!!.toggle() }
+        settle()
+        assertFalse(holdsScreenOn())
+        compose.runOnUiThread { session!!.toggle() }
+        settle()
+        assertTrue(holdsScreenOn())
+        compose.runOnUiThread { session!!.dial.failed("It broke.") }
+        settle()
+        assertFalse(holdsScreenOn())
+    }
+
+    @Test
     fun stopLeaves() {
         show()
         press(Key.DirectionCenter)
@@ -343,6 +362,8 @@ class LivePlayerScreenTest {
         }
         settle()
     }
+
+    private fun holdsScreenOn() = compose.runOnIdle { compose.activity.holdsScreenOn() }
 
     private fun assertOn(channel: LiveChannel) = compose.runOnIdle { assertEquals(channel, session!!.dial.channel) }
 
