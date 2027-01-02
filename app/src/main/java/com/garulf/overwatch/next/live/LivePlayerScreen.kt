@@ -39,6 +39,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -251,6 +252,7 @@ internal fun LivePlayerScreen(
 @Composable
 @OptIn(UnstableApi::class)
 private fun LiveVideo(session: LiveSession) {
+    val watching = session.playing && session.dial.failure == null
     AndroidView(
         factory = { context ->
             PlayerView(context).apply {
@@ -261,10 +263,10 @@ private fun LiveVideo(session: LiveSession) {
                 player = session.player
             }
         },
-        modifier = Modifier.fillMaxSize(),
+        // Android misses View.keepScreenOn on a view that is there when the window opens.
+        modifier = if (watching) Modifier.fillMaxSize().keepScreenOn() else Modifier.fillMaxSize(),
         onReset = null,
         onRelease = { it.player = null },
-        update = { it.keepScreenOn = session.playing && session.dial.failure == null },
     )
 }
 
