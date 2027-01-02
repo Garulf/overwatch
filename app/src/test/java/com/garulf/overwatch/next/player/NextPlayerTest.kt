@@ -19,6 +19,7 @@ import com.garulf.overwatch.plex.player.PlayerSession
 import com.garulf.overwatch.plex.player.answeringHttp
 import com.garulf.overwatch.plex.player.playerSession
 import com.garulf.overwatch.plex.player.reportReady
+import com.garulf.overwatch.plex.ui.episodeItem
 import com.garulf.overwatch.plex.ui.useRemoteInput
 import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.WithInterfaceStyle
@@ -103,6 +104,22 @@ class NextPlayerTest {
         compose.onNodeWithText("Details").performClick()
         compose.onNodeWithText("Back to video").performClick()
         compose.runOnIdle { assertEquals(false, session.player.playWhenReady) }
+    }
+
+    @Test
+    fun theCreditsNameTheShowAndEpisodeUpNextUntilTheViewerStays() {
+        val session = show(testEpisode)
+        compose.runOnIdle {
+            session.next = episodeItem("8", 1, 4).copy(title = "The Crossing", grandparentTitle = "Northern Lights")
+            session.reportReady(playing = true, positionMs = 45 * MINUTE)
+        }
+        compose.onNodeWithText("Northern Lights").assertExists()
+        compose.onNodeWithText("S1 E4 · The Crossing", substring = true).assertExists()
+        compose.onNodeWithText("Play now").assertIsFocused()
+        compose.onNodeWithText("Playing in", substring = true).assertExists()
+        press(Key.DirectionRight)
+        compose.onNodeWithText("Watch credits").assertIsFocused()
+        compose.onNodeWithText("Playing in", substring = true).assertDoesNotExist()
     }
 
     @Test

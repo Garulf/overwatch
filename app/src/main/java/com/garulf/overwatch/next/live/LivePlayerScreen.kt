@@ -218,12 +218,11 @@ internal fun LivePlayerScreen(
             key(upNext) {
                 AnimatedVisibility(
                     announced != null,
-                    Modifier.align(Alignment.BottomEnd),
                     enter = fadeIn(NextMotion.focus(instant)),
                     exit = fadeOut(NextMotion.focus(instant)),
                 ) {
                     val programme = remember { announced }
-                    if (programme != null) LiveUpNextCard(programme, upNext, imageLoader)
+                    if (programme != null) LiveUpNextNotice(programme, upNext, imageLoader)
                 }
             }
             AnimatedVisibility(

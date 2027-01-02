@@ -71,7 +71,7 @@ import com.garulf.overwatch.ui.LocalLowEffects
 import com.garulf.overwatch.ui.requestFocusIfAttached
 import com.garulf.overwatch.ui.theme.LocalAccent
 
-private const val DISC_ALPHA = 0.14f
+internal const val DISC_ALPHA = 0.14f
 private const val PLOT_LINES = 3
 private val BUTTON = 36.dp
 internal val PLAY_BUTTON = 44.dp
