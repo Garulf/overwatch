@@ -39,6 +39,7 @@ class LivePlayerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val turn = app.liveTurn
         if (savedInstanceState != null || turn == null || !app.mayWatchLive(turn.profile)) {
+            turn?.takeOpening()?.giveBack()
             finish()
             return
         }

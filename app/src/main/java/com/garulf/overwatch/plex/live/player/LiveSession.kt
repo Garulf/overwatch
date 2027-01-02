@@ -5,21 +5,14 @@ import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.DefaultTrackNameProvider
 import com.garulf.overwatch.activity.WatchTimer
@@ -50,15 +43,6 @@ private const val BEHIND_MS = 20_000L
 /** A way to hear or read the channel. */
 internal class TrackChoice(val label: String, val selected: Boolean, val choose: () -> Unit)
 
-/** What a player needs to play this stream from [url], which is its own address or the converted one. */
-@OptIn(UnstableApi::class)
-internal fun LiveStream.source(url: String, title: String): MediaSource {
-    val item = MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8)
-        .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build())
-        .build()
-    return DefaultMediaSourceFactory(OkHttpDataSource.Factory(http)).createMediaSource(item)
-}
-
 /** Plays live channels for as long as its page is open. Nothing about it is kept as watch progress. */
 @OptIn(UnstableApi::class)
 internal class LiveSession(
@@ -73,13 +57,7 @@ internal class LiveSession(
     private val exit: () -> Unit,
     tune: suspend (LiveChannel) -> LiveStream = guide::tune,
 ) : Player.Listener, LiveScreen {
-    val player: ExoPlayer = ExoPlayer.Builder(context)
-        .setAudioAttributes(
-            AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
-            true,
-        )
-        .setHandleAudioBecomingNoisy(true)
-        .build()
+    val player: ExoPlayer = livePlayer(context)
     val dial = LiveDial(turn, scope, releases, this, tune)
     val profile get() = turn.profile
     val opened get() = turn.list
@@ -220,8 +198,7 @@ internal class LiveSession(
 
     override fun onTracksChanged(tracks: Tracks) {
         this.tracks = tracks
-        val unplayable = listOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO).any { tracks.containsType(it) && !tracks.isTypeSupported(it) }
-        if (!closed && unplayable) convert()
+        if (!closed && tracks.unplayable()) convert()
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {

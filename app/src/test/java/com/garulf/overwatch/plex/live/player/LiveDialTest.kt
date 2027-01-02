@@ -82,6 +82,27 @@ class LiveDialTest {
     }
 
     @Test
+    fun aHandedOverChannelIsGivenBackBeforeAPickedOneIsTuned() = runTest {
+        val releases = LiveReleases(this)
+        fun stream(channel: LiveChannel) = LiveStream("https://example.test/", http) { events += "released ${channel.key}" }
+        val opening = LiveOpening(channels[0], releases) { channel ->
+            delay(5_000)
+            stream(channel)
+        }
+        val dial = LiveDial(LiveTurn(turn.profile, turn.list, channels[0], opening), this, releases, screen) { channel ->
+            releases.wait()
+            events += "tune ${channel.key}"
+            stream(channel)
+        }
+        dial.start()
+        advanceTimeBy(1_000)
+        dial.tune(channels[2], channels)
+        advanceUntilIdle()
+        assertEquals(listOf("released a", "tune c", "play c"), events)
+        dial.close()
+    }
+
+    @Test
     fun pickingTheChannelThatIsOnLeavesItPlayingButTriesABrokenOneAgain() = runTest {
         val dial = dial()
         dial.start()
