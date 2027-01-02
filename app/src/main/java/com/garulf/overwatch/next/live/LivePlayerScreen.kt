@@ -69,6 +69,7 @@ import com.garulf.overwatch.next.ui.NextScreen
 import com.garulf.overwatch.plex.live.LiveChannel
 import com.garulf.overwatch.plex.live.Programme
 import com.garulf.overwatch.plex.live.guideStart
+import com.garulf.overwatch.plex.live.player.LiveList
 import com.garulf.overwatch.plex.live.player.LiveSession
 import com.garulf.overwatch.plex.live.player.TrackChoice
 import com.garulf.overwatch.ui.LocalLowEffects
@@ -107,7 +108,9 @@ internal fun LivePlayerScreen(
     val dial = session.dial
     var panel by remember { mutableStateOf(LivePanel.STRIP) }
     var touched by remember { mutableIntStateOf(0) }
-    var lists by remember { mutableStateOf(listOf(session.opened)) }
+    var ownLists by remember { mutableStateOf(listOf(session.opened)) }
+    var categories by remember { mutableStateOf(emptyList<LiveList>()) }
+    val lists = remember(ownLists, categories) { (ownLists + categories).distinctBy { it.title } }
     var browser by remember { mutableStateOf<ChannelBrowser?>(null) }
     var restedOn by remember { mutableStateOf<LiveChannel?>(null) }
     val video = remember { FocusRequester() }
@@ -121,7 +124,8 @@ internal fun LivePlayerScreen(
     val watchingLive = panel == LivePanel.NONE && dial.failure == null && session.playing && !session.behind
     val announced = upNext.programme.takeIf { watchingLive }
 
-    LaunchedEffect(session) { lists = session.lists() }
+    LaunchedEffect(session) { ownLists = session.lists() }
+    LaunchedEffect(session, browsing) { if (browsing) categories = session.categories() }
     LaunchedEffect(upNext) { upNext.follow() }
     LaunchedEffect(lists) { browser?.lists = lists }
     LaunchedEffect(dial.channel) { if (!open && !(browsing && dial.channel == restedOn)) panel = LivePanel.STRIP }

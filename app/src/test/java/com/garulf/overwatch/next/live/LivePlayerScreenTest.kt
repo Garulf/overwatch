@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -21,7 +22,9 @@ import com.garulf.overwatch.plex.PlexPerson
 import com.garulf.overwatch.plex.PlexRichDetail
 import com.garulf.overwatch.plex.live.FakeLiveSource
 import com.garulf.overwatch.plex.live.LIVE_HOUR
+import com.garulf.overwatch.plex.live.LiveCategory
 import com.garulf.overwatch.plex.live.LiveChannel
+import com.garulf.overwatch.plex.live.LiveFailure
 import com.garulf.overwatch.plex.live.LiveGuide
 import com.garulf.overwatch.plex.live.LiveReleases
 import com.garulf.overwatch.plex.live.LiveStream
@@ -164,6 +167,51 @@ class LivePlayerScreenTest {
         press(Key.DirectionCenter)
         assertOn(channels[2])
         compose.runOnIdle { assertEquals(listOf(channels[2]), session!!.dial.channels) }
+    }
+
+    @Test
+    fun everyCategoryIsAListAfterTheFavorites() {
+        favorites = setOf(channels[1].id)
+        source.genres = listOf("News", "Movies").map { LiveCategory(it, it) }
+        source.channelsIn = { if (it.id == "Movies") listOf(channels[2]) else listOf(channels[0]) }
+        show()
+        press(Key.DirectionDown)
+        listIsOpen(true)
+        listOf(FAVORITE_CHANNELS, "News", "Movies").forEach { compose.onNodeWithText(it).assertExists() }
+        repeat(3) { press(Key.DirectionRight) }
+        assertOn(channels[0])
+        press(Key.DirectionCenter)
+        assertOn(channels[2])
+        compose.runOnIdle { assertEquals(listOf(channels[2]), session!!.dial.channels) }
+    }
+
+    @Test
+    fun aCategoryWithoutChannelsIsLeftOut() {
+        source.genres = listOf("Empty", "Broken", "Movies").map { LiveCategory(it, it) }
+        source.channelsIn = {
+            when (it.id) {
+                "Empty" -> emptyList()
+                "Broken" -> throw LiveFailure("Could not reach it.")
+                else -> listOf(channels[2])
+            }
+        }
+        show()
+        press(Key.DirectionDown)
+        listIsOpen(true)
+        compose.onNodeWithText("Movies").assertExists()
+        compose.onNodeWithText("Empty").assertDoesNotExist()
+        compose.onNodeWithText("Broken").assertDoesNotExist()
+    }
+
+    @Test
+    fun theTitleOfAListFarAlongScrollsIntoView() {
+        source.genres = (1..20).map { LiveCategory("$it", "Category $it") }
+        show()
+        press(Key.DirectionDown)
+        listIsOpen(true)
+        repeat(20) { press(Key.DirectionRight) }
+        repeat(6) { settle() }
+        compose.onNodeWithText("Category 20").assertIsDisplayed()
     }
 
     @Test

@@ -28,6 +28,9 @@ import com.garulf.overwatch.power.SleepTimer
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -116,6 +119,14 @@ internal class LiveSession(
         val all = guide.channels().value
         val others = listOf(LiveList(ALL_CHANNELS, all), LiveList(FAVORITE_CHANNELS, all.filter { it.id in favorites }))
         return (listOf(opened) + others.filter { it.channels.isNotEmpty() }).distinctBy { it.title }
+    }
+
+    /** A list for each category that has channels. One that can't be loaded is left out. */
+    suspend fun categories(): List<LiveList> = coroutineScope {
+        guide.categories().value
+            .map { category -> async { LiveList(category.title, guide.channels(category).value) } }
+            .awaitAll()
+            .filter { it.channels.isNotEmpty() }
     }
 
     /** What is on [channels] by id. A channel without a schedule has an empty one. */
