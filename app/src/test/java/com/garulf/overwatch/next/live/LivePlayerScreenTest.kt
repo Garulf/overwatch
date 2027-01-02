@@ -94,6 +94,18 @@ class LivePlayerScreenTest {
     }
 
     @Test
+    fun theListSaysWhatTheSelectedProgrammeIsAbout() {
+        show()
+        compose.onNodeWithText("About Morning").assertDoesNotExist()
+        press(Key.DirectionDown)
+        listIsOpen(true)
+        compose.onNodeWithText("About Morning").assertExists()
+        press(Key.DirectionDown)
+        listIsOpen(true)
+        compose.onNodeWithText("About Morning").assertDoesNotExist()
+    }
+
+    @Test
     fun upGoesBackwardsAndRoundTheEnd() {
         show()
         repeat(2) { press(Key.DirectionUp) }

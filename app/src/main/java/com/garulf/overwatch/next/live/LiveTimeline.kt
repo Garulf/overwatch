@@ -84,7 +84,7 @@ internal const val WINDOW_MS = 6 * HALF_HOUR_MS
 
 private const val FADE_MS = 300
 private const val FOCUS_ATTEMPTS = 20
-private const val ABOUT_LINES = 3
+internal const val ABOUT_LINES = 3
 private const val LATER_ALPHA = 0.55f
 private val TOP = 80.dp
 private val PREVIEW = 130.dp
