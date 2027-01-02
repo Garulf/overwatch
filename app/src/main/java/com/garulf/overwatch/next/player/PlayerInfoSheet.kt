@@ -2,8 +2,10 @@ package com.garulf.overwatch.next.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -14,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
@@ -40,6 +43,9 @@ import com.garulf.overwatch.plex.ui.movieSections
 import com.garulf.overwatch.plex.ui.showSections
 import com.garulf.overwatch.ui.requestFocusIfAttached
 
+private val MENU_WIDTH = 220.dp
+private val ABOVE_ROWS = 264.dp
+
 private enum class TitleChoice(val label: String) { NOW("Play now"), NEXT("Play next") }
 
 /** The info sheet of a movie or an episode. A title picked from its rows plays now, or after this one. */
@@ -64,16 +70,25 @@ internal fun PlayerInfoSheet(session: PlayerSession, extras: TitleExtras, picks:
         }
         val title = chosen
         if (title != null && picks != null) {
-            NextMenu(
-                items = TitleChoice.entries.filter { it == TitleChoice.NOW || picks.queues },
-                label = { it.label },
-                onChoose = {
-                    closeMenu()
-                    if (it == TitleChoice.NOW) picks.play(title) else picks.playNext(title)
-                },
-                onDismiss = ::closeMenu,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = SAFE_X, bottom = PLAYER_PANEL_BOTTOM),
-            )
+            Column(Modifier.align(Alignment.BottomEnd).padding(end = SAFE_X, bottom = ABOVE_ROWS).width(MENU_WIDTH)) {
+                BasicText(
+                    title.title,
+                    style = NextType.item.copy(color = LocalNextTokens.current.screen),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
+                NextMenu(
+                    items = TitleChoice.entries.filter { it == TitleChoice.NOW || picks.queues },
+                    label = { it.label },
+                    onChoose = {
+                        closeMenu()
+                        if (it == TitleChoice.NOW) picks.play(title) else picks.playNext(title)
+                    },
+                    onDismiss = ::closeMenu,
+                    width = MENU_WIDTH,
+                )
+            }
         }
     }
 }

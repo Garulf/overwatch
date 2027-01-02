@@ -123,6 +123,7 @@ class NextLiveScreenshotTest {
         watch(Key.DirectionRight)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-channels-favorites.png")
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
         watch(Key.DirectionCenter)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/next-live-controls.png")
         watch(Key.DirectionDown)
