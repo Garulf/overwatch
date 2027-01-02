@@ -136,7 +136,7 @@ internal fun NextHero(
                     onSelect(it)
                 },
                 onLeave = { browsing = false },
-                onOpen = { actions.details(current) },
+                onOpen = { if (current.live != null) actions.play(current) else actions.details(current) },
                 modifier = Modifier.focusRequester(focus.featured).focusProperties {
                     up = focus.primary
                     down = below() ?: FocusRequester.Cancel
@@ -194,7 +194,7 @@ private fun HeroButtons(
             },
         )
         if (slide.canPlay) {
-            NextPill("Details", { actions.details(slide) }, vertical.focusProperties { right = FocusRequester.Cancel })
+            NextPill(slide.detailsLabel, { actions.details(slide) }, vertical.focusProperties { right = FocusRequester.Cancel })
         }
     }
 }

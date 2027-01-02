@@ -17,6 +17,9 @@ import com.garulf.overwatch.home.band.HomeBand
 import com.garulf.overwatch.home.band.ThemedRowId
 import com.garulf.overwatch.home.band.gameTile
 import com.garulf.overwatch.home.mediaTitle
+import com.garulf.overwatch.next.live.LiveTile
+import com.garulf.overwatch.next.live.NO_SCHEDULE
+import com.garulf.overwatch.next.live.heading
 import com.garulf.overwatch.next.ui.CardEntry
 import com.garulf.overwatch.next.ui.CardRow
 import com.garulf.overwatch.next.ui.NextShape
@@ -71,6 +74,20 @@ internal sealed interface NextEntry : CardEntry {
         override val subtitle: String? get() = null
     }
 
+    /** [times] says when the programme starts and ends. */
+    data class Live(val tile: LiveTile, val nowMs: Long, val times: String?) : NextEntry {
+        override val key = "live:${tile.channel.id}"
+        override val title get() = tile.now?.heading ?: tile.channel.title
+        override val subtitle get() = if (tile.now == null) NO_SCHEDULE else tile.channel.title
+        override val progress get() = tile.now?.progress(nowMs) ?: 0f
+    }
+
+    data object LiveTv : NextEntry {
+        override val key = "live-tv"
+        override val title = "Live TV"
+        override val subtitle: String? = null
+    }
+
     data object AllApps : NextEntry {
         override val key = "all-apps"
         override val title = "All apps"
@@ -100,6 +117,7 @@ internal fun nextRows(
     shelf: List<ShelfItem>,
     band: HomeBand,
     apps: List<LaunchableApp>?,
+    live: LiveNow? = null,
     describe: (ShelfItem) -> String,
 ): List<NextRow> {
     val (watching, others) = shelf.partition { it is ResumeShelfEntry || it is MediaShelfEntry }
@@ -109,6 +127,7 @@ internal fun nextRows(
         NextRow(RECENT_ROW, "Recent", recents(others)),
     ) + band.rows.map { row ->
         val entries = when (row.kind) {
+            BandRowKind.LIVE -> live?.entries.orEmpty()
             BandRowKind.APPS -> apps?.map(NextEntry::App)?.plus(NextEntry.AllApps).orEmpty()
             else -> row.cards.map(NextEntry::Band)
         }
@@ -165,10 +184,16 @@ internal data class HeroSlide(
     val game = when (entry) {
         is NextEntry.Recent -> (entry.item as? GameShelfEntry)?.let { TileItem(it.entry) }
         is NextEntry.Band -> entry.card.gameTile()
-        is NextEntry.App, NextEntry.AllApps -> null
+        is NextEntry.App, NextEntry.AllApps, is NextEntry.Live, NextEntry.LiveTv -> null
     }
-    val canPlay get() = game != null || item?.kind == PlexKind.MOVIE || item?.kind == PlexKind.EPISODE
-    val playLabel get() = if ((item?.viewOffsetMs ?: 0L) > 0) "Resume" else "Play"
+    val live get() = entry as? NextEntry.Live
+    val canPlay get() = game != null || live != null || item?.kind == PlexKind.MOVIE || item?.kind == PlexKind.EPISODE
+    val playLabel get() = when {
+        live != null -> "Watch"
+        (item?.viewOffsetMs ?: 0L) > 0 -> "Resume"
+        else -> "Play"
+    }
+    val detailsLabel get() = if (live != null) "Guide" else "Details"
     val openLabel get() = when {
         item != null -> "Details"
         entry is NextEntry.Recent && entry.item is ResumeShelfEntry -> "Resume"
@@ -190,7 +215,12 @@ internal fun heroSlides(rows: List<NextRow>): List<HeroSlide> {
 private fun entrySlide(entry: NextEntry): HeroSlide? = when (entry) {
     is NextEntry.Recent -> shelfSlide(entry, entry.item)
     is NextEntry.Band -> bandSlide(entry)
-    is NextEntry.App, NextEntry.AllApps -> null
+    is NextEntry.Live -> liveSlide(entry)
+    is NextEntry.App, NextEntry.AllApps, NextEntry.LiveTv -> null
+}
+
+private fun liveSlide(entry: NextEntry.Live): HeroSlide? = entry.tile.fullPicture?.let { picture ->
+    HeroSlide(entry.key, entry.title, entry.tile.now?.summary, ImageBackdrop(picture), entry, subject = entry.key)
 }
 
 private fun shelfSlide(entry: NextEntry.Recent, item: ShelfItem): HeroSlide? = when (item) {
@@ -243,6 +273,7 @@ internal fun slideLogo(slide: HeroSlide, detail: PlexDetail?): Any? =
 /** The facts under the hero's logo, each one shown apart from the next. */
 internal fun slideFacts(slide: HeroSlide, detail: PlexDetail?): List<String> =
     slide.item?.let { mediaFacts(it, detail) }
+        ?: slide.live?.facts
         ?: slide.entry.subtitle.orEmpty().split(FACT_SEPARATOR).filter { it.isNotBlank() }
 
 /** What lights the room while [entry] has focus. */
@@ -250,7 +281,8 @@ internal fun entryArt(entry: NextEntry?, hostId: String): BackdropSource? = when
     is NextEntry.Recent -> shelfArt(entry.item, hostId)
     is NextEntry.Band -> cardArt(entry.card)
     is NextEntry.App -> AppBackdrop(entry.app)
-    NextEntry.AllApps, null -> null
+    is NextEntry.Live -> entry.tile.fullPicture?.let(::ImageBackdrop)
+    NextEntry.AllApps, NextEntry.LiveTv, null -> null
 }
 
 private fun shelfArt(item: ShelfItem, hostId: String): BackdropSource? = when (item) {

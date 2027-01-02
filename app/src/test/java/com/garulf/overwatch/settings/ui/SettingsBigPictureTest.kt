@@ -1,5 +1,6 @@
 package com.garulf.overwatch.settings.ui
 
+import com.garulf.overwatch.home.band.LocalLayout
 import android.app.Application
 import android.os.SystemClock
 import android.provider.Settings
@@ -200,7 +201,7 @@ class SettingsBigPictureTest {
         compose.onNodeWithText("Move up").assertIsFocused()
         pressInDialog(Key.DirectionCenter)
         assertEquals(
-            listOf(BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED, BandRowKind.APPS, BandRowKind.WATCH_LATER),
+            listOf(BandRowKind.LIVE, BandRowKind.WHATS_NEW, BandRowKind.RECOMMENDED, BandRowKind.APPS, BandRowKind.WATCH_LATER),
             rows.value.order,
         )
         assertEquals(setOf(BandRowKind.APPS), rows.value.hidden)
@@ -225,6 +226,23 @@ class SettingsBigPictureTest {
         pressInDialog(Key.DirectionCenter)
         assertEquals(BandRowKind.standard, rows.value.order)
         compose.onNode(hasText("Watch Later") and hasText("No sources selected")).assertIsFocused()
+    }
+
+    @Test
+    fun theLiveRowIsListedOnlyWithLiveTv() {
+        val live = mutableStateOf(false)
+        val imageLoader = ImageLoader.Builder(compose.activity).build()
+        compose.setContent {
+            OverwatchTheme {
+                CompositionLocalProvider(LocalLayout provides PersonalLayout(liveTv = live.value)) {
+                    Column { HomeRowsPane(HomeRowsActions(), emptyList(), imageLoader) {} }
+                }
+            }
+        }
+        compose.onNodeWithText("On Now").assertDoesNotExist()
+        live.value = true
+        compose.waitForIdle()
+        compose.onNodeWithText("On Now").assertExists()
     }
 
     @Test

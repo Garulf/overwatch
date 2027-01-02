@@ -15,6 +15,7 @@ internal class FakeLiveSource(
     var schedule: Map<String, List<Programme>> = emptyMap(),
 ) : LiveSource {
     var problem: String? = null
+    var unanswered: Set<String> = emptySet()
     val calls = mutableListOf<String>()
 
     private fun <T> answer(call: String, value: T): T {
@@ -29,7 +30,7 @@ internal class FakeLiveSource(
         answer("channels ${category?.id}", if (category == null) lineup else lineup.take(1))
 
     override suspend fun programmes(channels: List<LiveChannel>, fromMs: Long, untilMs: Long) =
-        answer("programmes ${channels.size}", channels.associate { it.id to schedule[it.id].orEmpty() })
+        answer("programmes ${channels.size}", channels.filterNot { it.id in unanswered }.associate { it.id to schedule[it.id].orEmpty() })
 
     override suspend fun tune(channel: LiveChannel) = answer("tune ${channel.key}", LiveStream("https://example.test/${channel.key}", OkHttpClient()))
 }

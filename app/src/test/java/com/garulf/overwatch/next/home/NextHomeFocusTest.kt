@@ -1,6 +1,7 @@
 package com.garulf.overwatch.next.home
 
 import android.app.Application
+import android.os.Looper
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import com.garulf.overwatch.apps.LaunchableApp
@@ -34,6 +36,7 @@ import com.garulf.overwatch.games.ui.TileOptions
 import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.home.NetworkKind
 import com.garulf.overwatch.home.band.BandRowKind
+import com.garulf.overwatch.home.band.HomeRows
 import com.garulf.overwatch.home.themes.MOVIE_THEMES
 import com.garulf.overwatch.home.themes.RowSubject
 import com.garulf.overwatch.home.themes.ThemedRow
@@ -44,6 +47,13 @@ import com.garulf.overwatch.next.ui.nextCardTag
 import com.garulf.overwatch.next.ui.nextRowTag
 import com.garulf.overwatch.plex.PlexItem
 import com.garulf.overwatch.plex.PlexViewer
+import com.garulf.overwatch.plex.live.FakeLiveSource
+import com.garulf.overwatch.plex.live.LiveFavorites
+import com.garulf.overwatch.plex.live.LiveGuide
+import com.garulf.overwatch.plex.live.LiveHistory
+import com.garulf.overwatch.plex.live.LiveHomeViewModel
+import com.garulf.overwatch.plex.live.Programme
+import com.garulf.overwatch.plex.live.liveChannel
 import com.garulf.overwatch.plex.plexItem
 import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.settings.DisplaySettings
@@ -57,23 +67,30 @@ import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.garulf.overwatch.weather.WeatherState
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 private val NOW = Instant.parse("2026-12-10T15:00:00Z").toEpochMilli()
 private const val DAY = 24 * 60 * 60_000L
 private const val HOUR = 60 * 60_000L
+private const val LOAD_MS = 200L
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -372,6 +389,151 @@ class NextHomeFocusTest {
         assertEquals(listOf(listOf("1")), shuffled)
     }
 
+    private val channels = (1..8).map { liveChannel("$it") }
+    private val liveAllowed = MutableStateFlow(true)
+    private val liveStore by lazy {
+        ApplicationProvider.getApplicationContext<android.content.Context>().getSharedPreferences("home_live", android.content.Context.MODE_PRIVATE)
+    }
+    private val liveFavorites by lazy { LiveFavorites(liveStore, com.garulf.overwatch.profile.ProfileId("favorites")) }
+    private val liveHistory by lazy { LiveHistory(liveStore, com.garulf.overwatch.profile.ProfileId("history")) }
+    private val watchedLive = mutableListOf<String>()
+
+    private val homeRows = MutableStateFlow(HomeRows())
+    private lateinit var homeModel: HomeViewModel
+
+    private fun homeLive(load: Boolean = true): HomeLive {
+        val at = System.currentTimeMillis()
+        val source = FakeLiveSource(
+            lineup = channels,
+            schedule = channels.associate {
+                it.id to listOf(Programme("Show ${it.key}", null, null, at - HOUR, at + HOUR, "https://example.test/${it.key}.jpg"))
+            },
+        )
+        val model = LiveHomeViewModel(LiveGuide(listOf(source)), liveFavorites, liveHistory, liveAllowed)
+        if (load) runBlocking { withTimeoutOrNull(LOAD_MS) { model.keepFresh() } }
+        return HomeLive(
+            model,
+            watch = { channel, among -> watchedLive += "${channel.key} of ${among.size}" },
+        )
+    }
+
+    private val liveRow = BandRowKind.LIVE.name
+
+    private fun liveCard(key: String) = card(liveRow, "live:FREE:$key")
+
+    @Test
+    fun aLiveCardPlaysItsChannelAndTheLastCardOpensLiveTv() {
+        render(live = homeLive())
+        press(Key.DirectionDown, times = 2)
+        liveCard("1").assertIsFocused()
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("2 of 8"), watchedLive)
+        press(Key.DirectionRight, times = 7)
+        card(liveRow, "live-tv").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(listOf<ShellEvent>(ShellEvent.Choose(MenuItem.LIVE_TV)), shellEvents)
+    }
+
+    @Test
+    fun theLiveHeroWatchesAndOpensTheGuide() {
+        render(live = homeLive())
+        primary().assertIsFocused().assertTextEquals("Watch")
+        press(Key.DirectionCenter)
+        assertEquals(listOf("1 of 8"), watchedLive)
+        press(Key.DirectionRight)
+        compose.onNodeWithText("Guide").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(listOf<ShellEvent>(ShellEvent.Choose(MenuItem.LIVE_TV)), shellEvents)
+    }
+
+    @Test
+    fun okOnALivePictureInFeaturedPlaysIt() {
+        render(featured = true, live = homeLive())
+        compose.onNodeWithTag(FEATURED_TAG).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("1 of 8"), watchedLive)
+    }
+
+    @Test
+    fun comingBackFromTheLivePlayerKeepsTheCard() {
+        render(live = homeLive())
+        press(Key.DirectionDown, times = 2)
+        press(Key.DirectionRight)
+        liveCard("2").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("2 of 8"), watchedLive)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.SECONDS)
+        assertFalse(homeModel.band.value.loaded)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        settle()
+        assertTrue(homeModel.band.value.loaded)
+        liveCard("2").assertIsFocused()
+    }
+
+    @Test
+    fun aHiddenLiveRowIsNotLoaded() {
+        val live = homeLive(load = false)
+        homeRows.value = HomeRows().show(BandRowKind.LIVE, false)
+        render(live = live)
+        assertNull(live.model.state.value.channels)
+        homeRows.value = HomeRows()
+        settle()
+        assertEquals(8, live.model.state.value.channels?.size)
+    }
+
+    @Test
+    fun aLiveRowThatLoadsLateLeavesTheHeroAlone() {
+        liveAllowed.value = false
+        render(live = homeLive())
+        primary().assertIsFocused().assertTextEquals("Play")
+        liveAllowed.value = true
+        settle()
+        compose.onNodeWithTag(nextRowTag(liveRow)).assertExists()
+        primary().assertIsFocused().assertTextEquals("Play")
+        press(Key.DirectionCenter)
+        assertEquals(listOf("new"), resumed)
+    }
+
+    @Test
+    fun focusFollowsALiveCardThatMovesToTheFront() {
+        channels.forEach { liveHistory.watched(it.id) }
+        render(live = homeLive())
+        press(Key.DirectionDown, times = 2)
+        liveCard("8").assertIsFocused()
+        press(Key.DirectionRight, times = 7)
+        liveCard("1").assertIsFocused()
+        liveHistory.watched(channels.first().id)
+        settle()
+        liveCard("1").assertIsFocused()
+        press(Key.DirectionRight)
+        liveCard("8").assertIsFocused()
+    }
+
+    @Test
+    fun aLiveFavoriteThatIsRemovedPassesFocusToItsNeighbour() {
+        liveFavorites.toggle(channels[0].id)
+        liveFavorites.toggle(channels[1].id)
+        render(live = homeLive())
+        press(Key.DirectionDown, times = 2)
+        liveCard("1").assertIsFocused()
+        liveFavorites.toggle(channels[0].id)
+        settle()
+        liveCard("2").assertIsFocused()
+    }
+
+    @Test
+    fun theLiveRowGoesWithItsPermission() {
+        render(live = homeLive())
+        press(Key.DirectionDown, times = 2)
+        liveCard("1").assertIsFocused()
+        liveAllowed.value = false
+        settle()
+        compose.onNodeWithTag(nextRowTag(liveRow)).assertDoesNotExist()
+        card(BandRowKind.WHATS_NEW.name, "plex:new").assertIsFocused()
+    }
+
     private val themeSubjects = MOVIE_THEMES.take(2).map { RowSubject.Theme(it) }
     private val shuffled = mutableListOf<List<String>>()
     private val bandTick = MutableSharedFlow<Unit>(replay = 1).apply { tryEmit(Unit) }
@@ -419,11 +581,16 @@ class NextHomeFocusTest {
         title = "Dune", art = "/art/started", lastViewedAt = NOW - HOUR, viewOffsetMs = 60_000L,
     )
 
-    private fun render(themed: ThemedRows? = null, featured: Boolean = false, watching: List<PlexItem> = emptyList()) {
+    private fun render(
+        themed: ThemedRows? = null,
+        featured: Boolean = false,
+        watching: List<PlexItem> = emptyList(),
+        live: HomeLive? = null,
+    ) {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val imageLoader = ImageLoader.Builder(context).build()
         val sceneLoader = NextSceneLoader(context, imageLoader, worker = Dispatchers.Unconfined)
-        val viewModel = viewModel(recent, themed, watching)
+        val viewModel = viewModel(recent, themed, watching, liveRow = live != null).also { homeModel = it }
         compose.setContent {
             OverwatchTheme {
                 CompositionLocalProvider(
@@ -440,6 +607,7 @@ class NextHomeFocusTest {
                         profile = null,
                         onOpenProfiles = {},
                         recentRequests = homePresses,
+                        live = live,
                     )
                 }
             }
@@ -447,7 +615,14 @@ class NextHomeFocusTest {
         settle()
     }
 
-    private fun viewModel(recent: MutableStateFlow<List<PlexItem>>, themed: ThemedRows?, watching: List<PlexItem>) = HomeViewModel(
+    private fun viewModel(
+        recent: MutableStateFlow<List<PlexItem>>,
+        themed: ThemedRows?,
+        watching: List<PlexItem>,
+        liveRow: Boolean,
+    ) = HomeViewModel(
+        liveRow = flowOf(liveRow),
+        homeRows = homeRows,
         continueWatching = flowOf(watching),
         apps = MutableStateFlow(apps),
         launchStats = flowOf(stats),

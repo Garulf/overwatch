@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.ImageLoader
@@ -28,6 +29,8 @@ import com.garulf.overwatch.home.band.BandTarget
 import com.garulf.overwatch.home.band.artModel
 import com.garulf.overwatch.home.band.bandCardAction
 import com.garulf.overwatch.home.band.gameTile
+import com.garulf.overwatch.next.live.LiveArt
+import com.garulf.overwatch.next.live.LiveTile
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextGlyph
 import com.garulf.overwatch.next.theme.NextIcon
@@ -55,6 +58,7 @@ internal class EntryActions(
     val open: (NextEntry) -> Unit,
     val options: (ShelfItem) -> Unit,
     val remove: (ShelfItem) -> Unit,
+    val favorite: (LiveTile) -> Unit,
 )
 
 @Composable
@@ -78,7 +82,9 @@ internal fun NextEntryCard(
             is NextEntry.Recent -> ShelfArt(entry.item, entry.title, imageLoader)
             is NextEntry.Band -> CardArt(entry.card, shape, imageLoader)
             is NextEntry.App -> AppArt(entry.app, imageLoader)
-            NextEntry.AllApps -> AllAppsArt()
+            is NextEntry.Live -> LiveArt(entry.tile, DpSize(shape.width, shape.height), imageLoader)
+            NextEntry.LiveTv -> SectionArt(NextGlyph.LIVE_TV, entry.title)
+            NextEntry.AllApps -> SectionArt(NextGlyph.APPS, entry.title)
         }
     }
 }
@@ -97,7 +103,8 @@ private fun Modifier.entryClicks(entry: NextEntry, actions: EntryActions): Modif
             if (action != null) watchClick(action, open) else tileClick(entry.card.gameTile(), open)
         }
         is NextEntry.App -> tileClick(TileItem(entry.app), open)
-        NextEntry.AllApps -> clickable(interactionSource = null, indication = null, onClick = open)
+        is NextEntry.Live -> tileClick(item = null, onClick = open, okLabel = "Watch", onOptions = { actions.favorite(entry.tile) })
+        NextEntry.AllApps, NextEntry.LiveTv -> clickable(interactionSource = null, indication = null, onClick = open)
     }
 }
 
@@ -154,14 +161,14 @@ internal fun AppArt(app: LaunchableApp, imageLoader: ImageLoader) {
 }
 
 @Composable
-private fun AllAppsArt() {
+private fun SectionArt(glyph: NextGlyph, title: String) {
     val tokens = LocalNextTokens.current
     Column(
         Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
-        NextIcon(NextGlyph.APPS, tokens.screen, size = 24.dp)
-        BasicText(NextEntry.AllApps.title, style = NextType.action.copy(color = tokens.screen))
+        NextIcon(glyph, tokens.screen, size = 24.dp)
+        BasicText(title, style = NextType.action.copy(color = tokens.screen))
     }
 }

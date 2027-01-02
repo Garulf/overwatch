@@ -11,7 +11,9 @@ data class ThemedRowId(val key: String, override val heading: String) : BandRowI
     override val name get() = "themed:$key"
 }
 
+/** [LIVE] and [APPS] load their own cards. */
 enum class BandRowKind(override val heading: String) : BandRowId {
+    LIVE("On Now"),
     WHATS_NEW("What's New"),
     RECOMMENDED("Recommended"),
     WATCH_LATER("Watch Later"),
@@ -48,13 +50,14 @@ data class HomeRows(
 
     fun includes(source: RowSource): Boolean = source.row !in hidden && source !in disabled
 
-    fun move(row: BandRowKind, by: Int): HomeRows {
-        val index = order.indexOf(row)
-        val target = index + by
-        if (index < 0 || target !in order.indices) return this
-        return copy(order = order.toMutableList().apply {
-            removeAt(index)
-            add(target, row)
+    /** Counts only the rows that aren't [unlisted], because nobody can see the others go by. */
+    fun move(row: BandRowKind, by: Int, unlisted: Set<BandRowKind> = emptySet()): HomeRows {
+        val listed = order - unlisted
+        val index = listed.indexOf(row)
+        val neighbor = listed.getOrNull(index + by)
+        if (index < 0 || neighbor == null || by == 0) return this
+        return copy(order = (order - row).toMutableList().apply {
+            add(indexOf(neighbor) + if (by > 0) 1 else 0, row)
         })
     }
 

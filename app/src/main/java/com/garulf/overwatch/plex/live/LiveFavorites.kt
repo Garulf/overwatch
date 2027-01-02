@@ -16,4 +16,9 @@ internal class LiveFavorites(private val store: SharedPreferences, private val p
         chosen.value = next
         store.edit().putStringSet(profile.value, next).apply()
     }
+
+    fun forget() {
+        chosen.value = emptySet()
+        store.edit().remove(profile.value).apply()
+    }
 }

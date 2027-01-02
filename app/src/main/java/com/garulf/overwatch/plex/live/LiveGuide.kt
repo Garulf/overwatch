@@ -10,8 +10,8 @@ import kotlinx.coroutines.withContext
 internal const val LINEUP_MAX_AGE_MS = 24 * 60 * 60 * 1000L
 internal const val SCHEDULE_MAX_AGE_MS = 30 * 60 * 1000L
 
-/** What could be loaded. [problem] is set when a source failed, even if another one answered. */
-internal data class Loaded<T>(val value: T, val problem: String? = null)
+/** What could be loaded. [problem] is set when a source [failed], even if another one answered. */
+internal data class Loaded<T>(val value: T, val problem: String? = null, val failed: Set<LiveOrigin> = emptySet())
 
 /**
  * One list of channels over every source. A source that fails never hides the others.
@@ -54,7 +54,7 @@ internal class LiveGuide(
             emptyList<Unit>()
         }
         val known = channels.mapNotNull { channel -> schedules[channel.id]?.takeIf { it.account == person }?.let { channel.id to it.value } }
-        return Loaded(known.toMap(), asked.problem)
+        return Loaded(known.toMap(), asked.problem, asked.failed)
     }
 
     suspend fun tune(channel: LiveChannel): LiveStream =
@@ -71,12 +71,12 @@ internal class LiveGuide(
     private suspend fun <T> merge(ask: suspend (LiveSource) -> List<T>): Loaded<List<T>> = withContext(work) {
         val wanted = enabled()
         val answers = sources.filter { it.origin in wanted }.map { source -> async { answer(source, ask) } }.awaitAll()
-        Loaded(answers.flatMap { it.value }, answers.firstNotNullOfOrNull { it.problem })
+        Loaded(answers.flatMap { it.value }, answers.firstNotNullOfOrNull { it.problem }, answers.flatMap { it.failed }.toSet())
     }
 
     private suspend fun <T> answer(source: LiveSource, ask: suspend (LiveSource) -> List<T>): Loaded<List<T>> = try {
         Loaded(ask(source))
     } catch (failure: LiveFailure) {
-        Loaded(emptyList(), failure.reason)
+        Loaded(emptyList(), failure.reason, setOf(source.origin))
     }
 }

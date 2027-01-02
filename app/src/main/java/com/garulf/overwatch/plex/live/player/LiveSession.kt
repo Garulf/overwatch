@@ -55,6 +55,7 @@ internal class LiveSession(
     private val watchTimer: WatchTimer? = null,
     val favorites: Set<String> = emptySet(),
     private val exit: () -> Unit,
+    onWatched: (LiveChannel) -> Unit = {},
     tune: suspend (LiveChannel) -> LiveStream = guide::tune,
 ) : Player.Listener, LiveScreen {
     val player: ExoPlayer = livePlayer(context)
@@ -66,6 +67,7 @@ internal class LiveSession(
     private val session = MediaSession.Builder(context, player).setId(sessionId).build()
     private val names = DefaultTrackNameProvider(context.resources)
     private val window = Timeline.Window()
+    private val watched = LiveWatched(onWatched)
     private var ticking: Job? = null
     private var loaded = false
     private var covered = false
@@ -96,6 +98,7 @@ internal class LiveSession(
                 delay(TICK_MS)
                 behind = isBehind()
                 report()
+                watched.tick(turn.channel, player.isPlaying, TICK_MS)
                 if (++ticks % TICKS_PER_SAMPLE == 0) watchTimer?.sample(profile, sessionId, player.isPlaying)
             }
         }

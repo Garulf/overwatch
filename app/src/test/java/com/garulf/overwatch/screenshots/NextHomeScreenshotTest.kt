@@ -20,6 +20,7 @@ import com.garulf.overwatch.home.themes.MOVIE_THEMES
 import com.garulf.overwatch.home.themes.RowSubject
 import com.garulf.overwatch.home.themes.ThemedRow
 import com.garulf.overwatch.home.themes.ThemedRows
+import com.garulf.overwatch.next.home.HomeLive
 import com.garulf.overwatch.next.home.NextHomeScreen
 import com.garulf.overwatch.next.stage.NextSceneLoader
 import com.garulf.overwatch.plex.PlexDetail
@@ -29,6 +30,14 @@ import com.garulf.overwatch.plex.PlexRating
 import com.garulf.overwatch.plex.PlexRichDetail
 import com.garulf.overwatch.plex.PlexViewer
 import com.garulf.overwatch.plex.RatingSource
+import com.garulf.overwatch.plex.live.FakeLiveSource
+import com.garulf.overwatch.plex.live.LiveChannel
+import com.garulf.overwatch.plex.live.LiveFavorites
+import com.garulf.overwatch.plex.live.LiveGuide
+import com.garulf.overwatch.plex.live.LiveHistory
+import com.garulf.overwatch.plex.live.LiveHomeViewModel
+import com.garulf.overwatch.plex.live.LiveOrigin
+import com.garulf.overwatch.plex.live.Programme
 import com.garulf.overwatch.plex.plexItem
 import com.garulf.overwatch.profile.OWNER_PROFILE
 import com.garulf.overwatch.profile.OWNER_SEED
@@ -49,6 +58,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -93,7 +104,32 @@ class NextHomeScreenshotTest {
     )
     private val video = YouTubeVideo("v0000000001", ChannelId("UC0000000000000000000001"), "Test Channel One", "Building a quiet keyboard", NOW - HOUR)
 
+    private val channelNames = listOf("Retro Movies", "Test News", "Cooking All Day", "Space and Science")
+    private val channelColors = listOf(0xFF8A6A3C, 0xFF4FB8D8, 0xFF2E6E5A, 0xFF3C4F7A).map { it.toInt() }
+
+    private fun homeLive(): HomeLive {
+        val channels = channelNames.mapIndexed { i, name ->
+            LiveChannel(LiveOrigin.FREE, "$i", "/$i.m3u8", name, logo = "https://example.test/logo-$i.png")
+        }
+        val schedule = channels.withIndex().associate { (i, channel) ->
+            val start = NOW - (i + 1) * HOUR / 6
+            channel.id to listOf(
+                Programme(
+                    "Part 1", "An Evening With ${channelNames[i]}", "The programme looks back at the week and meets three guests.",
+                    start, start + HOUR, "https://example.test/live-$i.jpg".takeIf { i != 1 },
+                ),
+            )
+        }
+        val store = compose.activity.getSharedPreferences("home_live_pictures", Context.MODE_PRIVATE)
+        val guide = LiveGuide(listOf(FakeLiveSource(lineup = channels, schedule = schedule)))
+        val model = LiveHomeViewModel(guide, LiveFavorites(store, OWNER_PROFILE), LiveHistory(store, OWNER_PROFILE), MutableStateFlow(true))
+        runBlocking { withTimeoutOrNull(200) { model.keepFresh() } }
+        return HomeLive(model, watch = { _, _ -> })
+    }
+
     private val art = FakeArtBook(
+        covers = channelNames.indices.associate { "https://example.test/live-$it.jpg" to FakeArt(channelColors[it], "", colorBottom = 0xFF1C2430.toInt()) } +
+            channelNames.indices.associate { "https://example.test/logo-$it.png" to FakeArt(0, channelNames[it].substringBefore(' ')) },
         youtube = mapOf(video.videoId to FakeArt(0xFF3C6E8F.toInt(), "KEYBOARD")),
         steam = mapOf(
             SteamArt(620, SteamArtKind.HEADER) to FakeArt(0xFF2B6E9E.toInt(), "PORTAL 2"),
@@ -174,6 +210,20 @@ class NextHomeScreenshotTest {
         capture("next-home-themed")
     }
 
+    @Test
+    fun liveRow() {
+        render(live = homeLive())
+        press(Key.DirectionDown, times = 3)
+        press(Key.DirectionRight)
+        capture("next-home-live")
+    }
+
+    @Test
+    fun heroWithALiveChannel() {
+        render(recent = emptyList(), watching = emptyList(), unwatched = emptyList(), appsOnly = true, live = homeLive())
+        capture("next-home-hero-live")
+    }
+
     private fun themedRows() = ThemedRows(
         viewer = flowOf(PlexViewer(OWNER_PROFILE, "test", null, true)),
         builtInPlayer = flowOf(true),
@@ -221,12 +271,13 @@ class NextHomeScreenshotTest {
         themed: ThemedRows? = null,
         appsOnly: Boolean = false,
         featured: Boolean = false,
+        live: HomeLive? = null,
     ) {
         leaveTouchMode()
         val context = ApplicationProvider.getApplicationContext<Context>()
         val imageLoader = fakeImageLoader(context, art)
         val sceneLoader = NextSceneLoader(context, imageLoader, worker = Dispatchers.Unconfined)
-        val viewModel = viewModel(recent, watching, unwatched, lowEffects, themed, appsOnly)
+        val viewModel = viewModel(recent, watching, unwatched, lowEffects, themed, appsOnly, liveRow = live != null)
         compose.setContent {
             OverwatchTheme {
                 CompositionLocalProvider(LocalDisplay provides DisplaySettings(featuredRow = featured)) {
@@ -241,6 +292,7 @@ class NextHomeScreenshotTest {
                             profile = OWNER_SEED,
                             onOpenProfiles = {},
                             noticeCount = 2,
+                            live = live,
                         )
                     }
                 }
@@ -256,7 +308,9 @@ class NextHomeScreenshotTest {
         lowEffects: Boolean,
         themed: ThemedRows?,
         appsOnly: Boolean,
+        liveRow: Boolean,
     ) = HomeViewModel(
+        liveRow = flowOf(liveRow),
         themed = themed,
         apps = MutableStateFlow(apps),
         launchStats = flowOf(

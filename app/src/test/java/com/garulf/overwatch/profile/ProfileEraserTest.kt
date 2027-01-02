@@ -69,6 +69,7 @@ class ProfileEraserTest {
         forgetRecent = { calls += "recent.forget(${it.value})" },
         forgetRemoteButtons = { calls += "remoteButtons.forget(${it.value})" },
         forgetYouTubeActivity = { calls += "youtube.forget(${it.value})" },
+        forgetLive = { calls += "live.forget(${it.value})" },
         pruneYouTube = { calls += "youtube.prune(${settings.settings.first().youtubeChannels.keys})" },
         revokeYouTube = { token -> calls += "youtube.revoke($token, stored=${runBlocking { secrets.youtubeAccounts.first().keys }})" },
     )
@@ -101,6 +102,7 @@ class ProfileEraserTest {
                 "recent.forget(p00000001)",
                 "remoteButtons.forget(p00000001)",
                 "youtube.forget(p00000001)",
+                "live.forget(p00000001)",
                 "youtube.prune([])",
                 "youtube.revoke(kid-refresh, stored=[owner])",
             ),

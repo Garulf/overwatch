@@ -33,6 +33,7 @@ internal enum class Setting(
     ACTIVITY(PROFILES, "My activity", "watch time played games used apps dashboard"),
     SPOILERS(HOME_ROWS, "Hide episode spoilers", "plex thumbnails plot summary"),
     SIDEBAR_PREVIEWS(HOME_ROWS, "Sidebar previews", "menu sections startup order"),
+    LIVE_ROW(HOME_ROWS, BandRowKind.LIVE.heading, "order move hide live tv channels favorites", fallback = "Sidebar previews"),
     NEW_ROW(HOME_ROWS, BandRowKind.WHATS_NEW.heading, "order move hide uploads new plex content"),
     RECOMMENDED_ROW(HOME_ROWS, BandRowKind.RECOMMENDED.heading, "order move hide content recommendations"),
     SAVED_ROW(HOME_ROWS, BandRowKind.WATCH_LATER.heading, "order move hide saved videos movies shows"),

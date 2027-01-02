@@ -49,6 +49,7 @@ class LivePlayerActivity : ComponentActivity() {
         val watching = LiveSession(
             this, turn, guide, lifecycleScope, app.liveReleases, app.sleepTimer, app.watchTimer,
             favorites = app.liveFavorites(turn.profile).ids.value, exit = ::leave,
+            onWatched = { channel -> app.liveHistory(turn.profile).watched(channel.id) },
             tune = { channel -> app.tuneLive(turn.profile, channel) },
         )
         session = watching

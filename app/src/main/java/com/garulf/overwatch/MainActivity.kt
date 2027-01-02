@@ -72,6 +72,7 @@ import com.garulf.overwatch.home.HomeViewModel
 import com.garulf.overwatch.next.details.NextDetailsPage
 import com.garulf.overwatch.next.details.NextSeasonPage
 import com.garulf.overwatch.next.details.NextShowPage
+import com.garulf.overwatch.next.home.HomeLive
 import com.garulf.overwatch.next.home.NextHomeScreen
 import com.garulf.overwatch.next.library.NextLibraryScreen
 import com.garulf.overwatch.next.search.NextSearchScreen
@@ -101,7 +102,10 @@ import com.garulf.overwatch.household.ui.HouseholdViewModel
 import com.garulf.overwatch.next.household.NextHouseholdScreen
 import com.garulf.overwatch.next.section.RailPage
 import com.garulf.overwatch.next.section.SectionShell
+import com.garulf.overwatch.plex.live.LiveHomeViewModel
+import com.garulf.overwatch.plex.live.player.LiveList
 import com.garulf.overwatch.plex.live.player.LivePreview
+import com.garulf.overwatch.plex.live.player.ON_NOW_CHANNELS
 import com.garulf.overwatch.plex.live.player.LiveTurn
 import com.garulf.overwatch.plex.live.player.startLivePlayer
 import com.garulf.overwatch.plex.ui.DetailsPage
@@ -638,6 +642,7 @@ class MainActivity : ComponentActivity() {
                             updatePending = updatePending,
                             onUpdate = { openSettingsCategory(SettingsCategory.SYSTEM) },
                             recentRequests = shell.recentRequests,
+                            live = if (liveTv) rememberHomeLive(profile) else null,
                         )
                     } else HomeScreen(
                         viewModel = homeModel,
@@ -834,6 +839,21 @@ class MainActivity : ComponentActivity() {
                 },
             )
             MessageBar(message, Modifier.align(Alignment.BottomEnd))
+        }
+    }
+
+    @Composable
+    private fun rememberHomeLive(profile: ProfileId): HomeLive {
+        val model: LiveHomeViewModel = viewModel(key = "live-home", factory = container.liveHomeViewModelFactory(profile))
+        return remember(profile, model) {
+            HomeLive(
+                model,
+                watch = { channel, channels ->
+                    container.liveTurn = LiveTurn(profile, LiveList(ON_NOW_CHANNELS, channels), channel)
+                    startLivePlayer()
+                },
+                say = settingsMessage::replace,
+            )
         }
     }
 
