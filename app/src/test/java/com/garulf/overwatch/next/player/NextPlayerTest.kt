@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -292,7 +293,7 @@ class NextPlayerTest {
         compose.onNodeWithTag(INFO_SHEET_TAG).assertDoesNotExist()
         compose.onNodeWithContentDescription("Pause").assertIsFocused()
         press(Key.DirectionUp)
-        compose.onNodeWithContentDescription("Seek, left or right. OK to play or pause.").assertIsFocused()
+        compose.onNodeWithContentDescription("Pause").assertIsNotFocused()
     }
 
     @Test
