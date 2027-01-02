@@ -48,10 +48,12 @@ import androidx.media3.ui.PlayerView
 import coil3.ImageLoader
 import com.garulf.overwatch.home.rememberMinuteTick
 import com.garulf.overwatch.next.player.BUTTONS_BOTTOM
+import com.garulf.overwatch.next.player.MoreBelow
 import com.garulf.overwatch.next.player.NextPlayerColumn
 import com.garulf.overwatch.next.player.NextPlayerPanels
 import com.garulf.overwatch.next.player.PLAY_BUTTON
 import com.garulf.overwatch.next.player.RoundButton
+import com.garulf.overwatch.next.player.downOpens
 import com.garulf.overwatch.next.player.playerShade
 import com.garulf.overwatch.next.theme.LocalNextTokens
 import com.garulf.overwatch.next.theme.NextGlyph
@@ -84,12 +86,13 @@ private val LOGO = DpSize(96.dp, 54.dp)
 
 private val OK_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
-private enum class LivePanel { NONE, STRIP, CHANNELS, CONTROLS, TRACKS }
+private enum class LivePanel { NONE, STRIP, CHANNELS, CONTROLS, TRACKS, INFO }
 
 /**
  * A live channel over the whole screen. Up and Down open the list of channels, and OK opens the controls.
  * A channel picked in the list plays on OK, or with [changeOnRest] as soon as the list stops on it.
  * What follows on the channel is announced over the picture just before it starts.
+ * [complete] adds what the guide leaves out about a programme.
  */
 @Composable
 internal fun LivePlayerScreen(
@@ -98,6 +101,7 @@ internal fun LivePlayerScreen(
     changeOnRest: Boolean = false,
     exit: () -> Unit,
     clock: () -> Long = System::currentTimeMillis,
+    complete: suspend (Programme) -> Programme = { it },
 ) {
     val dial = session.dial
     var panel by remember { mutableStateOf(LivePanel.STRIP) }
@@ -106,7 +110,7 @@ internal fun LivePlayerScreen(
     var browser by remember { mutableStateOf<ChannelBrowser?>(null) }
     var restedOn by remember { mutableStateOf<LiveChannel?>(null) }
     val video = remember { FocusRequester() }
-    val open = panel == LivePanel.CONTROLS || panel == LivePanel.TRACKS
+    val open = panel == LivePanel.CONTROLS || panel == LivePanel.TRACKS || panel == LivePanel.INFO
     val browsing = panel == LivePanel.CHANNELS
     val failure = dial.failure.takeUnless { browsing }
     val upNext = remember(session, dial.channel) {
@@ -210,8 +214,16 @@ internal fun LivePlayerScreen(
                 }
                 panel == LivePanel.NONE || browsing -> Unit
                 panel == LivePanel.TRACKS -> TrackPanel(session) { panel = LivePanel.CONTROLS }
+                panel == LivePanel.INFO -> {
+                    val among = dial.channels.takeIf { it.size > 1 } ?: lists.maxBy { it.channels.size }.channels
+                    LiveInfoSheet(session, among, complete, imageLoader, close = { panel = LivePanel.CONTROLS }) { picked ->
+                        panel = LivePanel.STRIP
+                        dial.tune(picked, among)
+                    }
+                }
+                panel == LivePanel.STRIP -> NowPlaying(session, imageLoader)
                 else -> NowPlaying(session, imageLoader) {
-                    if (panel == LivePanel.CONTROLS) Controls(session, tracks = { panel = LivePanel.TRACKS }, exit)
+                    Controls(session, tracks = { panel = LivePanel.TRACKS }, info = { panel = LivePanel.INFO }, exit)
                 }
             }
             val instant = LocalLowEffects.current
@@ -256,23 +268,23 @@ private fun LiveVideo(session: LiveSession) {
     )
 }
 
-/** What [channel] shows from now on. It is empty until the channel's own schedule is there. */
+/** What [channel] shows from now on. It is null until the channel's own schedule is there. */
 @Composable
-private fun programmesOn(session: LiveSession, channel: LiveChannel, nowMs: Long): List<Programme> {
-    val found by produceState(channel.id to emptyList<Programme>(), channel, guideStart(nowMs)) {
+internal fun programmesOn(session: LiveSession, channel: LiveChannel, nowMs: Long): List<Programme>? {
+    val found by produceState<Pair<String, List<Programme>>?>(null, channel, guideStart(nowMs)) {
         value = channel.id to session.programmes(listOf(channel), nowMs).getValue(channel.id)
     }
-    return found.takeIf { it.first == channel.id }?.second.orEmpty()
+    return found?.takeIf { it.first == channel.id }?.second
 }
 
 @Composable
-private fun NowPlaying(session: LiveSession, imageLoader: ImageLoader?, buttons: @Composable () -> Unit = {}) {
+private fun NowPlaying(session: LiveSession, imageLoader: ImageLoader?, buttons: (@Composable () -> Unit)? = null) {
     val tokens = LocalNextTokens.current
     val tick by rememberMinuteTick()
     val now = tick.toEpochMilli()
     val clockTime = rememberClockTime()
     val channel = session.dial.channel
-    val programmes = programmesOn(session, channel, now)
+    val programmes = programmesOn(session, channel, now).orEmpty()
     val current = programmes.firstOrNull { it.isOn(now) }
     val next = programmes.firstOrNull { it.startMs > now }
     Box(Modifier.fillMaxSize().playerShade()) {
@@ -292,8 +304,9 @@ private fun NowPlaying(session: LiveSession, imageLoader: ImageLoader?, buttons:
                 }
             }
             current?.let { ProgrammeProgress(it.progress(now)) }
-            buttons()
+            buttons?.invoke()
         }
+        if (buttons != null) MoreBelow(Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -305,11 +318,11 @@ private fun SleepStatus(session: LiveSession) {
 }
 
 @Composable
-private fun Controls(session: LiveSession, tracks: () -> Unit, exit: () -> Unit) {
+private fun Controls(session: LiveSession, tracks: () -> Unit, info: () -> Unit, exit: () -> Unit) {
     val play = remember { FocusRequester() }
     LaunchedEffect(Unit) { play.requestFocusIfAttached() }
     Row(
-        Modifier.fillMaxWidth().padding(top = 14.dp).height(PLAY_BUTTON).focusGroup(),
+        Modifier.fillMaxWidth().padding(top = 14.dp).height(PLAY_BUTTON).downOpens(info).focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

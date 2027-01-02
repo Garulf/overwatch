@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,9 +61,12 @@ import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.displayItem
 import com.garulf.overwatch.plex.player.BedtimeStatus
+import com.garulf.overwatch.plex.player.PlayerLibrary
 import com.garulf.overwatch.plex.player.PlayerMenu
 import com.garulf.overwatch.plex.player.PlayerSession
 import com.garulf.overwatch.plex.player.SeekPreview
+import com.garulf.overwatch.plex.player.TitleExtras
+import com.garulf.overwatch.plex.player.TitlePicks
 import com.garulf.overwatch.plex.player.isStream
 import com.garulf.overwatch.plex.player.menus
 import com.garulf.overwatch.plex.player.playbackTime
@@ -80,7 +84,7 @@ private val BAR = 3.dp
 private val CHAPTER_GAP = 2.dp
 private val KNOB = 5.dp
 
-internal enum class NextOverlay { MORE, DETAILS }
+internal enum class NextOverlay { MORE, DETAILS, INFO }
 
 /** Where the player's panels sit: over the buttons that open them. */
 internal val PLAYER_PANEL_BOTTOM = BUTTONS_BOTTOM + PLAY_BUTTON + 12.dp
@@ -105,6 +109,8 @@ internal fun NextTransport(
     overlay: NextOverlay?,
     skipLabel: String?,
     actions: TransportActions,
+    library: PlayerLibrary?,
+    picks: TitlePicks?,
     imageLoader: ImageLoader?,
 ) {
     val menus = session.menus()
@@ -117,6 +123,16 @@ internal fun NextTransport(
     val playFocus = remember { FocusRequester() }
     var restore by remember { mutableStateOf<FocusRequester?>(null) }
     var resume by remember { mutableStateOf(false) }
+    val extras by produceState(TitleExtras(), session, library) {
+        library?.extras(session.media.item)?.collect { value = it }
+    }
+    if (overlay == NextOverlay.INFO) {
+        PlayerInfoSheet(session, extras, picks, imageLoader) {
+            actions.overlay(null)
+            restore = playFocus
+        }
+        return
+    }
     if (overlay == NextOverlay.DETAILS) {
         NextPlayerDetails(session, imageLoader) {
             if (resume) session.player.play()
@@ -131,7 +147,7 @@ internal fun NextTransport(
         restore?.requestFocusIfAttached()
         restore = null
     }
-    Box(Modifier.fillMaxSize().playerShade()) {
+    Box(Modifier.fillMaxSize().freshUpAndDown().playerShade()) {
         NextClock(now, Modifier.align(Alignment.TopEnd).padding(top = 38.dp, end = SAFE_X))
         Column(Modifier.align(Alignment.BottomStart).padding(start = SAFE_X, end = SAFE_X, bottom = BUTTONS_BOTTOM)) {
             NowPlaying(session, imageLoader)
@@ -163,7 +179,9 @@ internal fun NextTransport(
                     },
             )
             Row(
-                Modifier.fillMaxWidth().padding(top = 5.dp).height(PLAY_BUTTON).focusGroup(),
+                Modifier.fillMaxWidth().padding(top = 5.dp).height(PLAY_BUTTON)
+                    .downOpens { actions.overlay(NextOverlay.INFO) }
+                    .focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -197,6 +215,7 @@ internal fun NextTransport(
                 }
             }
         }
+        MoreBelow(Modifier.align(Alignment.BottomCenter))
         if (moreOpen) {
             NextMenu(
                 items = more,

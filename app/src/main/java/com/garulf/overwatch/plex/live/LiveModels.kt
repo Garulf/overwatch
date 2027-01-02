@@ -1,5 +1,7 @@
 package com.garulf.overwatch.plex.live
 
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.PlexRichDetail
 import java.io.IOException
 import okhttp3.OkHttpClient
 
@@ -23,6 +25,7 @@ internal data class LiveChannel(
     val id: String get() = "${origin.name}:$key"
 }
 
+/** [year] and [rich] are what the guide happens to say about it. Most of that is often missing. */
 internal data class Programme(
     val title: String,
     val show: String?,
@@ -30,6 +33,9 @@ internal data class Programme(
     val startMs: Long,
     val endMs: Long,
     val picture: Any? = null,
+    val kind: PlexKind? = null,
+    val year: Int? = null,
+    val rich: PlexRichDetail? = null,
 ) {
     fun isOn(nowMs: Long) = nowMs in startMs until endMs
 

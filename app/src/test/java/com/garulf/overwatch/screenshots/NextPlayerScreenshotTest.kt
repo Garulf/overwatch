@@ -18,8 +18,16 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import com.garulf.overwatch.next.player.MINUTE
 import com.garulf.overwatch.next.player.testEpisode
+import com.garulf.overwatch.next.player.testMovieWithDetails
+import com.garulf.overwatch.plex.ItemDto
+import com.garulf.overwatch.plex.MORE_LIKE_THIS
+import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.RelatedRow
+import com.garulf.overwatch.plex.play.plexItem
+import com.garulf.overwatch.plex.player.PlayerLibrary
 import com.garulf.overwatch.plex.player.PlayerScreen
 import com.garulf.overwatch.plex.player.PlayerSession
+import com.garulf.overwatch.plex.player.TitleExtras
 import com.garulf.overwatch.plex.player.UpNext
 import com.garulf.overwatch.plex.player.answeringHttp
 import com.garulf.overwatch.plex.player.playerSession
@@ -30,6 +38,7 @@ import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.WithInterfaceStyle
 import com.garulf.overwatch.ui.theme.OverwatchTheme
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -76,6 +85,26 @@ class NextPlayerScreenshotTest {
         capture("next-player-more")
         compose.onNodeWithText("Speed").performClick()
         capture("next-player-speed")
+    }
+
+    @Test
+    fun info() {
+        val related = List(6) { plexItem("${20 + it}", title = "Low Tide ${it + 1}").copy(year = 2015 + it, thumb = "/thumb") }
+        val library = object : PlayerLibrary {
+            override val queues = true
+            override fun extras(item: PlexItem) = flowOf(TitleExtras(related = listOf(RelatedRow(MORE_LIKE_THIS, related))))
+            override suspend fun play(item: PlexItem) = true
+            override suspend fun playNext(item: PlexItem) = true
+        }
+        playing(InterfaceStyle.NEXT, testMovieWithDetails, library) {
+            repeat(2) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+            capture("next-player-info")
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+            capture("next-player-info-related")
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+            capture("next-player-info-choice")
+        }
     }
 
     @Test
@@ -126,13 +155,13 @@ class NextPlayerScreenshotTest {
         capture("next-player-error")
     }
 
-    private fun playing(style: InterfaceStyle, steps: (PlayerSession) -> Unit) {
-        val session = compose.runOnIdle { compose.activity.playerSession(testEpisode, http = answeringHttp()) }
+    private fun playing(style: InterfaceStyle, dto: ItemDto = testEpisode, library: PlayerLibrary? = null, steps: (PlayerSession) -> Unit) {
+        val session = compose.runOnIdle { compose.activity.playerSession(dto, http = answeringHttp()) }
         val loader = fakeImageLoader(compose.activity, art)
         try {
             compose.setContent {
                 OverwatchTheme {
-                    WithInterfaceStyle(style) { PlayerScreen(session, null, {}, {}, {}, {}, loader) }
+                    WithInterfaceStyle(style) { PlayerScreen(session, null, {}, {}, {}, {}, loader, library) }
                 }
             }
             compose.runOnIdle {

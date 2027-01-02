@@ -2,6 +2,11 @@ package com.garulf.overwatch.plex.live
 
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
+import com.garulf.overwatch.plex.PlexKind
+import com.garulf.overwatch.plex.PlexPerson
+import com.garulf.overwatch.plex.PlexRating
+import com.garulf.overwatch.plex.PlexRichDetail
+import com.garulf.overwatch.plex.RatingSource
 import com.garulf.overwatch.plex.PlexHeaders
 import com.garulf.overwatch.plex.PlexServerClient
 import java.util.concurrent.CopyOnWriteArrayList
@@ -128,6 +133,25 @@ class TunerChannelsTest {
         val query = asked.last().requestUrl!!
         assertEquals("${noon + 24 * 3600}", query.queryParameter("beginsAt<"))
         assertEquals("$noon", query.queryParameter("endsAt>"))
+    }
+
+    @Test
+    fun aProgrammeKeepsWhatTheGuideSaysAboutIt() = runBlocking {
+        val noon = LIVE_NOON / 1000
+        answers["/$GUIDE/grid"] = json(
+            """{"MediaContainer":{"Metadata":[
+            {"type":"movie","title":"Late Film","year":2021,"contentRating":"PG-13","originallyAvailableAt":"2021-03-14 00:00:00",
+            "Genre":[{"tag":"Drama"}],"Role":[{"id":4,"tag":"Ada Vale","role":"Keeper","thumb":"/ada"},{"role":"Nobody"}],
+            "Rating":[{"image":"imdb://image.rating","type":"audience","value":8.1},{"image":"other://x","value":3}],
+            "Media":[{"channelVcn":"7.1","beginsAt":$noon,"endsAt":${noon + 3600}}]}]}}""",
+        )
+        val found = source.programmes(listOf(channel), LIVE_NOON, LIVE_NOON + LIVE_HOUR).getValue(channel.id).single()
+        assertEquals(PlexKind.MOVIE to 2021, found.kind to found.year)
+        val expected = PlexRichDetail(
+            contentRating = "PG-13", releaseDate = "2021-03-14", genres = listOf("Drama"),
+            cast = listOf(PlexPerson("4", "Ada Vale", "Keeper", "/ada")), ratings = listOf(PlexRating(RatingSource.IMDB, false, 8.1)),
+        )
+        assertEquals(expected, found.rich)
     }
 
     @Test

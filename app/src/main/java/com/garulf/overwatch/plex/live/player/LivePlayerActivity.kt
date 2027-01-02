@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.garulf.overwatch.OverwatchApp
 import com.garulf.overwatch.next.live.LivePlayerScreen
+import com.garulf.overwatch.plex.live.complete
 import com.garulf.overwatch.profile.ProfileId
 import com.garulf.overwatch.remote.RemoteAction
 import com.garulf.overwatch.remote.pressInPlayer
@@ -63,7 +64,12 @@ class LivePlayerActivity : ComponentActivity() {
             val accent = profiles.firstOrNull { it.id == turn.profile }?.accent?.color ?: OverwatchColors.Accent
             OverwatchTheme {
                 CompositionLocalProvider(LocalAccent provides accent) {
-                    WithInterfaceStyle(InterfaceStyle.NEXT) { LivePlayerScreen(watching, app.imageLoader, changeOnRest, ::leave) }
+                    WithInterfaceStyle(InterfaceStyle.NEXT) {
+                        LivePlayerScreen(
+                            watching, app.imageLoader, changeOnRest, ::leave,
+                            complete = { programme -> app.plexRepository.complete(programme, turn.profile) },
+                        )
+                    }
                 }
             }
         }

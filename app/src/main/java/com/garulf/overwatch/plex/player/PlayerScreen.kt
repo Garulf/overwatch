@@ -30,6 +30,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +60,7 @@ import coil3.ImageLoader
 import com.garulf.overwatch.next.player.NextOverlay
 import com.garulf.overwatch.next.player.NextPlayerError
 import com.garulf.overwatch.next.player.NextTransport
+import com.garulf.overwatch.next.player.PickNote
 import com.garulf.overwatch.next.player.TransportActions
 import com.garulf.overwatch.next.ui.InInterfaceStyle
 import com.garulf.overwatch.next.ui.NextPill
@@ -78,6 +80,7 @@ internal fun PlayerScreen(
     external: () -> Unit,
     exit: () -> Unit,
     imageLoader: ImageLoader? = null,
+    library: PlayerLibrary? = null,
 ) {
     BackHandler(onBack = exit)
     InInterfaceStyle {
@@ -88,7 +91,7 @@ internal fun PlayerScreen(
                 session.failed -> PlayerError("Couldn't play this video.", session::retry, external, exit)
                 else -> key(session) {
                     if (!session.ended) VideoSurface(session)
-                    Controls(session, next, exit, imageLoader)
+                    Controls(session, next, exit, imageLoader, library)
                 }
             }
         }
@@ -116,7 +119,7 @@ private fun VideoSurface(session: PlayerSession) {
 }
 
 @Composable
-private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit, imageLoader: ImageLoader?) {
+private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit, imageLoader: ImageLoader?, library: PlayerLibrary?) {
     var visible by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<PlayerMenu?>(null) }
     var interaction by remember { mutableIntStateOf(0) }
@@ -133,6 +136,8 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
         if (pending.steps != 0) session.seek(pending.target(session.duration))
         preview = null
     }
+    val scope = rememberCoroutineScope()
+    val picks = remember(library) { library?.let { TitlePicks(scope, it) } }
     val finalCredits = session.inFinalCredits
     val countdown = remember(finalCredits || session.ended) { UpNextCountdown() }
     val marker = session.media.markers.activeSkip(session.position).takeUnless { session.ended }
@@ -239,6 +244,8 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
                     skip = { marker?.let { session.seek(it.endMs) } },
                     next = next,
                 ),
+                library = library,
+                picks = picks,
                 imageLoader = imageLoader,
             )
             visible -> Transport(
@@ -254,6 +261,7 @@ private fun Controls(session: PlayerSession, next: () -> Unit, exit: () -> Unit,
             ) { session.seek(skipPrompt.endMs) }
             else -> Box(Modifier.fillMaxSize().focusRequester(focus).focusable())
         }
+        if (picks != null) PickNote(picks, Modifier.align(Alignment.TopEnd))
         session.message?.let {
             Text(it, color = Color.White, modifier = Modifier.padding(32.dp).background(OverwatchColors.Band).padding(12.dp))
         }

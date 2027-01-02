@@ -35,15 +35,15 @@ private fun List<TagDto>.toPeople(cap: Int) =
 
 private fun ratingsOf(dto: ItemDto): List<PlexRating> {
     if (dto.ratings.isNotEmpty()) {
-        return dto.ratings.mapNotNull { rating(it.image, it.type == "critic", it.value) }
+        return dto.ratings.mapNotNull { plexRating(it.image, it.type == "critic", it.value) }
     }
     return listOfNotNull(
-        rating(dto.ratingImage, critic = true, dto.rating),
-        rating(dto.audienceRatingImage, critic = false, dto.audienceRating),
+        plexRating(dto.ratingImage, critic = true, dto.rating),
+        plexRating(dto.audienceRatingImage, critic = false, dto.audienceRating),
     )
 }
 
-private fun rating(image: String?, critic: Boolean, value: Double?): PlexRating? {
+internal fun plexRating(image: String?, critic: Boolean, value: Double?): PlexRating? {
     val source = when (image?.substringBefore("://")) {
         "imdb" -> RatingSource.IMDB
         "rottentomatoes" -> RatingSource.ROTTEN_TOMATOES

@@ -88,6 +88,23 @@ class PlexPlayerActivity : ComponentActivity() {
     private var stopped = false
     private val channel by lazy { intent.channel() }
     private var tune = true
+    private val suggestions = object : PlayerLibrary {
+        override val queues get() = channel == null
+
+        override fun extras(item: PlexItem) = library.extrasFor(item, viewer.profile)
+
+        override suspend fun play(item: PlexItem): Boolean {
+            open(library.playable(item, viewer.profile) ?: return false)
+            return true
+        }
+
+        override suspend fun playNext(item: PlexItem): Boolean {
+            val title = library.playable(item, viewer.profile) ?: return false
+            app.tonight.add(viewer, title, first = true)
+            session?.next = title
+            return true
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -128,7 +145,7 @@ class PlexPlayerActivity : ComponentActivity() {
                     com.garulf.overwatch.home.band.LocalLayout provides (rows?.layout ?: com.garulf.overwatch.home.band.PersonalLayout(hideSpoilers = true)),
                 ) {
                     WithInterfaceStyle(style) {
-                        PlayerScreen(session, error, { load() }, ::next, ::openExternal, ::exitPlayer, app.imageLoader)
+                        PlayerScreen(session, error, { load() }, ::next, ::openExternal, ::exitPlayer, app.imageLoader, suggestions)
                     }
                 }
             }
@@ -178,7 +195,10 @@ class PlexPlayerActivity : ComponentActivity() {
             if (station == null) {
                 app.tonight.remove(viewer, media.item.ratingKey)
                 current.next = app.tonight.items(viewer).firstOrNull()
-                    ?: if (media.item.kind == PlexKind.EPISODE) library.nextEpisode(media.item, viewer) else null
+                if (current.next == null && media.item.kind == PlexKind.EPISODE) {
+                    val following = library.nextEpisode(media.item, viewer)
+                    if (current.next == null) current.next = following
+                }
             }
         }
     }
@@ -186,10 +206,15 @@ class PlexPlayerActivity : ComponentActivity() {
     private fun next() {
         if (channel != null) {
             tune = true
+            queuedItem = null
+            fromStart = intent.getBooleanExtra(FROM_START, false)
             load()
             return
         }
-        val item = session?.next ?: return
+        open(session?.next ?: return)
+    }
+
+    private fun open(item: PlexItem) {
         queuedItem = item
         key = item.ratingKey
         fromStart = false
