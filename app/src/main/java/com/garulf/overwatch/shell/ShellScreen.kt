@@ -220,8 +220,10 @@ fun ShellScreen(
                 }
             }
             Footer(Modifier.align(Alignment.BottomCenter))
-            ToastBar(toasts.message, toasts.modifier)
-            if (!state.movieNight) noticeToast(toasts.message != null)
+            CompositionLocalProvider(LocalLowEffects provides lowEffects) {
+                ToastBar(toasts.message, toasts.modifier)
+                if (!state.movieNight) noticeToast(toasts.message != null)
+            }
         }
     }
 }

@@ -68,15 +68,19 @@ import com.garulf.overwatch.home.band.BandRowKind
 import com.garulf.overwatch.home.band.LowerBand
 import com.garulf.overwatch.home.band.ROW_HEADING_STYLE
 import com.garulf.overwatch.home.band.bandOffset
+import com.garulf.overwatch.next.ui.NextNotice
+import com.garulf.overwatch.notify.NoticeFamily
 import com.garulf.overwatch.plex.PlexArt
 import com.garulf.overwatch.plex.PlexArtSizes
 import com.garulf.overwatch.plex.widePath
+import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.settings.ui.LocalPairedTvs
 import com.garulf.overwatch.shelf.GameShelfEntry
 import com.garulf.overwatch.shelf.MediaShelfEntry
 import com.garulf.overwatch.shelf.ResumeShelfEntry
 import com.garulf.overwatch.shelf.withResumeCard
 import com.garulf.overwatch.shelf.VideoShelfEntry
+import com.garulf.overwatch.ui.interfaceStyle
 import com.garulf.overwatch.youtube.ThumbKind
 import com.garulf.overwatch.youtube.YouTubeThumb
 import com.garulf.overwatch.games.ui.gameBackdrop
@@ -577,7 +581,12 @@ fun MessageBar(message: String?, modifier: Modifier) {
     }
 }
 
-data class ToastContent(val body: String, val title: String? = null, val icon: ImageBitmap? = null)
+data class ToastContent(
+    val body: String,
+    val title: String? = null,
+    val icon: ImageBitmap? = null,
+    val family: NoticeFamily? = null,
+)
 
 @Composable
 internal fun ToastBar(message: String?, modifier: Modifier) = ToastBar(message?.let { ToastContent(it) }, modifier)
@@ -588,6 +597,10 @@ internal fun ToastBar(content: ToastContent?, modifier: Modifier) {
     LaunchedEffect(content, sounds) { if (content != null) sounds.play(UiSound.TOAST) }
     var lastContent by remember { mutableStateOf(ToastContent("")) }
     if (content != null) lastContent = content
+    if (interfaceStyle() == InterfaceStyle.NEXT) {
+        NextNotice(content != null, lastContent, modifier)
+        return
+    }
     AnimatedVisibility(
         visible = content != null,
         enter = slideInHorizontally(tween(TOAST_MOTION_MS, easing = ToastEasing)) { it },

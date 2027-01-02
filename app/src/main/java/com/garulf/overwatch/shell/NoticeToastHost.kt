@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
 class NoticeToast(val key: String, val content: ToastContent)
 
 private fun Notice.toastContent(icon: ImageBitmap?) =
-    if (body == null) ToastContent(body = title, icon = icon) else ToastContent(body = body, title = title, icon = icon)
+    ToastContent(body = body ?: title, title = title.takeIf { body != null }, icon = icon, family = family)
 
 /**
  * Toasts each arriving notice whose family toasts, while [enabled] and while Overwatch is started.
