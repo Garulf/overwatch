@@ -269,13 +269,13 @@ private fun LiveVideo(session: LiveSession) {
     )
 }
 
-/** What [channel] shows from now on. It is empty until the channel's own schedule is there. */
+/** What [channel] shows from now on. It is null until the channel's own schedule is there. */
 @Composable
-internal fun programmesOn(session: LiveSession, channel: LiveChannel, nowMs: Long): List<Programme> {
-    val found by produceState(channel.id to emptyList<Programme>(), channel, guideStart(nowMs)) {
+internal fun programmesOn(session: LiveSession, channel: LiveChannel, nowMs: Long): List<Programme>? {
+    val found by produceState<Pair<String, List<Programme>>?>(null, channel, guideStart(nowMs)) {
         value = channel.id to session.programmes(listOf(channel), nowMs).getValue(channel.id)
     }
-    return found.takeIf { it.first == channel.id }?.second.orEmpty()
+    return found?.takeIf { it.first == channel.id }?.second
 }
 
 @Composable
@@ -285,7 +285,7 @@ private fun NowPlaying(session: LiveSession, imageLoader: ImageLoader?, buttons:
     val now = tick.toEpochMilli()
     val clockTime = rememberClockTime()
     val channel = session.dial.channel
-    val programmes = programmesOn(session, channel, now)
+    val programmes = programmesOn(session, channel, now).orEmpty()
     val current = programmes.firstOrNull { it.isOn(now) }
     val next = programmes.firstOrNull { it.startMs > now }
     Box(Modifier.fillMaxSize().playerShade()) {

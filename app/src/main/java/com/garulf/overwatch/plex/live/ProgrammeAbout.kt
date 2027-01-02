@@ -24,7 +24,8 @@ internal fun Programme.matchIn(titles: List<PlexItem>): PlexItem? {
     val fitting = if (wanted == PlexKind.SHOW) {
         named.filter { it.year == null || aired == null || it.year <= aired }
     } else {
-        named.filter { it.year == null || year == null || abs(it.year - year) <= 1 }
+        val made = year ?: aired
+        named.filter { it.year == null || made == null || abs(it.year - made) <= 1 }
     }
     return fitting.singleOrNull()
 }

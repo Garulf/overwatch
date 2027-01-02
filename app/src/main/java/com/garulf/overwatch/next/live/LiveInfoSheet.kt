@@ -24,6 +24,8 @@ import com.garulf.overwatch.plex.live.Programme
 import com.garulf.overwatch.plex.live.player.LiveSession
 import com.garulf.overwatch.plex.ui.CAST
 import com.garulf.overwatch.plex.ui.castCards
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 internal const val OTHER_CHANNELS = "On other channels now"
 private const val NEARBY = 12
@@ -64,20 +66,26 @@ internal fun LiveInfoSheet(
     val nowMs = tick.toEpochMilli()
     val clockTime = rememberClockTime()
     val channel = session.dial.channel
-    val current = programmesOn(session, channel, nowMs).firstOrNull { it.isOn(nowMs) }
-    key(channel.id, current?.startMs) {
+    val programmes = programmesOn(session, channel, nowMs)
+    val current = programmes?.firstOrNull { it.isOn(nowMs) }
+    key(channel.id, programmes == null, current?.startMs) {
         val about by produceState(LiveAbout(current)) {
-            val programme = current?.let { complete(it) }
-            value = LiveAbout(programme)
-            val others = nearby(among, channel)
-            val schedule = session.programmes(others, nowMs)
-            val alike = others.sortedByDescending { other ->
-                schedule[other.id].orEmpty().firstOrNull { it.isOn(nowMs) }?.sharesGenre(programme) == true
+            if (programmes == null) return@produceState
+            coroutineScope {
+                val others = nearby(among, channel)
+                val loading = async { session.programmes(others, nowMs) }
+                val programme = current?.let { complete(it) }
+                value = LiveAbout(programme)
+                val schedule = loading.await()
+                val alike = others.filter { schedule.onNow(it, nowMs) != null }
+                    .sortedByDescending { schedule.onNow(it, nowMs)?.sharesGenre(programme) == true }
+                value = LiveAbout(programme, alike, schedule)
             }
-            value = LiveAbout(programme, alike, schedule)
         }
         val rows = remember(about, nowMs) { infoRows(about, nowMs) }
-        InfoSheet(sheetText(channel, about.programme, clockTime), rows, close) { entry, shape, focused, modifier ->
+        val text = about.programme?.let { sheetText(it, clockTime) }
+            ?: SheetText(channel.title, emptyList(), emptyList(), if (programmes == null) LOADING_SCHEDULE else NO_SCHEDULE)
+        InfoSheet(text, rows, close) { entry, shape, focused, modifier ->
             when (entry) {
                 is DetailCard -> NextDetailCard(entry, shape, focused, onOpenPage = {}, loader, modifier)
                 is LiveTile -> {
@@ -89,20 +97,20 @@ internal fun LiveInfoSheet(
     }
 }
 
+private fun Map<String, List<Programme>>.onNow(channel: LiveChannel, nowMs: Long): Programme? =
+    get(channel.id).orEmpty().firstOrNull { it.isOn(nowMs) }
+
+/** A channel stays in its row when its programme ends, so that focus is never taken away. */
 private fun infoRows(about: LiveAbout, nowMs: Long): List<InfoRow> {
     val cast = castCards(about.programme?.rich?.cast.orEmpty()).map(DetailCard::Person)
-    val tiles = about.others.mapNotNull { other ->
-        val now = about.schedule[other.id].orEmpty().firstOrNull { it.isOn(nowMs) }
-        now?.let { LiveTile(other, it, next = null, favorite = false) }
-    }
+    val tiles = about.others.map { LiveTile(it, about.schedule.onNow(it, nowMs), next = null, favorite = false) }
     return listOf(
         InfoRow("cast", CAST, cast, NextShape.PERSON),
         InfoRow("others", OTHER_CHANNELS, tiles, NextShape.WIDE),
     ).filter { it.entries.isNotEmpty() }
 }
 
-private fun sheetText(channel: LiveChannel, programme: Programme?, clockTime: (Long) -> String): SheetText {
-    if (programme == null) return SheetText(channel.title, emptyList(), emptyList(), NO_SCHEDULE)
+private fun sheetText(programme: Programme, clockTime: (Long) -> String): SheetText {
     val facts = programme.rich?.sheetFacts(movie = programme.kind == PlexKind.MOVIE).orEmpty()
     return SheetText(
         title = programme.heading,

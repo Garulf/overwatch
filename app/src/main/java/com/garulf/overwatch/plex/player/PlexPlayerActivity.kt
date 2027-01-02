@@ -195,7 +195,10 @@ class PlexPlayerActivity : ComponentActivity() {
             if (station == null) {
                 app.tonight.remove(viewer, media.item.ratingKey)
                 current.next = app.tonight.items(viewer).firstOrNull()
-                    ?: if (media.item.kind == PlexKind.EPISODE) library.nextEpisode(media.item, viewer) else null
+                if (current.next == null && media.item.kind == PlexKind.EPISODE) {
+                    val following = library.nextEpisode(media.item, viewer)
+                    if (current.next == null) current.next = following
+                }
             }
         }
     }
@@ -203,6 +206,8 @@ class PlexPlayerActivity : ComponentActivity() {
     private fun next() {
         if (channel != null) {
             tune = true
+            queuedItem = null
+            fromStart = intent.getBooleanExtra(FROM_START, false)
             load()
             return
         }

@@ -1,7 +1,9 @@
 package com.garulf.overwatch.next.player
 
 import android.app.Application
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -14,10 +16,13 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import com.garulf.overwatch.home.band.LocalLayout
+import com.garulf.overwatch.home.band.PersonalLayout
 import com.garulf.overwatch.next.ui.nextCardTag
 import com.garulf.overwatch.plex.ItemDto
 import com.garulf.overwatch.plex.MORE_LIKE_THIS
 import com.garulf.overwatch.plex.PlexItem
+import com.garulf.overwatch.plex.PlexKind
 import com.garulf.overwatch.plex.RelatedRow
 import com.garulf.overwatch.plex.play.plexItem
 import com.garulf.overwatch.plex.player.PlayerLibrary
@@ -31,6 +36,7 @@ import com.garulf.overwatch.plex.ui.useRemoteInput
 import com.garulf.overwatch.settings.InterfaceStyle
 import com.garulf.overwatch.ui.WithInterfaceStyle
 import com.garulf.overwatch.ui.theme.OverwatchTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -247,6 +253,57 @@ class NextPlayerTest {
     }
 
     @Test
+    fun relatedTitlesThatArriveLateLeaveTheFocusedCardAlone() {
+        val library = FakePlayerLibrary()
+        show(testMovieWithDetails, library)
+        openInfo()
+        press(Key.DirectionRight)
+        library.extras.value = TitleExtras(related = related)
+        compose.waitForIdle()
+        compose.onNodeWithTag(nextCardTag("people", "cast:1")).assertIsFocused()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(nextCardTag("related:0", "20")).assertIsFocused()
+    }
+
+    @Test
+    fun aShowPickedToPlayNextIsStillLookedUpAfterTheSheetCloses() {
+        val show = plexItem("30", PlexKind.SHOW, "Harbor")
+        val library = FakePlayerLibrary(TitleExtras(related = listOf(RelatedRow(MORE_LIKE_THIS, listOf(show)))))
+        library.answering = CompletableDeferred()
+        show(testMovie, library)
+        openInfo()
+        listOf(Key.DirectionCenter, Key.DirectionDown, Key.DirectionCenter).forEach(::press)
+        compose.onNodeWithText("Finding an episode of Harbor…").assertExists()
+        back()
+        compose.onNodeWithTag(INFO_SHEET_TAG).assertDoesNotExist()
+        compose.runOnIdle { library.answering.complete(Unit) }
+        compose.onNodeWithText("Harbor plays next.").assertExists()
+        assertEquals(listOf("next 30"), library.calls)
+    }
+
+    @Test
+    fun oneLongPressStopsAtTheSheetAndAtTheButtons() {
+        show(testMovieWithDetails, FakePlayerLibrary(TitleExtras(related = related)))
+        press(Key.DirectionUp)
+        press(Key.DirectionDown)
+        hold(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithTag(nextCardTag("people", "cast:0")).assertIsFocused()
+        hold(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithTag(INFO_SHEET_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pause").assertIsFocused()
+        press(Key.DirectionUp)
+        compose.onNodeWithContentDescription("Seek, left or right. OK to play or pause.").assertIsFocused()
+    }
+
+    @Test
+    fun aHiddenSynopsisStaysHidden() {
+        show(testEpisode, hideSpoilers = true)
+        openInfo()
+        compose.onNodeWithText("Northern Lights").assertExists()
+        compose.onNodeWithText(checkNotNull(testEpisode.summary)).assertDoesNotExist()
+    }
+
+    @Test
     fun aFixedOrderOnlyOffersToPlayNow() {
         val library = FakePlayerLibrary(TitleExtras(related = related), queues = false)
         library.playable = false
@@ -283,9 +340,17 @@ class NextPlayerTest {
 
         override fun extras(item: PlexItem) = extras
 
-        override suspend fun play(item: PlexItem) = playable.also { calls += "now ${item.ratingKey}" }
+        var answering = CompletableDeferred(Unit)
 
-        override suspend fun playNext(item: PlexItem) = playable.also { calls += "next ${item.ratingKey}" }
+        override suspend fun play(item: PlexItem) = answer("now ${item.ratingKey}")
+
+        override suspend fun playNext(item: PlexItem) = answer("next ${item.ratingKey}")
+
+        private suspend fun answer(call: String): Boolean {
+            answering.await()
+            calls += call
+            return playable
+        }
     }
 
     private val related = listOf(RelatedRow(MORE_LIKE_THIS, listOf(plexItem("20", title = "Low Tide"), plexItem("21", title = "Ebb"))))
@@ -298,12 +363,21 @@ class NextPlayerTest {
         compose.onNodeWithTag(INFO_SHEET_TAG).assertExists()
     }
 
-    private fun show(dto: ItemDto, library: PlayerLibrary? = null, exit: () -> Unit = {}): PlayerSession {
+    private fun hold(key: Int) {
+        for ((action, repeat) in List(5) { KeyEvent.ACTION_DOWN to it } + (KeyEvent.ACTION_UP to 0)) {
+            compose.runOnUiThread { compose.activity.dispatchKeyEvent(KeyEvent(0, 0, action, key, repeat)) }
+            compose.waitForIdle()
+        }
+    }
+
+    private fun show(dto: ItemDto, library: PlayerLibrary? = null, hideSpoilers: Boolean = false, exit: () -> Unit = {}): PlayerSession {
         val opened = compose.runOnIdle { compose.activity.playerSession(dto, http = answeringHttp()) }
         session = opened
         compose.setContent {
             OverwatchTheme {
-                WithInterfaceStyle(InterfaceStyle.NEXT) { PlayerScreen(opened, null, {}, {}, {}, exit, library = library) }
+                CompositionLocalProvider(LocalLayout provides PersonalLayout(hideSpoilers = hideSpoilers)) {
+                    WithInterfaceStyle(InterfaceStyle.NEXT) { PlayerScreen(opened, null, {}, {}, {}, exit, library = library) }
+                }
             }
         }
         compose.onNode(isFocused()).assertExists()

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,7 +57,9 @@ import com.garulf.overwatch.ui.requestFocusIfAttached
 internal const val INFO_SHEET_TAG = "info-sheet"
 
 private const val FOCUS_ATTEMPTS = 20
-private const val PLOT_LINES = 7
+private const val MIN_PLOT_LINES = 3
+private val PLOT_LINE = 17.dp
+private val AROUND_PLOT = 130.dp
 private val TEXT_WIDTH = 620.dp
 private val FOOT = 12.dp
 private val FOOT_WITHOUT_ROWS = 48.dp
@@ -78,6 +81,21 @@ internal fun Modifier.downOpens(open: () -> Unit): Modifier = onPreviewKeyEvent 
     if (key.keyCode != KeyEvent.KEYCODE_DPAD_DOWN) return@onPreviewKeyEvent false
     if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) open()
     true
+}
+
+/**
+ * Leaves out the repeats of an Up or Down that was already held when this came on screen, so that one long press
+ * doesn't run through a sheet and the controls above it.
+ */
+@Composable
+internal fun Modifier.freshUpAndDown(): Modifier {
+    val begun = remember { mutableSetOf<Int>() }
+    return onPreviewKeyEvent { event ->
+        val key = event.nativeKeyEvent
+        if (key.keyCode != KeyEvent.KEYCODE_DPAD_UP && key.keyCode != KeyEvent.KEYCODE_DPAD_DOWN) return@onPreviewKeyEvent false
+        if (key.repeatCount == 0) begun += key.keyCode
+        key.keyCode !in begun
+    }
 }
 
 /** Hints that there is more under the buttons. */
@@ -114,6 +132,7 @@ internal fun <E : CardEntry> InfoSheet(
         Modifier
             .fillMaxSize()
             .testTag(INFO_SHEET_TAG)
+            .freshUpAndDown()
             .onPreviewKeyEvent { event ->
                 val key = event.nativeKeyEvent
                 if (key.keyCode != KeyEvent.KEYCODE_DPAD_UP || focus.rowIndex(rows) > 0) return@onPreviewKeyEvent false
@@ -124,8 +143,10 @@ internal fun <E : CardEntry> InfoSheet(
             .sheetShade(),
     ) {
         val rising = Modifier.graphicsLayer { translationY = RISE.toPx() * (1f - risen.value) }
+        val headerSpace = rows.firstOrNull()?.let { maxHeight - it.height - FOOT - HEADER_GAP } ?: (maxHeight - FOOT_WITHOUT_ROWS)
+        val plotLines = ((headerSpace - AROUND_PLOT) / PLOT_LINE).toInt().coerceAtLeast(MIN_PLOT_LINES)
         val headerFoot by animateDpAsState(
-            rows.firstOrNull()?.let { maxHeight - it.height - FOOT - HEADER_GAP } ?: (maxHeight - FOOT_WITHOUT_ROWS),
+            headerSpace,
             NextMotion.scroll(lowEffects),
             label = "sheetHeader",
         )
@@ -134,7 +155,12 @@ internal fun <E : CardEntry> InfoSheet(
             rising.fillMaxWidth().height(headerFoot).graphicsLayer { alpha = shown }.padding(horizontal = SAFE_X),
             contentAlignment = Alignment.BottomStart,
         ) {
-            SheetHeader(text, Modifier.focusRequester(header).focusable(enabled = rows.isEmpty()))
+            val staying = Modifier.focusRequester(header).focusProperties {
+                left = FocusRequester.Cancel
+                right = FocusRequester.Cancel
+                down = FocusRequester.Cancel
+            }
+            SheetHeader(text, plotLines, staying.focusable(enabled = rows.isEmpty()))
         }
         rows.getOrNull(current)?.let { row ->
             NextRows(rows, focus, restingY = null, up = { null }, rising, focusedY = maxHeight - row.height - FOOT, card = card)
@@ -143,13 +169,13 @@ internal fun <E : CardEntry> InfoSheet(
 }
 
 @Composable
-private fun SheetHeader(text: SheetText, modifier: Modifier) {
+private fun SheetHeader(text: SheetText, plotLines: Int, modifier: Modifier) {
     val tokens = LocalNextTokens.current
     Column(modifier.width(TEXT_WIDTH)) {
         BasicText(text.title, style = NextType.title.copy(color = tokens.screen), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (text.facts.isNotEmpty()) FactsRow(text.facts, Modifier.padding(top = 10.dp))
         text.plot?.takeIf { it.isNotBlank() }?.let {
-            PlotText(it, PLOT_LINES, fadeFrom = 0.7f, modifier = Modifier.padding(top = 10.dp))
+            PlotText(it, plotLines, fadeFrom = 0.7f, modifier = Modifier.padding(top = 10.dp))
         }
         if (text.genres.isNotEmpty()) {
             BasicText(

@@ -66,6 +66,7 @@ import com.garulf.overwatch.plex.player.PlayerMenu
 import com.garulf.overwatch.plex.player.PlayerSession
 import com.garulf.overwatch.plex.player.SeekPreview
 import com.garulf.overwatch.plex.player.TitleExtras
+import com.garulf.overwatch.plex.player.TitlePicks
 import com.garulf.overwatch.plex.player.isStream
 import com.garulf.overwatch.plex.player.menus
 import com.garulf.overwatch.plex.player.playbackTime
@@ -109,6 +110,7 @@ internal fun NextTransport(
     skipLabel: String?,
     actions: TransportActions,
     library: PlayerLibrary?,
+    picks: TitlePicks?,
     imageLoader: ImageLoader?,
 ) {
     val menus = session.menus()
@@ -125,7 +127,7 @@ internal fun NextTransport(
         library?.extras(session.media.item)?.collect { value = it }
     }
     if (overlay == NextOverlay.INFO) {
-        PlayerInfoSheet(session, extras, library, imageLoader) {
+        PlayerInfoSheet(session, extras, picks, imageLoader) {
             actions.overlay(null)
             restore = playFocus
         }
@@ -145,7 +147,7 @@ internal fun NextTransport(
         restore?.requestFocusIfAttached()
         restore = null
     }
-    Box(Modifier.fillMaxSize().playerShade()) {
+    Box(Modifier.fillMaxSize().freshUpAndDown().playerShade()) {
         NextClock(now, Modifier.align(Alignment.TopEnd).padding(top = 38.dp, end = SAFE_X))
         Column(Modifier.align(Alignment.BottomStart).padding(start = SAFE_X, end = SAFE_X, bottom = BUTTONS_BOTTOM)) {
             NowPlaying(session, imageLoader)

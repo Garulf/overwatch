@@ -21,6 +21,7 @@ class ProgrammeAboutTest {
         val owned = plexItem("1", title = "saltwater").copy(year = 2020)
         assertEquals(owned, film.matchIn(listOf(owned, plexItem("2", title = "Salt"))))
         assertNull(film.matchIn(listOf(owned.copy(year = 1994))))
+        assertNull(film.copy(year = null, rich = PlexRichDetail(releaseDate = "1994-02-01")).matchIn(listOf(owned)))
         assertNull(film.matchIn(listOf(owned.copy(kind = PlexKind.SHOW))))
     }
 
