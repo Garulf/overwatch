@@ -52,6 +52,10 @@ class NotificationCenter(
         }
     }
 
+    /** A notice to toast for [event] without storing it again, or null while its family is off. */
+    fun toastOf(event: OwnEvent): Notice? =
+        event.toEntity(postedAt = clock()).toNotice()?.takeIf { it.family in synchronized(lock) { enabled } }
+
     fun setEnabledFamilies(families: Set<NoticeFamily>) = synchronized(lock) {
         enabled = families
         publish()

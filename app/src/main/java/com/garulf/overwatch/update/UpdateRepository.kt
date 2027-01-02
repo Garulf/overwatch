@@ -2,6 +2,7 @@ package com.garulf.overwatch.update
 
 import com.garulf.overwatch.BuildConfig
 import com.garulf.overwatch.notify.NoticePoster
+import com.garulf.overwatch.notify.OwnEvent
 import com.garulf.overwatch.notify.restartRequiredEvent
 import com.garulf.overwatch.notify.updateAvailableEvent
 import com.garulf.overwatch.notify.updateFailedEvent
@@ -19,8 +20,10 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -175,7 +178,16 @@ class UpdateRepository(
         true
     }
 
+    /** Updates install while nobody is looking, so each one stays unannounced until [awaitViewer] returns. */
+    fun updatedToasts(awaitViewer: suspend () -> Unit): Flow<OwnEvent> =
+        store.updateUnannounced.filter { it }.transform {
+            awaitViewer()
+            emit(updatedEvent(installedName))
+            store.setUpdateUnannounced(false)
+        }
+
     suspend fun finishUpdate() {
+        store.setUpdateUnannounced(true)
         notices.post(updatedEvent(installedName))
         withContext(io) { downloader.clear() }
     }

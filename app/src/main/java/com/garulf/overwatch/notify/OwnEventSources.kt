@@ -59,7 +59,7 @@ fun updateAvailableEvent(version: String) = updateEvent("Update Available", "Ove
 
 fun restartRequiredEvent() = updateEvent("Restart Required", "Please restart Overwatch", toast = false)
 
-fun updatedEvent(version: String) = updateEvent("Overwatch updated", "Now on $version")
+fun updatedEvent(version: String) = updateEvent("Overwatch updated", "Now on $version", toast = false)
 
 fun updateFailedEvent(error: UpdateError) = updateEvent("Update failed", failureReason(error))
 

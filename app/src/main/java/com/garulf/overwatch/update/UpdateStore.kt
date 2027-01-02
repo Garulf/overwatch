@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -42,11 +43,18 @@ private val AVAILABLE_NOTIFIED = stringSetPreferencesKey("available_notified")
 private val DECLINED_CODE = intPreferencesKey("declined_code")
 private val PERSON_INSTALL_CODE = intPreferencesKey("person_install_code")
 private val PERSON_INSTALL_AT = longPreferencesKey("person_install_at")
+private val UPDATE_UNANNOUNCED = booleanPreferencesKey("update_unannounced")
 private val REJECTED_CODE = intPreferencesKey("rejected_code")
 private val REJECTED_ERROR = stringPreferencesKey("rejected_error")
 
 class UpdateStore(private val dataStore: DataStore<Preferences>) {
     val prefs: Flow<UpdatePrefs> = dataStore.data.map { it.toPrefs() }
+
+    val updateUnannounced: Flow<Boolean> = dataStore.data.map { it[UPDATE_UNANNOUNCED] ?: false }.distinctUntilChanged()
+
+    suspend fun setUpdateUnannounced(unannounced: Boolean) {
+        dataStore.edit { it[UPDATE_UNANNOUNCED] = unannounced }
+    }
 
     suspend fun setChannel(channel: UpdateChannel) {
         dataStore.edit { it[CHANNEL] = channel.name }

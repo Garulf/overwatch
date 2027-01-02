@@ -9,6 +9,8 @@ import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 
 class ScreenWatch(
@@ -21,6 +23,10 @@ class ScreenWatch(
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = onBroadcast(intent.action)
+    }
+
+    suspend fun awaitScreenOn(isInteractive: () -> Boolean) {
+        screenOn.onSubscription { emit(Unit) }.first { isInteractive() }
     }
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
