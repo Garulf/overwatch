@@ -137,11 +137,35 @@ class NotificationCenterTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { center.arrivals.collect { arrivals += it } }
 
         postAndSettle(center, restartRequiredEvent())
-        postAndSettle(center, updatedEvent("0.24.0"))
+        postAndSettle(center, updateAvailableEvent("0.24.0"))
 
-        assertEquals(listOf("Overwatch updated"), arrivals.map { it.title })
+        assertEquals(listOf("Update Available"), arrivals.map { it.title })
         assertEquals(NoticeTarget.SoftwareUpdates, center.notices.value.single().target)
         assertEquals(NoticeFamily.UPDATES, center.notices.value.single().family)
+    }
+
+    @Test
+    fun updatedNoticeIsListedWithoutToastingOnArrival() = runTest {
+        val center = center()
+        val arrivals = mutableListOf<Notice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { center.arrivals.collect { arrivals += it } }
+
+        postAndSettle(center, updatedEvent("0.24.0"))
+
+        assertTrue(arrivals.isEmpty())
+        assertEquals("Overwatch updated", center.notices.value.single().title)
+    }
+
+    @Test
+    fun toastOfAnEventStoresNothingAndFollowsItsFamily() = runTest {
+        val center = center()
+
+        assertEquals("Now on 0.24.0", center.toastOf(updatedEvent("0.24.0"))?.body)
+        advanceUntilIdle()
+        assertTrue(center.notices.value.isEmpty())
+
+        center.setEnabledFamilies(NoticeFamily.entries.toSet() - NoticeFamily.UPDATES)
+        assertNull(center.toastOf(updatedEvent("0.24.0")))
     }
 
     @Test

@@ -149,6 +149,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import com.garulf.overwatch.profile.OWNER_SEED
 import com.garulf.overwatch.profile.Profile
 import com.garulf.overwatch.profile.ProfileId
@@ -601,6 +603,8 @@ class MainActivity : ComponentActivity() {
         val shellState by shell.state.collectAsStateWithLifecycle()
         val unseenNotices by container.notificationCenter.unseenCount.collectAsStateWithLifecycle()
         val showToasts by remember { container.settingsStore.settings.map { it.showToasts } }.collectAsStateWithLifecycle(true)
+        val homeCovered by rememberUpdatedState(pickerOpen)
+        val toastArrivals = remember { container.toastArrivals(snapshotFlow { homeCovered }) }
         val updatePending by container.updatePending.collectAsStateWithLifecycle(false)
         val cameras by container.cameraAccess.current.collectAsState()
         LaunchedEffect(cameras == null, shellState.section) {
@@ -701,7 +705,7 @@ class MainActivity : ComponentActivity() {
                 power = { PowerMenu(container.sleepTimer, profile) { shell.dispatch(ShellEvent.Back) } },
                 noticeToast = { screenToastShowing ->
                     NoticeToastHost(
-                        arrivals = container.notificationCenter.arrivals,
+                        arrivals = toastArrivals,
                         enabled = showToasts,
                         screenToastShowing = screenToastShowing || message != null,
                         modifier = Modifier.align(Alignment.BottomEnd),

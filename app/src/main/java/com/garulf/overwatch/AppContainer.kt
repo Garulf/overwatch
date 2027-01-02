@@ -135,6 +135,7 @@ import com.garulf.overwatch.watchlater.WatchLater
 import com.garulf.overwatch.watchlater.libraryId
 import com.garulf.overwatch.watchlater.WatchLaterStore
 import com.garulf.overwatch.gamestream.displayName
+import com.garulf.overwatch.notify.Notice
 import com.garulf.overwatch.notify.NotificationAccess
 import com.garulf.overwatch.notify.hostNoticeId
 import com.garulf.overwatch.notify.hostTransitionEvent
@@ -307,10 +308,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.garulf.overwatch.update.awaitUncovered
 import com.garulf.overwatch.update.isSystemUser
 import com.garulf.overwatch.update.pending
 import kotlinx.coroutines.flow.flatMapLatest
@@ -658,6 +662,15 @@ class AppContainer(val context: Context) {
     /** The badge's source; secondary users never see it, as the updater only runs in the owner's profile. */
     val updatePending: Flow<Boolean> by lazy {
         if (isSystemUser(context)) updates.state.map { it.pending }.distinctUntilChanged() else flowOf(false)
+    }
+
+    fun toastArrivals(homeCovered: Flow<Boolean>): Flow<Notice> {
+        if (!isSystemUser(context)) return notificationCenter.arrivals
+        val updated = updates.updatedToasts {
+            screenWatch.awaitScreenOn { power.isInteractive }
+            awaitUncovered(homeCovered)
+        }
+        return merge(notificationCenter.arrivals, updated.mapNotNull(notificationCenter::toastOf))
     }
 
     private val updateTriggers by lazy { UpdateTriggers(context, updates, applicationScope) }

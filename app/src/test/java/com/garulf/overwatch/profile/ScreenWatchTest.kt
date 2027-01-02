@@ -9,6 +9,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -36,6 +38,27 @@ class ScreenWatchTest {
         scope.advanceUntilIdle()
         assertEquals(1, emitted)
         assertEquals(emptyList<Long>(), marks)
+    }
+
+    @Test
+    fun awaitingAnUnlitScreenReturnsOnceItTurnsOn() {
+        val watch = watch()
+        var interactive = false
+        val waiting = scope.launch { watch.awaitScreenOn { interactive } }
+        scope.runCurrent()
+        assertFalse(waiting.isCompleted)
+
+        interactive = true
+        watch.onBroadcast(Intent.ACTION_SCREEN_ON)
+        scope.advanceUntilIdle()
+        assertTrue(waiting.isCompleted)
+    }
+
+    @Test
+    fun awaitingALitScreenReturnsAtOnce() {
+        val waiting = scope.launch { watch().awaitScreenOn { true } }
+        scope.runCurrent()
+        assertTrue(waiting.isCompleted)
     }
 
     @Test

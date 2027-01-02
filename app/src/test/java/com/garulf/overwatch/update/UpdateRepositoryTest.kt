@@ -14,6 +14,7 @@ import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -1062,6 +1063,54 @@ class UpdateRepositoryTest {
         val notice = posted.single()
         assertEquals("Overwatch updated", notice.title)
         assertEquals("Now on 0.23.0", notice.body)
+    }
+
+    @Test
+    fun updateAppliedAsleepToastsOnceSomeoneIsWatching() = runTest {
+        repository().finishUpdate()
+        val restarted = repository()
+        val viewer = CompletableDeferred<Unit>()
+        val toasts = mutableListOf<OwnEvent>()
+        backgroundScope.launch { restarted.updatedToasts { viewer.await() }.collect { toasts += it } }
+        advanceUntilIdle()
+        assertTrue(toasts.isEmpty())
+
+        viewer.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("Now on 0.23.0"), toasts.map { it.body })
+        backgroundScope.launch { restarted.updatedToasts {}.collect { toasts += it } }
+        advanceUntilIdle()
+        assertEquals(1, toasts.size)
+    }
+
+    @Test
+    fun leavingBeforeTheUpdatedToastKeepsItForNextTime() = runTest {
+        val repo = repository()
+        repo.finishUpdate()
+        val toasts = mutableListOf<OwnEvent>()
+        val firstVisit = launch { repo.updatedToasts { awaitCancellation() }.collect { toasts += it } }
+        advanceUntilIdle()
+        firstVisit.cancel()
+
+        backgroundScope.launch { repo.updatedToasts {}.collect { toasts += it } }
+        advanceUntilIdle()
+
+        assertEquals(1, toasts.size)
+    }
+
+    @Test
+    fun updateFinishedWhileWatchingToastsToo() = runTest {
+        val repo = repository()
+        val toasts = mutableListOf<OwnEvent>()
+        backgroundScope.launch { repo.updatedToasts {}.collect { toasts += it } }
+        advanceUntilIdle()
+        assertTrue(toasts.isEmpty())
+
+        repo.finishUpdate()
+        advanceUntilIdle()
+
+        assertEquals(1, toasts.size)
     }
 
     @Test
